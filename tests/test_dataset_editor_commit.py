@@ -1084,3 +1084,51 @@ def test_a_table_added_in_the_editor_is_still_a_guess_to_check():
     confirms = {str(b.key) for b in at.button if str(b.key).endswith("_confirm")}
     assert any(k.startswith("remap_Probe_words_add_") for k in confirms), confirms
     assert not any(k.startswith("remap_Probe_fixations_") for k in confirms), confirms
+
+
+def test_editing_a_stored_dataset_keeps_the_event_type_it_was_read_with():
+    """The stored frame holds only the fixations an *Event type* kept, not the
+    column: a Save that remaps it keeps the mapping, so Share → Code reads the
+    files' same rows."""
+    import pandas as pd
+
+    from scanpath_studio.data import normalize
+    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.dataset_editor import (
+        _FIX_REMAP_CANON,
+        _remap_proposed,
+        _remapped_entry,
+    )
+
+    raw = pd.DataFrame(
+        {
+            "reader": ["p1"] * 3,
+            "item": ["t1"] * 3,
+            "kind": ["Fixation", "Saccade", "Fixation"],
+            "fx": [100, None, 110],
+            "fy": [200, None, 210],
+            "dwell": [250, 30, 260],
+        }
+    )
+    schema = {
+        "participant": "reader",
+        "trial": "item",
+        "x": "fx",
+        "y": "fy",
+        "duration": "dwell",
+        "event_type": "kind",
+    }
+    with pytest.warns(UserWarning, match="not fixations"):
+        fixations = normalize(TableKind.FIXATIONS, raw, schema, keep_columns=set())
+    stored = {
+        "fixations": fixations.frame,
+        "schemas": {"fixations": schema},
+        "column_names": {"fixations": fixations.names.to_payload()},
+    }
+    pending = _remap_proposed(schema, fixations.frame.columns, _FIX_REMAP_CANON)
+    assert pending.get("event_type") is None
+    saved = _remapped_entry("Probe", stored, {"fixations": pending}, [])
+    assert saved is not None
+    assert len(saved["fixations"]) == 2
+    assert saved["schemas"]["fixations"]["event_type"] == "kind"
+    assert saved["source_recipe"]["schemas"]["fixations"]["event_type"] == "kind"

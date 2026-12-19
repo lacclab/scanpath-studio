@@ -4284,3 +4284,63 @@ def test_a_corpus_figure_style_round_trips_through_a_recipe(values):
     written = json.loads(json.dumps(style.to_mapping()))
     assert corpus_style.from_mapping(written) == style
     assert corpus_style.from_mapping(written).to_mapping() == written
+
+
+_EVENT_ROWS = st.lists(
+    st.tuples(
+        st.sampled_from(
+            ["Fixation", "fixation", "Saccade", "Blink", "0", "1", 0.0, 1.0, None]
+        ),
+        st.one_of(st.none(), st.integers(1, 4)),
+        st.sampled_from(["L", "R"]),
+    ),
+    min_size=1,
+    max_size=30,
+)
+
+
+def _names_a_fixation(event: object) -> bool:
+    if isinstance(event, float):
+        return event == 0
+    return isinstance(event, str) and event.casefold() in {"fixation", "0"}
+
+
+@given(rows=_EVENT_ROWS, repeat_labels=st.booleans())
+def test_an_event_type_reads_each_fixation_once(rows, repeat_labels):
+    """Under an *Event type*, the rows read are fixations, each once: rows of
+    one fixation ID at one position are its gaze samples, while an ID used by
+    both eyes (another position) or a row with no ID is a fixation of its own.
+    A column with no fixation in it reads every row rather than none, and
+    repeated index labels change nothing."""
+    raw = pd.DataFrame(
+        {
+            "participant": "p1",
+            "trial": "t1",
+            "event": pd.Series([event for event, _, _ in rows], dtype=object),
+            "index": pd.Series([index for _, index, _ in rows], dtype=object),
+            "x": [100.0 if eye == "L" else 200.0 for _, _, eye in rows],
+        }
+    )
+    if repeat_labels:  # a caller's concatenated frames repeat index labels
+        raw.index = [i // 2 for i in range(len(raw))]
+    schema = {
+        "participant": "participant",
+        "trial": "trial",
+        "event_type": "event",
+        "fixation_id": "index",
+        "x": "x",
+    }
+    keep = data.fixation_events(raw, schema, table="Fixations").keep
+    is_fixation = raw["event"].map(_names_a_fixation).astype(bool)
+    if not is_fixation.any():
+        assert keep.all()
+        return
+    keep, is_fixation = keep.to_numpy(), is_fixation.to_numpy()
+    assert not keep[~is_fixation].any()
+    read = raw[keep]
+    fixations = raw[is_fixation]
+    assert read["index"].isna().sum() == fixations["index"].isna().sum()
+    with_id = fixations.dropna(subset=["index"])
+    assert sorted(map(tuple, read.dropna(subset=["index"])[["index", "x"]].values)) == (
+        sorted(set(map(tuple, with_id[["index", "x"]].values)))
+    )

@@ -38,6 +38,9 @@ from scanpath_studio import (
     progress,
 )
 from scanpath_studio.column_names import (
+    CONVERTED,
+    MAPPED,
+    YOURS,
     ColumnNames,
     is_multipleye_entry,
     source_schema,
@@ -103,6 +106,7 @@ from scanpath_studio.data_fields import (
     TableKind,
     TableName,
     column_fields,
+    unit_key,
 )
 from scanpath_studio.dataset_registry import dataset_display_name
 from scanpath_studio.fields import (
@@ -117,6 +121,9 @@ from scanpath_studio.mapping_ui import (
     WORD_FIELD_SPECS,
     column_mapping_in_state,
     column_mapping_ui,
+    mapping_choices,
+    mapping_sources,
+    render_mapping_copy,
 )
 from scanpath_studio.multipart import (
     ScreensWithoutFixationsWarning,
@@ -837,9 +844,14 @@ def _remapped_entry(
             }
             return None
         new_entry[table_key] = remapped.frame
-        new_schemas[table_key] = schema
         earlier = ColumnNames.from_payload(new_names.get(table_key))
         recipe_schemas[table_key], missing = source_schema(schema, earlier)
+        new_schemas[table_key], recipe_schemas[table_key] = _kept_event_type(
+            schema,
+            recipe_schemas[table_key],
+            (stored.get("schemas") or {}).get(table_key),
+            (recipe.get("schemas") or {}).get(table_key),
+        )
         unresolved[table_key] = list(missing)
         new_names[table_key] = (
             remapped.names.through(earlier)
@@ -917,6 +929,26 @@ def _remapped_entry(
     # trial chips stay in sync (mirrors the wizard finalize).
     new_entry["composite_trial_columns"] = _remapped_trial_parts(new_schemas)
     return new_entry
+
+
+def _kept_event_type(
+    schema: dict[str, Any],
+    recipe_schema: dict[str, Any] | None,
+    stored_schema: dict[str, Any] | None,
+    stored_recipe: dict[str, Any] | None,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """``schema`` and its ``recipe_schema`` with the *Event type* the dataset
+    was loaded with, when the edit left it blank.
+
+    The stored frame holds only the rows that mapping kept, and not its
+    column, so the edit cannot show it; it still applies, and a script
+    reading the files (Share → Code) needs it to read the same rows."""
+    applied = (stored_schema or {}).get("event_type")
+    if schema.get("event_type") or not applied:
+        return schema, recipe_schema
+    source = (stored_recipe or {}).get("event_type") or applied
+    recipe = None if recipe_schema is None else {**recipe_schema, "event_type": source}
+    return {**schema, "event_type": applied}, recipe
 
 
 def _remapped_trial_parts(schemas: dict[str, Any]) -> list[Any]:
@@ -1552,6 +1584,7 @@ def _render_remap_fields(
             stored_names.get(table_key)
         ).option_labels(user_columns(grid.frames[table_key]))
     grid.normalized.update(normalized)
+    _render_mapping_copy(name, grid, stored_names)
     pending, seen = _draw_edit_rows(grid, name, stored)
     _draw_leftover_fields(grid, pending, seen)
     # What `_apply_remap` has to treat differently: these frames are raw, so
@@ -1581,6 +1614,156 @@ class _RemapGrid:
     normalized: set[str] = dataclass_field(default_factory=set)
     #: The tables being added, whose proposal is a fresh auto-detect.
     added: set[str] = dataclass_field(default_factory=set)
+
+
+class _MappingTarget(NamedTuple):
+    """A table's menu choices, without retaining the frame in the callback."""
+
+    prefix: str
+    columns: Collection[str]
+    names: ColumnNames | None  # Only a normalized table has internal names.
+
+    def file_columns(self) -> dict[str, list[str]]:
+        """Match original headers, independent of unit notes or disambiguated labels."""
+        if self.names is None:
+            return {c: [c] for c in self.columns}
+        result: dict[str, list[str]] = {}
+        for column in self.columns:
+            entry = self.names.source(column)
+            if self.names.kind_of(column) == YOURS:
+                result.setdefault(column, []).append(column)
+            elif (
+                entry and entry.kind in (MAPPED, CONVERTED) and len(entry.sources) == 1
+            ):
+                result.setdefault(entry.sources[0], []).append(column)
+        return result
+
+
+def _copy_table_mapping(
+    kind: TableKind, schema: dict[str, Any], target: _MappingTarget
+) -> tuple[dict[str, Any], list[str]]:
+    """Match complete fields by file name, never part of a composite ID."""
+    columns = target.file_columns()
+    canon = next(c for table, _, _, c in _REMAP_TABLES if table == kind)
+    matched: dict[str, Any] = {}
+    skipped = []
+    for key, value in column_fields(schema).items():
+        field = FIELD.get((kind, key))
+        if not field:
+            continue
+        if not value:
+            matched[key] = None
+            continue
+        parts = list(value) if isinstance(value, (list, tuple)) else [value]
+        if (len(parts) > 1 and not field.multi) or any(c not in columns for c in parts):
+            skipped.append(f"{field.label} ({' + '.join(map(str, parts))})")
+            continue
+        # Trial and Text ID can come from the same column. Only Trial ID
+        # carries the suffix that distinguishes repeated readings.
+        preferred = canon.get(key)
+        mapped = [
+            preferred if preferred in columns[c] else columns[c][0] for c in parts
+        ]
+        matched[key] = mapped if field.multi else mapped[0]
+        unit = unit_key(key)
+        # A converted time column on a stored frame is already in milliseconds.
+        if unit in schema and (
+            target.names is None or target.names.kind_of(mapped[0]) != CONVERTED
+        ):
+            matched[unit] = schema[unit]
+    if kind is TableKind.WORDS:
+        _match_word_box(schema, matched, skipped, normalized=target.names is not None)
+    if not any(matched.values()):
+        return {}, skipped
+    return mapping_choices(kind, matched, wizard=False), skipped
+
+
+def _match_word_box(
+    schema: dict[str, Any],
+    matched: dict[str, Any],
+    skipped: list[str],
+    *,
+    normalized: bool,
+) -> None:
+    """Never switch coordinate formats with only part of a rectangle."""
+    edges = any(schema.get(key) for key in _BOX_EDGE_KEYS)
+    keys = _BOX_EDGE_KEYS if edges else _BOX_ORIGIN_KEYS
+    if edges and normalized:
+        skipped.append("Word box (only origin and size are available)")
+    elif all(matched.get(key) for key in keys):
+        return
+    for key in (*_BOX_EDGE_KEYS, *_BOX_ORIGIN_KEYS):
+        matched.pop(key, None)
+
+
+def _copy_editor_mapping(targets: dict[str, _MappingTarget]) -> None:
+    """Seed the draft before the next read, so newly selected IDs are read as text."""
+    source = st.session_state["remap_copy_from"]
+    stored = st.session_state["_datasets"][source]
+    schemas = stored_source_recipe(stored).get("schemas") or {}
+    copied = []
+    notes = []
+    for table, target in targets.items():
+        schema = schemas.get(table)
+        if not schema:
+            notes.append(f"No {TABLE_LABELS[table]} mapping in the source dataset.")
+            continue
+        picks, skipped = _copy_table_mapping(TableKind(table), schema, target)
+        if picks:
+            copied.append(TABLE_LABELS[table])
+            for key, value in picks.items():
+                # Retire the field's old control so a late edit cannot
+                # overwrite the copied choice, even if its value was unchanged.
+                model_key = f"{target.prefix}_{key}"
+                discard_editor_value(model_key)
+                st.session_state[model_key] = value
+        if skipped:
+            notes.append(
+                f"Could not match {TABLE_LABELS[table]} fields "
+                f"{md_literal(', '.join(skipped))}. Check these fields below."
+            )
+    st.session_state["_remap_copy_result"] = (
+        dataset_display_name(source),
+        copied,
+        notes,
+    )
+
+
+def _render_mapping_copy(
+    name: str, grid: _RemapGrid, stored_names: dict[str, Any]
+) -> None:
+    sources = mapping_sources(exclude=name)
+    if not sources:
+        return
+    targets = {
+        table: _MappingTarget(
+            prefix,
+            st.session_state.get(f"{prefix}_header")
+            or user_columns(grid.frames[table]),
+            ColumnNames.from_payload(stored_names.get(table))
+            if table in grid.normalized
+            else None,
+        )
+        for table, prefix in grid.prefixes.items()
+    }
+    row = st.container(horizontal=True, vertical_alignment="center", gap="small")
+    row.markdown("Copy from", width="content")
+    render_mapping_copy(
+        row,
+        sources,
+        prefix="remap",
+        on_copy=partial(_copy_editor_mapping, targets),
+    )
+    result = st.session_state.get("_remap_copy_result")
+    if result:
+        source, copied, notes = result
+        if copied:
+            st.caption(
+                f"Copied the {', '.join(copied)} mapping from **{md_literal(source)}**. "
+                "Review the fields below before saving."
+            )
+        for note in notes:
+            st.warning(note)
 
 
 def _stored_tables_into(

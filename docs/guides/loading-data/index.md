@@ -115,6 +115,13 @@ then matches both IDs.
   fixations, and the replay gives each fixation 250 ms. Duration measures are
   left empty, while counts, skips, regressions and landing positions are
   still computed.
+- A table that holds more than fixations, such as an export with one row per
+  gaze sample or one per eye event: map **Event type** to the column that
+  names each row's event (Tobii Pro Lab's `Eye movement type`, SMI BeGaze's
+  `Category`). Only the rows that name a fixation (`Fixation`, or `0`) are
+  read, and with **Fixation ID** mapped too, the rows that share one
+  fixation ID, duration and position are read as one fixation. The import,
+  and `scanpath-studio check`, say how many rows it left out.
 - A word box can supply either missing coordinate for display. An existing
   coordinate stays where it was recorded. Both missing coordinates put the
   fixation at the center of the word. Exports keep the recorded coordinates.
@@ -183,10 +190,17 @@ plot. This count includes positions recovered from matching word boxes. Review
 the X and Y mappings or use **Open tables** after import to inspect the rows.
 You can still use a chart such as duration by fixation index without positions.
 
-To import similar files again, click :material/download: **Download setup file**
-before **Add dataset**. Next time, choose **Start from** → **A setup file** and
-upload your tables: the column mapping, derived columns, character-box merge
-and recording setup are filled in.
+To reuse a mapping, choose **Start from** → **A dataset you added**, select
+the dataset and click **Copy column mapping**. You can do this before or after
+uploading your tables. Your recording setup and other import choices stay the
+same. Check any columns the app couldn't match and adjust the fields before
+clicking **Add dataset**. **Undo** restores the previous mapping.
+
+Use **Copy its setup** to copy the recording setup, extra fields, column
+derivation and character-box merge setting as well. To reuse a setup on
+another computer, click :material/download: **Download setup file** before
+**Add dataset**. On the other computer, choose **Start from** → **A setup
+file** and upload the setup file and your tables.
 
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../../assets/workflows/add-your-data_poster.webp" data-autoplay
@@ -351,6 +365,11 @@ public datasets on disk and lets you choose where future downloads go.
 
 Use :material/edit: **Edit dataset** to change its name, column mapping,
 recording setup or metadata, then click :material/check: **Save changes**.
+To reuse another imported dataset's mapping, open the dataset you want to
+change. Under **Data tables & column mapping**, select the other dataset
+under **Copy from** and click **Copy column mapping**. Review the fields
+before saving. The source dataset stays unchanged.
+
 **Download setup file** saves the mapping, recording setup and character-box
 merge, so you can apply them to similar data.
 

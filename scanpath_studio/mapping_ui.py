@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Required, TypedDict, Unpack, 
 import pandas as pd
 import streamlit as st
 
+from .column_names import is_multipleye_entry, stored_source_recipe
 from .data import (
     NUMERIC_SCHEMA_FIELDS,
     frame_fingerprint,
@@ -39,9 +40,11 @@ from .data_fields import (
     UNIT_SUFFIX,
     Place,
     TableKind,
+    Value,
     keys_placed,
     unit_key,
 )
+from .dataset_registry import dataset_display_name
 from .fields import LABEL_GAP, plain, row_label, tooltip
 from .icons import ICONS, icon_html, spoken
 from .keyword_check import check_keywords
@@ -140,6 +143,80 @@ FIX_FIELD_SPECS: list[dict[str, Any]] = [
 RAW_GAZE_FIELD_SPECS: list[dict[str, Any]] = [
     _form_spec(TableKind.RAW_GAZE, key) for key in FORM_ORDER[TableKind.RAW_GAZE]
 ]
+
+
+def mapping_sources(*, exclude: str | None = None) -> list[str]:
+    """Other uploads whose setup describes the user's own columns."""
+    return [
+        name
+        for name, entry in (st.session_state.get("_datasets") or {}).items()
+        if name != exclude and not is_multipleye_entry(entry)
+    ]
+
+
+def mapping_choices(
+    kind: TableKind, schema: dict[str, Any], *, wizard: bool
+) -> dict[str, Any]:
+    """The mapping controls a saved schema answers, including deliberate blanks."""
+    choices: dict[str, Any] = {}
+    for key, value in schema.items():
+        field = FIELD.get((kind, key))
+        if field is None or field.place in (Place.RESOLVED, Place.OFF):
+            continue
+        # Only Add also offers several columns for Participant and Text ID.
+        if field.multi or (
+            wizard
+            and kind is not TableKind.RAW_GAZE
+            and key in ("participant", "text_id")
+        ):
+            value = (
+                list(value)
+                if isinstance(value, (tuple, list))
+                else [value]
+                if value
+                else []
+            )
+        choices[key] = value
+        if field.value is Value.TIME:
+            # No declaration means use this column's header, even when the
+            # previous pick had a declared unit.
+            unit = schema.get(unit_key(key))
+            choices[unit_key(key)] = str(unit).lower() if unit else None
+    if kind is TableKind.WORDS and any(choices.get(k) for k in _ALL_BOX_KEYS):
+        choices["box_format"] = _default_box_format(choices)
+    return choices
+
+
+def render_mapping_copy(
+    row: DeltaGenerator,
+    sources: list[str],
+    *,
+    prefix: str,
+    on_copy: Callable[[], None],
+) -> None:
+    """Selecting a source is harmless until the user asks to copy it."""
+    key = f"{prefix}_copy_from"
+    if st.session_state.get(key) not in sources:
+        st.session_state[key] = sources[0]
+    source = row.selectbox(
+        "Dataset to copy from",
+        sources,
+        format_func=dataset_display_name,
+        key=key,
+        label_visibility="collapsed",
+        width=260,
+    )
+    entry = st.session_state["_datasets"][source]
+    available = any((stored_source_recipe(entry).get("schemas") or {}).values())
+    row.button(
+        "Copy column mapping",
+        key=f"{prefix}_copy_mapping",
+        on_click=on_copy,
+        disabled=not available,
+        help="Copy only the column mapping. Your recording setup and other choices stay the same."
+        if available
+        else "This dataset has no saved column mapping.",
+    )
 
 
 class _Picks(NamedTuple):
@@ -383,6 +460,21 @@ def _mapping_state_keys(
     return keys
 
 
+def _claimed_choice(key: str, prefix: str, columns: set[str]) -> bool:
+    """An explicit blank or a complete word box in a freshly seeded setup."""
+    value = st.session_state.get(key)
+    if key != f"{prefix}_box_format":
+        return value is None or (isinstance(value, list) and not value)
+    return (
+        isinstance(value, str)
+        and value in _BOX_SUBFIELDS
+        and all(
+            st.session_state.get(f"{prefix}_{part}") in columns
+            for part, _ in _BOX_SUBFIELDS[value]
+        )
+    )
+
+
 def forget_mapping_for_other_table(
     df: pd.DataFrame,
     state_key_prefix: str,
@@ -427,7 +519,10 @@ def forget_mapping_for_other_table(
     frame keeps what was filled in. A caller seeding keys *for* a dataset whose
     table has not been read yet stamps it first with :func:`claim_mapping`.
     """
-    columns_seen = tuple(str(column) for column in df.columns)
+    # A planned read may gain or lose columns just because a pick changed.
+    # Its full header is the stable set of choices on the screen.
+    header = st.session_state.get(f"{state_key_prefix}_header")
+    columns_seen = tuple(str(column) for column in (header or df.columns))
     signature = (dataset, columns_seen)
     marker = _mapped_columns_key(state_key_prefix)
     previous = st.session_state.get(marker)
@@ -445,10 +540,13 @@ def forget_mapping_for_other_table(
         # `_mapping_options` offers it ahead of this table's own columns: left
         # behind, it would blank every pick this table's columns could honour.
         st.session_state.pop(f"{state_key_prefix}_header", None)
+        st.session_state[marker] = (dataset, tuple(map(str, df.columns)))
         return
     columns = set(columns_seen)
     for key in keys:
         stored = st.session_state.get(key)
+        if previous[1] is None and _claimed_choice(key, state_key_prefix, columns):
+            continue
         if isinstance(stored, str) and stored != NONE_OPTION and stored in columns:
             continue
         # A declared unit goes with its column: kept while that column is.

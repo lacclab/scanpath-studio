@@ -312,6 +312,8 @@ def check_for_updates(
         + f"; this is v{info.version}."
     )
     if kind != "desktop":
+        if kind == "unknown":
+            message += " The installer could not be identified. Update with the tool that installed this copy."
         if kind == "vcs" and info.commit_pinned:
             message += (
                 f" This install is pinned to commit {info.ref}. Choose a new Git "

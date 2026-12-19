@@ -159,8 +159,8 @@ _RECORDING_TABLES = {
 # The sentence the Texts and Stimuli tables' caption adds when they have the
 # column naming the screens readers saw differently.
 STIMULUS_VERSIONS_NOTE = (
-    "Where readers saw different versions of a text, each version is"
-    " shown with the readers who saw it."
+    "Each distinct set of word IDs and spellings appears with its readers. "
+    "A missing word counts as a separate version."
 )
 
 _ENTITY_TABLES = {
@@ -514,6 +514,16 @@ def render_dataset_summary(
         ),
     )
     render_data_scope(scope, key="data_scope_stats")
+    omitted = fixations.attrs.get("omitted_screens") if fixations is not None else None
+    if omitted:
+        with st.expander(f"Screens left out of this dataset ({len(omitted):,})"):
+            st.dataframe(
+                pd.DataFrame(
+                    omitted, columns=["Participant", "Trial", "Screen", "Missing table"]
+                ),
+                hide_index=True,
+            )
+
     with st.container(key="data_totals"):
         size = st.grid(3, min_column_width=100, gap="small")
         for label, field, icon in (
@@ -940,16 +950,12 @@ def _render_derived_tables(
     if not panel.open:
         return
     with panel:
-        from scanpath_studio.experimental_setup import pixels_per_degree
+        from scanpath_studio.dataset_setup import active_setup_snapshot
 
-        try:
-            ppd = pixels_per_degree(
-                float(st.session_state.get("global_viewing_distance_mm", 800.0)),
-                float(st.session_state.get("global_canvas_width", 1200.0)),
-                float(st.session_state.get("global_monitor_width_mm", 597.0)),
-            )
-        except (TypeError, ValueError):
-            ppd = None
+        # A screen or viewing distance assumed for display cannot establish
+        # the visual angle or angular velocity of the recorded movements.
+        setup = active_setup_snapshot()
+        ppd = setup.measured_px_per_degree if setup is not None else None
         derived = _c_derived_tables(
             words_filtered,
             fixations_filtered,

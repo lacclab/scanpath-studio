@@ -322,6 +322,7 @@ STREAMLIT_FREE = frozenset(
         "keyword_check",
         "lazy_streamlit",
         "link_names",
+        "mapping_document",
         "measures",
         "metadata",
         "model_scanpaths",

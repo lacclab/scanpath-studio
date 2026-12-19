@@ -115,6 +115,7 @@ from scanpath_studio.controls import (
     render_plot_controls,
     render_viz_reset,
     retake_design_baseline,
+    shadow_key_missing,
     shadow_widget_key,
     shown_compare_scanpaths,
     static_plot_view,
@@ -131,6 +132,7 @@ from scanpath_studio.data import (
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
+    in_fixation_order,
     position_summary,
     text_column,
     user_columns,
@@ -146,6 +148,7 @@ from scanpath_studio.data_source import (
     THIS_DATASET,
     SecondaryDataset,
     current_dataset_name,
+    current_dataset_token,
     load_secondary_dataset,
     secondary_dataset_options,
     snapshot_for,
@@ -232,6 +235,7 @@ from scanpath_studio.plots import (
     make_scanpath_figure,
     maybe_add_duration_key,
     normalize_legend_layout,
+    place_stimulus_image,
     reading_stimulus_image,
     replay_figure,
     replay_page,
@@ -261,6 +265,8 @@ from scanpath_studio.readings import (
     TRIAL_ID_PART_SEPARATOR,
     align_compare_columns,
     align_compare_frames,
+    comparison_frame,
+    comparison_rows,
     compute_trial_stats,
     extract_trial,
     fixation_range,
@@ -268,8 +274,6 @@ from scanpath_studio.readings import (
     qualified_participant,
     qualify_for_compare,
     reading_key,
-    self_compare_participant,
-    separate_self_compare,
     trial_id_help,
     trial_id_layout,
     trial_id_shown,
@@ -2779,7 +2783,7 @@ def _compare_source_choices() -> tuple[list[str], dict[str, bool], dict[str, str
     options = [
         (name, ready, why)
         for name, ready, why in secondary_dataset_options(
-            exclude=st.session_state.get("data_source_choice")
+            exclude=current_dataset_token()
         )
         if ready or name in picked
     ]
@@ -3146,7 +3150,7 @@ def _this_dataset_pool(
     raw_gaze: pd.DataFrame | None,
 ) -> SecondaryDataset:
     """Scanpath A's whole dataset as a pool a slot after B draws from."""
-    name = str(st.session_state.get("data_source_choice") or THIS_DATASET)
+    name = str(current_dataset_token() or THIS_DATASET)
     words = pd.DataFrame() if words is None else words
     fixations = pd.DataFrame() if fixations is None else fixations
     return SecondaryDataset(
@@ -3386,69 +3390,6 @@ def _render_compare_extra(
     return meta
 
 
-def _merge_compare_extras(
-    frames: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None],
-    metas: list[dict[str, Any]],
-    *,
-    taken: tuple[tuple[str, str], ...],
-    fields: tuple[str, str],
-    align_algorithm: str,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]:
-    """A and B's merged comparison frames with the slots after B appended,
-    each drift-corrected and placed as B is. A reading already drawn is
-    renamed apart with its letter, as B is when it is A's own trial; each
-    meta's ``figure_participant`` is the id it is sliced by."""
-    words, fixations, samples = frames
-    seen = set(taken)
-    parts_words, parts_fix, parts_raw = [words], [fixations], [samples]
-    for meta in metas:
-        fix = _drift_corrected(meta["fixations"], meta["words"], align_algorithm)
-        fix, raw = chart_axes.comparison_coordinates(fix, meta["raw_gaze"], fields)
-        extra_words = meta["words"]
-        figure_id = str(meta["participant"])
-        if (figure_id, str(meta["trial"])) in seen:
-            letter = meta["letter"]
-            extra_words, fix = (
-                separate_self_compare(frame, figure_id, letter)
-                for frame in (extra_words, fix)
-            )
-            if raw is not None:
-                raw = separate_self_compare(raw, figure_id, letter)
-            figure_id = self_compare_participant(figure_id, letter)
-        seen.add((figure_id, str(meta["trial"])))
-        meta["figure_participant"] = figure_id
-        parts_words.append(extra_words)
-        parts_fix.append(fix)
-        parts_raw.append(raw)
-    merged_words = pd.concat(align_compare_frames(*parts_words)[0])
-    merged_fix = pd.concat(align_compare_frames(*parts_fix)[0])
-    merged_raw = samples
-    if samples is not None:
-        raws = [raw for raw in parts_raw if raw is not None and not raw.empty]
-        merged_raw = pd.concat(align_compare_frames(*raws)[0]) if raws else samples
-        # Named by how it was made, so the figure's key does not hash every
-        # sample of every reading on each run.
-        parents = [samples] + [
-            frame
-            for meta in metas
-            for frame in (meta["raw_gaze"], meta["fixations"], meta["words"])
-            if frame is not None
-        ]
-        assign_derived(
-            merged_raw,
-            "comparison_raw_gaze_extras",
-            tuple(parents),
-            (
-                fields,
-                align_algorithm,
-                tuple(
-                    (meta["figure_participant"], str(meta["trial"])) for meta in metas
-                ),
-            ),
-        )
-    return merged_words, merged_fix, merged_raw
-
-
 @dataclass(frozen=True, eq=False)
 class _SelectorFrames:
     """A's frames as B's selector reads them: A's filtered pool, and the
@@ -3535,7 +3476,7 @@ def _this_dataset_candidates(
         full_words = pd.DataFrame()
     if full_fixations is None:
         full_fixations = pd.DataFrame()
-    current_name = str(st.session_state.get("data_source_choice") or THIS_DATASET)
+    current_name = str(current_dataset_token() or THIS_DATASET)
     raw_gaze_all = frames.raw_gaze_all
     filter_source = SecondaryDataset(
         name=current_name,
@@ -4620,7 +4561,7 @@ def _servable_image_path(path: str | None, source: str | None = None) -> str | N
     from scanpath_studio.constants import UPLOAD_CHOICE
 
     if source is None:
-        source = cast("str | None", st.session_state.get("data_source_choice"))
+        source = current_dataset_token()
     if source == UPLOAD_CHOICE or source in (st.session_state.get("_datasets") or {}):
         return None
     return path
@@ -4657,15 +4598,13 @@ def _span_fixated_note(
     span_words = trial_words[_flag_mask(trial_words[mask_col])]
     if span_words.empty:
         return ""
-    from scanpath_studio.measures import fixation_in_text_mask
+    from scanpath_studio.measures import fixation_in_text_mask, total_fixation_ms
 
     mask = fixation_in_text_mask(trial_fixations, span_words)
     n = int(mask.sum())
     if n == 0:
         return ' <span style="color:#dc3545;">— not fixated</span>'
-    dwell = float(
-        pd.to_numeric(trial_fixations.loc[mask, "duration_ms"]).sum(min_count=1)
-    )
+    dwell = total_fixation_ms(trial_fixations.loc[mask])
     fixed = plural(n, "fixation") + (f", {dwell:.0f} ms" if pd.notna(dwell) else "")
     return f' <span style="color:#198754;">— {fixed}</span>'
 
@@ -4969,12 +4908,16 @@ def _trial_duration_ms(trial_fixations: pd.DataFrame) -> float | None:
 
     if not {"timestamp_ms", "duration_ms"} <= set(trial_fixations.columns):
         return None
-    ordered = trial_fixations.sort_values("timestamp_ms", kind="stable")
+    ordered = in_fixation_order(trial_fixations)
     onsets, recorded = fixation_clock(ordered)
     if not recorded:
         return None
-    duration = pd.to_numeric(ordered["duration_ms"], errors="coerce").fillna(0)
-    return float((onsets + duration.to_numpy(dtype=float)).max())
+    duration = pd.to_numeric(ordered["duration_ms"], errors="coerce").to_numpy(
+        dtype=float, na_value=np.nan
+    )
+    if not len(onsets) or not np.isfinite(duration[onsets == onsets[-1]]).all():
+        return None
+    return float(np.nanmax(onsets + duration))
 
 
 def _duration_label(fixations: pd.DataFrame) -> str:
@@ -5212,7 +5155,7 @@ def _current_figure_config(
         base_font_size=base_font_size,
         trial_raw_gaze=trial_raw_gaze,
         font_family=font_family,
-        data_source=st.session_state.get("data_source_choice"),
+        data_source=current_dataset_token(),
         app_version=__version__,
         exported_at=datetime.now().isoformat(timespec="seconds"),
         compare_styles=compare_styles,
@@ -5405,7 +5348,7 @@ def _compare_setups(
             "Scanpath B's dataset doesn't record its screen, so there's no way "
             "to tell whether the two trials share screen coordinates."
         )
-    active = str(st.session_state.get("data_source_choice") or "")
+    active = str(current_dataset_token() or "")
     setup_a = replace(
         snapshot_for(active, words, fixations),
         canvas_width=int(canvas_width),
@@ -7484,7 +7427,7 @@ def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | 
     # so the user sets it, and `_render_anim_info` says when the
     # frame limit coarsened it.
     def _apply_anim_quality(widget_key: str) -> None:
-        if widget_key not in st.session_state:
+        if shadow_key_missing(widget_key):
             return  # the menu was not drawn: no pick to apply
         quality = st.session_state[widget_key]
         st.session_state["global_anim_quality"] = quality
@@ -7929,7 +7872,7 @@ def _position_preview_switch(reading: _StaticReading, view: _StaticView) -> bool
     if "fixations snapped to lines" not in view.detected_reasons or reading.words.empty:
         return False
     preview_scope = (
-        st.session_state.get("data_source_choice"),
+        current_dataset_token(),
         reading.participant,
         reading.trial,
         reading.screen,
@@ -9967,7 +9910,11 @@ def _plan_compare(
                 or (cmp.window.timed_b is not None and cmp.mode.compares)
             )
             if animate
-            else (trial.has_raw_gaze or not compare_raw_gaze.empty)
+            else (
+                trial.has_raw_gaze
+                or not compare_raw_gaze.empty
+                or any(not m["raw_gaze"].empty for m in cmp.selection.extra_metas)
+            )
         )
     )
     rail.viz_settings["caption_raw_gaze"] = trial.raw_shown and (
@@ -9993,8 +9940,7 @@ def _plan_compare(
             cmp.selection.extra_metas,
             cmp.selection.screen,
         )
-    # From here on, B's *figure* id is the namespaced one — the merged
-    # frames below carry it, and `make_comparison_figure` slices by exactly that.
+    # A cross-dataset legend may qualify B's reader name for display.
     figure_compare_participant = (
         compare_meta["participant"] if compare_meta else cmp.selection.participant
     )
@@ -10154,9 +10100,11 @@ def _illustrated_settings(
     # figure's cache key is unchanged.
     if mode.compares:
         figure_settings["fixation_flags_b"] = compare_b_filters()["fixation_flags"]
-    source_names = [st.session_state.get("data_source_choice")]
+    source_names = [current_dataset_token()]
     if mode.compares and data_source is not None:
         source_names.append(data_source.name)
+    extras = cmp.selection.extra_metas if mode.compares else ()
+    source_names.extend(meta.get("dataset") for meta in extras if meta.get("dataset"))
     detected_reasons = illustration_reasons(
         {
             **viz_settings,
@@ -10180,6 +10128,17 @@ def _illustrated_settings(
         fixation_flags_b=figure_settings.get("fixation_flags_b"),
         fix_index_range_b=cmp.window.window_b if mode.compares else None,
         full_fixation_range_b=cmp.window.full_b if mode.compares else None,
+        extra_filters=[
+            (
+                _extra_style(viz_settings.get("compare_styles_extra"), meta).get(
+                    "fixation_flags"
+                ),
+                meta.get("fix_window"),
+                meta.get("full_fix_range"),
+            )
+            for meta in extras
+            if not meta["fixations"].empty
+        ],
     )
     label_reasons = resolve_label_reasons(
         viz_settings.get("illustration_label", "Auto"), detected_reasons
@@ -10322,8 +10281,6 @@ class _CompareFrames(NamedTuple):
     raw_gaze: pd.DataFrame | None
     #: The numeric fixation columns two datasets share, across datasets.
     shared_numeric: frozenset[str] | None
-    #: B's figure id when B is A's own trial.
-    self_compare_id: str | None
 
 
 def _merged_compare_frames(
@@ -10338,88 +10295,56 @@ def _merged_compare_frames(
     cmp = ctx.compare
     compare_meta = cmp.meta
     plot_fixations, plot_compare_fix = drift.plot_fixations, drift.plot_compare_fix
-    # `make_comparison_figure` pulls exactly the two selected trials out of the
-    # frame it is handed (its shared colour range included), so a frame holding
-    # just those two corrected scanpaths is equivalent to patching the whole
-    # filtered corpus — and far cheaper. Untouched when correction is off.
-    # Two corpora rarely ship the same columns, and a bare concat of
-    # disjoint frames warns and churns dtypes — align onto the union first. The
-    # shared numeric set feeds the metric gate below.
     if not (cmp.comparing and compare_meta is not None):
-        return _CompareFrames(reading.words, plot_fixations, None, None, None)
-    selected_participant, selected_trial, _ = ctx.selected
-    compare_trial = cmp.selection.trial
-    shared_numeric: frozenset[str] | None = None
-    self_compare_figure_id: str | None = None
-    cmp_raw_gaze: pd.DataFrame | None = None
-    chart_fix_a, chart_raw_a = chart_axes.comparison_coordinates(
-        plot_fixations, reading.raw_gaze, fields
-    )
-    chart_fix_b, chart_raw_b = chart_axes.comparison_coordinates(
-        plot_compare_fix, plan.raw_gaze, fields
-    )
-    words_a, words_b, _ = _align_compare_columns(reading.words, compare_meta["words"])
-    fix_a, fix_b, shared_fix = _align_compare_columns(chart_fix_a, chart_fix_b)
-    if not plan.cross_dataset and (
-        str(plan.figure_participant),
-        str(compare_trial),
-    ) == (str(selected_participant), str(selected_trial)):
-        # B is A's own trial. Rename B's copy apart for the figure
-        # only — `make_comparison_figure` slices by (participant, trial).
-        words_b = separate_self_compare(words_b, selected_participant)
-        fix_b = separate_self_compare(fix_b, selected_participant)
-        chart_raw_b = separate_self_compare(
-            cast("pd.DataFrame", chart_raw_b), selected_participant
-        )
-        self_compare_figure_id = self_compare_participant(selected_participant)
-    cmp_words = pd.concat([words_a, words_b])
-    cmp_fixations = pd.concat([fix_a, fix_b])
+        return _CompareFrames(reading.words, plot_fixations, None, None)
+    extras = cmp.selection.extra_metas
+    words = [reading.words, compare_meta["words"], *(meta["words"] for meta in extras)]
+    events = [
+        plot_fixations,
+        plot_compare_fix,
+        *(
+            _drift_corrected(meta["fixations"], meta["words"], drift.align_algorithm)
+            for meta in extras
+        ),
+    ]
+    samples = [reading.raw_gaze, plan.raw_gaze, *(m["raw_gaze"] for m in extras)]
+    projected = [
+        chart_axes.comparison_coordinates(fix, raw, fields)
+        for fix, raw in zip(events, samples, strict=True)
+    ]
+    fixations = [fix for fix, _ in projected]
+    # Check availability before stacking. An all-null column inserted to
+    # align one dataset with another does not make the field available.
+    shared = None
+    if plan.cross_dataset or any(m.get("dataset") for m in extras):
+        _, shared = align_compare_frames(*fixations)
+    raw_gaze = None
     if plan.shows_raw_gaze:
-        cmp_raw_gaze = pd.concat(
-            _align_compare_columns(
-                cast("pd.DataFrame", chart_raw_a), cast("pd.DataFrame", chart_raw_b)
-            )[:2]
+        raw_gaze = comparison_frame(
+            *(raw if raw is not None else pd.DataFrame() for _, raw in projected)
         )
-        # Named by what it is made from, so the comparison's key does not
-        # hash every sample of both readings on each rerun. Each reading's
-        # time origin is an input too: it is read off the whole reading
-        # (`chart_axes.origin_ms`), not the screen's rows.
+        # Keep gaps in the sequence in the cache key too. A lone sample
+        # layer on C must not be reused for the same rows on D.
         assign_derived(
-            cmp_raw_gaze,
+            raw_gaze,
             "comparison_raw_gaze",
-            (reading.raw_gaze, plan.raw_gaze, plot_fixations, plot_compare_fix),
+            tuple(frame for frame in (*samples, *events) if frame is not None),
             (
                 fields,
-                self_compare_figure_id,
-                str(selected_participant),
-                *(
+                tuple(frame is not None for frame in samples),
+                tuple(
                     None if pd.isna(origin) else float(origin)
-                    for origin in (
-                        chart_axes.origin_ms(plot_fixations),
-                        chart_axes.origin_ms(plot_compare_fix),
-                    )
+                    for origin in map(chart_axes.origin_ms, events)
                 ),
             ),
         )
-    if plan.cross_dataset:
-        shared_numeric = cast("frozenset[str]", shared_fix)
-    if cmp.selection.extra_metas:
-        cmp_words, cmp_fixations, cmp_raw_gaze = _merge_compare_extras(
-            (cmp_words, cmp_fixations, cmp_raw_gaze),
-            cmp.selection.extra_metas,
-            taken=(
-                (str(selected_participant), str(selected_trial)),
-                (
-                    str(self_compare_figure_id or plan.figure_participant),
-                    str(compare_trial),
-                ),
-            ),
-            fields=fields,
-            align_algorithm=drift.align_algorithm,
-        )
-    return _CompareFrames(
-        cmp_words, cmp_fixations, cmp_raw_gaze, shared_numeric, self_compare_figure_id
-    )
+    # Fingerprint the inputs too. The same stacked values may have come
+    # from a missing column on one path or a supplied, entirely blank one.
+    stacked_words = comparison_frame(*words)
+    stacked_fixations = comparison_frame(*fixations)
+    assign_derived(stacked_words, "comparison_words", tuple(words))
+    assign_derived(stacked_fixations, "comparison_fixations", tuple(fixations))
+    return _CompareFrames(stacked_words, stacked_fixations, raw_gaze, shared)
 
 
 @dataclass(frozen=True, eq=False)
@@ -10664,27 +10589,31 @@ def _overlay_warning(ctx: _ViewContext, figure: _FigurePlan) -> None:
         (reading.words, reading.fixations),
         *((m["words"], m["fixations"]) for m in (cmp.meta, *cmp.selection.extra_metas)),
     ]
-    note = overlay.warning(
+    word_axis = not replay and "word_id" in fields
+    reason = overlay.mismatch(
         pages,
-        figure.settings.with_overrides(compare_stimulus=figure.compare.stimulus),
-        replay=replay,
-        word_axis=not replay and "word_id" in fields,
+        word_axis=word_axis,
         samples=(figure.window.timed_a, cmp.window.timed_b)
         if replay and ctx.trial.raw_shown
         else (),
     )
-    if note:
+    if reason:
+        note = overlay.warning_text(
+            reason,
+            pages,
+            figure.settings.with_overrides(compare_stimulus=figure.compare.stimulus),
+            replay=replay,
+            word_axis=word_axis,
+        )
         host = ctx.selection.layout.plot_notes_slot
-        if note.startswith("Different texts"):
+        if reason is overlay.Mismatch.TEXTS:
             detail = _different_texts_note(
                 _named_text_id(reading.fixations, reading.words),
                 _named_text_id(cmp.meta["fixations"], cmp.meta["words"]),
-                word_axis=not replay and "word_id" in fields,
+                word_axis=word_axis,
             )
             if detail:
-                note = (
-                    detail if "word_id" in fields and not replay else f"{note} {detail}"
-                )
+                note = detail if word_axis else f"{note} {detail}"
         banner = host.container(
             key="overlay_warning",
             horizontal=True,
@@ -10928,8 +10857,7 @@ def _draw_view_comparison(
             ),
             primary_combo_row=rail.combo_row,
             download_name=f"scanpath_{_safe_filename(save_slug)}",
-            figure_participant_b=figure.frames.self_compare_id
-            or plan.figure_participant,
+            figure_participant_b=plan.figure_participant,
             raw_gaze=figure.frames.raw_gaze,
             extra_metas=cmp.selection.extra_metas,
         )
@@ -10965,7 +10893,7 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
         else "Select rows here. To highlight them in the figure, use a single static plot.",
     )
     scope = (
-        st.session_state.get("data_source_choice"),
+        current_dataset_token(),
         selected_participant,
         selected_trial,
         reading.screen,
@@ -11392,16 +11320,11 @@ def _comparison_image_b(
     )
     if own is None:
         return none
-    path, (width, height), (ox, oy) = own
-    if not dataset:
-        scale = float(viz_settings.get("stimulus_image_scale", 1.0)) or 1.0
-        width, height = width * scale, height * scale
-        ox += float(viz_settings.get("stimulus_image_offset_x", 0.0))
-        oy += float(viz_settings.get("stimulus_image_offset_y", 0.0))
+    path, size, origin = place_stimulus_image(own, {} if dataset else viz_settings)
     return {
         "background_image_b": path,
-        "background_image_size_b": (float(width), float(height)),
-        "background_image_origin_b": (float(ox), float(oy)),
+        "background_image_size_b": size,
+        "background_image_origin_b": origin,
     }
 
 
@@ -11567,8 +11490,10 @@ def _comparison_labels(
             0,
             selected_participant,
             selected_trial,
-            extract_trial(words_filtered, selected_participant, selected_trial),
-            extract_trial(fixations_filtered, selected_participant, selected_trial),
+            comparison_rows(words_filtered, 0, (selected_participant, selected_trial)),
+            comparison_rows(
+                fixations_filtered, 0, (selected_participant, selected_trial)
+            ),
             dataset_name=current_dataset_name(),
         )
     if st.session_state.get("cmp1_label_pattern"):
@@ -11576,8 +11501,10 @@ def _comparison_labels(
             1,
             compare_participant,
             compare_trial,
-            extract_trial(words_filtered, frame_participant_b, compare_trial),
-            extract_trial(fixations_filtered, frame_participant_b, compare_trial),
+            comparison_rows(words_filtered, 1, (frame_participant_b, compare_trial)),
+            comparison_rows(
+                fixations_filtered, 1, (frame_participant_b, compare_trial)
+            ),
             dataset_name=dataset_b,
         )
 
@@ -11658,7 +11585,7 @@ def _comparison_overrides(
     # no reason to think B read A's page. B's own image is resolved next.
     overrides["canvas_b"] = canvas_b or canvas_a
     _apply_comparison_pages(overrides, inp, view, labels)
-    if inp.cross_dataset:
+    if inp.cross_dataset or view.shared_numeric is not None:
         dropped_metric = _drop_unshared_metrics(
             overrides, settings, view.shared_numeric
         )
@@ -11690,7 +11617,7 @@ def _apply_comparison_pages(
     primary_text_id = labels.primary_text_id
     own_b = _own_page_b(viz_settings, compare_meta)
     if view.layout in {"side_by_side", "stacked"}:
-        a_words = extract_trial(inp.words, selected_participant, selected_trial)
+        a_words = comparison_rows(inp.words, 0, (selected_participant, selected_trial))
         b_words = (compare_meta or {}).get("words", pd.DataFrame())
         # B's panel over B's page. Only a split layout draws that slot, so an
         # overlay leaves it empty rather than carry (and quote) a page it hides.
@@ -11759,7 +11686,7 @@ def _render_comparison_notes(
     if resolved.dropped_metric:
         st.caption(
             f"{ICONS['warning']} **{active_all(st.session_state).field_label(resolved.dropped_metric)}** "
-            "isn't in both datasets, so this comparison is drawn without it. "
+            "isn't in every dataset, so this comparison is drawn without it. "
             "Your choice is kept for same-dataset comparisons."
         )
 
@@ -11877,14 +11804,14 @@ def _render_comparison_figure(
 ) -> go.Figure:
     """Render comparison figure for two trials, or up to four with
     ``extra_metas`` (`_render_compare_extras`, merged into the frames by
-    `_merge_compare_extras`).
+    `_merged_compare_frames`).
 
     ``raw_gaze`` is both readings' samples, keyed like the merged
     frames, or ``None`` when the layer is off or neither reading has any.
 
     ``figure_participant_b`` is the id B's rows carry in the merged
-    frames. Cross-dataset and self-comparisons qualify that id so the two
-    readings can be sliced independently. Labels keep the reader's own id.
+    frames. Prepared comparisons select by slot even when multiple paths
+    have the same reader name and trial ID.
 
     ``fixations_filtered`` carries both scanpaths, already resolved by the
     caller: each scanpath's own fixation-index window is applied upstream, and
@@ -11952,7 +11879,7 @@ def _render_comparison_figure(
     trials = (
         (selected_participant, selected_trial),
         (labels.frame_participant_b, compare_trial),
-        *((meta["figure_participant"], meta["trial"]) for meta in extra_metas),
+        *((meta["participant"], meta["trial"]) for meta in extra_metas),
     )
     fig_compare = _cached_comparison_figure(
         words_filtered,
@@ -11973,8 +11900,8 @@ def _render_comparison_figure(
     _apply_title_caption(
         fig_compare,
         viz_settings,
-        extract_trial(words_filtered, selected_participant, selected_trial),
-        extract_trial(fixations_filtered, selected_participant, selected_trial),
+        comparison_rows(words_filtered, 0, (selected_participant, selected_trial)),
+        comparison_rows(fixations_filtered, 0, (selected_participant, selected_trial)),
         selected_participant,
         trial=selected_trial,
         combo_row=primary_row,

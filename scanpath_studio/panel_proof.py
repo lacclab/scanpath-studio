@@ -11,6 +11,20 @@ if TYPE_CHECKING:
     import plotly.graph_objects as go
 
 
+def _text_category(trace: go.Scatter) -> str | None:
+    """The two kinds of printed labels. A heart glyph is a marker."""
+    role = trace.meta.get("scanpath_role") if isinstance(trace.meta, dict) else None
+    if role:
+        if role == "outline" or (role == "event" and trace.mode == "text"):
+            return None
+        words = role == "word"
+    else:
+        words = trace.name == "words"  # Captures made before role tags.
+        if not words and trace.mode == "text" and trace.hoverinfo != "skip":
+            return None
+    return "Stimulus words" if words else "Fixation labels"
+
+
 def describe(figure: go.Figure, width_mm: float) -> dict[str, Any]:
     """Measure the existing layout after uniform scaling to the total print width."""
     if not math.isfinite(width_mm) or not 1 <= width_mm <= 2000:
@@ -30,12 +44,12 @@ def describe(figure: go.Figure, width_mm: float) -> dict[str, Any]:
     for trace in figure.data:
         if "text" not in (getattr(trace, "mode", "") or ""):
             continue
-        if trace.name != "words" and trace.mode == "text" and trace.hoverinfo != "skip":
-            continue  # A heart marker is drawn as a text glyph.
+        name = _text_category(trace)
+        if name is None:
+            continue
         size = trace.textfont.size
         if not isinstance(size, (int, float)) or not size:
             continue
-        name = "Stimulus words" if trace.name == "words" else "Fixation labels"
         font_sizes.setdefault(name, set()).add(round(size * factor, 2))
     for annotation in figure.layout.annotations[:2]:
         size = annotation.font.size or figure.layout.font.size or 12

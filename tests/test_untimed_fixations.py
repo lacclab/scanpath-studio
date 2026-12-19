@@ -18,6 +18,7 @@ from scanpath_studio import api, measures, plots
 from scanpath_studio.data import (
     DURATION_MISSING,
     shareable_frame,
+    synthesized_onset_mask,
     table_kind_of_columns,
 )
 from scanpath_studio.export import pattern_fields
@@ -65,7 +66,7 @@ def _load():
 def test_a_table_without_durations_loads_with_every_duration_missing():
     _words, fixations = _load()
     assert fixations["duration_ms"].isna().all()
-    # Missing, not a blank read as 0 ms: the blank-cell mark is not set.
+    # An absent column has no individual blank cells to mark.
     assert DURATION_MISSING not in fixations
     assert len(fixations) == len(PREDICTED)
 
@@ -191,3 +192,70 @@ def test_reading_time_is_unknown_not_zero():
     assert np.isnan(stats["total_reading_time_ms"])
     fields = pattern_fields("model", "t1", words, fixations, {})
     assert fields["reading_time_s"] == ""
+
+
+def test_incomplete_clock_keeps_row_order_and_export_preserves_a_real_zero():
+    supplied = PREDICTED.assign(
+        timestamp_ms=[200, np.nan, 50, 70], duration_ms=[0, np.nan, 50, 50]
+    )
+    timed = supplied.assign(trial_id="t2", timestamp_ms=[200, 30, 30, 180])
+    _, frame = api.load_scanpath_data(
+        None, pd.concat([supplied, timed], ignore_index=True), names="canonical"
+    )
+    assert frame["order_in_trial"].tolist() == [1, 2, 3, 4, 4, 1, 2, 3]
+    exported = shareable_frame(frame)
+    np.testing.assert_equal(
+        exported["duration_ms"].to_numpy()[:4], [0.0, np.nan, 50.0, 50.0]
+    )
+    np.testing.assert_equal(
+        exported["timestamp_ms"].to_numpy()[:4], [200.0, np.nan, 50.0, 70.0]
+    )
+
+
+def test_a_screen_clock_tie_is_not_broken_by_the_shortest_duration():
+    supplied = PREDICTED.assign(
+        screen_id=["a", "a", "b", "b"],
+        screen_index=[1, 1, 2, 2],
+        screen_timestamp_ms=[10, 10, np.nan, 20],
+        duration_ms=[90, 10, 100, 200],
+    )
+    _, frame = api.load_scanpath_data(None, supplied, names="canonical")
+    assert frame["order_in_screen"].tolist() == [1, 2, 1, 2]
+
+
+def test_an_incomplete_duration_is_not_a_trial_total():
+    from scanpath_studio import tabs
+    from scanpath_studio.trial_filters_ui import SUMMARY_CHIP_FIELDS
+
+    frame = PREDICTED.assign(
+        timestamp_ms=[0, 200, 400, 600], duration_ms=[200.0, np.nan, 180.0, 100.0]
+    )
+    assert np.isnan(compute_trial_stats(WORDS, frame)["total_reading_time_ms"])
+    assert pattern_fields("model", "t1", WORDS, frame, {})["reading_time_s"] == ""
+    assert SUMMARY_CHIP_FIELDS["@reading_time_s"] not in {
+        row["Field"] for row in tabs._summary_rows(WORDS, frame)
+    }
+    assert tabs._trial_duration_ms(frame) == 700
+    frame.loc[3, "duration_ms"] = np.nan
+    assert tabs._trial_duration_ms(frame) is None
+    assert measures.total_fixation_ms(frame.fillna(0)) == 380
+
+
+@pytest.mark.parametrize("dtype", ["Int64", "Float64", "int64[pyarrow]"])
+def test_nullable_times_keep_blanks_in_measures_and_pace_replay(dtype):
+    words, fixations = api.load_scanpath_data(
+        WORDS,
+        PREDICTED.assign(
+            duration_ms=pd.array([100, None, 200, 100], dtype=dtype),
+            timestamp_ms=pd.array([0, None, 250, 600], dtype=dtype),
+        ),
+        names="canonical",
+    )
+    assert synthesized_onset_mask(fixations).tolist() == [False, True, False, False]
+    onsets, recorded = measures.fixation_clock(fixations)
+    assert not recorded and np.isfinite(onsets).all()
+    totals = measures.compute_per_word_measures(fixations, words).set_index("word_id")[
+        "total_fixation_duration_ms"
+    ]
+    assert totals.loc[1] == 100 and pd.isna(totals.loc[3])
+    api.animate_scanpath(words, fixations)

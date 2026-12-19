@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from itertools import count
-from typing import Literal, TypeVar, cast
+from typing import Literal, Protocol, TypeVar, cast
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import get_script_run_ctx
@@ -362,6 +362,98 @@ class ModelMenu:
             ss[key] = result
             slot.value = _snapshot(result)
         return result
+
+
+def shadow_stem(widget_key: str) -> str:
+    """The name a `shadow_widget_key` key was made from (``_{name}__w{n}``),
+    or ``widget_key`` itself when it is not one."""
+    name, sep, generation = widget_key.rpartition("__w")
+    if sep and name.startswith("_") and generation.isdigit():
+        return name[1:]
+    return widget_key
+
+
+def shadow_widget_key(name: str, value: object, *, seed: bool = True) -> str:
+    """The key a shadow widget showing ``value`` is drawn under.
+
+    A shadow shows a value derived from wire keys it does not own, and writes
+    them only from its own ``on_change``. Inside a popover a browser
+    that once showed the widget keeps sending back the value it last showed, so
+    a shadow re-seeded under one fixed key could take that stale value for a
+    pick and write it back over a change made elsewhere (a link, a settings
+    file, a design, another dataset). So, like the fixation window's slider,
+    the widget moves to a fresh key whenever ``value`` changed without it: a
+    widget the browser has never seen has nothing old to send back. Returns
+    the key to draw under; its value is already ``value``.
+
+    ``seed=False`` leaves the fresh key out of session state, and the caller
+    passes ``value`` as the widget's own ``value=`` / ``index=``. Prefer it: a
+    widget made inside a *closed* popover never receives a value set through
+    session state, so the browser mounts it at its built-in default — a colour
+    picker's ``#000000`` — and sends that back on the next rerun as if picked
+    (the background turning black on a dataset switch). A widget's own default
+    is in the element itself, so it mounts right whenever it is opened."""
+    ss = st.session_state
+    gen_key = f"_{name}_gen"
+    generation = int(ss.get(gen_key) or 0)
+    widget_key = f"_{name}__w{generation}"
+    # Streamlit removes the widget when its menu closes. Keep its last shown
+    # value so reopening an unchanged menu can reuse its browser identity.
+    last_values = ss.setdefault("_shadow_display_values", {})
+    if not generation or ss.get(widget_key, last_values.get(name)) != value:
+        ss.pop(widget_key, None)
+        generation += 1
+        ss[gen_key] = generation
+        widget_key = f"_{name}__w{generation}"
+    last_values[name] = value
+    if seed and widget_key not in ss:
+        ss[widget_key] = value
+    return widget_key
+
+
+def shadow_key_missing(*keys: str) -> bool:
+    """Also reject a retired editor whose old value arrived in a late packet."""
+    state = st.session_state
+    for key in keys:
+        if key not in state:
+            return True
+        name = shadow_stem(key)
+        if name != key and (
+            f"_{name}_gen" not in state or key != _current_shadow(state, name)
+        ):
+            return True
+    return False
+
+
+class _EditorState(Protocol):
+    """The editor registry can be read both in a live run and in an AppTest."""
+
+    def __getitem__(self, key: str, /) -> object: ...
+
+
+def _current_shadow(state: _EditorState, name: str) -> str:
+    key = f"_{name}_gen"
+    return f"_{name}__w{state[key]}"
+
+
+def editor_bindings(state: _EditorState) -> dict[str, str]:
+    """Physical control key to the model setting or derived value it edits."""
+    try:
+        active = cast("_Drawn", state["_active_model_widgets"])
+    except KeyError:
+        active = {}
+    try:
+        shadows = cast("Mapping[str, object]", state["_shadow_display_values"])
+    except KeyError:
+        shadows = {}
+    return {
+        **{
+            slot.key: key
+            for menu in active.values()
+            for (key, _view), slot in menu.items()
+        },
+        **{_current_shadow(state, name): name for name in shadows},
+    }
 
 
 def _live_slot(key: str, view: str = "") -> _Slot | None:

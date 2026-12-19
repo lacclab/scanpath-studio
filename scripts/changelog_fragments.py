@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import re
 import subprocess
 import sys
@@ -194,7 +195,13 @@ def release(
         raise SystemExit(f"CHANGELOG.md already has a {version} section")
     first = re.search(r"^## \[", text, re.MULTILINE)
     at = first.start() if first else len(text)
-    section = f"## [{version}] - {date}\n\n{render(fragments)}\n\n"
+    counts = {
+        name.capitalize(): sum(f.group == name for f in fragments)
+        for name in GROUPS
+        if any(f.group == name for f in fragments)
+    }
+    record = f"<!-- change-counts {json.dumps(counts)} -->"
+    section = f"## [{version}] - {date}\n{record}\n\n{render(fragments)}\n\n"
     changelog.write_text(text[:at] + section + text[at:], encoding="utf-8")
     for path in directory.iterdir():
         if _NAME.match(path.name):

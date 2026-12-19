@@ -102,7 +102,12 @@ def _number(frame: pd.DataFrame, column: str) -> pd.Series:
 def _duration_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
     duration = _number(frame, "duration_ms")
     zero = (duration == 0) & ~_cut_at_recording_end(frame, duration)
-    return {"negative": duration < 0, "zero": zero}
+    masks = {"negative": duration < 0, "zero": zero}
+    if DURATION_MISSING in frame:
+        missing = frame[DURATION_MISSING].fillna(False).astype(bool)
+        masks["zero"] &= ~missing
+        masks["missing"] = missing
+    return masks
 
 
 def _cut_at_recording_end(frame: pd.DataFrame, duration: pd.Series) -> pd.Series:
@@ -113,7 +118,7 @@ def _cut_at_recording_end(frame: pd.DataFrame, duration: pd.Series) -> pd.Series
     by its onset: no fixation of the same reading (and screen) ends after it,
     and some fixation there lasts longer than 0 ms. On a screen whose every
     duration is 0 ms the durations themselves are in doubt, so nothing there is
-    recognised; nor is a fixation whose duration was blank (loaded as 0 ms),
+    recognised; nor is a fixation whose duration was blank,
     nor anything without measured onsets or reading keys.
     """
     keys = [c for c in ("participant_id", "trial_id", SCREEN_ID) if c in frame]

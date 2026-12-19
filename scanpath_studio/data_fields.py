@@ -611,11 +611,20 @@ _WORD_FIELDS = (
         ("word_id", "IA_ID", "ia_index", "word_index", "aoi", "word_idx", "char_idx"),
         Value.NUMBERED,
         "ID of each word (interest area): a number, or text such as w1. Fixations "
-        "are matched to words by it. A numeric ID sets the word order within a "
-        "trial; with text IDs, the table's row order does.",
+        "are matched by ID. Unless you map Word order, numeric IDs set the "
+        "order and text IDs follow the table's row order.",
         required="Word ID",
         holds="each word's ID",
         word_key=True,
+    ),
+    Field(
+        TableKind.WORDS,
+        "word_order",
+        "Word order",
+        ("word_order",),
+        Value.COUNT,
+        "Leave automatic to use numeric IDs when present. Choose Row order or a column of distinct whole numbers per screen to preserve mixed IDs as labels and set their positions separately.",
+        holds="each word's position in the passage",
     ),
     Field(
         TableKind.WORDS,
@@ -1089,9 +1098,17 @@ UNIT_KEYS: Mapping[TableKind, frozenset[str]] = MappingProxyType(
 ALL_UNIT_KEYS = frozenset(key for keys in UNIT_KEYS.values() for key in keys)
 
 
+# An explicit choice in the Words mapping, independent of the file's headers.
+ROW_WORD_ORDER = "@rows"
+
+
 def column_fields(schema: Mapping[str, Any]) -> dict[str, Any]:
     """``schema`` without its declared units: the entries that name columns."""
-    return {k: v for k, v in schema.items() if k not in ALL_UNIT_KEYS}
+    return {
+        k: v
+        for k, v in schema.items()
+        if k not in ALL_UNIT_KEYS and not (k == "word_order" and v == ROW_WORD_ORDER)
+    }
 
 
 #: The requirement a table meets with any one complete group of fields.
@@ -1127,6 +1144,7 @@ FORM_ORDER: Mapping[TableKind, tuple[str, ...]] = MappingProxyType(
             "trial",
             "screen_id",
             "word_id",
+            "word_order",
             "text",
             "text_id",
             "line",

@@ -84,7 +84,7 @@ from scanpath_studio.aggregation import (
     reading_word_contributions,
     resolve_group_spec,
     saccade_vs_duration,
-    stimulus_revisions,
+    stimulus_layouts,
     text_read_counts,
     trial_summary_table,
     two_group_cohort_profiles,
@@ -94,7 +94,7 @@ from scanpath_studio.aggregation import (
     word_box_aggregate,
     word_measure_vs_feature,
     word_rate_profile,
-    word_versions,
+    word_version_options,
 )
 from scanpath_studio.analysis_recipe import (
     OVERLAID_PROFILES_VIEW,
@@ -313,17 +313,17 @@ def _c_cohort_profile(
 
 
 @st.cache_data(show_spinner=False)
-def _c_stimulus_revisions(
+def _c_stimulus_layouts(
     _words: pd.DataFrame, where: _TextKey, _version: _Readings | None = None
 ) -> dict[Hashable, list[Hashable]]:
-    return stimulus_revisions(
+    return stimulus_layouts(
         _words, where.text_col, where.text_id, where.screen, _version
     )
 
 
 @st.cache_data(show_spinner=False)
-def _c_word_versions(_words: pd.DataFrame, where: _TextKey) -> list[_Readings]:
-    return word_versions(_words, where.text_col, where.text_id, where.screen)
+def _c_word_versions(_words: pd.DataFrame, where: _TextKey) -> dict[str, _Readings]:
+    return word_version_options(_words, where.text_col, where.text_id, where.screen)
 
 
 @st.cache_data(show_spinner=False)
@@ -570,7 +570,15 @@ def _c_group_means(
     else:
         masks = [group_mask(_frame, spec) for spec in _specs]
     values = reader_means if "participant_id" in _frame else measure_values
-    columns = _frame.columns.intersection(["participant_id", measure.column])
+    columns = _frame.columns.intersection(
+        [
+            "participant_id",
+            measure.column,
+            "n_fixations",
+            AOI_TRIAL_ID,
+            f"{measure.column}_source",
+        ]
+    )
     # `reader_means` is ``None`` only for a frame that names no participants.
     return tuple(
         cast("np.ndarray", values(_frame.loc[mask, columns], measure)) for mask in masks
@@ -1338,10 +1346,8 @@ def _group_spec(
     text ids on the *By text* filter's column. Every resolution is an ordinary
     spec entry, so it ANDs with reader-level fields and frame columns alike.
 
-    An empty selection is "no constraint" and returns ``{}``, matching the frame
-    branch — but a selection that matches *nobody* must return an impossible
-    spec rather than ``{}``, or a group that should be empty would silently
-    select every row.
+    A cleared picker adds no constraint. A selection with no matches
+    contributes an explicit empty allowed set.
     """
     if not values:
         return {}
@@ -1366,18 +1372,11 @@ def _group_spec(
     table = _metadata_mod.active(grain)
     ids = _metadata_mod.matching(table, {name: list(values)}, keys=loaded)
     if ids is None:
-        # No table (detached mid-run), so the field this group was defined on no
-        # longer exists. Fail *closed*: silently widening a cohort to everyone is
-        # the one outcome that produces a plausible, wrong comparison.
-        return {column: [_no_match(column)]}
-    return {column: sorted(ids) or [_no_match(column)]}
-
-
-def _no_match(column: str | tuple[str, ...]) -> str | tuple[str, ...]:
-    """A value no dataset can hold in ``column`` — see `_group_spec`."""
-    if isinstance(column, tuple):
-        return tuple(_NO_SUCH_PARTICIPANT for _ in column)
-    return _NO_SUCH_PARTICIPANT
+        st.warning(
+            f"The group field {md_literal(_pretty_col(col))} is unavailable. Clear its filter or reattach the metadata table."
+        )
+        return {column: []}
+    return {column: sorted(ids)}
 
 
 def _merge_spec(
@@ -1388,9 +1387,7 @@ def _merge_spec(
     Two metadata fields (or a metadata field and an explicit pick) can land on
     the same column — two reader fields on ``participant_id``, a text field and
     the *Texts* pick on the text column — so they have to intersect rather than
-    the later one overwriting the earlier. An empty intersection is the
-    impossible-id sentinel, never ``[]``: `group_mask` reads an empty value list
-    as "no constraint" and would select every row.
+    the later one overwriting the earlier. An empty intersection is still a constraint.
     """
     if column not in spec:
         spec[column] = values
@@ -1402,12 +1399,7 @@ def _merge_spec(
         return str(value)
 
     merged = {_norm(v) for v in spec[column]} & {_norm(v) for v in values}
-    spec[column] = sorted(merged) or [_no_match(column)]
-
-
-#: A reader id no dataset can hold, so `group_mask` selects nothing. Used when a
-#: metadata group matches nothing loaded — see `_group_spec`.
-_NO_SUCH_PARTICIPANT = "\x00__no_such_participant__"
+    spec[column] = sorted(merged)
 
 
 def _group_split_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> list[str]:
@@ -1436,6 +1428,18 @@ def _group_name(col: str, values: Sequence[Hashable]) -> str:
     return f"{_pretty_col(col)} = {joined}" if joined else ""
 
 
+def _selected_metadata_fields(key: str) -> list[str]:
+    """Keep a detached field editable until its last constraint is cleared."""
+    prefix = f"{key}_"
+    return [
+        str(k).removeprefix(prefix)
+        for k in list(st.session_state)
+        if str(k).startswith(prefix)
+        and _meta_field(str(k).removeprefix(prefix))
+        and st.session_state[k]
+    ]
+
+
 def _render_filter_set(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
@@ -1443,9 +1447,10 @@ def _render_filter_set(
     key: str,
     default_label: str,
     host: DeltaGenerator | ModuleType,
-) -> tuple[dict[Any, Any], str]:
+) -> tuple[dict[Any, Any] | None, str]:
     """One independent group's filter-set picker → ``(spec, label)``."""
     spec = {}
+    missing = []
     label = edit_model(
         host.text_input,
         "Group name",
@@ -1453,20 +1458,27 @@ def _render_filter_set(
         key=f"{key}_label",
     )
     text_col = text_column(fixations) or text_column(words)
+    fields = dict.fromkeys(_metadata_group_fields() + _selected_metadata_fields(key))
     for col, pretty in (
         ("participant_id", "Participants"),
         (text_col, "Texts"),
         *[(c, _pretty_col(c)) for c in _FILTER_SET_FIELDS],
         # The attached reader, trial and text tables' fields
         # are offered here too, translated to keys by `_group_spec`.
-        *[(c, _pretty_col(c)) for c in _metadata_group_fields()],
+        *[(c, _pretty_col(c)) for c in fields],
     ):
         if not col:
             continue
         opts = _both_frame_values(words, fixations, col)
-        if len(opts) < 2 or len(opts) > 400:
+        # A smaller trial pool can remove every selected option. Keep those
+        # chips so only the user can clear the constraint and include everyone.
+        selected = st.session_state.get(f"{key}_{col}", [])
+        if not selected and not 2 <= len(opts) <= 400:
             continue
-        drop_stale_multi(f"{key}_{col}", opts)
+        available = bool(opts)
+        if len(opts) > 400:
+            opts = []
+        opts = list(dict.fromkeys([*opts, *selected]))
         sel = edit_model(
             host.multiselect,
             pretty,
@@ -1476,9 +1488,17 @@ def _render_filter_set(
             placeholder="All",
             help=field_help(col, active_all(st.session_state)) or None,
         )
+        if sel and not available:
+            missing.append(md_literal(pretty))
+            continue
         for column, values in _group_spec(col, sel, words, fixations).items():
             _merge_spec(spec, column, values)
-    return spec, (label or default_label)
+    for field in missing:
+        st.warning(
+            f"The group field {field} is unavailable. Clear its filter for "
+            f"**{md_literal(label or default_label)}** or restore the original data."
+        )
+    return (None if missing else spec), (label or default_label)
 
 
 def _cohort_reading_keys(
@@ -1506,8 +1526,6 @@ def _cohort_reading_keys(
     if spec:
         mask = np.ones(len(readings), dtype=bool)
         for column, values in _resolve_cohort(spec, words, fixations).spec.items():
-            if not values:
-                continue
             if column == _TRIAL_KEY_COLUMNS:
                 mask &= readings.isin({tuple(map(str, v)) for v in values})
             else:  # a participant pick — the one other reading-key constraint
@@ -1601,16 +1619,17 @@ def _render_field_split(
             "**Independent filter sets** to define a group using filters."
         )
         return (None, None, "Group A", "Group B") if two_groups else (None, "Group")
-    # Detaching a metadata table removes its `meta:` options; without
-    # this Streamlit falls back to the first option silently and the cohort
-    # on screen changes with no notice (`rail_form.drop_stale`'s job).
-    drop_stale(f"{key}_field", cols)
+    # Leave a detached field selected until the user chooses a replacement.
     picked = st.session_state.get(f"{key}_field")
+    options = cols + (
+        [picked] if isinstance(picked, str) and picked not in cols else []
+    )
+    drop_stale(f"{key}_field", options)
     col = edit_model(
         host.selectbox,
         "Field",
-        options=cols,
-        vocabulary=tuple((c, _pretty_col(c)) for c in cols),
+        options=options,
+        vocabulary=tuple((c, _pretty_col(c)) for c in options),
         key=f"{key}_field",
         format_func=_pretty_col,
         help=field_help(
@@ -1619,6 +1638,12 @@ def _render_field_split(
         )
         or None,
     )
+    if col not in cols:
+        st.warning(
+            f"The group field {md_literal(_pretty_col(col))} is unavailable for these trials. "
+            f"Choose another field under **{editor}** or restore the original data."
+        )
+        return (None, None, "Group A", "Group B") if two_groups else (None, "Group")
     vals = _both_frame_values(words, fixations, col)
     if two_groups:
         drop_stale_multi(f"{key}_a", vals)
@@ -1973,8 +1998,8 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
     corpus_navigation.back_to_summary(destinations, section, has_text=has_text)
     if not overview and AOI_TRIAL_ID in words and words[AOI_TRIAL_ID].notna().any():
         st.info(
-            "The Words table includes shared stimulus values. Each matching reading displays "
-            "a copy, so several participants can show the same source measurement."
+            "The Words table includes shared stimulus values. They can tint the stimulus, "
+            "but only measurements for individual readings contribute to participant summaries."
         )
     with _recipe_section(section):
         _SECTION_VIEWS[section](
@@ -2322,29 +2347,29 @@ def _screen_picker(
 
 def _word_version_picker(
     words: pd.DataFrame, where: _TextKey, *, key: str, parents: tuple[str, ...]
-) -> tuple[int | None, tuple[tuple[Hashable, ...], ...] | None]:
+) -> tuple[int | None, _Readings | None, str | None]:
     """Pick which word version of a text's screen (``where``) the per-text
     views pool.
 
-    Returns ``(index, readings)`` of the chosen :func:`word_versions` entry, or
-    ``(None, None)`` when every reading saw the same words, where no control
+    Returns the index, readings and content ID of the chosen :func:`word_versions` entry, or
+    three blanks when every reading saw the same words, where no control
     renders. A word id is one word only among readers who saw the same words
     (an answer order drawn per reader, feedback on the reader's own answer),
     so the views pool one version at a time, the most-read one first.
     """
-    versions = _c_word_versions(words, where)
-    if len(versions) < 2:
-        return None, None
-    # A version is named by its text, screen and first reading, not by its
-    # place in the list: another screen's, or a re-ranked list's, second
-    # version is other readers.
+    by_content = _c_word_versions(words, where)
+    if len(by_content) < 2:
+        return None, None, None
+    versions = list(by_content.values())
+    content = list(by_content)
     options = [
-        json.dumps([str(where.text_id), str(where.screen), *map(str, readings[0])])
-        for readings in versions
+        json.dumps([str(where.text_id), str(where.screen), identifier])
+        for identifier in content
     ]
 
-    def label(option: str) -> str:
-        index = options.index(option)
+    indices = {option: index for index, option in enumerate(options)}
+
+    def label(index: int) -> str:
         readings = versions[index]
         people = list(dict.fromkeys(str(reading[0]) for reading in readings))
         named = ", ".join(people[:3]) + (
@@ -2352,20 +2377,26 @@ def _word_version_picker(
         )
         return f"Version {index + 1} · {len(readings)} reading(s) · {named}"
 
-    drop_stale(key, options)
+    labels = {option: label(index) for option, index in indices.items()}
+    drop_stale(key, [None, *options])
     chosen = ModelMenu(owner=partial(dataset_owner, *parents)).draw(
         st.selectbox,
         "Word version",
         options=options,
-        vocabulary=tuple((option, label(option)) for option in options),
-        format_func=label,
+        index=None,
+        placeholder="Most common version (Version 1)",
+        vocabulary=tuple(labels.items()),
+        format_func=labels.__getitem__,
         key=key,
-        help="Readers of this screen saw different words under the same word "
-        "ids, such as answers in an order drawn per reader. These views pool "
-        "the readers of one version at a time.",
+        help="Each distinct set of words on this screen is a version. A missing "
+        "word, a different spelling or a changed word ID counts. Clear this choice "
+        "to follow the most common version as you filter. Choose a version "
+        "to keep its wording in the analysis recipe.",
     )
-    index = options.index(chosen) if chosen in options else 0
-    return index, versions[index]
+    if chosen is None:
+        return 0, versions[0], None
+    index = indices[chosen]
+    return index, versions[index], content[index]
 
 
 def _participant_picker(
@@ -2476,7 +2507,8 @@ class _TextScope:
     #: The word version chosen (``word_versions``' index and its readings),
     #: or ``None`` where every reading saw the same words.
     version_index: int | None = None
-    version: tuple[tuple[Hashable, ...], ...] | None = None
+    version: _Readings | None = None
+    version_id: str | None = None
 
     @property
     def where(self) -> _TextKey:
@@ -2487,13 +2519,13 @@ class _TextScope:
 
     def recipe(self, **choices: object) -> dict[str, Any]:
         """A table's recipe: the view, the text and screen, the word version
-        (by a reading that saw it) where readers saw different words, and
+        (by content) where readers saw different words, and
         ``choices``."""
         return {
             "view": self.view,
             "text": (self.text_col, self.text_id),
             "screen": self.screen_id,
-            **({"word_version": self.version[0]} if self.version else {}),
+            **({"word_version": self.version_id} if self.version_id else {}),
             **choices,
         }
 
@@ -2809,7 +2841,7 @@ def _render_profile_revisions(
     choices = analysis_choices(
         text=(t.text_col, t.text_id),
         screen=t.screen_id,
-        word_version=t.version[0] if t.version else None,
+        word_version=t.version_id,
         **choices,
     )
     snapshot = profile_snapshot(
@@ -2855,17 +2887,17 @@ def _render_text_stimulus(t: _TextScope) -> None:
         return
     ctx, measure = t.ctx, m.measure
     viz_settings = ctx.viz_settings
-    revisions = _c_stimulus_revisions(ctx.words, t.where, t.version)
+    revisions = _c_stimulus_layouts(ctx.words, t.where, t.version)
     chosen = None
     if len(revisions) > 1:
         st.warning(
-            "This text's word boxes differ across readings. Choose the version to include in the figure."
+            "This text's word boxes differ across readings. Choose the layout to include in the figure."
         )
-        # A version chosen for another text or screen names no option here.
+        # A layout chosen for another text or screen names no option here.
         drop_stale("ptext_stimulus_revision", list(revisions))
         chosen = corpus_navigation.edit_corpus_option(
             st.selectbox,
-            "Stimulus version, by representative reading",
+            "Word layout, by representative reading",
             options=list(revisions),
             index=None,
             format_func=lambda k: (
@@ -3039,7 +3071,7 @@ def render_per_text_tab(ctx: CorpusContext) -> None:
         if multipart
         else None
     )
-    version_index, version = _word_version_picker(
+    version_index, version, version_id = _word_version_picker(
         words,
         _TextKey(text_col, text_id, fkey, screen_id),
         key="ptext_word_version",
@@ -3059,6 +3091,7 @@ def render_per_text_tab(ctx: CorpusContext) -> None:
             options,
             version_index,
             version,
+            version_id,
         )
     )
 
@@ -3199,13 +3232,25 @@ def _render_reading_summary(r: _ReaderScope) -> None:
         ("mean_saccade_px", "Mean saccade", "{:.1f} px", ICONS["saccade_amplitude"]),
     ]
     present = [s for s in specs if s[0] in summary]
+    counts = {
+        "mean_fixation_ms": ("n_timed_fixations", "fixation duration"),
+        "mean_saccade_px": ("n_saccade_amplitudes", "saccade amplitude"),
+        "regression_rate": ("n_regression_flags", "regression flag"),
+        "skip_rate": ("n_skip", "skip flag"),
+    }
     cols = st.columns(len(present)) if present else []
     for col, (skey, label, fmt, icon) in zip(cols, present):
         value = summary.get(skey)
         pct, n_others = _percentile_among_others(cohort, pid, skey, value)
+        help_text = None
+        if skey in counts:
+            denominator, noun = counts[skey]
+            if pd.notna(summary.get(denominator)):
+                help_text = f"Based on {plural(int(summary[denominator]), noun)}."
         col.metric(
             label,
-            fmt.format(value) if value is not None else "—",
+            fmt.format(value) if pd.notna(value) else "—",
+            help=help_text,
             delta=(
                 f"{_ordinal(round(pct))} percentile of {n_others}"
                 if pct is not None
@@ -3515,11 +3560,16 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         words, frame_fingerprint(words), text_col, text_id
     )
     screen = screens[0] if screens else None
+    where = _TextKey(text_col, text_id, frame_fingerprint(words), screen)
+    index, version, version_id = _word_version_picker(
+        words, where, key="pgrp_word_version", parents=("pgrp_text",)
+    )
     prof = _c_cohort_profile(
         words,
-        _TextKey(text_col, text_id, frame_fingerprint(words), screen),
+        where._replace(version_index=index),
         _MeasureKey(measure.key, agg, spread=spread),
         min_readers,
+        version,
     )
     if len(screens) > 1:
         st.caption(
@@ -3548,6 +3598,7 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         recipe=g.recipe(
             text=(text_col, text_id),
             screen=screen,
+            word_version=version_id,
             measure=measure,
             aggregation=agg,
             normalize=False,
@@ -3799,7 +3850,8 @@ class _GroupsText:
     measure: Measure
     #: The readings of the word version both groups are compared on, or
     #: ``None`` where every reading saw the same words.
-    version: tuple[tuple[Hashable, ...], ...] | None = None
+    version: _Readings | None = None
+    version_id: str | None = None
 
     def choices(self) -> dict[str, Any]:
         """The text, screen, word version and measure, as a recipe records
@@ -3807,7 +3859,7 @@ class _GroupsText:
         return {
             "text": (self.text_col, self.text_id),
             "screen": self.screen_id,
-            **({"word_version": self.version[0]} if self.version else {}),
+            **({"word_version": self.version_id} if self.version_id else {}),
             "measure": self.measure,
         }
 
@@ -3846,7 +3898,7 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
     # One screen for both groups, chosen before they are split.
     screen_id = _screen_picker(words, text, key="cmp_screen", text_key="cmp_text")
     # One word version for both groups, as for the screen.
-    _index, version = _word_version_picker(
+    _index, version, version_id = _word_version_picker(
         words,
         _TextKey(text_col, text_id, frame_fingerprint(words), screen_id),
         key="cmp_word_version",
@@ -3857,7 +3909,9 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
     )
     if measure is None:
         return None
-    return _GroupsText(words, text_col, text_id, screen_id, measure, version)
+    return _GroupsText(
+        words, text_col, text_id, screen_id, measure, version, version_id
+    )
 
 
 def _two_group_measure(g: _GroupsScope) -> Measure | None:

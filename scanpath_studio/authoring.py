@@ -384,9 +384,8 @@ def event_records_frame(records: object) -> pd.DataFrame:
     return frame
 
 
-def event_problems(words: pd.DataFrame, events: pd.DataFrame | None) -> list[str]:
-    """Return actionable structural problems without silently renumbering rows."""
-    frame = normalize_event_table(events)
+def _structural_problems(frame: pd.DataFrame) -> list[str]:
+    """Problems that make stable id/order reconciliation ambiguous."""
     problems: list[str] = []
     ids = [_positive_int(value) for value in frame["fixation_id"]]
     orders = [_positive_int(value) for value in frame["order_in_trial"]]
@@ -406,6 +405,13 @@ def event_problems(words: pd.DataFrame, events: pd.DataFrame | None) -> list[str
             + ", ".join(str(value) for value in duplicate_orders)
             + "."
         )
+    return problems
+
+
+def event_problems(words: pd.DataFrame, events: pd.DataFrame | None) -> list[str]:
+    """Report structural conflicts and rows with no usable position."""
+    frame = normalize_event_table(events)
+    problems = _structural_problems(frame)
     unusable = unusable_event_rows(words, frame)
     if unusable:
         listed = ", ".join(str(number) for number in unusable[:10])
@@ -414,15 +420,6 @@ def event_problems(words: pd.DataFrame, events: pd.DataFrame | None) -> list[str
             f"No X/Y and no valid target word, so not drawn: row {listed}{suffix}."
         )
     return problems
-
-
-def _structural_problems(events: pd.DataFrame) -> list[str]:
-    """Problems that make stable id/order reconciliation ambiguous."""
-    return [
-        problem
-        for problem in event_problems(pd.DataFrame(), events)
-        if problem.startswith(("Fixation id", "Order"))
-    ]
 
 
 def reconcile_event_table(
@@ -535,6 +532,40 @@ def _target_keys(words: pd.DataFrame) -> dict[int, str]:
     }
 
 
+def follow_target_words(
+    old_words: pd.DataFrame,
+    new_words: pd.DataFrame,
+    events: pd.DataFrame,
+    stale: Mapping[int, tuple[int, str]],
+) -> pd.DataFrame:
+    """Follow unique words through insertions. Leave ambiguous targets for review.
+
+    Previously flagged rows still refer to an earlier draft. Never retarget
+    them by looking up a different word that inherited the same position.
+    """
+    from collections import Counter
+
+    before, after = _target_keys(old_words), _target_keys(new_words)
+    old_counts, new_counts = Counter(before.values()), Counter(after.values())
+    unique = {
+        key: number
+        for number, key in after.items()
+        if key and old_counts[key] == new_counts[key] == 1
+    }
+    moves = {
+        number: unique[key]
+        for number, key in before.items()
+        if key in unique and unique[key] != number
+    }
+    moved = events["word_id"].map(moves)
+    changed = moved.notna() & ~events["fixation_id"].isin(stale)
+    if not changed.any():
+        return events
+    result = events.copy()
+    result.loc[changed, "word_id"] = moved[changed].astype(int)
+    return result
+
+
 def stale_target_words(
     old_words: pd.DataFrame, new_words: pd.DataFrame, events: pd.DataFrame | None
 ) -> dict[int, tuple[int, str]]:
@@ -614,6 +645,8 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
         "fixation_id",
         "word_id",
         "order_in_trial",
+        "path_source",
+        "timing_source",
     ]
     if events is None or events.empty:
         return pd.DataFrame(columns=columns)
@@ -640,11 +673,16 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
             and word_id is not None
             and word_id in centers.index
         ):
-            x = float(cast("float", centers.loc[word_id, "x"]))
-            y = float(cast("float", centers.loc[word_id, "y"]))
+            if x is None:
+                x = float(cast("float", centers.loc[word_id, "x"]))
+            if y is None:
+                y = float(cast("float", centers.loc[word_id, "y"]))
         if x is None or y is None:
             continue
         duration = _number(event.get("duration_ms"))
+        timing_source = (
+            "authored" if duration is not None and duration > 0 else "default"
+        )
         duration = duration if duration is not None and duration > 0 else 220.0
         order = _positive_int(event.get("order_in_trial"))
         fixation_id = _positive_int(event.get("fixation_id"))
@@ -653,6 +691,8 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
         rows.append(
             {
                 "participant_id": "author",
+                "path_source": "authored",
+                "timing_source": timing_source,
                 "trial_id": "authored-1",
                 "text_id": "authored-text",
                 "x": x,

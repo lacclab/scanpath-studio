@@ -51,7 +51,12 @@ from .data import (
     user_columns,
 )
 from .data_panel import select_aois
-from .data_source import current_dataset_name
+from .data_source import (
+    ImageTarget,
+    current_dataset_name,
+    image_target,
+    uploaded_stimulus,
+)
 from .documents import DocumentError
 from .export import (
     DEFAULT_CAPTION_PATTERN,
@@ -214,6 +219,9 @@ from .widget_model import (
     begin_widget_render,
     edit_model,
     retire_model_editor,
+    shadow_key_missing,
+    shadow_stem,
+    shadow_widget_key,
 )
 
 if TYPE_CHECKING:
@@ -242,33 +250,6 @@ if TYPE_CHECKING:
 # key when the value changes without it — the boxes after a drag, the slider
 # after a typed value — since Streamlit ignores a new ``value=`` under a key
 # it already holds.
-
-
-def _shadow_stem(widget_key: str) -> str:
-    """The name a `shadow_widget_key` key was made from (``_{name}__w{n}``),
-    or ``widget_key`` itself when it is not one."""
-    name, sep, generation = widget_key.rpartition("__w")
-    if sep and name.startswith("_") and generation.isdigit():
-        return name[1:]
-    return widget_key
-
-
-def shadow_key_missing(*keys: str) -> bool:
-    """True when a number box's shadow key is not in session state.
-
-    An ``on_change`` callback runs *before* the script that would (re)create the
-    widget, and Streamlit drops a widget's key at the end of any run in which it
-    did not render. Several of these boxes are conditional — the heatmap
-    colour-range pair only renders when the current trial/metric has data — so a
-    change queued while a slow rerun was still in flight can reach a callback
-    whose own key no longer exists, where reading it would raise ``KeyError``
-    mid-rerun.
-
-    A missing shadow key means there is no user edit left to apply: the canonical
-    key still holds the last committed value, and the box re-seeds from it the
-    next time it renders. So the callback becomes a no-op rather than a crash.
-    """
-    return any(k not in st.session_state for k in keys)
 
 
 _INT_NUMBER_FORMATS = frozenset({"%d", "%u", "%i"})
@@ -339,7 +320,7 @@ def numeric_slider(
         # neither is seeded through session state (see `shadow_widget_key`).
         # The box is a shadow of its own, so it moves to a fresh key showing
         # the new value after a drag.
-        num_key = shadow_widget_key(f"{_shadow_stem(key)}__num", value, seed=False)
+        num_key = shadow_widget_key(f"{shadow_stem(key)}__num", value, seed=False)
 
         def _from(widget_key: str) -> Callable[[], None]:
             def call() -> None:
@@ -439,7 +420,7 @@ def _range_slider(
     if value is not None:
         # Each box a shadow of its own endpoint, so a drag moves it to a fresh
         # key showing the new one.
-        stem = _shadow_stem(key)
+        stem = shadow_stem(key)
         lo_key = shadow_widget_key(f"{stem}__num_lo", value[0], seed=False)
         hi_key = shadow_widget_key(f"{stem}__num_hi", value[1], seed=False)
         defaults = {
@@ -524,12 +505,15 @@ _UPLOAD_IMAGE_MIME = {
 }
 
 
-def _uploaded_image_data_uri(uploaded: UploadedFile | None) -> str | None:
+def _uploaded_image_data_uri(
+    uploaded: UploadedFile | None, target: ImageTarget | None
+) -> str | None:
     """Base64 ``data:`` URI for a Streamlit ``UploadedFile`` image, or ``None``.
 
     Cached in session state keyed by the file's id so a multi-MB screenshot is
     encoded once, not on every rerun."""
     if uploaded is None:
+        st.session_state.pop("_stimulus_image_upload_cache", None)
         return None
     import base64
 
@@ -542,6 +526,7 @@ def _uploaded_image_data_uri(uploaded: UploadedFile | None) -> str | None:
     st.session_state["_stimulus_image_upload_cache"] = {
         "id": uploaded.file_id,
         "uri": uri,
+        "target": target,
     }
     return uri
 
@@ -1870,7 +1855,11 @@ def _retake_baseline_on_dataset_switch() -> None:
     new dataset (the seeds have run by now).
     """
     ss = st.session_state
-    dataset = (ss.get("data_source_choice"), ss.get("public_dataset_choice"))
+    from .data_source import current_dataset_token
+
+    # The stored source choice is the concrete public corpus. A stale
+    # public picker cannot move a design to another dataset.
+    dataset = (current_dataset_token(ss), None)
     if ss.get(_QUICK_VIEW_DATASET, dataset) != dataset and isinstance(
         ss.get(_QUICK_VIEW_APPLIED_STATE), dict
     ):
@@ -4618,44 +4607,6 @@ _LEGEND_ROW_HELP = {
 _BG_SWATCH_KEY = "rail_bg_swatch"
 
 
-def shadow_widget_key(name: str, value: object, *, seed: bool = True) -> str:
-    """The key a shadow widget showing ``value`` is drawn under.
-
-    A shadow shows a value derived from wire keys it does not own, and writes
-    them only from its own ``on_change``. Inside a popover a browser
-    that once showed the widget keeps sending back the value it last showed, so
-    a shadow re-seeded under one fixed key could take that stale value for a
-    pick and write it back over a change made elsewhere (a link, a settings
-    file, a design, another dataset). So, like the fixation window's slider,
-    the widget moves to a fresh key whenever ``value`` changed without it: a
-    widget the browser has never seen has nothing old to send back. Returns
-    the key to draw under; its value is already ``value``.
-
-    ``seed=False`` leaves the fresh key out of session state, and the caller
-    passes ``value`` as the widget's own ``value=`` / ``index=``. Prefer it: a
-    widget made inside a *closed* popover never receives a value set through
-    session state, so the browser mounts it at its built-in default — a colour
-    picker's ``#000000`` — and sends that back on the next rerun as if picked
-    (the background turning black on a dataset switch). A widget's own default
-    is in the element itself, so it mounts right whenever it is opened."""
-    ss = st.session_state
-    gen_key = f"_{name}_gen"
-    generation = int(ss.get(gen_key) or 0)
-    widget_key = f"_{name}__w{generation}"
-    # Streamlit removes the widget when its menu closes. Keep its last shown
-    # value so reopening an unchanged menu can reuse its browser identity.
-    last_values = ss.setdefault("_shadow_display_values", {})
-    if not generation or ss.get(widget_key, last_values.get(name)) != value:
-        ss.pop(widget_key, None)
-        generation += 1
-        ss[gen_key] = generation
-        widget_key = f"_{name}__w{generation}"
-    last_values[name] = value
-    if seed and widget_key not in ss:
-        ss[widget_key] = value
-    return widget_key
-
-
 def _hover_fields_picker(
     editor: ModelMenu,
     label: str,
@@ -5003,9 +4954,10 @@ _PLOT_HISTORY = "_plot_edit_history"
 
 
 def _plot_history_owner(session: MutableMapping[Any, Any]) -> str:
+    from .data_source import current_dataset_token
     from .dataset_identity import dataset_share_id
 
-    token = cast("str", session.get("data_source_choice", ""))
+    token = current_dataset_token(session) or ""
     return dataset_share_id(session, token) or token
 
 
@@ -6893,10 +6845,22 @@ def _draw_phrase_rows(words: pd.DataFrame | None, *, span_on: bool) -> None:
         render_phrase(words, select_aois, in_rail=True)
 
 
+def _replace_uploaded_image(target: ImageTarget | None) -> None:
+    """A file and navigation can arrive together. Use the uploader's original target."""
+    _uploaded_image_data_uri(
+        st.session_state.get("global_stimulus_image_upload"), target
+    )
+
+
 def _draw_stimulus_image_rows(form: Form, facts: _RailFacts, layer: _Layer) -> None:
     """Stimulus image: the Image switch, the upload, and the image's placement."""
     uploaded_img = st.session_state.get("global_stimulus_image_upload")
-    upload_uri = _uploaded_image_data_uri(uploaded_img)
+    target = (
+        image_target() if uploaded_img is not None or _menu_drawn(layer.menu) else None
+    )
+    _uploaded_image_data_uri(uploaded_img, target)
+    replacement = uploaded_stimulus()
+    upload_uri = replacement[1] if replacement and replacement[0] == target else None
     st.session_state["_stimulus_image_upload_uri"] = upload_uri
     can_show_image = facts.has_stimulus_image or upload_uri is not None
     toggle_slot = st.container()
@@ -6919,17 +6883,28 @@ def _draw_stimulus_image_rows(form: Form, facts: _RailFacts, layer: _Layer) -> N
     if _menu_drawn(layer.menu) or uploaded_img is not None:
         form.sub(
             "File",
-            "Upload a screenshot of the reading screen. It replaces "
-            "the dataset's image and is stretched to fill the monitor; use "
-            "Offset and Scale to align it. Not included in Share links.",
+            "Upload a screenshot for this reader, trial and screen. It replaces "
+            "the dataset's image here and in the export bundle. Use Offset and "
+            "Scale to align it. Share links leave the file out.",
         ).file_uploader(
             "Upload a stimulus image",
             type=["png", "jpg", "jpeg", "gif", "webp"],
             key="global_stimulus_image_upload",
+            on_change=_replace_uploaded_image,
+            args=(target,),
             disabled=facts.chart_axes or not layer.shown,
             max_upload_size=upload_limit_mb(),
             label_visibility="collapsed",
         )
+    if _menu_drawn(layer.menu):
+        if uploaded_img is not None and upload_uri is None:
+            st.caption(
+                "The uploaded file belongs to another reading or screen. Choose a file here to replace that upload."
+            )
+        elif not can_show_image and st.session_state.get("global_show_stimulus_image"):
+            st.caption(
+                "No readable stimulus image for this screen. Upload a screenshot or check the dataset’s image folder."
+            )
     # The placement rows need an image to place: with none loaded they
     # could never come alive, so they wait for one rather than sit greyed.
     # Loaded but switched off, they grey.

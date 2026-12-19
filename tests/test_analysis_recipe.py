@@ -579,11 +579,13 @@ def test_two_group_recipe_reproduces_signed_difference_and_one_sided_word():
     from scanpath_studio import run_analysis_recipe
     from scanpath_studio.aggregation import group_word_difference
 
-    words = _profile_words().assign(
-        text=["ink", "ink", "end"],
-        word_id=[1, 1, 2],
-        screen_id="second",
-        screen_index=5,
+    first = _profile_words().iloc[:2].assign(text="ink")
+    # Both groups saw both words. Only Group B measured the second word.
+    second = first.assign(
+        text="end", word_id=2, total_fixation_duration_ms=[None, 15.0]
+    )
+    words = pd.concat([first, second], ignore_index=True).assign(
+        screen_id="second", screen_index=5
     )
     groups = [{"participant_id": ["01"]}, {"participant_id": ["02", "03"]}]
     recipe = _cohort_recipe()
@@ -611,6 +613,7 @@ def test_two_group_recipe_reproduces_signed_difference_and_one_sided_word():
     )
     pd.testing.assert_frame_equal(run_analysis_recipe(recipe, words), expected)
     assert expected.loc[0, "diff"] == 50 and expected.loc[1, "word_text"] == "end"
+    assert pd.isna(expected.loc[1, "a"]) and expected.loc[1, "b"] == 15
 
 
 def _group_difference_app():
@@ -747,6 +750,181 @@ def test_cohort_recipe_replays_the_word_version_it_names():
         run_analysis_recipe(recipe, words)
 
 
+def test_a_version_follows_the_words_after_its_first_reader_leaves():
+    from scanpath_studio import run_analysis_recipe
+    from scanpath_studio.aggregation import word_version_options
+
+    words = _profile_words().assign(text=["same", "same", "changed"])
+    versions = word_version_options(words, "text_id", "story")
+    chosen = next(iter(versions))
+    recipe = _cohort_recipe()
+    recipe["analysis"].update(analysis_choices(word_version=chosen))
+    assert recipe["analysis"]["word_version"] == {"content": chosen}
+
+    for rows in ([2, 1], [1]):
+        remaining = words.iloc[rows].assign(word_id=1.0)
+        actual = run_analysis_recipe(recipe, remaining).iloc[0]
+        assert (actual["word_text"], actual["value"], actual["n"]) == ("same", 50, 1)
+    with pytest.raises(ValueError, match="saved word IDs"):
+        run_analysis_recipe(recipe, words.iloc[[2]])
+
+
+def test_recipe_keeps_original_word_keys_when_a_reload_renumbers_words():
+    from scanpath_studio import api
+    from scanpath_studio.aggregation import word_version_options
+    from scanpath_studio.dataset_overview import stimuli_table
+
+    source = pd.DataFrame(
+        dict(
+            participant_id=["A", "B"],
+            trial_id="t",
+            text_id="story",
+            word_id=["w1", "w2"],
+            text="the",
+            x=0,
+            y=0,
+            width=20,
+            height=10,
+            IA_DWELL_TIME=[100, 200],
+        )
+    )
+    words, _ = api.load_scanpath_data(source, names="canonical")
+    reordered, _ = api.load_scanpath_data(
+        source.iloc[::-1].reset_index(drop=True), names="canonical"
+    )
+    # Whichever reader appears first gets position 1.
+    assert words["word_id"].tolist() == reordered["word_id"].tolist() == [1, 2]
+    versions = word_version_options(words, "text_id", "story")
+    assert versions == word_version_options(reordered, "text_id", "story")
+    pd.testing.assert_frame_equal(stimuli_table(words), stimuli_table(reordered))
+    chosen = next(
+        key for key, readings in versions.items() if readings == (("A", "t"),)
+    )
+    recipe = _cohort_recipe()
+    recipe["analysis"].update(analysis_choices(word_version=chosen))
+    assert api.run_analysis_recipe(recipe, reordered).iloc[0]["value"] == 100
+
+
+def test_manual_row_order_distinguishes_equal_spellings_on_different_word_keys():
+    from scanpath_studio import api, data
+    from scanpath_studio.aggregation import word_version_options, word_versions
+    from scanpath_studio.dataset_overview import stimuli_table
+
+    source = pd.DataFrame(
+        dict(
+            participant_id=list("aaabbcc"),
+            trial_id="t",
+            text_id="story",
+            word_id=list("ABCABAC"),
+            text="ha",
+            x=0,
+            y=0,
+            width=20,
+            height=10,
+        )
+    )
+    schema = {**data.propose_word_schema(source), "word_order": "@rows"}
+    words, _ = api.load_scanpath_data(source, word_schema=schema, names="canonical")
+    assert words["word_id"].tolist() == [1, 2, 3, 1, 2, 1, 2]
+    groups = [((participant, "t"),) for participant in "abc"]
+    assert word_versions(words, "text_id", "story") == groups
+    versions = word_version_options(words, "text_id", "story")
+    assert len(versions) == 3 and list(versions.values()) == groups
+    assert (
+        stimuli_table(words).iloc[0]["Differs by reader"]
+        == "3 versions; some differ only in word ids"
+    )
+
+
+def test_recipe_keeps_the_shorter_word_set_separate():
+    from scanpath_studio import run_analysis_recipe
+    from scanpath_studio.aggregation import word_version_options
+    from scanpath_studio.cohort_audit import profile_methods
+
+    first = _profile_words().assign(text="the")
+    second = first.iloc[:2].assign(word_id=2, text="end")
+    words = pd.concat([first, second], ignore_index=True)
+    versions = word_version_options(words, "text_id", "story")
+    assert list(versions.values()) == [(("01", "t1"), ("02", "t1")), (("03", "t2"),)]
+    shorter = list(versions)[1]
+    recipe = _cohort_recipe()
+    recipe["analysis"].update(analysis_choices(word_version=shorter))
+    assert "missing word" in profile_methods(recipe)
+    table = run_analysis_recipe(recipe, words)
+    assert table[["value", "n"]].values.tolist() == [[15, 1]]
+    # An absent word is part of the choice even after the other reader leaves.
+    assert run_analysis_recipe(recipe, first.iloc[[0]]).iloc[0]["value"] == 100
+    with pytest.raises(ValueError, match="saved word IDs"):
+        run_analysis_recipe(recipe, words[words["participant_id"] != "03"])
+
+
+def test_a_group_with_no_matches_stays_empty_on_replay():
+    from scanpath_studio import aggregation, analysis_recipe, corpus_tab
+
+    words = _profile_words().assign(
+        participant_id=["\x00__no_such_participant__", "02", "03"],
+        trial_id=["\x00__no_such_reading__", "t1", "t2"],
+        condition="B",
+    )
+    spec = {"participant_id": ["01"]}
+    corpus_tab._merge_spec(spec, "participant_id", ["02"])
+    assert spec == {"participant_id": []}
+    for empty in (spec, {aggregation.READING_KEY: []}, {"condition": ["A"]}):
+        saved = json.loads(json.dumps(group_definition("Nobody", empty)))
+        resolved = analysis_recipe._recipe_group(saved, words, pd.DataFrame())
+        assert not aggregation.group_mask(words, resolved).any()
+        assert corpus_tab._cohort_reading_keys(None, words, resolved).empty
+    all_rows = group_definition("Everyone", {})
+    assert analysis_recipe._recipe_group(all_rows, words, pd.DataFrame()) == {}
+    with pytest.raises(ValueError, match="missing from the source"):
+        analysis_recipe._recipe_group(
+            group_definition("Unknown", {"missing": ["A"]}), words, pd.DataFrame()
+        )
+
+
+def test_a_recipe_does_not_substitute_another_tables_same_named_field():
+    from scanpath_studio import run_analysis_recipe
+
+    recipe = _cohort_recipe(
+        selection={
+            "metadata": {
+                "participant": {
+                    "id_column": "participant_id",
+                    "values": {"Group": ["A"]},
+                },
+                "trial": {
+                    "id_column": "trial_id",
+                    "participant_column": "reader",
+                    "values": {"Group": ["B"]},
+                },
+            }
+        }
+    )
+    participants = pd.DataFrame(
+        {"participant_id": ["01", "02", "03"], "Group": ["A", "A", "B"]}
+    )
+    trials = pd.DataFrame(
+        {
+            "trial_id": ["t1", "t1", "t2"],
+            "reader": ["01", "02", "03"],
+            "Group": ["A", "B", "B"],
+        }
+    )
+    texts = pd.DataFrame({"text_id": ["story"], "Group": ["B"]})
+    actual = run_analysis_recipe(
+        recipe,
+        _profile_words(),
+        participant_metadata=participants,
+        trial_metadata=trials,
+        text_metadata=texts,
+    )
+    assert actual.iloc[0][["value", "n"]].tolist() == [50.0, 1]
+    with pytest.raises(ValueError, match="requires the participant metadata"):
+        run_analysis_recipe(
+            recipe, _profile_words(), trial_metadata=trials, text_metadata=texts
+        )
+
+
 def test_a_difference_recipe_takes_the_version_its_two_groups_saw():
     """A reader outside both groups who saw another word does not make the
     groups' own words a version they are left out of."""
@@ -777,3 +955,21 @@ def test_a_difference_recipe_takes_the_version_its_two_groups_saw():
     )
     row = run_analysis_recipe(recipe, words).iloc[0]
     assert (row["a"], row["b"], row["word_text"]) == (100, 101, "yes")
+
+
+def test_recipe_preparation_reads_both_word_id_columns_as_literal_keys(tmp_path):
+    from scanpath_studio.analysis_recipe import _source_frames
+
+    words, fixations = tmp_path / "words.csv", tmp_path / "fixations.csv"
+    words.write_text("id,word\n01,first\n1,second\n")
+    fixations.write_text("target\n1\n01\n")
+    frames = _source_frames(
+        words,
+        fixations,
+        None,
+        word_schema={"word_id": "id", "text": "word", "word_order": "@rows"},
+        fix_schema={"word_id": "target"},
+        gaze_schema=None,
+    )
+    assert frames["Words table"]["id"].tolist() == ["01", "1"]
+    assert frames["Fixations"]["target"].tolist() == ["1", "01"]

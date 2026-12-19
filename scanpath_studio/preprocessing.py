@@ -17,7 +17,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from .constants import RECORDED_SACCADE_COLUMNS
-from .measures import RUN_COLUMNS, blank_untimed, materialize_runs
+from .measures import RUN_COLUMNS, blank_untimed, materialize_runs, total_fixation_ms
 from .multipart import SCREEN_ID, grouping_columns
 
 DEFAULT_PREPROCESSING = {
@@ -397,11 +397,11 @@ def _sentence_passes(
             sentence_id
         )
     ]
-    gopast = float(pd.to_numeric(window["duration_ms"], errors="coerce").sum())
+    gopast = total_fixation_ms(window)
     selective = window[
         pd.to_numeric(window["sentence_id"], errors="coerce") >= sentence_id
     ]
-    gopast_sel = float(pd.to_numeric(selective["duration_ms"], errors="coerce").sum())
+    gopast_sel = total_fixation_ms(selective)
     return _SentencePasses(
         firstpass, first_forward, first_reread, lookback, lookfrom, gopast, gopast_sel
     )
@@ -453,14 +453,14 @@ def sentence_measures(
         ).fillna(1)
         first = fx[first_run.eq(1)]
         reread = fx.drop(first.index)
-        duration = pd.to_numeric(
-            fx.get("duration_ms", pd.Series(np.nan, index=fx.index)), errors="coerce"
-        ).sum()
+        duration = total_fixation_ms(fx)
         n_words = int(wchunk["word_id"].nunique())
         trial_mask = pd.Series(True, index=analysis_fix.index)
         for column in identity:
             trial_mask &= analysis_fix[column] == selected[column]
-        trial_sequence = analysis_fix[trial_mask].sort_values("timestamp_ms")
+        from .data import in_fixation_order
+
+        trial_sequence = in_fixation_order(analysis_fix[trial_mask])
         sentence_sequence = pd.to_numeric(
             cast("pd.Series", trial_sequence.get("sentence_id")), errors="coerce"
         )
@@ -498,52 +498,17 @@ def sentence_measures(
                 "total_dur": float(duration),
                 "rate_wpm": n_words / (duration / 60_000) if duration > 0 else np.nan,
                 "firstpass_n_fixations": len(firstpass),
-                "firstpass_dur": float(
-                    pd.to_numeric(
-                        firstpass.get(
-                            "duration_ms", pd.Series(np.nan, index=firstpass.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "firstpass_dur": total_fixation_ms(firstpass),
                 "gopast": gopast,
                 "gopast_sel": gopast_sel,
                 "firstpass_forward_n_fixations": len(first_forward),
-                "firstpass_forward_dur": float(
-                    pd.to_numeric(
-                        first_forward.get(
-                            "duration_ms", pd.Series(np.nan, index=first_forward.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "firstpass_forward_dur": total_fixation_ms(first_forward),
                 "firstpass_reread_n_fixations": len(first_reread),
-                "firstpass_reread_dur": float(
-                    pd.to_numeric(
-                        first_reread.get(
-                            "duration_ms", pd.Series(np.nan, index=first_reread.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "firstpass_reread_dur": total_fixation_ms(first_reread),
                 "lookback_n_fixations": len(lookback),
-                "lookback_dur": float(
-                    pd.to_numeric(
-                        lookback.get(
-                            "duration_ms", pd.Series(np.nan, index=lookback.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "lookback_dur": total_fixation_ms(lookback),
                 "lookfrom_n_fixations": len(lookfrom),
-                "lookfrom_dur": float(
-                    pd.to_numeric(
-                        lookfrom.get(
-                            "duration_ms", pd.Series(np.nan, index=lookfrom.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "lookfrom_dur": total_fixation_ms(lookfrom),
             }
         )
     return blank_untimed(pd.DataFrame(rows), fixations, _SENTENCE_TIMES)
@@ -900,7 +865,7 @@ def saccade_table(
     leaving its first fixation, each column renamed ``recorded_*`` (its start
     and end points, duration, amplitude and peak velocity), beside the values
     derived from the fixation pair."""
-    from .data import with_onset_provenance
+    from .data import in_fixation_order, with_onset_provenance
 
     if fixations.empty:
         return pd.DataFrame()
@@ -946,7 +911,7 @@ def saccade_table(
             gaze = _eye_gaze(eye, samples_by_eye, fixations_by_eye)
             records = cast(
                 "list[dict[str, Any]]",
-                events.sort_values("timestamp_ms", kind="stable").to_dict("records"),
+                in_fixation_order(events).to_dict("records"),
             )
             out.extend(
                 _saccade_row(start, end, dict(zip(keys, identity)), gaze, context)

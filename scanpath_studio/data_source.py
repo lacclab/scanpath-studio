@@ -202,6 +202,61 @@ def source_for(token: str, *, authoring: bool = False) -> DataSource | None:
     return Public(token) if token in registry else None
 
 
+def displayed_source(requested: str, session: Mapping[Any, Any]) -> str:
+    """The source of the rows on screen after the loader has run.
+
+    Keep the requested choice for locating or downloading a missing corpus.
+    Its placeholder, including the controls and outputs for those rows,
+    belongs to the sample data.
+    """
+    from .dataset_registry import PLACEHOLDER_SHOWN_KEY
+
+    return DEMO_CHOICE if session.get(PLACEHOLDER_SHOWN_KEY) else requested
+
+
+def current_dataset_token(session: Mapping[Any, Any] | None = None) -> str | None:
+    """Concrete owner of the rows, including legacy public-picker choices."""
+    state = st.session_state if session is None else session
+    requested = state.get("data_source_choice")
+    if requested == PUBLIC_DATASETS_CHOICE:
+        requested = state.get("public_dataset_choice")
+    return displayed_source(str(requested or ""), state) or None
+
+
+class ImageTarget(NamedTuple):
+    """The dataset and single reading screen a temporary upload replaces."""
+
+    dataset: str
+    page: tuple[str, str, str | None]
+
+
+def image_target() -> ImageTarget | None:
+    """Capture the screen the uploader is drawn for, before a later navigation."""
+    from .dataset_identity import dataset_share_id
+    from .plots import stimulus_page_key
+
+    ss = st.session_state
+    dataset = current_dataset_token()
+    reading = ss.get("_share_selection")
+    if not dataset or not reading:
+        return None
+    return ImageTarget(
+        dataset_share_id(ss, dataset) or dataset, stimulus_page_key(reading)
+    )
+
+
+def uploaded_stimulus() -> tuple[ImageTarget, str] | None:
+    """The current dataset's temporary page, including when viewing a sibling."""
+    cached = st.session_state.get("_stimulus_image_upload_cache") or {}
+    target = cached.get("target")
+    if not isinstance(target, ImageTarget):
+        return None
+    active = image_target()
+    if active is None or active.dataset != target.dataset:
+        return None
+    return target, str(cached["uri"])
+
+
 def current_dataset_name() -> str:
     """The name the dataset picker shows for the source now loaded.
 
@@ -213,7 +268,7 @@ def current_dataset_name() -> str:
     try:
         from .dataset_registry import dataset_display_name
 
-        token = st.session_state.get("data_source_choice")
+        token = current_dataset_token()
         return dataset_display_name(token) if token else ""
     except Exception:  # no ScriptRunContext — headless import, tests, docs
         return ""
@@ -595,16 +650,11 @@ def active_stimulus_folder() -> tuple[str, str] | None:
     the one `_AppRun._prepare` attaches images for — the demo while it stands in for a
     missing corpus. A machine-local path, so ``None`` wherever local folders
     are not the user's own."""
-    from .dataset_registry import PLACEHOLDER_SHOWN_KEY, local_filesystem_enabled
+    from .dataset_registry import local_filesystem_enabled
 
     if not local_filesystem_enabled():
         return None
-    owner = (
-        DEMO_CHOICE
-        if st.session_state.get(PLACEHOLDER_SHOWN_KEY)
-        else st.session_state.get("data_source_choice")
-    )
-    source = dataset_stimulus_images(owner)
+    source = dataset_stimulus_images(current_dataset_token())
     return (source["folder"], source["pattern"]) if source else None
 
 

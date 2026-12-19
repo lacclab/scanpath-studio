@@ -15,7 +15,7 @@ import warnings
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, measures
+from scanpath_studio import aggregation, api, data, measures
 
 #: Two glyph-tight boxes: "word" (4 letters, 10 px each) and "hi" (2 letters).
 WORDS = pd.DataFrame(
@@ -55,6 +55,38 @@ def test_a_landing_offset_is_read_from_the_box_left_edge():
 def test_a_word_id_alone_still_lands_on_the_center():
     out = _load(_fixations(word_id=[1, 2]))
     assert out["x"].tolist() == pytest.approx([120.0, 210.0])
+    assert not aggregation.landing_positions(WORDS, out).size
+
+
+def test_first_fixation_keeps_each_recorded_axis_without_borrowing_from_the_next():
+    out = _load(
+        _fixations(word_id=[1, 1, 2], x=[None, 135.0, 205.0], y=[52.0, 56.0, None])
+    )
+    measured = measures.compute_per_word_measures(out, WORDS)
+    assert pd.isna(measured.loc[0, "first_fix_x"])
+    assert measured.loc[0, "first_fix_y"] == 52.0
+    assert pd.isna(measured.loc[0, "initial_landing_position"])
+    assert pd.isna(measured.loc[0, "initial_landing_distance"])
+    assert measured.loc[1, "first_fix_x"] == 205.0
+    assert pd.isna(measured.loc[1, "first_fix_y"])
+    assert aggregation.landing_positions(WORDS, out) == pytest.approx([0.25])
+    assert aggregation.landing_positions(measured) == pytest.approx([0.25])
+    assert out["x"].tolist() == [120.0, 135.0, 205.0]
+
+
+@pytest.mark.parametrize(
+    "column, value", [("landing_letter", 3), ("landing_offset", 25)]
+)
+def test_supplied_landing_counts_but_fallback_centre_does_not(column, value):
+    with pytest.warns(UserWarning, match="1 fixation with a within-word position"):
+        out = _load(_fixations(word_id=[1, 2], **{column: [value, None]}))
+    measured = measures.compute_per_word_measures(out, WORDS)
+    assert measured.loc[0, "first_fix_x"] == 125.0
+    assert pd.isna(measured.loc[1, "first_fix_x"])
+    assert measured["first_fix_y"].isna().all()
+    assert aggregation.landing_positions(WORDS, out) == pytest.approx([0.625])
+    assert aggregation.landing_positions(measured) == pytest.approx([0.625])
+    assert data.shareable_frame(out)["x"].isna().all()
 
 
 def test_an_unusable_letter_falls_back_to_the_center_and_is_counted():

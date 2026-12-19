@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from enum import StrEnum
 from typing import cast
 
 import numpy as np
@@ -15,6 +16,17 @@ from .metadata import trial_text_id
 from .multipart import SCREEN_ID
 
 Page = tuple[pd.DataFrame | None, pd.DataFrame | None]
+
+
+class Mismatch(StrEnum):
+    """The reason for an overlay warning, independent of its full sentence."""
+
+    SCREENS = "Different screens"
+    TEXTS = "Different texts"
+    WORD_COUNTS = "Different word counts"
+    WORDS = "Different words"
+    WORD_IDS = "Different word IDs"
+    POSITIONS = "Different word positions"
 
 
 def identity(
@@ -44,9 +56,11 @@ def identity(
     return screen, text
 
 
-def _different_words(a: pd.DataFrame, b: pd.DataFrame, *, spatial: bool) -> str | None:
+def _different_words(
+    a: pd.DataFrame, b: pd.DataFrame, *, spatial: bool
+) -> Mismatch | None:
     if len(a) != len(b):
-        return "Different word counts"
+        return Mismatch.WORD_COUNTS
     if "word_id" in a and "word_id" in b:
         a, b = (frame.sort_values("word_id", kind="stable") for frame in (a, b))
     for col in ("word_id", "text"):
@@ -57,22 +71,38 @@ def _different_words(a: pd.DataFrame, b: pd.DataFrame, *, spatial: bool) -> str 
             if not left.where(left.notna(), None).equals(
                 right.where(right.notna(), None)
             ):
-                return "Different words" if col == "text" else "Different word IDs"
-    if spatial:
-        for col in ("x", "y", "width", "height"):
-            if (
-                col in a
-                and col in b
-                and not np.allclose(
-                    a[col].to_numpy(dtype=float, na_value=np.nan),
-                    b[col].to_numpy(dtype=float, na_value=np.nan),
-                    rtol=0,
-                    atol=1e-6,
-                    equal_nan=True,
-                )
-            ):
-                return "Different word positions"
+                return Mismatch.WORDS if col == "text" else Mismatch.WORD_IDS
+    if spatial and _positions_differ(a, b):
+        return Mismatch.POSITIONS
     return None
+
+
+def _positions_differ(a: pd.DataFrame, b: pd.DataFrame) -> bool:
+    """A matching outer span need not mean matching drawable rectangles."""
+    if ("word_rectangles" in a or "word_rectangles" in b) and all(
+        {"x", "y", "width", "height"} <= set(frame.columns) for frame in (a, b)
+    ):
+        from .measures import word_box_rectangles
+
+        left, left_rows = word_box_rectangles(a)
+        right, right_rows = word_box_rectangles(b)
+        return not np.array_equal(left_rows, right_rows) or not np.allclose(
+            left, right, rtol=0, atol=1e-6, equal_nan=True
+        )
+    for col in ("x", "y", "width", "height"):
+        if (
+            col in a
+            and col in b
+            and not np.allclose(
+                a[col].to_numpy(dtype=float, na_value=np.nan),
+                b[col].to_numpy(dtype=float, na_value=np.nan),
+                rtol=0,
+                atol=1e-6,
+                equal_nan=True,
+            )
+        ):
+            return True
+    return False
 
 
 def mismatch(
@@ -80,14 +110,14 @@ def mismatch(
     *,
     word_axis: bool = False,
     samples: Sequence[pd.DataFrame | None] = (),
-) -> str | None:
+) -> Mismatch | None:
     """Why the layers disagree, without including stimulus text or dataset IDs."""
     identities = [
         identity(page, samples[i] if i < len(samples) else None)
         for i, page in enumerate(pages)
     ]
     reason = None
-    for index, label in enumerate(("Different screens", "Different texts")):
+    for index, label in enumerate((Mismatch.SCREENS, Mismatch.TEXTS)):
         if len({pair[index] for pair in identities if pair[index]}) > 1:
             reason = label
             break
@@ -111,6 +141,18 @@ def warning(
     reason = mismatch(pages, word_axis=word_axis, samples=samples)
     if not reason:
         return None
+    return warning_text(reason, pages, settings, replay=replay, word_axis=word_axis)
+
+
+def warning_text(
+    reason: Mismatch,
+    pages: Sequence[Page],
+    settings: FigureSettings,
+    *,
+    replay: bool,
+    word_axis: bool,
+) -> str:
+    """Describe the layer sources and the consequence of a known mismatch."""
     if word_axis:
         return f"{reason} · Matching word numbers may refer to different words."
     side = (settings.compare_stimulus or "both").upper()

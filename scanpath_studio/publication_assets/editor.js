@@ -228,18 +228,16 @@ function redraw(panels = doc.panels) {
         Math.max(100, Math.round((480 * art.W) / art.H)) + "px";
       $("issues").replaceChildren();
       for (const issue of art.issues.filter((issue) => !printIssue(issue))) {
-        const n = node("div", issue);
-        if (issue.startsWith("The caption"))
+        const n = node("div", issue.message);
+        if (issue.action === "wrap-caption")
           n.append(
             button("Wrap caption", () => set("captionPlacement", "Wrap"))
           );
-        if (
-          issue.startsWith("Move the pinned label") &&
-          doc.panels.length === 1
-        )
+        if (issue.action === "fit-label")
           n.append(
             button("Fit label inside figure", () => {
-              pNow().labels.forEach((label) => fitLabel(label, cells[0]));
+              const label = doc.panels[issue.panel].labels[issue.label];
+              fitLabel(label, cells[issue.panel]);
               update();
             })
           );
@@ -260,7 +258,7 @@ function redraw(panels = doc.panels) {
   return queued;
 }
 const printIssue = (issue) =>
-  issue.startsWith("Smallest") || issue.startsWith("The figure exceeds");
+  issue.code === "small-type" || issue.code === "excess-height";
 const formats = {
   png: "For slides and documents.",
   svg: "Editable vector artwork that stays sharp at any size.",
@@ -464,7 +462,7 @@ function printControls() {
             ? " · Smallest text " + fmt(art.min) + " pt"
             : "")
       ),
-    ...(art?.issues || []).filter(printIssue).map(note),
+    ...(art?.issues || []).filter(printIssue).map((issue) => note(issue.message)),
     ...(input.batch && art?.positions[active]
       ? batchSize(art.positions[active])
       : [])
@@ -626,13 +624,16 @@ function cropControls(p) {
 function eventControls(p) {
   const a = artNow();
   const unique = new Map();
-  (a?.events || []).forEach((e) => unique.set(e.axis + ":" + e.index, e));
+  (a?.events || []).forEach((e) => unique.set(JSON.stringify([e.axis, e.key]), e));
   const events = [...unique.values()];
   const multipleReadings = new Set(events.map((q) => q.axis)).size > 1;
   if (events.length) {
     const i = clip(p.event || 0, 0, events.length - 1),
       e = events[i],
-      next = unique.get(e.axis + ":" + (e.index + 1)),
+      following = events[i + 1],
+      next = following?.axis === e.axis && following.index === e.index + 1
+        ? following
+        : null,
       pin = (q, text, segment) => {
         p.labels.push({
           x: q.x,
@@ -642,6 +643,7 @@ function eventControls(p) {
           text,
           reading: e.axis,
           events: segment ? [e.index, next.index] : [e.index],
+          eventKeys: segment ? [e.key, next.key] : [e.key],
           ...(segment ? { segment } : {}),
         });
         fitLabel(p.labels.at(-1), cells[active]);

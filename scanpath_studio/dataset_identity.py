@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, MutableMapping
-from typing import Any, cast
+from typing import Any, Literal, NamedTuple, cast
 from uuid import uuid4
 
 from .constants import DATASET_ALIASES_KEY
@@ -22,24 +22,64 @@ def dataset_share_id(session: MutableMapping[Any, Any], token: str) -> str | Non
     return cast("str", ids[token])
 
 
+class UploadMatch(NamedTuple):
+    token: str | None
+    problem: Literal["missing", "ambiguous", "different"] | None = None
+
+
+def match_upload(
+    session: Mapping[Any, Any],
+    name: str,
+    share_id: str | None = None,
+    digest: str | None = None,
+) -> UploadMatch:
+    """Resolve an upload, never a built-in, before applying a view.
+
+    An exact ID belongs to this installation. A colleague's ID may be
+    unfamiliar here, so try the displayed name. Files predating IDs used
+    the local store key. Never let a failed content check redirect an exact
+    match to a different dataset merely because it now uses the same name.
+    """
+    uploads = session.get("_datasets") or {}
+    ids = session.get(DATASET_IDS_KEY) or {}
+    aliases = session.get(DATASET_ALIASES_KEY) or {}
+    candidates = [
+        token for token, value in ids.items() if share_id and value == share_id
+    ]
+    if len(candidates) > 1:
+        return UploadMatch(None, "ambiguous")
+    if not candidates:
+        candidates = [
+            token for token in uploads if (aliases.get(token) or token) == name
+        ]
+        if not share_id and name in uploads and name not in candidates:
+            # The legacy key and a new label point at different uploads.
+            # Only a digest confirming that key can resolve the conflict.
+            if candidates and digest is None:
+                return UploadMatch(None, "ambiguous")
+            candidates = [name]
+    if not candidates or candidates[0] not in uploads:
+        return UploadMatch(None, "missing")
+    if digest is not None:
+        from .data import share_dataset_fingerprint
+
+        candidates = [
+            token
+            for token in candidates
+            if share_dataset_fingerprint(uploads[token]) == digest
+        ]
+        if not candidates:
+            return UploadMatch(None, "different")
+    if len(candidates) != 1:
+        return UploadMatch(None, "ambiguous")
+    return UploadMatch(candidates[0])
+
+
 def resolve_dataset_reference(
     session: Mapping[Any, Any], name: str, share_id: str | None = None
 ) -> str | None:
-    """Prefer an exact local ID, then the portable name. Old files used store keys."""
-    uploads = session.get("_datasets") or {}
-    if share_id:
-        matches = [
-            token
-            for token, identifier in (session.get(DATASET_IDS_KEY) or {}).items()
-            if identifier == share_id
-        ]
-        if matches:
-            if len(matches) == 1 and matches[0] in uploads:
-                return cast("str", matches[0])
-            return None
-    elif name in uploads:
-        return name
-    return dataset_key_for_display_name(session, name)
+    """The local key of an unambiguous reference, if available."""
+    return match_upload(session, name, share_id).token
 
 
 def own_dataset_names(session: Mapping[Any, Any]) -> frozenset[str]:
@@ -50,14 +90,6 @@ def own_dataset_names(session: Mapping[Any, Any]) -> frozenset[str]:
     return frozenset(
         str(aliases.get(token) or token) for token in session.get("_datasets") or {}
     )
-
-
-def dataset_key_for_display_name(session: Mapping[Any, Any], name: str) -> str | None:
-    """Look up an upload by the name shown in the picker."""
-    uploads = session.get("_datasets") or {}
-    aliases = session.get(DATASET_ALIASES_KEY) or {}
-    matches = [token for token in uploads if aliases.get(token, token) == name]
-    return cast("str", matches[0]) if len(matches) == 1 else None
 
 
 def unique_name(requested: str, taken: Iterable[str], *, max_chars: int) -> str:

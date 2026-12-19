@@ -9,12 +9,10 @@ its duration, its order and landing position. There are no screen positions or
 word boxes, so the readings are drawn on reading charts (fixation order by
 word), not over a stimulus.
 
-Each dataset holds the human readings and every model's. A model's reading of a
-trial is a trial of its own, ``"<trial> · <model>"``, by the reader
-``"<reader> · <model>"``, so every trial id names one reading; ``source_trial``
-names the human trial it was generated for, so matching on
-``source_trial`` in the Comparisons tab shows a human trial beside every model's
-version of it. ``scanpath_source`` says where a reading came from; a run that
+Each human trial retains its identifiers. Each prediction refers to the
+same reader and has a trial key made from the human trial, model, run type
+and draw. The source_trial field links them in Comparisons. The field
+scanpath_source identifies the model. A run that
 covers only part of its corpus (a debug run) says so there too. ``run_type``
 says how it was made: recorded (a human reading), benchmark run (one model run
 over the benchmark's corpora together), per-corpus run, or debug run.
@@ -54,6 +52,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
 from scanpath_studio import api
+from scanpath_studio.data import compose_id
 
 #: Where the inputs are, each a flag or else an environment variable: the
 #: EyeGenBench folder (holding ``code/data``), its full benchmark runs (one
@@ -117,6 +116,10 @@ FIX_SCHEMA = dict(
 )
 KEEP = [
     "source_trial",
+    "model_name",
+    "draw",
+    "path_source",
+    "timing_source",
     "scanpath_source",
     "run_type",
     "regime",
@@ -144,7 +147,7 @@ _MODEL_COLUMNS = [
     "ia_index",
     "fix_duration",
 ]
-#: Read where a run has them: the draw (one is kept) and the landing position
+#: Read where a run has them: the draw and the landing position
 #: (the simulation models write it).
 _MODEL_OPTIONAL = {"draw", "fix_landing_position"}
 
@@ -158,7 +161,6 @@ class Run:
     path: Path
     kind: str  # its run type: "benchmark run", "per-corpus run" or "debug run"
     note: str = ""  # e.g. "5 of 30 batches"
-    dropped_draws: int = 0
 
     @property
     def source(self) -> str:
@@ -200,20 +202,12 @@ def word_table(root: Path, corpus: str) -> pd.DataFrame:
     return words.drop(columns="ia_list").dropna(subset=["ia_label"])
 
 
-def one_draw(rows: pd.DataFrame) -> tuple[pd.DataFrame, int]:
-    """One generated scanpath per trial: the first draw where a run has several.
-
-    Returns the rows and how many rows of other draws were left out."""
-    if "draw" in rows and rows.groupby("unique_trial_id")["draw"].nunique().gt(1).any():
-        first = rows.groupby("unique_trial_id")["draw"].transform("min")
-        kept = rows[rows["draw"] == first]
-        return kept, len(rows) - len(kept)
-    return rows, 0
-
-
-def _require_one_scanpath_per_trial(rows: pd.DataFrame, where: str) -> None:
-    if rows.duplicated(["unique_trial_id", "fix_index"]).any():
-        raise ValueError(f"{where}: a trial repeats a fix_index after one draw each")
+def _validate_draws(rows: pd.DataFrame, where: str) -> None:
+    key = ["unique_trial_id", "fix_index"]
+    if "draw" in rows:
+        key.append("draw")
+    if rows.duplicated(key).any():
+        raise ValueError(f"{where}: a trial repeats a fix_index within one draw")
 
 
 def _full_run_csv(model_dir: Path) -> Path | None:
@@ -229,7 +223,7 @@ def split_full_runs(full_root: Path, trial_corpus: dict[str, str], work: Path) -
     Rows go to the corpus whose human trials hold their ``unique_trial_id``;
     rows matching no human trial are counted, not kept. An earlier split is
     removed first. Returns ``{"root", "models": {model: {"path", "stamp",
-    "unmatched_rows", "dropped_draws", …}}}``; ``stamp`` is the run file's size
+    "unmatched_rows", …}}}``; ``stamp`` is the run file's size
     and modification time, which :func:`split_is_current` compares."""
     shutil.rmtree(work / "full", ignore_errors=True)
     report = {}
@@ -239,25 +233,16 @@ def split_full_runs(full_root: Path, trial_corpus: dict[str, str], work: Path) -
             continue
         usecols = lambda c: c in {*_MODEL_COLUMNS, *_MODEL_OPTIONAL}
         rows = pd.read_csv(csv, usecols=usecols, dtype={"unique_trial_id": str})
-        before = rows["unique_trial_id"].map(trial_corpus).value_counts()
-        rows, dropped = one_draw(rows)
-        _require_one_scanpath_per_trial(rows, str(csv))
+        _validate_draws(rows, str(csv))
         corpus = rows["unique_trial_id"].map(trial_corpus)
-        after = corpus.value_counts()
         for name, part in rows[corpus.notna()].groupby(corpus[corpus.notna()]):
             target = work / "full" / model / f"{name}.parquet"
             target.parent.mkdir(parents=True, exist_ok=True)
-            part.drop(columns="draw", errors="ignore").to_parquet(target, index=False)
+            part.to_parquet(target, index=False)
         report[model] = {
             "path": str(csv),
             "stamp": _stamp(csv),
             "unmatched_rows": int(corpus.isna().sum()),
-            "dropped_draws": dropped,
-            "dropped_draws_by_corpus": {
-                name: int(count - after.get(name, 0))
-                for name, count in before.items()
-                if count != after.get(name, 0)
-            },
         }
         print(f"  {label}: {len(rows):,} rows from {csv}", flush=True)
     if not report:
@@ -265,7 +250,7 @@ def split_full_runs(full_root: Path, trial_corpus: dict[str, str], work: Path) -
     missing = [MODELS[m] for m in MODELS if m not in report]
     if missing:
         print(f"  No full run for: {', '.join(missing)}", flush=True)
-    return {"root": str(full_root.resolve()), "models": report}
+    return {"draws": "all", "root": str(full_root.resolve()), "models": report}
 
 
 def _stamp(path: Path) -> list:
@@ -275,7 +260,7 @@ def _stamp(path: Path) -> list:
 
 def split_is_current(meta: dict, full_root: Path) -> bool:
     """Whether a saved split came from these full runs, unchanged since."""
-    if meta.get("root") != str(full_root.resolve()):
+    if meta.get("draws") != "all" or meta.get("root") != str(full_root.resolve()):
         return False
     found = {m for m in MODELS if _full_run_csv(full_root / m) is not None}
     if found != set(meta.get("models", {})):
@@ -311,15 +296,13 @@ def _matrix_run(matrix_root: Path, model: str, corpus: str) -> Run | None:
             break
     usecols = lambda c: c in {*_MODEL_COLUMNS, *_MODEL_OPTIONAL}
     rows = pd.read_csv(csv, usecols=usecols, dtype={"unique_trial_id": str})
-    rows, dropped = one_draw(rows)
-    _require_one_scanpath_per_trial(rows, str(csv))
+    _validate_draws(rows, str(csv))
     return Run(
         model,
-        rows.drop(columns="draw", errors="ignore"),
+        rows,
         csv,
         "debug run" if debug else "per-corpus run",
         note if debug else "",
-        dropped,
     )
 
 
@@ -339,9 +322,6 @@ def model_runs(
                     pd.read_parquet(part),
                     Path(meta["path"]),
                     "benchmark run",
-                    dropped_draws=meta.get("dropped_draws_by_corpus", {}).get(
-                        corpus, 0
-                    ),
                 )
             )
         elif (run := _matrix_run(matrix_root, model, corpus)) is not None:
@@ -403,6 +383,10 @@ def build_fixations(
         human.assign(
             source_trial=human["unique_trial_id"],
             scanpath_source=HUMAN,
+            path_source="recorded",
+            timing_source="recorded",
+            model_name=None,
+            draw=None,
             run_type=RECORDED,
             regime=human["unique_trial_id"].map(benchmark).fillna(NOT_IN_BENCHMARK),
         )
@@ -417,12 +401,25 @@ def build_fixations(
         regime = rows["unique_trial_id"].map(
             benchmark if run.kind == "benchmark run" else per_corpus
         )
+        draws = (
+            rows["draw"]
+            if "draw" in rows
+            else pd.Series(None, index=rows.index, dtype=object)
+        )
+        keys = [
+            compose_id(
+                (trial, run.model, run.kind, str(draw) if pd.notna(draw) else "")
+            )
+            for trial, draw in zip(rows["unique_trial_id"], draws, strict=True)
+        ]
+        if human_trials.intersection(keys):
+            raise ValueError("A generated trial ID conflicts with a human trial ID.")
         frames.append(
             rows.assign(
-                unique_participant_id=rows["unique_participant_id"].astype(str)
-                + f" · {MODELS[run.model]}",
-                unique_trial_id=rows["unique_trial_id"].astype(str)
-                + f" · {MODELS[run.model]}",
+                unique_trial_id=keys,
+                model_name=MODELS[run.model],
+                path_source="predicted",
+                timing_source="simulated",
                 source_trial=rows["unique_trial_id"],
                 scanpath_source=run.source,
                 run_type=run.kind,
@@ -442,7 +439,7 @@ def build_fixations(
                 "unmatched_trials": int(
                     run.rows.loc[~matched, "unique_trial_id"].nunique()
                 ),
-                "dropped_draw_rows": run.dropped_draws,
+                "predictions": len(set(keys)),
                 # Trials per regime: a run's trials should all be held out.
                 "regimes": {
                     str(k): int(v)

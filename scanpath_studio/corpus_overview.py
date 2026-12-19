@@ -15,6 +15,7 @@ from .aggregation import (
     Measure,
     available_measures,
     corpus_overview,
+    shared_word_values,
     text_screen_options,
 )
 from .analysis_recipe import OVERVIEW_VIEW
@@ -23,7 +24,7 @@ from .computations import measure_description
 from .constants import plural
 from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
 from .corpus_layout_ui import chart_layout
-from .data import AOI_TRIAL_ID, frame_fingerprint
+from .data import frame_fingerprint
 from .figure_style import PLOTLY_CONFIG
 from .icons import ICONS
 from .multipart import SCREEN_ID
@@ -48,6 +49,19 @@ def _summary(
     group_by: str,
 ) -> pd.DataFrame:
     return corpus_overview(_words, MEASURES[measure_key], group_by)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _shared_flags(
+    _words: pd.DataFrame,
+    words_key: FrameKey,  # noqa: ARG001 — the cache key
+    measure_key: str,
+) -> tuple[bool, bool]:
+    """Whether all or any of this measure's values belong to shared stimuli."""
+    shared = shared_word_values(_words, MEASURES[measure_key])
+    if shared is None:
+        return False, False
+    return bool(shared.all()), bool(shared.any())
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -246,6 +260,19 @@ def _overview_detail(
         )
 
 
+def _shared_stimulus_notice(host: DeltaGenerator, label: str, group_by: str) -> None:
+    st.info(
+        "The Words table supplies one set of values per stimulus, shared across readings. "
+        "To compare readings here, supply word measurements for each participant and trial."
+    )
+    host.button(
+        label,
+        icon=ICONS["open"],
+        on_click=corpus_navigation.open_profile,
+        args=(group_by,),
+    )
+
+
 def render_corpus_overview(
     words: pd.DataFrame,
     *,
@@ -259,24 +286,16 @@ def render_corpus_overview(
     colors: tuple[str, str],
     layout_host: DeltaGenerator | None = None,
 ) -> None:
-    shared = words[AOI_TRIAL_ID].notna() if AOI_TRIAL_ID in words else None
-    by_text = group_by == "text"
-    profile_label = "Open word profile" if by_text else "Open participant profile"
-    if shared is not None and shared.all():
-        st.info(
-            "The Words table supplies one set of values per stimulus, shared across readings. "
-            "To compare readings here, supply word measurements for each participant and trial."
-        )
-        profile_host.button(
-            profile_label,
-            icon=ICONS["open"],
-            on_click=corpus_navigation.open_profile,
-            args=(group_by,),
-        )
-        return
-    plot = st.container(key="corpus_overview_plot")
     key = _measure_choice(words, measure_host)
     measure = MEASURES[key]
+    words_key = frame_fingerprint(words)
+    all_shared, any_shared = _shared_flags(words, words_key, key)
+    by_text = group_by == "text"
+    profile_label = "Open word profile" if by_text else "Open participant profile"
+    if all_shared:
+        _shared_stimulus_notice(profile_host, profile_label, group_by)
+        return
+    plot = st.container(key="corpus_overview_plot")
     contributors = "participants" if by_text else "readings"
     weighting = "Words with a recorded value are averaged within each reading. " + (
         "Repeated readings are averaged for each participant, then each participant contributes equally to the text mean."
@@ -288,11 +307,11 @@ def render_corpus_overview(
         help=f"{measure_description(measure.column)}\n\n{weighting}",
         anchor=False,
     )
-    if shared is not None and shared.any():
+    if any_shared:
         plot.caption(
             "The summary excludes shared stimulus values copied across readings."
         )
-    table = _summary(words, frame_fingerprint(words), key, group_by)
+    table = _summary(words, words_key, key, group_by)
     if table.empty:
         plot.info(
             f"No word rows have the IDs needed to compare {group_by}s in this selection."

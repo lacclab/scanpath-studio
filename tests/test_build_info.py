@@ -396,7 +396,7 @@ _RELEASE = bi.BuildInfo("0.35.0", "0.35.0")
         ({"prefix": "/home/r/.local/share/pipx/venvs/scanpath-studio"}, "pipx"),
         ({"prefix": "/home/r/project/.venv", "installer": "uv\n"}, "uv"),
         ({"prefix": "/home/r/project/.venv", "installer": "pip"}, "pip"),
-        ({"prefix": "/opt/conda/envs/eye", "installer": ""}, "pip"),
+        ({"prefix": "/opt/conda/envs/eye", "installer": ""}, "unknown"),
     ],
 )
 def test_install_kind(overrides, kind):
@@ -419,6 +419,7 @@ def test_every_install_kind_has_a_name():
         "pipx",
         "uv",
         "pip",
+        "unknown",
     }
 
 

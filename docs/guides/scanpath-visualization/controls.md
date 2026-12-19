@@ -226,7 +226,7 @@ Recording setup. Click **Stimulus** to adjust the text or image for this figure.
 | **Word highlights** → **Select highlighted AOIs** | Open the AOI table with the words flagged by the selected column. To give a continuous span a name, choose **Mark as phrase** below the table. |
 | **Word highlights** → **Passage phrases** | Select a saved phrase to underline it, choose **No phrase** to hide it or use **Select in AOIs** to see its rows. You can also open the AOI table and select the words yourself. |
 | **Stimulus image** → **Show** | Show the stimulus image, the screen as shown in the experiment, under the scanpath. |
-| **Stimulus image** → **File** | Upload a stimulus image (PNG, JPEG, GIF or WebP) to draw under the scanpath. It replaces the dataset's image and is not included in Share links. |
+| **Stimulus image** → **File** | Upload a stimulus image (PNG, JPEG, GIF or WebP) to draw under the scanpath. It replaces the image for the selected reader, trial and screen, including in export bundles. Other screens keep their own images. Choosing a new file replaces the previous upload. Share links omit the file. |
 | **Stimulus image** → **Opacity** | Set the stimulus image opacity. Lower it so the scanpath reads over it. |
 | **Stimulus image** → **Offset** → **X** / **Y** | Move (nudge) the stimulus image left, right, up or down, in px, to line it up with the word boxes. |
 | **Stimulus image** → **Scale** | Resize (scale) the stimulus image so its text matches the word boxes. |

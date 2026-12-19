@@ -13,6 +13,7 @@ from .column_names import MAPPED, ColumnNames
 
 SOURCE_ROW = "_fixation_input_row"
 SOURCE_FILE = "_fixation_input_file"
+SOURCE_FILE_INDEX = "_fixation_input_file_index"
 MERGED_ROWS = "_fixation_contributors"
 FILE_SPANS = "scanpath_studio.input_files"
 ROLES = {
@@ -24,7 +25,7 @@ ROLES = {
 }
 INPUT_CELLS = {column: f"_fixation_input_{role}" for column, role in ROLES.items()}
 PRIVATE_COLUMNS = frozenset(
-    {SOURCE_ROW, SOURCE_FILE, MERGED_ROWS, *INPUT_CELLS.values()}
+    {SOURCE_ROW, SOURCE_FILE, SOURCE_FILE_INDEX, MERGED_ROWS, *INPUT_CELLS.values()}
 )
 
 
@@ -41,7 +42,7 @@ def record_rows(
 ) -> None:
     """Record the one-based parsed row before identity filtering or sorting."""
     if remap:
-        for key in (SOURCE_ROW, SOURCE_FILE, MERGED_ROWS):
+        for key in (SOURCE_ROW, SOURCE_FILE, SOURCE_FILE_INDEX, MERGED_ROWS):
             if key in source:
                 target[key] = source[key].iloc[keep]
         return
@@ -49,7 +50,13 @@ def record_rows(
     if spans and sum(count for _, count in spans) == len(source):
         # Expand the categorical codes, so each filename is stored only once.
         names = pd.Categorical([name for name, _ in spans])
-        target[SOURCE_FILE] = names.repeat([n for _, n in spans])[keep]
+        lengths = [n for _, n in spans]
+        target[SOURCE_FILE] = names.repeat(lengths)[keep]
+        # Source identity is the input ordinal, independent of its displayed name.
+        if len(spans) > 1:
+            target[SOURCE_FILE_INDEX] = np.repeat(
+                np.arange(1, len(spans) + 1, dtype=np.int32), lengths
+            )[keep]
         rows = np.concatenate([np.arange(1, n + 1) for _, n in spans])
         target[SOURCE_ROW] = rows[keep]
     else:
@@ -123,6 +130,30 @@ def merge_sources(frame: pd.DataFrame, target: Hashable, donor: Hashable) -> Non
     frame.at[target, MERGED_ROWS] = json.dumps(refs, ensure_ascii=False)
 
 
+def _position_details(row: pd.Series, words: pd.DataFrame) -> dict[str, Any]:
+    """Report the location separately from the study's word assignment."""
+    from .data import PLACED_COORDINATES, recorded_fixations
+    from .measures import assign_fixations_to_words
+
+    measured = recorded_fixations(row.to_frame().T)
+    sources = {}
+    for axis, mark in PLACED_COORDINATES.items():
+        estimated = row.get(mark, False)
+        if pd.notna(estimated) and estimated:
+            sources[axis] = "word box"
+        elif pd.isna(row.get(axis)):
+            sources[axis] = "missing"
+        else:
+            sources[axis] = _value(row.get("position_source", "input"))
+    inside = None
+    if not words.empty and all(
+        pd.notna(measured.iloc[0].get(axis)) for axis in ("x", "y")
+    ):
+        contained = assign_fixations_to_words(measured, words, overwrite=True)
+        inside = _value(contained.iloc[0].get("word_id"))
+    return {"coordinate_sources": sources, "containing_word": inside}
+
+
 def explain(
     row: pd.Series,
     words: pd.DataFrame,
@@ -131,7 +162,7 @@ def explain(
     displayed: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The parsed source of one point, its normalized values and its word assignment."""
-    from .data import FIX_WORD_ID_MAPPED, source_time_unit
+    from .data import FIX_WORD_ID_MAPPED, SOURCE_WORD_ID, source_time_unit
     from .measures import assign_fixations_to_words
 
     where = source_location(row)
@@ -145,6 +176,8 @@ def explain(
         normalized = row.get(column)
         if cell in row:
             raw = _value(row[cell])
+        elif column == "word_id" and SOURCE_WORD_ID in row and where["Row"] is not None:
+            raw = _value(row[SOURCE_WORD_ID])
         elif entry and name and where["Row"] is not None and entry.kind == MAPPED:
             previous = {"duration_ms": "original_duration_ms", "y": "y_original"}.get(
                 column, column
@@ -187,6 +220,10 @@ def explain(
         method = "Assignment source unavailable for this reading"
     return {
         "location": where,
+        "input_file_index": int(row[SOURCE_FILE_INDEX])
+        if pd.notna(row.get(SOURCE_FILE_INDEX))
+        else None,
+        **_position_details(row, words),
         "contributors": contributors,
         "fields": fields,
         "word": _value(assigned),

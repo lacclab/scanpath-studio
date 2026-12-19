@@ -138,6 +138,22 @@ def test_run_sheet_keeps_parent_screen_and_raw_only_readings_separate():
     assert len(report) == 5
 
 
+def test_unknown_recorded_screen_never_inherits_its_siblings_tables():
+    keys = ["participant_id", "trial_id", "screen_id"]
+    expected = pd.DataFrame([["p", "planned", "right"], ["p", "all", ""]], columns=keys)
+    words = pd.DataFrame(
+        [["p", trial, "left"] for trial in ("planned", "all", "extra")], columns=keys
+    )
+    fix = words.assign(screen_id="")
+    report = study_checks.reconcile_run_sheet(
+        expected, {"words": words, "fixations": fix}
+    ).set_index(keys)
+    assert report.loc[("p", "planned", "right"), "status"] == "Missing"
+    assert report.loc[("p", "planned", ""), "status"] == "Screen unspecified"
+    assert report.loc[("p", "extra", ""), "tables"] == "fixations"
+    assert report.loc[("p", "all", ""), "tables"] == "fixations, words"
+
+
 def test_changed_time_header_names_the_file_and_conversion():
     rows = study_checks.compare_file_mapping(
         "session2.csv",
@@ -245,8 +261,13 @@ def test_repeated_readings_missing_values_and_a_changed_observation():
             ),
         )
 
+    # A's second reading omits a word, so only the two complete word sets
+    # contribute. A missing measurement still leaves the word in its set.
+    observations, profile, _ = evidence(frame)
+    assert len(observations) == 4 and profile.loc[0, "value"] == 250.0
+    frame.loc[5] = ["A", "two", 2, float("nan"), "pilot", "end"]
     observations, profile, original = evidence(frame)
-    assert len(observations) == 5
+    assert len(observations) == 6
     assert profile.loc[0, "value"] == 300.0
     assert list(profile["n"]) == [2, 0]
     assert not profile.loc[1, "enough"]
@@ -276,18 +297,66 @@ def test_within_reader_differences_exclude_unpaired_readers_only_from_the_averag
     assert table[["value_a", "value_b"]].isna().sum().tolist() == [2, 2]
 
 
-def test_stimulus_revisions_and_remap_identify_the_concrete_readings():
+def test_small_layout_shift_preserves_spelling_but_warns_on_overlay():
+    from scanpath_studio import overlay, phrases
+
+    a = pd.DataFrame(
+        [
+            dict(
+                participant_id="a",
+                trial_id="t",
+                text_id="pilot",
+                word_id=1,
+                text="yes",
+                x=20.0,
+            )
+        ]
+    )
+    b = a.assign(participant_id="b", x=20.5)
+    words = pd.concat([a, b], ignore_index=True)
+    assert agg.word_versions(words, "text_id", "pilot") == []
+    assert len(agg.stimulus_layouts(words, "text_id", "pilot")) == 1
+    assert phrases.passage_key(a, "lab") == phrases.passage_key(b, "lab")
+    assert overlay.mismatch([(a, None), (b, None)]) == "Different word positions"
+
+
+def test_word_evidence_retains_duplicate_rows_and_screen_identity():
+    words = pd.DataFrame(
+        {
+            "participant_id": ["a", "a", "b", "a"],
+            "trial_id": "trial",
+            "screen_id": ["left", "left", "left", "right"],
+            "screen_index": [1, 1, 1, 2],
+            "text_id": "pilot",
+            "word_id": 1,
+            "text": "now",
+            "total_fixation_duration_ms": [100.0, 300.0, 500.0, 999.0],
+        },
+        index=[0, 0, 0, 0],
+    )
+    union = agg.two_group_rows(words, {"participant_id": ["a"]}, {})
+    pd.testing.assert_frame_equal(union, words)
+    args = (words, "text_id", "pilot", agg.MEASURES["tfd"])
+    evidence = agg.reading_word_contributions(*args, screen_id="left")
+    profile = agg.cohort_word_profile(*args, screen_id="left").iloc[0]
+    assert evidence["screen_id"].tolist() == ["left"] * 3
+    by_reader = evidence.groupby("participant_id")["value"].mean()
+    assert profile["value"] == by_reader.mean() == 350
+    assert profile["n"] == len(by_reader) == 2
+
+
+def test_stimulus_layouts_and_remap_identify_the_concrete_readings():
     words = pd.DataFrame(
         [["01", "a", "gap", 0], ["01", "b", "gap", 0.4], ["01", "c", "new", 70]],
         columns=["participant_id", "trial_id", "text", "x"],
     )
     words = words.assign(text_id="pilot", word_id=1, passage="same")
-    versions = agg.stimulus_revisions(words, "text_id", "pilot")
+    versions = agg.stimulus_layouts(words, "text_id", "pilot")
     assert versions == {
         ("01", "a"): [("01", "a"), ("01", "b")],
         ("01", "c"): [("01", "c")],
     }
-    assert versions == agg.stimulus_revisions(words.iloc[::-1], "text_id", "pilot")
+    assert versions == agg.stimulus_layouts(words.iloc[::-1], "text_id", "pilot")
     changes = dataset_editor.reading_changes(
         dataset_editor._reading_pairs(
             {"words": words}, {"words": {"trial": "passage"}}

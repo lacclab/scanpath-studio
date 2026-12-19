@@ -61,6 +61,7 @@
 - Pupil Cloud fixation exports find their trial in `section id`, so they load without mapping it by hand.
 - PDF exports keep the full figure, including the bottom and right edges of the plot frame.
 - A Corpus Analysis recipe downloaded with no trial filters replays with `scanpath-studio recipe` instead of being refused as having no trial selection.
+- In Comparisons, grid panels cropped by an axis range no longer leave a band of empty space below each row, and the overlay is sized to its figure.
 
 ## Release v0.53.0
 

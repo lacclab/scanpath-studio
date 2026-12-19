@@ -130,7 +130,7 @@ def test_original_trialids_reach_the_study_and_saved_dataset(tmp_path, cache_dir
     report = eyelink.import_eyelink(tmp_path / "exp", study_dir, workers=1)
     assert report.failed == {}
     data = eyelink.load_eyelink(study_dir)
-    assert data.trial_metadata["trial_id"].tolist() == ["1", "2"]
+    assert data.trial_metadata["trial_id"].tolist() == ["page_b1", "page_b2"]
     assert data.trial_metadata["eyelink_trial_id"].tolist() == ["page", "page"]
     assert data.trial_metadata["source_eyelink_trial_id"].tolist() == ["1", "2"]
     sps.add_eyelink_dataset("Readings", study_dir, select=False)

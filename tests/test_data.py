@@ -2730,3 +2730,38 @@ class TestEyes:
         right = sps.choose_eye(fixations, "R")
         assert "CURRENT_FIX_X" in right.columns
         assert right["CURRENT_FIX_X"].tolist() == [3]
+
+
+class TestUnnamedParticipants:
+    @staticmethod
+    def _files(trials: list[str], labels: list[str]) -> pd.DataFrame:
+        return pd.DataFrame(
+            {"trial": trials, "x": [1.0] * len(labels), "source_file": labels}
+        )
+
+    def test_files_holding_the_same_trial_are_named(self):
+        issues = data_module.unnamed_participant_issues(
+            self._files(["t1", "t1"], ["User 1_fixations", "User 2_fixations"]),
+            {"trial": "trial", "participant": None},
+            table="Fixations",
+        )
+        assert len(issues) == 1
+        assert "rows of these 2 files are read as one participant" in issues[0]
+        assert "`source_file`" in issues[0]
+
+    def test_one_reader_s_files_and_mapped_names_say_nothing(self):
+        same_trial = self._files(["t1", "t1"], ["a", "b"])
+        for frame, schema in (
+            # One file.
+            (self._files(["t1", "t2"], ["a", "a"]), {"trial": "trial"}),
+            # One file per trial: one reader's.
+            (self._files(["t1", "t2"], ["a", "b"]), {"trial": "trial"}),
+            # A participant mapped.
+            (same_trial, {"trial": "trial", "participant": "x"}),
+            # The file name mapped, alone or in a composite.
+            (same_trial, {"trial": "source_file"}),
+            (same_trial, {"trial": ["trial", "source_file"]}),
+        ):
+            assert not data_module.unnamed_participant_issues(
+                frame, schema, table="Fixations"
+            ), schema

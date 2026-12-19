@@ -3812,6 +3812,50 @@ def _drop_rows_missing_identity(
     return source if keep.all() else source.loc[keep]
 
 
+def unnamed_participant_issues(
+    raw: pd.DataFrame, schema: dict[str, Any], *, table: str
+) -> list[str]:
+    """A warning when several files with no Participant ID mapped hold the
+    same trial, so their readers' rows are read as one participant.
+
+    Some exports (Gazepoint's, one file per participant) name the participant
+    only in the file name. Which part of a name is the participant, if any, is
+    for the user to say. Files that each hold their own trials (one file per
+    trial) are one reader's, and say nothing; nor do files whose name is
+    already mapped.
+    """
+    if schema.get("participant") or SOURCE_FILE_COLUMN not in raw.columns:
+        return []
+    if SOURCE_FILE_COLUMN in schema_source_columns(schema):
+        return []
+    trial = [c for c in trial_mapping_columns(schema.get("trial") or []) if c in raw]
+    if not trial:
+        return []
+    files_per_trial = raw.groupby(trial, dropna=True, sort=False)[
+        SOURCE_FILE_COLUMN
+    ].nunique()
+    if not bool((files_per_trial > 1).any()):
+        return []
+    files = int(raw[SOURCE_FILE_COLUMN].nunique(dropna=True))
+    return [
+        f"{table}: no Participant ID is mapped, so the rows of these {files:,} "
+        "files are read as one participant, and files holding the same trial "
+        "are read as one reading. If each file is a different participant, map "
+        "Participant ID to `source_file` (each file's name), or to part of the "
+        "name (**Derive columns from text** when adding a dataset)."
+    ]
+
+
+def _warn_unnamed_participants(
+    raw: pd.DataFrame, schema: dict[str, Any], *, table: str
+) -> None:
+    """Raise :func:`unnamed_participant_issues` as ``UserWarning`` for the
+    headless API and ``render``; the wizard shows it above ✅ Add dataset."""
+    for issue in unnamed_participant_issues(raw, schema, table=table):
+        plain = issue.replace("**", "").replace("`", "'")
+        warnings.warn(plain, UserWarning, stacklevel=4)
+
+
 def identity_issues(
     raw: pd.DataFrame,
     schema: dict[str, Any],
@@ -5920,6 +5964,8 @@ def _normalize_raw_gaze(
     blank, unkeyed = _rows_missing_identity(raw_gaze, schema)
     for issue in identity_issues(raw_gaze, schema, table="Raw gaze", unkeyed=unkeyed):
         warnings.warn(issue.replace("`", "'"), UserWarning, stacklevel=3)
+    if not renormalizing:
+        _warn_unnamed_participants(raw_gaze, schema, table="Raw gaze")
     if (blank | unkeyed).any():
         raw_gaze = raw_gaze.loc[~(blank | unkeyed)]
     df = pd.DataFrame(index=raw_gaze.index)
@@ -9052,6 +9098,7 @@ def _normalize_fixations(
     """:func:`normalize` for a Fixations table."""
     if not renormalizing:
         fixations = _drop_reserved_columns(fixations, schema, table="Fixations")
+        _warn_unnamed_participants(fixations, schema, table="Fixations")
     _warn_normalization_issues(fixations, schema, table="Fixations", fixations=True)
     keep = _fixation_rows_read(fixations, schema)
     source = fixations

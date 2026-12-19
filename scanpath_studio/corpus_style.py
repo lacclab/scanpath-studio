@@ -21,11 +21,16 @@ import numbers
 import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 
-from .figure_style import LEGEND_ARRANGEMENTS, canonical_legend_position
+from .figure_style import (
+    LEGEND_ARRANGEMENTS,
+    Y_TITLE_POSITIONS,
+    canonical_legend_position,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,9 +38,6 @@ if TYPE_CHECKING:
     import pandas as pd
     import plotly.graph_objects as go
 
-#: Where a y-axis title goes: rotated beside the axis, or one line above the
-#: plot, starting over the tick labels.
-Y_TITLE_POSITIONS = ("side", "above")
 #: A recipe's or a link's ``#rrggbb``.
 _HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 #: A link in text read from a file: Plotly draws ``<a href>`` as a clickable
@@ -392,6 +394,16 @@ def _colored_names(fig: go.Figure, spec: Mapping[str, Any]) -> None:
         for name, color in entries
     )
     font = {"size": spec["size"]} if spec.get("size") else {}
+    if position.startswith("top-") and position.endswith("-outside"):
+        place.update(
+            _above_plot(
+                fig,
+                entries,
+                spec,
+                xanchor=place["xanchor"],
+                stacked=joiner == "<br>",
+            )
+        )
     fig.update_layout(showlegend=False)
     fig.add_annotation(
         name=LEGEND_NAMES_ANNOTATION,
@@ -403,3 +415,86 @@ def _colored_names(fig: go.Figure, spec: Mapping[str, Any]) -> None:
         font=font,
         **place,
     )
+
+
+#: One line of annotation text per this many font sizes, as Plotly spaces
+#: ``<br>`` lines.
+_LINE_HEIGHT = 1.3
+
+
+def _above_plot(
+    fig: go.Figure,
+    entries: list[tuple[str, str]],
+    spec: Mapping[str, Any],
+    *,
+    xanchor: str,
+    stacked: bool,
+) -> dict[str, Any]:
+    """Where names above the plot go: their last row on the band a y title
+    drawn above the plot sits on, earlier rows over it, and a top margin
+    grown to hold them all. Names whose last row would run into that title
+    go one row higher instead."""
+    from .axis_style import ABOVE_GAP_PX, grow_margin, resolved_font
+
+    font = resolved_font(fig, SimpleNamespace(size=spec.get("size") or None))
+    rows = [f"\u25cf {name}" for name, _ in entries]
+    if not stacked:
+        # One row, three spaces between names.
+        rows = ["   ".join(rows)]
+    title_size = _crowded_y_title_size(fig, rows, font, xanchor)
+    # Clear of the title's row: one line of the title's own font.
+    lift = _LINE_HEIGHT * title_size if title_size else 0.0
+    line = _LINE_HEIGHT * font["size"]
+    # The same height one above-the-plot y title asks for, plus a line for
+    # each row over it.
+    grow_margin(
+        fig, "t", 1.5 * font["size"] + line * (len(rows) - 1) + lift + ABOVE_GAP_PX
+    )
+    return {"y": 1, "yanchor": "bottom", "yshift": ABOVE_GAP_PX + lift}
+
+
+#: A proportional font's usual character width, in font sizes: the overlap
+#: check takes a typical width, since a wide guess would lift names that fit.
+_TYPICAL_CHAR_EM = 0.5
+#: Plotly's margins, px, where a figure sets none, and its width.
+_PLOTLY_SIDE_MARGIN, _PLOTLY_WIDTH = 80, 700
+
+
+def _crowded_y_title_size(
+    fig: go.Figure, rows: list[str], font: dict[str, Any], xanchor: str
+) -> float | None:
+    """The font size of the y title drawn above the plot at its top left
+    when the names' last row, anchored at ``xanchor`` along the plot's top,
+    reaches it, as near as widths can be told without drawing them; else
+    None."""
+    from .axis_style import ABOVE_TITLE_NAME, resolved_font, text_px
+
+    titles = [
+        note
+        for note in fig.layout.annotations or ()
+        if str(note.name or "").startswith(ABOVE_TITLE_NAME)
+    ]
+    if not titles:
+        return None
+    title = titles[0]
+    title_font = resolved_font(fig, title.font)
+    margin = fig.layout.margin
+    plot_px = (
+        (fig.layout.width or _PLOTLY_WIDTH)
+        - (margin.l if margin.l is not None else _PLOTLY_SIDE_MARGIN)
+        - (margin.r if margin.r is not None else _PLOTLY_SIDE_MARGIN)
+    )
+    # A block of rows is as wide as its widest row, and centred or aligned
+    # within that width like the rows' anchor.
+    width = max(text_px(row, font, em=_TYPICAL_CHAR_EM) for row in rows)
+    last = text_px(rows[-1], font, em=_TYPICAL_CHAR_EM)
+    block_start = {"left": 0.0, "center": (plot_px - width) / 2}.get(
+        xanchor, plot_px - width
+    )
+    offset = {"left": 0.0, "center": (width - last) / 2}.get(xanchor, width - last)
+    title_end = (title.xshift or 0) + text_px(
+        str(title.text), title_font, em=_TYPICAL_CHAR_EM
+    )
+    if title_end + font["size"] / 2 > block_start + offset:
+        return float(title_font["size"])
+    return None

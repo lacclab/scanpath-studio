@@ -178,6 +178,76 @@ def test_the_legend_moves_or_turns_into_names_in_series_colors(profiles):
     assert key.text.index("Native") < key.text.index("<br>") < key.text.index(ORANGE)
 
 
+def _names_above(profiles, arrangement, spot="top-right", legend_size=None, **style):
+    fig = sps.plot_corpus_figure(
+        profiles,
+        kind="profile",
+        series_col="group",
+        y_axis_title="Reading time (ms)",
+        y_axis_title_position="above",
+        legend={
+            "position": f"{spot}-outside",
+            "arrangement": arrangement,
+            "size": legend_size,
+        },
+        legend_names_colored=True,
+        font_family="Carlito, Calibri, sans-serif",
+        **style,
+    )
+    (names,) = [a for a in fig.layout.annotations if a.name == LEGEND_NAMES_ANNOTATION]
+    (title,) = [a for a in fig.layout.annotations if a.text == "Reading time (ms)"]
+    return fig, names, title
+
+
+@pytest.mark.parametrize("arrangement", ["stacked", "side-by-side"])
+def test_names_above_the_plot_share_the_y_titles_row_and_get_room(
+    profiles, arrangement
+):
+    fig, names, title = _names_above(
+        profiles, arrangement, canvas_width=1000, base_font_size=60, height=480
+    )
+    assert (names.y, names.yanchor, names.xanchor) == (1, "bottom", "right")
+    size = fig.layout.font.size
+    if arrangement == "stacked":
+        # The last name sits on the title's row, the first one line over it.
+        assert names.yshift == title.yshift
+        assert fig.layout.margin.t >= 2.8 * size + title.yshift
+    else:
+        # One row as wide as the plot would run into the title: a row higher.
+        assert names.yshift > title.yshift
+        assert fig.layout.margin.t >= 2.8 * size + title.yshift
+
+
+@pytest.mark.parametrize("arrangement", ["stacked", "side-by-side"])
+@pytest.mark.parametrize("spot", ["top-left", "top-center"])
+def test_names_over_the_y_title_go_a_row_higher(profiles, arrangement, spot):
+    fig, names, title = _names_above(
+        profiles, arrangement, spot, canvas_width=1000, base_font_size=60
+    )
+    assert names.yshift > title.yshift
+    rows = 2 if arrangement == "stacked" else 1
+    line = 1.3 * fig.layout.font.size
+    assert fig.layout.margin.t >= 1.5 * fig.layout.font.size + rows * line
+
+
+def test_small_names_go_a_whole_title_line_higher(profiles):
+    _, names, title = _names_above(
+        profiles,
+        "side-by-side",
+        "top-left",
+        base_font_size=28,
+        legend_size=10,
+    )
+    assert names.yshift >= title.yshift + 1.3 * title.font.size
+
+
+def test_names_in_one_row_stay_on_the_y_titles_row_when_there_is_room(profiles):
+    _, names, title = _names_above(
+        profiles, "side-by-side", canvas_width=1600, base_font_size=12
+    )
+    assert names.yshift == title.yshift
+
+
 def test_the_corpus_command_takes_the_layout_flags(profiles, tmp_path):
     from scanpath_studio import cli
 

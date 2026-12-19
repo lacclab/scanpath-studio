@@ -179,6 +179,12 @@ SINGLE_SHOW_CHIPS = "single_show_chips"
 #: The data panel beside the plot: "Off", or the table it shows ("Fixations",
 #: "AOIs"). View chrome, like the chips; on the link as ``data_panel=``.
 SINGLE_DATA_PANEL = "single_data_panel"
+#: The fields the trial summary above the plot shows, in order: the ✏️
+#: menu's *Shown* list (`trial_filters_ui.render_trial_chip_picker`).
+TRIAL_SUMMARY_FIELDS = "trial_chip_fields"
+#: Panels per row in the Comparisons grid, and the link param that sets it.
+MULTI_N_COLS = "multi_n_cols"
+MATCH_COLUMNS_PARAM = "match_columns"
 #: The Comparisons subtab's view: its matches in a grid of panels, or overlaid
 #: with the selected trial on one figure.
 MULTI_VIEW = "multi_view"
@@ -540,6 +546,7 @@ SHARE_PARAMS: Mapping[str, str] = MappingProxyType(
         **SHARE_VALUE_PARAMS,
         "word_hover_fields_json": GLOBAL_WORD_HOVER_FIELDS,
         "fixation_hover_fields_json": GLOBAL_FIXATION_HOVER_FIELDS,
+        "trial_summary_fields_json": TRIAL_SUMMARY_FIELDS,
         **SHARE_INT_PARAMS,
         **SHARE_FLOAT_PARAMS,
         **SHARE_INT_RANGE_PARAMS,
@@ -655,6 +662,9 @@ URL_OPTIONAL_PARAMS = frozenset(
         PARAM_MATCH_VIEW,
         "word_hover_fields_json",
         "fixation_hover_fields_json",
+        "trial_summary_fields_json",
+        # Beside a `match=` only (`url_state._build_share_query`).
+        MATCH_COLUMNS_PARAM,
         *LEGEND_PARAMS,
         SETUP_PROVENANCE_PARAM,
         COMPARE_PARAM,
@@ -813,6 +823,14 @@ NOT_IN_SETTINGS_FILE: Mapping[str, str] = MappingProxyType(
         SINGLE_DATA_PANEL: (
             "The data panel beside the plot is view chrome, not part of the "
             "figure the file restores; the recovery cache keeps it."
+        ),
+        TRIAL_SUMMARY_FIELDS: (
+            "The trial summary's fields name the dataset's own columns, and the "
+            "summary is view chrome above the plot; the recovery cache keeps them."
+        ),
+        MULTI_N_COLS: (
+            "The Comparisons grid's columns lay out the page, not the figure the "
+            "file restores; the recovery cache keeps them."
         ),
         SINGLE_EYE: (
             "Which eye the data is read from is a choice about the data, like "

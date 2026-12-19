@@ -318,3 +318,35 @@ def test_hiding_the_chips_keeps_their_fields():
     assert list(at.session_state["trial_chip_fields"]) == fields
     at.toggle(key=editor_key(at, "single_show_chips")).set_value(True).run()
     assert table_drawn()
+
+
+@pytest.mark.timeout(400)
+@pytest.mark.parametrize(
+    ("param", "value", "shown"),
+    [
+        (
+            "trial_summary_fields",
+            "participant_id,@fixation_count",
+            ["participant_id", "@fixation_count"],
+        ),
+        ("trial_summary_fields_json", "[]", []),
+    ],
+)
+def test_a_link_picks_the_trial_summary_and_share_keeps_it(param, value, shown):
+    """The ✏️ menu's *Shown* fields travel in the link, in their order; a
+    figure made for a paper can hide the summary the app shows by default."""
+    from urllib.parse import parse_qs
+
+    from scanpath_studio import tabs
+    from scanpath_studio.session_keys import TRIAL_SUMMARY_FIELDS
+    from tests.conftest import APP_SCRIPT, SUBTAB_KEY
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=240)
+    at.query_params[param] = value
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state[TRIAL_SUMMARY_FIELDS] == shown
+    at.session_state[SUBTAB_KEY] = tabs.SUBTAB_SHARE
+    at.run()
+    query, _caveats = at.session_state["_share_query_current"]
+    assert parse_qs(query, keep_blank_values=True).get(param) == [value]

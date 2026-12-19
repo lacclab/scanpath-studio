@@ -60,11 +60,13 @@ from scanpath_studio.readings import trial_id_shown
 from scanpath_studio.session_keys import (
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
+    MULTI_N_COLS,
     MULTI_VIEW,
     MULTI_VIEW_GRID,
     MULTI_VIEW_OVERLAY,
     PARAM_MATCH,
 )
+from scanpath_studio.settings_kinds import MATCH_COLUMN_BOUNDS
 from scanpath_studio.similarity import (
     METRICS,
     compute_similarity_table,
@@ -1223,10 +1225,10 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
     n_cols = edit_model(
         cols_col.slider,
         "Columns",
-        min_value=1,
-        max_value=4,
+        min_value=MATCH_COLUMN_BOUNDS[0],
+        max_value=MATCH_COLUMN_BOUNDS[1],
         value=2,
-        key="multi_n_cols",
+        key=MULTI_N_COLS,
         help=cols_help,
         label_visibility="collapsed",
     )

@@ -1,0 +1,1 @@
+Share links, `scanpath-studio open` and `app_link` now keep the trial summary's shown fields (`trial_summary_fields=`) and the Comparisons grid's columns (`match_columns=`), so a link reopens the page exactly as it was laid out.

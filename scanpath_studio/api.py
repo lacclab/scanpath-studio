@@ -7399,6 +7399,8 @@ def app_link(
     animate: bool = False,
     match: str | None = None,
     match_view: str | None = None,
+    match_columns: int | None = None,
+    trial_summary_fields: Sequence[str] | None = None,
     illustration: bool = False,
     eye: str | None = None,
     **figure_options: Any,  # noqa: ANN401 — figure options take values of many types
@@ -7439,6 +7441,14 @@ def app_link(
             is ignored with a notice.
         match_view: The Comparisons subtab's *View* for ``match``: ``"grid"``
             (the default) or ``"overlay"``, every match on one figure.
+        match_columns: Panels per row in the Comparisons grid for ``match``,
+            1 to 4 (its *Columns*).
+        trial_summary_fields: The fields the trial summary above the plot
+            shows, in order, by the app's field names: canonical columns
+            such as ``"participant_id"`` or ``"text_id"``, other columns as
+            the dataset names them, and summary fields such as
+            ``"@fixation_count"``. ``[]`` shows none. A field the dataset
+            lacks is left out.
         illustration: The *Illustration* design, as ``plot_scanpath`` takes it;
             an option given beside it wins.
         eye: One eye, ``"L"`` or ``"R"``, of a recording with both: the app's
@@ -7500,6 +7510,8 @@ def app_link(
         LinkSource(shown, share_id, digest),
         match=match,
         match_view=match_view,
+        match_columns=match_columns,
+        trial_summary_fields=trial_summary_fields,
         aliases=_persistence.stored_dataset_aliases() if saving else None,
     )
     return local_url(query, port)

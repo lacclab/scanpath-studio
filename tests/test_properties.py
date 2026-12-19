@@ -162,10 +162,10 @@ def test_disk_bundle_reads_members_across_part_boundaries(members, part_size):
 
 
 @given(st.lists(st.text(max_size=30), max_size=8))
-def test_shared_hover_fields_preserve_exact_names_and_order(fields):
+def test_shared_field_lists_preserve_exact_names_and_order(fields):
     value, as_json = encode_field_list(fields)
-    for table in ("word", "fixation"):
-        key = f"{table}_hover_fields" + ("_json" if as_json else "")
+    for param in settings_kinds._FIELD_LIST_PARAMS:
+        key = param + ("_json" if as_json else "")
         assert settings_kinds.read_link_value(key, value)[1] == fields
 
 

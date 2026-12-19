@@ -18,6 +18,7 @@
 
 - Compare trials draws every reading's text under the scanpaths, so text or redaction blocks no longer cover fixations, in the overlay and in side-by-side and stacked panels. Exported figure layers are listed in the same bottom-to-top order.
 - Exported PDF figures in Calibri or Carlito keep words such as "time" and "Position" searchable and copyable.
+- Corpus group names drawn in their series colors above the plot now sit on the y title's row with room for every name, and move up a row instead of running into the title.
 
 ## Release v0.53.0
 

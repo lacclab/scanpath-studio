@@ -44,7 +44,7 @@ def _passages() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _panels(words: pd.DataFrame, fixations: pd.DataFrame) -> dict[str, go.Figure]:
-    """Use the two overview recipes and the two Measure vs feature displays."""
+    """Use the two Figure 1 recipes and the two Measure vs feature displays."""
     panels = {}
     for label, name in [
         ("(a)  By text", "by_text"),

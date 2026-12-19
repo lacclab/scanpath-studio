@@ -450,6 +450,24 @@ from docs_support import cli_reference
 print(cli_reference("draft"))
 ```
 
+## texts
+
+Write the **Texts** table of Data Management → **Tables** as CSV: one row per
+text, with its readers, its words, the mean of each word feature over them and
+the text. `--screen` counts and averages one screen of each text, as the
+table's **Screen** picker does. In Python, use
+[`texts_table`][scanpath_studio.api.texts_table].
+
+```bash
+scanpath-studio texts --example --screen passage -o texts.csv
+```
+
+```python exec="true"
+from docs_support import cli_reference
+
+print(cli_reference("texts"))
+```
+
 ## add
 
 `add` adds your tables to the app's dataset list, as **Add dataset** does,

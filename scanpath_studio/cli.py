@@ -5408,6 +5408,97 @@ def analyze(argv: list[str]) -> None:
         )
 
 
+def _texts_parser() -> argparse.ArgumentParser:
+    """Options for writing the Texts table."""
+    parser = _ShortErrorParser(
+        prog="scanpath-studio texts",
+        description="Write the Data Management Texts table as CSV: one row per "
+        "text, with its readers, its words, the mean of each word feature over "
+        "them (word length in letters, counted from the words, and any feature "
+        "the words bring) and the text itself.",
+    )
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--sample", action="store_true", help="Use the sample data.")
+    source.add_argument("--example", action="store_true", help="Use the example study.")
+    source.add_argument("--words", nargs="+", help="Words table(s), as for render.")
+    parser.add_argument(
+        "--fixations", nargs="+", help="Fixations table(s), as for render."
+    )
+    parser.add_argument(
+        "--raw-gaze",
+        metavar="PATH",
+        nargs="+",
+        help="Raw gaze table(s), as for render: the texts and readers only "
+        "they name get a row too, as in the app.",
+    )
+    parser.add_argument(
+        "--trial-parts-manifest",
+        help="JSON manifest assigning source rows to ordered screens.",
+    )
+    parser.add_argument(
+        "--screen",
+        metavar="SCREEN",
+        help="Count and average one screen of each text, such as its passage "
+        "(e.g. passage), as the table's Screen picker does.",
+    )
+    parser.add_argument(
+        "-o", "--output", help="Where to write the CSV (default: print it)."
+    )
+    _add_eye_flag(parser)
+    _add_schema_flags(parser)
+    return parser
+
+
+def texts(argv: list[str]) -> None:
+    """Write the Texts table (`api.texts_table`)."""
+    args = _texts_parser().parse_args(argv)
+    from . import api
+
+    builtin = "--sample" if args.sample else "--example" if args.example else None
+    _refuse_builtin_derive(args, builtin)
+    if builtin and args.fixations:
+        raise SystemExit(f"{builtin} uses the bundled tables. Pass --words instead.")
+    if args.words and not args.fixations:
+        raise SystemExit("--words needs --fixations too.")
+    try:
+        if args.sample:
+            words, fixations = api.load_sample_data()
+        elif args.example:
+            words, fixations = api.load_example_data()
+        else:
+            words, fixations = api.load_scanpath_data(
+                args.words,
+                args.fixations,
+                word_schema=_parse_schema_arg(args.word_schema, "--word-schema"),
+                fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
+                trial_parts_manifest=_trial_parts_manifest(args.trial_parts_manifest),
+                keep_columns=args.keep_columns,
+                eye=args.eye,
+                derive=args.derive,
+                screen_size=_screen_size(args),
+                merge_character_boxes=args.merge_character_boxes,
+                setup_file=args.setup_file,
+            )
+        raw_gaze = (
+            api.load_raw_gaze(
+                args.raw_gaze,
+                derive=args.derive,
+                screen_size=_screen_size(args),
+                setup_file=args.setup_file,
+            )
+            if args.raw_gaze
+            else None
+        )
+        table = api.texts_table(words, fixations, raw_gaze=raw_gaze, screen=args.screen)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(_load_error_message(exc)) from exc
+    if args.output:
+        table.to_csv(args.output, index=False, lineterminator="\n")
+        print(f"Wrote {len(table)} texts to {args.output}", file=sys.stderr)
+    else:
+        table.to_csv(sys.stdout, index=False, lineterminator="\n")
+
+
 def _recipe_parser() -> argparse.ArgumentParser:
     """Options for reproducing a downloaded Corpus Analysis table."""
     parser = _ShortErrorParser(
@@ -7811,6 +7902,13 @@ _COMMANDS: tuple[_Command, ...] = (
   scanpath-studio draft --example PARTICIPANT TRIAL
                                    write an Example study reading as a drawing
                                    draft, for `render --authoring` or the app""",
+    ),
+    _Command(
+        name="texts",
+        run=lambda argv: texts(argv),
+        usage="""\
+  scanpath-studio texts …          write the Texts table: words and mean word
+                                   features per text (--screen: one screen)""",
     ),
     _Command(
         name="corpus",

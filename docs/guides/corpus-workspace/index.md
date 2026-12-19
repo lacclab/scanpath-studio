@@ -18,7 +18,7 @@ Choose **Texts** to compare passages or **Participants** to compare readers.
 The chart opens with a reading measure from your Words table. Use **Reading
 measure** to change it.
 
-| Destination | Dot | Line |
+| Destination | Dot | Line with **Spread** set to **Range** (default) |
 | --- | --- | --- |
 | **Texts** | Mean across participants who read the text | Lowest to highest participant mean |
 | **Participants** | Mean across that participant’s readings | Lowest to highest reading mean |
@@ -32,8 +32,13 @@ word has no first fixation, but its recorded total fixation time of zero
 counts. A missing fixation duration does not contribute to the mean, and a
 total that needs that duration stays blank.
 
+Choose **SD** under **Spread** to draw the mean ± one sample standard
+deviation. For **Texts**, the SD is across participant means. For
+**Participants**, it is across reading means. With only one contributing
+mean, the dot appears alone and the CSV leaves `sd` blank.
+
 The chart starts with the 12 highest means. Select a dot to see the exact mean,
-range and number of observations. Use **Find a text** or **Find a participant**
+range or SD, and number of observations. Use **Find a text** or **Find a participant**
 to inspect any ID, including one outside the first 12. **Table and downloads**
 includes every group with the required IDs, even those with no recorded values.
 Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
@@ -168,6 +173,8 @@ as your data does, so rename it to `word_id` if needed.
 For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with
 `as_percent=True` in Python, or `--kind overview --percent` with the CLI.
 Set `series_col` or `--series-col` to the CSV’s text or participant ID column.
+For a summary with an `sd` column, set `overview_spread="sd"` in Python or
+add `--overview-spread sd` on the command line.
 For a trend over trial order, see [Across the experiment](../../gallery/across-experiment.md).
 
 ??? example "Python and CLI: word profile"

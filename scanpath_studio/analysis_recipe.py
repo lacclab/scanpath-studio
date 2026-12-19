@@ -61,10 +61,12 @@ ANALYSIS_RECIPE = DocumentFormat(
 )
 
 OVERVIEW_VIEW = "Mean and range"
+OVERVIEW_SD_VIEW = "Mean and SD"
 #: Groups' view of both groups' word profiles on one chart.
 OVERLAID_PROFILES_VIEW = "Overlaid word profiles"
 REPLAYABLE_VIEWS = (
     (CorpusSection.OVERVIEW, OVERVIEW_VIEW),
+    (CorpusSection.OVERVIEW, OVERVIEW_SD_VIEW),
     (CorpusSection.PER_TEXT, "Cohort profile"),
     (CorpusSection.GROUPS, "Difference word profile"),
     (CorpusSection.GROUPS, OVERLAID_PROFILES_VIEW),
@@ -759,7 +761,7 @@ def analysis_recipe_table(
     words = _select_words(
         words, fixations, selection, metadata, annotations, raw_gaze=raw_gaze
     )
-    if view == (CorpusSection.OVERVIEW, OVERVIEW_VIEW):
+    if view[0] == CorpusSection.OVERVIEW:
         if a.get("aggregation") != "mean" or set(a) - {
             "section",
             "view",
@@ -770,7 +772,8 @@ def analysis_recipe_table(
             raise ValueError(
                 "The overview recipe supports the mean of a recorded word measure, grouped by text or participant."
             )
-        table = corpus_overview(words, measure, a.get("group_by"))
+        spread = "SD" if view[1] == OVERVIEW_SD_VIEW else "Range"
+        table = corpus_overview(words, measure, a.get("group_by"), spread=spread)
     else:
         table = _profile_table(a, words, fixations, measure)
     expected = _object(recipe.get("result"), "result").get("rows")
@@ -1207,6 +1210,7 @@ _FIGURE_READERS: dict[str, Callable[[object, str], object]] = {
     "series_col": _figure_text,
     "value_col": _figure_text,
     "as_percent": _figure_switch,
+    "overview_spread": _figure_text,
     "colors": _figure_colors,
     "canvas_width": _figure_size,
     "base_font_size": _figure_size,

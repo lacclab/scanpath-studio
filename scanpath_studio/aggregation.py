@@ -580,15 +580,32 @@ def _trend_values(frame: pd.DataFrame, metric: str) -> pd.Series:
     return values.where(np.isfinite(values))
 
 
+def _overview_statistics(units: pd.Series, field: str, spread: str) -> pd.DataFrame:
+    """Summarize independent contributors, leaving SD blank for a single value."""
+    groups = units.to_frame("unit").groupby(level=field)
+    if spread == "SD":
+        return groups.agg(value=("unit", "mean"), sd=("unit", "std"))
+    if spread == "Range":
+        return groups.agg(
+            value=("unit", "mean"), lo=("unit", "min"), hi=("unit", "max")
+        )
+    raise ValueError("Choose Range or SD for the overview spread.")
+
+
 def corpus_overview(
-    words: pd.DataFrame, measure: Measure, group_by: str | None
+    words: pd.DataFrame,
+    measure: Measure,
+    group_by: str | None,
+    *,
+    spread: str = "Range",
 ) -> pd.DataFrame:
-    """Mean and observed range by text or participant, with the contributing counts.
+    """Mean and observed range or sample SD by text or participant.
 
     Each reading contributes its mean over finite word values across its screens.
     For a text, repeated readings are averaged within participant before taking
-    the mean and range across participants. For a participant, the range spans
-    their readings. Shared stimulus copies do not represent observations.
+    the mean and spread across participants. For a participant, the spread is
+    across readings. Sample SD needs at least two contributing values.
+    Shared stimulus copies do not represent observations.
     Text comparisons require recorded text IDs. Groups with only missing
     values keep their row and counts.
     """
@@ -639,12 +656,11 @@ def corpus_overview(
     if group_by == "text":
         units = units.groupby(level=[field, "participant_id"]).mean()
         counts["n_participants"] = units.groupby(level=field).count()
-    summary = units.groupby(level=field).agg(value="mean", lo="min", hi="max")
-    return cast(
-        "pd.DataFrame",
+    summary = _overview_statistics(units, field, spread)
+    return (
         summary.join(counts)
         .sort_values("value", ascending=False, kind="stable")
-        .reset_index(),
+        .reset_index()
     )
 
 

@@ -388,6 +388,11 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
   --measure-label "Total fixation duration (ms)" -o overview.html
 ```
 
+The default range uses the `lo` and `hi` columns. For an overview exported
+with **Spread** set to **SD**, add `--overview-spread sd`. The chart draws the
+mean ± one sample standard deviation from the `sd` column. A blank SD leaves
+the mean visible without an error bar.
+
 The chart layout flags set what Corpus Analysis's **Chart layout** does: size,
 fonts, titles, ticks, axis ranges, legend and dot sizes. With `--recipe`, the
 command redraws the figure a recipe was saved beside from its CSV, and any

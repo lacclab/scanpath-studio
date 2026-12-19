@@ -88,6 +88,15 @@ def test_profile_opens_before_selecting_a_summary_point(group, picker, measure_k
     assert at.selectbox(key=editor_key(at, measure_key)).value == measure
 
 
+def test_overview_bookmark_preserves_sd_and_omits_default_range():
+    at = _bookmarked(corpus_spread="SD").run()
+    spread = at.selectbox(key=editor_key(at, "corpus_spread"))
+    assert spread.value == at.query_params["corpus_spread"] == "SD"
+    spread.select("Range").run()
+    assert "corpus_spread" not in at.query_params
+    assert at.selectbox(key=editor_key(at, "corpus_spread")).value == "Range"
+
+
 def test_browser_history_reopens_the_summary_profile_and_measure(experimental_off):
     measure = MEASURES["ffd"].label
     at = _bookmarked(
@@ -398,14 +407,20 @@ def test_late_measure_edit_cannot_change_the_next_charts_bookmark(monkeypatch):
     assert at.query_params["corpus_measure"] == "ffd"
 
 
-def test_profile_reads_the_measure_submitted_with_the_open_button():
-    at = _bookmarked(corpus_subtab="Overview", corpus_group_by="Participant").run()
+@pytest.mark.parametrize("group,prefix", [("Text", "ptext"), ("Participant", "prdr")])
+def test_profile_reads_the_choices_submitted_with_the_open_button(group, prefix):
+    at = _bookmarked(corpus_subtab="Overview", corpus_group_by=group).run()
     at.selectbox(key=editor_key(at, "corpus_measure")).select("skip")
+    at.selectbox(key=editor_key(at, "corpus_spread")).select("SD")
     at.button(key="corpus_open_profile").click().run()
     assert not at.exception
     assert (
-        at.selectbox(key=editor_key(at, "prdr_measure")).value == MEASURES["skip"].label
+        at.selectbox(key=editor_key(at, f"{prefix}_measure")).value
+        == MEASURES["skip"].label
     )
+    at.button(key="corpus_back_to_summary").click().run()
+    assert at.selectbox(key=editor_key(at, "corpus_spread")).value == "SD"
+    assert at.query_params["corpus_spread"] == "SD"
 
 
 @pytest.mark.timeout(300)

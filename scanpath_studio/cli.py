@@ -5315,7 +5315,7 @@ def _corpus_parser() -> argparse.ArgumentParser:
         help="The CSV. profile reads word_id and the value column, plus "
         "optional lo and hi; distribution reads the value column; difference "
         "reads word_id and diff. Overview reads the group column (--series-col), "
-        "the mean (--value-col), lo and hi.",
+        "the mean (--value-col) and either lo and hi or sd.",
     )
     parser.add_argument(
         "--recipe",
@@ -5328,6 +5328,11 @@ def _corpus_parser() -> argparse.ArgumentParser:
         choices=["overview", "profile", "distribution", "difference"],
         help="A corpus overview, per-word profile, distribution or difference "
         "profile. Required without --recipe.",
+    )
+    parser.add_argument(
+        "--overview-spread",
+        choices=["range", "sd"],
+        help="Draw the observed range (lo and hi) or mean ± one standard deviation (sd).",
     )
     parser.add_argument(
         "-o",
@@ -5467,19 +5472,20 @@ def _add_corpus_style_flags(parser: argparse.ArgumentParser) -> None:
         "--error-bar-thickness",
         type=float,
         metavar="PX",
-        help="Width of an overview's range lines.",
+        help="Width of an overview's error bars.",
     )
     style.add_argument(
         "--error-bar-width",
         type=float,
         metavar="PX",
-        help="Width of the caps on an overview's range lines.",
+        help="Width of the caps on an overview's error bars.",
     )
 
 
 #: The `corpus` flags that are `plot_corpus_figure` keywords of the same name.
 _CORPUS_KEYWORDS = (
     "kind",
+    "overview_spread",
     "measure_label",
     "series_col",
     "value_col",

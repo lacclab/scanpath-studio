@@ -18,7 +18,7 @@ from .aggregation import (
     shared_word_values,
     text_screen_options,
 )
-from .analysis_recipe import OVERVIEW_VIEW
+from .analysis_recipe import OVERVIEW_SD_VIEW, OVERVIEW_VIEW
 from .column_names import active_all
 from .computations import measure_description
 from .constants import plural
@@ -29,7 +29,7 @@ from .figure_style import PLOTLY_CONFIG
 from .icons import ICONS
 from .multipart import SCREEN_ID
 from .rail_form import drop_stale
-from .session_keys import CORPUS_MEASURE
+from .session_keys import CORPUS_MEASURE, CORPUS_SPREAD
 from .widget_model import commit_pending_choice, live_editor_key
 
 if TYPE_CHECKING:
@@ -47,8 +47,9 @@ def _summary(
     words_key: FrameKey,  # noqa: ARG001 — the cache key
     measure_key: str,
     group_by: str,
+    spread: str,
 ) -> pd.DataFrame:
-    return corpus_overview(_words, MEASURES[measure_key], group_by)
+    return corpus_overview(_words, MEASURES[measure_key], group_by, spread=spread)
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -78,6 +79,7 @@ def _open_profile(group_by: str) -> None:
     state = st.session_state
     selection_key = f"corpus_inspect_{group_by}"
     commit_pending_choice(CORPUS_MEASURE)
+    commit_pending_choice(CORPUS_SPREAD)
     commit_pending_choice(selection_key)
     identifier = state.get(selection_key)
     measure_label = MEASURES[state[CORPUS_MEASURE]].label
@@ -140,9 +142,14 @@ def _selection_details(
     if row["n_values"]:
         mean = _format_value(row["value"], measure)
         text = f"**{mean}** mean"
-        if row["lo"] < row["hi"]:
+        if "sd" in row:
+            if pd.isna(row["sd"]):
+                text += " · SD unavailable with one observation"
+            else:
+                text += f" · SD {_format_value(row['sd'], measure)}"
+        elif row["lo"] < row["hi"]:
             text += f" · {_format_value(row['lo'], measure)} to {_format_value(row['hi'], measure)}"
-        if group_by == "text" and row["n_participants"] == 1:
+        elif group_by == "text" and row["n_participants"] == 1:
             text += " · One participant, no between-reader range"
         host.markdown(text)
         counts = plural(int(row["n_readings"]), "reading")
@@ -273,6 +280,53 @@ def _shared_stimulus_notice(host: DeltaGenerator, label: str, group_by: str) -> 
     )
 
 
+def _spread_choice(host: DeltaGenerator | None, contributors: str) -> str:
+    choice = corpus_navigation.edit_corpus_option(
+        (host if host is not None else st).selectbox,
+        "Spread",
+        key=CORPUS_SPREAD,
+        options=["Range", "SD"],
+        width=115,
+        help=f"Range shows the lowest and highest means across {contributors}. "
+        "SD shows one sample standard deviation on either side of the mean.",
+    )
+    return cast("str", choice)
+
+
+def _overview_caption(
+    measured: pd.DataFrame, words: pd.DataFrame, contributors: str
+) -> str:
+    spread = "±1 SD" if "sd" in measured else "the range"
+    explanation = (
+        f"Dots show means, with each {contributors.removesuffix('s')} counting "
+        f"equally. Lines show {spread} across {contributors}."
+    )
+    if "sd" in measured and measured["sd"].isna().any():
+        explanation += f" SD requires at least two {contributors}."
+    if SCREEN_ID in words:
+        explanation = "Each reading includes words from all screens. " + explanation
+    return explanation
+
+
+def _overview_heading(
+    plot: DeltaGenerator, measure: Measure, group_by: str, *, any_shared: bool
+) -> None:
+    weighting = "Words with a recorded value are averaged within each reading. " + (
+        "Repeated readings are averaged for each participant, then each participant contributes equally to the text mean."
+        if group_by == "text"
+        else "Each reading contributes equally to the participant mean."
+    )
+    plot.subheader(
+        f"{measure.label.partition(' — ')[0]} by {group_by}",
+        help=f"{measure_description(measure.column)}\n\n{weighting}",
+        anchor=False,
+    )
+    if any_shared:
+        plot.caption(
+            "The summary excludes shared stimulus values copied across readings."
+        )
+
+
 def render_corpus_overview(
     words: pd.DataFrame,
     *,
@@ -297,21 +351,10 @@ def render_corpus_overview(
         return
     plot = st.container(key="corpus_overview_plot")
     contributors = "participants" if by_text else "readings"
-    weighting = "Words with a recorded value are averaged within each reading. " + (
-        "Repeated readings are averaged for each participant, then each participant contributes equally to the text mean."
-        if by_text
-        else "Each reading contributes equally to the participant mean."
-    )
-    plot.subheader(
-        f"{measure.label.partition(' — ')[0]} by {group_by}",
-        help=f"{measure_description(measure.column)}\n\n{weighting}",
-        anchor=False,
-    )
-    if any_shared:
-        plot.caption(
-            "The summary excludes shared stimulus values copied across readings."
-        )
-    table = _summary(words, words_key, key, group_by)
+    spread = _spread_choice(layout_host, contributors)
+    show_sd = spread == "SD"
+    _overview_heading(plot, measure, group_by, any_shared=any_shared)
+    table = _summary(words, words_key, key, group_by, spread)
     if table.empty:
         plot.info(
             f"No word rows have the IDs needed to compare {group_by}s in this selection."
@@ -334,15 +377,7 @@ def render_corpus_overview(
     if measured.empty:
         chart.info("This measure has no recorded values in the selected readings.")
     else:
-        explanation = (
-            f"Dots show means, with each {contributors.removesuffix('s')} counting "
-            f"equally. Lines show the range across {contributors}."
-        )
-        explanation = (
-            "Each reading includes words from all screens. "
-            if SCREEN_ID in words
-            else ""
-        ) + explanation
+        explanation = _overview_caption(measured, words, contributors)
         start, page = _visible_page(measured, field, selected)
         if len(measured) > OVERVIEW_VISIBLE_ROWS:
             explanation += f" Showing ranks {start + 1:,}–{start + len(page):,} of {len(measured):,}."
@@ -362,6 +397,7 @@ def render_corpus_overview(
             group_col=field,
             measure_label=measure.axis_label,
             as_percent=measure.is_rate,
+            overview_spread=spread.lower(),
             colors=colors,
             **layout.fonts,
         )
@@ -377,6 +413,8 @@ def render_corpus_overview(
             value_col="value",
             as_percent=measure.is_rate,
         )
+        if show_sd:
+            figure["overview_spread"] = "sd"
         page_ids = page[field].tolist()
         if selected is not None:
             fig.update_traces(
@@ -413,7 +451,7 @@ def render_corpus_overview(
                 name=f"overview_by_{group_by}_{key}.csv",
                 key="dl_corpus_overview",
                 recipe=dict(
-                    view=OVERVIEW_VIEW,
+                    view=OVERVIEW_SD_VIEW if show_sd else OVERVIEW_VIEW,
                     group_by=group_by,
                     measure=measure,
                     aggregation="mean",
@@ -431,7 +469,13 @@ def _show_table(
         col: st.column_config.NumberColumn(
             label + unit, format="percent" if measure.is_rate else "%.2f"
         )
-        for col, label in (("value", "Mean"), ("lo", "Minimum"), ("hi", "Maximum"))
+        for col, label in (
+            ("value", "Mean"),
+            ("lo", "Minimum"),
+            ("hi", "Maximum"),
+            ("sd", "SD"),
+        )
+        if col in table
     }
     st.dataframe(
         table,

@@ -13,9 +13,11 @@ Choose **Texts** to compare passages or **Participants** to compare readers. The
 
 Each reading contributes the mean of its finite word values across all its screens. When a participant reads a text more than once, their reading means are averaged before they contribute to the text mean.
 
+Each mean uses only finite observations. A recorded zero counts. A skipped word has no first fixation, but its recorded total fixation time of zero counts. A missing fixation duration does not contribute to the mean, and a total that needs that duration stays blank.
+
 The chart starts with the 12 highest means. Select a dot to see the exact mean, range and number of observations. Use **Find a text** or **Find a participant** to inspect any ID, including one outside the first 12. **Table and downloads** includes every group with the required IDs, even those with no recorded values. Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
 
-Text summaries use the Text ID mapped in the Words table. Without one, **Participants** opens first and **Texts** lets you inspect a single reading. The summary excludes shared stimulus values copied across readers. A saved dataset without this mapping information uses its stored text IDs.
+Text summaries use the Text ID mapped in the Words table. Without one, **Participants** opens first and **Texts** lets you inspect a single reading. A saved dataset without this mapping information uses its stored text IDs. Shared word boxes can carry a value for the stimulus. It can tint the word but contributes no participant measurements. A measure calculated separately for each reading still counts.
 
 ## Choose a view
 
@@ -27,7 +29,11 @@ In a participant profile, the wider parts of a violin show where more duration o
 
 Open **Chart settings** to change the **View**. In a word profile, **Aggregate** sets how values are combined, **Spread** controls the shaded band, and **Min participants per word** sets how many readers must contribute. Hover over a word to see the reader count. With one reader, the value stays visible at the default threshold and the spread columns are blank in the CSV. When several readers give identical values, the band has zero width.
 
-**Readings behind a word** shows the source measurements and the value each participant contributes after combining repeated readings. A blank or infinite measurement contributes no value. The profile leaves a gap at a word below the participant threshold. When two readings of a text differ in their wording or layout, **Measure on the stimulus** lets you choose which version to tint.
+**Readings behind a word** shows the source measurements and the value each participant contributes after combining repeated readings. A blank or infinite measurement contributes no value. The profile leaves a gap at a word below the participant threshold.
+
+Each distinct set of word IDs and spellings on a screen counts as a separate **Word version**, including a reading that omits a word. For example, if one reader’s Words table lists two words and another’s lists the same two plus a third, the profiles keep those readings separate. A missing reading measure alone does not change the version.
+
+Corpus Analysis starts with the version that has the most readings in the current selection. Choose a version to keep its exact set of words in the saved recipe. **Measure on the stimulus** lets you choose among different layouts of the same words.
 
 ## Include reading measures in your Words table
 
@@ -45,7 +51,7 @@ In **Edit filters**, **Study inclusion and exclusions** downloads participant an
 
 In **Texts** or **Participants**, open **Table and downloads** below the comparison. Detailed analyses that produce a table have a **Download results** menu. The CSV saves the values. **Download recipe (JSON)** records the dataset, trial filters, analysis choices and counts. Keep the source files with the recipe to rerun the analysis.
 
-A cohort profile's **Methods draft** records its measure, grouping, normalization, spread, reader threshold, trial filters and software version. **Compare profile revisions** saves a separate snapshot with individual reader IDs and measurements. After correcting a source file, open an earlier snapshot there to see which readings or word values changed.
+A cohort profile's **Methods draft** records its measure, grouping, normalization, spread, reader threshold, trial filters and software version. **Compare profile revisions** saves a separate snapshot with individual reader IDs and measurements. After correcting a source file, open an earlier snapshot there to see which readings or word values changed. Each finite observation, including a repeated row, contributes to the reader’s value for that word. Each reader contributes once to the profile.
 
 ### Rerun an overview or word profile
 

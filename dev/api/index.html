@@ -4900,18 +4900,19 @@ columns of that opt-in fixation frame.</p>
   as an empty frame, and the plots skip that layer.</li>
 <li><strong>Stimulus-level words.</strong> A Words table without a participant column holds each
   text's word boxes once, and they are copied onto every trial in the fixations.
-  Each trial is matched by its trial ID, else the trial ID it had before a repeat's
-  <code>_r2</code> suffix, else its <code>text_id</code> (for trial IDs that embed the participant).
+  Each trial is matched by its mapped trial ID, a stored legacy base ID, or
+  its <code>text_id</code> (for trial IDs that embed the participant).
   Trials that match none raise a <code>data.StimulusJoinWarning</code> (a <code>UserWarning</code>).</li>
-<li><strong>Fixations without x/y</strong> but with a word ID are placed at the centers of their
-  word boxes.</li>
-<li><strong>Text word IDs.</strong> A word ID column that holds text and no numbers (<code>w1</code>,
+<li><strong>Fixations missing coordinates</strong> retain each recorded axis. Word boxes
+  can supply missing positions for display when a word ID is available.</li>
+<li><strong>Text word IDs.</strong> A Word ID column with no numeric IDs (<code>w1</code>,
   <code>Hello_3</code>) is read as keys, kept in a <code>word_key</code> column (under the column's
   own name with <code>names="source"</code>). Each word's <code>word_id</code> is then its position
   in its text, 1, 2, … in the Words table's row order (the order of the reading
   that lists the most of the text), one number for every reader, and a
   fixation's is the number of the word with the same text ID in its trial —
-  exactly the same text, else none. A text ID never matches a number.</li>
+  exactly the same text, else none. Automatic mode uses numbers when present,
+  leaving nonnumeric cells blank. A manual word order matches all IDs as keys.</li>
 <li><strong>Bookkeeping columns.</strong> Columns named in <code>data.INTERNAL_COLUMNS</code> are the
   pipeline's own; <code>data.drop_internal_columns</code> removes them.</li>
 </ul>
@@ -4952,7 +4953,9 @@ participant and/or text) are concatenated, with each file's stem in a
           <div class="doc-md-description">
             <p>A mapping from field to column name for the Words table, replacing
 auto-detection. Start from
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;propose_schema&lt;/span&gt;" href="#scanpath_studio.api.propose_schema"><code>propose_schema</code></a>.</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;propose_schema&lt;/span&gt;" href="#scanpath_studio.api.propose_schema"><code>propose_schema</code></a>.
+Set <code>word_order</code> to <code>"@rows"</code> or a position column to use exact
+Word IDs as labels. Omit it for automatic ordering.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -5113,7 +5116,8 @@ dataset's own name for every canonical column, per table: <code>{"words": Column
 "fixations": ColumnNames}</code>.</p>
 <p>With <code>names="source"</code> (the default) the frames' columns are the dataset's own
 names and each frame carries its map, so any API function takes it, sliced, filtered
-or merged, and the names it writes are yours. With <code>names="canonical"</code> they are
+or copied. After a merge that drops frame metadata, pass
+<code>column_names=data.column_names</code> to the figure builder. With <code>names="canonical"</code> they are
 the internal names, the same for every dataset.</p>
 
 
@@ -5531,10 +5535,8 @@ grain, dtype, missingness) and the join report.</p>
 <p>The sibling of
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_participant_metadata&lt;/span&gt;" href="#scanpath_studio.api.load_participant_metadata"><code>load_participant_metadata</code></a>, one
 grain down. Nothing is broadcast onto the words or fixations frames.</p>
-<p><strong>The key is yours to state, and it changes what the table means.</strong> Keyed by trial
-ID alone, a row describes a <em>text</em>, and every trial of it inherits that row. Keyed
-by participant <strong>and</strong> trial (<code>participant_column</code>), a row describes one <em>trial</em>.
-Nothing in a file says which a corpus is, so this is never inferred.</p>
+<p>Trial ID alone applies a row to every reader of that trial. Add
+participant_column to limit a row to one reader's trial.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -7060,9 +7062,10 @@ pattern, since you know which trial it is.</p>
 )
           –
           <div class="doc-md-description">
-            <p>The column map for frames loaded with <code>names="canonical"</code>
-(<code>data.column_names</code>). The options then take the dataset's names too, and
-the figure's text uses them.</p>
+            <p>Pass <code>data.column_names</code> from the original load to restore
+source headers after a merge drops <code>DataFrame.attrs</code>. For frames loaded
+with <code>names="canonical"</code>, this also lets the options and figure text
+use the dataset's names.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">

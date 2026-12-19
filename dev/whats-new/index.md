@@ -9,17 +9,38 @@
 - Corpus Analysis charts have a Chart layout (height, font and text color, chart and axis titles with the y title beside the axis or above the plot, ticks, axis ranges or a word window, legend placement, dot and range-line sizes), saved in the analysis recipe so `scanpath-studio recipe --figure`, `scanpath-studio corpus --recipe` and `api.plot_analysis_recipe` redraw the chart; `plot_corpus_figure` and `scanpath-studio corpus` take the same options.
 - Groups → Overlaid word profiles draws both groups' word profiles along one text with their spread bands, and its recipe replays the table; split groups can be given their own names (Group A name, Group B name), which charts, tables and recipes use.
 - Charts in the Scanpath View take your own axis titles (or none), a vertical title above the plot, a tick step and suffix and a fixed axis range, and every figure takes an axis and legend text color, in the app, links, settings files, `render` and the API.
+- Trial metadata can now match a participant and a trial together in the app. Leaving the participant column blank still applies the row to everyone with that trial ID.
 - When adding or editing a dataset, you can copy another dataset's column mapping while keeping your recording setup and other settings.
 
 ### Changed
 
 - On position-over-time charts the fixation sequence line is now a staircase: flat for each fixation's duration, then a jump to the next fixation, as in the eye-tracking literature.
+- The optional **Word order** picker lets you keep mixed IDs as labels and use the order of rows or a position column. **Automatic** uses the existing rules.
+- PoTeC records how positions were reconstructed. The EyeGenBench importer keeps every model draw and links it to the original reader and trial.
+- Trial ID now uses exactly the columns you select in all three tables. Include session or trial index in that mapping when it distinguishes recordings. Studio no longer appends repeat numbers.
 
 ### Fixed
 
 - Compare trials draws every reading's text under the scanpaths, so text or redaction blocks no longer cover fixations, in the overlay and in side-by-side and stacked panels. Exported figure layers are listed in the same bottom-to-top order.
 - Exported PDF figures in Calibri or Carlito keep words such as "time" and "Position" searchable and copyable.
 - Corpus group names drawn in their series colors above the plot now sit on the y title's row with room for every name, and move up a row instead of running into the title.
+- Compare keeps each path’s fixations, word boxes and gaze samples separate even when a reader name matches a comparison label.
+- Corpus Analysis bookmarks use stable measure IDs. Analysis recipes keep the selected word set when another reader has the same version and the original reader is filtered out.
+- Corpus Analysis keeps groups with no matches empty in summaries and saved recipes. Clearing a filter still includes everyone.
+- Corpus Analysis and the Texts table now treat each distinct set of word IDs and spellings as a separate version, even when just one word is missing.
+- After a text edit, a uniquely identifiable target word follows its new position in a drawing. Ambiguous edits remain flagged for review.
+- Check for updates no longer suggests a pip command when Studio cannot identify the installer.
+- A missing fixation coordinate can be filled from its word box for display without moving the other coordinate. A partially recorded clock keeps the file order.
+- Publication figures and separate export layers keep their meaning when legend labels change, Compare reports a fixation subset when a later path is shortened, and the data panel distinguishes fixations that share a displayed number.
+- Corpus Analysis excludes shared stimulus values from participant averages. Reading summaries show how many observations contribute to each mean and leave totals blank when a required fixation duration is missing.
+- Fixation exports preserve blank durations, and reading measures and similarity respect the same unassigned Word IDs.
+- OneStop and MultiplEYE report omitted screens, and an EyeLink TRIALID that is blank or repeated adds its recording block number to the Trial ID (a repeated 3 in block 4 becomes 3_b4) while the original label stays in the trial metadata.
+- When fixation and gaze coordinates have different headers, hover text identifies each source; Share keeps the mapping for gaze-only data and lists the recorded steps for derived fields; in the API, pass `column_names=data.column_names` after a merge drops table metadata to keep the original names in plots.
+- An uploaded screenshot replaces the image for the selected reader, trial and screen in the preview and export bundle. Other screens keep their own images. A bundle reports how many screens lack a readable image when the image layer is on.
+- Cancelling a desktop update from the About dialog stops the download cleanly and leaves the current version open.
+- When sample data stands in for a missing corpus, it keeps its own metadata, filters and shared views. Opening Help preserves the current link. Saved designs and setup files keep the chosen settings without temporary controls, and Undo leaves trial-specific ranges with their reading.
+- The recording setup labels estimated visual angles, and experimental analysis tables calculate visual angles only when the screen resolution, monitor width and viewing distance are known.
+- Combining character boxes into a word no longer assigns fixations that fall in gaps between its rectangles.
 - Fixations tables that hold more than fixations load their fixations only: map **Event type** (found on its own for Tobii Pro Lab, SMI BeGaze and GazePlotter exports) and saccade, blink and sample rows are left out, and a fixation exported as one row per gaze sample is read once. A Fixations column named exactly `timestamp` is now proposed as the start time.
 - Gazepoint exports keep every fixation: the `USER` marker column is no longer read as the participant, which left out every row when it was empty, and gaze sample times under `TIME(…)` are read in seconds.
 - Pupil Cloud fixation exports find their trial in `section id`, so they load without mapping it by hand.

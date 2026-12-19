@@ -2708,6 +2708,10 @@ the Arabic word on the second line.</p>
 mapping when you import. To keep condition labels and other columns, pick them
 under <strong>Extra fields to keep</strong>. You can filter, sort and group trials by any
 metadata field.</p>
+<p>In a <strong>Trials</strong> metadata table, a row applies to everyone with the same
+trial ID by default. If a row describes one reader’s trial, choose the
+reader column under <strong>Participant ID for this trial (optional)</strong>. The app
+then matches both IDs.</p>
 <h3 id="tables">Files and units<a class="headerlink" href="#tables" title="Permanent link">&para;</a></h3>
 <ul>
 <li>CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files</li>
@@ -2716,6 +2720,13 @@ metadata field.</p>
   <code>[s]</code>, <code>[μs]</code> or <code>[ns]</code>, is converted. For a column whose header doesn't,
   pick its unit in the box under the column on the import screen, such as
   <strong>In seconds</strong>. The unit is saved with the dataset.</li>
+<li>Choose the <strong>Trial ID</strong> columns that distinguish trials within a participant.
+  For example, when trial numbers restart each session, map session and trial
+  number together, in the same order in every table. Studio uses that choice
+  as given. A label such as <code>T_r2</code> is an ordinary ID.</li>
+<li>A blank duration stays blank, including in exports. A recorded zero stays
+  zero. If a reading has only some start times, the rows keep their input
+  order. Replay can estimate the timing without changing the recorded values.</li>
 <li>Fixations without durations, such as a model's predicted scanpath: leave
   <strong>Duration (ms)</strong> empty. Fixations then draw at one size, the heatmap counts
   fixations, and the replay gives each fixation 250 ms. Duration measures are
@@ -2728,15 +2739,23 @@ metadata field.</p>
   read, and with <strong>Fixation ID</strong> mapped too, the rows that share one
   fixation ID, duration and position are read as one fixation. The import,
   and <code>scanpath-studio check</code>, say how many rows it left out.</li>
-<li>Fixations with a word ID and no x/y are drawn at the center of their word.
+<li>A word box can supply either missing coordinate for display. An existing
+  coordinate stays where it was recorded. Both missing coordinates put the
+  fixation at the center of the word. Exports keep the recorded coordinates.
   To place each one where it landed in the word, map <strong>Landing letter</strong> (1 is
   the word's first letter) or <strong>Landing offset (px)</strong> (from the word box's
   left edge). A blank or out-of-word value uses the center, and the import
   says how many did.</li>
 <li>Word boxes as <code>x/y/width/height</code> or EyeLink's <code>IA_LEFT/RIGHT/TOP/BOTTOM</code></li>
-<li>Word IDs as numbers, or as text such as <code>w1</code>. Text IDs must match exactly in
-  the Fixations and Words tables. With text IDs, the order of the rows in the
-  Words table sets the word order.</li>
+<li>Leave <strong>Word order</strong> on <strong>Automatic</strong> to use numeric Word IDs as positions.
+  In a mixed column such as <code>w1</code> and <code>2</code>, automatic mode reads the number and
+  leaves the text ID blank. For a column of text IDs only, the order of rows
+  in the Words table sets their positions.</li>
+<li>Choose <strong>Row order</strong> to keep every Word ID as a label and follow the Words
+  table from top to bottom. Or choose a column with a distinct whole-number
+  position for each word on the screen. Both choices match fixation IDs by
+  their original spelling. For example, when the rows list 10, 30 and 20,
+  <strong>Row order</strong> counts the movement from 30 to 20 as forward.</li>
 <li>Several files for one table, such as one file per trial, are stacked into
   one table, with each file's name in a <code>source_file</code> column. When an ID is
   only in the file name, use <strong>Derive columns from text</strong> to extract it into a

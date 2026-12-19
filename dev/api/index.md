@@ -143,16 +143,16 @@ Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs and sn
 Set `include_source_cells=True` to inspect original fixation cells with `data.explain_fixation(participant, trial, order)`. It reports file data rows, parsed values, units and word assignments. Original cells are private columns of that opt-in fixation frame.
 
 - **One table is enough.** Leave out the table a dataset doesn't have: it comes back as an empty frame, and the plots skip that layer.
-- **Stimulus-level words.** A Words table without a participant column holds each text's word boxes once, and they are copied onto every trial in the fixations. Each trial is matched by its trial ID, else the trial ID it had before a repeat's `_r2` suffix, else its `text_id` (for trial IDs that embed the participant). Trials that match none raise a `data.StimulusJoinWarning` (a `UserWarning`).
-- **Fixations without x/y** but with a word ID are placed at the centers of their word boxes.
-- **Text word IDs.** A word ID column that holds text and no numbers (`w1`, `Hello_3`) is read as keys, kept in a `word_key` column (under the column's own name with `names="source"`). Each word's `word_id` is then its position in its text, 1, 2, … in the Words table's row order (the order of the reading that lists the most of the text), one number for every reader, and a fixation's is the number of the word with the same text ID in its trial — exactly the same text, else none. A text ID never matches a number.
+- **Stimulus-level words.** A Words table without a participant column holds each text's word boxes once, and they are copied onto every trial in the fixations. Each trial is matched by its mapped trial ID, a stored legacy base ID, or its `text_id` (for trial IDs that embed the participant). Trials that match none raise a `data.StimulusJoinWarning` (a `UserWarning`).
+- **Fixations missing coordinates** retain each recorded axis. Word boxes can supply missing positions for display when a word ID is available.
+- **Text word IDs.** A Word ID column with no numeric IDs (`w1`, `Hello_3`) is read as keys, kept in a `word_key` column (under the column's own name with `names="source"`). Each word's `word_id` is then its position in its text, 1, 2, … in the Words table's row order (the order of the reading that lists the most of the text), one number for every reader, and a fixation's is the number of the word with the same text ID in its trial — exactly the same text, else none. Automatic mode uses numbers when present, leaving nonnumeric cells blank. A manual word order matches all IDs as keys.
 - **Bookkeeping columns.** Columns named in `data.INTERNAL_COLUMNS` are the pipeline's own; `data.drop_internal_columns` removes them.
 
 Parameters:
 
 - **`words`** (`TablesLike | None`, default: `None` ) – The Words table, one word box per row: a DataFrame; a .csv, .tsv, .txt, .tab, .parquet, .feather, .xlsx or .xls file, or a .zip of them; a glob pattern; or a list of paths. Several files (one per participant and/or text) are concatenated, with each file's stem in a source_file column.
 - **`fixations`** (`TablesLike | None`, default: `None` ) – The Fixations table, in any form words takes.
-- **`word_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column name for the Words table, replacing auto-detection. Start from propose_schema.
+- **`word_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column name for the Words table, replacing auto-detection. Start from propose_schema. Set word_order to "@rows" or a position column to use exact Word IDs as labels. Omit it for automatic ordering.
 - **`fix_schema`** (`dict[str, Any] | None`, default: `None` ) – The same for the Fixations table.
 - **`trial_parts_manifest`** (`dict[str, Any] | None`, default: `None` ) – A nested parent-trial/parts definition, for datasets whose tables identify screens through arbitrary selector columns. Explicit screen_id / screen_index columns can instead be mapped in each schema.
 - **`image_root`** (`str | Path | None`, default: `None` ) – A local folder of stimulus images, one page per trial (or screen). Each row the pattern finds a file for gets it as its image_path; a row without one keeps the image_path it had. show_stimulus_image=True then draws the page under the figure. attach_stimulus_images does the same for frames already loaded.
@@ -179,7 +179,7 @@ The `(words, fixations)` frames `load_scanpath_data` returns, with their names.
 
 It is a tuple, so `words, fixations = load_scanpath_data(…)` unpacks it, and `.words` / `.fixations` name the two frames. `column_names` holds the dataset's own name for every canonical column, per table: `{"words": ColumnNames, "fixations": ColumnNames}`.
 
-With `names="source"` (the default) the frames' columns are the dataset's own names and each frame carries its map, so any API function takes it, sliced, filtered or merged, and the names it writes are yours. With `names="canonical"` they are the internal names, the same for every dataset.
+With `names="source"` (the default) the frames' columns are the dataset's own names and each frame carries its map, so any API function takes it, sliced, filtered or copied. After a merge that drops frame metadata, pass `column_names=data.column_names` to the figure builder. With `names="canonical"` they are the internal names, the same for every dataset.
 
 #### explain_fixation
 
@@ -335,7 +335,7 @@ Load a trial-level metadata table: one row per trial.
 
 The sibling of load_participant_metadata, one grain down. Nothing is broadcast onto the words or fixations frames.
 
-**The key is yours to state, and it changes what the table means.** Keyed by trial ID alone, a row describes a *text*, and every trial of it inherits that row. Keyed by participant **and** trial (`participant_column`), a row describes one *trial*. Nothing in a file says which a corpus is, so this is never inferred.
+Trial ID alone applies a row to every reader of that trial. Add participant_column to limit a row to one reader's trial.
 
 Parameters:
 
@@ -807,7 +807,7 @@ Parameters:
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto" labels the figure an illustration when it no longer shows the data as recorded; "show" and "hide" decide it.
 - **`title`** (`str`, default: `''` ) – A title band stamped onto the figure without shrinking the plot, like the app's Title & labels. Literal text, not the app's {trial_id}-style pattern, since you know which trial it is.
 - **`caption`** (`str`, default: `''` ) – A caption band, likewise.
-- **`column_names`** (`dict[str, Any] | None`, default: `None` ) – The column map for frames loaded with names="canonical" (data.column_names). The options then take the dataset's names too, and the figure's text uses them.
+- **`column_names`** (`dict[str, Any] | None`, default: `None` ) – Pass data.column_names from the original load to restore source headers after a merge drops DataFrame.attrs. For frames loaded with names="canonical", this also lets the options and figure text use the dataset's names.
 - **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, in place of the app's default. Three take a word of explanation: palette= ("default", "print" or "high-contrast", or the app's names) sets a group of colors at once. A color you pass explicitly wins. show_stimulus_image=True draws the trial's own stimulus page under the scanpath, as the app's Stimulus → Image does: the image_path its rows carry (from load_scanpath_data(image_root=…) or attach_stimulus_images; the sample data ships its pages), at its image_x / image_y. A background_image= you pass wins. fixation_snap_to_line=True moves each fixation up or down onto its text line, keeping its x: its word's line, else the nearest. fixation_snap_position says where, in line heights from the line's middle (default −0.5, its top edge). The saccades' ends move with the markers, and it does nothing with show_fixations=False.
 
 Returns:

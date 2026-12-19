@@ -1752,10 +1752,17 @@ _CORPUS_COLUMNS = {
 
 
 def _require_corpus_columns(
-    data: pd.DataFrame, kind: str, value_col: str, series_col: str
+    data: pd.DataFrame, kind: str, value_col: str, series_col: str, overview_spread: str
 ) -> None:
+    if overview_spread not in ("range", "sd"):
+        raise ValueError("Choose 'range' or 'sd' for overview_spread.")
     names = {"<value>": value_col, "<series>": series_col}
-    required = [names.get(column, column) for column in _CORPUS_COLUMNS.get(kind, ())]
+    columns = _CORPUS_COLUMNS.get(kind, ())
+    if overview_spread == "sd":
+        if kind != "overview":
+            raise ValueError("Only overview figures accept overview_spread='sd'.")
+        columns = ("<series>", "<value>", "sd")
+    required = [names.get(column, column) for column in columns]
     missing = [column for column in required if column not in data.columns]
     if not missing:
         return
@@ -1896,6 +1903,7 @@ def plot_corpus_figure(
     series_col: str = "series",
     value_col: str = "value",
     as_percent: bool = False,
+    overview_spread: str = "range",
     colors: Sequence[str] | None = None,
     canvas_width: int = 1000,
     base_font_size: int = 14,
@@ -1934,7 +1942,8 @@ def plot_corpus_figure(
             (and optional ``lo`` / ``hi``), ``"distribution"`` reads ``value_col``, and
             ``"difference"`` reads ``word_id`` and ``diff``. An ``"overview"`` reads the
             group ID in ``series_col``, the mean in ``value_col``, and its observed
-            minimum and maximum in ``lo`` and ``hi``. It plots the 12 highest means.
+            minimum and maximum in ``lo`` and ``hi`` or sample SD in ``sd``.
+            It plots the 12 highest means.
         kind: ``"overview"``, ``"profile"``, ``"distribution"`` or ``"difference"``.
         measure_label: The measure's label, and the series' name when the table has no
             ``series_col``.
@@ -1942,6 +1951,9 @@ def plot_corpus_figure(
         value_col: The column holding the values.
         as_percent: Display overview proportions as percentages on the axis and in
             hover labels. Supply values and bounds on the 0–1 scale.
+        overview_spread: ``"range"`` draws the observed minimum to maximum.
+            ``"sd"`` draws mean ± one standard deviation from the ``sd`` column.
+            Leave SD blank for a single observation.
         colors: The series' colors, in order. Left out, the app's palette.
         canvas_width: The figure's width in px.
         base_font_size: The base font size in px, for tick labels, titles and legend.
@@ -1972,8 +1984,8 @@ def plot_corpus_figure(
             color after a dot, with no line or marker sample.
         font_color: The ``#rrggbb`` color of every title, tick label and legend.
         marker_size: The size in px of each dot (an overview's means, a profile's words).
-        error_bar_thickness: An overview's range line width, in px.
-        error_bar_width: The width in px of the caps on an overview's range line.
+        error_bar_thickness: An overview's error bar line width, in px.
+        error_bar_width: The width in px of the caps on an overview's error bars.
 
     Returns:
         The figure.
@@ -1984,7 +1996,7 @@ def plot_corpus_figure(
             value it does not take.
     """
     kind = str(kind).lower()
-    _require_corpus_columns(data, kind, value_col, series_col)
+    _require_corpus_columns(data, kind, value_col, series_col, overview_spread)
     if as_percent and kind != "overview":
         raise ValueError("Percentage formatting is available for overview figures.")
     if isinstance(legend, str):
@@ -2028,6 +2040,7 @@ def plot_corpus_figure(
         kind,
         _CorpusColumns(measure_label, series_col, value_col),
         as_percent=as_percent,
+        overview_spread=overview_spread,
         group_labels=group_labels,
         fonts=fonts,
     )
@@ -2057,6 +2070,7 @@ def _corpus_figure(
     columns: _CorpusColumns,
     *,
     as_percent: bool,
+    overview_spread: str,
     group_labels: Sequence[str] | None,
     fonts: dict[str, Any],
 ) -> go.Figure:
@@ -2068,6 +2082,7 @@ def _corpus_figure(
             group_col=columns.series_col,
             value_col=columns.value_col,
             as_percent=as_percent,
+            overview_spread=overview_spread,
             measure_label=label,
             **fonts,
         )

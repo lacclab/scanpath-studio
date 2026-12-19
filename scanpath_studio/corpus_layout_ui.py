@@ -348,14 +348,14 @@ def _marks(key: str, kind: str) -> dict[str, object]:
     if kind == "overview":
         out["error_bar_thickness"] = _number(
             second,
-            "Range line (px)",
+            "Error bar line (px)",
             key=f"{key}_layout_error_bar_thickness",
             whole=False,
             most=50,
         )
         out["error_bar_width"] = _number(
             third,
-            "Range caps (px)",
+            "Error bar caps (px)",
             key=f"{key}_layout_error_bar_width",
             whole=False,
             most=100,

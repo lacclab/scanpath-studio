@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -52,6 +53,42 @@ def test_overview_weights_readings_then_participants_and_retains_empty_groups():
         2,
     ]
     assert np.isnan(readers.loc["c", "value"])
+    by_text = agg.corpus_overview(
+        words, agg.MEASURES["tfd"], "text", spread="SD"
+    ).set_index("text_id")
+    assert by_text["value"].equals(texts["value"])
+    assert by_text.loc["X", "sd"] == pytest.approx(np.std([55, 200], ddof=1))
+    assert np.isnan(by_text.loc["Y", "sd"])
+    by_reader = agg.corpus_overview(
+        words, agg.MEASURES["tfd"], "participant", spread="SD"
+    ).set_index("participant_id")
+    assert by_reader.loc["a", "sd"] == pytest.approx(np.std([10, 100], ddof=1))
+    assert np.isnan(by_reader.loc["b", "sd"])
+
+
+def test_figure_one_bars_span_one_sample_sd_of_six_reader_means():
+    folder = Path(__file__).resolve().parents[1] / "paper" / "figure1" / "texts"
+    recipe = folder / "recipes" / "by_text.json"
+    words, fixations = api.load_scanpath_data(
+        folder / "words.csv", folder / "fixations.csv"
+    )
+    table = api.run_analysis_recipe(recipe, words, fixations)
+    trace = api.plot_analysis_recipe(recipe, table).data[0]
+
+    # In this study each participant reads each text once, across all its screens.
+    readers = (
+        pd.read_csv(folder / "words.csv")
+        .groupby(["text_id", "participant_id"])["total_fixation_duration_ms"]
+        .mean()
+        .unstack()
+    )
+    assert readers.shape == (4, 6)
+    assert readers.notna().all().all()
+    assert [row[0] for row in trace.customdata] == readers.index.tolist()
+    np.testing.assert_allclose(trace.x, readers.mean(axis=1))
+    sd = readers.std(axis=1, ddof=1)
+    np.testing.assert_allclose(trace.error_x.array, sd)
+    np.testing.assert_allclose(trace.error_x.arrayminus, sd)
 
 
 def _overview_app():
@@ -215,12 +252,13 @@ def test_shared_word_values_tint_boxes_without_becoming_reading_observations():
     assert (overview["value"], overview["n_participants"]) == (25, 2)
 
 
-def _assert_overview_recipe_replays(captured, tmp_path, group):
+def _assert_overview_recipe_replays(captured, tmp_path, group, spread):
     """Assert the saved Overview recipe replays to the app's CSV via the API and CLI."""
     saved = tmp_path / "overview.recipe.json"
     saved.write_text(captured["recipe"]())
     recipe = json.loads(saved.read_bytes())
     assert recipe["analysis"]["group_by"] == group.lower()
+    assert recipe["figure"].get("overview_spread", "range") == spread.lower()
     assert recipe["selection"]["participants"] == ["l7_183"]
     expected = captured["csv"]()
     assert (
@@ -232,14 +270,22 @@ def _assert_overview_recipe_replays(captured, tmp_path, group):
     out = tmp_path / "overview.csv"
     cli.main(["recipe", str(saved), "--sample", "-o", str(out)])
     assert out.read_bytes() == expected
+    fig = api.plot_analysis_recipe(saved, out)
+    summary = pd.read_csv(out)
+    if spread == "SD":
+        np.testing.assert_allclose(fig.data[0].error_x.array, summary["sd"])
+        np.testing.assert_allclose(fig.data[0].error_x.arrayminus, summary["sd"])
+    else:
+        assert {"lo", "hi"} <= set(summary)
     recipe["analysis"]["aggregation"] = "median"
     with pytest.raises(ValueError, match="supports the mean"):
         api.run_analysis_recipe(recipe, *api.load_sample_data())
 
 
 @pytest.mark.parametrize("group", ["Text", "Participant"])
+@pytest.mark.parametrize("spread", ["Range", "SD"])
 def test_filtered_overview_replays_and_opens_selected_profile(
-    group, tmp_path, monkeypatch
+    group, spread, tmp_path, monkeypatch
 ):
     captured = {}
 
@@ -258,6 +304,7 @@ def test_filtered_overview_replays_and_opens_selected_profile(
     pin_view(at, "Corpus Analysis")
     at.run()
     at.selectbox(key=editor_key(at, "corpus_measure")).select("ffd")
+    at.selectbox(key=editor_key(at, "corpus_spread")).select(spread)
     at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
         group + "s"
     ).run()
@@ -268,7 +315,7 @@ def test_filtered_overview_replays_and_opens_selected_profile(
     assert not at.exception
     assert at.session_state["corpus_subtab"] == "Overview"
     assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "ffd"
-    _assert_overview_recipe_replays(captured, tmp_path, group)
+    _assert_overview_recipe_replays(captured, tmp_path, group, spread)
     selector = at.selectbox(key=editor_key(at, f"corpus_inspect_{group.lower()}"))
     selected = selector.options[-1]
     selector.select(selected).run()
@@ -368,6 +415,44 @@ def test_overview_figure_limits_only_the_chart_and_keeps_csv_identifiers(
         assert list(fig.data[0].error_x.array) == [2] * 12
         assert list(fig.data[0].error_x.arrayminus) == [1] * 12
         assert "12 of 14" in fig.layout.title.text
+
+
+def test_sd_chart_preserves_full_bars_for_rates_and_singletons(tmp_path, monkeypatch):
+    table = pd.DataFrame(
+        {"series": ["A", "B"], "value": [0.5, 0.2], "sd": [np.sqrt(0.5), np.nan]}
+    )
+    csv = tmp_path / "summary.csv"
+    table.to_csv(csv, index=False)
+    figures = []
+    monkeypatch.setattr(
+        api, "save_figure", lambda figure, path: figures.append(figure) or path
+    )
+    cli.main(
+        [
+            "corpus",
+            "--input",
+            str(csv),
+            "--kind",
+            "overview",
+            "--overview-spread",
+            "sd",
+            "--percent",
+            "-o",
+            str(tmp_path / "figure.html"),
+        ]
+    )
+    trace = figures[0].data[0]
+    np.testing.assert_allclose(trace.error_x.array, table["sd"])
+    np.testing.assert_allclose(trace.error_x.arrayminus, table["sd"])
+    assert trace.customdata[0][1] == "SD 70.7%"
+    assert trace.customdata[1][1] == "SD unavailable"
+
+
+@pytest.mark.parametrize("sd", [-1, np.inf])
+def test_overview_rejects_invalid_standard_deviations(sd):
+    table = pd.DataFrame({"series": ["A"], "value": [2], "sd": [sd]})
+    with pytest.raises(ValueError, match="nonnegative"):
+        api.plot_corpus_figure(table, kind="overview", overview_spread="sd")
 
 
 def test_chart_preserves_large_numeric_ids_in_hover_labels():

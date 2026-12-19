@@ -1,8 +1,27 @@
 # Figure 1's data and settings
 
-Every panel of Figure 1 is drawn from these files, so each one can be made again in
-Scanpath Studio. `paper/figure1_inputs.py` writes them, and
-`paper/paper_fig_workflow.py` draws the figure from them.
+The settings and recipes here reproduce each panel in Scanpath Studio.
+`paper/figure1_inputs.py` writes the tables and the Scanpath View settings.
+It leaves the two Corpus Analysis recipes intact.
+
+## Rebuild the complete figure
+
+From the repository root, with a Chromium browser available to Kaleido, run
+
+```bash
+uv run --with pymupdf --with matplotlib --with qtawesome python paper/paper_fig_workflow.py
+```
+
+The script uses Carlito Regular and Bold from MacTeX or the system fonts.
+To select a particular copy, set `PAPER_CARLITO_DIR` to the folder containing
+`Carlito-Regular.ttf` and `Carlito-Bold.ttf`. Matplotlib supplies DejaVu Sans Mono
+for the sentence. The script loads the fonts for this render only.
+
+The output is `paper/figures/fig_scanpath_studio_workflow.pdf` unless you set
+`PAPER_FIGURES_DIR`. The script checks the fonts and text in each cropped panel
+before replacing an existing PDF. If you change a panel's layout, check its
+crop in `CROPS` in `paper_fig_workflow.py` and inspect the rebuilt figure at
+manuscript size. Font and browser versions can slightly change text placement.
 
 ## Scanpath View panels
 
@@ -26,15 +45,21 @@ In Python: `figure_from_settings(words, fixations, "sentence/settings/scanpath.j
 
 ## Corpus Analysis panels
 
-`texts/` holds the example study's Words and Fixations tables, with its texts named
-Text 1 to Text 4 and its reader groups named Native and Non-native, and the
-analysis recipe each panel's view downloaded in the app (**Download results →
-Download recipe**), with the chart's **Chart layout** in it:
+`texts/` holds the example study's Words and Fixations tables. The texts are
+named Text 1 to Text 4 and the reader groups are Native and Non-native.
+Each recipe includes the panel's **Chart layout**. To save a recipe, open
+**Table and downloads** in Texts or **Download results** in Groups, then
+choose **Download recipe (JSON)**.
 
 | Panel | View | Recipe |
 | --- | --- | --- |
-| By text | Overview, by text, Total fixation duration | `texts/recipes/by_text.json` |
-| Two groups, word by word | Groups → Overlaid word profiles, Text 3, groups Native and Non-native | `texts/recipes/two_groups.json` |
+| By text | Texts → Total fixation duration, Spread set to SD | `texts/recipes/by_text.json` |
+| Two groups, word by word | Groups → Overlaid word profiles, Text 3, groups Native and Non-native, spread set to SD | `texts/recipes/two_groups.json` |
+
+The error bars span one sample standard deviation on either side of the mean
+across six readers. The bands show the same statistic at each word within
+each group of three readers. The vertical axis starts at zero, so the plot
+omits the portions of the bands below zero.
 
 Rerun one and draw its chart:
 `scanpath-studio recipe texts/recipes/two_groups.json --words texts/words.csv --fixations texts/fixations.csv -o two_groups.csv --figure two_groups.pdf`.

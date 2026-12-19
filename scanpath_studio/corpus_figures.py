@@ -605,30 +605,13 @@ def make_word_rate_figure(
 OVERVIEW_VISIBLE_ROWS = 12
 
 
-def make_corpus_overview_figure(
-    table: pd.DataFrame,
-    *,
-    group_col: str,
-    value_col: str = "value",
-    measure_label: str,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-    colors: Sequence[str] | None = None,
-    as_percent: bool = False,
-) -> go.Figure:
-    """Rank the measured groups by mean, with a line from minimum to maximum."""
-    stats = [value_col, "lo", "hi"]
-    measured = table[[group_col, *stats]].copy()
-    measured[stats] = measured[stats].apply(pd.to_numeric)
-    measured = measured.dropna(subset=stats, how="all")
-    if measured.empty:
-        return _no_data_figure(
-            measure_label, font_family=font_family, base_font_size=base_font_size
-        )
-    if measured[group_col].isna().any():
-        raise ValueError("Each measured overview row needs a group ID.")
-    mean, lo, hi = measured[stats].to_numpy(dtype=float, na_value=np.nan).T
+def _overview_range(
+    rows: pd.DataFrame, value_col: str, *, as_percent: bool
+) -> tuple[pd.Series, pd.Series]:
+    """Check observed bounds and return their distances above and below the mean."""
+    mean, lo, hi = (
+        rows[[value_col, "lo", "hi"]].to_numpy(dtype=float, na_value=np.nan).T
+    )
     if not np.isfinite([mean, lo, hi]).all():
         raise ValueError(
             "Each measured overview row needs a finite mean, minimum (lo) and maximum (hi)."
@@ -643,12 +626,68 @@ def make_corpus_overview_figure(
         raise ValueError(
             "An overview mean must fall between its minimum (lo) and maximum (hi)."
         )
-    rows = measured.sort_values(value_col, ascending=False, kind="stable").head(
-        OVERVIEW_VISIBLE_ROWS
-    )
+    return (rows["hi"] - rows[value_col]).clip(lower=0), (
+        rows[value_col] - rows["lo"]
+    ).clip(lower=0)
+
+
+def _overview_sd(rows: pd.DataFrame, value_col: str, *, as_percent: bool) -> pd.Series:
+    """A missing sample SD leaves a dot without a bar. Never clip mean ± SD."""
+    mean, sd = rows[[value_col, "sd"]].to_numpy(dtype=float, na_value=np.nan).T
+    if not np.isfinite(mean).all() or np.isinf(sd).any() or (sd < 0).any():
+        raise ValueError(
+            "An overview needs finite means and nonnegative, finite SDs or blanks."
+        )
+    if as_percent and ((mean < 0).any() or (mean > 1).any() or (sd > 1).any()):
+        raise ValueError("Supply overview means and SDs as proportions from 0 to 1.")
+    return rows["sd"]
+
+
+def make_corpus_overview_figure(
+    table: pd.DataFrame,
+    *,
+    group_col: str,
+    value_col: str = "value",
+    measure_label: str,
+    canvas_width: int,
+    base_font_size: int,
+    font_family: str,
+    colors: Sequence[str] | None = None,
+    as_percent: bool = False,
+    overview_spread: str = "range",
+) -> go.Figure:
+    """Rank groups by mean, with the observed range or one sample SD either side."""
+    if overview_spread not in ("range", "sd"):
+        raise ValueError("Choose 'range' or 'sd' for overview_spread.")
+    show_sd = overview_spread == "sd"
+    stats = [value_col, "sd"] if show_sd else [value_col, "lo", "hi"]
+    measured = table[[group_col, *stats]].copy()
+    measured[stats] = measured[stats].apply(pd.to_numeric)
+    measured = measured.dropna(subset=stats, how="all")
+    if measured.empty:
+        return _no_data_figure(
+            measure_label, font_family=font_family, base_font_size=base_font_size
+        )
+    if measured[group_col].isna().any():
+        raise ValueError("Each measured overview row needs a group ID.")
+    measured = measured.sort_values(value_col, ascending=False, kind="stable")
+    rows = measured.head(OVERVIEW_VISIBLE_ROWS)
     names = rows[group_col].astype(str).tolist()
     color = colors[0] if colors else DEFAULT_FIXATION_COLOR
     fmt = ".1%" if as_percent else ".4~g"
+    if show_sd:
+        above = below = _overview_sd(measured, value_col, as_percent=as_percent)
+        sd_fmt = ".1%" if as_percent else ".4g"
+        labels = [
+            "SD unavailable" if pd.isna(sd) else f"SD {sd:{sd_fmt}}"
+            for sd in rows["sd"]
+        ]
+        custom = list(zip(names, labels, strict=True))
+        detail = "%{customdata[1]}"
+    else:
+        above, below = _overview_range(measured, value_col, as_percent=as_percent)
+        custom = list(zip(names, rows["lo"], rows["hi"], strict=True))
+        detail = f"Range %{{customdata[1]:{fmt}}} to %{{customdata[2]:{fmt}}}"
     fig = go.Figure(
         go.Scatter(
             x=rows[value_col],
@@ -658,16 +697,16 @@ def make_corpus_overview_figure(
             error_x=dict(
                 type="data",
                 symmetric=False,
-                array=(rows["hi"] - rows[value_col]).clip(lower=0),
-                arrayminus=(rows[value_col] - rows["lo"]).clip(lower=0),
+                array=above.head(len(rows)),
+                arrayminus=below.head(len(rows)),
                 color=color,
                 thickness=1.5,
                 width=4,
             ),
-            customdata=list(zip(names, rows["lo"], rows["hi"], strict=True)),
+            customdata=custom,
             hovertemplate=(
                 "<b>%{customdata[0]}</b>"
-                f"<br>Mean %{{x:{fmt}}}<br>Range %{{customdata[1]:{fmt}}} to %{{customdata[2]:{fmt}}}<extra></extra>"
+                f"<br>Mean %{{x:{fmt}}}<br>{detail}<extra></extra>"
             ),
         )
     )

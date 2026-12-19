@@ -27,8 +27,10 @@ need [reading measures in the Words table](../../guides/loading-data/index.md#re
 the sample data includes them. To compare participants on one text, their
 trials of that text must share one text ID.
 
-Choose **Texts** to compare passages or **Participants** to compare readers. Select a dot to see its mean, range and how many readings
-contributed. **Open word profile** shows where in a text the values change.
+Choose **Texts** to compare passages or **Participants** to compare readers.
+Under **Spread**, choose **Range** or **SD**. Select a dot to see its mean,
+the chosen measure of spread and how many readings contributed.
+**Open word profile** shows where in a text the values change.
 **Open participant profile** compares one reader’s word values with the others.
 
 ## Keep the result

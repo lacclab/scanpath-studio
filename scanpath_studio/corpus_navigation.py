@@ -11,14 +11,20 @@ import streamlit as st
 from .aggregation import MEASURES, Measure
 from .constants import sentence_analysis_enabled
 from .menu import ARRIVED_KEY
-from .session_keys import CORPUS_GROUP_BY, CORPUS_MEASURE, CORPUS_SUBTAB, CorpusSection
+from .session_keys import (
+    CORPUS_GROUP_BY,
+    CORPUS_MEASURE,
+    CORPUS_SPREAD,
+    CORPUS_SUBTAB,
+    CorpusSection,
+)
 from .widget_model import ModelMenu, commit_pending_choice, dataset_owner
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
 
 DESTINATION_KEY = "corpus_destination"
-_KEYS = (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE)
+_KEYS = (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE, CORPUS_SPREAD)
 _LAST_ROUTE = "_corpus_navigation_route"
 _PROFILE = {
     "text": CorpusSection.PER_TEXT,
@@ -62,6 +68,8 @@ def _choose_destination(*, has_text: bool) -> None:
     section = state.get(CORPUS_SUBTAB)
     detail_key = _detail_measure_key(section)
     commit_pending_choice(detail_key or CORPUS_MEASURE)
+    if section == CorpusSection.OVERVIEW:
+        commit_pending_choice(CORPUS_SPREAD)
     if destination == "Groups":
         if section in (
             CorpusSection.OVERVIEW,
@@ -186,16 +194,18 @@ def render_chooser(
     # `update_bookmark` writes it back to the URL.
     returned = state.get(ARRIVED_KEY, False) and not any(query)
     if state.pop("_corpus_route_requested", False) or returned:
-        section, group, measure = local
+        section, group, measure, spread = local
         restoring = False
     elif last_address is None:
-        section, group, measure = (q or s for q, s in zip(query, local, strict=True))
+        section, group, measure, spread = (
+            q or s for q, s in zip(query, local, strict=True)
+        )
     elif restoring:
         # Browser history changed the address; a tutorial or widget callback
         # that changed the local route for this run takes precedence.
-        section, group, measure = query
+        section, group, measure, spread = query
     else:
-        section, group, measure = local
+        section, group, measure, spread = local
 
     options = destinations()
     section = (
@@ -214,7 +224,8 @@ def render_chooser(
     if selected not in measures:
         remembered = MEASURES.get(state.get(CORPUS_MEASURE))
         selected = remembered if remembered in measures else measures[0]
-    for key, value in zip(_KEYS, (section, group, selected.key), strict=True):
+    spread = "SD" if spread == "SD" else "Range"
+    for key, value in zip(_KEYS, (section, group, selected.key, spread), strict=True):
         if state.get(key) != value:
             state[key] = value
 
@@ -239,7 +250,7 @@ def render_chooser(
 def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
     """Publish the measure selected after the view checks its available options."""
     state = st.session_state
-    section, group, summary_key = (state[k] for k in _KEYS)
+    section, group, summary_key, spread = (state[k] for k in _KEYS)
     selected = MEASURES[summary_key]
     detail_key = _detail_measure_key(section)
     if detail_key:
@@ -252,6 +263,7 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
         if section == CorpusSection.OVERVIEW and group == "Participant" and has_text
         else None,
         selected.key if selected != measures[0] else None,
+        spread if section == CorpusSection.OVERVIEW and spread == "SD" else None,
     )
     if address != tuple(st.query_params.get(k) or None for k in _KEYS):
         # An empty list removes a key from the encoded URL. Unrelated and

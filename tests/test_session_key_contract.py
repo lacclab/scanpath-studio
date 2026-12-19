@@ -1068,6 +1068,7 @@ def test_corpus_bookmark_keys_and_sections_frozen():
         "corpus_subtab",
         "corpus_group_by",
         "corpus_measure",
+        "corpus_spread",
     }
     assert tuple(sk.CorpusSection) == (
         "Overview",

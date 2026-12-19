@@ -85,6 +85,18 @@ def test_verifier_keeps_an_earlier_render_when_this_command_only_lists(tmp_path)
     assert old.read_bytes() == b"last good figure"
 
 
+def test_verifier_passes_corpus_bookmarks_to_the_app(monkeypatch, tmp_path):
+    def check_app(query, ui, options):
+        assert query == {"corpus_group_by": "Participant", "corpus_spread": "SD"}
+        assert not options
+        return [("Corpus Analysis", True, ui)]
+
+    monkeypatch.setattr(verify_change, "_check_app", check_app)
+    args = ["--query", "corpus_group_by=Participant", "--query", "corpus_spread=SD"]
+    args.extend(["--skip-cli", "--skip-api", "--out-dir", str(tmp_path)])
+    assert verify_change.main(args) == 0
+
+
 def test_verifier_rejects_an_unknown_link_option_without_booting_the_app(
     tmp_path, capsys
 ):

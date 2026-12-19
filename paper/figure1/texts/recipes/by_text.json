@@ -3,7 +3,7 @@
   "version": 1,
   "app": {
     "name": "Scanpath Studio",
-    "version": "0.53.0+gce9bfb4"
+    "version": "0.53.0.post19+gd2774d7c1"
   },
   "dataset": {
     "name": "Figure 1 texts",
@@ -13,7 +13,7 @@
   "pool": {},
   "analysis": {
     "section": "Overview",
-    "view": "Mean and range",
+    "view": "Mean and SD",
     "group_by": "text",
     "measure": {
       "key": "tfd",
@@ -27,14 +27,13 @@
     "headers": [
       "text_id",
       "value",
-      "lo",
-      "hi",
+      "sd",
       "n_readings",
       "n_values",
       "n_word_rows",
       "n_participants"
     ],
-    "sha256": "cf78528ec5e2cfcd626c4146ba318a7e696595ed64e438e5fa88576bf2650056"
+    "sha256": "69a80e09462efee391d9cdd6525ac4777f72388c9971abf1b9f30ad3295cd57c"
   },
   "excludes": {
     "figure_settings": "The figure entry holds this chart's style. The Scanpath View's palette, canvas and fonts are in the settings file (Scanpath → Share → Settings file), which has no trial filters.",
@@ -49,6 +48,7 @@
   "selection": {},
   "figure": {
     "kind": "overview",
+    "overview_spread": "sd",
     "measure_label": "Total fixation duration — TFD (ms)",
     "series_col": "text_id",
     "value_col": "value",
@@ -72,8 +72,7 @@
     "columns": [
       "text_id",
       "value",
-      "lo",
-      "hi",
+      "sd",
       "n_readings",
       "n_values",
       "n_word_rows",

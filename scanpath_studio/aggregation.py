@@ -580,15 +580,36 @@ def _trend_values(frame: pd.DataFrame, metric: str) -> pd.Series:
     return values.where(np.isfinite(values))
 
 
+def _overview_statistics(units: pd.Series, field: str, spread: str) -> pd.DataFrame:
+    """Summarize independent contributors, leaving SD blank for a single value."""
+    groups = units.groupby(level=field)
+    if spread == "SD":
+        # Recipes verify the exact CSV. Square before summing so a fused
+        # multiply-add cannot change the last digit of the sample SD.
+        mean = groups.mean()
+        delta = units.sub(mean, level=field)
+        squares = (delta * delta).groupby(level=field).sum(min_count=2)
+        sd = np.sqrt(squares / (groups.count() - 1))
+        return pd.DataFrame({"value": mean, "sd": sd})
+    if spread == "Range":
+        return cast("pd.DataFrame", groups.agg(value="mean", lo="min", hi="max"))
+    raise ValueError("Choose Range or SD for the overview spread.")
+
+
 def corpus_overview(
-    words: pd.DataFrame, measure: Measure, group_by: str | None
+    words: pd.DataFrame,
+    measure: Measure,
+    group_by: str | None,
+    *,
+    spread: str = "Range",
 ) -> pd.DataFrame:
-    """Mean and observed range by text or participant, with the contributing counts.
+    """Mean and observed range or sample SD by text or participant.
 
     Each reading contributes its mean over finite word values across its screens.
     For a text, repeated readings are averaged within participant before taking
-    the mean and range across participants. For a participant, the range spans
-    their readings. Shared stimulus copies do not represent observations.
+    the mean and spread across participants. For a participant, the spread is
+    across readings. Sample SD needs at least two contributing values.
+    Shared stimulus copies do not represent observations.
     Text comparisons require recorded text IDs. Groups with only missing
     values keep their row and counts.
     """
@@ -639,12 +660,11 @@ def corpus_overview(
     if group_by == "text":
         units = units.groupby(level=[field, "participant_id"]).mean()
         counts["n_participants"] = units.groupby(level=field).count()
-    summary = units.groupby(level=field).agg(value="mean", lo="min", hi="max")
-    return cast(
-        "pd.DataFrame",
+    summary = _overview_statistics(units, field, spread)
+    return (
         summary.join(counts)
         .sort_values("value", ascending=False, kind="stable")
-        .reset_index(),
+        .reset_index()
     )
 
 

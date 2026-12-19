@@ -155,3 +155,9 @@ class TestCounts:
 
     def test_an_unknown_version_counts_nothing(self):
         assert changelog_notes.counts(CHANGELOG, "0.0.1") == {}
+
+
+def test_new_releases_count_records_even_if_the_prose_changes():
+    text = '## [1.2.3] - 2026-01-01\n<!-- change-counts {"Fixed": 2} -->\n\n### Improvements\nRewritten summary'
+    assert changelog_notes.counts(text, "1.2.3") == {"Fixed": 2}
+    assert extract(text, "1.2.3", "markdown") == "### Improvements\nRewritten summary"

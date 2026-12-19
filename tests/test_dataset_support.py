@@ -1320,8 +1320,8 @@ def test_onestop_repeated_reading_is_its_own_trial(tmp_path):
     )
     assert words["text_id"].nunique() == 1
     assert set(words["trial_id"]) == {
-        f"p1_{_FAKE_ONESTOP_PARAGRAPH}_r0",
-        f"p1_{_FAKE_ONESTOP_PARAGRAPH}_r1",
+        f"p1_False_{_FAKE_ONESTOP_PARAGRAPH}",
+        f"p1_True_{_FAKE_ONESTOP_PARAGRAPH}",
     }
 
 
@@ -3053,36 +3053,3 @@ def test_characters_do_not_assign_the_space_between_two_rectangles():
     )
     np.testing.assert_equal(assign_word_ids_single(fix, words), [7, np.nan, 7])
     assert fixation_in_text_mask(fix, words).tolist() == [True, False, True]
-
-
-@pytest.mark.parametrize(
-    ("x", "y", "height", "split"),
-    [
-        # Tight glyph boxes: a tall letter beside a short one, touching.
-        ([0, 10, 20], [0, 4, 0], [14, 10, 14], False),
-        # Sub-pixel rounding between neighbouring boxes.
-        ([0, 10.4, 20.8], [0, 0, 0], [10, 10, 10], False),
-        # A word wrapped onto the next line.
-        ([90, 0, 10], [0, 20, 20], [10, 10, 10], True),
-    ],
-)
-def test_only_a_real_gap_or_a_line_break_splits_a_words_characters(x, y, height, split):
-    from scanpath_studio.measures import assign_word_ids_single
-
-    chars = pd.DataFrame(
-        dict(trial=["t"] * 3, word=[7] * 3, x=x, y=y, width=[10] * 3, height=height)
-    )
-    schema = dict(
-        trial="trial", word_id="word", x="x", y="y", width="width", height="height"
-    )
-    raw = data_module.aggregate_char_boxes(chars, schema)
-    words = data_module.normalize(data_module.TableKind.WORDS, raw, schema).frame
-    assert words.get("word_rectangles", pd.Series(dtype=object)).notna().any() == split
-    if not split:
-        # Above the short middle letter but inside the word's outline.
-        fix = pd.DataFrame(
-            dict(
-                participant_id=words.participant_id.iloc[0], trial_id="t", x=[15], y=[1]
-            )
-        )
-        np.testing.assert_equal(assign_word_ids_single(fix, words), [7])

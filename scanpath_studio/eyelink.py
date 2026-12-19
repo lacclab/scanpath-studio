@@ -780,39 +780,47 @@ def _trial_block(blocks: list[_Block], begin: int, stop: int | None) -> _Block |
 
 
 def _block_trial_ids(labels: list[str], blocks: list[int | None]) -> list[str] | None:
-    """Give each blank or repeated TRIALID its recording block number.
+    """Resolve only blank, duplicated or displaced TRIALIDs to block numbers.
 
-    A repeated label ``x`` in block 4 becomes ``x_b4``, a blank one ``b4``.
-    A label logged once never changes, so trial metadata keyed by TRIALID
-    still finds it. A TRIALID outside any block uses its message position
-    (``x_m3``), and a spelling already taken gets ``_2``, ``_3``, … so no
-    two trials ever share an ID and no import fails over it.
+    If a block number is already a unique label, that trial in turn needs
+    its own block number. Other labels remain unchanged, including "01".
     """
     counts = Counter(labels)
-    if all(label and counts[label] == 1 for label in labels):
+    pending = [i for i, label in enumerate(labels) if not label or counts[label] > 1]
+    if not pending:
         return None
-    taken = set(labels)
+    unique = {
+        label: i for i, label in enumerate(labels) if label and counts[label] == 1
+    }
     resolved = labels.copy()
-    for i, (label, number) in enumerate(zip(labels, blocks)):
-        if label and counts[label] == 1:
-            continue
-        prefix = f"{label}_" if label else ""
-        base = f"{prefix}b{number}" if number is not None else f"{prefix}m{i + 1}"
-        candidate, n = base, 2
-        while candidate in taken:
-            candidate, n = f"{base}_{n}", n + 1
-        taken.add(candidate)
-        resolved[i] = candidate
+    assigned: set[int] = set()
+    while pending:
+        i = pending.pop()
+        number = blocks[i]
+        if number is None:
+            raise ValueError(
+                f"TRIALID message {i + 1} needs a recording block number but has "
+                "no matching START. Give each trial a distinct TRIALID."
+            )
+        if number in assigned:
+            raise ValueError(
+                f"Multiple trials need recording block {number} as their ID. "
+                "Give each trial a distinct TRIALID in this recording."
+            )
+        assigned.add(number)
+        resolved[i] = str(number)
+        if (displaced := unique.pop(str(number), None)) is not None:
+            pending.append(displaced)
     return resolved
 
 
 def trial_table(rec: AscRecording) -> pd.DataFrame:
     """One row per TRIALID message, with its recording start and trial bounds.
 
-    Unique labels stay as logged. Blank or repeated labels add the one-based
-    recording block number (counting blocks without a trial), as
-    `_block_trial_ids` spells it. In these files ``eyelink_trial_id`` retains
-    every original TRIALID for trial metadata.
+    Unique labels stay as logged. Blank or duplicate labels use the one-based
+    recording block number (including blocks without a trial). A unique label
+    needed for a block number also moves to its own block number. In these
+    files ``eyelink_trial_id`` retains every original TRIALID for trial metadata.
 
     A trial ends at its ``TRIAL_RESULT``, else at the next ``TRIALID``, else
     at its recording's ``END``, else at the file's last event. The TRIALID
@@ -1682,9 +1690,10 @@ def session_tables(
     screens, notes = screen_table(rec, trials, session, experiment_dir=experiment_dir)
     if "eyelink_trial_id" in trials:
         notes.append(
-            "Blank or repeated TRIALIDs add their recording block number to the "
-            "Trial ID (a repeated 3 in block 4 is 3_b4). Trial metadata keeps the "
-            "original labels in eyelink_trial_id."
+            "Blank or repeated TRIALIDs use the recording block number as Trial ID. "
+            "Any trial whose label conflicts with one of those numbers also uses "
+            "its own block number. Trial metadata keeps the original labels in "
+            "eyelink_trial_id."
         )
     image_paths = _screen_images(screens, rec.display, Path(image_dir), notes)
     screens = cast("Callable[..., pd.DataFrame]", screens.assign)(

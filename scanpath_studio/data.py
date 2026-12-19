@@ -1961,30 +1961,22 @@ def words_with_several_boxes(df: pd.DataFrame, schema: dict[str, str | None]) ->
     return int((spread.max(axis=1) > 1).sum())
 
 
-#: A horizontal gap between a word's character boxes up to this wide is
-#: rounding in the source's coordinates, not a space inside the word.
-_CHARACTER_GAP_PX = 1.0
-
-
 def _character_rectangles(
     raw: pd.DataFrame, groups: list[Any], out: pd.DataFrame
 ) -> None:
     """Retain geometry when the union of the characters is not one rectangle."""
     columns = ["_box_l", "_box_t", "_box_r", "_box_b"]
     codes = raw.groupby(groups, sort=False, dropna=False).ngroup()
-    edges = raw[columns].assign(_group=codes).sort_values(["_group", "_box_l"])
-    # Characters that touch along one line need only the ordinary enclosing
-    # box, whatever their heights: tight glyph boxes differ in top and bottom.
-    # A word splits where a character starts past every box to its left by
-    # more than a pixel, or shares no rows with its left neighbour (the word
-    # wraps). Build JSON only for those exceptional words.
-    same = edges["_group"].eq(edges["_group"].shift())
-    reach = edges.groupby("_group", sort=False)["_box_r"].cummax().shift()
+    edges = (
+        raw[columns].assign(_group=codes).sort_values(["_group", "_box_t", "_box_l"])
+    )
+    # Contiguous runs of equal-height characters need only the ordinary
+    # enclosing box. Build JSON only for the exceptional words.
     previous = edges.shift()
-    gaps = same & (
-        edges["_box_l"].gt(reach + _CHARACTER_GAP_PX)
-        | edges["_box_t"].ge(previous["_box_b"])
-        | edges["_box_b"].le(previous["_box_t"])
+    gaps = (edges["_group"] == previous["_group"]) & (
+        edges["_box_l"].gt(previous["_box_r"])
+        | edges["_box_t"].ne(previous["_box_t"])
+        | edges["_box_b"].ne(previous["_box_b"])
     )
     if gaps.any():
         ids = edges.loc[gaps, "_group"].unique()

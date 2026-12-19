@@ -38,15 +38,12 @@ class TestDefaultTrialColumns:
             "paragraph_id",
         ]
 
-    def test_adds_repeated_reading_column_when_present(self):
-        # Two readings of one paragraph by one participant are two trials; the
-        # preselected repeated-reading column keeps them apart.
+    def test_extra_columns_are_the_users_choice(self):
         proposed = {"trial": "unique_paragraph_id"}
         present = ["participant_id", "unique_paragraph_id", "repeated_reading_trial"]
         assert wizard._default_trial_columns(proposed, present) == [
             "participant_id",
             "unique_paragraph_id",
-            "repeated_reading_trial",
         ]
 
     def test_uses_canonical_participant_candidates(self):

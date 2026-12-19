@@ -1,1 +1,1 @@
-Trial ID now uses exactly the columns you select in all three tables and Studio no longer appends repeat numbers (_r2), so include session or trial index in that mapping when it distinguishes recordings; links, annotations and recipes that name an old _r2-style trial ID no longer find it after the data is imported again.
+Trial ID now uses exactly the columns you select in all three tables. Include session or trial index in that mapping when it distinguishes recordings. Studio no longer appends repeat numbers.

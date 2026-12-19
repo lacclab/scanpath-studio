@@ -1183,14 +1183,17 @@ def compose_onestop_ids(frame: pd.DataFrame, *, mixed: bool = False) -> pd.DataF
         if not set(_ONESTOP_TRIAL_ID_PARTS) <= columns:
             return frame
         frame = frame.copy()
-        trial = _join_ids(frame, ["participant_id", "unique_paragraph_id"])
+        fields = ["participant_id", "unique_paragraph_id"]
         if mixed:
-            # Decided once across every report, from the supplied flag, so a
-            # reading keeps the same id whichever reports are loaded with it.
+            # Use the supplied field, selected once for every report. Never
+            # name a trial after its row order in one of the files.
             from .data import coerce_flag
 
-            flag = coerce_flag(frame["repeated_reading_trial"])
-            trial = trial + flag.map({False: "_r0", True: "_r1"}).fillna("")
+            frame["repeated_reading_trial"] = coerce_flag(
+                frame["repeated_reading_trial"]
+            )
+            fields.insert(1, "repeated_reading_trial")
+        trial = _join_ids(frame, fields)
         frame["unique_trial_id"] = trial
     return frame
 

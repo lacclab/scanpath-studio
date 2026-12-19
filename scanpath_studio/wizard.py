@@ -948,9 +948,7 @@ def _default_trial_columns(
 
     A *trial* is one reading of one passage, so the default composes the
     participant with the finest passage identifier present (paragraph preferred
-    over a coarser text id), plus a repeated-reading column when the data has one,
-    so the two readings of one paragraph stay two trials. The user sees and can
-    drop each preselected column. When that composite can't be built, prefer a single
+    over a coarser text id). When that composite can't be built, prefer a single
     precomputed unique trial id over a redundant composite (e.g. don't pair
     ``unique_trial_id`` with the paragraph id it already encodes)."""
     cols_frame = pd.DataFrame(columns=list(present_cols))
@@ -963,7 +961,6 @@ def _default_trial_columns(
     # Finest passage grain first: a paragraph is one trial; a text/article may
     # span several paragraphs.
     passage = paragraph or text
-    repeated = pick_column(cols_frame, ["repeated_reading_trial", "reread"])
     trial = proposed.get("trial")
     trial_present = bool(trial) and trial in set(present_cols)
     # A precomputed unique trial id that isn't just the passage we'd otherwise
@@ -971,7 +968,7 @@ def _default_trial_columns(
     if trial_present and trial not in (paragraph, text):
         return [trial]
     if participant and passage:
-        return [c for c in (participant, passage, repeated) if c]
+        return [participant, passage]
     if paragraph and text:
         return [paragraph, text]
     if trial_present:

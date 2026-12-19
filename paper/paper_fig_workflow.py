@@ -58,7 +58,7 @@ TRIAL_COLORS = ("#1f77b4", "#e45756")
 # The views under the scanpath, two to a row.
 GRID = (
     {"compare": "Compare trials", "heatmap": "Heatmap"},
-    {"time": "Gaze over time", "illustration": "Illustration"},
+    {"time": "Gaze over time", "illustration": "Fixation order"},
 )
 N_OPTIONS = "100+"  # api.figure_options() lists over a hundred
 N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders over twenty charts and tables
@@ -477,7 +477,7 @@ def _load_block(canvas: _Canvas, rect: Rect) -> None:
     x, top, w, h = rect
     canvas.block(rect, "1", "Load")
     sections = (
-        ("Recordings", (("raw", "Raw gaze"), ("fixations", "Fixations"),
+        ("Eye-tracking data", (("raw", "Raw gaze"), ("fixations", "Fixations"),
                         ("aois", "Word boxes"))),
         ("Metadata (optional)", (("user", "Participants"), ("list-bullets", "Trials"),
                         ("file-text", "Texts"))),
@@ -529,7 +529,7 @@ def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
             tx += thumb_w + THUMB_GAP
         y += thumb_h
     y += ROW_H / 2 + 0.03
-    canvas.line(x, y, f"{N_OPTIONS} customization options, and an animated replay",
+    canvas.line(x, y, f"Plus an animated replay and {N_OPTIONS} display settings",
                 8.5, color=MUTED)  # fmt: skip
 
 
@@ -567,7 +567,7 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     names = ["by_text", "along_text"]
     thumb_h = _thumb_height(views, names)
     tx = x
-    for name, label in zip(names, ("By text", "Two groups, word by word"), strict=True):
+    for name, label in zip(names, ("By text", "By word, two groups"), strict=True):
         canvas.line(tx, y, label, 8, weight="bold", color=INK)
         thumb_w = thumb_h * views[name].aspect
         view_top = y + LABEL_H / 2 + 0.02
@@ -577,7 +577,7 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     canvas.line(
         x,
         y,
-        f"{N_CORPUS_VIEWS} charts and tables, by text, participant, group or sentence",
+        f"{N_CORPUS_VIEWS} charts and tables: by text, participant, group or sentence",
         8.5,
         color=MUTED,
     )
@@ -595,10 +595,10 @@ def _export_block(canvas: _Canvas, rect: Rect) -> None:
     annotate = (("star", "Stars"), ("tag", "Tags"), ("note-pencil", "Notes"))
     sections = (
         ("Export", (("image", "Figures", "PNG, SVG, PDF"),
-                    ("film-strip", "Replays", "GIF, MP4"),
-                    ("archive", "Many trials", "one ZIP"))),
-        ("Share", (("sliders-horizontal", "Settings", "apply to any trial"),
-                   ("link", "Link", "reopens the view"))),
+                    ("film-strip", "Replays", "GIF, MP4, HTML"),
+                    ("archive", "Many trials", "in one ZIP file"))),
+        ("Share", (("sliders-horizontal", "Settings file", "for other trials"),
+                   ("link", "Link", "to this view"))),
     )  # fmt: skip
     annotate_units = 1.5  # the icon row, its labels below, counted in rows
     row_h = _rows(h, 3, annotate_units + sum(len(items) for _, items in sections))
@@ -627,7 +627,7 @@ def _export_block(canvas: _Canvas, rect: Rect) -> None:
 
 
 LOOP_H = 0.32  # in, under the blocks, for the arrow back from Export to Load
-LOOP_LABEL = "The settings file reopens the same figure"
+LOOP_LABEL = "Load the same data and settings file to reproduce the figure"
 
 
 def _reopen_loop(canvas: _Canvas, bottom: float, export: Rect) -> None:

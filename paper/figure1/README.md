@@ -37,7 +37,7 @@ P1 and P2, trials "Trial 1" and "Trial 2").
 | Compare trials | `sentence/settings/compare.json` |
 | Heatmap | `sentence/settings/heatmap.json` |
 | Gaze over time | `sentence/settings/time.json` |
-| Illustration | `sentence/settings/illustration.json` |
+| Fixation order | `sentence/settings/illustration.json` |
 
 From the command line:
 `scanpath-studio render --words sentence/words.csv --fixations sentence/fixations.csv --settings sentence/settings/scanpath.json -o scanpath.pdf`.
@@ -54,7 +54,7 @@ choose **Download recipe (JSON)**.
 | Panel | View | Recipe |
 | --- | --- | --- |
 | By text | Texts → Total fixation duration, Spread set to SD | `texts/recipes/by_text.json` |
-| Two groups, word by word | Groups → Overlaid word profiles, Text 3, groups Native and Non-native, spread set to SD | `texts/recipes/two_groups.json` |
+| By word, two groups | Groups → Overlaid word profiles, Text 3, groups Native and Non-native, spread set to SD | `texts/recipes/two_groups.json` |
 
 The error bars span one sample standard deviation on either side of the mean
 across six readers. The bands show the same statistic at each word within

@@ -191,6 +191,10 @@ def word_box_bounds(
     return x, y, x + w, y + h
 
 
+def _is_rectangle_list(value: object) -> bool:
+    return isinstance(value, str) and bool(value)
+
+
 def word_box_rectangles(
     words: pd.DataFrame,
 ) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray], np.ndarray]:
@@ -202,6 +206,11 @@ def word_box_rectangles(
     bounds = word_box_bounds(words)
     positions = np.arange(len(bounds[0]))
     if words is None or "word_rectangles" not in words or words.empty:
+        return bounds, positions
+    # Character tables give almost every word an empty value here, so skip
+    # the per-row loop unless some word really has several rectangles.
+    listed = words["word_rectangles"].dropna()
+    if not listed.map(_is_rectangle_list).any():
         return bounds, positions
     parts = np.column_stack(bounds)
     expanded: list[np.ndarray] = []

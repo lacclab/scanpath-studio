@@ -3312,6 +3312,7 @@ def numeric_parse_issues(
         )
         consequence = consequences.get(key, "those cells are left empty")
         if key == "word_id":
+            line += f"; {consequence}"
             if fixations and not (schema.get("x") and schema.get("y")):
                 line += ". Without X and Y, those fixations are left off the plot"
             line += ". With automatic word order, a Word ID column is read as text only when none of its values is a number. Choose Row order or a position column on Words to keep mixed IDs."
@@ -6030,7 +6031,7 @@ def _text_is_fallback(frame: pd.DataFrame) -> bool:
     so a mapped Text ID is mapped even when its values equal the trial ids.
     Only a frame normalized without it (a dataset stored by an older version,
     frames built by hand) falls back to the values: with no Text ID mapped,
-    ``normalize`` copies the (trial_ids) trial id into ``text_id``, so a
+    ``normalize`` copies the trial id into ``text_id``, so a
     ``text_id`` equal to that id on every row says nothing about texts.
     Compared over distinct pairs, so it is cheap on a million rows."""
     if TEXT_ID_MAPPED in frame.columns:
@@ -6170,7 +6171,7 @@ def _plan_stimulus_join(
     """The join, the fixations' distinct readings, and the reading key.
 
     Each reading's ``_STIMULUS_KEY`` is the Words table trial whose boxes it
-    takes (missing when none): its exact trial id, else its trial_ids one,
+    takes (missing when none): its exact trial id, else its ``BASE_TRIAL_ID``,
     else — only when the fixations map a real Text ID — its Text ID's one
     trial. Vectorised over *distinct* keys (one ``drop_duplicates`` per frame
     and one merge per route), so it costs the same on a million-row corpus as

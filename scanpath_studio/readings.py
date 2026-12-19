@@ -132,10 +132,17 @@ READING_KEY_SEP = "\x1f"
 
 
 def _escape_key(value: object) -> str:
-    return str(value).replace("\x1e", "\x1ee").replace(READING_KEY_SEP, "\x1es")
+    text = str(value)
+    # The picker sorts and splits every reading's key on each rerun, and
+    # almost no id holds either control character.
+    if "\x1e" not in text and READING_KEY_SEP not in text:
+        return text
+    return text.replace("\x1e", "\x1ee").replace(READING_KEY_SEP, "\x1es")
 
 
 def _unescape_key(value: str) -> str:
+    if "\x1e" not in value:
+        return value
     return value.replace("\x1es", READING_KEY_SEP).replace("\x1ee", "\x1e")
 
 

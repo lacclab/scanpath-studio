@@ -2704,6 +2704,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#texts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        texts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#add" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3279,6 +3290,17 @@
     <span class="md-ellipsis">
       
         draft
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#texts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        texts
       
     </span>
   </a>
@@ -6651,14 +6673,138 @@ app's <strong>Draw a scanpath</strong> editor saves. Edit it, render it with
 </tbody>
 </table>
 </div>
+<h2 id="texts">texts<a class="headerlink" href="#texts" title="Permanent link">&para;</a></h2>
+<p>Write the <strong>Texts</strong> table of Data Management → <strong>Tables</strong> as CSV: one row per
+text, with its readers, its words, the mean of each word feature over them and
+the text. <code>--screen</code> counts and averages one screen of each text, as the
+table's <strong>Screen</strong> picker does. In Python, use
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;texts_table&lt;/span&gt;" href="../api/#scanpath_studio.api.texts_table"><code>texts_table</code></a>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>texts<span class="w"> </span>--example<span class="w"> </span>--screen<span class="w"> </span>passage<span class="w"> </span>-o<span class="w"> </span>texts.csv
+</code></pre></div>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--sample</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Use the sample data.</td>
+</tr>
+<tr>
+<td><code>--example</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Use the example study.</td>
+</tr>
+<tr>
+<td><code>--words</code></td>
+<td><code>WORDS [WORDS ...]</code></td>
+<td>—</td>
+<td>Words table(s), as for render.</td>
+</tr>
+<tr>
+<td><code>--fixations</code></td>
+<td><code>FIXATIONS [FIXATIONS ...]</code></td>
+<td>—</td>
+<td>Fixations table(s), as for render.</td>
+</tr>
+<tr>
+<td><code>--raw-gaze</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Raw gaze table(s), as for render: the texts and readers only they name get a row too, as in the app.</td>
+</tr>
+<tr>
+<td><code>--trial-parts-manifest</code></td>
+<td><code>TRIAL_PARTS_MANIFEST</code></td>
+<td>—</td>
+<td>JSON manifest assigning source rows to ordered screens.</td>
+</tr>
+<tr>
+<td><code>--screen</code></td>
+<td><code>SCREEN</code></td>
+<td>—</td>
+<td>Count and average one screen of each text, such as its passage (e.g. passage), as the table's Screen picker does.</td>
+</tr>
+<tr>
+<td><code>-o</code><br><code>--output</code></td>
+<td><code>OUTPUT</code></td>
+<td>—</td>
+<td>Where to write the CSV (default: print it).</td>
+</tr>
+<tr>
+<td><code>--eye</code></td>
+<td><code>EYE</code></td>
+<td>—</td>
+<td>Keep the fixations and samples of one eye, L or R, of a recording that names each row's eye (a binocular EDF, SMI BeGaze's Eye L/R, an EYE_USED column); its fixations are numbered again 1, 2, … per reading. Both keeps every eye, as leaving it out does; left and right read as L and R. Same as eye= in api.load_scanpath_data and api.load_raw_gaze, and the app's Eye filter.</td>
+</tr>
+<tr>
+<td><code>--word-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--words</code> table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.</td>
+</tr>
+<tr>
+<td><code>--fix-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--fixations</code> table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.</td>
+</tr>
+<tr>
+<td><code>--keep-columns</code></td>
+<td><code>COLUMN [COLUMN ...]</code></td>
+<td>—</td>
+<td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--derive</code></td>
+<td><code>REGEX</code></td>
+<td>—</td>
+<td>Make columns from each file's name before the columns are mapped, for IDs that are only in the file names: a regex whose named groups become columns, e.g. '(?P&lt;participant&gt;[^_]+)_fixations', read from the file names of the fixations and raw gaze you load (not the <code>--compare-</code>* ones), skipping a table it matches none of; or a JSON rule such as '{"table": "words", "pattern": "...", "lower": true}' (keys: pattern or split, table, column, lower; only a rule naming the words table reads its file names). Repeat it to apply several, in order. A derived column named like an ID (participant, trial, stimulus, text_id) fills that ID when the mapping leaves it empty. Same as derive= in api.load_scanpath_data and the app's Derive columns from text.</td>
+</tr>
+<tr>
+<td><code>--derive-split</code></td>
+<td><code>DELIMITER</code></td>
+<td>—</td>
+<td>Split each file's name on DELIMITER into columns source_file_1, source_file_2, … that the mapping can name. Applied in order with <code>--derive</code>. Same as derive={'split': DELIMITER}.</td>
+</tr>
+<tr>
+<td><code>--screen-size</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>The screen in px, e.g. 1920x1080, that gaze positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, unless the column mapping gives a screen_size. Default: <code>--canvas</code> where the command has it, else 2560x1440. Pixel positions are read as they are. Same as screen_size= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--merge-character-boxes</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Merge a <code>--words</code> table of one box per character (Chinese, Japanese) into one box per word: the boxes of each word ID become the box around them. Same as merge_character_boxes=True in api.load_scanpath_data and the app's Merge character boxes into word boxes.</td>
+</tr>
+<tr>
+<td><code>--setup-file</code></td>
+<td><code>PATH</code></td>
+<td>—</td>
+<td>A setup saved with the import screen's Download setup file: load your <code>--words</code>, <code>--fixations</code> and <code>--raw-gaze</code> (not the <code>--compare-</code>* ones) as that import did, with its column mapping (where <code>--word-schema</code>, <code>--fix-schema</code> or <code>--raw-gaze-schema</code> is not given; fields it leaves out are auto-detected), its Derive columns from text lines (before <code>--derive</code>), its kept fields (with <code>--keep-columns</code>), its character-box merge and, where <code>--canvas</code> is not given, its screen. Same as setup_file= in api.load_scanpath_data.</td>
+</tr>
+</tbody>
+</table>
+</div>
 <h2 id="add">add<a class="headerlink" href="#add" title="Permanent link">&para;</a></h2>
 <p><code>add</code> adds your tables to the app's dataset list, as <strong>Add dataset</strong> does,
 without opening the app. Run <code>scanpath-studio</code> afterwards and the app opens on
 the new dataset. If the app is already open, reload its browser tab right away:
 changes you make in it before the reload are not saved. It works for an app on
 your own computer, not a hosted one.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--fixations<span class="w"> </span>fixations_v2.csv<span class="w"> </span>--replace
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--fixations<span class="w"> </span>fixations_v2.csv<span class="w"> </span>--replace
 </code></pre></div>
 <p>A name that is already saved is an error unless you pass <code>--replace</code>, which
 swaps the dataset's tables and keeps its annotations, metadata tables, share
@@ -6809,8 +6955,8 @@ dataset list. Its annotations, metadata tables and description go with it, as
 its <strong>Remove</strong> on the <strong><span class="sps-icon" data-icon="database" aria-hidden="true"></span> Data Management</strong> page does. Built-in
 and public datasets can't be removed. If the app last had it open, it next
 opens on its default dataset.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--missing-ok<span class="w">   </span><span class="c1"># no error if it isn't there</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--missing-ok<span class="w">   </span><span class="c1"># no error if it isn't there</span>
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;remove_dataset&lt;/span&gt;" href="../api/#scanpath_studio.api.remove_dataset"><code>remove_dataset</code></a>.</p>
 <p><strong>Positional arguments</strong></p>
@@ -6861,8 +7007,8 @@ sample data, a public corpus), at one reading, with the figure set
 by the same flags <a href="#render-flags"><code>render</code></a> takes. If the app is running on this
 computer, the link opens in your browser. Otherwise <code>open</code> starts the app and
 opens the link once it is up. <code>--print</code> prints the link instead.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap<span class="w"> </span>--saccade-style<span class="w"> </span>dash<span class="w"> </span>--print
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap<span class="w"> </span>--saccade-style<span class="w"> </span>dash<span class="w"> </span>--print
 </code></pre></div>
 <p>The link is the one <span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Link</strong> writes for the same view.
 Settings it leaves out keep the values the app has. It names the dataset, so a
@@ -6997,8 +7143,8 @@ differs from the app's <strong>Import</strong>, which keeps or swaps a reading's
 when none of the file's readings is in the dataset. Readings the dataset does not have are listed
 and left out; on a public corpus or a hand-drawn sample, which are not loaded to
 check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.write_annotations"><code>write_annotations</code></a> and
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;read_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.read_annotations"><code>read_annotations</code></a>.</p>
@@ -7101,10 +7247,10 @@ compressed copy of the files a dataset was added from where it keeps one
 (<a href="../guides/loading-data/#manage-datasets">which keep one</a>), column
 mappings, view settings, saved designs, metadata tables and annotations.
 <code>cache</code> shows what is stored and can delete it.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -7168,8 +7314,8 @@ app closed.</p>
 <p><code>version</code> says which build this is and how it was installed. <code>--check</code> also
 asks GitHub whether a newer release is out and says how to update your install.
 Only <code>--check</code> uses the network.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -7205,9 +7351,9 @@ app, open <strong><span class="sps-icon" data-icon="help" aria-hidden="true"></s
 <h2 id="cite">cite<a class="headerlink" href="#cite" title="Permanent link">&para;</a></h2>
 <p><code>cite</code> prints how to cite Scanpath Studio. <code>--corpus</code> adds the citation of the
 public corpus you used.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
-<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>

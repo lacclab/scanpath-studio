@@ -3050,6 +3050,17 @@ apply to these counts.</p>
 <p>Click a table name to jump to its rows. <strong>Tables</strong> shows fixations, words, raw
 gaze samples, participants, trials and texts on one page. When you attach a
 participant, trial or text metadata file, that table shows the complete file.</p>
+<p>Without a text metadata file, <strong>Texts</strong> has one row per text: its readers, its
+words (<em># Words</em>, the text as most of its readers saw it), the mean of each word
+feature over those words, and the text itself. <em>Mean word length (letters)</em> is
+counted from the words: letters in any script, without punctuation or digits. A
+feature your Words table brings, such as GPT-2 surprisal or word frequency, gets
+its own mean. When the texts have more than one screen, <strong>Screen</strong> limits the
+counts, the means and the text to one screen, such as the passage without the
+question after it. <code>scanpath-studio texts</code> and
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;texts_table&lt;/span&gt;" href="../../api/#scanpath_studio.api.texts_table"><code>texts_table</code></a> write the same table:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>texts<span class="w"> </span>--example<span class="w"> </span>--screen<span class="w"> </span>passage<span class="w"> </span>-o<span class="w"> </span>texts.csv
+</code></pre></div>
 <p><strong>Annotations</strong> lets you review, import and export the
 dataset’s favorites, tags and notes. A script can read and write them too; see
 <a href="#annotations-from-a-script">Annotations from a script</a>.</p>

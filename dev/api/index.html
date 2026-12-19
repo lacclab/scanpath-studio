@@ -2639,6 +2639,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.texts_table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;texts_table
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.run_analysis_recipe" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3781,6 +3792,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.texts_table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;texts_table
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.run_analysis_recipe" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4654,6 +4676,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;list_parts&lt;/span&gt;" href="#scanpath_studio.api.list_parts"><code>list_parts</code></a></td>
 <td>List the ordered screens of multipart data, optionally for one trial.</td>
+</tr>
+<tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;texts_table&lt;/span&gt;" href="#scanpath_studio.api.texts_table"><code>texts_table</code></a></td>
+<td>The Texts table of 🗂️ Data Management, built from the recordings: one row per text, with its readers (<em># Participants</em>), its words (<em># Words</em>), the mean of each word feature over those words (<em>Mean word length (letters)</em>, counted from the words, and any feature the words bring, such as <em>Mean GPT-2 surprisal</em>) and the text itself.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;run_analysis_recipe&lt;/span&gt;" href="#scanpath_studio.api.run_analysis_recipe"><code>run_analysis_recipe</code></a></td>
@@ -6910,6 +6936,34 @@ the tracker recorded samples and no fixations.</p>
           </div>
         </li>
     </ul>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.api.texts_table" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">texts_table</span>
+
+
+<a href="#scanpath_studio.api.texts_table" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">texts_table</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">raw_gaze</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">screen</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>The Texts table of 🗂️ Data Management, built from the recordings: one
+row per text, with its readers (<em># Participants</em>), its words (<em># Words</em>),
+the mean of each word feature over those words (<em>Mean word length
+(letters)</em>, counted from the words, and any feature the words bring,
+such as <em>Mean GPT-2 surprisal</em>) and the text itself.</p>
+<p><code>screen</code> keeps one screen of each text, as the table's <em>Screen</em> picker
+does, such as <code>"passage"</code> without the question after it; a text
+without that screen keeps its row, with no words. <code>fixations</code> and
+<code>raw_gaze</code> add the texts that only they name and count the readers.</p>
 
 
     </div>

@@ -94,6 +94,7 @@ from .data import (
     trial_id_series,
     trial_keys,
     trial_mapping_columns,
+    unnamed_participant_issues,
     word_ids_set_aside,
     words_with_several_boxes,
 )
@@ -1211,6 +1212,17 @@ def _text_word_id_issues(words: pd.DataFrame, fixations: pd.DataFrame) -> list[s
         key,
         lambda: text_word_id_issues(words, fixations, set_aside=set_aside),
     )
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_unnamed_participant_issues(
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+    table: str,
+) -> list[str]:
+    return unnamed_participant_issues(_raw, _schema, table=table)
 
 
 @st.cache_data(show_spinner=False)
@@ -5913,7 +5925,8 @@ def _conversion_failed(
 
 
 def _render_normalization_notes(s6: DeltaGenerator, draft: WizardDraft) -> None:
-    """What normalization left out of the Words and Fixations tables."""
+    """What normalization left out of the Words and Fixations tables, and
+    files read as one participant."""
     # A complete mapping can still meet rows it cannot
     # use — a numeric column that did not parse (a decimal-comma export, a
     # text column picked as a coordinate), a row with no trial id. The load
@@ -5935,6 +5948,17 @@ def _render_normalization_notes(s6: DeltaGenerator, draft: WizardDraft) -> None:
             d.spec.title,
         ):
             s6.warning(f"{ICONS['warning']} {line}")
+    # Several files read as one participant, for the two tables of readings.
+    for d in (draft.fixations, draft.raw_gaze):
+        if d.present:
+            for line in _c_unnamed_participant_issues(
+                d.raw,
+                d.schema,
+                frame_fingerprint(d.raw),
+                _schema_key(d.schema),
+                d.spec.title,
+            ):
+                s6.warning(f"{ICONS['warning']} {line}")
 
 
 def _render_pair_notes(

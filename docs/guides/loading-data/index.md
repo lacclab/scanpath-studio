@@ -156,8 +156,12 @@ then matches both IDs.
   only in the file name, use **Derive columns from text** to extract it into a
   column you can map. When you click **Apply**, a derived column named like an
   ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it
-  is empty. In code, the loaders' `derive=` and the CLI's `--derive` do the
-  same ([below](#ids-in-file-names)).
+  is empty. With no Participant ID mapped, Fixations or Raw gaze files that
+  hold the same trial are read as one participant, and the import says so.
+  Some exports (Gazepoint's) name the participant only in the file name: map
+  Participant ID to `source_file`, or derive it from part of the name. In
+  code, the loaders' `derive=` and the CLI's `--derive` do the same
+  ([below](#ids-in-file-names)).
 - Trial and Text IDs are matched exactly, so spell them the same way in both
   tables, including upper and lower case. The import screen says when they
   differ only in case.

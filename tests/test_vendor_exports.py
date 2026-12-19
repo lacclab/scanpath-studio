@@ -151,15 +151,35 @@ class TestGazepoint:
             [0, 16.67, 33.33], abs=0.01
         )
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="#1001: the participant is the file name",
-        raises=AssertionError,
-    )
-    def test_each_file_is_a_participant(self):
-        with pytest.warns(UserWarning):
+    def test_files_named_only_by_their_name_are_said_to_be_one_participant(self):
+        # Gazepoint names the participant only in the file name. Which part
+        # of a name is the participant is the user's to say; the load says
+        # that every file was read as one.
+        with pytest.warns(UserWarning, match="2 files are read as one participant"):
             fixations = _fixations(GAZEPOINT_FIXATIONS)
+        assert len(_per_reading(fixations)) == 1
+
+    def test_the_file_name_as_participant_reads_each_file_apart(self):
+        schema = {
+            **sps.propose_schema(GAZEPOINT_FIXATIONS[0], "fixations"),
+            "participant": "source_file",
+        }
+        with pytest.warns(UserWarning, match="fractions of the screen"):
+            fixations = sps.load_scanpath_data(
+                None, GAZEPOINT_FIXATIONS, fix_schema=schema, names="canonical"
+            ).fixations
         assert len(_per_reading(fixations)) == 2
+
+    def test_gaze_files_holding_the_same_trial_are_said_to_be_one_participant(
+        self, tmp_path
+    ):
+        copies = []
+        for name in ("User 1_all_gaze.csv", "User 2_all_gaze.csv"):
+            path = tmp_path / name
+            path.write_bytes(Path(GAZEPOINT_GAZE).read_bytes())
+            copies.append(path)
+        with pytest.warns(UserWarning, match="Raw gaze: no Participant ID"):
+            sps.load_raw_gaze(copies, names="canonical")
 
 
 class TestPupilCloud:
@@ -227,3 +247,17 @@ def test_varjo_gaze_has_no_screen_positions_to_draw():
     # page, so the import says X and Y are missing rather than guess.
     with pytest.raises(SchemaError, match="missing X; missing Y"):
         sps.load_raw_gaze(VARJO)
+
+
+def test_editing_a_dataset_read_as_one_participant_does_not_warn_again():
+    import warnings
+
+    from scanpath_studio import data
+
+    with pytest.warns(UserWarning):
+        fixations = _fixations(GAZEPOINT_FIXATIONS)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        data.remap_normalized_frame(
+            fixations, {"participant": None, "trial": "trial_id"}, kind="fixations"
+        )

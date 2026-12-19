@@ -1,21 +1,21 @@
 {
  "animation-default": {
-  "digest": "11170f8c054b1a8838675da9512e57d6ff42c461a59228a4d35165256e74ff1c",
+  "digest": "80395c0082f18bf86cc8526ed1d9ffb3a6e6d1479be1bd8863e6ae11a33955eb",
   "kind": "animation",
   "options": {}
  },
  "comparison-default": {
-  "digest": "9969e47cd9cc73919d4ea303b9efed5051fa2ee40908bc494952cc217fc4796b",
+  "digest": "bea9f6aa72580f9a672d4affa3cf4203073c747821bf26ec8285ac9a0e35e1b7",
   "kind": "comparison",
   "options": {}
  },
  "static-default": {
-  "digest": "e5fb4b0cf39c9600d716f0d19381295c3664683dbeb85072b0833431f56f2387",
+  "digest": "1f67c3a0f96e6fc29d640021c6c1c330ebaa5ff7d41a75edca2922da1ada40ac",
   "kind": "static",
   "options": {}
  },
  "static-maximal": {
-  "digest": "fd0f5a35889539e7c7862a4ec8f8a809c443b9f7ce1339ad36d971af677dfaa1",
+  "digest": "4d36e39234b414dbd1fc5f383916123a6c415fed3f4a80021b23673965a22dcc",
   "kind": "static",
   "options": {
    "color_by": "duration_ms",

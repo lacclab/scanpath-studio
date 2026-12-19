@@ -54,6 +54,22 @@ _ORIGIN = "_sps_first_recorded_onset_ms"
 SCREEN_START = "_sps_screen_start_ms"
 
 
+def event_keys(order: pd.Series) -> list[str]:
+    """A point's identity within a reading, independent of its table position.
+
+    The normalizer gives each fixation its own number. For caller-supplied
+    numbers that repeat, count occurrences in reading order before hiding
+    points. Coordinates can change under alignment, so are not identifiers.
+    """
+    counts: dict[str, int] = {}
+    keys = []
+    for value in pd.to_numeric(order, errors="coerce"):
+        label = str(int(value)) if pd.notna(value) and np.isfinite(value) else ""
+        counts[label] = counts.get(label, 0) + 1
+        keys.append(f"{label}:{counts[label]}")
+    return keys
+
+
 def recorded_onsets(fixations: pd.DataFrame) -> pd.Series:
     """Read only finite, measured onsets, preserving row alignment."""
     onset = pd.to_numeric(fixations["timestamp_ms"], errors="coerce")

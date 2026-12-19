@@ -78,7 +78,7 @@ from .export_formats import (
     table_files,
 )
 from .export_png import MAX_RGBA_PIXELS, compact_png
-from .export_status import ExportStage, StatusCallback, emit_status
+from .export_status import ExportStage, FigureArtifact, StatusCallback, emit_status
 from .figure_fields import accepted
 from .figure_style import (
     DEFAULT_CAPTION_COLOR,
@@ -111,6 +111,7 @@ from .plots import (
     reading_stimulus_image,
     split_scanpath_layers,
     stimulus_image_settings,
+    stimulus_page_key,
 )
 from .progress import report as report_progress
 from .readings import extract_trial
@@ -501,6 +502,7 @@ class ExportProgress:
     figures_failed: int = 0
     trials_skipped: int = 0
     retryable_figures: int = 0
+    missing_stimulus_images: int = 0
 
 
 @dataclass(frozen=True)
@@ -813,11 +815,12 @@ def pattern_fields(
 
 
 def _reading_time_s(fixations: pd.DataFrame | None) -> float | str:
-    """The reading's summed fixation time in seconds for a file name, or ""
-    when its fixations have no durations (never a made-up 0.0)."""
-    if fixations is None or "duration_ms" not in fixations.columns:
+    """A complete fixation total for file names, or an empty field."""
+    from .measures import total_fixation_ms
+
+    if fixations is None or fixations.empty:
         return 0.0
-    total = pd.to_numeric(fixations["duration_ms"], errors="coerce").sum(min_count=1)
+    total = total_fixation_ms(fixations)
     return "" if pd.isna(total) else round(float(total) / 1000.0, 1)
 
 
@@ -3198,13 +3201,19 @@ class _BundleWriter:
             )
             unit_width = int(unit_canvas[0] if unit_canvas else request.canvas_width)
             unit_height = int(unit_canvas[1] if unit_canvas else request.canvas_height)
-            unit_settings = self.reading_settings(frames, unit_width, unit_height)
+            unit_settings = self.reading_settings(
+                combo, frames, unit_width, unit_height
+            )
             yield _ExportReading(
                 combo, layout, frames, unit_width, unit_height, unit_settings
             )
 
     def reading_settings(
-        self, frames: _Frames, unit_width: int, unit_height: int
+        self,
+        combo: Mapping[str, Any],
+        frames: _Frames,
+        unit_width: int,
+        unit_height: int,
     ) -> dict[str, Any]:
         request = self.request
         settings, x_field, y_field = request.settings, request.x_field, request.y_field
@@ -3215,19 +3224,24 @@ class _BundleWriter:
             or not settings.get("background_image")
         ):
             resolver = request.stimulus_image_resolver or reading_stimulus_image
-            page = (
-                resolver(trial_words, trial_fix)
-                if settings.get("show_stimulus_image")
-                and not settings.get("stimulus_image_upload_uri")
-                else None
-            )
+            target = unit_settings.pop("stimulus_image_upload_target", None)
+            if target is not None and tuple(target) != stimulus_page_key(combo):
+                unit_settings.pop("stimulus_image_upload_uri", None)
+            page = None
+            if settings.get("show_stimulus_image") and not unit_settings.get(
+                "stimulus_image_upload_uri"
+            ):
+                page = resolver(trial_words, trial_fix)
+                if (
+                    page is None
+                    and self.options.needs_figure()
+                    and chart_axes.in_screen_pixels((x_field, y_field))
+                ):
+                    self.progress.missing_stimulus_images += 1
             unit_settings.update(
-                stimulus_image_settings(
-                    settings,
-                    (unit_width, unit_height),
-                    page,
-                )
+                stimulus_image_settings(unit_settings, (unit_width, unit_height), page)
             )
+            unit_settings.pop("stimulus_image_upload_uri", None)
             # The resolver has already allowed or refused this page.
             # Never retry an app-refused server path in the builder.
             unit_settings["show_stimulus_image"] = False
@@ -3541,7 +3555,9 @@ class _ReadingWriter:
             fmt
             for fmt in self.options.figure_formats()
             if not combo.get(_UNASSIGNED)
-            and (self.retry_unit is None or self.retry_unit.wants("figure", fmt))
+            and (
+                self.retry_unit is None or self.retry_unit.wants(FigureArtifact(), fmt)
+            )
         ]
         layer_formats = (
             self.options.layer_formats()
@@ -3582,7 +3598,7 @@ class _ReadingWriter:
         out_w = int(fig.layout.width or self.reading.width)
         out_h = int(fig.layout.height or self.reading.height)
         for fmt in figure_formats:
-            self.write_image(fig, "figure", fmt, (out_w, out_h))
+            self.write_image(fig, FigureArtifact(), fmt, (out_w, out_h))
         if layer_formats:
             self.write_layers(fig, layer_formats, (out_w, out_h))
 
@@ -3600,7 +3616,7 @@ class _ReadingWriter:
             self.record_layer_set_failure(exc)
             return
         for layer_name, layer_fig in layers.items():
-            artifact = f"layer:{layer_name}"
+            artifact = FigureArtifact(layer_name)
             for fmt in layer_formats:
                 if self.retry_unit is not None and not self.retry_unit.wants(
                     artifact, fmt
@@ -3609,11 +3625,11 @@ class _ReadingWriter:
                 self.write_image(layer_fig, artifact, fmt, size)
 
     def write_image(
-        self, fig: go.Figure, artifact: str, fmt: str, size: tuple[int, int]
+        self, fig: go.Figure, output: FigureArtifact, fmt: str, size: tuple[int, int]
     ) -> None:
         # Layers reserve their path even on failure, so it stays available for retry.
-        layer = artifact.removeprefix("layer:")
-        path = self._path(f"layers/{layer}", fmt) if artifact != "figure" else None
+        artifact = output.inventory_name
+        path = self._path(output.path_key, fmt) if output.layer is not None else None
         out_w, out_h = size
         try:
             if fmt == "html":

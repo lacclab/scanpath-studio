@@ -218,9 +218,12 @@ function printable(source, p) {
         marker: { ...data[k].marker, ...change.marker },
       };
     }
+    // Height also includes Plotly's safety buffer. Only the reserved
+    // margin belongs to the controls. Preserve any title above the plot.
     const trim = source.transport || 0;
+    const margin = sourceMeta.scanpath_transport?.margin ?? trim;
     lo.height = Math.max(10, (lo.height || 600) - trim);
-    lo.margin = { ...lo.margin, t: Math.max(0, (lo.margin?.t || 0) - trim) };
+    lo.margin = { ...lo.margin, t: Math.max(0, (lo.margin?.t || 0) - margin) };
     lo.updatemenus = [];
     lo.sliders = [];
   }
@@ -334,6 +337,10 @@ function cropBox(p, art) {
   ];
 }
 function isEventTrace(tr, name) {
+  const role = tr.meta?.scanpath_role;
+  if (role) return ["event", "number", "outline", "highlight", "current"].includes(role);
+  if (typeof tr.meta === "string") return false;
+  // Older saved figures do not identify their symbols.
   if (tr.meta?.publication_order) return true;
   if (name === "words" || name === "Raw gaze" || name === tr.legendgroup + " · raw gaze")
     return false;
@@ -404,7 +411,10 @@ async function capture(source, p) {
       const group = root.querySelector(".tracepub" + i);
       // Edited legend labels do not change the scientific role of a trace.
       const name = source.figure.data[i]?.name;
+      const role = tr.meta?.scanpath_role;
       const eventTrace = source.kind !== "chart" && isEventTrace(tr, name);
+      const wordTrace = role ? role === "word" :
+        name === "words" && !tr.meta?.publication_order;
       for (const pt of gd.calcdata[i] || []) {
         const j = pt.i;
         if (
@@ -416,7 +426,7 @@ async function capture(source, p) {
         const x = xa._offset + xa.c2p(pt.x),
           y = ya._offset + ya.c2p(pt.y);
         if (!Number.isFinite(x + y)) continue;
-        if (name === "words" && !tr.meta?.publication_order) {
+        if (wordTrace) {
           const name = plain(tr.text?.[j]);
           if (name) {
             const word = { x, y, text: name, axis: tr.xaxis + tr.yaxis };
@@ -424,7 +434,8 @@ async function capture(source, p) {
             if (!wordTraces.has(i)) wordTraces.set(i, []);
             wordTraces.get(i).push(word);
           }
-        } else if (eventTrace && (tr.meta?.publication_order || tr.mode?.includes("markers"))) {
+        } else if (eventTrace && (role ? role === "event" :
+          tr.meta?.publication_order || tr.mode?.includes("markers"))) {
           const detail = plain(tr.customdata?.[j]),
             match = detail.match(/\bFixation\s+(\d+)\b/i);
           const order =
@@ -437,6 +448,7 @@ async function capture(source, p) {
               x,
               y,
               index: Number(order),
+              key: tr.meta?.publication_event?.[j] ?? String(order),
               onset,
               spatial: tr.meta?.publication_spatial ?? !!(xa.scaleanchor || ya.scaleanchor),
               recorded: tr.meta?.publication_recorded_clock,
@@ -450,8 +462,11 @@ async function capture(source, p) {
             });
         }
       }
-      if (group && eventTrace)
+      if (group && eventTrace) {
         group.setAttribute("data-events", "1");
+        if (role === "outline" || (role === "event" && tr.mode === "text"))
+          group.setAttribute("data-glyph", "1");
+      }
       if (
         group && source.kind !== "chart" && tr.mode === "lines"
       )
@@ -472,7 +487,7 @@ async function capture(source, p) {
         });
       }
       for (const t of measure.querySelectorAll("text")) {
-        if (!t.textContent.trim()) continue;
+        if (!t.textContent.trim() || t.closest("[data-glyph]")) continue;
         const b = t.getBBox(),
           m = matrix.multiply(t.getCTM()),
           pt = new DOMPoint(
@@ -718,9 +733,14 @@ function build(arts, panels, steady = false) {
   );
   let y = pad,
     min = Infinity,
-    issues = [],
     positions = [],
     lettering = {};
+  // Target the item that raised a warning even if its wording changes.
+  const issues = new Map();
+  function warn(code, message, panel = null, label = null, action = null) {
+    const key = [code, panel, label].join(":");
+    issues.set(key, { code, message, panel, label, action });
+  }
   if (doc.gray) {
     const defs = svg("defs"),
       filter = svg("filter", { id: "publication-gray" });
@@ -813,12 +833,14 @@ function build(arts, panels, steady = false) {
             t.y - t.h / 2 < box[1] - 1 ||
             t.y + t.h / 2 > box[1] + box[3] + 1)
         )
-          issues.push(
+          warn(
+            t.legend ? "legend-clipped" : "annotation-clipped",
             "A " +
               (t.legend ? "legend" : "figure annotation") +
               (panels.length === 1
                 ? " is clipped at the figure edge."
-                : " is clipped in panel " + letter(i) + ".")
+                : " is clipped in panel " + letter(i) + "."),
+            i
           );
       }
       const map = (a, b) => [ox + (a - box[0]) * k, oy + (b - box[1]) * k];
@@ -892,10 +914,12 @@ function build(arts, panels, steady = false) {
           ly - fs < y ||
           ly > oy + h
         )
-          issues.push(
+          warn(
+            "label-clipped",
             panels.length === 1
               ? "Move the pinned label inside the figure."
-              : "Move the pinned label inside panel " + letter(i) + "."
+              : "Move the pinned label inside panel " + letter(i) + ".",
+            i, j, "fit-label"
           );
         min = Math.min(min, fs);
       }
@@ -940,10 +964,12 @@ function build(arts, panels, steady = false) {
     root.append(ptText(pad, y - size * 0.12, line, size));
     min = Math.min(min, size);
     if (textWidth(line, size) > bodyW + 0.1)
-      issues.push("The caption extends past the figure edge.");
+      warn("caption-clipped", "The caption extends past the figure edge.",
+        null, null, "wrap-caption");
   }
   if (Number.isFinite(min) && min < doc.minimum - 0.01)
-    issues.push(
+    warn(
+      "small-type",
       "Smallest lettering is " +
         fmt(min) +
         " pt. Your minimum is " +
@@ -951,7 +977,8 @@ function build(arts, panels, steady = false) {
         " pt."
     );
   if (H / PT > doc.maxHeight + 0.1)
-    issues.push(
+    warn(
+      "excess-height",
       "The figure exceeds the height limit by " +
         fmt(H / PT - doc.maxHeight) +
         " mm."
@@ -970,7 +997,7 @@ function build(arts, panels, steady = false) {
     positions,
     min,
     lettering,
-    issues: [...new Set(issues)],
+    issues: [...issues.values()],
   };
 }
 function setBox(n, x, y, w, h, box) {

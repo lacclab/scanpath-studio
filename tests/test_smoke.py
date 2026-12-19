@@ -461,6 +461,8 @@ class TestStimuliTable:
             "[page-2 · seen by p2] Second page too"
         )
 
+        assert row["Differs by reader"] == "page-2 (2 versions)"
+
     def test_a_single_screen_text_names_who_saw_each_version(self):
         import pandas as pd
 

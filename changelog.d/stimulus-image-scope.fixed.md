@@ -1,0 +1,1 @@
+An uploaded screenshot replaces the image for the selected reader, trial and screen in the preview and export bundle. Other screens keep their own images. A bundle reports how many screens lack a readable image when the image layer is on.

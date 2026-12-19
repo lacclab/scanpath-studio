@@ -460,23 +460,22 @@ def test_repeated_trial_ids_kept_apart(tmp_path):
     text = asc.read_text(encoding="utf-8")
     asc.write_text(text.replace("TRIALID 2", "TRIALID 1"), encoding="utf-8")
     t = _tables(asc, tmp_path)
-    second = {"2": EXPECTED["trials"][2]}
-    assert _fixation_rows(t.fixations) == _expected_fixations(
-        {1: EXPECTED["trials"][1], **second}
-    )
-    assert _word_rows(t.words) == _expected_words({1: EXPECTED["trials"][1], **second})
+    # A repeated label adds its recording block; a unique label never moves.
+    trials = {"1_b1": EXPECTED["trials"][1], "1_b2": EXPECTED["trials"][2]}
+    assert _fixation_rows(t.fixations) == _expected_fixations(trials)
+    assert _word_rows(t.words) == _expected_words(trials)
     assert t.words.groupby("trial_id")["text_id"].first().to_dict() == {
-        "1": TEXT_IDS["1"],
-        "2": TEXT_IDS["2"],
+        "1_b1": TEXT_IDS["1"],
+        "1_b2": TEXT_IDS["2"],
     }
-    assert t.trial_metadata["trial_id"].tolist() == ["1", "2"]
+    assert t.trial_metadata["trial_id"].tolist() == ["1_b1", "1_b2"]
     assert t.trial_metadata["condition"].tolist() == ["Adv", "Ele"]
-    # Each reading keeps its own stimulus: red text1 for 1, blue text2 for 2.
-    with Image.open(_image_of(t.fixations, "1", 1)) as image:
+    # Each reading keeps its own stimulus: red text1, then blue text2.
+    with Image.open(_image_of(t.fixations, "1_b1", 1)) as image:
         assert image.getpixel((100, 150)) == (230, 40, 40)
-    with Image.open(_image_of(t.fixations, "2", 1)) as image:
+    with Image.open(_image_of(t.fixations, "1_b2", 1)) as image:
         assert image.getpixel((100, 150)) == (40, 40, 230)
-    assert _image_of(t.words, "2", 1) == _image_of(t.fixations, "2", 1)
+    assert _image_of(t.words, "1_b2", 1) == _image_of(t.fixations, "1_b2", 1)
     assert t.trial_metadata["eyelink_trial_id"].tolist() == ["1", "1"]
     assert any("recording block" in note for note in t.notes)
 
@@ -520,30 +519,44 @@ def test_only_ambiguous_labels_use_their_actual_recording_block(tmp_path):
     )
     asc.write_text(text, encoding="utf-8")
     t = _tables(asc, tmp_path, raw_gaze=True)
-    assert t.trial_metadata["trial_id"].tolist() == ["2", "3", "1_r2"]
+    assert t.trial_metadata["trial_id"].tolist() == ["item_b2", "item_b3", "1_r2"]
     assert t.trial_metadata["eyelink_trial_id"].tolist() == ["item", "item", "1_r2"]
-    assert set(t.fixations["trial_id"]) == {"2", "3", "1_r2"}
-    assert set(t.words["trial_id"]) == {"2", "3"}
-    assert t.raw_gaze is not None and set(t.raw_gaze["trial_id"]) == {"2", "3"}
+    assert set(t.fixations["trial_id"]) == {"item_b2", "item_b3", "1_r2"}
+    assert set(t.words["trial_id"]) == {"item_b2", "item_b3"}
+    readings = {"item_b2", "item_b3"}
+    assert t.raw_gaze is not None and set(t.raw_gaze["trial_id"]) == readings
     assert any("recording block" in note for note in t.notes)
 
 
-def test_a_block_number_can_displace_another_label_without_renaming_other_trials(
-    tmp_path,
-):
+def test_unique_labels_keep_their_spelling_beside_block_numbered_ones(tmp_path):
     asc = write_experiment(
         tmp_path, aborted_trial=True, multi_display=True, older_layout=True
     )
     text = asc.read_text(encoding="utf-8")
-    # The blank label needs 1. Its previous owner needs 2, displacing that
-    # label in turn. A numeric-looking string "01" is a separate label.
+    # The blank label takes its block, b1. The unique labels 1, 2, "01" and
+    # "passage" stay exactly as logged, so metadata keyed by TRIALID still
+    # finds them.
     labels = ["", "1", "2", "01", "passage"]
     for number, label in enumerate(labels, start=1):
         text = text.replace(f"TRIALID {number}", f"TRIALID {label}")
     asc.write_text(text, encoding="utf-8")
     metadata = eyelink.trial_vars(eyelink.read_asc(asc))
-    assert metadata["trial_id"].tolist() == ["1", "2", "3", "01", "passage"]
+    assert metadata["trial_id"].tolist() == ["b1", "1", "2", "01", "passage"]
     assert metadata["eyelink_trial_id"].tolist() == labels
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected"),
+    [
+        # Numbered TRIALIDs with one repeat: no other trial is renamed.
+        (["1", "2", "3", "3", "4", "5"], ["1", "2", "3_b3", "3_b4", "4", "5"]),
+        # A spelling a TRIALID already has gets a further number.
+        (["3", "3", "3_b2"], ["3_b1", "3_b2_2", "3_b2"]),
+    ],
+)
+def test_block_numbered_ids_never_take_another_trials_label(labels, expected):
+    blocks = list(range(1, len(labels) + 1))
+    assert eyelink._block_trial_ids(labels, blocks) == expected
 
 
 def test_trialids_after_start_use_the_block_already_recording():
@@ -557,15 +570,16 @@ def test_trialids_after_start_use_the_block_already_recording():
         display=None,
     )
     trials = eyelink.trial_table(rec)
-    assert trials["trial_id"].tolist() == ["1", "2"]
+    assert trials["trial_id"].tolist() == ["x_b1", "x_b2"]
     assert trials["start"].tolist() == [10, 40]
 
 
 @pytest.mark.parametrize(
-    ("blocks", "reason"),
-    [([], "no matching START"), ([(10, 100)], "recording block 1")],
+    ("blocks", "expected"),
+    [([], ["x_m1", "x_m2"]), ([(10, 100)], ["x_b1", "x_b1_2"])],
 )
-def test_ambiguous_labels_need_distinct_recording_blocks(blocks, reason):
+def test_ambiguous_labels_without_distinct_blocks_still_load(blocks, expected):
+    # No START at all: the TRIALID's position. One block for both: a number.
     rec = eyelink.AscRecording(
         messages=pd.DataFrame({"time": [20, 50], "text": ["TRIALID x", "TRIALID x"]}),
         fixations=pd.DataFrame(columns=["offset"]),
@@ -573,8 +587,7 @@ def test_ambiguous_labels_need_distinct_recording_blocks(blocks, reason):
         samples=None,
         display=None,
     )
-    with pytest.raises(ValueError, match=reason):
-        eyelink.trial_table(rec)
+    assert eyelink.trial_table(rec)["trial_id"].tolist() == expected
 
 
 def _screens_with(trials: dict[str, list[list[tuple]]]) -> pd.DataFrame:

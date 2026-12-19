@@ -166,7 +166,9 @@ then matches both IDs.
   is empty. With no Participant ID mapped, Fixations or Raw gaze files that
   hold the same trial are read as one participant, and the import says so.
   Some exports (Gazepoint's) name the participant only in the file name: map
-  Participant ID to `source_file`, or derive it from part of the name.
+  Participant ID to `source_file`, or derive it from part of the name. In
+  code, the loaders' `derive=` and the CLI's `--derive` do the same
+  ([below](#ids-in-file-names)).
 - Trial and Text IDs are matched exactly, so spell them the same way in both
   tables, including upper and lower case. The import screen says when they
   differ only in case.
@@ -254,6 +256,46 @@ the app does.
 
     For raw gaze, metadata and explicit column mappings, see the
     [loaders](../../api.md#load-your-data) and [CLI input options](../../cli.md#flags-input).
+
+### IDs in the file names { #ids-in-file-names }
+
+When a participant or trial ID is only in the file names, such as one export
+per participant named `User 1_fixations.csv` and `User 1_all_gaze.csv`, make
+it a column with `derive=`, as **Derive columns from text** does on the import
+screen. A regex's named groups become columns, read from each file's name
+(`source_file`) in the fixations and raw gaze; a table whose file names it
+matches none of is passed over. A Words file is often one for every reader,
+so a rule reads the Words table's names only when it names that table, as in
+`{"table": "words", "pattern": …}`. A derived column named like an ID fills that ID when the
+mapping leaves it empty, and any derived column can be named in a mapping.
+
+??? example "Python and CLI"
+
+    === "Python"
+
+        ```python
+        pattern = r"(?P<participant>.+)_(fixations|all_gaze)$"
+        words, fixations = sps.load_scanpath_data(
+            fixations="exports/*_fixations.csv", derive=pattern
+        )
+        raw_gaze = sps.load_raw_gaze("exports/*_all_gaze.csv", derive=pattern)
+        ```
+
+    === "CLI"
+
+        ```bash
+        scanpath-studio render --fixations 'exports/*_fixations.csv' \
+          --raw-gaze 'exports/*_all_gaze.csv' \
+          --derive '(?P<participant>.+)_(fixations|all_gaze)$' --list-trials
+        ```
+
+    A rule can also be a dict: `{"split": "_"}` splits the names into
+    `source_file_1`, `source_file_2`, …, and `"table"` (`"words"`,
+    `"fixations"` or `"raw_gaze"`), `"column"` and `"lower": True` set which
+    table and column it reads and whether to lowercase the values. A list of
+    rules applies them in order. On the CLI, `--derive-split _` splits, and
+    `--derive` takes a rule as JSON. Share → Code writes the rules of a
+    dataset that used **Derive columns from text**.
 
 ### Add a dataset from a script
 

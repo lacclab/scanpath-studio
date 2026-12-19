@@ -129,6 +129,8 @@ scanpath_studio/
 │  ├─ column_names.py    the dataset's own column names behind the canonical ones
 │  ├─ source_tables.py   the copy of the files a dataset was added from, which ✏️ Edit dataset
 │  │                     reads again, and the one conversion (normalize + harmonize) Add and Edit run
+│  ├─ derive_rules.py    *Derive columns from text* as code writes it: the `derive=` / `--derive`
+│  │                     rules, read into the import screen's own lines and applied the same way
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset

@@ -82,6 +82,13 @@ REGEX_MODE = "Extract with a regex"
 
 _PAIR = (TableKind.WORDS, TableKind.FIXATIONS)
 
+#: Each table's title on the import screen, which a recorded derive line names.
+TABLE_TITLES = {
+    TableKind.WORDS: "Words table",
+    TableKind.FIXATIONS: "Fixations",
+    TableKind.RAW_GAZE: "Raw gaze",
+}
+
 
 class DeriveLine(NamedTuple):
     """One applied line of *Derive columns from text*: the columns it made from
@@ -125,6 +132,18 @@ def derive_line(
     )
     return derived, [
         c for c in re.compile(line.pattern).groupindex if c in derived.columns
+    ]
+
+
+def recorded_lines(
+    lines: Mapping[TableKind, Sequence[DeriveLine]],
+) -> list[dict[str, object]]:
+    """``lines`` as a dataset's ``source_recipe["derive"]`` records them, the
+    import screen's form: one line per table it read, which names it."""
+    return [
+        {**line._asdict(), "table": TABLE_TITLES[kind]}
+        for kind, table_lines in lines.items()
+        for line in table_lines
     ]
 
 
@@ -760,7 +779,7 @@ def stored_entry(
             str(kind): _dropped(kind, sources, kept, schemas.get(kind))
             for kind in TableKind
         },
-        "source_recipe": source_recipe(sources, schemas),
+        "source_recipe": source_recipe(sources, schemas, kept),
     }
     if kept is not None:
         entry[KEPT_UPLOAD_KEY] = kept
@@ -791,11 +810,13 @@ def _dropped(
     return dropped_columns(header, keep=table.keep_columns(schema))
 
 
-def source_recipe(sources: SourceTables, schemas: Schemas) -> dict[str, object]:
+def source_recipe(
+    sources: SourceTables, schemas: Schemas, kept: KeptUpload | None = None
+) -> dict[str, object]:
     """A dataset's ``source_recipe``, read by Share → Code
     (`code_snippet.upload_source`): each table's mapping, in the files' own
-    column names; the steps the loader cannot replay; and the mapped columns
-    made from the files' text."""
+    column names; the steps the loader cannot replay; the mapped columns made
+    from the files' text, and the lines of the copy ``kept`` that made them."""
     derived = {
         str(column)
         for kind, table in sources.tables.items()
@@ -805,8 +826,14 @@ def source_recipe(sources: SourceTables, schemas: Schemas) -> dict[str, object]:
         for column in trial_mapping_columns(value)
         if str(column) in table.derived
     }
+    lines = {
+        kind: table.derive
+        for kind, table in (kept.tables.items() if kept is not None else ())
+        if table.derive
+    }
     return {
         "schemas": {str(kind): dict(s) if s else None for kind, s in schemas.items()},
         "steps": [AGGREGATE_STEP] if sources.aggregate_char_boxes else [],
         "derived": sorted(derived),
+        **({"derive": recorded_lines(lines)} if lines else {}),
     }

@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, cast, overload
 import numpy as np
 import pandas as pd
 
+from .data_fields import TableKind
 from .documents import DocumentFormat, decode, envelope
 from .session_keys import CorpusSection
 
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
     from .caller_frames import TablesLike
     from .data import ReadPlan
     from .data_fields import Measure
+    from .derive_rules import Derived, DeriveLike
     from .metadata import MetadataTable
 
 #: What a recipe is, so a script can tell it from the figure settings file.
@@ -1032,15 +1034,14 @@ def _source_frames(
     word_schema: dict[str, Any] | None,
     fix_schema: dict[str, Any] | None,
     gaze_schema: dict[str, Any] | None,
-) -> dict[str, pd.DataFrame]:
-    """The supplied source tables read as they were uploaded, by the name the
-    recipe's column derivations give them."""
+) -> dict[TableKind, pd.DataFrame]:
+    """The supplied source tables read as they were uploaded."""
     from . import data
     from .caller_frames import as_dataframe
 
     frames = {}
     if fixations is not None:
-        frames["Fixations"] = as_dataframe(
+        frames[TableKind.FIXATIONS] = as_dataframe(
             fixations,
             "fixations",
             kind="fixations",
@@ -1048,14 +1049,14 @@ def _source_frames(
                 header, fix_schema, word_schema=word_schema
             ),
         )
-    frames["Words table"] = as_dataframe(
+    frames[TableKind.WORDS] = as_dataframe(
         words,
         "words",
         kind="words",
         plan_for=lambda header: data.verbatim_text_plan(header, word_schema),
     )
     if raw_gaze is not None:
-        frames["Raw gaze"] = as_dataframe(
+        frames[TableKind.RAW_GAZE] = as_dataframe(
             raw_gaze,
             "raw gaze",
             plan_for=lambda header: data.identity_text_plan(
@@ -1065,46 +1066,53 @@ def _source_frames(
     return frames
 
 
-def _apply_derivation(
-    frames: dict[str, pd.DataFrame], rule: object, *, has_raw_gaze: bool
-) -> None:
-    """Apply one of the recipe's column derivations to its table in ``frames``;
-    one for a Raw gaze table that was not supplied is skipped."""
-    from . import data
+def _derived_frames(
+    frames: dict[TableKind, pd.DataFrame], recorded: object, extra: object
+) -> dict[TableKind, Derived]:
+    """``frames`` with the columns the recipe's own derive lines make (the
+    lines the import screen applied), then those of the ``extra`` rules
+    ``recipe --derive`` adds; the latter's are the columns each returned
+    table records as derived."""
+    from .derive_rules import (
+        check_all_used,
+        derive_table,
+        parse_derive,
+    )
 
-    rule = _object(rule, "column derivation")
-    column = rule.get("column", data.SOURCE_FILE_COLUMN)
-    if not isinstance(column, str):
-        raise ValueError("Invalid source column in the recipe's derivation.")
-    target = rule.get("table")
-    if target == "Raw gaze" and not has_raw_gaze:
-        return
-    if target is None:
-        target = next((t for t, f in frames.items() if column in f), None)
-    if not isinstance(target, str) or target not in frames:
-        raise ValueError(
-            f"The column derivation needs its {target or 'original'} table."
-        )
-    frame = frames[target]
-    if column not in frame:
-        raise ValueError(f"Column derivation needs {column!r} in {target}.")
-    if rule.get("mode") == "Split on a delimiter" and isinstance(
-        rule.get("delimiter"), str
-    ):
-        frames[target], _ = data.split_named_columns(
-            frame, column, rule["delimiter"], set(frame.columns)
-        )
-    elif rule.get("mode") == "Extract with a regex" and isinstance(
-        rule.get("pattern"), str
-    ):
-        frames[target] = data.extract_columns_from_source_file(
-            frame,
-            rule["pattern"],
-            column=column,
-            lowercase=bool(rule.get("lower")),
-        )
-    else:
-        raise ValueError("Unsupported column derivation in the recipe.")
+    try:
+        recorded_rules = parse_derive(recorded)
+    except ValueError as exc:
+        raise ValueError(f"Invalid column derivation in the recipe: {exc}") from exc
+    extra_rules = parse_derive(extra)
+    first = {k: derive_table(f, k, recorded_rules) for k, f in frames.items()}
+    for table in first.values():
+        for missing in table.missed.values():
+            raise ValueError(
+                f"The recipe's column derivation needs {missing}, made from the "
+                "file names when the table is read from files."
+            )
+    check_all_used(recorded_rules, first)
+    second = {k: derive_table(t.frame, k, extra_rules) for k, t in first.items()}
+    check_all_used(extra_rules, second)
+    return second
+
+
+def _frame(table: Derived | None) -> pd.DataFrame | None:
+    return None if table is None else table.frame
+
+
+def _filled_schema(
+    schema: dict[str, Any] | None, table: Derived | None, kind: TableKind
+) -> dict[str, Any] | None:
+    """``schema`` with its empty IDs filled from the columns ``recipe
+    --derive`` made, as ``load_scanpath_data(derive=…)`` fills them. The
+    recipe's own lines fill nothing: the import screen mapped their columns
+    already, and an ID left empty there was left empty on purpose."""
+    from .derive_rules import derived_schema
+
+    if table is None or not table.columns:
+        return schema
+    return derived_schema(schema, table, str(kind))
 
 
 def load_recipe_sources(
@@ -1117,10 +1125,13 @@ def load_recipe_sources(
     fix_schema: dict[str, Any] | None = None,
     keep_columns: Iterable[str] | None = None,
     trial_parts_manifest: dict[str, Any] | None = None,
+    derive: DeriveLike | None = None,
     screen_size: tuple[int, int] | None = None,
 ) -> tuple[ScanpathData, pd.DataFrame | None]:
     """Apply the recipe's upload mapping and wizard steps to the supplied
-    source files. ``screen_size`` is ``api.load_scanpath_data``'s."""
+    source files. ``derive`` adds rules (``api.load_scanpath_data``'s) after
+    the recipe's own derive lines; ``screen_size`` is
+    ``api.load_scanpath_data``'s."""
     from . import api, data
 
     inputs = _object(_object(recipe, "recipe").get("inputs", {}), "inputs")
@@ -1134,23 +1145,35 @@ def load_recipe_sources(
     steps = _list(inputs.get("steps", []), "steps")
     if any(s != "aggregate_char_boxes" for s in steps):
         raise ValueError("Unsupported Words table preparation step in the recipe.")
-    derive = inputs.get("derive") or []
-    derive = [derive] if isinstance(derive, Mapping) else derive
-    if not isinstance(derive, list):
+    recorded = inputs.get("derive") or []
+    recorded = [recorded] if isinstance(recorded, Mapping) else recorded
+    if not isinstance(recorded, list):
         raise ValueError("Invalid column derivations in the recipe.")
-    if derive or steps:
-        frames = _source_frames(
-            words,
-            fixations,
-            raw_gaze,
-            word_schema=word_schema,
-            fix_schema=fix_schema,
-            gaze_schema=gaze_schema,
+    if recorded or derive or steps:
+        derived = _derived_frames(
+            _source_frames(
+                words,
+                fixations,
+                raw_gaze,
+                word_schema=word_schema,
+                fix_schema=fix_schema,
+                gaze_schema=gaze_schema,
+            ),
+            recorded,
+            derive,
         )
-        for rule in derive:
-            _apply_derivation(frames, rule, has_raw_gaze=raw_gaze is not None)
-        words, fixations = frames["Words table"], frames.get("Fixations")
-        raw_gaze = frames.get("Raw gaze")
+        words = derived[TableKind.WORDS].frame
+        fixations = _frame(derived.get(TableKind.FIXATIONS))
+        raw_gaze = _frame(derived.get(TableKind.RAW_GAZE))
+        word_schema = _filled_schema(
+            word_schema, derived.get(TableKind.WORDS), TableKind.WORDS
+        )
+        fix_schema = _filled_schema(
+            fix_schema, derived.get(TableKind.FIXATIONS), TableKind.FIXATIONS
+        )
+        gaze_schema = _filled_schema(
+            gaze_schema, derived.get(TableKind.RAW_GAZE), TableKind.RAW_GAZE
+        )
         if "aggregate_char_boxes" in steps:
             words = data.aggregate_char_boxes(
                 words, word_schema or data.propose_word_schema(words)

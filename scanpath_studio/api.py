@@ -121,6 +121,15 @@ from .data_fields import (  # noqa: E402
 )
 from .data_fields import FIELDS as DATA_FIELDS  # noqa: E402
 from .data_fields import Field as DataField  # noqa: E402
+from .derive_rules import (  # noqa: E402
+    Derivation,
+    Derived,
+    DeriveLike,
+    check_all_used,
+    derive_table,
+    derived_schema,
+    parse_derive,
+)
 from .experimental_setup import Provenance, SetupSnapshot  # noqa: E402
 from .export import ExportOptions, annotate_figure, figure_text_style  # noqa: E402
 
@@ -209,6 +218,7 @@ from .source_tables import (  # noqa: E402
     new_token,
     pack_files,
     read_as_text,
+    recorded_lines,
 )
 from .updates import UpdateCheck  # noqa: E402
 
@@ -588,7 +598,9 @@ def _schema_error(
     )
 
 
-def propose_schema(table: TablesLike, kind: str = "words") -> dict[str, Any]:
+def propose_schema(
+    table: TablesLike, kind: str = "words", *, derive: DeriveLike | None = None
+) -> dict[str, Any]:
     """Find the column mapping auto-detection would use for a raw table.
 
     It is the mapping [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]
@@ -599,6 +611,9 @@ def propose_schema(table: TablesLike, kind: str = "words") -> dict[str, Any]:
         table: A raw, not yet normalized table: a DataFrame, a path, a glob or a list of
             paths, as the loader takes.
         kind: ``"words"``, ``"fixations"`` or ``"raw_gaze"``.
+        derive: Columns to make from the file names first, as
+            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s
+            ``derive`` makes them, so the mapping can name them.
 
     Returns:
         ``{canonical field: source column}``, with ``None`` for a field it could not
@@ -622,7 +637,10 @@ def propose_schema(table: TablesLike, kind: str = "words") -> dict[str, Any]:
         _SCHEMA_SPECS[TableKind(kind)].noun,
         kind=kind if kind in ("words", "fixations") else None,
     )
-    return _data.propose_table_schema(frame, kind)
+    rules = parse_derive(derive)
+    derived = derive_table(frame, TableKind(kind), rules)
+    check_all_used(rules, {TableKind(kind): derived})
+    return derived_schema(None, derived, kind)
 
 
 #: The column vocabularies a loader can return frames in.
@@ -736,11 +754,13 @@ def load_scanpath_data(
     image_pattern: str = DEFAULT_STIMULUS_IMAGE_PATTERN,
     keep_columns: Iterable[str] | None = None,
     eye: str | None = None,
+    derive: DeriveLike | None = None,
     screen_size: tuple[int, int] | str | None = None,
     names: str = NAMES_SOURCE,
     include_source_cells: bool = False,
     _row_counts: dict[str, Any] | None = None,
     _schemas: dict[str, Any] | None = None,
+    _derived: dict[TableKind, Derived] | None = None,
 ) -> ScanpathData:
     """Load and normalize a Words table, a Fixations table, or both.
 
@@ -814,6 +834,24 @@ def load_scanpath_data(
             that names each fixation's eye (a binocular EDF, SMI BeGaze's ``Eye L/R``,
             an ``EYE_USED`` column), numbered again 1, 2, … per reading. ``None`` or
             ``"Both"`` keeps every eye. The app's *Eye* trial filter; ``render --eye``.
+        derive: Columns to make from each file's name (its ``source_file``) before
+            the columns are mapped, for IDs that are only in the file names: the
+            import screen's *Derive columns from text*; ``render --derive``. A regex
+            whose named groups become columns,
+            ``r"(?P<participant>[^_]+)_fixations"``, reads the fixations' and raw
+            gaze's file names, and passes over one it matches none of (with a
+            warning when it matches nothing at all); a rule reads the Words
+            table's only when it names it, as a Words file is often one for every
+            reader.
+            A dict sets more: ``{"pattern": …}`` or ``{"split": "_"}`` (columns
+            ``source_file_1``, ``source_file_2``, …), with ``"table"``
+            (``"words"``, ``"fixations"`` or ``"raw_gaze"``; every table when left
+            out), ``"column"`` (another column to read than ``source_file``) and
+            ``"lower": True`` (lowercase the values). A list applies its rules in
+            order, each reading the columns made before it. A derived column named
+            like an ID (``participant``, ``trial``, ``stimulus``, ``text_id`` …)
+            fills that ID when the mapping leaves it empty; any derived column can
+            also be named in ``word_schema`` / ``fix_schema``.
         screen_size: The screen, ``(width, height)`` in px or ``"1920x1080"``, that
             fixation positions recorded as fractions of the screen (Gazepoint's
             ``FPOGX``, Pupil Labs' normalized positions) are scaled to, when the
@@ -835,6 +873,8 @@ def load_scanpath_data(
         ValueError: ``image_root`` does not exist, or ``image_pattern`` is absolute or
             climbs out of it.
         ValueError: ``eye`` names an eye the fixations do not, or they name none.
+        ValueError: A ``derive`` rule is malformed, or names a table that lacks
+            its column or whose values its pattern matches none of.
         data.StimulusJoinError: A stimulus-level Words table shares neither a trial ID
             nor a ``text_id`` with any trial (or, multipart, with every screen a trial
             has fixations on). A ``ValueError``.
@@ -860,15 +900,36 @@ def load_scanpath_data(
         keep_columns=keep_columns,
         include_source_cells=include_source_cells,
         trial_parts_manifest=trial_parts_manifest,
+        derive=parse_derive(derive),
         screen_size=screen_size,
     )
-    loaded = {
-        name: _load_table(name, table, schema, options, row_counts=_row_counts)
+    given = {
+        name: (table, schema)
         for name, table, schema in (
             ("words", words, word_schema),
             ("fixations", fixations, fix_schema),
         )
         if table is not None
+    }
+    derived: dict[TableKind, Derived] = {} if _derived is None else _derived
+    for name, (table, schema) in given.items():
+        kind = TableKind(name)
+        # The text plan reads the words verbatim: a word spelled "None" or
+        # "NA" is a word, not a missing cell.
+        frame = as_dataframe(
+            table, name, plan_for=_text_plan(kind, schema, word_schema), kind=kind
+        )
+        derived[kind] = derive_table(frame, kind, options.derive)
+    check_all_used(options.derive, derived)
+    loaded = {
+        name: _load_table(
+            cast("TableName", name),
+            derived[TableKind(name)],
+            schema,
+            options,
+            row_counts=_row_counts,
+        )
+        for name, (_table, schema) in given.items()
     }
     if _schemas is not None:
         for name in ("words", "fixations"):
@@ -934,6 +995,7 @@ class _LoadOptions:
     include_source_cells: bool
     trial_parts_manifest: dict[str, Any] | None
     screen_size: tuple[int, int] | str | None
+    derive: tuple[Derivation, ...] = ()
 
 
 def _with_screen_size(
@@ -961,29 +1023,23 @@ def _mark_scaled_screen(
 
 def _load_table(
     name: TableName,
-    table: TablesLike,
+    derived: Derived,
     schema: dict[str, Any] | None,
     options: _LoadOptions,
     *,
     row_counts: dict[str, Any] | None,
 ) -> tuple[_data.Normalized, dict[str, Any]]:
     """One of ``load_scanpath_data``'s tables, ``"words"`` or ``"fixations"``,
-    read, mapped (``schema``, else auto-detected), checked and normalized, with
-    the schema it was read under. Only fixations keep their source cells."""
+    as read and given its derived columns (``derived``), mapped (``schema``,
+    else auto-detected), checked and normalized, with the schema it was read
+    under. Only fixations keep their source cells."""
     kind = TableKind(name)
     words = kind is TableKind.WORDS
-    # The text plan reads the words verbatim: a word spelled "None" or "NA" is
-    # a word, not a missing cell.
-    frame = as_dataframe(
-        table, name, plan_for=_text_plan(kind, schema, options.word_schema), kind=name
-    )
+    frame = derived.frame
     explicit = schema is not None
-    if words:
-        schema = schema or _data.propose_word_schema(frame)
-    else:
-        schema = _with_screen_size(
-            schema or _data.propose_fix_schema(frame), options.screen_size, frame
-        )
+    schema = derived_schema(schema, derived, name)
+    if not words:
+        schema = _with_screen_size(schema, options.screen_size, frame)
     _check_mapped_columns(name, frame, schema)
     problems = (
         _data.validate_word_schema(schema)
@@ -1343,10 +1399,12 @@ def load_raw_gaze(
     *,
     raw_gaze_schema: dict[str, Any] | None = None,
     eye: str | None = None,
+    derive: DeriveLike | None = None,
     screen_size: tuple[int, int] | str | None = None,
     names: str = NAMES_SOURCE,
     _row_counts: dict[str, Any] | None = None,
     _schemas: dict[str, Any] | None = None,
+    _derived: dict[TableKind, Derived] | None = None,
 ) -> pd.DataFrame:
     """Load and normalize a raw, sample-level gaze table, for ``raw_gaze=``.
 
@@ -1366,6 +1424,10 @@ def load_raw_gaze(
         eye: Keep the samples of one eye, ``"L"`` or ``"R"``, as
             [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s ``eye``
             keeps fixations. ``None`` or ``"Both"`` keeps every eye.
+        derive: Columns to make from the file names, as
+            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s
+            ``derive`` makes them; ``render --derive``. A rule for the words or
+            fixations alone is skipped, so one list serves both loaders.
         screen_size: The screen, ``(width, height)`` in px, that positions recorded as
             fractions of the screen are scaled to, as
             [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s
@@ -1388,9 +1450,15 @@ def load_raw_gaze(
         "raw gaze",
         plan_for=_text_plan(TableKind.RAW_GAZE, raw_gaze_schema),
     )
+    rules = parse_derive(derive)
+    derived = derive_table(frame, TableKind.RAW_GAZE, rules)
+    check_all_used(rules, {TableKind.RAW_GAZE: derived})
+    if _derived is not None:
+        _derived[TableKind.RAW_GAZE] = derived
+    frame = derived.frame
     explicit = raw_gaze_schema is not None
     schema = _with_screen_size(
-        raw_gaze_schema or _data.propose_raw_gaze_schema(frame), screen_size, frame
+        derived_schema(raw_gaze_schema, derived, "raw_gaze"), screen_size, frame
     )
     _check_mapped_columns("raw_gaze", frame, schema)
     problems = _data.validate_raw_gaze_schema(schema)
@@ -6473,6 +6541,7 @@ def add_dataset(
     raw_gaze_schema: dict[str, Any] | None = None,
     trial_parts_manifest: dict[str, Any] | None = None,
     keep_columns: Iterable[str] | None = None,
+    derive: DeriveLike | None = None,
     canvas_size: tuple[int, int] | None = None,
     setup: SetupSnapshot | None = None,
     description: str | None = None,
@@ -6514,6 +6583,9 @@ def add_dataset(
             it.
         trial_parts_manifest: As ``load_scanpath_data`` takes it.
         keep_columns: As ``load_scanpath_data`` takes it.
+        derive: Columns to make from the file names, as ``load_scanpath_data``
+            takes it. The dataset keeps the rules, so ✏️ **Edit dataset** makes the
+            columns again and Share → Code writes them.
         canvas_size: The recording's screen, ``(width, height)`` px. Without it, the
             screen a table records is used, else one estimated from the extent of
             the data, as ➕ **Add dataset** suggests it. With ``replace``, leaving
@@ -6580,6 +6652,7 @@ def add_dataset(
         else _trial_metadata_payload(trial_metadata=_trial_metadata)
     )
     schemas: dict[str, Any] = {}
+    derived: dict[TableKind, Derived] = {}
     # Positions recorded as fractions of the screen are scaled to the screen
     # the dataset is drawn on.
     screen = _stated_screen(setup, canvas_size)
@@ -6591,9 +6664,11 @@ def add_dataset(
             fix_schema=fix_schema,
             trial_parts_manifest=trial_parts_manifest,
             keep_columns=keep_columns,
+            derive=derive,
             screen_size=screen,
             names=NAMES_CANONICAL,
             _schemas=schemas,
+            _derived=derived,
         )
         words_df, fixations_df = loaded
         names = {
@@ -6614,9 +6689,11 @@ def add_dataset(
         raw_gaze_df = load_raw_gaze(
             raw_gaze,
             raw_gaze_schema=raw_gaze_schema,
+            derive=derive,
             screen_size=screen,
             names=NAMES_CANONICAL,
             _schemas=schemas,
+            _derived=derived,
         )
         names["raw_gaze"] = schemas.pop("raw_gaze_names").to_payload()
     keep_setup = setup is None and canvas_size is None
@@ -6637,7 +6714,7 @@ def add_dataset(
     # a frame this API already named was mapped under the internal names.
     recipe = _cn.stored_source_recipe({"schemas": schemas, "column_names": names})
     recipe["steps"] = ["trial_parts_manifest"] if trial_parts_manifest else []
-    recipe["derived"] = []
+    recipe.update(_derive_recipe(derived, schemas))
     payload = {
         "words": words_df,
         "fixations": fixations_df,
@@ -6661,6 +6738,7 @@ def add_dataset(
             },
             keep_columns,
             trial_parts_manifest,
+            derived,
         ),
     }
     _persistence.store_dataset(
@@ -6692,10 +6770,33 @@ def _text_plan(
     )
 
 
+def _derive_recipe(
+    derived: Mapping[TableKind, Derived], schemas: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The ``source_recipe`` keys for ``add_dataset``'s derived columns: the
+    lines that made them, as the import screen records its own, and the ones
+    the mapping names, as ``source_tables.source_recipe`` lists them."""
+    mapped = {
+        str(column)
+        for kind, table in derived.items()
+        if (schema := schemas.get(str(kind)))
+        for value in column_fields(schema).values()
+        if value
+        for column in _data.trial_mapping_columns(value)
+        if column in table.columns
+    }
+    lines = {kind: table.lines for kind, table in derived.items() if table.lines}
+    return {
+        "derived": sorted(mapped),
+        **({"derive": recorded_lines(lines)} if lines else {}),
+    }
+
+
 def _kept_files(
     tables: dict[TableKind, tuple[TablesLike | None, dict[str, Any] | None]],
     keep_columns: Iterable[str] | None,
     trial_parts_manifest: dict[str, Any] | None,
+    derived: Mapping[TableKind, Derived] | None = None,
 ) -> dict[str, Any]:
     """``{KEPT_UPLOAD_KEY: copy}`` — a copy of the files `add_dataset` read
     the tables from, by table with the caller's mapping, which ✏️ Edit dataset
@@ -6737,6 +6838,7 @@ def _kept_files(
             multi=True,
             read_kind=read_kind,
             keep=None if keep is None else frozenset(keep),
+            derive=derived[kind].lines if derived and kind in derived else (),
             # What the read took as text, each file planned over its header.
             as_text=read_as_text(
                 map(_text_plan(kind, schema, tables[TableKind.WORDS][1]), headers)

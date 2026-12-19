@@ -959,6 +959,7 @@ def test_a_difference_recipe_takes_the_version_its_two_groups_saw():
 
 def test_recipe_preparation_reads_both_word_id_columns_as_literal_keys(tmp_path):
     from scanpath_studio.analysis_recipe import _source_frames
+    from scanpath_studio.data_fields import TableKind
 
     words, fixations = tmp_path / "words.csv", tmp_path / "fixations.csv"
     words.write_text("id,word\n01,first\n1,second\n")
@@ -971,5 +972,5 @@ def test_recipe_preparation_reads_both_word_id_columns_as_literal_keys(tmp_path)
         fix_schema={"word_id": "target"},
         gaze_schema=None,
     )
-    assert frames["Words table"]["id"].tolist() == ["01", "1"]
-    assert frames["Fixations"]["target"].tolist() == ["1", "01"]
+    assert frames[TableKind.WORDS]["id"].tolist() == ["01", "1"]
+    assert frames[TableKind.FIXATIONS]["target"].tolist() == ["1", "01"]

@@ -138,7 +138,7 @@ reader’s value for that word. Each reader contributes once to the profile.
 ### Rerun an overview or word profile { #rerun-a-cohort-or-group-difference-profile }
 
 Save the recipe alongside the CSV from a text or participant summary, a **Cohort profile**,
-or **Groups → Difference word profile** or **Overlaid word profiles**. For two
+**Measure vs feature**, or **Groups → Difference word profile** or **Overlaid word profiles**. For two
 groups, the recipe records each group’s name and constraints, and for a
 difference which group was subtracted. Add `--figure profile.pdf` to draw the
 chart as Corpus Analysis drew it, with its **Chart layout**.

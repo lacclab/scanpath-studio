@@ -17,7 +17,9 @@ description: "Compare how participants read the words of one text using the read
    participants per word** sets how many readers must contribute.
 4. In **Chart settings**, use **View** to explore the same text. **Measure on the stimulus** colors
    the words in their original positions. **Measure vs feature** compares the
-   reading measure with a feature in the Words table, such as surprisal.
+   reading measure with a feature in the Words table, such as surprisal,
+   with r and n in the plot. Its **Chart layout** sets the titles, axes,
+   dots and trend line, and its recipe redraws the chart.
 5. [Download the table and recipe](index.md#keep-the-result).
 
 If participants’ word tables differ, the **Word version** menu lets you

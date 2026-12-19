@@ -89,13 +89,16 @@ def chart_layout(
     key: str,
     kind: str,
     fonts: dict[str, Any],
+    marks: bool = True,
 ) -> ChartLayout:
     """Draw a *Chart layout* panel in ``host`` and return what it sets.
 
     ``key`` names the view (its widgets' prefix); ``kind`` is the figure's
     ``plot_corpus_figure`` kind, which decides what the panel offers. ``fonts``
     are the page's canvas width and typography, which the panel's font
-    settings override. Without a ``host`` the figure keeps its own layout.
+    settings override. ``marks=False`` leaves out the dot and line settings,
+    for a chart drawn without dots (a categorical feature's boxes). Without a
+    ``host`` the figure keeps its own layout.
     """
     if host is None:
         return ChartLayout(CorpusStyle(), dict(fonts), kind)
@@ -110,7 +113,7 @@ def chart_layout(
             **_titles(key),
             **_axes(key, kind),
             **_legend(key, kind),
-            **_marks(key, kind),
+            **(_marks(key, kind) if marks else {}),
         }
         style = _checked(values)
     return ChartLayout(style, fonts, kind)
@@ -163,9 +166,18 @@ def _number(
 def _size_and_type(
     key: str, fonts: dict[str, Any]
 ) -> tuple[dict[str, object], dict[str, Any]]:
-    """Height, font size, font and text color; the fonts with their overrides."""
+    """Width, height, font size, font and text color; the fonts with their
+    overrides."""
     st.markdown("**Size and type**")
-    first, second = st.columns(2)
+    width_col, first, second = st.columns(3)
+    width = _number(
+        width_col,
+        "Width (px)",
+        key=f"{key}_layout_width",
+        most=4000,
+        help=f"Left blank, the canvas's {fonts['canvas_width']} px. The page "
+        "fits the chart to its column; a saved figure and the recipe keep it.",
+    )
     height = _number(first, "Height (px)", key=f"{key}_layout_height", most=4000)
     font_size = _number(
         second,
@@ -194,6 +206,8 @@ def _size_and_type(
         disabled=not custom,
     )
     out_fonts = dict(fonts)
+    if width is not None:
+        out_fonts["canvas_width"] = int(width)
     if font_size is not None:
         out_fonts["base_font_size"] = int(font_size)
     if family and str(family).strip():
@@ -271,6 +285,16 @@ def _axes(key: str, kind: str) -> dict[str, object]:
         )
         out[f"{axis}_tick_suffix"] = suffix or None
         out[f"{axis}_range"] = _range(key, axis, kind)
+    out["axis_lines"] = (
+        edit_model(
+            st.toggle,
+            "Axis lines",
+            key=f"{key}_layout_axis_lines",
+            value=False,
+            help="Both axes drawn as lines, with their ticks outside.",
+        )
+        or None
+    )
     return out
 
 
@@ -332,7 +356,7 @@ def _legend(key: str, kind: str) -> dict[str, object]:
 
 
 def _marks(key: str, kind: str) -> dict[str, object]:
-    if kind not in ("overview", "profile"):
+    if kind not in ("overview", "profile", "feature"):
         return {}
     st.markdown("**Marks**")
     first, second, third = st.columns(3)
@@ -345,6 +369,22 @@ def _marks(key: str, kind: str) -> dict[str, object]:
             most=100,
         )
     }
+    if kind == "feature":
+        out["marker_opacity"] = _number(
+            second,
+            "Dot opacity",
+            key=f"{key}_layout_marker_opacity",
+            whole=False,
+            most=1,
+            help="From 0.1 to 1 (opaque).",
+        )
+        out["trend_line_width"] = _number(
+            third,
+            "Trend line (px)",
+            key=f"{key}_layout_trend_line_width",
+            whole=False,
+            most=50,
+        )
     if kind == "overview":
         out["error_bar_thickness"] = _number(
             second,

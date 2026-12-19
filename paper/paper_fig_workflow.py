@@ -2,11 +2,10 @@
 trials and summarize the corpus, then annotate, export and share.
 
 Produces ``fig_scanpath_studio_workflow.pdf`` (into paper/figures, or
-$PAPER_FIGURES_DIR). The views in the two middle blocks are Scanpath Studio's own
-PDF exports, drawn through the headless API from the files in ``figure1/`` (see
-``figure1_inputs.py``), so each can be made again in the app, and placed into
-the figure as vector graphics. The icons are Phosphor's (MIT), read from the
-font file qtawesome ships; nothing of Qt is imported.
+$PAPER_FIGURES_DIR). The two middle blocks use Scanpath Studio's headless API
+to draw the files in ``figure1/`` (see ``figure1_inputs.py``). Kaleido renders
+the panels as vector PDFs with the manuscript fonts. The icons are Phosphor's
+(MIT), read from the font file qtawesome ships. No Qt import is needed.
 
 Run from the repo root:
   uv run --with pymupdf --with matplotlib --with qtawesome python paper/paper_fig_workflow.py
@@ -14,6 +13,7 @@ Run from the repo root:
 
 from __future__ import annotations
 
+import base64
 import importlib.util
 import json
 import os
@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
+import kaleido
 import matplotlib.pyplot as plt
 import numpy as np
 import plotly.graph_objects as go
@@ -30,17 +31,19 @@ from matplotlib.font_manager import FontProperties
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch
 from matplotlib.text import Text
-from PIL import Image, ImageChops
 
 import scanpath_studio as sps
-from scanpath_studio.api import save_figure
+from scanpath_studio.animation_export import (
+    KALEIDO_LOCK,
+    chromium_browser_path,
+    figure_page,
+)
+from scanpath_studio.file_citation import stamp
 
 INK = "#111111"
 MUTED = "#555555"
 NAVY = "#1f3864"  # the block headers
 FRAME = "#222222"
-# Carlito is metric-compatible with Calibri; the first one installed is used.
-FONTS = ("Carlito", "Calibri", "DejaVu Sans")
 
 # The files every panel is drawn from (written by figure1_inputs.py): the
 # made-up sentence, its two readings and a settings file per Scanpath View panel.
@@ -81,17 +84,33 @@ class View:
     """One exported view: its PDF and the part of its page to show."""
 
     pdf: Path
-    clip: Rect  # fractions of the page: left, top, right, bottom
+    clip: Rect  # PDF points: left, top, right, bottom
 
     @property
     def aspect(self) -> float:
-        """Width over height of the shown part, in the page's own units."""
+        left, top, right, bottom = self.clip
+        return (right - left) / (bottom - top)
+
+    @classmethod
+    def from_pdf(cls, pdf: Path, width: int, height: int, family: str) -> View:
+        """Translate layout pixels to PDF points and check the printed panel."""
         import pymupdf
 
-        with pymupdf.open(self.pdf) as doc:
-            page = doc[0].rect
-        left, top, right, bottom = self.clip
-        return (right - left) * page.width / ((bottom - top) * page.height)
+        with pymupdf.open(pdf) as doc:
+            page = doc[0]
+            sx, sy = page.rect.width / width, page.rect.height / height
+            x0, y0, x1, y1 = CROPS[pdf.stem]
+            clip = (x0 * sx, y0 * sy, x1 * sx, y1 * sy)
+            text = page.get_text(clip=pymupdf.INFINITE_RECT())
+            # Compare replaces the words with unlabelled blocks.
+            if not text.strip() and pdf.stem != "compare":
+                raise ValueError(f"No searchable text in {pdf.name}.")
+            if page.get_text(clip=pymupdf.Rect(clip)) != text:
+                raise ValueError(f"The crop cuts off text in {pdf.name}.")
+            for _, _, _, font, *_ in page.get_fonts():
+                if not font.split("+")[-1].startswith(family.replace(" ", "")):
+                    raise ValueError(f"Unexpected font {font} in {pdf.name}.")
+        return cls(pdf, clip)
 
 
 def _figures_dir() -> Path:
@@ -109,34 +128,75 @@ def _icons() -> tuple[FontProperties, dict[str, str]]:
         raise SystemExit("The icons need qtawesome: add `--with qtawesome` to uv run.")
     fonts = Path(next(iter(spec.submodule_search_locations))) / "fonts"
     charmap = json.loads(next(fonts.glob("phosphor-charmap-*.json")).read_text())
-    glyphs = {name: chr(int(code, 16)) for name, code in charmap.items()}
+    glyphs = {str(name): chr(int(code, 16)) for name, code in charmap.items()}
     return FontProperties(fname=next(fonts.glob("phosphor-*.ttf"))), glyphs
 
 
 # ------------------------------------------------------------------ renders
 
 
-def _content_box(png: Path, pad: int = 20, edge: int = 4) -> Rect:
-    """The non-white part of a render, as fractions of the page.
+# The manuscript's crops, in the saved charts' layout pixels (left, top,
+# right, bottom). Measuring a second, raster export makes the entire grid
+# shift when a browser rounds a label's width differently.
+CROPS = {
+    "scanpath": (39, 35, 919, 219),
+    "compare": (38, 36, 922, 219),
+    "heatmap": (24, 10, 936, 247),
+    "time": (0, 19, 937, 526),
+    "illustration": (39, 59, 919, 322),
+    "by_text": (0, 0, 970, 560),
+    "along_text": (0, 10, 981, 560),
+}
 
-    The outermost ``edge`` pixels are left out of the search, since a scanpath's
-    canvas has a frame around the whole page."""
-    image = Image.open(png).convert("RGB")
-    inner = image.crop((edge, edge, image.width - edge, image.height - edge))
-    bbox = ImageChops.difference(inner, Image.new("RGB", inner.size, "white")).getbbox()
-    left, top, right, bottom = (
-        (bbox[0] + edge, bbox[1] + edge, bbox[2] + edge, bbox[3] + edge)
-        if bbox
-        else (0, 0, image.width, image.height)
+
+@cache
+def _carlito() -> tuple[Path, Path]:
+    """Use the same font files for Matplotlib's labels and Plotly's charts."""
+    directory = os.environ.get("PAPER_CARLITO_DIR")
+    mactex = Path("/Library/TeX/Root/texmf-dist/fonts/truetype/google/carlito")
+    if directory or mactex.is_dir():
+        folder = Path(directory).expanduser() if directory else mactex
+        regular, bold = folder / "Carlito-Regular.ttf", folder / "Carlito-Bold.ttf"
+        if regular.is_file() and bold.is_file():
+            return regular, bold
+    else:
+        faces = {
+            face.weight: Path(face.fname)
+            for face in font_manager.fontManager.ttflist
+            if face.name == "Carlito" and face.style == "normal"
+        }
+        if 400 in faces and 700 in faces:
+            return faces[400], faces[700]
+    raise SystemExit(
+        "Figure 1 needs Carlito Regular and Bold. Set PAPER_CARLITO_DIR "
+        "to the folder containing Carlito-Regular.ttf and Carlito-Bold.ttf."
     )
-    left, top = max(left - pad, 0), max(top - pad, 0)
-    right, bottom = min(right + pad, image.width), min(bottom + pad, image.height)
-    return (
-        left / image.width,
-        top / image.height,
-        right / image.width,
-        bottom / image.height,
+
+
+def _panel_page(family: str, font: Path, *, marginless: bool) -> kaleido.PageGenerator:
+    """Load the font before Plotly measures text and inside the SVG Chrome prints."""
+    page = figure_page()
+    data = base64.b64encode(font.read_bytes()).decode("ascii")
+    face = f'@font-face{{font-family:"{family}";src:url(data:font/ttf;base64,{data})}}'
+    # The by-text panel fills its page. The other six include Kaleido's print margin.
+    if marginless:
+        page.header += "<style>@page{margin:0}</style>"
+    page.footer = (
+        f'<style id="panel-font">{face}</style>'
+        + """
+    <script>
+    const toImage = Plotly.toImage;
+    Plotly.toImage = async function (gd, opts) {
+        await Promise.all(Array.from(document.fonts, face => face.load()));
+        const url = await toImage.call(this, gd, opts);
+        const css = document.getElementById("panel-font").textContent;
+        return url.replace("%3E", "%3E" + encodeURIComponent("<style>" + css + "</style>"));
+    };
+    </script>
+    """
+        + page.footer
     )
+    return page
 
 
 def _scanpath_views() -> dict[str, go.Figure]:
@@ -156,7 +216,7 @@ def _scanpath_views() -> dict[str, go.Figure]:
 def _compare_labels() -> tuple[str, ...]:
     """The two trials' names, as the Compare panel's settings file gives them."""
     settings = json.loads((SENTENCE_DIR / "settings" / "compare.json").read_text())
-    return tuple(settings["figure_text"]["labels"])
+    return tuple(str(label) for label in settings["figure_text"]["labels"])
 
 
 def _corpus_views() -> dict[str, go.Figure]:
@@ -166,7 +226,7 @@ def _corpus_views() -> dict[str, go.Figure]:
     words, fixations = sps.load_scanpath_data(
         TEXTS_DIR / "words.csv", TEXTS_DIR / "fixations.csv"
     )
-    views = {}
+    views: dict[str, go.Figure] = {}
     for name, recipe in (("by_text", "by_text"), ("along_text", "two_groups")):
         path = TEXTS_DIR / "recipes" / f"{recipe}.json"
         table = sps.run_analysis_recipe(path, words, fixations)
@@ -175,14 +235,29 @@ def _corpus_views() -> dict[str, go.Figure]:
 
 
 def _render_views(workdir: Path) -> dict[str, View]:
-    """Export every panel through the API, as PDF and PNG."""
-    figures = _scanpath_views() | _corpus_views()
+    """Render the API figures on the app's Kaleido page with local fonts."""
+    carlito, _ = _carlito()
+    mono = Path(font_manager.findfont("DejaVu Sans Mono", fallback_to_default=False))
+    browser = chromium_browser_path()
     views = {}
-    for name, fig in figures.items():
-        png, pdf = workdir / f"{name}.png", workdir / f"{name}.pdf"
-        save_figure(fig, str(png), scale=1)
-        save_figure(fig, str(pdf))
-        views[name] = View(pdf, _content_box(png))
+    for name, fig in (_scanpath_views() | _corpus_views()).items():
+        family, font = "Carlito", carlito
+        if "monospace" in fig.layout.font.family:
+            # Make the manuscript's monospace face independent of the OS default.
+            family, font = "DejaVu Sans Mono", mono
+            fig.update_layout(font_family=family)
+            fig.update_traces(textfont_family=family, selector={"type": "scatter"})
+        page = _panel_page(family, font, marginless=name == "by_text")
+        width, height = fig.layout.width, fig.layout.height
+        with KALEIDO_LOCK:
+            data = kaleido.calc_fig_sync(
+                fig,
+                opts={"format": "pdf", "width": width, "height": height, "scale": 2},
+                kopts={"path": browser, "page_generator": page},
+            )
+        pdf = workdir / f"{name}.pdf"
+        pdf.write_bytes(stamp(data, "pdf"))
+        views[name] = View.from_pdf(pdf, width, height, family)
     return views
 
 
@@ -201,6 +276,11 @@ class _Canvas:
         return x / WIDTH, 1 - y / self.height
 
     def text(self, x: float, y: float, s: str, **kw: object) -> Text:
+        if "fontproperties" not in kw:
+            regular, bold = _carlito()
+            kw["fontproperties"] = FontProperties(
+                fname=bold if kw.get("weight") == "bold" else regular
+            )
         # The keywords are Matplotlib's own, passed through untyped.
         return self.fig.text(*self.xy(x, y), s, **kw)  # ty: ignore[invalid-argument-type] — passed through
 
@@ -213,7 +293,7 @@ class _Canvas:
         return self.text(x, y + cap / 2, s, fontsize=size, va="baseline", **kw)
 
     def width(self, artist: Text) -> float:
-        renderer = self.fig.canvas.get_renderer()  # ty: ignore[unresolved-attribute] — Agg canvas
+        renderer = self.fig.canvas.get_renderer()  # ty: ignore[missing-attribute] — Agg canvas
         return artist.get_window_extent(renderer).width / self.fig.dpi
 
     def box(self, rect: Rect, zorder: float = -1, **style: object) -> None:
@@ -301,14 +381,7 @@ class _Canvas:
             page = doc[0]
             for (x, top, w, h), view in self.slots:
                 with pymupdf.open(view.pdf) as src:
-                    size = src[0].rect
-                    left, upper, right, lower = view.clip
-                    clip = pymupdf.Rect(
-                        left * size.width,
-                        upper * size.height,
-                        right * size.width,
-                        lower * size.height,
-                    )
+                    clip = pymupdf.Rect(view.clip)
                     target = pymupdf.Rect(
                         x * 72, top * 72, (x + w) * 72, (top + h) * 72
                     )
@@ -599,9 +672,15 @@ def _reopen_loop(canvas: _Canvas, bottom: float, export: Rect) -> None:
 
 
 def workflow_fig(views: dict[str, View], out: Path) -> None:
-    installed = {font.name for font in font_manager.fontManager.ttflist}
-    plt.rcParams["font.family"] = next(f for f in FONTS if f in installed)
-    plt.rcParams["pdf.fonttype"] = 42
+    # Measure unhinted glyphs, independent of the display's pixel grid.
+    plt.switch_backend("Agg")
+    plt.rcParams.update(
+        {
+            "pdf.fonttype": 42,
+            "text.hinting": "none",
+            "figure.dpi": 200,
+        }
+    )
     view_h, summary_h = _view_height(views), _summary_height(views)
     top = MARGIN + TITLE_H
     body_h = view_h + BLOCK_GAP + TITLE_H + summary_h
@@ -626,8 +705,10 @@ def workflow_fig(views: dict[str, View], out: Path) -> None:
 
 def main() -> None:
     out = _figures_dir() / "fig_scanpath_studio_workflow.pdf"
-    with tempfile.TemporaryDirectory() as tmp:
-        workflow_fig(_render_views(Path(tmp)), out)
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        staged = Path(tmp) / out.name
+        workflow_fig(_render_views(Path(tmp)), staged)
+        staged.replace(out)
     print(f"wrote {out}")
 
 

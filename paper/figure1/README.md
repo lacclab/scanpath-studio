@@ -1,8 +1,27 @@
 # Figure 1's data and settings
 
-Every panel of Figure 1 is drawn from these files, so each one can be made again in
-Scanpath Studio. `paper/figure1_inputs.py` writes them, and
-`paper/paper_fig_workflow.py` draws the figure from them.
+The settings and recipes here reproduce each panel in Scanpath Studio.
+`paper/figure1_inputs.py` writes the tables and the Scanpath View settings.
+It leaves the two Corpus Analysis recipes intact.
+
+## Rebuild the complete figure
+
+From the repository root, with a Chromium browser available to Kaleido, run
+
+```bash
+uv run --with pymupdf --with matplotlib --with qtawesome python paper/paper_fig_workflow.py
+```
+
+The script uses Carlito Regular and Bold from MacTeX or the system fonts.
+To select a particular copy, set `PAPER_CARLITO_DIR` to the folder containing
+`Carlito-Regular.ttf` and `Carlito-Bold.ttf`. Matplotlib supplies DejaVu Sans Mono
+for the sentence. The script loads the fonts for this render only.
+
+The output is `paper/figures/fig_scanpath_studio_workflow.pdf` unless you set
+`PAPER_FIGURES_DIR`. The script checks the fonts and text in each cropped panel
+before replacing an existing PDF. If you change a panel's layout, check its
+crop in `CROPS` in `paper_fig_workflow.py` and inspect the rebuilt figure at
+manuscript size. Font and browser versions can slightly change text placement.
 
 ## Scanpath View panels
 

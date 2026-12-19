@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -63,6 +64,31 @@ def test_overview_weights_readings_then_participants_and_retains_empty_groups():
     ).set_index("participant_id")
     assert by_reader.loc["a", "sd"] == pytest.approx(np.std([10, 100], ddof=1))
     assert np.isnan(by_reader.loc["b", "sd"])
+
+
+def test_figure_one_bars_span_one_sample_sd_of_six_reader_means():
+    folder = Path(__file__).resolve().parents[1] / "paper" / "figure1" / "texts"
+    recipe = folder / "recipes" / "by_text.json"
+    words, fixations = api.load_scanpath_data(
+        folder / "words.csv", folder / "fixations.csv"
+    )
+    table = api.run_analysis_recipe(recipe, words, fixations)
+    trace = api.plot_analysis_recipe(recipe, table).data[0]
+
+    # In this study each participant reads each text once, across all its screens.
+    readers = (
+        pd.read_csv(folder / "words.csv")
+        .groupby(["text_id", "participant_id"])["total_fixation_duration_ms"]
+        .mean()
+        .unstack()
+    )
+    assert readers.shape == (4, 6)
+    assert readers.notna().all().all()
+    assert [row[0] for row in trace.customdata] == readers.index.tolist()
+    np.testing.assert_allclose(trace.x, readers.mean(axis=1))
+    sd = readers.std(axis=1, ddof=1)
+    np.testing.assert_allclose(trace.error_x.array, sd)
+    np.testing.assert_allclose(trace.error_x.arrayminus, sd)
 
 
 def _overview_app():

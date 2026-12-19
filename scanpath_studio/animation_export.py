@@ -199,12 +199,14 @@ _NO_LIGATURES_JS = Path(__file__).parent / "assets" / "kaleido_page" / "no_ligat
 
 
 def figure_page() -> PageGenerator:
-    """Kaleido's page for static figures: its own, plus a script that draws
-    SVG and PDF text without ligatures, so a PDF reader can search and copy
-    every word (``assets/kaleido_page/no_ligatures.js`` says why)."""
+    """Kaleido's page for full-size figures with searchable SVG and PDF text."""
     from kaleido import PageGenerator
 
-    return PageGenerator(others=[_NO_LIGATURES_JS.as_uri()])
+    page = PageGenerator(others=[_NO_LIGATURES_JS.as_uri()])
+    # Kaleido sizes the paper to the SVG but asks Chrome for 0.1-inch print
+    # margins. The smaller printable area clips the bottom and right edges.
+    page.header += "<style>@page { margin: 0; }</style>"
+    return page
 
 
 def chromium_browser_path() -> str | None:

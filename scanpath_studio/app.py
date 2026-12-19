@@ -396,6 +396,7 @@ from scanpath_studio.trial_filters_ui import (
     apply_eye_choice,
     clear_trial_filter,
     clear_trial_filters,
+    eye_chosen,
     has_active_trial_filters,
     metadata_readings,
     read_trial_filters,
@@ -10129,7 +10130,7 @@ class _AppRun:
         loading.release_page()
         # Library rows describe entire datasets. The current dataset's
         # overview describes the recordings left by the trial filters.
-        trials_filtered = has_active_trial_filters()
+        trials_filtered = has_active_trial_filters() or eye_chosen()
         self._render_datasets_table(
             ds.words_all,
             ds.fixations_all,

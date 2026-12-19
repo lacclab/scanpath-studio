@@ -202,7 +202,11 @@ def _eye_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_filters_ui import apply_eye_choice, render_eye_choice
+    from scanpath_studio.trial_filters_ui import (
+        apply_eye_choice,
+        clear_trial_filters,
+        render_eye_choice,
+    )
 
     fixations = pd.DataFrame(
         {
@@ -213,6 +217,7 @@ def _eye_app() -> None:
         }
     )
     samples = pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"], "x": [1.0]})
+    st.button("Clear", key="clear", on_click=clear_trial_filters)
     read, gaze = apply_eye_choice(fixations, samples)
     render_eye_choice(st.container())
     st.session_state["read_rows"] = read["order_in_trial"].tolist()
@@ -242,3 +247,17 @@ def test_a_link_naming_an_eye_the_data_lacks_reads_every_eye():
     assert not at.exception
     assert at.session_state["read_rows"] == [1, 2, 3, 4]
     assert at.session_state["single_eye"] == "Both"
+
+
+def test_the_eye_control_reads_both_when_unset_and_after_clear():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_eye_app).run()
+    (control,) = at.button_group
+    assert control.value == "Both"
+    control.set_value("R").run()
+    assert at.session_state["read_rows"] == [1, 2]
+    at.button(key="clear").click().run()
+    (control,) = at.button_group
+    assert control.value == "Both"
+    assert at.session_state["read_rows"] == [1, 2, 3, 4]

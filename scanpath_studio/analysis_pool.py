@@ -194,11 +194,12 @@ def data_scope_text(
     fixations_all: pd.DataFrame,
 ) -> str | None:
     """Explain an active Scanpath filter once, wherever its results are shown."""
-    if not has_active_trial_filters():
+    eye = chosen_eye()
+    if not has_active_trial_filters() and eye is None:
         return None
     described = ", ".join(
         md_literal(format_filter_item(i))
-        for i in active_filter_items(words_all, fixations_all)
+        for i in _pool_filter_items(words_all, fixations_all, eye)
     )
     count = f"{len(combos):,} of {plural(len(combos_all), 'trial')}"
     note = f"Scanpath filters include {count}."

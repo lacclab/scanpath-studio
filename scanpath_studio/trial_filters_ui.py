@@ -333,7 +333,7 @@ def clear_trial_filters(prefix: str = "") -> None:
         del st.session_state[key]
     if not prefix:
         # The Eye filter narrows the main pool too.
-        st.session_state.pop(SINGLE_EYE, None)
+        st.session_state[SINGLE_EYE] = BOTH_EYES
     st.session_state.pop(f"{prefix}_trial_filters", None)
     st.session_state.pop(f"{prefix}_trial_filters_raw", None)
 
@@ -2143,8 +2143,8 @@ def render_eye_choice(host: DeltaGenerator) -> None:
     if not eyes:
         return
     options = (BOTH_EYES, *eyes)
-    if st.session_state.get(SINGLE_EYE, BOTH_EYES) not in options:
-        # A value no link writes (an old session's), drawn as every eye.
+    if st.session_state.get(SINGLE_EYE) not in options:
+        # Unset (a fresh session) or a value no link writes: every eye.
         st.session_state[SINGLE_EYE] = BOTH_EYES
     edit_model(
         host.segmented_control,

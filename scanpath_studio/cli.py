@@ -560,12 +560,9 @@ def _add_eye_flag(group: argparse._ActionsContainer) -> None:
 def _chosen_eye(args: argparse.Namespace, *frames: pd.DataFrame | None) -> str | None:
     """``--eye`` as ``L`` / ``R``, or ``None`` when it keeps every eye; an eye
     that no table records ends the run."""
-    from .data import eye_named, eyes_in
+    from .data import eyes_in
 
-    try:
-        eye = eye_named(cast("str | None", getattr(args, "eye", None)))
-    except ValueError as exc:
-        raise SystemExit(f"--eye: {exc}") from None
+    eye = _named_eye(cast("str | None", getattr(args, "eye", None)))
     if eye is not None and not any(eye in eyes_in(frame) for frame in frames):
         raise SystemExit(
             f"--eye {args.eye}: the data records no such eye (its rows name "
@@ -573,6 +570,16 @@ def _chosen_eye(args: argparse.Namespace, *frames: pd.DataFrame | None) -> str |
             "Leave --eye out to keep every row."
         )
     return eye
+
+
+def _named_eye(eye: str | None) -> str | None:
+    """``--eye`` as ``L`` / ``R``, or ``None`` for every eye (``data.eye_named``)."""
+    from .data import eye_named
+
+    try:
+        return eye_named(eye)
+    except ValueError as exc:
+        raise SystemExit(f"--eye: {exc}") from None
 
 
 def _of_eye(frame: pd.DataFrame, eye: str) -> pd.DataFrame:
@@ -3177,7 +3184,7 @@ def _print_reproduction_code(
         title=args.title or "",
         caption=args.caption or "",
         illustration_label=str(args.illustration_label or "auto").lower(),
-        eye=None if args.eye in (None, "Both") else args.eye,
+        eye=_named_eye(args.eye),
         drift_correction=args.drift_correction,
         drift_connectors=bool(args.drift_connectors),
         # A builder *parameter* rather than a figure keyword, like the drift
@@ -5180,7 +5187,7 @@ def analyze(argv: list[str]) -> None:
         "merge_distance_chars": args.merge_distance_chars,
         "discard_blink_adjacent": args.discard_blink_adjacent,
         "pixels_per_degree": args.pixels_per_degree,
-        "eye": args.eye,
+        "eye": _named_eye(args.eye),
     }
     (destination / "run_config.json").write_text(
         json.dumps(config, indent=2), encoding="utf-8"
@@ -6060,6 +6067,7 @@ def _open_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print the link and exit, without opening or starting anything.",
     )
+    _add_eye_flag(parser)
     render = _render_parser()
     (viz,) = (
         g for g in render._action_groups if (g.title or "").startswith("visualization")
@@ -6135,6 +6143,7 @@ def open_link(argv: list[str]) -> None:
             animate=args.animate,
             match=args.match,
             match_view=args.match_view,
+            eye=args.eye,
             **options,
         )
     except (TypeError, ValueError) as exc:

@@ -612,3 +612,11 @@ def test_script_corpus_names_cover_the_live_registry():
         label: spec["short"]
         for label, spec in dataset_registry.public_dataset_registry().items()
     }
+
+
+def test_a_link_can_name_one_eye():
+    from scanpath_studio import api
+
+    url = api.app_link("Sample data", eye="right")
+    assert "eye=R" in url
+    assert "eye=" not in api.app_link("Sample data", eye="Both", show_heatmap=True)

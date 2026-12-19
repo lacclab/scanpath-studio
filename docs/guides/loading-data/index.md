@@ -127,7 +127,7 @@ then matches both IDs.
   **Eye** in the trial filter panel (Both, Left, Right) reads one eye's
   fixations and samples of the dataset in every view, numbered 1, 2, … again;
   Both reads the two as one sequence in time order. The same choice is `eye=`
-  in a link, `--eye` on `render`, `export` and `analyze`, and `eye=` on
+  in a link, `--eye` on `render`, `export`, `analyze` and `open`, and `eye=` on
   `load_scanpath_data` and `load_raw_gaze` (or `choose_eye` on tables already
   loaded) in Python. Eye columns read as `L` and `R` whatever their spelling.
 - A word box can supply either missing coordinate for display. An existing

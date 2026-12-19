@@ -7105,6 +7105,7 @@ def app_link(
     match: str | None = None,
     match_view: str | None = None,
     illustration: bool = False,
+    eye: str | None = None,
     **figure_options: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> str:
     """A link that opens the local app on a dataset, a reading and a figure.
@@ -7145,6 +7146,8 @@ def app_link(
             (the default) or ``"overlay"``, every match on one figure.
         illustration: The *Illustration* design, as ``plot_scanpath`` takes it;
             an option given beside it wins.
+        eye: One eye, ``"L"`` or ``"R"``, of a recording with both: the app's
+            *Eye* filter (``None`` or ``"Both"`` for every eye).
         **figure_options: Figure options, as ``plot_scanpath`` takes them, with
             its ``fix_index_range`` and ``illustration_label``, plus ``palette``
             and the replay's ``anim_grid_step_ms``, ``anim_max_frames``,
@@ -7197,6 +7200,7 @@ def app_link(
             trial=reading_id(trial),
             screen=reading_id(screen) or None,
             settings=options,
+            eye=_data.eye_named(eye),
         ),
         LinkSource(shown, share_id, digest),
         match=match,

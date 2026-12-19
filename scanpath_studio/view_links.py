@@ -484,6 +484,8 @@ def link_query(
     settings = settings_params(options_state(view.settings))
     _check_link_values(settings)
     params.update(settings)
+    if view.eye:
+        params.update(settings_params({"single_eye": view.eye}))
     if view.mode.animates:
         params["tab"] = "animation"
         # A linked replay draws fixations unless it says not to, as Share

@@ -1558,7 +1558,12 @@ def _read_dataset(root: Path, entry: object) -> dict[str, Any]:
     were read from (:func:`_stored_versions`) — or the exception that stopped it.
     """
     from .column_names import ColumnNames
-    from .data import adopt_reading_texts, assign_fingerprint, note_reading_texts
+    from .data import (
+        adopt_reading_texts,
+        assign_fingerprint,
+        note_reading_texts,
+        read_eye,
+    )
 
     entry = _as_mapping(entry)
     payload = dict(_as_mapping(entry.get("metadata", {})))
@@ -1586,6 +1591,14 @@ def _read_dataset(root: Path, entry: object) -> dict[str, Any]:
                 ColumnNames.from_payload(names["fixations"]), payload["fixations"]
             ).to_payload(),
         }
+    # Eye columns saved before they were read as L / R (``LEFT``, ``Right``):
+    # the Eye filter, links and ``--eye`` name the two eyes that way.
+    for frame_key in ("fixations", "raw_gaze"):
+        frame = payload.get(frame_key)
+        if isinstance(frame, pd.DataFrame) and "eye" in frame.columns:
+            eyes = read_eye(frame["eye"])
+            if eyes is not frame["eye"]:
+                payload[frame_key] = frame.assign(eye=eyes)
     for frame_key, version in versions.items():
         assign_fingerprint(payload[frame_key], version)
     return payload

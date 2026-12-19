@@ -2107,6 +2107,8 @@ app_link(
     animate=False,
     match=None,
     match_view=None,
+    match_columns=None,
+    trial_summary_fields=None,
     illustration=False,
     eye=None,
     **figure_options,
@@ -2129,6 +2131,8 @@ Parameters:
 - **`animate`** (`bool`, default: `False` ) – Open the replay instead of the static figure.
 - **`match`** (`str | None`, default: `None` ) – Open the Comparisons subtab with this Match field: a column as the dataset names it (one kept with add_dataset's keep_columns, say), or "same_text" / "same_participant" for the two choices before the columns, which a dataset offers when it maps a Text ID. The link opens in Full, the only mode with that subtab. A field the dataset doesn't offer is ignored with a notice.
 - **`match_view`** (`str | None`, default: `None` ) – The Comparisons subtab's View for match: "grid" (the default) or "overlay", every match on one figure.
+- **`match_columns`** (`int | None`, default: `None` ) – Panels per row in the Comparisons grid for match, 1 to 4 (its Columns).
+- **`trial_summary_fields`** (`Sequence[str] | None`, default: `None` ) – The fields the trial summary above the plot shows, in order, by the app's field names: canonical columns such as "participant_id" or "text_id", other columns as the dataset names them, and summary fields such as "@fixation_count". [] shows none. A field the dataset lacks is left out.
 - **`illustration`** (`bool`, default: `False` ) – The Illustration design, as plot_scanpath takes it; an option given beside it wins.
 - **`eye`** (`str | None`, default: `None` ) – One eye, "L" or "R", of a recording with both: the app's Eye filter (None or "Both" for every eye).
 - **`**figure_options`** (`Any`, default: `{}` ) – Figure options, as plot_scanpath takes them, with its fix_index_range and illustration_label, plus palette and the replay's anim_grid_step_ms, anim_max_frames, grow_fixations, fade_fixations, grow_start, fade_opacity, trail_fixations, trail_length, playback_speed and autoplay. None leaves the app's own value, except where it is a choice of its own (heatmap_metric counts fixations, fixation_flags turns them off). A link carries no file, so background_image and its size and origin are refused (show_stimulus_image=True draws the dataset's own pages), and no title or caption, which the app writes from its own patterns.

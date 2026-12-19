@@ -6872,7 +6872,10 @@ input, output and <code>--stimulus-image</code> flags are refused, and
 <strong>Comparisons</strong> tab on that match field, in Full: a column as the dataset names
 it, or <code>same_text</code> / <code>same_participant</code> (offered when the dataset maps a Text
 ID); <code>--match-view overlay</code> opens it
-with every match on one figure. In Python, use
+with every match on one figure, and <code>--match-columns 3</code> lays the grid out three
+panels to a row. <code>--trial-summary-fields participant_id,@fixation_count</code> picks the
+trial summary's fields, in order (<code>--trial-summary-fields-json '[]'</code> hides it).
+In Python, use
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="../api/#scanpath_studio.api.app_link"><code>app_link</code></a>.</p>
 <p><strong>Positional arguments</strong></p>
 <div class="sps-reference-table sps-flag-table">
@@ -6942,6 +6945,24 @@ with every match on one figure. In Python, use
 <td><code>grid</code>, <code>overlay</code></td>
 <td>—</td>
 <td>The Comparisons subtab's View for <code>--match</code>: one panel per match (grid, the default) or every match on one figure (overlay).</td>
+</tr>
+<tr>
+<td><code>--match-columns</code></td>
+<td><code>N</code></td>
+<td>—</td>
+<td>Panels per row in the Comparisons grid for <code>--match</code>, 1 to 4.</td>
+</tr>
+<tr>
+<td><code>--trial-summary-fields</code></td>
+<td><code>FIELDS</code></td>
+<td>—</td>
+<td>The fields the trial summary above the plot shows, in order, comma-separated, by the app's field names: canonical columns such as participant_id, other columns as the dataset names them, and summary fields such as @fixation_count.</td>
+</tr>
+<tr>
+<td><code>--trial-summary-fields-json</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Ordered JSON array of the trial summary's fields. Use this for names containing commas, or pass '[]' to hide the summary.</td>
 </tr>
 <tr>
 <td><code>--port</code></td>

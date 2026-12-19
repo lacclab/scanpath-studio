@@ -29,8 +29,8 @@ explore Group A on its own, turn off **Compare two groups**.
 The word views (**Difference word profile**, **Overlaid word profiles** and
 **Two-group word heatmap**) compare both groups on the same words.
 **Overlaid word profiles** draws each group's line along the text with its
-spread band. If the groups' participants saw different
-words under the same word IDs, a **Word version** menu appears, as it does in
+spread band. If the word IDs or spellings differ across readings, even
+by one missing word, choose a **Word version** for both groups as in
 [Analyze one text](analyze-one-text.md).
 
 For each participant, **Group means & difference** averages the words with a

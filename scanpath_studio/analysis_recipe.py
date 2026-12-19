@@ -255,9 +255,9 @@ def _target_choices(
         out["text"] = {"field": str(text[0]), "id": jsonable(text[1])}
     if screen is not None:
         out["screen"] = jsonable(screen)
-    if word_version is not None:
-        # By one ``(participant_id, trial_id)`` reading that saw it: an index
-        # would name another version once the readings change.
+    if isinstance(word_version, str):
+        out["word_version"] = {"content": word_version}
+    elif word_version is not None:
         participant, trial = word_version
         out["word_version"] = {
             "participant_id": jsonable(participant),
@@ -784,15 +784,22 @@ def analysis_recipe_table(
 def _recipe_word_version(
     spec: object, words: pd.DataFrame, field: str, text_id: object, screen: object
 ) -> tuple[tuple[Hashable, ...], ...] | None:
-    """The readings of the word version a recipe names by one reading that saw
-    it, or ``None`` (the most-read version) when it names none."""
-    from .aggregation import word_versions
+    """Resolve a saved set of words, a legacy reading, or the default (most read)."""
+    from .aggregation import word_version_options
 
     if spec is None:
         return None
     spec = _object(spec, "word_version")
+    options = word_version_options(words, field, text_id, screen, include_single=True)
+    if "content" in spec:
+        content = spec["content"]
+        if isinstance(content, str) and content in options:
+            return options[content]
+        raise ValueError(
+            f"No word version of text {text_id!r} matches the saved word IDs and spellings after filtering."
+        )
     wanted = (str(spec.get("participant_id")), str(spec.get("trial_id")))
-    for version in word_versions(words, field, text_id, screen):
+    for version in options.values():
         if any((str(p), str(t)) == wanted for p, t in version):
             return version
     raise ValueError(
@@ -1018,7 +1025,9 @@ def _source_frames(
             fixations,
             "fixations",
             kind="fixations",
-            plan_for=lambda header: data.identity_text_plan(header, fix_schema),
+            plan_for=lambda header: data.identity_text_plan(
+                header, fix_schema, word_schema=word_schema
+            ),
         )
     frames["Words table"] = as_dataframe(
         words,

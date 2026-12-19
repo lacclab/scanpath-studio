@@ -101,6 +101,35 @@ def test_unmapped_trial_numbers_and_nullable_empty_readings():
     assert text["text_id"] == "1" and text["n_word_rows"] == 1
 
 
+def test_shared_measure_flags_are_cached_by_frame_and_measure(monkeypatch):
+    from scanpath_studio import corpus_overview as overview
+
+    original = overview.shared_word_values
+    calls = []
+
+    def counted(words, measure):
+        calls.append(measure.key)
+        return original(words, measure)
+
+    monkeypatch.setattr(overview, "shared_word_values", counted)
+    overview._shared_flags.clear()
+
+    def flags(words, measure):
+        return overview._shared_flags(words, data.frame_fingerprint(words), measure)
+
+    words = pd.DataFrame(
+        {
+            data.AOI_TRIAL_ID: ["page", "page"],
+            "skip_flag_source": ["computed", "imported"],
+        }
+    )
+    assert flags(words, "tfd") == (True, True)
+    assert flags(words.copy(), "tfd") == (True, True)
+    assert flags(words, "skip") == (False, True)
+    assert flags(words.assign(skip_flag_source="computed"), "skip") == (False, False)
+    assert calls == ["tfd", "skip", "skip"]
+
+
 def test_shared_stimulus_values_do_not_enter_reading_summaries():
     measure = agg.MEASURES["tfd"]
     stimulus = pd.DataFrame(
@@ -132,6 +161,58 @@ def test_shared_stimulus_values_do_not_enter_reading_summaries():
     own = readings.iloc[:1].assign(**{measure.column: 200})
     out = agg.corpus_overview(pd.concat([copies, own]), measure, "text").iloc[0]
     assert out[["value", "n_participants", "n_word_rows"]].tolist() == [200, 1, 1]
+
+
+def test_shared_word_values_tint_boxes_without_becoming_reading_observations():
+    from scanpath_studio import measures
+
+    stimulus = pd.DataFrame(
+        {
+            "participant_id": [data.STIMULUS_PARTICIPANT],
+            "trial_id": "t",
+            "text_id": "story",
+            "word_id": 1,
+            "text": "the",
+            "x": 10,
+            "y": 50,
+            "height": 10,
+            "width": 32,
+            data.STIMULUS_WORDS_FLAG: True,
+            "total_fixation_duration_ms": 100,
+            "skip_flag": False,
+            "trial_index": 1,
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["p", "q"],
+            "trial_id": "t",
+            "text_id": "story",
+            "word_id": 1,
+            "x": 20,
+            "y": 55,
+            "duration_ms": [20, 30],
+            "timestamp_ms": 0,
+        }
+    )
+    copies = data.broadcast_stimulus_words(stimulus, fixations)
+    measure = agg.MEASURES["tfd"]
+    args = copies, "text_id", "story", measure
+    profile = agg.cohort_word_profile(*args).iloc[0]
+    assert profile["n"] == 0 and pd.isna(profile["value"])
+    assert agg.reading_word_contributions(*args).empty
+    assert agg.word_rate_profile(copies, "text_id", "story").iloc[0]["n_skip"] == 0
+    assert agg.reader_means(copies, measure).size == 0
+    assert agg.metric_by_trial_index(copies, measure.column).empty
+    assert agg.word_box_aggregate(*args, agg="sum").iloc[0]["value"] == 100
+    # Reader-specific calculations on the same shared layout remain eligible.
+    calculated = measures.compute_per_word_measures(
+        fixations, copies.drop(columns=measure.column)
+    )
+    actual = agg.cohort_word_profile(calculated, "text_id", "story", measure).iloc[0]
+    assert (actual["value"], actual["n"]) == (25, 2)
+    overview = agg.corpus_overview(calculated, measure, "text").iloc[0]
+    assert (overview["value"], overview["n_participants"]) == (25, 2)
 
 
 def _assert_overview_recipe_replays(captured, tmp_path, group):

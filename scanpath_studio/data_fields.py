@@ -414,6 +414,7 @@ PARTICIPANT_CANDIDATES = (
     "user_id",
     "recording_name",  # Tobii Pro Lab — one recording per participant session
     "recording_id",  # Pupil Labs Neon
+    "subject_name",  # OGAMA
 )
 TRIAL_CANDIDATES = (
     "unique_trial_id",
@@ -769,6 +770,7 @@ _FIX_FIELDS = (
             "fix_index",  # EyeGenBench's own harmonized column name
             "eye_movement_type_index",  # Tobii Pro Lab
             "FPOGID",  # Gazepoint
+            "count_in_trial",  # OGAMA
         ),
         Value.NUMBERED,
         "Sequential fixation number within a trial. Defaults to row order.",
@@ -790,6 +792,7 @@ _FIX_FIELDS = (
             "start_timestamp",  # Pupil Labs Core `start_timestamp` / Neon `start timestamp [ns]`
             "recording_timestamp",  # Tobii Pro Lab `Recording timestamp [ms]` / Studio `RecordingTimestamp`
             "FPOGS",  # Gazepoint — seconds
+            "start_time",  # OGAMA `StartTime`
         ),
         Value.TIME,
         "Fixation start time (ms), on one clock for the whole trial. Orders "

@@ -750,7 +750,7 @@ def load_scanpath_data(
     called. Every API function takes these frames, and every column option
     (``color_by=``, the hover fields …) takes either name.
 
-    Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs and
+    Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs, OGAMA and
     snake_case names. Normalization keeps the mapped fields and the recognized optional
     ones (eye, EyeLink's interest-area measures, linguistic features …) and drops the
     rest, unless ``keep_columns`` names them.

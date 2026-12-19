@@ -302,7 +302,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv \
 
 ### When a column isn't recognized
 
-Column names are auto-detected (EyeLink, Tobii, SMI, Pupil Labs, Gazepoint and
+Column names are auto-detected (EyeLink, Tobii, SMI, Pupil Labs, Gazepoint, OGAMA and
 snake_case spellings). When one isn't, `render` stops and prints which field it
 could not find, the names it looked for, the columns your table has, and a
 mapping to start from. Pass that mapping back as JSON, inline or as a path to

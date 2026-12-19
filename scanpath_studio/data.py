@@ -1713,12 +1713,31 @@ def _names_exactly(wanted: Field, column: str) -> bool:
     return _norm_col(column) in {_norm_col(name) for name in wanted.candidates}
 
 
-#: Candidates matched only by their whole name, after every other candidate:
-#: as a token of a longer name, ``timestamp`` is as often an end time or a
-#: screen's own clock (``end_timestamp``, ``screen_timestamp_ms``) as a start.
-#: GazePlotter's segmented-duration CSV names its fixation starts so.
-_EXACT_ONLY_CANDIDATES: Mapping[TableKind, Mapping[str, str]] = MappingProxyType(
-    {TableKind.FIXATIONS: MappingProxyType({"timestamp": "timestamp"})}
+@dataclass(frozen=True)
+class _ExactOnly:
+    """A candidate matched only by its whole name, after every other one."""
+
+    name: str
+    #: Columns the table must hold beside it for the name to say what it is.
+    beside: tuple[str, ...] = ()
+
+
+#: As a token of a longer name, ``timestamp`` is as often an end time or a
+#: screen's own clock (``end_timestamp``, ``screen_timestamp_ms``) as a start;
+#: GazePlotter's segmented-duration CSV names its fixation starts so. A bare
+#: ``Length`` could be a word's length, so it is a duration only beside the
+#: columns OGAMA's fixation export writes with it.
+_EXACT_ONLY_CANDIDATES: Mapping[TableKind, Mapping[str, _ExactOnly]] = MappingProxyType(
+    {
+        TableKind.FIXATIONS: MappingProxyType(
+            {
+                "timestamp": _ExactOnly("timestamp"),
+                "duration": _ExactOnly(
+                    "length", beside=("count_in_trial", "start_time")
+                ),
+            }
+        )
+    }
 )
 
 
@@ -1733,11 +1752,10 @@ def _propose(frame: pd.DataFrame, table: TableKind) -> dict[str, str | None]:
     fields = [f for f in FIELDS[table] if f.candidates]
     picks = {f.key: _pick(frame, f) for f in fields}
     schema = picks if table == TableKind.WORDS else _named_outright(fields, picks)
-    for key, name in _EXACT_ONLY_CANDIDATES.get(table, {}).items():
-        if schema.get(key) is None:
-            schema[key] = next(
-                (c for c in frame.columns if _norm_col(c) == _norm_col(name)), None
-            )
+    held = {_norm_col(c): c for c in reversed(frame.columns)}
+    for key, rule in _EXACT_ONLY_CANDIDATES.get(table, {}).items():
+        if schema.get(key) is None and all(_norm_col(b) in held for b in rule.beside):
+            schema[key] = held.get(_norm_col(rule.name))
     event = schema.get("event_type")
     # An empty column (a header read alone) cannot rule itself out.
     if (
@@ -2219,6 +2237,8 @@ def _read_by_extension(
     # ``nrows`` stops a text or workbook parser too.
     if name.endswith((".xlsx", ".xls")):
         if not _is_workbook(buf):
+            if file_columns is None:
+                buf = _without_preamble(buf, name)
             # EyeLink Data Viewer's "Excel" export is tab-separated text
             # with an .xls name — read it as what it is.
             return _read_delimited(
@@ -2237,6 +2257,9 @@ def _read_by_extension(
             )
             frame.attrs["source_worksheet"] = sheet
         return frame[[c for c in columns if c in frame.columns]] if columns else frame
+    if file_columns is None:
+        # A zip member's layout was read off its first line, preamble or not.
+        buf = _without_preamble(buf, name)
     return _read_delimited(
         buf,
         sep or _sniff_delimiter(buf, name),
@@ -2367,6 +2390,73 @@ def _sniff_delimiter(buf: _TableSource, name: str) -> str:
     if not _can_reread(buf):
         return _default_delimiter(name)
     return _delimiter_of(_first_line(_peek(buf, _HEADER_MAX_BYTES))[0], name)
+
+
+class _AfterPreamble(io.BytesIO):
+    """A text table's bytes from its header line on, named as the file is.
+
+    ``preamble_lines`` is how many lines came before the header, so a line
+    number a read reports counts from the top of the file the user opens."""
+
+    def __init__(self, data: bytes, name: str, preamble_lines: int) -> None:
+        super().__init__(data)
+        self.name = name
+        self.preamble_lines = preamble_lines
+
+
+_UTF8_BOM = b"\xef\xbb\xbf"
+
+
+def _without_preamble(
+    buf: _TableSource, name: str, *, limit: int | None = None
+) -> _TableSource:
+    """``buf`` without the ``#`` comment lines some exports write above the
+    header (OGAMA: ``# File: …``, ``# Created: …``, ``# Contents: …``).
+
+    The lines are a preamble only when each holds fewer than half the
+    delimiters of the first line that does not start with ``#``: a table
+    whose header itself starts with ``#`` (``#fix,x,y``) is followed by rows
+    that hold as many, and is left as it is. A stream that cannot be reread,
+    and a UTF-16 or UTF-32 file, are left as they are too.
+
+    What follows the preamble is held in memory: with ``limit``, only that
+    many bytes of it, cut at the last whole line (a header or sample pass);
+    without, the rest of the file. Only a file that opens with ``#`` pays."""
+    if not _can_reread(buf):
+        return buf
+    start = _peek(buf, len(_UTF8_BOM) + 1)
+    bom = _UTF8_BOM if start.startswith(_UTF8_BOM) else b""
+    if start[len(bom) : len(bom) + 1] != b"#":
+        return buf
+    head = _peek(buf, _HEADER_MAX_BYTES)
+    lines = head[len(bom) :].split(b"\n")
+    count = next((i for i, line in enumerate(lines) if not line.startswith(b"#")), 0)
+    if not count or (count == len(lines) - 1 and len(head) == _HEADER_MAX_BYTES):
+        return buf  # all comment, or no whole header line within reach
+    header = lines[count].rstrip(b"\r")
+    sep = _delimiter_of(header, name)
+    fields = _QUOTED.sub("", header.decode("latin-1")).count(sep)
+    if not fields or any(
+        2 * line.count(sep.encode()) >= fields for line in lines[:count]
+    ):
+        return buf
+    skip = len(bom) + sum(len(line) + 1 for line in lines[:count])
+    if limit is not None:
+        data = _peek(buf, skip + limit)[skip:]
+        if len(data) == limit and b"\n" in data:
+            data = data[: data.rindex(b"\n") + 1]
+    elif isinstance(buf, (str, os.PathLike)):
+        with open(buf, "rb") as handle:
+            handle.seek(skip)
+            data = handle.read()
+    else:
+        # Read whole and cut by bytes: a text stream's `read(n)` counts
+        # characters, not the bytes `skip` counts.
+        _rewind(buf)
+        raw = buf.read()
+        _rewind(buf)
+        data = (raw if isinstance(raw, bytes) else str(raw).encode())[skip:]
+    return _AfterPreamble(bom + data, str(getattr(buf, "name", buf)), count)
 
 
 #: The first bytes of a legacy (OLE2) Excel workbook, and of a zip container —
@@ -2591,6 +2681,11 @@ def _read_scanned(
                 scanned, sep, len(header), _bom_encoding(scanned.peek(4)[:4]), nrows
             )
             source = stack.enter_context(reopen())
+        if preamble := getattr(buf, "preamble_lines", 0):
+            scan = replace(
+                scan,
+                overlong=[(rec, line + preamble, w) for rec, line, w in scan.overlong],
+            )
         if scan.row_labels:
             # R's `write.table()` names every column but its row names: read
             # as pandas does, the first field of each row is its label, and
@@ -2660,6 +2755,10 @@ def _parse_delimited(
             frame = _parse_delimited_as(
                 buf, sep, encoding, kwargs, filter_chunk, probe=probe
             )
+        except pd.errors.ParserError as exc:
+            if preamble := getattr(buf, "preamble_lines", 0):
+                raise _lines_moved(exc, preamble) from exc
+            raise
         except UnicodeDecodeError:
             if bom or encoding == _TEXT_ENCODINGS[-1] or not _can_reread(buf):
                 raise
@@ -2670,8 +2769,34 @@ def _parse_delimited(
                 encoding,
             )
             continue
-        return frame
+        return _without_trailing_blank(frame)
     raise AssertionError("unreachable: latin-1 decodes every byte")
+
+
+def _lines_moved(exc: pd.errors.ParserError, lines: int) -> pd.errors.ParserError:
+    """``exc`` with every line number it names ``lines`` further down: the
+    lines of a preamble the parser never saw."""
+    moved = re.sub(
+        r"(?<=\bline )(\d+)", lambda m: str(int(m.group(1)) + lines), str(exc)
+    )
+    return pd.errors.ParserError(moved)
+
+
+#: The name pandas gives a column whose header cell is empty.
+_UNNAMED = re.compile(r"Unnamed: \d+")
+
+
+def _without_trailing_blank(frame: pd.DataFrame) -> pd.DataFrame:
+    """``frame`` without the empty column a delimiter at the end of every line
+    adds (Tobii Pro Lab, Gazepoint and OGAMA exports write one): the last
+    column, unnamed in the header and blank in every row read. A frame with
+    no rows keeps it, having nothing to judge it by."""
+    if frame.empty:
+        return frame
+    last = frame.columns[-1]
+    if isinstance(last, str) and _UNNAMED.fullmatch(last) and frame[last].isna().all():
+        return frame.drop(columns=last)
+    return frame
 
 
 def _parse_delimited_as(
@@ -4455,7 +4580,9 @@ def read_table_columns(
     """A table's column names, without parsing its rows.
 
     The header pass that :func:`plan_table_read` plans from. Delimited text
-    and workbooks read zero rows. Parquet and Feather V2 expose their schema
+    and workbooks read zero rows; a text table's ``#`` preamble is skipped
+    (`_without_preamble`) and the blank column a trailing delimiter adds is
+    left out (`_delimited_columns`). Parquet and Feather V2 expose their schema
     directly. ``kind`` picks a mixed zip's members as :func:`zip_member_split` does.
     """
     name = getattr(file_like_or_path, "name", str(file_like_or_path)).lower()
@@ -4474,7 +4601,10 @@ def read_table_columns(
                 pd.read_excel(file_like_or_path, nrows=0, engine=EXCEL_ENGINE).columns
             )
         if name.endswith((".tsv", ".tab", ".csv", ".txt", ".xls", ".xlsx")):
-            return _header(file_like_or_path, _sniff_delimiter(file_like_or_path, name))
+            return _delimited_columns(
+                _without_preamble(file_like_or_path, name, limit=_HEADER_MAX_BYTES),
+                name,
+            )
         # Rewound afterwards too (the `finally`): the caller reads the table
         # again, and a buffer left at its end reads as an empty file.
         return list(read_table(file_like_or_path).columns)
@@ -4497,6 +4627,24 @@ def _feather_columns(file_like_or_path: _TableSource) -> list[str]:
 
         _rewind(file_like_or_path)
         return list(feather.read_table(file_like_or_path).schema.names)
+
+
+def _delimited_columns(buf: _TableSource, name: str) -> list[str]:
+    """A delimited table's column names, without the blank one a delimiter at
+    the end of the header line adds (see `_without_trailing_blank`): judged
+    by the header line alone, so the pass reads no rows. A column it leaves
+    out is one with no name to map it by."""
+    line = _first_line(_peek(buf, _HEADER_MAX_BYTES))[0]
+    sep = _delimiter_of(line, name)
+    columns = _header(buf, sep)
+    if (
+        columns
+        and line.endswith(sep.encode())
+        and isinstance(columns[-1], str)
+        and _UNNAMED.fullmatch(columns[-1])
+    ):
+        columns.pop()
+    return columns
 
 
 def _header(buf: _TableSource, sep: str) -> list[str]:
@@ -5256,8 +5404,9 @@ def read_table_sample(
     _rewind(file_like_or_path)
     try:
         if name.endswith(delimited):
-            sep = _sniff_delimiter(file_like_or_path, name)
-            return _read_delimited(file_like_or_path, sep, None, nrows=nrows)
+            source = _without_preamble(file_like_or_path, name, limit=_SAMPLE_BYTES)
+            sep = _sniff_delimiter(source, name)
+            return _read_delimited(source, sep, None, nrows=nrows)
         if not name.endswith(".zip"):
             return pd.DataFrame()
         with zipfile.ZipFile(file_like_or_path) as zf:

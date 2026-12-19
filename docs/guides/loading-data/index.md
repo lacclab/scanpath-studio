@@ -1,6 +1,6 @@
 ---
 title: "Load eye-tracking data"
-description: "Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI or Pupil Labs, with fixations, word boxes and raw gaze, or open a public reading corpus."
+description: "Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI, Pupil Labs or OGAMA, with fixations, word boxes and raw gaze, or open a public reading corpus."
 ---
 
 # Data Management

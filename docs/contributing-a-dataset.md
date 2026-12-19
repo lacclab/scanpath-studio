@@ -16,7 +16,7 @@ examples.
 
 If your corpus is two tables with recognizable column names, **no**. The generic
 loader already takes a list or glob of files and auto-detects EyeLink, Gazepoint,
-Tobii, SMI, Pupil Labs and snake_case columns.
+Tobii, SMI, Pupil Labs, OGAMA and snake_case columns.
 
 An adapter handles what the generic loader can't guess: files to pick out of a
 larger release, many per-trial files to concatenate, word boxes shared by every

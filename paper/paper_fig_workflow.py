@@ -29,7 +29,7 @@ import plotly.graph_objects as go
 from matplotlib import font_manager
 from matplotlib.font_manager import FontProperties
 from matplotlib.lines import Line2D
-from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.text import Text
 
 import scanpath_studio as sps
@@ -42,8 +42,9 @@ from scanpath_studio.file_citation import stamp
 
 INK = "#111111"
 MUTED = "#555555"
-NAVY = "#1f3864"  # the block headers
-FRAME = "#222222"
+ICON = "#333333"  # the icons and the Word boxes glyph
+FRAME = "#777777"  # a block's frame
+RULE = "#9a9a9a"  # under a section heading
 
 # The files every panel is drawn from (written by figure1_inputs.py): the
 # made-up sentence, its two readings and a settings file per Scanpath View panel.
@@ -313,22 +314,18 @@ class _Canvas:
     def block(self, rect: Rect, number: str, title: str) -> None:
         """A framed block with its numbered title above it."""
         x, top = rect[:2]
-        self.box(rect, fc="none", ec=FRAME, lw=1.0)
+        self.box(rect, fc="none", ec=FRAME, lw=0.6)
         y = top - TITLE_H / 2 - 0.01
-        badge = (x + 0.08, self.height - y)  # inches from the bottom-left corner
-        self.fig.add_artist(
-            Circle(badge, 0.075, transform=self.fig.dpi_scale_trans, fc=NAVY, ec="none")
-        )
-        # Two characters (2a) set smaller, to stay inside the badge.
-        self.line(x + 0.08, y, number, 7.5 if len(number) == 1 else 6.3,
-                  ha="center", weight="bold", color="white")  # fmt: skip
-        self.line(x + 0.2, y, title, 10.5, weight="bold", color=INK)
+        mark = self.line(x, y, number, 10.5, weight="bold", color=MUTED)
+        self.line(x + self.width(mark) + 0.07, y, title, 10.5, weight="bold", color=INK)
 
     def bar(self, x: float, top: float, w: float, s: str) -> float:
-        """A navy header across a block; returns the y below it."""
-        self.box((x, top, w, BAR_H), zorder=0, fc=NAVY, ec="none")
-        self.line(x + w / 2, top + BAR_H / 2, s, 8, ha="center", weight="bold",
-                  color="white")  # fmt: skip
+        """A section heading across a block, ruled below; returns the y below it."""
+        self.line(x + w / 2, top + BAR_H / 2 - 0.01, s, 8, ha="center", weight="bold",
+                  color=INK)  # fmt: skip
+        self.fig.add_artist(Line2D(*zip(self.xy(x, top + BAR_H), self.xy(x + w, top + BAR_H),
+                                        strict=True),
+                                   transform=self.fig.transFigure, color=RULE, lw=0.5))  # fmt: skip
         return top + BAR_H
 
     def icon(
@@ -336,7 +333,7 @@ class _Canvas:
     ) -> Text:
         """A Phosphor icon centered on (x, y)."""
         font, glyphs = _icons()
-        style = {"color": NAVY, "ha": "center", "va": "center"} | kw
+        style = {"color": ICON, "ha": "center", "va": "center"} | kw
         return self.text(x, y, glyphs[name], fontproperties=font, fontsize=size,
                          **style)  # fmt: skip
 
@@ -346,12 +343,6 @@ class _Canvas:
         width = self.width(text)
         text.remove()
         return width
-
-    def item(self, x: float, y: float, icon: str, label: str, size: float = 8) -> float:
-        """An icon and its label; returns the x after them."""
-        self.icon(x + 0.07, y, icon, size + 1.5)
-        text = self.line(x + 0.17, y, label, size, color=INK)
-        return x + 0.17 + self.width(text)
 
     def arrow(self, x0: float, x1: float, y: float) -> None:
         self.fig.add_artist(
@@ -460,7 +451,7 @@ def _glyph_aois(canvas: _Canvas, x: float, y: float) -> None:
     for text, w in zip(texts, widths, strict=True):
         text.set_x(canvas.xy(left, y)[0])
         canvas.box((left - gap / 2, y - 0.065, w + gap, 0.13),
-                   zorder=1, fc="none", ec=NAVY, lw=0.7)  # fmt: skip
+                   zorder=1, fc="none", ec=ICON, lw=0.6)  # fmt: skip
         left += w + gap
 
 
@@ -538,9 +529,8 @@ def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
             tx += thumb_w + THUMB_GAP
         y += thumb_h
     y += ROW_H / 2 + 0.03
-    canvas.item(x, y, "sliders-horizontal",
-                f"{N_OPTIONS} customization options, and an animated replay",
-                size=8.5)  # fmt: skip
+    canvas.line(x, y, f"{N_OPTIONS} customization options, and an animated replay",
+                8.5, color=MUTED)  # fmt: skip
 
 
 def _key(
@@ -584,12 +574,12 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
         canvas.view((tx, view_top, thumb_w, thumb_h), views[name])
         tx += thumb_w + THUMB_GAP
     y += LABEL_H / 2 + 0.02 + thumb_h + ROW_H / 2 + 0.03
-    canvas.item(
+    canvas.line(
         x,
         y,
-        "squares-four",
         f"{N_CORPUS_VIEWS} charts and tables, by text, participant, group or sentence",
-        size=8.5,
+        8.5,
+        color=MUTED,
     )
 
 
@@ -617,11 +607,11 @@ def _export_block(canvas: _Canvas, rect: Rect) -> None:
     y += annotate_units * row_h / 2
     for k, (icon, label) in enumerate(annotate):
         cx = x + PAD + inner * (k + 0.5) / 3
-        canvas.icon(cx, y - 0.07, icon, 16)
+        canvas.icon(cx, y - 0.07, icon, 14)
         canvas.line(cx, y + 0.13, label, SIDE_SIZE, color=INK, ha="center")
     y += annotate_units * row_h / 2 + SECTION_GAP
     list_w = 0.3 + max(
-        max(canvas.measure(label, SIDE_SIZE + 0.5, weight="bold"),
+        max(canvas.measure(label, SIDE_SIZE),
             canvas.measure(detail, SIDE_SIZE - 1))
         for _, items in sections for _, label, detail in items
     )  # fmt: skip
@@ -629,16 +619,15 @@ def _export_block(canvas: _Canvas, rect: Rect) -> None:
     for title, items in sections:
         y = canvas.bar(x + PAD, y, inner, title) + row_h / 2
         for icon, label, detail in items:
-            canvas.icon(left + 0.11, y, icon, 17)
-            canvas.line(left + 0.3, y - 0.065, label, SIDE_SIZE + 0.5, color=INK,
-                        weight="bold")  # fmt: skip
+            canvas.icon(left + 0.11, y, icon, 14)
+            canvas.line(left + 0.3, y - 0.065, label, SIDE_SIZE, color=INK)
             canvas.line(left + 0.3, y + 0.08, detail, SIDE_SIZE - 1, color=MUTED)
             y += row_h
         y += SECTION_GAP - row_h / 2
 
 
 LOOP_H = 0.32  # in, under the blocks, for the arrow back from Export to Load
-LOOP_LABEL = "Reopen from the settings file: same data, same view, same figure"
+LOOP_LABEL = "The settings file reopens the same figure"
 
 
 def _reopen_loop(canvas: _Canvas, bottom: float, export: Rect) -> None:
@@ -649,26 +638,26 @@ def _reopen_loop(canvas: _Canvas, bottom: float, export: Rect) -> None:
     x_to = MARGIN + LOAD_W / 2
     to_fig = canvas.fig.transFigure
     path = (canvas.xy(x_from, bottom), canvas.xy(x_from, y), canvas.xy(x_to, y))
-    canvas.fig.add_artist(Line2D(*zip(*path, strict=True), color=NAVY, lw=1.4,
+    canvas.fig.add_artist(Line2D(*zip(*path, strict=True), color=INK, lw=0.8,
                                  transform=to_fig))  # fmt: skip
     canvas.fig.add_artist(
         FancyArrowPatch(
             canvas.xy(x_to, y),
             canvas.xy(x_to, bottom),
             transform=to_fig,
-            arrowstyle="-|>,head_length=4,head_width=2.5",
-            color=NAVY,
-            lw=1.4,
+            arrowstyle="-|>",
+            mutation_scale=8,
+            color=INK,
+            lw=0.8,
             shrinkA=0,
             shrinkB=0,
         )
     )
     # The label sits on the line, on a white patch that breaks it.
-    label_w = canvas.measure(LOOP_LABEL, 9) + 0.3
+    label_w = canvas.measure(LOOP_LABEL, 8.5) + 0.16
     left = WIDTH / 2 - label_w / 2
     canvas.box((left, y - 0.1, label_w, 0.2), zorder=2, fc="white", ec="none")
-    canvas.icon(left + 0.12, y, "arrows-counter-clockwise", 11, zorder=3)
-    canvas.line(left + 0.25, y, LOOP_LABEL, 9, color=INK, zorder=3)
+    canvas.line(left + 0.08, y, LOOP_LABEL, 8.5, color=INK, zorder=3)
 
 
 def workflow_fig(views: dict[str, View], out: Path) -> None:

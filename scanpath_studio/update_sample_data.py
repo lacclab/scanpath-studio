@@ -40,6 +40,7 @@ from PIL import Image
 from .datasets import (
     ONESTOP_MONITOR,
     ONESTOP_PARTS,
+    compose_onestop_ids,
     onestop_parts_as_screens,
 )
 
@@ -281,23 +282,8 @@ def add_unique_ids(df: pd.DataFrame) -> pd.DataFrame:
     missing = [col for col in required if col not in df.columns]
     if missing:
         raise RuntimeError(f"Missing required columns for id creation: {missing}")
-    df = normalize_flags(df)
-    df["unique_paragraph_id"] = (
-        df["article_batch"].astype(str)
-        + "_"
-        + df["article_id"].astype(str)
-        + "_"
-        + df["paragraph_id"].astype(str)
-        + "_"
-        + df["difficulty_level"].astype(str)
-    )
-    # The demo keeps first readings only (`filter_demo`), so a reader reads each
-    # paragraph once and reader + paragraph is the whole trial identity — the
-    # same id `datasets._compose_onestop_ids` gives that trial in the corpus.
-    df["unique_trial_id"] = (
-        df["participant_id"].astype(str) + "_" + df["unique_paragraph_id"]
-    )
-    return df
+    # The sample contains one regime. The full loader supplies the same IDs.
+    return compose_onestop_ids(normalize_flags(df))
 
 
 def pick_demo_slice(

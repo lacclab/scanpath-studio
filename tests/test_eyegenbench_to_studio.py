@@ -101,7 +101,7 @@ def tree(tmp_path):
     run.mkdir(parents=True)
     pd.concat(
         [
-            # Two draws of Alpha r1's trial: only the first is kept.
+            # Two draws of Alpha r1's trial: both are kept.
             _model("Alpha_r1_p1", "Alpha_p1", "Alpha_r1", [0, 1, 2], draw=0),
             _model("Alpha_r1_p1", "Alpha_p1", "Alpha_r1", [2, 2], draw=1),
             # A trial no corpus has.
@@ -148,12 +148,12 @@ def test_corpora_leave_out_combined_tables(script, tree):
     assert script.corpora(tree[0]) == ["Alpha", "Beta"]
 
 
-def test_a_full_run_keeps_one_draw_per_trial_under_its_human_trial(script, tree, cache):
+def test_each_draw_links_to_its_human_trial(script, tree, cache):
     added = _run(script, tree, "Alpha")
     (model,) = added["Alpha"]["models"]
     assert (model["source"], model["kind"]) == ("EZ-Reader", "benchmark run")
     assert (model["trials"], model["unmatched_trials"]) == (1, 0)
-    assert model["dropped_draw_rows"] == 2
+    assert model["predictions"] == 2
     full_runs = json.loads((tree[3] / "full_runs.json").read_text())
     assert full_runs["models"]["ezreader"]["unmatched_rows"] == 1
 
@@ -166,10 +166,13 @@ def test_a_full_run_keeps_one_draw_per_trial_under_its_human_trial(script, tree,
         script.corpus_regimes(root, "Alpha"),
     )
     generated = fixations[fixations["scanpath_source"] == "EZ-Reader"]
-    assert set(generated["unique_participant_id"]) == {"Alpha_r1 · EZ-Reader"}
+    assert set(generated["unique_participant_id"]) == {"Alpha_r1"}
     assert set(generated["source_trial"]) == {"Alpha_r1_p1"}
     # A model's reading is a trial of its own.
-    assert set(generated["unique_trial_id"]) == {"Alpha_r1_p1 · EZ-Reader"}
+    assert generated["unique_trial_id"].nunique() == 2
+    assert set(generated["draw"]) == {0, 1}
+    assert set(generated["path_source"]) == {"predicted"}
+    assert fixations["unique_participant_id"].nunique() == 2
     readers = fixations.groupby("unique_trial_id")["unique_participant_id"].nunique()
     assert (readers == 1).all()
     assert set(generated["run_type"]) == {"benchmark run"}
@@ -183,7 +186,7 @@ def test_a_full_run_keeps_one_draw_per_trial_under_its_human_trial(script, tree,
     }
     assert model["regimes"] == {"benchmark: new reader": 1}
     # Labels come from the paragraph's word list, by 0-based index.
-    assert list(generated["ia_label"]) == ["the", "quick", "fox"]
+    assert list(generated["ia_label"]) == ["the", "quick", "fox", "fox", "fox"]
     assert set(fixations["text_language"]) == {"en"}
 
 
@@ -201,7 +204,7 @@ def test_the_dataset_reaches_the_apps_list_without_word_boxes(script, tree, cach
     names = {d["name"]: d for d in api.cache_status()["datasets"]}
     assert set(names) == {"EyeGenBench · Alpha", "EyeGenBench · Beta"}
     assert names["EyeGenBench · Alpha"]["rows"] == {
-        "fixations": 6 + 3,
+        "fixations": 6 + 3 + 2,
         "raw_gaze": 0,
         "words": 0,
     }

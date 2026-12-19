@@ -57,7 +57,7 @@ A cohort profile's **Methods draft** records its measure, grouping, normalizatio
 
 ### Rerun an overview or word profile
 
-Save the recipe alongside the CSV from a text or participant summary, a **Cohort profile**, or **Groups → Difference word profile** or **Overlaid word profiles**. For two groups, the recipe records each group’s name and constraints, and for a difference which group was subtracted. Add `--figure profile.pdf` to draw the chart as Corpus Analysis drew it, with its **Chart layout**. New recipes save the column mappings, filename-derived columns and character-box merges used at import. Supply the original files to reproduce the CSV.
+Save the recipe alongside the CSV from a text or participant summary, a **Cohort profile**, **Measure vs feature**, or **Groups → Difference word profile** or **Overlaid word profiles**. For two groups, the recipe records each group’s name and constraints, and for a difference which group was subtracted. Add `--figure profile.pdf` to draw the chart as Corpus Analysis drew it, with its **Chart layout**. New recipes save the column mappings, filename-derived columns and character-box merges used at import. Supply the original files to reproduce the CSV.
 
 ```
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv

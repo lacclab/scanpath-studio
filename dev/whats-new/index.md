@@ -18,6 +18,8 @@
 - The Python loaders (`load_scanpath_data`, `load_raw_gaze`, `propose_schema`, `add_dataset`) take `derive=` and the CLI takes `--derive` and `--derive-split`, to make columns such as a participant ID from file names, as the import screen's Derive columns from text does; Share → Code now writes these rules for the dataset it loads, instead of asking you to recreate the columns (a second dataset compared with it still gets that note).
 - Character boxes can be merged into word boxes in code: merge_character_boxes=True on load_scanpath_data and add_dataset, --merge-character-boxes on the CLI, and Share → Code writes it for a dataset added with the merge.
 - Python and the command line read a setup file saved with Download setup file: setup_file= on load_scanpath_data, load_raw_gaze and add_dataset, and --setup-file, load your tables with its mapping, column derivation, extra fields, character-box merge and screen.
+- Corpus Analysis's Chart layout sets the chart's width and can draw both axes as lines with outside ticks (`--width`, `--axis-lines`, `axis_lines=`).
+- Corpus Analysis → Per text → Measure vs feature has a Chart layout panel (size, fonts, titles, ticks, axis ranges, dot size and opacity, trend line width), and its recipe redraws the table and the chart with `scanpath-studio recipe`, `plot_analysis_recipe` and `scanpath-studio corpus --kind feature`.
 
 ### Changed
 
@@ -27,6 +29,7 @@
 - Trial ID now uses exactly the columns you select in all three tables. Include session or trial index in that mapping when it distinguishes recordings. Studio no longer appends repeat numbers.
 - An eye column (`EYE_USED`, `EYE_TRACKED`, `eye`) now reads as `L` / `R` for every spelling of the left and right eye (`LEFT`, `Right`, …), in the app, the API and exports: a script that compares it with `"LEFT"` should compare with `"L"`.
 - Gaze positions recorded as fractions of the screen (Gazepoint's FPOGX/FPOGY, Pupil Labs' normalized positions) are now scaled to the screen's pixels: the Recording setup screen in the app, screen_size= in Python, --screen-size on the command line, else 2560 × 1440, which the import says it assumed.
+- Measure vs feature shows r and n inside the plot instead of in the chart title, where a long title cut them off, and draws its dots in the Figure style's primary color.
 
 ### Fixed
 
@@ -55,6 +58,7 @@
 - OGAMA's fixation export loads: the `#` lines above its header are skipped, and its participant, start time, duration and fixation number columns are found. A delimiter at the end of every line (Tobii Pro Lab, Gazepoint and OGAMA exports) no longer adds an empty column to the column lists (zipped files still list it).
 - Pupil Cloud fixation exports find their trial in `section id`, so they load without mapping it by hand.
 - PDF exports keep the full figure, including the bottom and right edges of the plot frame.
+- A Corpus Analysis recipe downloaded with no trial filters replays with `scanpath-studio recipe` instead of being refused as having no trial selection.
 
 ## Release v0.53.0
 

@@ -2692,6 +2692,8 @@
 <li>The Python loaders (<code>load_scanpath_data</code>, <code>load_raw_gaze</code>, <code>propose_schema</code>, <code>add_dataset</code>) take <code>derive=</code> and the CLI takes <code>--derive</code> and <code>--derive-split</code>, to make columns such as a participant ID from file names, as the import screen's Derive columns from text does; Share → Code now writes these rules for the dataset it loads, instead of asking you to recreate the columns (a second dataset compared with it still gets that note).</li>
 <li>Character boxes can be merged into word boxes in code: merge_character_boxes=True on load_scanpath_data and add_dataset, --merge-character-boxes on the CLI, and Share → Code writes it for a dataset added with the merge.</li>
 <li>Python and the command line read a setup file saved with Download setup file: setup_file= on load_scanpath_data, load_raw_gaze and add_dataset, and --setup-file, load your tables with its mapping, column derivation, extra fields, character-box merge and screen.</li>
+<li>Corpus Analysis's Chart layout sets the chart's width and can draw both axes as lines with outside ticks (<code>--width</code>, <code>--axis-lines</code>, <code>axis_lines=</code>).</li>
+<li>Corpus Analysis → Per text → Measure vs feature has a Chart layout panel (size, fonts, titles, ticks, axis ranges, dot size and opacity, trend line width), and its recipe redraws the table and the chart with <code>scanpath-studio recipe</code>, <code>plot_analysis_recipe</code> and <code>scanpath-studio corpus --kind feature</code>.</li>
 </ul>
 <h3 id="exec-19--changed">Changed<a class="headerlink" href="#exec-19--changed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2701,6 +2703,7 @@
 <li>Trial ID now uses exactly the columns you select in all three tables. Include session or trial index in that mapping when it distinguishes recordings. Studio no longer appends repeat numbers.</li>
 <li>An eye column (<code>EYE_USED</code>, <code>EYE_TRACKED</code>, <code>eye</code>) now reads as <code>L</code> / <code>R</code> for every spelling of the left and right eye (<code>LEFT</code>, <code>Right</code>, …), in the app, the API and exports: a script that compares it with <code>"LEFT"</code> should compare with <code>"L"</code>.</li>
 <li>Gaze positions recorded as fractions of the screen (Gazepoint's FPOGX/FPOGY, Pupil Labs' normalized positions) are now scaled to the screen's pixels: the Recording setup screen in the app, screen_size= in Python, --screen-size on the command line, else 2560 × 1440, which the import says it assumed.</li>
+<li>Measure vs feature shows r and n inside the plot instead of in the chart title, where a long title cut them off, and draws its dots in the Figure style's primary color.</li>
 </ul>
 <h3 id="exec-19--fixed">Fixed<a class="headerlink" href="#exec-19--fixed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2729,6 +2732,7 @@
 <li>OGAMA's fixation export loads: the <code>#</code> lines above its header are skipped, and its participant, start time, duration and fixation number columns are found. A delimiter at the end of every line (Tobii Pro Lab, Gazepoint and OGAMA exports) no longer adds an empty column to the column lists (zipped files still list it).</li>
 <li>Pupil Cloud fixation exports find their trial in <code>section id</code>, so they load without mapping it by hand.</li>
 <li>PDF exports keep the full figure, including the bottom and right edges of the plot frame.</li>
+<li>A Corpus Analysis recipe downloaded with no trial filters replays with <code>scanpath-studio recipe</code> instead of being refused as having no trial selection.</li>
 </ul>
 <h2 id="exec-19--release-v0530">Release v0.53.0<a class="headerlink" href="#exec-19--release-v0530" title="Permanent link">&para;</a></h2>
 <h3 id="exec-19--feature-highlights">Feature highlights<a class="headerlink" href="#exec-19--feature-highlights" title="Permanent link">&para;</a></h3>

@@ -3502,7 +3502,7 @@ and manage saved work without opening the app:</p>
 </tr>
 <tr>
 <td><a href="#recipe"><code>recipe</code></a></td>
-<td>Recreate a cohort profile CSV from its saved recipe</td>
+<td>Recreate a Corpus Analysis table and its chart from its saved recipe</td>
 </tr>
 <tr>
 <td><a href="#add"><code>add</code></a></td>
@@ -6215,7 +6215,7 @@ flag given changes that figure.</p>
 <td><code>--input</code></td>
 <td><code>PATH</code></td>
 <td>required</td>
-<td>The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (<code>--series-col</code>), the mean (<code>--value-col</code>) and either lo and hi or sd.</td>
+<td>The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (<code>--series-col</code>), the mean (<code>--value-col</code>) and either lo and hi or sd. feature reads the feature column and the value column, plus optional word_text.</td>
 </tr>
 <tr>
 <td><code>--recipe</code></td>
@@ -6225,9 +6225,9 @@ flag given changes that figure.</p>
 </tr>
 <tr>
 <td><code>--kind</code></td>
-<td><code>overview</code>, <code>profile</code>, <code>distribution</code>, <code>difference</code></td>
+<td><code>overview</code>, <code>profile</code>, <code>distribution</code>, <code>difference</code>, <code>feature</code></td>
 <td>—</td>
-<td>A corpus overview, per-word profile, distribution or difference profile. Required without <code>--recipe</code>.</td>
+<td>A corpus overview, per-word profile, distribution, difference profile or measure vs feature chart. Required without <code>--recipe</code>.</td>
 </tr>
 <tr>
 <td><code>--overview-spread</code></td>
@@ -6282,6 +6282,18 @@ flag given changes that figure.</p>
 <td><code>A B</code></td>
 <td>—</td>
 <td>A difference's two groups, as its color bar names them.</td>
+</tr>
+<tr>
+<td><code>--feature-label</code></td>
+<td><code>FEATURE_LABEL</code></td>
+<td>—</td>
+<td>A feature chart's feature, as its x axis names it (default: Feature).</td>
+</tr>
+<tr>
+<td><code>--categorical</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw a feature chart's feature as categories, a box per category.</td>
 </tr>
 </tbody>
 </table>
@@ -6419,6 +6431,24 @@ flag given changes that figure.</p>
 <td>Size of each dot.</td>
 </tr>
 <tr>
+<td><code>--marker-opacity</code></td>
+<td><code>0-1</code></td>
+<td>—</td>
+<td>Opacity of the dots, above 0 and at most 1.</td>
+</tr>
+<tr>
+<td><code>--trend-line-width</code></td>
+<td><code>PX</code></td>
+<td>—</td>
+<td>Width of a feature chart's trend line.</td>
+</tr>
+<tr>
+<td><code>--axis-lines</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw both axes as lines, with their ticks outside.</td>
+</tr>
+<tr>
 <td><code>--error-bar-thickness</code></td>
 <td><code>PX</code></td>
 <td>—</td>
@@ -6434,8 +6464,8 @@ flag given changes that figure.</p>
 </table>
 </div>
 <h2 id="recipe">recipe<a class="headerlink" href="#recipe" title="Permanent link">&para;</a></h2>
-<p>Recreate an <strong>Overview</strong>, <strong>Cohort profile</strong>, <strong>Difference word profile</strong> or
-<strong>Overlaid word profiles</strong> CSV from its downloaded JSON recipe and source
+<p>Recreate an <strong>Overview</strong>, <strong>Cohort profile</strong>, <strong>Measure vs feature</strong>,
+<strong>Difference word profile</strong> or <strong>Overlaid word profiles</strong> CSV from its downloaded JSON recipe and source
 tables, and with <code>--figure</code> its chart. Recipes include the original column mappings. If raw gaze
 supplied the text IDs used by a metadata filter, pass its files with <code>--raw-gaze</code>.
 The command identifies any missing metadata or annotation input and verifies

@@ -782,7 +782,9 @@ For a walkthrough inside the import wizard, choose **Setup help → Show setup g
 
 When some fixations have no usable position, the import reports how many it can plot. This count includes positions recovered from matching word boxes. Review the X and Y mappings or use **Open tables** after import to inspect the rows. You can still use a chart such as duration by fixation index without positions.
 
-To import similar files again, click **Download setup file** before **Add dataset**. Next time, choose **Start from** → **A setup file** and upload your tables: the column mapping, derived columns, character-box merge and recording setup are filled in.
+To reuse a mapping, choose **Start from** → **A dataset you added**, select the dataset and click **Copy column mapping**. You can do this before or after uploading your tables. Your recording setup and other import choices stay the same. Check any columns the app couldn't match and adjust the fields before clicking **Add dataset**. **Undo** restores the previous mapping.
+
+Use **Copy its setup** to copy the recording setup, extra fields, column derivation and character-box merge setting as well. To reuse a setup on another computer, click **Download setup file** before **Add dataset**. On the other computer, choose **Start from** → **A setup file** and upload the setup file and your tables.
 
 \[!\[
 
@@ -877,7 +879,9 @@ Click a table name to jump to its rows. **Tables** shows fixations, words, raw g
 
 To switch datasets, open **Dataset library**. Search by name or filter by source, then click a dataset to open its overview. **Select dataset** lists the datasets on this computer; the library also lists the [public datasets](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md) not downloaded yet. **Saved work** shows what will reopen next time. On a local install, **Dataset downloads** lists the public datasets on disk and lets you choose where future downloads go.
 
-Use **Edit dataset** to change its name, column mapping, recording setup or metadata, then click **Save changes**. **Download setup file** saves the mapping, recording setup and character-box merge, so you can apply them to similar data.
+Use **Edit dataset** to change its name, column mapping, recording setup or metadata, then click **Save changes**. To reuse another imported dataset's mapping, open the dataset you want to change. Under **Data tables & column mapping**, select the other dataset under **Copy from** and click **Copy column mapping**. Review the fields before saving. The source dataset stays unchanged.
+
+**Download setup file** saves the mapping, recording setup and character-box merge, so you can apply them to similar data.
 
 A dataset keeps a copy of the files it was added from, whether it was added in the app, with `add_dataset` or with `scanpath-studio add`. So the editor offers every column in them, including those not kept when it was added, and saving reads them again as they were read when the dataset was added, under the new mapping. The copy never leaves the app: exports, Share links, Share → Code and setup files never include it. The app on your computer saves it with the dataset, compressed; the hosted app holds it only while your session lasts.
 
@@ -5506,6 +5510,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Corpus Analysis charts have a Chart layout (height, font and text color, chart and axis titles with the y title beside the axis or above the plot, ticks, axis ranges or a word window, legend placement, dot and range-line sizes), saved in the analysis recipe so `scanpath-studio recipe --figure`, `scanpath-studio corpus --recipe` and `api.plot_analysis_recipe` redraw the chart; `plot_corpus_figure` and `scanpath-studio corpus` take the same options.
 - Groups → Overlaid word profiles draws both groups' word profiles along one text with their spread bands, and its recipe replays the table; split groups can be given their own names (Group A name, Group B name), which charts, tables and recipes use.
 - Charts in the Scanpath View take your own axis titles (or none), a vertical title above the plot, a tick step and suffix and a fixed axis range, and every figure takes an axis and legend text color, in the app, links, settings files, `render` and the API.
+- When adding or editing a dataset, you can copy another dataset's column mapping while keeping your recording setup and other settings.
 
 ### Changed
 

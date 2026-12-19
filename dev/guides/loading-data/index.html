@@ -2775,10 +2775,16 @@ EyeLink's <code>IA_*</code> columns are detected.</p>
 plot. This count includes positions recovered from matching word boxes. Review
 the X and Y mappings or use <strong>Open tables</strong> after import to inspect the rows.
 You can still use a chart such as duration by fixation index without positions.</p>
-<p>To import similar files again, click <span class="sps-icon" data-icon="download" aria-hidden="true"></span> <strong>Download setup file</strong>
-before <strong>Add dataset</strong>. Next time, choose <strong>Start from</strong> → <strong>A setup file</strong> and
-upload your tables: the column mapping, derived columns, character-box merge
-and recording setup are filled in.</p>
+<p>To reuse a mapping, choose <strong>Start from</strong> → <strong>A dataset you added</strong>, select
+the dataset and click <strong>Copy column mapping</strong>. You can do this before or after
+uploading your tables. Your recording setup and other import choices stay the
+same. Check any columns the app couldn't match and adjust the fields before
+clicking <strong>Add dataset</strong>. <strong>Undo</strong> restores the previous mapping.</p>
+<p>Use <strong>Copy its setup</strong> to copy the recording setup, extra fields, column
+derivation and character-box merge setting as well. To reuse a setup on
+another computer, click <span class="sps-icon" data-icon="download" aria-hidden="true"></span> <strong>Download setup file</strong> before
+<strong>Add dataset</strong>. On the other computer, choose <strong>Start from</strong> → <strong>A setup
+file</strong> and upload the setup file and your tables.</p>
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../../assets/workflows/add-your-data_poster.webp" data-autoplay
        aria-label="Importing a Fixations table and a Words table">
@@ -2926,7 +2932,11 @@ will reopen next time. On a local install, <strong>Dataset downloads</strong> li
 public datasets on disk and lets you choose where future downloads go.</p>
 <p>Use <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> to change its name, column mapping,
 recording setup or metadata, then click <span class="sps-icon" data-icon="check" aria-hidden="true"></span> <strong>Save changes</strong>.
-<strong>Download setup file</strong> saves the mapping, recording setup and character-box
+To reuse another imported dataset's mapping, open the dataset you want to
+change. Under <strong>Data tables &amp; column mapping</strong>, select the other dataset
+under <strong>Copy from</strong> and click <strong>Copy column mapping</strong>. Review the fields
+before saving. The source dataset stays unchanged.</p>
+<p><strong>Download setup file</strong> saves the mapping, recording setup and character-box
 merge, so you can apply them to similar data.</p>
 <p>A dataset keeps a copy of the files it was added from, whether it was added in
 the app, with <code>add_dataset</code> or with <code>scanpath-studio add</code>. So the editor offers

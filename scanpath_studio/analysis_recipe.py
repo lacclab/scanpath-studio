@@ -1013,12 +1013,15 @@ def _profile_options(
 
 def _check_column_mapping(schema: object) -> None:
     """Raise ``ValueError`` unless ``schema`` maps each field to a source
-    column, a list of them, or nothing."""
+    column, a list of them, or nothing. Its units and screen size are read
+    with it (`data.declared_screen_size`)."""
+    from .data_fields import column_fields
+
     if any(
         v is not None
         and not isinstance(v, str)
         and not (isinstance(v, list) and all(isinstance(c, str) for c in v))
-        for v in _object(schema, "column mapping").values()
+        for v in column_fields(_object(schema, "column mapping")).values()
     ):
         raise ValueError("A column mapping must name source columns.")
 
@@ -1123,10 +1126,12 @@ def load_recipe_sources(
     keep_columns: Iterable[str] | None = None,
     trial_parts_manifest: dict[str, Any] | None = None,
     derive: DeriveLike | None = None,
+    screen_size: tuple[int, int] | None = None,
 ) -> tuple[ScanpathData, pd.DataFrame | None]:
     """Apply the recipe's upload mapping and wizard steps to the supplied
     source files. ``derive`` adds rules (``api.load_scanpath_data``'s) after
-    the recipe's own derive lines."""
+    the recipe's own derive lines; ``screen_size`` is
+    ``api.load_scanpath_data``'s."""
     from . import api, data
 
     inputs = _object(_object(recipe, "recipe").get("inputs", {}), "inputs")
@@ -1184,9 +1189,12 @@ def load_recipe_sources(
         fix_schema=fix_schema,
         keep_columns=sorted(kept | set(keep_columns or ())),
         trial_parts_manifest=trial_parts_manifest,
+        screen_size=screen_size,
     )
     samples = (
-        api.load_raw_gaze(raw_gaze, raw_gaze_schema=gaze_schema)
+        api.load_raw_gaze(
+            raw_gaze, raw_gaze_schema=gaze_schema, screen_size=screen_size
+        )
         if raw_gaze is not None
         else None
     )

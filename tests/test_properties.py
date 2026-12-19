@@ -4442,3 +4442,33 @@ def test_a_recorded_derive_line_reads_back_as_the_rule_a_script_writes(
     (written,) = parse_derive(rule)
     assert (written.table, written.line) == (recorded.table, recorded.line)
     assert not written.recorded
+
+
+@given(st.integers(1, 20_000), st.integers(1, 20_000))
+def test_a_screen_size_reads_back_however_it_is_written(width, height):
+    for written in ([width, height], (width, height), f"{width}x{height}"):
+        assert data.declared_screen_size({"screen_size": written}) == (width, height)
+
+
+@given(
+    st.lists(st.floats(0, 1, allow_nan=False), min_size=2, max_size=20),
+    st.integers(100, 5000),
+    st.integers(100, 5000),
+)
+def test_screen_fractions_scale_into_the_screen(fractions, width, height):
+    assume(any(0 < f < 1 for f in fractions))
+    raw = pd.DataFrame(
+        {"trial": "t1", "duration": 100, "FPOGX": fractions, "FPOGY": fractions}
+    )
+    schema = {
+        "trial": "trial",
+        "duration": "duration",
+        "x": "FPOGX",
+        "y": "FPOGY",
+        "screen_size": [width, height],
+    }
+    with pytest.warns(UserWarning, match="fractions of the screen"):
+        frame = data.normalize(TableKind.FIXATIONS, raw, schema).frame
+    assert frame["x"].between(0, width).all()
+    assert frame["y"].between(0, height).all()
+    assert frame["x"].to_numpy() == pytest.approx(np.array(fractions) * width)

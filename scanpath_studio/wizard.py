@@ -88,6 +88,8 @@ from .data import (
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
+    screen_fraction_issues,
+    screen_fractions,
     source_file_regex_collisions,
     stamp_source,
     text_word_id_issues,
@@ -99,7 +101,9 @@ from .data import (
     words_with_several_boxes,
 )
 from .data_fields import (
+    ALTERNATIVES,
     PARTICIPANT_CANDIDATES,
+    SCREEN_SIZE_KEY,
     TableKind,
     TableName,
 )
@@ -1223,6 +1227,64 @@ def _c_unnamed_participant_issues(
     table: str,
 ) -> list[str]:
     return unnamed_participant_issues(_raw, _schema, table=table)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_screen_fraction_issues(
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+    table: str,
+) -> list[str]:
+    return screen_fraction_issues(_raw, _schema, table=table)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_screen_fractions(
+    _raw: pd.DataFrame,
+    x: object,
+    y: object,
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+) -> bool:
+    return screen_fractions(_raw, {"x": x, "y": y}) is not None
+
+
+def _scale_fractions_to_setup(draft: WizardDraft, setup: SetupSnapshot) -> list[str]:
+    """Give each Fixations or Raw gaze table whose positions are fractions of
+    the screen the *Recording setup* screen to scale them to, so they land on
+    the canvas the figures are drawn on. Returns a *Recording setup* blocker
+    when word boxes in pixels need that screen to be the real one."""
+    fractional = False
+    for d in (draft.fixations, draft.raw_gaze):
+        if d.present and _c_screen_fractions(
+            d.raw, d.schema.get("x"), d.schema.get("y"), frame_fingerprint(d.raw)
+        ):
+            fractional = True
+            d.schema[SCREEN_SIZE_KEY] = (
+                f"{int(setup.canvas_width)}x{int(setup.canvas_height)}"
+            )
+        else:
+            d.schema.pop(SCREEN_SIZE_KEY, None)
+    boxes = draft.words.present and ALTERNATIVES[TableKind.WORDS].met_by(
+        draft.words.schema
+    )
+    # Fixations that name each row's screen are scaled to it instead.
+    own_canvas = all(
+        draft.fixations.schema.get(key) for key in ("canvas_width", "canvas_height")
+    )
+    if (
+        fractional
+        and boxes
+        and not own_canvas
+        and setup.screen_provenance is not Provenance.MEASURED
+    ):
+        return [
+            f"{SETUP_GROUP_LABELS['screen']} (the gaze positions are fractions "
+            "of the screen and the word boxes are pixels, so give the "
+            f"resolution: {_SCREEN_KNOW})"
+        ]
+    return []
 
 
 @st.cache_data(show_spinner=False)
@@ -5959,6 +6021,17 @@ def _render_normalization_notes(s6: DeltaGenerator, draft: WizardDraft) -> None:
                 d.spec.title,
             ):
                 s6.warning(f"{ICONS['warning']} {line}")
+    # The fixations' own say so among their normalization notes above.
+    gaze = draft.raw_gaze
+    if gaze.present and SCREEN_SIZE_KEY in gaze.schema:
+        for line in _c_screen_fraction_issues(
+            gaze.raw,
+            gaze.schema,
+            frame_fingerprint(gaze.raw),
+            _schema_key(gaze.schema),
+            gaze.spec.title,
+        ):
+            s6.warning(f"{ICONS['warning']} {line}")
 
 
 def _render_pair_notes(
@@ -6158,9 +6231,10 @@ def render_data_setup(*, active: bool) -> UploadResult:
     # The foot trails every part, not just the upload/mapping one.
     s6 = body.container()
 
-    setup_blockers = [
+    setup_blockers: list[str] = [
         SETUP_GROUP_LABELS[g] for g, p in setup_snapshot.provenance.items() if p is None
     ]
+    setup_blockers += _scale_fractions_to_setup(draft, setup_snapshot)
     # `nothing_uploaded` is its own term (not folded into `problems`/
     # `setup_blockers`): a restored setup config can answer every group with
     # nothing uploaded, which must still block — there is nothing to add.

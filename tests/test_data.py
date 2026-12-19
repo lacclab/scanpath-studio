@@ -2765,3 +2765,124 @@ class TestUnnamedParticipants:
             assert not data_module.unnamed_participant_issues(
                 frame, schema, table="Fixations"
             ), schema
+
+
+class TestScreenFractions:
+    """X/Y recorded as fractions of the screen are scaled to its pixels."""
+
+    @staticmethod
+    def _fixations(**columns):
+        return pd.DataFrame({"trial": ["t1", "t1"], "duration": [200, 220], **columns})
+
+    def _load(self, raw, **schema):
+        schema = {"trial": "trial", "duration": "duration", **schema}
+        return normalize(TableKind.FIXATIONS, raw, schema)
+
+    def test_gazepoint_fractions_scale_to_the_assumed_screen(self):
+        raw = self._fixations(FPOGX=[0.25, 0.5], FPOGY=[0.5, 1.0])
+        with pytest.warns(UserWarning, match=r"2560 × 1440 px screen.*assumed"):
+            loaded = self._load(raw, x="FPOGX", y="FPOGY")
+        assert loaded.frame["x"].tolist() == [640, 1280]
+        assert loaded.frame["y"].tolist() == [720, 1440]
+        assert loaded.names.scaled_from_fractions
+
+    def test_the_mapping_s_screen_size_is_used_and_not_called_assumed(self):
+        raw = self._fixations(FPOGX=[0.25, 0.5], FPOGY=[0.5, 1.0])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            frame = self._load(
+                raw, x="FPOGX", y="FPOGY", screen_size=[1920, 1080]
+            ).frame
+        messages = " ".join(str(w.message) for w in caught)
+        assert "1920 × 1080 px screen" in messages
+        assert "assumed" not in messages
+        assert frame["x"].tolist() == [480, 960]
+        assert frame["y"].tolist() == [540, 1080]
+
+    def test_a_written_out_size_reads_too(self):
+        assert data_module.declared_screen_size({"screen_size": "1600x900"}) == (
+            1600,
+            900,
+        )
+        assert data_module.declared_screen_size({"screen_size": None}) is None
+
+    @pytest.mark.parametrize("size", [[0, 900], "wide", [1600], 1600])
+    def test_an_unreadable_size_blocks_the_mapping(self, size):
+        schema = {"trial": "trial", "x": "x", "y": "y", "screen_size": size}
+        blockers = data_module.validate_fix_schema(schema)
+        assert any("screen_size" in b for b in blockers)
+
+    def test_a_size_for_word_boxes_blocks_the_mapping(self):
+        schema = {"trial": "t", "screen_size": [1920, 1080]}
+        assert any("screen_size" in b for b in data_module.validate_word_schema(schema))
+
+    def test_each_row_s_canvas_wins(self):
+        raw = self._fixations(
+            FPOGX=[0.5, 0.5], FPOGY=[0.5, 0.5], w=[1000, 1000], h=[500, 500]
+        )
+        with pytest.warns(UserWarning, match="each row's screen"):
+            frame = self._load(
+                raw, x="FPOGX", y="FPOGY", canvas_width="w", canvas_height="h"
+            ).frame
+        assert frame["x"].tolist() == [500, 500]
+        assert frame["y"].tolist() == [250, 250]
+
+    def test_pupil_core_y_counts_from_the_bottom(self):
+        raw = self._fixations(x_norm=[0.5, 0.5], y_norm=[0.25, 1.0])
+        with pytest.warns(UserWarning, match="y counted from the bottom"):
+            frame = self._load(
+                raw, x="x_norm", y="y_norm", screen_size=[1000, 1000]
+            ).frame
+        assert frame["y"].tolist() == [750, 0]
+
+    def test_an_unnamed_column_of_fractions_is_found_by_its_values(self):
+        raw = self._fixations(gx=[0.2, 0.4], gy=[0.3, 0.3])
+        with pytest.warns(UserWarning, match="fractions of the screen"):
+            frame = self._load(raw, x="gx", y="gy", screen_size=[1000, 1000]).frame
+        assert frame["x"].tolist() == pytest.approx([200, 400])
+
+    def test_pixel_positions_are_read_as_they_are(self):
+        raw = self._fixations(x=[120.5, 300.0], y=[80.0, 80.0])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            loaded = self._load(raw, x="x", y="y", screen_size=[1000, 1000])
+        assert loaded.frame["x"].tolist() == [120.5, 300.0]
+        assert not loaded.names.scaled_from_fractions
+
+    def test_editing_a_loaded_table_does_not_scale_it_again(self):
+        raw = self._fixations(FPOGX=[0.25, 0.5], FPOGY=[0.5, 1.0])
+        with pytest.warns(UserWarning):
+            stored = self._load(raw, x="FPOGX", y="FPOGY").frame
+        remapped = data_module.remap_normalized_frame(
+            stored,
+            {"trial": "trial_id", "x": "x", "y": "y", "duration": "duration_ms"},
+            kind="fixations",
+        ).frame
+        assert remapped["x"].tolist() == [640, 1280]
+
+    def test_raw_gaze_fractions_scale_too(self):
+        raw = pd.DataFrame({"trial": ["t1"] * 2, "BPOGX": [0.5, 1], "BPOGY": [0, 1]})
+        schema = {"trial": "trial", "x": "BPOGX", "y": "BPOGY", "screen_size": "100x50"}
+        with pytest.warns(UserWarning, match="Raw gaze: the positions"):
+            frame = normalize(TableKind.RAW_GAZE, raw, schema).frame
+        assert frame["x"].tolist() == [50, 100]
+        assert frame["y"].tolist() == [0, 50]
+
+    def test_the_screen_estimate_leaves_fractions_out(self):
+        fixations = self._fixations(FPOGX=[0.25, 0.5], FPOGY=[0.5, 1.0])
+        _, geometry = data_module.canvas_geometry_frames(
+            None, None, fixations, {"x": "FPOGX", "y": "FPOGY"}
+        )
+        assert geometry.empty
+
+    def test_pixels_under_a_fraction_header_are_read_as_they_are(self):
+        # A file converted to pixels before upload keeps Gazepoint's headers.
+        raw = self._fixations(FPOGX=[640.0, 1280.0], FPOGY=[720.0, 700.0])
+        frame = self._load(raw, x="FPOGX", y="FPOGY").frame
+        assert frame["x"].tolist() == [640, 1280]
+
+    def test_a_fraction_header_needs_no_value_strictly_inside(self):
+        raw = self._fixations(FPOGX=[0.0, 1.0], FPOGY=[0.0, 1.0])
+        with pytest.warns(UserWarning, match="fractions of the screen"):
+            frame = self._load(raw, x="FPOGX", y="FPOGY", screen_size="100x50").frame
+        assert frame["x"].tolist() == [0, 100]

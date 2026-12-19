@@ -23,6 +23,7 @@
 - PoTeC records how positions were reconstructed. The EyeGenBench importer keeps every model draw and links it to the original reader and trial.
 - Trial ID now uses exactly the columns you select in all three tables. Include session or trial index in that mapping when it distinguishes recordings. Studio no longer appends repeat numbers.
 - An eye column (`EYE_USED`, `EYE_TRACKED`, `eye`) now reads as `L` / `R` for every spelling of the left and right eye (`LEFT`, `Right`, …), in the app, the API and exports: a script that compares it with `"LEFT"` should compare with `"L"`.
+- Gaze positions recorded as fractions of the screen (Gazepoint's FPOGX/FPOGY, Pupil Labs' normalized positions) are now scaled to the screen's pixels: the Recording setup screen in the app, screen_size= in Python, --screen-size on the command line, else 2560 × 1440, which the import says it assumed.
 
 ### Fixed
 

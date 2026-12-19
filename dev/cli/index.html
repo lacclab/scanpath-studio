@@ -3625,7 +3625,7 @@ has a flag.</p>
 </tr>
 <tr>
 <td>set the screen size</td>
-<td><code>--canvas WIDTHxHEIGHT</code>. <code>--crop-to-data</code> frames the data instead of the whole screen, with <code>--crop-margin PX</code> around it (default: 5% of the data's extent, at least 20 px)</td>
+<td><code>--canvas WIDTHxHEIGHT</code>, which also scales gaze positions recorded as fractions of the screen (Gazepoint's <code>FPOGX</code>, Pupil Labs' normalized positions); <code>--screen-size WIDTHxHEIGHT</code> scales them on <code>analyze</code>, <code>export</code>, <code>check</code> and <code>recipe</code> too (default 2560x1440, and the load says it assumed it). <code>--crop-to-data</code> frames the data instead of the whole screen, with <code>--crop-margin PX</code> around it (default: 5% of the data's extent, at least 20 px)</td>
 </tr>
 <tr>
 <td>color fixations</td>
@@ -4107,6 +4107,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>COLUMN [COLUMN ...]</code></td>
 <td>—</td>
 <td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--screen-size</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>The screen in px, e.g. 1920x1080, that gaze positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, unless the column mapping gives a screen_size. Default: <code>--canvas</code> where the command has it, else 2560x1440. Pixel positions are read as they are. Same as screen_size= in api.load_scanpath_data.</td>
 </tr>
 <tr>
 <td><code>--eye</code></td>
@@ -6000,6 +6006,12 @@ and the command exits with an error that names it.</p>
 <td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
 </tr>
 <tr>
+<td><code>--screen-size</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>The screen in px, e.g. 1920x1080, that gaze positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, unless the column mapping gives a screen_size. Default: <code>--canvas</code> where the command has it, else 2560x1440. Pixel positions are read as they are. Same as screen_size= in api.load_scanpath_data.</td>
+</tr>
+<tr>
 <td><code>--participant-metadata</code></td>
 <td><code>FILE [FILE ...]</code></td>
 <td>—</td>
@@ -6457,6 +6469,12 @@ the regenerated CSV against the checksum in the recipe when available.</p>
 <td><code>COLUMN [COLUMN ...]</code></td>
 <td>—</td>
 <td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--screen-size</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>The screen in px, e.g. 1920x1080, that gaze positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, unless the column mapping gives a screen_size. Default: <code>--canvas</code> where the command has it, else 2560x1440. Pixel positions are read as they are. Same as screen_size= in api.load_scanpath_data.</td>
 </tr>
 <tr>
 <td><code>--participant-metadata</code></td>

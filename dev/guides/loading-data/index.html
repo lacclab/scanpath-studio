@@ -2715,7 +2715,14 @@ then matches both IDs.</p>
 <h3 id="tables">Files and units<a class="headerlink" href="#tables" title="Permanent link">&para;</a></h3>
 <ul>
 <li>CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files</li>
-<li>Positions in pixels</li>
+<li>Positions in pixels. Positions recorded as fractions of the screen, such
+  as Gazepoint's <code>FPOGX</code>/<code>FPOGY</code> or Pupil Labs' normalized positions, are
+  scaled to the screen under <strong>Recording setup</strong>, or to 2560 × 1440 px when
+  none is given; the import says which. When the dataset also has word boxes
+  in pixels, give the real resolution so the two line up. In code, pass
+  <code>screen_size=(1920, 1080)</code> to <code>load_scanpath_data</code> or <code>load_raw_gaze</code> (or
+  <code>screen_size</code> in the column mapping); on the command line, <code>--screen-size
+  1920x1080</code> (<code>render</code> also reads <code>--canvas</code>).</li>
 <li>Times in milliseconds. A time column whose header names its unit, such as
   <code>[s]</code>, <code>[μs]</code> or <code>[ns]</code>, is converted. For a column whose header doesn't,
   pick its unit in the box under the column on the import screen, such as

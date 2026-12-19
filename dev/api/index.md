@@ -129,6 +129,7 @@ load_scanpath_data(
     image_pattern=DEFAULT_STIMULUS_IMAGE_PATTERN,
     keep_columns=None,
     eye=None,
+    screen_size=None,
     names=NAMES_SOURCE,
     include_source_cells=False,
     _row_counts=None,
@@ -161,6 +162,7 @@ Parameters:
 - **`image_pattern`** (`str`, default: `DEFAULT_STIMULUS_IMAGE_PATTERN` ) – The file to look for under image_root, with {placeholders} naming the rows' canonical columns: "{text_id}.png", "{participant_id}/{trial_id}.png".
 - **`keep_columns`** (`Iterable[str] | None`, default: `None` ) – Further columns of your own to carry through under their own names, such as a pupil size or a detection confidence, from whichever table has them, so a figure can color, hover or plot by them. The app's Extra fields to keep; render --keep-columns.
 - **`eye`** (`str | None`, default: `None` ) – Keep the fixations of one eye, "L" or "R", of a recording that names each fixation's eye (a binocular EDF, SMI BeGaze's Eye L/R, an EYE_USED column), numbered again 1, 2, … per reading. None or "Both" keeps every eye. The app's Eye trial filter; render --eye.
+- **`screen_size`** (`tuple[int, int] | str | None`, default: `None` ) – The screen, (width, height) in px or "1920x1080", that fixation positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, when the mapping gives no screen_size of its own. Left out, 2560 × 1440, and the load warns that it assumed it. Pixel positions are read as they are. The fixations record the screen, so a figure drawn from them is drawn on it. --screen-size on the command line.
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" keeps the dataset's column names; "canonical" returns the internal names, the same for every dataset, for code that works across datasets.
 
 Returns:
@@ -273,6 +275,7 @@ load_raw_gaze(
     *,
     raw_gaze_schema=None,
     eye=None,
+    screen_size=None,
     names=NAMES_SOURCE,
     _row_counts=None,
     _schemas=None,
@@ -288,6 +291,7 @@ Parameters:
 - **`table`** (`TablesLike`) – A DataFrame, path, glob or list of paths, as load_scanpath_data takes. Columns are auto-detected the same way.
 - **`raw_gaze_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column, replacing auto-detection. Start from propose_schema(table, "raw_gaze").
 - **`eye`** (`str | None`, default: `None` ) – Keep the samples of one eye, "L" or "R", as load_scanpath_data's eye keeps fixations. None or "Both" keeps every eye.
+- **`screen_size`** (`tuple[int, int] | str | None`, default: `None` ) – The screen, (width, height) in px, that positions recorded as fractions of the screen are scaled to, as load_scanpath_data's screen_size scales fixations.
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" keeps the table's column names; "canonical" returns the internal ones.
 
 Returns:

@@ -22,6 +22,7 @@ from scanpath_studio.constants import (
     DATA_WORKSPACE_KEY,
     DATASET_ALIASES_KEY,
     DEMO_CHOICE,
+    MECO_RELEASE_CHOICES,
     ONESTOP_REGIME_CHOICES,
     POTEC_CHOICE,
 )
@@ -40,6 +41,7 @@ from tests.conftest import (
 pytestmark = pytest.mark.timeout(240)
 
 ONESTOP_ROW = corpus_row_token("onestop")
+MECO_ROW = corpus_row_token("meco")
 ORDINARY = ONESTOP_REGIME_CHOICES["ordinary"]
 SEEKING = ONESTOP_REGIME_CHOICES["information_seeking"]
 
@@ -48,10 +50,15 @@ SEEKING = ONESTOP_REGIME_CHOICES["information_seeking"]
 def nothing_downloaded(monkeypatch, tmp_path):
     """No public corpus on this computer, whatever the machine has fetched."""
     monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
-    for const in ("POTEC_DEFAULT_DIR", "ONESTOP_PUBLIC_DEFAULT_DIR"):
+    for const in (
+        "POTEC_DEFAULT_DIR",
+        "ONESTOP_PUBLIC_DEFAULT_DIR",
+        "MECO_PUBLIC_DEFAULT_DIR",
+    ):
         monkeypatch.setattr(dataset_registry, const, str(tmp_path / const.lower()))
     monkeypatch.setattr(datasets, "potec_present", lambda root: False)
     monkeypatch.setattr(datasets, "onestop_present", lambda *a, **k: False)
+    monkeypatch.setattr(datasets, "meco_present", lambda *a, **k: False)
 
 
 def _hosted(monkeypatch) -> None:
@@ -181,7 +188,11 @@ class TestOpenAPublicDataset:
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
         assert at.session_state[app.DATASET_KIND_FILTER_KEY] == ["Public"]
         shown = {b.key for b in at.button if str(b.key).startswith("dataset_open_")}
-        assert shown == {_open_key(POTEC_CHOICE), _open_key(ONESTOP_ROW)}
+        assert shown == {
+            _open_key(POTEC_CHOICE),
+            _open_key(ONESTOP_ROW),
+            _open_key(MECO_ROW),
+        }
 
     def test_the_data_page_menu_has_it_too(self, nothing_downloaded):
         at = _boot(view_library=True)
@@ -201,6 +212,28 @@ class TestOpenAPublicDataset:
             and "template=dataset_suggestion.md" in str(c.value)
             for c in at.caption
         )
+
+
+class TestOneMecoRow:
+    def test_the_library_lists_meco_once_and_asks_for_the_release(
+        self, nothing_downloaded
+    ):
+        at = _boot(view_library=True)
+        rows = _rows(at)
+        assert MECO_ROW in rows.index
+        for label in MECO_RELEASE_CHOICES.values():
+            assert label not in rows.index
+        assert rows.loc[MECO_ROW, "Trials"] == sum(
+            counts["Trials"]
+            for counts in dataset_registry._MECO_RELEASE_COUNTS.values()
+        )
+        _click(at, _open_key(MECO_ROW))
+        assert armed_dialog(at) == dialogs.ChooseVariant(MECO_ROW)
+        labels = [b.label for b in at.button if str(b.key).startswith("variant_open_")]
+        assert labels == [
+            md_literal(dataset_registry.picker_name_for(token))
+            for token in MECO_RELEASE_CHOICES.values()
+        ]
 
 
 class TestOneOneStopRow:

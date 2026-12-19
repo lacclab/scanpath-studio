@@ -106,6 +106,7 @@ DATA_WORK = [
     # many round trips.
     (datasets, "potec_present"),
     (datasets, "onestop_present"),
+    (datasets, "meco_present"),
 ]
 #: The figure builders: a plot setting may redraw, nothing else may.
 FIGURE_WORK = [
@@ -556,7 +557,12 @@ def test_no_dataset_open_reads_nothing_and_a_rerun_does_no_work(
     monkeypatch.setenv(OPEN_EMPTY_ENV, "1")
     at = _drawn(view, {})
     assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
-    presence = {"potec_present", "onestop_present", "sample_data_present"}
+    presence = {
+        "potec_present",
+        "onestop_present",
+        "meco_present",
+        "sample_data_present",
+    }
     loaded = {
         name: n
         for name, n in work.items()
@@ -582,7 +588,7 @@ def test_a_rerun_of_the_dataset_library_does_no_work(work):
     pin_data_view(at, section=DATA_LIBRARY)
     at.run()
     assert not at.exception, at.exception
-    checks = ("potec_present", "onestop_present", "sample_data_present")
+    checks = ("potec_present", "onestop_present", "meco_present", "sample_data_present")
     assert all(work[name] for name in checks), "nothing was checked"
     work.reset()
     # AppTest does not echo the selected tab, so the library is asked for again.

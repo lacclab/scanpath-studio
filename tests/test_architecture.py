@@ -341,6 +341,7 @@ STREAMLIT_FREE = frozenset(
         "progress",
         "publication",
         "rail_settings",
+        "rda",
         "readings",
         "replay_frames",
         "sample_store",

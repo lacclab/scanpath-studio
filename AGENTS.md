@@ -139,8 +139,10 @@ scanpath_studio/
 │  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
 │  ├─ phrases.py, phrases_ui.py  session-local phrase underlines for matching passages
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
-│  ├─ datasets.py        public-corpus loaders: PoTeC, OneStop; the experimental MultiplEYE reader;
-│  │                     the sample data's download
+│  ├─ datasets.py        public-corpus loaders: PoTeC, OneStop, MECO (word boxes rebuilt from
+│  │                     popEye's letter cells); the experimental MultiplEYE reader; the sample
+│  │                     data's download
+│  ├─ rda.py             a reader for R `.rda` files (MECO's reports), in place of AGPL pyreadr
 │  ├─ sample_store.py    where the sample data is (the package folder, else the per-user download),
 │  │                     the archive it downloads from (URL, SHA-256) and its reproducible build
 │  ├─ eyelink.py         the experimental EyeLink EDF import: the `edf2asc` wrapper (found, never

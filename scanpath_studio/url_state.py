@@ -38,6 +38,7 @@ from .code_snippet import (
     SOURCE_AUTHOR,
     SOURCE_DEMO,
     SOURCE_EXAMPLE,
+    SOURCE_MECO,
     SOURCE_ONESTOP,
     SOURCE_POTEC,
     SOURCE_SYNTHETIC,
@@ -78,6 +79,7 @@ from .constants import (
     VIEW_SCANPATH,
     builtin_token,
     drift_correction_enabled,
+    meco_release_for_choice,
     onestop_regime_for_choice,
     plural,
     preprocessing_enabled,
@@ -3432,6 +3434,15 @@ def _corpus_snippet_source(data_choice: str) -> SnippetSource | None:
             label=corpus_label,
             options={
                 "root": _corpus_root("potec_dir", "data/PoTeC", downloadable=True)
+            },
+        )
+    if release := meco_release_for_choice(corpus_label or data_choice):
+        return SnippetSource(
+            kind=SOURCE_MECO,
+            label=corpus_label or data_choice,
+            options={
+                "root": _corpus_root("meco_dir", "data/MECO", downloadable=True),
+                "release": release,
             },
         )
     if regime := onestop_regime_for_choice(corpus_label or data_choice):

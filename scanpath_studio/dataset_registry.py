@@ -44,6 +44,9 @@ from scanpath_studio.constants import (
     EXAMPLE_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
+    MECO_PUBLIC_DEFAULT_DIR,
+    MECO_RELEASE_CHOICES,
+    MECO_RELEASE_LABELS,
     ONESTOP_CHOICE,
     ONESTOP_PUBLIC_DEFAULT_DIR,
     ONESTOP_REGIME_CHOICES,
@@ -61,10 +64,14 @@ from scanpath_studio.dataset_table import (
     CatalogueEntry,
 )
 from scanpath_studio.datasets import (
+    MECO_CANVAS,
+    MECO_FIX_SCHEMA,
+    MECO_WORD_SCHEMA,
     ONESTOP_MONITOR,
     POTEC_FIX_SCHEMA,
     POTEC_MONITOR,
     POTEC_WORD_SCHEMA,
+    meco_download_bytes,
     onestop_download_bytes,
 )
 from scanpath_studio.icons import ICONS, spoken
@@ -125,6 +132,24 @@ OneStop datasets, and the app reads only this dataset's part of them:
 ```
 <dir>/
 {listing}
+```
+"""
+
+
+def _meco_structure_md(release: str) -> str:
+    """Expected-files note for one MECO release's dataset."""
+    from scanpath_studio import datasets
+
+    spec = datasets.MECO_RELEASES[release]
+    return f"""\
+**Expected files**: this release's two OSF reports, directly in the folder or
+fetched by **Download**. The four MECO datasets can share the folder. The
+first load builds this release's tables from them and saves them beside the
+reports, as `meco_{release}_*.parquet`:
+```
+<dir>/
+├─ {spec.fixations_file}
+└─ {spec.words_file}
 ```
 """
 
@@ -458,6 +483,23 @@ def _onestop_public_folder() -> str:
     return _dataset_folder(
         "onestop_public", download_target(ONESTOP_PUBLIC_DEFAULT_DIR)
     )
+
+
+def _meco_folder() -> str:
+    """The MECO folder, which every release's dataset shares."""
+    return _dataset_folder("meco", download_target(MECO_PUBLIC_DEFAULT_DIR))
+
+
+def _meco_files_present(release: str) -> bool:
+    from scanpath_studio import datasets
+
+    return datasets.meco_present(_meco_folder(), release=release)
+
+
+def _meco_download_files(release: str) -> list[Path]:
+    from scanpath_studio import datasets
+
+    return datasets.meco_files(_meco_folder(), release=release)
 
 
 def _potec_files_present() -> bool:
@@ -833,6 +875,55 @@ def _load_onestop_regime_source(
         return pd.DataFrame(), pd.DataFrame()
 
 
+def _load_meco_release_source(
+    location_host: DeltaGenerator | None = None, *, release: str
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Loader for one MECO release's dataset, from OSF.
+
+    Each release (reader group and wave) is its own entry in the dataset
+    table, holding every lab of that release. Its two reports download once
+    into one folder the four releases share; the first load builds the tables
+    from them (`datasets.meco_raw_frames`).
+
+    ``location_host`` is the data-location sub-slot.
+    """
+    from scanpath_studio import datasets
+
+    loc = location_host if location_host is not None else st.container()
+    choice = MECO_RELEASE_CHOICES[release]
+    root = _dataset_dir_input(
+        loc,
+        default_dir=download_target(MECO_PUBLIC_DEFAULT_DIR),
+        dir_help="The folder to download the MECO reports into. They stay "
+        "there, so only the first load downloads them. The four MECO datasets "
+        "can share it.",
+        structure_md=_meco_structure_md(release),
+        key_prefix="meco",
+    )
+    present = datasets.meco_present(root, release=release)
+    _remember_files_present(choice, root, present=present)
+    ready = _dataset_access_status(
+        loc,
+        root=root,
+        present=present,
+        download=lambda r: datasets.download_meco(r, release=release),
+        size_hint=human_size(meco_download_bytes([release])),
+        # Per release: two releases' Download buttons must not share a key.
+        key_prefix=f"meco_{release}",
+        label=picker_name_for(choice),
+    )
+    if not ready:
+        return load_sample_data()
+    try:
+        return data_source.editable_public_frames(data_source.Public(choice), root)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        loc.error(
+            f"Couldn't load MECO from `{root}`: {exc}. Check it holds the "
+            "**Expected files**."
+        )
+        return pd.DataFrame(), pd.DataFrame()
+
+
 # A `files_present` check that trips over a malformed file must degrade to "not
 # here", not crash the app: `KeyError` is in here because it escapes the usual IO
 # triple.
@@ -979,6 +1070,116 @@ def _onestop_regime_entry(regime: str) -> dict[str, Any]:
     )
 
 
+#: What each MECO release's dataset says about itself.
+_MECO_RELEASE_DESCRIPTIONS = {
+    "l1_wave1": "native readers in 13 labs, each reading the same 12 "
+    "encyclopedic texts translated into its own language (Dutch, English, "
+    "Estonian, Finnish, German, Greek, Hebrew, Italian, Korean, Norwegian, "
+    "Russian, Spanish, Turkish).",
+    "l1_wave2": "native readers in 16 labs, each reading the same 12 "
+    "encyclopedic texts translated into its own language (Basque, Brazilian "
+    "Portuguese, simplified and traditional Chinese, Danish, English, German, "
+    "Hindi, Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
+    "l2_wave1": "readers of English as a second language in 12 labs, "
+    "reading 12 English texts.",
+    "l2_wave2": "readers of English as a second language in 16 labs, "
+    "reading 12 English texts.",
+}
+
+#: The labs a release's word boxes cannot be rebuilt for: their reports do
+#: not say which letter or line each fixation fell on.
+_MECO_LABS_WITHOUT_BOXES = {"l2_wave2": "ch_s"}
+
+
+def _meco_release_entry(release: str) -> dict[str, Any]:
+    """The registry entry for one MECO release's dataset."""
+    label = MECO_RELEASE_LABELS[release]
+    note = (
+        "Word boxes are rebuilt, not recorded: MECO publishes none, so each "
+        "word's box is placed from the letter cells its readers' fixations "
+        "were assigned to. Fixations are drawn where they were recorded, on a "
+        "1920 × 1080 px screen: the reports don't record each lab's monitor, "
+        "and every lab's text fits that one."
+    )
+    if lab := _MECO_LABS_WITHOUT_BOXES.get(release):
+        note += (
+            f" The {lab} lab's report does not say which letter each fixation "
+            "fell on, so its texts have no word boxes."
+        )
+    counts = _MECO_RELEASE_COUNTS.get(release)
+    extra = (
+        dict(
+            published_counts=counts,
+            published_counts_source=(
+                "Counted from the OSF reports at the version this release pins, "
+                "by this app's own load."
+            ),
+        )
+        if counts
+        else {}
+    )
+    return dict(
+        **extra,
+        loader=partial(_load_meco_release_source, release=release),
+        family="meco",
+        variant=label,
+        files_present=partial(_meco_files_present, release),
+        folder=_meco_folder,
+        download_files=partial(_meco_download_files, release),
+        downloadable=True,
+        download_size=human_size(meco_download_bytes([release])),
+        # The schema `load_meco` uses, so the app's Trial ID is the headless
+        # one: reader + text.
+        declared_schemas=(MECO_WORD_SCHEMA, MECO_FIX_SCHEMA),
+        # Not a recorded monitor: the canvas every lab's text fits, so the
+        # screen reads as assumed (an overlay of two MECO readings is
+        # cautioned like any two assumed screens).
+        monitor=MECO_CANVAS,
+        monitor_assumed=True,
+        short=PUBLIC_CORPUS_NAMES[MECO_RELEASE_CHOICES[release]],
+        meco_release=release,
+        language="Multilingual (L1)" if release.startswith("l1") else "English (L2)",
+        size=f"{label} · every lab, from the OSF release",
+        description=f"MECO, {label}: {_MECO_RELEASE_DESCRIPTIONS[release]}",
+        link="https://meco-read.com",
+        reading_note=note,
+    )
+
+
+#: Each release's figures, counted from the reports at the OSF version
+#: `datasets` pins, through this app's own load and `_dataset_counts`.
+_MECO_RELEASE_COUNTS: dict[str, dict[str, int]] = {
+    "l1_wave1": {
+        "Participants": 580,
+        "Texts": 156,
+        "Trials": 5240,
+        "Words": 855425,
+        "Fixations": 1197535,
+    },
+    "l1_wave2": {
+        "Participants": 654,
+        "Texts": 192,
+        "Trials": 7540,
+        "Words": 1309950,
+        "Fixations": 1885819,
+    },
+    "l2_wave1": {
+        "Participants": 542,
+        "Texts": 144,
+        "Trials": 6501,
+        "Words": 898129,
+        "Fixations": 1211338,
+    },
+    "l2_wave2": {
+        "Participants": 663,
+        "Texts": 192,
+        "Trials": 7755,
+        "Words": 1022513,
+        "Fixations": 1415138,
+    },
+}
+
+
 #: Corpora published as several datasets, one per variant. A registry entry
 #: joins one by naming it as its ``family``, with its ``variant`` label. The
 #: Dataset library and the docs list the corpus once, and the library asks for
@@ -1003,6 +1204,23 @@ PUBLIC_DATASET_FAMILIES: dict[str, dict[str, object]] = {
             "Participants from the OneStop paper (Berzak et al. 2025). Texts are "
             "the 330 each first-reading regime covers. Trials and fixations add "
             "up the four reading regimes' own counts."
+        ),
+    ),
+    "meco": dict(
+        name="MECO — Multilingual Eye-movement Corpus",
+        short="MECO",
+        variant_kind="reader group and wave",
+        language="Multilingual",
+        link="https://meco-read.com",
+        provides="Fixations with their recorded positions, and word boxes "
+        "rebuilt from them. One dataset per reader group and wave: "
+        + ", ".join(MECO_RELEASE_LABELS.values())
+        + ".",
+        download_size=human_size(meco_download_bytes(MECO_RELEASE_CHOICES)),
+        published_counts_source=(
+            "Trials, words and fixations add up the four releases' own counts. "
+            "Readers and texts are not added up: the same texts recur across "
+            "releases, and a reader can be in more than one."
         ),
     ),
 }
@@ -1058,6 +1276,11 @@ PUBLIC_DATASET_REGISTRY: dict[str, Any] = {
     **{
         ONESTOP_REGIME_CHOICES[regime]: _onestop_regime_entry(regime)
         for regime in ONESTOP_REGIME_CHOICES
+    },
+    # One dataset per reader group and wave, each holding every lab.
+    **{
+        MECO_RELEASE_CHOICES[release]: _meco_release_entry(release)
+        for release in MECO_RELEASE_CHOICES
     },
 }
 

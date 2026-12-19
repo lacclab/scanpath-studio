@@ -26,6 +26,7 @@ from .constants import (
     PUBLIC_DATASETS_CHOICE,
     SYNTHETIC_CHOICE,
     UPLOAD_CHOICE,
+    meco_release_for_choice,
     onestop_regime_for_choice,
 )
 from .data import (
@@ -103,6 +104,8 @@ class Public:
                 parts=datasets.onestop_regime_parts(regime),
                 variant="public",
             )
+        if release := meco_release_for_choice(self.label):
+            return datasets.meco_raw_frames(root, release=release)
         return datasets.potec_raw_frames(root)
 
 
@@ -402,6 +405,8 @@ def _public_ready_cached(label: str, root: str, short: str) -> tuple[bool, str]:
                 parts=datasets.onestop_regime_parts(regime),
                 variant="public",
             )
+        elif release := meco_release_for_choice(label):
+            present = datasets.meco_present(root, release=release)
         elif _POTEC_LABEL_HINT in label:
             present = datasets.potec_present(root)
         else:
@@ -476,10 +481,12 @@ def _comparison_frames(
     progress.report()
     if isinstance(source, Public):
         words, fixations = source.load(root)
-        if not onestop_regime_for_choice(source.label):
-            loaded = datasets.normalize_potec(words, fixations, names="canonical")
-        else:
+        if onestop_regime_for_choice(source.label):
             loaded = api.load_scanpath_data(words, fixations, names="canonical")
+        elif meco_release_for_choice(source.label):
+            loaded = datasets.normalize_meco(words, fixations, names="canonical")
+        else:
+            loaded = datasets.normalize_potec(words, fixations, names="canonical")
     else:
         # The example study's own loader raises, where `Example.load` would
         # draw its message here, in a cached function.
@@ -528,7 +535,9 @@ def snapshot_for(
         canvas_width=int(width),
         canvas_height=int(height),
         screen_provenance=(
-            Provenance.MEASURED if authoritative else Provenance.ESTIMATED
+            dataset_setup.declared_screen_provenance(name)
+            if authoritative
+            else Provenance.ESTIMATED
         ),
         geometry_provenance=Provenance.ASSUMED,
         text_provenance=Provenance.ASSUMED,

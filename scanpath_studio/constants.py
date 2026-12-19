@@ -469,12 +469,32 @@ ONESTOP_REGIME_SOURCE_TOKENS = {
     regime: f"onestop_{regime}" for regime in ONESTOP_REGIME_LABELS
 }
 
+#: MECO (the Multilingual Eye-movement Corpus) is published as four datasets,
+#: one per reader group and wave, each its own entry in the picker; these are
+#: their labels, by the release name `datasets.load_meco` takes. The four share
+#: one download folder.
+MECO_PUBLIC_DEFAULT_DIR = "data/MECO"
+MECO_RELEASE_LABELS = {
+    "l1_wave1": "L1 · Wave 1",
+    "l1_wave2": "L1 · Wave 2",
+    "l2_wave1": "L2 · Wave 1",
+    "l2_wave2": "L2 · Wave 2",
+}
+#: Release → the registry label of that release's dataset.
+MECO_RELEASE_CHOICES = {
+    release: f"MECO — {label}" for release, label in MECO_RELEASE_LABELS.items()
+}
+
 #: Stable short names shared by the public corpus registry and script links.
 PUBLIC_CORPUS_NAMES = {
     POTEC_CHOICE: "PoTeC",
     **{
         ONESTOP_REGIME_CHOICES[regime]: f"OneStop · {label}"
         for regime, label in ONESTOP_REGIME_LABELS.items()
+    },
+    **{
+        MECO_RELEASE_CHOICES[release]: f"MECO · {label}"
+        for release, label in MECO_RELEASE_LABELS.items()
     },
 }
 
@@ -494,6 +514,7 @@ RESERVED_SOURCE_NAMES = frozenset(
         POTEC_CHOICE,
         ONESTOP_CHOICE,
         *ONESTOP_REGIME_CHOICES.values(),
+        *MECO_RELEASE_CHOICES.values(),
     }
 )
 
@@ -538,6 +559,11 @@ def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
 def onestop_regime_for_choice(choice: str | None) -> str | None:
     """The regime a OneStop dataset label names, else ``None``."""
     return next((r for r, c in ONESTOP_REGIME_CHOICES.items() if c == choice), None)
+
+
+def meco_release_for_choice(choice: str | None) -> str | None:
+    """The release a MECO dataset label names, else ``None``."""
+    return next((r for r, c in MECO_RELEASE_CHOICES.items() if c == choice), None)
 
 
 VIEW_SCANPATH = "Scanpath Visualization"

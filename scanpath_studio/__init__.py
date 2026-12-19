@@ -36,6 +36,7 @@ __all__ = [
     "load_authored_scanpath",
     "load_example_data",
     "load_example_raw_gaze",
+    "load_meco",
     "load_onestop",
     "load_participant_metadata",
     "load_potec",
@@ -97,7 +98,13 @@ _HELD_BACK_EXPORTS |= {"check_data_health"}
 # `load_multipleye` is experimental too (`constants.multipleye_format_enabled`):
 # it resolves, and raises without SCANPATH_EXPERIMENTAL=1, but is not listed.
 _DATASET_EXPORTS = frozenset(
-    {"download_sample_data", "load_potec", "load_multipleye", "load_onestop"}
+    {
+        "download_sample_data",
+        "load_meco",
+        "load_potec",
+        "load_multipleye",
+        "load_onestop",
+    }
 )
 # What an export bundle takes: its options, and the trials their scope names.
 _BUNDLE_EXPORTS = frozenset(

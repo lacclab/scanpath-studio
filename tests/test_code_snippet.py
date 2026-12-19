@@ -631,6 +631,14 @@ def test_an_animation_carries_its_playback_settings():
             "--onestop-regime repeated",
         ),
         (
+            cs.SnippetSource(
+                kind=cs.SOURCE_MECO,
+                options={"root": "d/MECO", "release": "l2_wave1", "labs": ["du"]},
+            ),
+            "load_meco(",
+            "--meco d/MECO --meco-release l2_wave1 --meco-lab du",
+        ),
+        (
             cs.SnippetSource(kind=cs.SOURCE_MULTIPLEYE, options={"root": "d/MPE"}),
             "load_multipleye(",
             "--multipleye d/MPE",
@@ -3066,6 +3074,7 @@ def test_render_args_hand_their_schemas_to_the_snippet_source():
         authoring=None,
         potec=None,
         onestop=None,
+        meco=None,
         multipleye=None,
         words=["w.csv"],
         fixations=["f.csv"],

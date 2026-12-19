@@ -131,6 +131,7 @@ SOURCE_FILES = "files"
 SOURCE_AUTHOR = "author"
 SOURCE_POTEC = "potec"
 SOURCE_ONESTOP = "onestop"
+SOURCE_MECO = "meco"
 SOURCE_MULTIPLEYE = "multipleye"
 #: A dataset recorded as raw gaze alone — no words or fixations table,
 #: so its data half is the samples (``options["raw_gaze"]``, the paths) and the
@@ -198,6 +199,10 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
         from .datasets import POTEC_MONITOR
 
         return POTEC_MONITOR
+    if kind == SOURCE_MECO:
+        from .datasets import MECO_CANVAS
+
+        return MECO_CANVAS
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None
@@ -368,6 +373,18 @@ def _onestop_python(source: SnippetSource) -> list[str]:
     return lines
 
 
+def _meco_python(source: SnippetSource) -> list[str]:
+    release = str(source.options.get("release") or "l1_wave1")
+    lines = [
+        "words, fixations = sps.load_meco(",
+        f"    {_py(_root(source, 'data/MECO'))},",
+        f"    release={_py(release)},",
+    ]
+    if labs := source.options.get("labs"):
+        lines.append(f"    labs={_py([str(lab) for lab in labs])},")
+    return [*lines, "    download=True,", ")"]
+
+
 #: The folder a MultiplEYE snippet loads when the dataset was uploaded, and so
 #: has no folder the server could quote.
 MULTIPLEYE_ROOT_PLACEHOLDER = "path/to/MultiplEYE_session_set"
@@ -431,6 +448,14 @@ def _onestop_cli(source: SnippetSource) -> list[str]:
     argv += ["--onestop-variant", str(source.options.get("variant") or "public")]
     for part in source.options.get("parts") or ["Paragraph"]:
         argv += ["--onestop-part", str(part)]
+    return argv
+
+
+def _meco_cli(source: SnippetSource) -> list[str]:
+    argv = ["--meco", _root(source, "data/MECO")]
+    argv += ["--meco-release", str(source.options.get("release") or "l1_wave1")]
+    for lab in source.options.get("labs") or []:
+        argv += ["--meco-lab", str(lab)]
     return argv
 
 
@@ -789,6 +814,7 @@ _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
     SOURCE_AUTHOR: (_author_python, _author_cli),
     SOURCE_POTEC: (_potec_python, _potec_cli),
     SOURCE_ONESTOP: (_onestop_python, _onestop_cli),
+    SOURCE_MECO: (_meco_python, _meco_cli),
     SOURCE_MULTIPLEYE: (_multipleye_python, _multipleye_cli),
     SOURCE_RAW_GAZE: (_raw_gaze_only_python, _raw_gaze_only_cli),
     SOURCE_UPLOAD: (_upload_python, _upload_cli),

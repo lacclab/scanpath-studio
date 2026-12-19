@@ -24,6 +24,7 @@ from scanpath_studio import app, data_page, dataset_registry
 from scanpath_studio.constants import (
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
+    MECO_RELEASE_CHOICES,
     SAMPLE_DATA_NAME,
     SYNTHETIC_CHOICE,
 )
@@ -496,6 +497,8 @@ class TestWhatTheDataPageSays:
         }
         assert noted == {
             "PoTeC — Potsdam Textbook Corpus",
+            # MECO publishes no word boxes; the note says they are rebuilt.
+            *MECO_RELEASE_CHOICES.values(),
             DEMO_CHOICE,
             EXAMPLE_CHOICE,
         }

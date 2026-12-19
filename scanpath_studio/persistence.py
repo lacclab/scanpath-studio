@@ -75,6 +75,8 @@ from .constants import (
     GUIDE_RETURN_KEY,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
+    MECO_RELEASE_CHOICES,
+    MECO_RELEASE_LABELS,
     NO_DATASET_CHOICE,
     ONESTOP_CHOICE,
     ONESTOP_REGIME_CHOICES,
@@ -2633,6 +2635,10 @@ BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
     **{
         ONESTOP_REGIME_CHOICES[regime]: f"OneStop · {label}"
         for regime, label in ONESTOP_REGIME_LABELS.items()
+    },
+    **{
+        MECO_RELEASE_CHOICES[release]: f"MECO · {label}"
+        for release, label in MECO_RELEASE_LABELS.items()
     },
 }
 

@@ -6443,7 +6443,7 @@ def figure_code(
             calls.
         source: How the data is loaded: ``"demo"``, ``"example"`` (the example
             study), ``"synthetic"``, ``"files"``,
-            ``"potec"``, ``"onestop"``, ``"author"``, ``"raw_gaze"`` (a dataset
+            ``"potec"``, ``"onestop"``, ``"meco"``, ``"author"``, ``"raw_gaze"`` (a dataset
             recorded as raw gaze alone, whose samples at ``source_options["raw_gaze"]``
             are the data), or ``"unknown"`` for data a snippet can't name.
         source_options: That loader's arguments: ``{"root": …}``, ``{"words": [...],
@@ -7686,8 +7686,9 @@ def cite(format: str = "bibtex", corpus: str | None = None) -> str:
         format: ``"bibtex"``, ``"apa"``, ``"ris"`` (Zotero, Mendeley, EndNote),
             ``"csl-json"``, or ``"credit"`` — one sentence to paste into a figure
             caption.
-        corpus: ``"onestop"`` or ``"potec"`` to add that corpus's citation after
-            the software's; ``None`` for the software alone.
+        corpus: ``"onestop"``, ``"potec"`` or a MECO release (``"meco_l1_wave1"``,
+            ``"meco_l1_wave2"``, ``"meco_l2_wave1"``, ``"meco_l2_wave2"``) to add that
+            corpus's citation after the software's; ``None`` for the software alone.
 
     Returns:
         The citation as text (APA without Markdown).

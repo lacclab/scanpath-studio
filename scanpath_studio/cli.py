@@ -43,6 +43,7 @@ from .code_snippet import (
     FIELD_FLAGS,
     SOURCE_DEMO,
     SOURCE_EXAMPLE,
+    SOURCE_MECO,
     SOURCE_MULTIPLEYE,
     SOURCE_ONESTOP,
     SOURCE_POTEC,
@@ -55,6 +56,7 @@ from .compared_readings import ComparedReading, ReadingFiles
 from .constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXAMPLE_NAME,
+    MECO_RELEASE_LABELS,
     SAMPLE_DATA_NAME,
     drift_correction_enabled,
     eyelink_import_enabled,
@@ -1239,6 +1241,32 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
         help="OneStop source for --onestop: public, downloaded from OSF, or "
         "lacclab, a local lab-processed export with no download.",
     )
+    src.add_argument(
+        "--meco",
+        metavar="DIR",
+        help="Load MECO, the Multilingual Eye-movement Corpus, from DIR, "
+        "downloading the chosen release's two OSF reports (30-60 MB) on first "
+        "use. A participant is MECO's uniform_id (e.g. en_1), a text one lab's "
+        "rendering of one of the 12 texts (en-1), and a trial one participant "
+        "reading one text, named <participant>-<item> (e.g. en_1-1). Choose the "
+        "release with --meco-release and narrow it with --meco-lab.",
+    )
+    src.add_argument(
+        "--meco-release",
+        metavar="RELEASE",
+        choices=list(MECO_RELEASE_LABELS),
+        default="l1_wave1",
+        help="MECO reader group and wave for --meco: l1_wave1, l1_wave2, "
+        "l2_wave1 or l2_wave2 (default: l1_wave1).",
+    )
+    src.add_argument(
+        "--meco-lab",
+        metavar="LAB",
+        action="append",
+        help="Load only this lab of --meco, by the code its participant IDs "
+        "start with (en, he, hi_iitk). Repeatable (default: every lab, or the "
+        "lab of -p when one is given).",
+    )
 
 
 def _add_experimental_input_flags(src: argparse._ArgumentGroup) -> None:
@@ -1614,6 +1642,7 @@ def _add_screen_flags(viz: argparse._ArgumentGroup) -> None:
         metavar="WxH",
         help="Screen size in px, e.g. 2560x1440 (default: the dataset's own "
         "screen size for --sample, --example, --potec, --onestop and --authoring, "
+        "1920x1080 for --meco, "
         + (
             "the session set's own monitor for --multipleye, "
             if multipleye_format_enabled()
@@ -3282,6 +3311,16 @@ def _corpus_snippet_source(args: argparse.Namespace) -> SnippetSource | None:
         return cs.SnippetSource(
             kind=cs.SOURCE_POTEC, label="PoTeC", options={"root": args.potec}
         )
+    if args.meco:
+        return cs.SnippetSource(
+            kind=cs.SOURCE_MECO,
+            label="MECO",
+            options={
+                "root": args.meco,
+                "release": args.meco_release,
+                "labs": list(args.meco_lab or []),
+            },
+        )
     if args.onestop:
         return cs.SnippetSource(
             kind=cs.SOURCE_ONESTOP,
@@ -3949,6 +3988,7 @@ def _saved_builtin_defaults(
         args.authoring,
         args.potec,
         args.onestop,
+        args.meco,
         args.multipleye,
         args.eyelink_study,
         args.sample,
@@ -4052,6 +4092,41 @@ def _render_onestop(args: argparse.Namespace) -> _RenderTables:
     return words, fixations, dict(data.column_names), source_canvas(SOURCE_ONESTOP)
 
 
+def _meco_labs_of_readers(args: argparse.Namespace) -> list[str] | None:
+    """The labs of every reader the run names, or ``None`` (every lab) when
+    ``-p`` names none. A reader's id is their lab's code and a number
+    (``hi_iitk_3``), so an explicit ``-p`` loads its lab alone, plus the labs
+    of the readings compared with it (B, C, D), which come from the same
+    load."""
+    if not args.participant:
+        return None
+    readers = [args.participant, getattr(args, "compare_participant", None)]
+    readers += [
+        reading.participant for reading in getattr(args, "compare_extras", None) or ()
+    ]
+    if (ids := getattr(args, "compare_ids", None)) is not None:
+        readers.append(ids[0])
+    return sorted({str(reader).rsplit("_", 1)[0] for reader in readers if reader})
+
+
+def _render_meco(args: argparse.Namespace) -> _RenderTables:
+    from .datasets import load_meco
+
+    labs = args.meco_lab or _meco_labs_of_readers(args)
+    try:
+        data = load_meco(
+            args.meco,
+            release=args.meco_release,
+            labs=labs,
+            download=True,
+            names="canonical",
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(str(exc)) from exc
+    words, fixations = data
+    return words, fixations, dict(data.column_names), source_canvas(SOURCE_MECO)
+
+
 def _render_multipleye(args: argparse.Namespace) -> _RenderTables:
     try:
         data, args.participant = _load_multipleye_render(
@@ -4130,6 +4205,7 @@ _RENDER_SOURCES = (
     ("authoring", _render_authoring),
     ("potec", _render_potec),
     ("onestop", _render_onestop),
+    ("meco", _render_meco),
     ("multipleye", _render_multipleye),
     ("eyelink_study", _render_eyelink),
 )
@@ -4270,6 +4346,7 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
         bool(args.authoring),
         bool(args.potec),
         bool(args.onestop),
+        bool(args.meco),
         bool(args.multipleye),
         bool(args.eyelink_study),
     ]
@@ -4286,6 +4363,7 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
             "--authoring PATH",
             "--potec DIR",
             "--onestop DIR",
+            "--meco DIR",
             *(["--multipleye DIR"] if multipleye_format_enabled() else []),
             *(["--eyelink-study DIR"] if eyelink_import_enabled() else []),
         ]

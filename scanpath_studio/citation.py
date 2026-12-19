@@ -99,6 +99,10 @@ def _apa_names(authors: Sequence[tuple[str, str]]) -> str:
     names = [f"{family}, {_initials(given)}" for given, family in authors]
     if len(names) == 1:
         return names[0]
+    # APA 7 names up to 20 authors; past that, the first 19, an ellipsis and
+    # the last.
+    if len(names) > 20:
+        return ", ".join(names[:19]) + f", . . . {names[-1]}"
     return ", ".join(names[:-1]) + f", & {names[-1]}"
 
 
@@ -182,6 +186,11 @@ class CorpusCitation:
     pages: str
     doi: str
 
+    @property
+    def page_range(self) -> str:
+        """The pages as printed outside BibTeX, with an en dash."""
+        return self.pages.replace("--", "\u2013")
+
     def bibtex(self) -> str:
         authors = " and\n             ".join(
             f"{bibtex_text(family)}, {bibtex_text(given)}"
@@ -210,7 +219,7 @@ class CorpusCitation:
         """APA 7, in Markdown (journal and volume in italics)."""
         return (
             f"{_apa_names(self.authors)} ({self.year}). {self.title}. "
-            f"*{self.journal}*, *{self.volume}*({self.number}), {self.pages}. "
+            f"*{self.journal}*, *{self.volume}*({self.number}), {self.page_range}. "
             f"https://doi.org/{self.doi}"
         )
 
@@ -223,7 +232,7 @@ class CorpusCitation:
             f"PY  - {self.year}",
             f"VL  - {self.volume}",
             f"IS  - {self.number}",
-            f"SP  - {self.pages}",
+            f"SP  - {self.page_range}",
             f"DO  - {self.doi}",
             "ER  - ",
         ]
@@ -241,7 +250,7 @@ class CorpusCitation:
             "container-title": self.journal,
             "volume": str(self.volume),
             "issue": str(self.number),
-            "page": self.pages,
+            "page": self.page_range,
             "DOI": self.doi,
         }
 
@@ -291,6 +300,231 @@ CORPORA = {
         pages="211",
         doi="10.3758/s13428-024-02536-8",
     ),
+    # MECO: each reader group and wave has its own paper.
+    "meco_l1_wave1": CorpusCitation(
+        key="siegelman2022meco",
+        name="MECO",
+        authors=(
+            ("Noam", "Siegelman"),
+            ("Sascha", "Schroeder"),
+            ("Cengiz", "Acartürk"),
+            ("Hee-Don", "Ahn"),
+            ("Svetlana", "Alexeeva"),
+            ("Simona", "Amenta"),
+            ("Raymond", "Bertram"),
+            ("Rolando", "Bonandrini"),
+            ("Marc", "Brysbaert"),
+            ("Daria", "Chernova"),
+            ("Sara Maria", "Da Fonseca"),
+            ("Nicolas", "Dirix"),
+            ("Wouter", "Duyck"),
+            ("Argyro", "Fella"),
+            ("Ram", "Frost"),
+            ("Carolina A.", "Gattei"),
+            ("Areti", "Kalaitzi"),
+            ("Nayoung", "Kwon"),
+            ("Kaidi", "Lõo"),
+            ("Marco", "Marelli"),
+            ("Timothy C.", "Papadopoulos"),
+            ("Athanassios", "Protopapas"),
+            ("Satu", "Savo"),
+            ("Diego E.", "Shalom"),
+            ("Natalia", "Slioussar"),
+            ("Roni", "Stein"),
+            ("Longjiao", "Sui"),
+            ("Analí", "Taboh"),
+            ("Veronica", "Tønnesen"),
+            ("Kerem Alp", "Usal"),
+            ("Victor", "Kuperman"),
+        ),
+        title=(
+            "Expanding horizons of cross-linguistic research on reading: The "
+            "Multilingual Eye-movement Corpus (MECO)"
+        ),
+        year=2022,
+        journal="Behavior Research Methods",
+        volume=54,
+        number=6,
+        pages="2843--2863",
+        doi="10.3758/s13428-021-01772-6",
+    ),
+    "meco_l1_wave2": CorpusCitation(
+        key="siegelman2025meco",
+        name="MECO",
+        authors=(
+            ("Noam", "Siegelman"),
+            ("Sascha", "Schroeder"),
+            ("Yaqian Borogjoon", "Bao"),
+            ("Cengiz", "Acartürk"),
+            ("Niket", "Agrawal"),
+            ("Lena S.", "Bolliger"),
+            ("Jan", "Brasser"),
+            ("César", "Campos-Rojas"),
+            ("Denis", "Drieghe"),
+            ("Dušica", "Filipović Đurđević"),
+            ("Sofya", "Goldina"),
+            ("Romualdo", "Ibáñez Orellana"),
+            ("Lena A.", "Jäger"),
+            ("Ómar I.", "Jóhannesson"),
+            ("Anurag", "Khare"),
+            ("Nik", "Kharlamov"),
+            ("Hanne B. S.", "Knudsen"),
+            ("Árni", "Kristjánsson"),
+            ("Charlotte E.", "Lee"),
+            ("Jun Ren", "Lee"),
+            ("Marina P. T.", "Leite"),
+            ("Simona", "Mancini"),
+            ("Nataša", "Mihajlović"),
+            ("Ksenija", "Mišić"),
+            ("Miloslava", "Orekhova"),
+            ("Olga", "Parshina"),
+            ("Milica", "Popović Stijačić"),
+            ("Athanassios", "Protopapas"),
+            ("David R.", "Reich"),
+            ("Anurag", "Rimzhim"),
+            ("Rui", "Rothe-Neves"),
+            ("Thais M. M.", "Sá"),
+            ("Andrea", "Santana-Covarrubias"),
+            ("Irina", "Sekerina"),
+            ("Heida M.", "Sigurdardottir"),
+            ("Anna", "Smirnova"),
+            ("Priyanka", "Srivastava"),
+            ("Elisangela N.", "Teixeira"),
+            ("Ivana", "Ugrinic"),
+            ("Kerem Alp", "Usal"),
+            ("Karolina", "Vakulya"),
+            ("Ark", "Verma"),
+            ("João M. M.", "Vieira"),
+            ("Denise H.", "Wu"),
+            ("Jin", "Xue"),
+            ("Sunčica", "Zdravković"),
+            ("Junjing", "Zhuo"),
+            ("Laoura", "Ziaka"),
+            ("Victor", "Kuperman"),
+        ),
+        title=(
+            "Wave 2 of the Multilingual Eye-Movement Corpus (MECO): New text "
+            "reading data across languages"
+        ),
+        year=2025,
+        journal="Scientific Data",
+        volume=12,
+        number=1,
+        pages="1183",
+        doi="10.1038/s41597-025-05453-3",
+    ),
+    "meco_l2_wave1": CorpusCitation(
+        key="kuperman2023meco",
+        name="MECO",
+        authors=(
+            ("Victor", "Kuperman"),
+            ("Noam", "Siegelman"),
+            ("Sascha", "Schroeder"),
+            ("Cengiz", "Acartürk"),
+            ("Svetlana", "Alexeeva"),
+            ("Simona", "Amenta"),
+            ("Raymond", "Bertram"),
+            ("Rolando", "Bonandrini"),
+            ("Marc", "Brysbaert"),
+            ("Daria", "Chernova"),
+            ("Sara Maria", "Da Fonseca"),
+            ("Nicolas", "Dirix"),
+            ("Wouter", "Duyck"),
+            ("Argyro", "Fella"),
+            ("Ram", "Frost"),
+            ("Carolina A.", "Gattei"),
+            ("Areti", "Kalaitzi"),
+            ("Kaidi", "Lõo"),
+            ("Marco", "Marelli"),
+            ("Kelly", "Nisbet"),
+            ("Timothy C.", "Papadopoulos"),
+            ("Athanassios", "Protopapas"),
+            ("Satu", "Savo"),
+            ("Diego E.", "Shalom"),
+            ("Natalia", "Slioussar"),
+            ("Roni", "Stein"),
+            ("Longjiao", "Sui"),
+            ("Analí", "Taboh"),
+            ("Veronica", "Tønnesen"),
+            ("Kerem Alp", "Usal"),
+        ),
+        title=(
+            "Text reading in English as a second language: Evidence from the "
+            "Multilingual Eye-Movements Corpus"
+        ),
+        year=2023,
+        journal="Studies in Second Language Acquisition",
+        volume=45,
+        number=1,
+        pages="3--37",
+        doi="10.1017/S0272263121000954",
+    ),
+    "meco_l2_wave2": CorpusCitation(
+        key="kuperman2025meco",
+        name="MECO",
+        authors=(
+            ("Victor", "Kuperman"),
+            ("Sascha", "Schroeder"),
+            ("Cengiz", "Acartürk"),
+            ("Niket", "Agrawal"),
+            ("Dominick M.", "Alexandre"),
+            ("Lena S.", "Bolliger"),
+            ("Jan", "Brasser"),
+            ("César", "Campos-Rojas"),
+            ("Denis", "Drieghe"),
+            ("Dušica", "Filipović Đurđević"),
+            ("Luiz Vinicius", "Gadelha de Freitas"),
+            ("Sofya", "Goldina"),
+            ("Romualdo", "Ibáñez Orellana"),
+            ("Lena A.", "Jäger"),
+            ("Ómar I.", "Jóhannesson"),
+            ("Anurag", "Khare"),
+            ("Nik", "Kharlamov"),
+            ("Hanne B. S.", "Knudsen"),
+            ("Árni", "Kristjánsson"),
+            ("Charlotte E.", "Lee"),
+            ("Jun Ren", "Lee"),
+            ("Marina P. T.", "Leite"),
+            ("Simona", "Mancini"),
+            ("Nataša", "Mihajlović"),
+            ("Ksenija", "Mišić"),
+            ("Miloslava", "Orekhova"),
+            ("Olga", "Parshina"),
+            ("Milica", "Popović Stijačić"),
+            ("Athanassios", "Protopapas"),
+            ("David R.", "Reich"),
+            ("Anurag", "Rimzhim"),
+            ("Rui", "Rothe-Neves"),
+            ("Thais M. M.", "Sá"),
+            ("Andrea", "Santana Covarrubias"),
+            ("Irina", "Sekerina"),
+            ("Heida M.", "Sigurdardottir"),
+            ("Anna", "Smirnova"),
+            ("Priyanka", "Srivastava"),
+            ("Elisangela N.", "Teixeira"),
+            ("Ivana", "Ugrinic"),
+            ("Kerem Alp", "Usal"),
+            ("Karolina", "Vakulya"),
+            ("João M. M.", "Vieira"),
+            ("Ark", "Verma"),
+            ("Denise H.", "Wu"),
+            ("Jin", "Xue"),
+            ("Sunčica", "Zdravković"),
+            ("Junjing", "Zhuo"),
+            ("Laoura", "Ziaka"),
+            ("Noam", "Siegelman"),
+        ),
+        title=(
+            "New data on text reading in English as a second language: The Wave 2 "
+            "expansion of the Multilingual Eye-Movement Corpus (MECO)"
+        ),
+        year=2025,
+        journal="Studies in Second Language Acquisition",
+        volume=47,
+        number=2,
+        pages="677--695",
+        doi="10.1017/S0272263125000105",
+    ),
 }
 
 
@@ -299,7 +533,7 @@ def corpus_for(source: str | None) -> str | None:
 
     ``source`` is the dataset picker's token (``data_source_choice``), matched
     exactly: the sample data and every OneStop dataset are OneStop's, PoTeC is
-    PoTeC's. A dataset the user added is their own, so it has none, even one
+    PoTeC's, and each MECO dataset is its own release's paper. A dataset the user added is their own, so it has none, even one
     named as a built-in source is shown. A name read from a file goes through
     `constants.builtin_token` first.
     """
@@ -308,12 +542,15 @@ def corpus_for(source: str | None) -> str | None:
         ONESTOP_CHOICE,
         ONESTOP_REGIME_CHOICES,
         POTEC_CHOICE,
+        meco_release_for_choice,
     )
 
     if source in (DEMO_CHOICE, ONESTOP_CHOICE, *ONESTOP_REGIME_CHOICES.values()):
         return "onestop"
     if source == POTEC_CHOICE:
         return "potec"
+    if release := meco_release_for_choice(source):
+        return f"meco_{release}"
     return None
 
 
@@ -325,7 +562,7 @@ def cite(format: str = "bibtex", corpus: str | None = None) -> str:
     """The software's citation in ``format``, followed by ``corpus``'s.
 
     ``format`` is one of `FORMATS`; ``corpus`` a key of `CORPORA` (``onestop``,
-    ``potec``) or ``None``. APA comes as plain text here, without the Markdown
+    ``potec``, ``meco_l1_wave1`` …) or ``None``. APA comes as plain text here, without the Markdown
     italics the app draws.
     """
     if format not in FORMATS:

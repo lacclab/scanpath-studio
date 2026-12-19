@@ -1,0 +1,1 @@
+MECO, the Multilingual Eye-movement Corpus, can be opened as a public dataset, one dataset per reader group and wave (L1 and L2, waves 1 and 2). MECO publishes no word boxes, so they are rebuilt from where its fixations were assigned to letters (`load_meco`, `render --meco`, `cite --corpus meco_l1_wave1`).

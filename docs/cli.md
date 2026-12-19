@@ -109,12 +109,15 @@ scanpath-studio render --authoring authored-scanpath.json -o authored.html
 scanpath-studio render --potec ./potec --list-trials
 scanpath-studio render --onestop ./onestop --onestop-variant public \
   --onestop-regime ordinary --onestop-part Paragraph --list-trials
+scanpath-studio render --meco ./meco --meco-release l1_wave1 \
+  --meco-lab en --list-trials
 
 ```
 
 The Python API loads the same datasets with
-[`load_potec`][scanpath_studio.datasets.load_potec] and
-[`load_onestop`][scanpath_studio.datasets.load_onestop].
+[`load_potec`][scanpath_studio.datasets.load_potec],
+[`load_onestop`][scanpath_studio.datasets.load_onestop] and
+[`load_meco`][scanpath_studio.datasets.load_meco].
 
 ### Common tasks
 

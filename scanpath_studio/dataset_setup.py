@@ -109,6 +109,19 @@ def manual_sample_canvas(source: str) -> tuple[int, int]:
     return canvas_size(words, layout)
 
 
+def declared_screen_provenance(data_choice: str | None) -> Provenance:
+    """How well a source's declared screen is known: ``MEASURED`` for a
+    recorded monitor, ``ASSUMED`` for a public corpus whose registry entry
+    gives only a canvas its data fits (``monitor_assumed``)."""
+    label = (
+        st.session_state.get("public_dataset_choice", "")
+        if data_choice == PUBLIC_DATASETS_CHOICE
+        else data_choice
+    )
+    spec = public_dataset_registry().get(label or "") or {}
+    return Provenance.ASSUMED if spec.get("monitor_assumed") else Provenance.MEASURED
+
+
 def _declared_monitor(data_choice: str | None) -> tuple[int, int] | None:
     """The presentation monitor a built-in or public source declares, or
     ``None`` when it declares none."""
@@ -419,9 +432,10 @@ def _declared_setup_snapshot(choice: str | None) -> SetupSnapshot | None:
     snapshot = capture_setup_snapshot(
         {
             # The corpus declares its presentation monitor, so the screen is
-            # measured. The physical size / viewing distance are *not* — no
-            # registry entry records them, so they stay honestly "assumed".
-            "screen": Provenance.MEASURED,
+            # measured (or assumed, where it declares only a canvas). The
+            # physical size / viewing distance are *not* — no registry entry
+            # records them, so they stay honestly "assumed".
+            "screen": declared_screen_provenance(choice),
             "geometry": Provenance.ASSUMED,
             "text": Provenance.MEASURED,
         }
@@ -493,7 +507,9 @@ def source_setup_snapshot(
         canvas_width=int(width),
         canvas_height=int(height),
         screen_provenance=(
-            Provenance.MEASURED if authoritative else Provenance.ESTIMATED
+            declared_screen_provenance(data_choice)
+            if authoritative
+            else Provenance.ESTIMATED
         ),
         geometry_provenance=Provenance.ASSUMED,
         text_provenance=Provenance.ASSUMED,

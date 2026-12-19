@@ -254,6 +254,7 @@ data.
 | --- | --- |
 | **PoTeC** | 900 per-trial files to concatenate, word boxes with no participant column, and fixations with **no coordinates**. Their x/y is reconstructed from the character each fixation landed on. |
 | **OneStop** | Picking the right regime × part files out of the OSF release, and keeping the parts of one trial from colliding. The columns themselves are already fine. |
+| **MECO** | Reports saved only as R data files, and **no word boxes**. `rda.py` reads the files; `_meco_word_boxes` rebuilds each word's box from the letter cells popEye assigned its fixations to, and places the words nobody fixated from the word report. |
 
 ### PoTeC: a corpus in one dataset
 

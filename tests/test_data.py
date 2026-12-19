@@ -2340,7 +2340,12 @@ class TestVendorExportsAreAutoDetected:
             }
         )
         schema = propose_fix_schema(df)
-        assert schema["participant"] == "USER"
+        # USER holds the experiment's user-data markers, not a participant.
+        assert schema["participant"] is None
+        assert (
+            propose_fix_schema(df.rename(columns={"USER": "user_id"}))["participant"]
+            == "user_id"
+        )
         assert schema["trial"] == "MEDIA_NAME"
         assert schema["x"] == "FPOGX"
         assert schema["y"] == "FPOGY"

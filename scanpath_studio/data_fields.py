@@ -406,7 +406,7 @@ PARTICIPANT_CANDIDATES = (
     "participant_name",  # Tobii Pro Lab `Participant name` / Tobii Studio `ParticipantName`
     "recording_session_label",
     "reader_id",
-    "USER",  # Gazepoint
+    "user_id",
     "recording_name",  # Tobii Pro Lab — one recording per participant session
     "recording_id",  # Pupil Labs Neon
 )
@@ -424,6 +424,9 @@ TRIAL_CANDIDATES = (
     "presented_stimulus_name",  # Tobii Pro Lab
     "media_name",  # Tobii Studio `MediaName` / Gazepoint `MEDIA_NAME`
     "stimulus",  # SMI BeGaze
+    # A Pupil Cloud section is the part of a recording an enrichment covers,
+    # between its start and end events: the export's only trial-shaped key.
+    "section_id",
 )
 SCREEN_ID_CANDIDATES = ("screen_id", "part_id", "page_id", "screen", "page", "part")
 SCREEN_INDEX_CANDIDATES = (

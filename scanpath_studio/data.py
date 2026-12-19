@@ -1219,6 +1219,9 @@ _TIME_UNIT_MS = {
 #: Vendor time columns whose unit is in the manual, not the header: Gazepoint's
 #: fixation start/duration and Pupil Labs Core's fixation onset are seconds.
 _SECONDS_WITHOUT_A_SUFFIX = frozenset({"fpogd", "fpogs", "starttimestamp"})
+#: Gazepoint's sample clock, ``TIME(2026/03/04 10:21:09.801)``: seconds since
+#: the recording start written in the header's brackets, a date and not a unit.
+_GAZEPOINT_TIME = re.compile(r"^\s*TIME\(\d{4}/\d{2}/\d{2}[^)]*\)\s*$", re.IGNORECASE)
 
 
 def time_unit_ms(column: object, declared: str | None = None) -> float:
@@ -1232,6 +1235,8 @@ def time_unit_ms(column: object, declared: str | None = None) -> float:
     """
     if declared:
         return _TIME_UNIT_MS[str(declared).lower()]
+    if _GAZEPOINT_TIME.match(str(column)):
+        return 1000.0
     _, unit = _column_and_unit(column)
     if unit is not None:
         return _TIME_UNIT_MS.get(unit.lower(), 1.0)

@@ -1,0 +1,198 @@
+"""Export files from other eye-tracking software load as their makers wrote them.
+
+Each fixture under ``fixtures/vendor_exports/`` keeps the vendor's own header,
+delimiter, encoding and quirks (a byte-order mark, decimal commas, a trailing
+delimiter, ``-`` for no value, a bracketed date in a column name), with a few
+made-up rows. Together they cover the formats GazePlotter reads: Tobii Pro
+Lab, SMI BeGaze, Gazepoint Analysis, Pupil Cloud, Varjo Base, OGAMA and
+GazePlotter's own CSV. A strict ``xfail`` marks behaviour an open issue still
+has to deliver; it fails the run once the issue's fix lands, so the mark comes
+off with it.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+import scanpath_studio as sps
+from scanpath_studio.api import SchemaError
+from scanpath_studio.data import TableReadError, read_table_sample
+
+EXPORTS = Path(__file__).parent / "fixtures" / "vendor_exports"
+
+TOBII = EXPORTS / "tobii_pro_lab" / "data_export.tsv"
+BEGAZE_EVENTS = EXPORTS / "smi_begaze" / "event_statistics.txt"
+BEGAZE_FIXATIONS = EXPORTS / "smi_begaze" / "fixations_right_eye.txt"
+GAZEPOINT_FIXATIONS = sorted((EXPORTS / "gazepoint").glob("User *_fixations.csv"))
+GAZEPOINT_GAZE = EXPORTS / "gazepoint" / "User 1_all_gaze.csv"
+PUPIL_FIXATIONS = EXPORTS / "pupil_cloud" / "fixations.csv"
+PUPIL_SURFACE = EXPORTS / "pupil_cloud" / "marker_mapper" / "fixations.csv"
+OGAMA = EXPORTS / "ogama" / "fixations.txt"
+GAZEPLOTTER = EXPORTS / "gazeplotter" / "segmented_duration.csv"
+VARJO = EXPORTS / "varjo" / "varjo_gaze_output.csv"
+
+
+def _fixations(path: Path | list[Path]) -> pd.DataFrame:
+    return sps.load_scanpath_data(None, path, names="canonical").fixations
+
+
+def _per_reading(fixations: pd.DataFrame) -> dict[tuple[str, str], int]:
+    counts = fixations.groupby(["participant_id", "trial_id"]).size()
+    return {(str(p), str(t)): int(n) for (p, t), n in counts.items()}
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        TOBII,
+        BEGAZE_EVENTS,
+        BEGAZE_FIXATIONS,
+        *GAZEPOINT_FIXATIONS,
+        GAZEPOINT_GAZE,
+        PUPIL_FIXATIONS,
+        PUPIL_SURFACE,
+        GAZEPLOTTER,
+        VARJO,
+    ],
+    ids=lambda p: str(p.relative_to(EXPORTS)),
+)
+def test_the_import_screen_reads_the_file(path):
+    # The add screen's first read: the header and a few rows, for the mapping.
+    sample = read_table_sample(path, nrows=5)
+    assert len(sample.columns) > 5
+    assert not sample.empty
+
+
+class TestTobiiProLab:
+    def test_samples_load_as_raw_gaze(self):
+        gaze = sps.load_raw_gaze(TOBII, names="canonical")
+        assert len(gaze) == 19
+        assert set(gaze["participant_id"]) == {"P01"}
+        assert set(gaze["trial_id"]) == {"passage_01.png"}
+        assert gaze["x"].dropna().between(400, 620).all()
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason="#1000: one row per sample, not fixation",
+        raises=AssertionError,
+    )
+    def test_the_fixations_are_its_fixation_events(self):
+        fixations = _fixations(TOBII)
+        assert _per_reading(fixations) == {("P01", "passage_01.png"): 3}
+        assert fixations["x"].tolist() == [412, 530, 601]
+        assert fixations["duration_ms"].tolist() == [68, 85, 68]
+
+
+class TestSmiBeGaze:
+    def test_a_fixation_export_of_one_eye(self):
+        fixations = _fixations(BEGAZE_FIXATIONS)
+        assert _per_reading(fixations) == {("P01", "Trial001"): 3}
+        assert set(fixations["text_id"]) == {"passage_01.png"}
+        assert fixations["x"].tolist() == pytest.approx([414.4, 532.2, 603.0])
+        assert fixations["duration_ms"].tolist() == pytest.approx([231.9, 191.9, 215.9])
+        assert fixations["timestamp_ms"].tolist() == pytest.approx([0, 263.9, 567.8])
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason="#1000: saccades, blinks and both eyes",
+        raises=AssertionError,
+    )
+    def test_an_event_export_keeps_one_eyes_fixations(self):
+        fixations = _fixations(BEGAZE_EVENTS)
+        assert _per_reading(fixations) == {("P01", "Trial001"): 3}
+        assert fixations["x"].notna().all()
+
+
+class TestGazepoint:
+    def test_every_fixation_loads_and_times_read_in_seconds(self):
+        # USER is Gazepoint's user-data marker column, empty here; read as the
+        # participant, it would leave every row out.
+        with pytest.warns(UserWarning, match="fractions of the screen"):
+            fixations = _fixations(GAZEPOINT_FIXATIONS[0])
+        assert len(fixations) == 3
+        assert fixations["duration_ms"].tolist() == pytest.approx([232, 192, 216])
+        assert fixations["timestamp_ms"].tolist() == pytest.approx([0, 264, 568])
+
+    def test_the_sample_clock_reads_in_seconds(self):
+        # TIME(<date>) names the recording's start, not a unit: seconds.
+        gaze = sps.load_raw_gaze(GAZEPOINT_GAZE, names="canonical")
+        assert len(gaze) == 8
+        assert gaze["timestamp_ms"].iloc[:3].tolist() == pytest.approx(
+            [0, 16.67, 33.33], abs=0.01
+        )
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason="#1001: the participant is the file name",
+        raises=AssertionError,
+    )
+    def test_each_file_is_a_participant(self):
+        with pytest.warns(UserWarning):
+            fixations = _fixations(GAZEPOINT_FIXATIONS)
+        assert len(_per_reading(fixations)) == 2
+
+
+class TestPupilCloud:
+    def test_timeseries_fixations(self):
+        fixations = _fixations(PUPIL_FIXATIONS)
+        assert len(_per_reading(fixations)) == 1
+        assert fixations["participant_id"].iloc[0].startswith("f78244d8")
+        assert fixations["trial_id"].iloc[0].startswith("2a3719f5")
+        assert fixations["duration_ms"].tolist() == [185, 215, 240]
+        starts = fixations["timestamp_ms"].diff().dropna().tolist()
+        assert starts == pytest.approx([400, 400])  # read in ns, kept in ms
+
+    @pytest.mark.xfail(
+        strict=True, reason="#1000: a fixation off the surface", raises=AssertionError
+    )
+    def test_marker_mapper_keeps_fixations_on_the_surface(self):
+        with pytest.warns(UserWarning, match="fractions of the screen"):
+            fixations = _fixations(PUPIL_SURFACE)
+        assert len(fixations) == 3
+
+
+class TestGazePlotterCsv:
+    def test_segmented_duration_maps_its_fields(self):
+        schema = sps.propose_schema(GAZEPLOTTER, "fixations")
+        assert schema["participant"] == "participant"
+        assert schema["trial"] == "stimulus"
+        assert schema["duration"] == "duration"
+        assert (schema["x"], schema["y"]) == ("X", "Y")
+
+    @pytest.mark.xfail(
+        strict=True, reason="#1000: a bare `timestamp` header", raises=AssertionError
+    )
+    def test_segmented_duration_maps_its_start_times(self):
+        # Matched exactly only: as a token it would take `end_timestamp`.
+        assert sps.propose_schema(GAZEPLOTTER, "fixations")["timestamp"] == "timestamp"
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason="#1000: saccade rows are not fixations",
+        raises=AssertionError,
+    )
+    def test_only_fixation_rows_load(self):
+        fixations = _fixations(GAZEPLOTTER)
+        assert len(fixations) == 3
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="#1002: the '#' preamble and its column names",
+    raises=(TableReadError, AssertionError),
+)
+def test_ogama_fixation_export():
+    fixations = _fixations(OGAMA)
+    assert _per_reading(fixations) == {("P01", "1"): 3}
+    assert fixations["x"].tolist() == pytest.approx([412.4, 530.2, 601.0])
+    assert fixations["duration_ms"].tolist() == [232, 192, 216]
+
+
+def test_varjo_gaze_has_no_screen_positions_to_draw():
+    # Varjo Base logs 3D gaze directions in the headset, not positions on a
+    # page, so the import says X and Y are missing rather than guess.
+    with pytest.raises(SchemaError, match="missing X; missing Y"):
+        sps.load_raw_gaze(VARJO)

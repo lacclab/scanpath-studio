@@ -1,0 +1,11 @@
+Trial	Stimulus	Participant	Category	Eye L/R	Index	Event Start Trial Time [ms]	Event End Trial Time [ms]	Event Duration [ms]	Fixation Position X [px]	Fixation Position Y [px]	AOI Name
+Trial001	passage_01.png	P01	Fixation	Left	1	0.0	231.9	231.9	412.4	300.1	w1
+Trial001	passage_01.png	P01	Saccade	Left	1	231.9	263.9	32.0	-	-	-
+Trial001	passage_01.png	P01	Fixation	Left	2	263.9	455.8	191.9	530.2	302.6	w2
+Trial001	passage_01.png	P01	Blink	Left	1	455.8	567.8	112.0	-	-	-
+Trial001	passage_01.png	P01	Fixation	Left	3	567.8	783.7	215.9	601.0	298.3	w3
+Trial001	passage_01.png	P01	Fixation	Right	1	0.0	231.9	231.9	414.4	300.1	w1
+Trial001	passage_01.png	P01	Saccade	Right	1	231.9	263.9	32.0	-	-	-
+Trial001	passage_01.png	P01	Fixation	Right	2	263.9	455.8	191.9	532.2	302.6	w2
+Trial001	passage_01.png	P01	Blink	Right	1	455.8	567.8	112.0	-	-	-
+Trial001	passage_01.png	P01	Fixation	Right	3	567.8	783.7	215.9	603.0	298.3	w3

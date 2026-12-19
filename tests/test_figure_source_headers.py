@@ -132,14 +132,16 @@ def test_share_names_the_applied_derivations_and_unknown_import_steps():
         },
     }
     source = url_state._stored_snippet_source(stored, "Study")
-    assert all(
-        s in source.note
-        for s in (
-            "rotate_page",
-            "Fixations",
-            "experiment_1",
-            "'-'",
-            "(?P<part>.*)",
-            "lowercase",
-        )
-    )
+    assert "rotate_page" in source.note
+    # The applied lines are written as the loader's derive= rules, so the
+    # note asks for nothing to be recreated by hand.
+    assert "recreate" not in source.note
+    assert source.options["derive"] == [
+        {"table": "fixations", "column": "experiment", "split": "-"},
+        {
+            "table": "fixations",
+            "column": "experiment_1",
+            "pattern": "(?P<part>.*)",
+            "lower": True,
+        },
+    ]

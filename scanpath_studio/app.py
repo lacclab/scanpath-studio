@@ -1833,7 +1833,10 @@ def _render_desktop_update(result: update_check.UpdateCheck) -> None:
         )
         st.link_button(label, result.download.url, icon=ICONS["download"])
     if clicked and install is not None:  # offered only when nothing refused it
-        _run_desktop_update(result, install)
+        # Clicking in About can rerun just the dialog, outside main's scope.
+        # A cancelled download must still stop the run and close its card.
+        with loading.run_scope():
+            _run_desktop_update(result, install)
 
 
 def _stop_desktop_update(task_key: tuple[Any, ...]) -> None:

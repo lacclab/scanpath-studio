@@ -1095,6 +1095,8 @@ _KEPT_PREVIEW_SLOT = "kept_upload_preview"
 _KEPT_KEYS_SLOT = "kept_upload_keys_in_force"
 _KEPT_CENSUS_SLOT = "kept_upload_census"
 _KEPT_ESTIMATE_SLOT = "kept_upload_estimate"
+#: The detected mapping of a table being added, by table.
+_ADDED_PROPOSAL_SLOT = "added_table_proposal_{}"
 
 
 class _UnreadableCopy(Exception):
@@ -1159,13 +1161,15 @@ def _kept_head(
 
 
 def forget_kept_reads() -> None:
-    """Drop the first rows the editor read from a dataset's copy of its files
-    and the counts made from it, once the edit ends or leaves the screen. The
+    """Drop the first rows the editor read from a dataset's copy of its files,
+    the counts made from it and the mappings detected for added tables, once
+    the edit ends or leaves the screen. The
     request for the counts goes too when the dataset kept a copy, so coming
     back does not read its files again unasked; the counts of one without a
     copy come back from the cache."""
     for kind in TableKind:
         forget_frame_cache(_KEPT_HEAD_SLOT.format(kind))
+        forget_frame_cache(_ADDED_PROPOSAL_SLOT.format(kind))
     active = active_stored_dataset()
     _forget_counts(request=active is not None and kept_upload(active[1]) is not None)
 
@@ -1821,7 +1825,15 @@ def _added_tables_into(grid: _RemapGrid, name: str, added: dict[str, Any]) -> No
         grid.frames[table_key] = raw
         grid.specs_by_table[table_key] = specs
         grid.prefixes[table_key] = f"remap_{name}_{table_key}_add"
-        grid.proposals[table_key] = propose(raw)
+        # Detection reads cells as well as names, and the grid is drawn on
+        # every rerun: the proposal is kept for as long as the upload is.
+        grid.proposals[table_key] = dict(
+            frame_cache(
+                _ADDED_PROPOSAL_SLOT.format(table_key),
+                frame_fingerprint(raw),
+                partial(propose, raw),
+            )
+        )
         grid.detected_labels[table_key] = "detected"
         grid.added.add(table_key)
 

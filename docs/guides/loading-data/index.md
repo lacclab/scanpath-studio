@@ -130,6 +130,10 @@ then matches both IDs.
   left edge). A blank or out-of-word value uses the center, and the import
   says how many did.
 - Word boxes as `x/y/width/height` or EyeLink's `IA_LEFT/RIGHT/TOP/BOTTOM`
+- Raw gaze from a sample report with a column per eye and one for the
+  binocular average, such as EyeLink's `AVERAGE_GAZE_X`, `LEFT_GAZE_X` and
+  `RIGHT_GAZE_X`: the average is mapped when it holds values, otherwise the
+  eye that was recorded. A `.` in a number column reads as a missing sample.
 - Leave **Word order** on **Automatic** to use numeric Word IDs as positions.
   In a mixed column such as `w1` and `2`, automatic mode reads the number and
   leaves the text ID blank. For a column of text IDs only, the order of rows

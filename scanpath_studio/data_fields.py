@@ -108,6 +108,11 @@ class Field:
     #: A table Scanpath Studio wrote keeps this field's text values in
     #: ``word_key``, which auto-detection tries on its own first.
     word_key: bool = False
+    #: Auto-detection passes over a candidate whose column holds no value when
+    #: a later candidate's does. A sample report writes a column per eye and a
+    #: binocular average whatever was recorded, and leaves the ones it could
+    #: not fill empty.
+    skip_empty: bool = False
 
 
 @dataclass(frozen=True)
@@ -912,8 +917,11 @@ _FIX_FIELDS = (
 )
 
 # Tobii Pro Lab `Gaze point X [DACS px]`, Tobii Studio `GazePointX`, Pupil Labs
-# Neon `gaze x [px]`, SMI raw IDF `L POR X [px]` (left eye first; the right eye
-# is the fallback when only it was recorded).
+# Neon `gaze x [px]`, SMI raw IDF `L POR X [px]`, EyeLink Data Viewer's sample
+# report `AVERAGE_GAZE_X` / `LEFT_GAZE_X` / `RIGHT_GAZE_X`. The binocular
+# average comes first, then the left eye, then the right; an empty column is
+# skipped (`Field.skip_empty`), so a monocular report, whose average and
+# unrecorded eye are all missing, maps the eye it recorded.
 _RAW_GAZE_FIELDS = (
     *_shared(TableKind.RAW_GAZE),
     Field(
@@ -957,19 +965,45 @@ _RAW_GAZE_FIELDS = (
         TableKind.RAW_GAZE,
         "x",
         "X coordinate",
-        ("x", "FPOGX", "gaze_x", "gaze_point_x", "l_por_x", "r_por_x"),
+        (
+            "x",
+            "FPOGX",
+            "gaze_x",
+            "gaze_point_x",
+            "average_gaze_x",
+            "l_por_x",
+            "left_gaze_x",
+            "r_por_x",
+            "right_gaze_x",
+        ),
         Value.PIXELS,
-        "Gaze pixel X at this timepoint.",
+        "Gaze pixel X at this timepoint. With a column for each eye and one for "
+        "their average, the average is proposed when it holds values, else the "
+        "eye that was recorded.",
         required="X",
+        skip_empty=True,
     ),
     Field(
         TableKind.RAW_GAZE,
         "y",
         "Y coordinate",
-        ("y", "FPOGY", "gaze_y", "gaze_point_y", "l_por_y", "r_por_y"),
+        (
+            "y",
+            "FPOGY",
+            "gaze_y",
+            "gaze_point_y",
+            "average_gaze_y",
+            "l_por_y",
+            "left_gaze_y",
+            "r_por_y",
+            "right_gaze_y",
+        ),
         Value.PIXELS,
-        "Gaze pixel Y at this timepoint.",
+        "Gaze pixel Y at this timepoint. With a column for each eye and one for "
+        "their average, the average is proposed when it holds values, else the "
+        "eye that was recorded.",
         required="Y",
+        skip_empty=True,
     ),
     Field(
         TableKind.RAW_GAZE,

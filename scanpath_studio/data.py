@@ -1146,13 +1146,20 @@ _STIMULUS_DRAWING_COLUMNS = frozenset(
 )
 
 
-def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
+def pick_column(
+    df: pd.DataFrame, candidates: Iterable[str], *, skip_empty: bool = False
+) -> str | None:
     """Return the first matching column name from a candidate list.
 
     Matching is case- and separator-insensitive (see ``_norm_col``). Candidate
     order is still priority order — the first candidate with any match wins (so
     EyeLink names keep beating Gazepoint), and among equally-normalized columns
     the leftmost one wins.
+
+    ``skip_empty`` lets a later candidate win over an earlier one whose column
+    holds no value — blank, NaN or EyeLink's ``.`` in every row. With no row
+    that holds a value in any of them (a header alone, say) the order decides
+    as usual.
 
     If nothing matches exactly, a second pass catches a vendor
     prefix or suffix on a known name — ``AOI_LEFT``, ``LEFT_px`` — by
@@ -1184,10 +1191,13 @@ def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
     for col in df.columns:
         lookup.setdefault(_norm_col(col), col)
     candidates = list(candidates)
-    for name in candidates:
-        hit = lookup.get(_norm_col(name))
-        if hit is not None:
-            return hit
+    hits = [
+        hit for name in candidates if (hit := lookup.get(_norm_col(name))) is not None
+    ]
+    if hits:
+        if skip_empty:
+            return next((hit for hit in hits if _holds_values(df[hit])), hits[0])
+        return hits[0]
 
     normed_candidates = {_norm_col(name) for name in candidates}
     survivors = [col for col in df.columns if normed_candidates & set(_col_tokens(col))]
@@ -1669,7 +1679,13 @@ def _pick(frame: pd.DataFrame, wanted: Field) -> str | None:
         return None
     if wanted.word_key:
         return pick_column(frame, [WORD_KEY]) or pick_column(frame, wanted.candidates)
-    return pick_column(frame, wanted.candidates)
+    return pick_column(frame, wanted.candidates, skip_empty=wanted.skip_empty)
+
+
+def _names_exactly(wanted: Field, column: str) -> bool:
+    """Whether ``column`` is one of ``wanted``'s candidates, not a whole-token
+    match on one (see `pick_column`)."""
+    return _norm_col(column) in {_norm_col(name) for name in wanted.candidates}
 
 
 #: Candidates matched only by their whole name, after every other candidate:
@@ -1682,8 +1698,16 @@ _EXACT_ONLY_CANDIDATES: Mapping[TableKind, Mapping[str, str]] = MappingProxyType
 
 
 def _propose(frame: pd.DataFrame, table: TableKind) -> dict[str, str | None]:
-    """Every field of ``table`` auto-detection proposes, column or ``None``."""
-    schema = {f.key: _pick(frame, f) for f in FIELDS[table] if f.candidates}
+    """Every field of ``table`` auto-detection proposes, column or ``None``.
+
+    A whole-token match gives way to a field that names the column outright: a
+    sample report's ``RECORDING_SESSION_LABEL`` is the participant, not a word
+    text that the token ``label`` would make of it. The Words table is left
+    as picked: its box edges settle between their two conventions afterwards
+    (`propose_word_schema`), where one column may serve both."""
+    fields = [f for f in FIELDS[table] if f.candidates]
+    picks = {f.key: _pick(frame, f) for f in fields}
+    schema = picks if table == TableKind.WORDS else _named_outright(fields, picks)
     for key, name in _EXACT_ONLY_CANDIDATES.get(table, {}).items():
         if schema.get(key) is None:
             schema[key] = next(
@@ -1698,6 +1722,24 @@ def _propose(frame: pd.DataFrame, table: TableKind) -> dict[str, str | None]:
     ):
         schema["event_type"] = None
     return schema
+
+
+def _named_outright(
+    fields: list[Field], picks: dict[str, str | None]
+) -> dict[str, str | None]:
+    """``picks`` without a whole-token match on a column another field names
+    exactly (see `_propose`)."""
+    named = {
+        column
+        for f in fields
+        if (column := picks[f.key]) is not None and _names_exactly(f, column)
+    }
+    return {
+        f.key: None
+        if (column := picks[f.key]) in named and not _names_exactly(f, column)
+        else column
+        for f in fields
+    }
 
 
 def propose_fix_schema(fixations: pd.DataFrame) -> dict[str, str | None]:
@@ -2924,6 +2966,18 @@ _DECIMAL_COMMA = re.compile(r"^[+-]?\d+,\d+$")
 #: (``1,204``). A column whose every comma looks like this could be either, so it
 #: is reported rather than guessed at.
 _THOUSANDS_GROUPED = re.compile(r"^[+-]?[1-9]\d{0,2}(,\d{3})+$")
+
+
+def _holds_values(values: pd.Series) -> bool:
+    """Whether any cell of ``values`` holds something (see `_filled_cells`)."""
+    if pd.api.types.is_numeric_dtype(values):
+        return bool(values.notna().any())
+    # A raw gaze table can run to millions of rows: its first cells usually
+    # settle a column that holds values. Only an empty one is read in full.
+    if not _filled_cells(values.head(64)).empty:
+        return True
+    rest = values[values.notna() & ~values.isin(["", MISSING_MARKER])]
+    return not _filled_cells(rest).empty
 
 
 def _filled_cells(values: pd.Series) -> pd.Series:

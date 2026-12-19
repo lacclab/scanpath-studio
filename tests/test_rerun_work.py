@@ -77,6 +77,8 @@ DATA_WORK = [
     # Words one reads cells, not only the header.
     (data, "propose_word_schema"),
     (data, "propose_fix_schema"),
+    # The Raw gaze one passes over an empty X/Y candidate column.
+    (data, "propose_raw_gaze_schema"),
     (data, "filter_to_keys"),
     (data, "trial_keys"),
     (measures, "compute_per_word_measures"),
@@ -864,3 +866,54 @@ def test_a_group_of_every_row_is_the_pool_itself():
     picked = corpus_tab._group_rows(_WORDS, some)
     assert picked is not _WORDS
     assert len(picked) < len(_WORDS)
+
+
+def test_a_rerun_with_a_raw_gaze_upload_detects_its_columns_once():
+    """The optional Raw gaze uploader's mapping is detected once per upload:
+    detection reads a sample report's gaze cells, and the uploader is drawn on
+    every rerun."""
+    from streamlit.testing.v1 import AppTest
+
+    def script():
+        import io
+        from unittest import mock
+
+        import streamlit as st
+        from streamlit.delta_generator import DeltaGenerator
+
+        from scanpath_studio import app
+
+        body = (
+            b"RECORDING_SESSION_LABEL,TRIAL_INDEX,TIMESTAMP,AVERAGE_GAZE_X,"
+            b"AVERAGE_GAZE_Y,RIGHT_GAZE_X,RIGHT_GAZE_Y\n"
+            b"p1,1,0,.,.,10.0,5.0\np1,1,2,.,.,11.0,5.0\n"
+        )
+
+        class Upload(io.BytesIO):
+            name = "samples.csv"
+            file_id = "samples.csv"
+            size = len(body)
+
+        real = app.propose_raw_gaze_schema
+
+        def counted(frame):
+            st.session_state["proposals"] = st.session_state.get("proposals", 0) + 1
+            return real(frame)
+
+        with (
+            mock.patch.object(
+                DeltaGenerator, "file_uploader", lambda *a, **k: Upload(body)
+            ),
+            mock.patch.object(app, "propose_raw_gaze_schema", counted),
+        ):
+            gaze = app.load_raw_gaze_data(
+                "custom", host=st.container(), notices=st.container()
+            )
+        st.write(f"rows={len(gaze)}")
+
+    at = AppTest.from_function(script).run(timeout=60)
+    assert not at.exception, at.exception
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+    assert "rows=2" in [m.value for m in at.markdown]
+    assert at.session_state["proposals"] == 1

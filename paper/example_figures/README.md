@@ -1,6 +1,7 @@
 # Example figures for the paper
 
-The PDFs that go into the manuscript's `figures/` folder, one per example
+The PDFs that go into the manuscript's `figures/` folder: Figure 1's current
+render (made by `paper/paper_fig_workflow.py`) and one per example
 figure in Section 2 (data loading, static views, replay, several readings of
 one text, multiple trials, reading time against word characteristics,
 annotations, interactive replay export).

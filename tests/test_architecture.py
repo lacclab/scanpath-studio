@@ -290,6 +290,7 @@ STREAMLIT_FREE = frozenset(
         "data",
         "data_fields",
         "derive_rules",
+        "setup_file",
         "data_health",
         "dataset_credit",
         "dataset_identity",

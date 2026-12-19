@@ -446,13 +446,14 @@ def _unknown_cli(source: SnippetSource) -> list[str]:
 UPLOAD_WORDS_PLACEHOLDER = "words.csv"
 UPLOAD_FIXATIONS_PLACEHOLDER = "fixations.csv"
 
-#: What an added dataset did on its way in that ``load_scanpath_data`` cannot
-#: replay — step code (``source_recipe["steps"]``) → the caveat naming it.
+#: What an added dataset did on its way in that a snippet does not replay —
+#: step code (``source_recipe["steps"]``) → the caveat naming it.
 UPLOAD_STEP_NOTES = {
     "aggregate_char_boxes": (
-        "The app merged character boxes into word boxes for this dataset. Merge "
-        "them in your Words table before running this code; the loader does not "
-        "perform that step."
+        "The app merged character boxes into word boxes for this dataset. In "
+        "Python, pass merge_character_boxes=True when loading its Words table; "
+        "on the command line, --merge-character-boxes merges only the --words "
+        "table, so merge this one's boxes before running the command."
     ),
     "trial_parts_manifest": (
         "This dataset was added with a trial-parts manifest, which splits its "
@@ -501,14 +502,19 @@ def upload_source(
     ]
     if any(schemas.values()):
         notes.append("The snippet includes the dataset's column mapping.")
+    from .source_tables import AGGREGATE_STEP
+
     derive = replayed_derive(recipe)
-    notes += upload_caveats(recipe, derive_replayed=bool(derive))
+    merge = words and AGGREGATE_STEP in (recipe.get("steps") or ())
+    notes += upload_caveats(recipe, derive_replayed=bool(derive), merge_replayed=merge)
     options: dict[str, Any] = {
         "words": UPLOAD_WORDS_PLACEHOLDER if words else None,
         "fixations": UPLOAD_FIXATIONS_PLACEHOLDER if fixations else None,
     }
     if derive:
         options["derive"] = derive
+    if merge:
+        options["merge_character_boxes"] = True
     if samples_only:
         options["raw_gaze"] = [_RAW_GAZE_PLACEHOLDER]
     for table, option in (
@@ -547,15 +553,26 @@ def replayed_derive(recipe: dict[str, Any] | None) -> list[dict[str, object]]:
 
 
 def upload_caveats(
-    recipe: dict[str, Any] | None, *, derive_replayed: bool = False
+    recipe: dict[str, Any] | None,
+    *,
+    derive_replayed: bool = False,
+    merge_replayed: bool = False,
 ) -> list[str]:
     """What adding a dataset did that loading its files with its mapping does
-    not repeat: the add's own ``steps``, columns ``derived`` from the file
-    names unless the snippet's ``derive=`` makes them (``derive_replayed``),
-    and fields an edit left ``unresolved``. Said of "this dataset", for A's
-    snippet and, prefixed, for a second dataset's B."""
+    not repeat: the add's own ``steps`` (but the character-box merge when the
+    snippet's ``merge_character_boxes=`` does it, ``merge_replayed``), columns
+    ``derived`` from the file names unless the snippet's ``derive=`` makes
+    them (``derive_replayed``), and fields an edit left ``unresolved``. Said
+    of "this dataset", for A's snippet and, prefixed, for a second dataset's
+    B."""
+    from .source_tables import AGGREGATE_STEP
+
     recipe = recipe if isinstance(recipe, dict) else {}
-    steps = [str(s) for s in recipe.get("steps") or ()]
+    steps = [
+        str(s)
+        for s in recipe.get("steps") or ()
+        if not (merge_replayed and s == AGGREGATE_STEP)
+    ]
     notes = [
         UPLOAD_STEP_NOTES.get(
             step, f"Repeat the import step `{step}` before running this code."
@@ -664,6 +681,8 @@ def _upload_python(source: SnippetSource) -> list[str]:
             lines.append(f"    {name}={_py(source.options[name])},")
     lines += _schema_python(source.options)
     lines += _derive_python(source.options)
+    if source.options.get("merge_character_boxes"):
+        lines.append("    merge_character_boxes=True,")
     lines += _keep_python(source)
     lines.append(")")
     return lines
@@ -704,6 +723,8 @@ def _upload_cli(source: SnippetSource) -> list[str]:
         argv += [flag, str(source.options[name])]
         if schema := source.options.get(option):
             argv += [schema_flag, json.dumps(schema, separators=(",", ":"))]
+    if source.options.get("merge_character_boxes"):
+        argv.append("--merge-character-boxes")
     return argv + _derive_cli(source.options) + _keep_cli(source)
 
 

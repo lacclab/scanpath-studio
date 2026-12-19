@@ -250,12 +250,19 @@ def check_all_used(
     the column of, or whose pattern matches none of their values: it made
     nothing. A warning, not an error, as the rule may be meant for a table the
     other loader reads, so one list serves ``load_scanpath_data`` and
-    ``load_raw_gaze``; a rule for one table is that table's loader's."""
+    ``load_raw_gaze``; a rule for one table is that table's loader's. A line
+    the import screen saved warns when its table lacks the column it reads."""
     used = {index for table in tables.values() for index in table.used}
     for index, rule in enumerate(rules):
+        misses = [t.missed[index] for t in tables.values() if index in t.missed]
+        if rule.recorded and misses:
+            # A saved import's line for a table these files lack the column of.
+            _warn(
+                f"derive: the import screen's line reading {'; '.join(misses)} "
+                "made no column: there is no such column."
+            )
         if index in used or rule.recorded or rule.table is not None:
             continue
-        misses = [t.missed[index] for t in tables.values() if index in t.missed]
         what = rule.line.pattern if rule.line.mode == REGEX_MODE else "the split"
         if misses:
             # Matched nowhere here: perhaps the other loader's table.

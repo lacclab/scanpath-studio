@@ -2952,7 +2952,7 @@ def test_a_fixations_only_dataset_loads_only_its_fixations(tmp_path, monkeypatch
     assert namespace["words"].empty and len(namespace["fixations"]) == 2
 
 
-def test_what_the_loader_cannot_replay_is_named():
+def test_what_the_snippet_cannot_replay_is_named():
     import pandas as pd
 
     from scanpath_studio.data_fields import TableKind
@@ -2968,7 +2968,10 @@ def test_what_the_loader_cannot_replay_is_named():
     )
     assert recipe["derived"] == ["session_1"]
     source = cs.upload_source("Lab", recipe, words=True, fixations=False)
-    assert "character boxes" in source.note
+    # The loader merges the character boxes itself, so only the derived
+    # column is left to recreate.
+    assert "character boxes" not in source.note
+    assert source.options["merge_character_boxes"] is True
     assert "`session_1`" in source.note and "file names" in source.note
     # The paths are placeholders, and the caveat says so — without implying
     # they are all there is to change.

@@ -125,6 +125,8 @@ The Python API loads the same datasets with
 | animate | `--animate`, optionally `--playback-speed X`; `-o` a `.html`, `.gif` or `.mp4`. The replay uses every styling flag it can draw and names the rest in a warning |
 | set the screen size | `--canvas WIDTHxHEIGHT`, which also scales gaze positions recorded as fractions of the screen (Gazepoint's `FPOGX`, Pupil Labs' normalized positions); `--screen-size WIDTHxHEIGHT` scales them on `analyze`, `export`, `check` and `recipe` too (default 2560x1440, and the load says it assumed it). `--crop-to-data` frames the data instead of the whole screen, with `--crop-margin PX` around it (default: 5% of the data's extent, at least 20 px) |
 | read IDs from the file names | `--derive '(?P<participant>[^_]+)_fixations'` (a regex whose named groups become columns), `--derive-split _`, or a JSON rule; see [IDs in the file names](guides/loading-data/index.md#ids-in-file-names) |
+| load tables as a saved import did | `--setup-file setup.json`, a file saved with the import screen's **Download setup file**: its mapping, column derivation, extra fields, character-box merge and screen |
+| merge character boxes into word boxes | `--merge-character-boxes`, for a `--words` table of one box per character |
 | color fixations | `--color-by FIELD`, including a column of your own once `--keep-columns COLUMN…` carries it through loading |
 | size fixations by duration | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--duration-size-legend` (show the optional size key) |
 | draw only part of a trial | `--fix-index-range START:END` (1-based, both inclusive; `--animate` and comparisons honor it too) |
@@ -464,8 +466,8 @@ scanpath-studio add "Pilot 3" --fixations fixations_v2.csv --replace
 A name that is already saved is an error unless you pass `--replace`, which
 swaps the dataset's tables and keeps its annotations, metadata tables, share
 links, description and recording setup (unless you give a new description or
-`--canvas`). Without `--canvas`, the app uses a screen the data records, or
-estimates one from the extent of the data. In Python, use
+`--canvas` or a `--setup-file` that states a screen). Without either, the app
+uses a screen the data records, or estimates one from the extent of the data. In Python, use
 [`add_dataset`][scanpath_studio.api.add_dataset].
 
 Like **Add dataset**, `add` saves a compressed copy of your files with the

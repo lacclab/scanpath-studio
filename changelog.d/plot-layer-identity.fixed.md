@@ -1,0 +1,1 @@
+Publication figures and separate export layers keep their meaning when legend labels change, Compare reports a fixation subset when a later path is shortened, and the data panel distinguishes fixations that share a displayed number.

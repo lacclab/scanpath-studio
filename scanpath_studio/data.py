@@ -1961,22 +1961,30 @@ def words_with_several_boxes(df: pd.DataFrame, schema: dict[str, str | None]) ->
     return int((spread.max(axis=1) > 1).sum())
 
 
+#: A horizontal gap between a word's character boxes up to this wide is
+#: rounding in the source's coordinates, not a space inside the word.
+_CHARACTER_GAP_PX = 1.0
+
+
 def _character_rectangles(
     raw: pd.DataFrame, groups: list[Any], out: pd.DataFrame
 ) -> None:
     """Retain geometry when the union of the characters is not one rectangle."""
     columns = ["_box_l", "_box_t", "_box_r", "_box_b"]
     codes = raw.groupby(groups, sort=False, dropna=False).ngroup()
-    edges = (
-        raw[columns].assign(_group=codes).sort_values(["_group", "_box_t", "_box_l"])
-    )
-    # Contiguous runs of equal-height characters need only the ordinary
-    # enclosing box. Build JSON only for the exceptional words.
+    edges = raw[columns].assign(_group=codes).sort_values(["_group", "_box_l"])
+    # Characters that touch along one line need only the ordinary enclosing
+    # box, whatever their heights: tight glyph boxes differ in top and bottom.
+    # A word splits where a character starts past every box to its left by
+    # more than a pixel, or shares no rows with its left neighbour (the word
+    # wraps). Build JSON only for those exceptional words.
+    same = edges["_group"].eq(edges["_group"].shift())
+    reach = edges.groupby("_group", sort=False)["_box_r"].cummax().shift()
     previous = edges.shift()
-    gaps = (edges["_group"] == previous["_group"]) & (
-        edges["_box_l"].gt(previous["_box_r"])
-        | edges["_box_t"].ne(previous["_box_t"])
-        | edges["_box_b"].ne(previous["_box_b"])
+    gaps = same & (
+        edges["_box_l"].gt(reach + _CHARACTER_GAP_PX)
+        | edges["_box_t"].ge(previous["_box_b"])
+        | edges["_box_b"].le(previous["_box_t"])
     )
     if gaps.any():
         ids = edges.loc[gaps, "_group"].unique()
@@ -3312,6 +3320,7 @@ def numeric_parse_issues(
         )
         consequence = consequences.get(key, "those cells are left empty")
         if key == "word_id":
+            line += f"; {consequence}"
             if fixations and not (schema.get("x") and schema.get("y")):
                 line += ". Without X and Y, those fixations are left off the plot"
             line += ". With automatic word order, a Word ID column is read as text only when none of its values is a number. Choose Row order or a position column on Words to keep mixed IDs."
@@ -6030,7 +6039,7 @@ def _text_is_fallback(frame: pd.DataFrame) -> bool:
     so a mapped Text ID is mapped even when its values equal the trial ids.
     Only a frame normalized without it (a dataset stored by an older version,
     frames built by hand) falls back to the values: with no Text ID mapped,
-    ``normalize`` copies the (trial_ids) trial id into ``text_id``, so a
+    ``normalize`` copies the trial id into ``text_id``, so a
     ``text_id`` equal to that id on every row says nothing about texts.
     Compared over distinct pairs, so it is cheap on a million rows."""
     if TEXT_ID_MAPPED in frame.columns:
@@ -6170,7 +6179,7 @@ def _plan_stimulus_join(
     """The join, the fixations' distinct readings, and the reading key.
 
     Each reading's ``_STIMULUS_KEY`` is the Words table trial whose boxes it
-    takes (missing when none): its exact trial id, else its trial_ids one,
+    takes (missing when none): its exact trial id, else its ``BASE_TRIAL_ID``,
     else — only when the fixations map a real Text ID — its Text ID's one
     trial. Vectorised over *distinct* keys (one ``drop_duplicates`` per frame
     and one merge per route), so it costs the same on a million-row corpus as

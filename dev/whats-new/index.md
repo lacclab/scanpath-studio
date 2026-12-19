@@ -10,6 +10,7 @@
 - Groups → Overlaid word profiles draws both groups' word profiles along one text with their spread bands, and its recipe replays the table; split groups can be given their own names (Group A name, Group B name), which charts, tables and recipes use.
 - Charts in the Scanpath View take your own axis titles (or none), a vertical title above the plot, a tick step and suffix and a fixed axis range, and every figure takes an axis and legend text color, in the app, links, settings files, `render` and the API.
 - Trial metadata can now match a participant and a trial together in the app. Leaving the participant column blank still applies the row to everyone with that trial ID.
+- A Raw gaze table exported as an EyeLink sample report maps its gaze coordinates on its own: the binocular average when it has values, otherwise the recorded eye. Detection also stops proposing a column for a second field when another field names it exactly, so the participant label is no longer taken as word text.
 - When adding or editing a dataset, you can copy another dataset's column mapping while keeping your recording setup and other settings.
 
 ### Changed

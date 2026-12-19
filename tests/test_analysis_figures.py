@@ -350,13 +350,19 @@ class TestPerTextFigures:
             categorical=False,
             **_FW,
         )
-        # Word cloud + the OLS trend line, with Pearson r reported in the title.
+        # Word cloud + the OLS trend line, with Pearson r and n inside the plot.
         assert [t.type for t in fig.data] == ["scatter", "scatter"]
         assert fig.data[0].mode == "markers"
         assert len(fig.data[0].x) == len(df)
         assert fig.data[1].line.dash == "dash"
-        assert "r = " in fig.layout.title.text
-        assert f"n = {len(df)}" in fig.layout.title.text
+        (label,) = [
+            note
+            for note in fig.layout.annotations
+            if note.name == corpus_figures.CORRELATION_ANNOTATION
+        ]
+        assert label.text.startswith("r = ")
+        assert label.text.endswith(f"n = {len(df)}")
+        assert "r = " not in fig.layout.title.text
         assert fig.layout.xaxis.title.text == "GPT-2 surprisal"
         assert fig.layout.yaxis.title.text == _TFD.axis_label
 

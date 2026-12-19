@@ -306,10 +306,11 @@ def render_analysis_pool_bar(
 
 def _selection_with_eye(
     selection: Mapping[str, object] | None, eye: str | None
-) -> Mapping[str, object] | None:
-    """The recipe's ``selection``, with the eye its fixations were read with."""
+) -> Mapping[str, object]:
+    """The recipe's ``selection``, with the eye its fixations were read with.
+    An unfiltered pool records an empty selection: every reading."""
     if eye is None:
-        return selection
+        return dict(selection or {})
     return {**(selection or {}), "eye": eye}
 
 

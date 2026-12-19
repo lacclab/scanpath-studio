@@ -1,0 +1,1 @@
+Corpus Analysis → Per text → Measure vs feature has a Chart layout panel (size, fonts, titles, ticks, axis ranges, dot size and opacity, trend line width), and its recipe redraws the table and the chart with `scanpath-studio recipe`, `plot_analysis_recipe` and `scanpath-studio corpus --kind feature`.

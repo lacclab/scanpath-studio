@@ -4274,7 +4274,10 @@ _STYLE_RANGE = st.tuples(
             "legend_names_colored": st.booleans(),
             "font_color": st.from_regex(r"#[0-9a-f]{6}", fullmatch=True),
             "marker_size": _STYLE_NUMBER,
+            "marker_opacity": st.floats(min_value=0.01, max_value=1),
+            "trend_line_width": _STYLE_NUMBER,
             "error_bar_width": _STYLE_NUMBER,
+            "axis_lines": st.booleans(),
         },
     )
 )

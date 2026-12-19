@@ -3020,21 +3020,41 @@ def _render_text_feature(t: _TextScope) -> None:
     ) or next(iter(feats))
     feature_col, categorical = feats[feat_label]
     df = _c_word_feature(t.ctx.words, t.where, m.key(), feature_col, t.version)
-    _chart(
-        make_feature_scatter_figure(
-            df,
-            measure_label=m.measure.value_label(normalize=m.normalize),
+    measure_label = m.measure.value_label(normalize=m.normalize)
+    layout = chart_layout(
+        t.ctx.layout_host,
+        key="ptext5",
+        kind="feature",
+        fonts=t.ctx.fonts,
+        marks=not categorical,
+    )
+    fig = make_feature_scatter_figure(
+        df,
+        measure_label=measure_label,
+        feature_label=feat_label,
+        categorical=categorical,
+        colors=t.ctx.colors,
+        **layout.fonts,
+    )
+    _chart(layout.apply(fig))
+    figure = (
+        layout.figure(
+            fig,
+            columns=list(df.columns),
+            colors=t.ctx.colors,
+            measure_label=measure_label,
             feature_label=feat_label,
             categorical=categorical,
-            **t.ctx.fonts,
         )
+        if not df.empty
+        else None
     )
     _download_tidy(
         st,
         df,
         name=f"feature_{m.measure.key}_{feature_col}_{t.text_id}.csv",
         key="dl_ptext5",
-        recipe=t.recipe(**m.choices(), feature=feat_label),
+        recipe=t.recipe(**m.choices(), feature=feat_label, figure=figure),
     )
 
 

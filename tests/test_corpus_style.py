@@ -72,6 +72,10 @@ def test_overlaid_profiles_are_each_groups_cohort_profile(example, profiles):
         ({"chart_title": "x" * 301}, "longer than"),
         ({"marker_size": float("nan")}, "positive"),
         ({"legend_names_colored": "yes"}, "true or false"),
+        ({"marker_opacity": 1.5}, "at most 1"),
+        ({"marker_opacity": 0}, "positive"),
+        ({"trend_line_width": -2}, "positive"),
+        ({"axis_lines": 1}, "true or false"),
     ],
 )
 def test_a_style_value_its_field_does_not_take_is_refused(values, message):
@@ -246,6 +250,92 @@ def test_names_in_one_row_stay_on_the_y_titles_row_when_there_is_room(profiles):
         profiles, "side-by-side", canvas_width=1600, base_font_size=12
     )
     assert names.yshift == title.yshift
+
+
+@pytest.fixture(scope="module")
+def word_lengths(example):
+    from scanpath_studio.aggregation import word_measure_vs_feature
+
+    words, _ = example
+    words = words.assign(word_length=words["text"].astype(str).str.len())
+    return word_measure_vs_feature(
+        words, "text_id", "bees", MEASURES["tfd"], "word_length"
+    )
+
+
+def test_a_feature_chart_states_r_inside_the_plot_and_takes_its_marks(word_lengths):
+    from scanpath_studio.corpus_figures import CORRELATION_ANNOTATION
+
+    fig = sps.plot_corpus_figure(
+        word_lengths,
+        kind="feature",
+        measure_label="Reading time (ms)",
+        feature_label="Word length (letters)",
+        chart_title="",
+        marker_size=14,
+        marker_opacity=0.9,
+        trend_line_width=4,
+        axis_lines=True,
+        y_range=(0, 600),
+        colors=[GREEN],
+    )
+    (note,) = [a for a in fig.layout.annotations if a.name == CORRELATION_ANNOTATION]
+    r = word_lengths["value"].corr(word_lengths["feature"])
+    assert note.text == f"r = {r:.2f}, n = {len(word_lengths)}"
+    # Hidden, the title takes nothing the plot needs with it.
+    assert not fig.layout.title.text
+    dots, trend = fig.data
+    assert (dots.marker.size, dots.marker.opacity, dots.marker.color) == (
+        14,
+        0.9,
+        GREEN,
+    )
+    assert trend.line.width == 4
+    assert tuple(fig.layout.yaxis.range) == (0, 600)
+    assert fig.layout.xaxis.showline and fig.layout.yaxis.ticks == "outside"
+    assert fig.layout.xaxis.title.text == "Word length (letters)"
+
+
+def test_a_categorical_feature_draws_a_box_per_category(word_lengths):
+    fig = sps.plot_corpus_figure(
+        word_lengths.assign(
+            feature=word_lengths["feature"].gt(4).map({True: "long", False: "short"})
+        ),
+        kind="feature",
+        categorical=True,
+    )
+    assert sorted(trace.name for trace in fig.data) == ["long", "short"]
+    assert {trace.type for trace in fig.data} == {"box"}
+    with pytest.raises(ValueError, match="'feature'"):
+        sps.plot_corpus_figure(word_lengths.drop(columns="feature"), kind="feature")
+
+
+def test_the_corpus_command_draws_a_feature_chart(word_lengths, tmp_path):
+    from scanpath_studio import cli
+
+    table = tmp_path / "feature.csv"
+    word_lengths.to_csv(table, index=False)
+    out = tmp_path / "feature.html"
+    cli.main(
+        [
+            "corpus",
+            "--input",
+            str(table),
+            "--kind",
+            "feature",
+            "--feature-label",
+            "Word length (letters)",
+            "--marker-opacity",
+            "0.8",
+            "--trend-line-width",
+            "3",
+            "--axis-lines",
+            "-o",
+            str(out),
+        ]
+    )
+    page = out.read_text(encoding="utf-8")
+    assert "Word length (letters)" in page and '"showline":true' in page
 
 
 def test_the_corpus_command_takes_the_layout_flags(profiles, tmp_path):

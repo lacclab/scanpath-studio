@@ -259,6 +259,90 @@ def test_downloaded_filtered_profile_replays_through_cli_and_api(monkeypatch, tm
     assert out.read_bytes() == expected
 
 
+@pytest.mark.timeout(240)
+def test_measure_vs_feature_replays_its_table_and_chart_unfiltered(
+    monkeypatch, tmp_path
+):
+    """Measure vs feature on an unfiltered pool: the recipe records an empty
+    selection and the chart, and the CLI and the API reproduce both."""
+    import functools
+
+    from scanpath_studio import api, cli, corpus_tab
+
+    captured = {}
+
+    def capture(func, *args, **kwargs):
+        callback = functools.partial(func, *args, **kwargs)
+        if func is corpus_tab._recipe_json and args[2].startswith("feature_"):
+            captured["recipe"] = callback
+        elif func is corpus_tab._tidy_csv and {"feature", "word_id"} <= set(args[0]):
+            captured["csv"] = callback
+        return callback
+
+    monkeypatch.setattr(corpus_tab, "partial", capture)
+    at = streamlit_testing.AppTest.from_file(APP_SCRIPT).run(timeout=90)
+    pin_view(at, "Corpus Analysis")
+    at.session_state["corpus_subtab"] = "Per text"
+    at.session_state["ptext_view"] = "Measure vs feature"
+    at.session_state["ptext5_feat"] = "Word length"
+    at.session_state["ptext5_layout_x_axis_title"] = "Word length (letters)"
+    at.session_state["ptext5_layout_marker_size"] = 11.0
+    at.run(timeout=90)
+    assert not at.exception, at.exception
+    expected = captured["csv"]()
+    saved = tmp_path / "feature.recipe.json"
+    saved.write_text(captured["recipe"](), encoding="utf-8-sig")
+    spec = json.loads(saved.read_bytes())
+    assert spec["trial_filters"] == []
+    assert spec["selection"] == {}
+    assert spec["analysis"]["feature"] == "Word length"
+    assert spec["figure"]["kind"] == "feature"
+    assert spec["figure"]["x_axis_title"] == "Word length (letters)"
+    assert spec["figure"]["marker_size"] == 11.0
+    table = api.run_analysis_recipe(saved, *api.load_sample_data())
+    assert table.to_csv(index=False).encode() == expected
+    fig = api.plot_analysis_recipe(saved, table)
+    assert fig.layout.xaxis.title.text == "Word length (letters)"
+    assert fig.data[0].marker.size == 11.0
+    assert fig.layout.title.text.startswith(spec["analysis"]["measure"]["label"])
+    out, drawn = tmp_path / "feature.csv", tmp_path / "feature.html"
+    cli.main(["recipe", str(saved), "--sample", "-o", str(out), "--figure", str(drawn)])
+    assert out.read_bytes() == expected
+    assert "Word length (letters)" in drawn.read_text(encoding="utf-8")
+
+
+def test_an_unfiltered_recipe_without_a_selection_replays():
+    from scanpath_studio import run_analysis_recipe
+
+    recipe = _cohort_recipe()
+    del recipe["selection"]
+    assert run_analysis_recipe(recipe, _profile_words()).iloc[0]["value"] == 55.0
+
+
+def test_measure_vs_feature_recipe_checks_its_feature():
+    from scanpath_studio import run_analysis_recipe
+
+    recipe = _cohort_recipe(
+        analysis=analysis_choices(
+            section="Per text",
+            view="Measure vs feature",
+            text=("text_id", "story"),
+            measure=MEASURES["tfd"],
+            aggregation="mean",
+            normalize=False,
+            feature="Word length",
+        )
+    )
+    words = _profile_words()
+    with pytest.raises(ValueError, match="'word_length' column"):
+        run_analysis_recipe(recipe, words)
+    table = run_analysis_recipe(recipe, words.assign(word_length=5))
+    assert table[["word_id", "value", "feature"]].values.tolist() == [[1, 55.0, 5]]
+    recipe["analysis"]["feature"] = "Word shape"
+    with pytest.raises(ValueError, match="Unsupported linguistic feature"):
+        run_analysis_recipe(recipe, words.assign(word_length=5))
+
+
 def _cohort_recipe(**overrides):
     recipe = build_analysis_recipe(
         app_version="1",
@@ -389,7 +473,7 @@ def test_a_recipe_without_a_selection_is_refused():
 
     recipe = _cohort_recipe(trial_filters=[{"field": "Participant", "values": ["02"]}])
     del recipe["selection"]
-    with pytest.raises(ValueError, match="older version.*Download the cohort"):
+    with pytest.raises(ValueError, match="older version.*Download the recipe again"):
         run_analysis_recipe(recipe, _profile_words())
 
 

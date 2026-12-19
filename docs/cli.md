@@ -14,7 +14,7 @@ and manage saved work without opening the app:
 | [`export`](#export) | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
 | [`publication`](#publication) | Export a saved figure recipe or open it as an offline editor |
 | [`corpus`](#corpus) | Render a corpus figure from a tidy CSV you already have |
-| [`recipe`](#recipe) | Recreate a cohort profile CSV from its saved recipe |
+| [`recipe`](#recipe) | Recreate a Corpus Analysis table and its chart from its saved recipe |
 | [`add`](#add) | Add your tables to the app's dataset list |
 | [`remove`](#remove) | Remove a dataset you added from that list |
 | [`annotations`](#annotations) | Read or write a dataset's favorites, tags and notes |
@@ -414,8 +414,8 @@ print(cli_reference("corpus"))
 
 ## recipe
 
-Recreate an **Overview**, **Cohort profile**, **Difference word profile** or
-**Overlaid word profiles** CSV from its downloaded JSON recipe and source
+Recreate an **Overview**, **Cohort profile**, **Measure vs feature**,
+**Difference word profile** or **Overlaid word profiles** CSV from its downloaded JSON recipe and source
 tables, and with `--figure` its chart. Recipes include the original column mappings. If raw gaze
 supplied the text IDs used by a metadata filter, pass its files with `--raw-gaze`.
 The command identifies any missing metadata or annotation input and verifies

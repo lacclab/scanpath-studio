@@ -59,7 +59,9 @@ class CorpusStyle:
     the figure's own choice.
 
     Titles: ``None`` keeps the figure's own, ``""`` hides it, any other text
-    replaces it. ``legend`` is ``{"position", "arrangement", "size"}`` in the
+    replaces it. ``marker_opacity`` runs from 0 (exclusive) to 1;
+    ``trend_line_width`` is a measure vs feature chart's trend line;
+    ``axis_lines`` draws both axes as lines with ticks outside them. ``legend`` is ``{"position", "arrangement", "size"}`` in the
     Scanpath View's legend vocabulary (`figure_style.LEGEND_POSITIONS`).
     ``x_range`` on a word axis (a profile, a difference) is the first and last
     word drawn; elsewhere, and for ``y_range``, the axis's limits.
@@ -82,8 +84,11 @@ class CorpusStyle:
     legend_names_colored: bool = False
     font_color: str | None = None
     marker_size: float | None = None
+    marker_opacity: float | None = None
+    trend_line_width: float | None = None
     error_bar_thickness: float | None = None
     error_bar_width: float | None = None
+    axis_lines: bool = False
 
     def to_mapping(self) -> dict[str, Any]:
         """The fields that differ from their default, JSON-ready."""
@@ -184,6 +189,13 @@ def _switch(value: object, what: str) -> bool:
     return value
 
 
+def _opacity(value: object, what: str) -> float:
+    number = _number(value, what)
+    if number > 1:
+        raise ValueError(f"{what} must be at most 1.")
+    return number
+
+
 def _whole(value: object, what: str) -> int:
     return int(_positive(value, what, whole=True))
 
@@ -211,8 +223,11 @@ _READERS: dict[str, Callable[[object, str], object]] = {
     "legend_names_colored": _switch,
     "font_color": _color,
     "marker_size": _number,
+    "marker_opacity": _opacity,
+    "trend_line_width": _number,
     "error_bar_thickness": _number,
     "error_bar_width": _number,
+    "axis_lines": _switch,
 }
 
 
@@ -253,6 +268,8 @@ def apply(fig: go.Figure, style: CorpusStyle, kind: str) -> go.Figure:
         )
     _apply_title(fig, style)
     _apply_axes(fig, style, kind)
+    if style.axis_lines:
+        _apply_axis_lines(fig, style)
     _apply_marks(fig, style)
     legend = style.legend or {"position": "auto", "arrangement": "auto", "size": None}
     if style.legend_names_colored:
@@ -298,12 +315,44 @@ def _apply_axes(fig: go.Figure, style: CorpusStyle, kind: str) -> None:
     )
 
 
+#: The name of a measure vs feature chart's trend line trace.
+TREND_TRACE = "trend"
+#: Axis lines' color where the style sets no text color.
+_AXIS_LINE_COLOR = "#444444"
+
+
+def _apply_dots(trace: go.Scatter, style: CorpusStyle) -> None:
+    """A markers trace's dot size and opacity."""
+    if style.marker_size is not None:
+        trace.marker.size = style.marker_size
+    if style.marker_opacity is not None:
+        trace.marker.opacity = style.marker_opacity
+
+
+def _apply_axis_lines(fig: go.Figure, style: CorpusStyle) -> None:
+    """Both axes drawn as lines, in the text color, with ticks outside."""
+    color = style.font_color or _AXIS_LINE_COLOR
+    lines = dict(
+        showline=True,
+        linecolor=color,
+        linewidth=1.5,
+        ticks="outside",
+        tickcolor=color,
+        tickwidth=1.5,
+        zeroline=False,
+    )
+    fig.update_xaxes(**lines)
+    fig.update_yaxes(**lines)
+
+
 def _apply_marks(fig: go.Figure, style: CorpusStyle) -> None:
     for trace in fig.data:
         if trace.type != "scatter":
             continue
-        if style.marker_size is not None and "markers" in (trace.mode or ""):
-            trace.marker.size = style.marker_size
+        if "markers" in (trace.mode or ""):
+            _apply_dots(trace, style)
+        if style.trend_line_width is not None and trace.name == TREND_TRACE:
+            trace.line.width = style.trend_line_width
         for bars in (trace.error_x, trace.error_y):
             if bars is None or bars.array is None:
                 continue

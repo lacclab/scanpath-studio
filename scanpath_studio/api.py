@@ -107,6 +107,7 @@ from .corpus_figures import (  # noqa: E402
     make_corpus_overview_figure,
     make_difference_profile_figure,
     make_distribution_figure,
+    make_feature_scatter_figure,
     make_word_profile_figure,
 )
 from .data_fields import (  # noqa: E402
@@ -2010,6 +2011,7 @@ _CORPUS_COLUMNS = {
     # right for the app's empty states, but headless it would mean a figure
     # with nothing on it and an exit code of 0.
     "difference": ("word_id", "diff"),
+    "feature": ("feature", "<value>"),
 }
 
 
@@ -2055,7 +2057,8 @@ def run_analysis_recipe(
     annotations: str | Path | None = None,
     column_names: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
-    """Recreate a corpus overview, per-word cohort profile or two-group difference profile.
+    """Recreate a corpus overview, per-word cohort profile, measure vs feature
+    table or two-group word profile.
 
     Args:
         recipe: The downloaded recipe JSON path or its decoded object.
@@ -2131,8 +2134,8 @@ def plot_analysis_recipe(
     The recipe's ``figure`` entry holds the chart's kind, colors, fonts and its
     :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword
     arguments, so the figure matches the one on screen. Recipes from the
-    Overview, a Cohort profile, a Difference word profile and Overlaid word
-    profiles carry one.
+    Overview, a Cohort profile, Measure vs feature, a Difference word profile
+    and Overlaid word profiles carry one.
 
     Args:
         recipe: The downloaded recipe JSON path or its decoded object.
@@ -2171,6 +2174,8 @@ def plot_corpus_figure(
     base_font_size: int = 14,
     font_family: str = FONT_FAMILY,
     group_labels: Sequence[str] | None = None,
+    feature_label: str = "Feature",
+    categorical: bool = False,
     height: int | None = None,
     chart_title: str | None = None,
     x_axis_title: str | None = None,
@@ -2188,10 +2193,14 @@ def plot_corpus_figure(
     legend_names_colored: bool = False,
     font_color: str | None = None,
     marker_size: float | None = None,
+    marker_opacity: float | None = None,
+    trend_line_width: float | None = None,
     error_bar_thickness: float | None = None,
     error_bar_width: float | None = None,
+    axis_lines: bool = False,
 ) -> go.Figure:
-    """Plot a corpus overview, profile, distribution or difference from a tidy table.
+    """Plot a corpus overview, profile, distribution, difference or measure vs
+    feature chart from a tidy table.
 
     The headless form of Corpus Analysis's figures, in the same colors. The
     style options are those of the app's :material/grid_on: **Chart layout**, and
@@ -2205,8 +2214,13 @@ def plot_corpus_figure(
             ``"difference"`` reads ``word_id`` and ``diff``. An ``"overview"`` reads the
             group ID in ``series_col``, the mean in ``value_col``, and its observed
             minimum and maximum in ``lo`` and ``hi`` or sample SD in ``sd``.
-            It plots the 12 highest means.
-        kind: ``"overview"``, ``"profile"``, ``"distribution"`` or ``"difference"``.
+            It plots the 12 highest means. ``"feature"`` reads each word's
+            ``feature`` and its value in ``value_col`` (and optional ``word_text``
+            for the hover).
+        kind: ``"overview"``, ``"profile"``, ``"distribution"``, ``"difference"``
+            or ``"feature"`` (Per text's Measure vs feature: a numeric feature as a
+            scatter with its trend line and Pearson r, a categorical one as a box
+            per category).
         measure_label: The measure's label, and the series' name when the table has no
             ``series_col``.
         series_col: The group ID for an overview, or the column naming each overlaid series.
@@ -2221,6 +2235,9 @@ def plot_corpus_figure(
         base_font_size: The base font size in px, for tick labels, titles and legend.
         font_family: The font family.
         group_labels: A difference's two groups, A then B, as its color bar names them.
+        feature_label: A measure vs feature chart's feature, as its x axis names it.
+        categorical: Draw a measure vs feature chart's feature as categories
+            (a box per category) rather than numbers.
         height: The figure's height in px. Left out, the figure's own.
         chart_title: The title above the chart. ``""`` hides it; left out, the
             figure's own.
@@ -2246,8 +2263,11 @@ def plot_corpus_figure(
             color after a dot, with no line or marker sample.
         font_color: The ``#rrggbb`` color of every title, tick label and legend.
         marker_size: The size in px of each dot (an overview's means, a profile's words).
+        marker_opacity: The dots' opacity, above 0 and at most 1.
+        trend_line_width: The width in px of a feature chart's trend line.
         error_bar_thickness: An overview's error bar line width, in px.
         error_bar_width: The width in px of the caps on an overview's error bars.
+        axis_lines: Draw both axes as lines, with their ticks outside.
 
     Returns:
         The figure.
@@ -2284,8 +2304,11 @@ def plot_corpus_figure(
                 ("legend_names_colored", legend_names_colored or None),
                 ("font_color", font_color),
                 ("marker_size", marker_size),
+                ("marker_opacity", marker_opacity),
+                ("trend_line_width", trend_line_width),
                 ("error_bar_thickness", error_bar_thickness),
                 ("error_bar_width", error_bar_width),
+                ("axis_lines", axis_lines or None),
             )
             if value is not None
         }
@@ -2304,6 +2327,7 @@ def plot_corpus_figure(
         as_percent=as_percent,
         overview_spread=overview_spread,
         group_labels=group_labels,
+        feature=(feature_label, categorical),
         fonts=fonts,
     )
     return corpus_style.apply(fig, style, kind)
@@ -2334,9 +2358,12 @@ def _corpus_figure(
     as_percent: bool,
     overview_spread: str,
     group_labels: Sequence[str] | None,
+    feature: tuple[str, bool],
     fonts: dict[str, Any],
 ) -> go.Figure:
-    """`plot_corpus_figure`'s figure of ``kind``, before its style."""
+    """`plot_corpus_figure`'s figure of ``kind``, before its style.
+    ``feature`` is a measure vs feature chart's feature label and whether it
+    is categorical."""
     label = columns.measure_label
     if kind == "overview":
         return make_corpus_overview_figure(
@@ -2363,8 +2390,17 @@ def _corpus_figure(
         return make_difference_profile_figure(
             data, measure_label=label, label_a=label_a, label_b=label_b, **fonts
         )
+    if kind == "feature":
+        feature_label, categorical = feature
+        return make_feature_scatter_figure(
+            data.rename(columns={columns.value_col: "value"}),
+            measure_label=label,
+            feature_label=feature_label,
+            categorical=categorical,
+            **fonts,
+        )
     raise ValueError(
-        "kind must be 'overview', 'profile', 'distribution', or 'difference'."
+        "kind must be 'overview', 'profile', 'distribution', 'difference' or 'feature'."
     )
 
 

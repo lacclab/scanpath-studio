@@ -18,6 +18,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from .column_names import humanize_column
+from .corpus_style import TREND_TRACE
 from .figure_style import (
     COMPARISON_PALETTE,
     DEFAULT_FIXATION_COLOR,
@@ -459,11 +460,13 @@ def make_feature_scatter_figure(
     base_font_size: int,
     font_family: str,
     height: int = 400,
+    colors: Sequence[str] | None = None,
 ) -> go.Figure:
     """Per-word measure vs a bundled linguistic feature.
 
-    Numeric feature → scatter + OLS trend line (with Pearson r in the title);
-    categorical feature (POS) → one box per category.
+    Numeric feature → scatter + OLS trend line, with Pearson r and n inside
+    the plot, its dots in ``colors[0]``; categorical feature (POS) → one box per
+    category.
     """
     if df is None or df.empty or "feature" not in df.columns:
         return _no_data_figure(
@@ -503,7 +506,11 @@ def make_feature_scatter_figure(
                 x=x,
                 y=y,
                 mode="markers",
-                marker=dict(size=6, color=COMPARISON_PALETTE[0], opacity=0.6),
+                marker=dict(
+                    size=6,
+                    color=colors[0] if colors else COMPARISON_PALETTE[0],
+                    opacity=0.6,
+                ),
                 name="words",
                 customdata=df.loc[ok, "word_text"].to_numpy()
                 if "word_text" in df
@@ -515,7 +522,7 @@ def make_feature_scatter_figure(
                 ),
             )
         )
-        r_txt = ""
+        stats = None
         if x.size >= 2 and np.std(x) > 0:
             slope, intercept = np.polyfit(x, y, 1)
             xs = np.array([x.min(), x.max()])
@@ -525,18 +532,19 @@ def make_feature_scatter_figure(
                     y=slope * xs + intercept,
                     mode="lines",
                     line=dict(color=TRENDLINE_COLOR, width=2, dash="dash"),
-                    name="trend",
+                    name=TREND_TRACE,
                     hoverinfo="skip",
                 )
             )
-            r = float(np.corrcoef(x, y)[0, 1])
-            r_txt = f" (r = {r:.2f}, n = {x.size})"
+            stats = (float(np.corrcoef(x, y)[0, 1]), x.size)
         fig.update_layout(
             xaxis=dict(title=feature_label),
             yaxis=dict(title=measure_label),
             showlegend=False,
         )
-        title = f"{measure_label} vs {feature_label}{r_txt}"
+        if stats is not None:
+            _add_correlation_label(fig, *stats)
+        title = f"{measure_label} vs {feature_label}"
     fig.update_layout(
         height=height,
         width=canvas_width,
@@ -547,6 +555,29 @@ def make_feature_scatter_figure(
         title=title,
     )
     return fig
+
+
+#: The annotation that states a measure vs feature chart's r and n.
+CORRELATION_ANNOTATION = "corpus_feature_correlation"
+
+
+def _add_correlation_label(fig: go.Figure, r: float, n: int) -> None:
+    """``r`` and ``n`` inside the plot, in the top corner the trend line
+    leaves free: the left for a rising line, the right for a falling one.
+    Inside the plot, they stay when the chart's title is hidden or retitled."""
+    side = "left" if r >= 0 else "right"
+    fig.add_annotation(
+        name=CORRELATION_ANNOTATION,
+        text=f"r = {r:.2f}, n = {n}",
+        xref="paper",
+        yref="paper",
+        x=0.02 if side == "left" else 0.98,
+        y=0.98,
+        xanchor=side,
+        yanchor="top",
+        showarrow=False,
+        bgcolor="rgba(255,255,255,0.75)",
+    )
 
 
 def make_word_rate_figure(

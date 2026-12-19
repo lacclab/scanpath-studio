@@ -14,8 +14,9 @@ chart also records the chart (``figure``: its kind, colors, fonts and the
 The Scanpath View's settings file (🔗 Share → Settings file) holds that view's
 styling and no filters; the recipe says so in ``excludes``.
 
-Overview tables and word profiles can be rerun with the original data and
-filter inputs, and their figures redrawn from the table (`recipe_figure`).
+Overview tables, word profiles and Per text's Measure vs feature can be rerun
+with the original data and filter inputs, and their figures redrawn from the
+table (`recipe_figure`).
 
 Pure — no Streamlit; ``corpus_tab._render_tidy_downloads`` assembles the inputs.
 """
@@ -66,10 +67,13 @@ OVERVIEW_VIEW = "Mean and range"
 OVERVIEW_SD_VIEW = "Mean and SD"
 #: Groups' view of both groups' word profiles on one chart.
 OVERLAID_PROFILES_VIEW = "Overlaid word profiles"
+#: Per text's view of each word's value against a linguistic feature.
+FEATURE_VIEW = "Measure vs feature"
 REPLAYABLE_VIEWS = (
     (CorpusSection.OVERVIEW, OVERVIEW_VIEW),
     (CorpusSection.OVERVIEW, OVERVIEW_SD_VIEW),
     (CorpusSection.PER_TEXT, "Cohort profile"),
+    (CorpusSection.PER_TEXT, FEATURE_VIEW),
     (CorpusSection.GROUPS, "Difference word profile"),
     (CorpusSection.GROUPS, OVERLAID_PROFILES_VIEW),
 )
@@ -736,15 +740,16 @@ def analysis_recipe_table(
     raw_gaze: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Apply the saved selection and reproduce one published analysis table."""
-    from .aggregation import MEASURES, corpus_overview
+    from .aggregation import MEASURES
 
     recipe = decode(ANALYSIS_RECIPE, recipe)
     a = _object(recipe.get("analysis"), "analysis")
     view = (a.get("section"), a.get("view"))
     if view not in REPLAYABLE_VIEWS:
         raise ValueError(
-            "The recipe runner supports Overview, Per text → Cohort profile, and "
-            "Groups → Difference word profile and Overlaid word profiles."
+            "The recipe runner supports Overview, Per text → Cohort profile and "
+            "Measure vs feature, and Groups → Difference word profile and "
+            "Overlaid word profiles."
         )
     key = _object(a.get("measure"), "measure").get("key")
     measure = MEASURES.get(key) if isinstance(key, str) else None
@@ -754,13 +759,15 @@ def analysis_recipe_table(
         )
     if not isinstance(recipe.get("trial_filters"), list):
         raise ValueError("The recipe needs a trial_filters list.")
-    if "selection" not in recipe:
+    if "selection" not in recipe and recipe["trial_filters"]:
         raise ValueError(
             "This recipe was saved by an older version of Scanpath Studio and "
-            "has no trial selection. Download the cohort profile recipe again "
-            "from Corpus Analysis."
+            "has no trial selection. Download the recipe again from Corpus "
+            "Analysis."
         )
-    selection = _object(recipe["selection"], "selection")
+    # A recipe from an unfiltered pool may lack the selection it would
+    # record as empty.
+    selection = _object(recipe.get("selection", {}), "selection")
     if (eye := selection.get("eye")) is not None:
         # The fixations of the eye the table was made with (the app's Eye
         # filter); the words carry no eye.
@@ -777,18 +784,9 @@ def analysis_recipe_table(
         words, fixations, selection, metadata, annotations, raw_gaze=raw_gaze
     )
     if view[0] == CorpusSection.OVERVIEW:
-        if a.get("aggregation") != "mean" or set(a) - {
-            "section",
-            "view",
-            "aggregation",
-            "group_by",
-            "measure",
-        }:
-            raise ValueError(
-                "The overview recipe supports the mean of a recorded word measure, grouped by text or participant."
-            )
-        spread = "SD" if view[1] == OVERVIEW_SD_VIEW else "Range"
-        table = corpus_overview(words, measure, a.get("group_by"), spread=spread)
+        table = _overview_table(a, words, measure)
+    elif view[1] == FEATURE_VIEW:
+        table = _feature_table(a, words, measure)
     else:
         table = _profile_table(a, words, fixations, measure)
     expected = _object(recipe.get("result"), "result").get("rows")
@@ -826,16 +824,31 @@ def _recipe_word_version(
     )
 
 
-def _profile_table(
-    a: Mapping[str, Any],
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    measure: Measure,
+def _overview_table(
+    a: Mapping[str, Any], words: pd.DataFrame, measure: Measure
 ) -> pd.DataFrame:
+    """An Overview recipe's table: each text's or participant's mean."""
+    from .aggregation import corpus_overview
+
+    if a.get("aggregation") != "mean" or set(a) - {
+        "section",
+        "view",
+        "aggregation",
+        "group_by",
+        "measure",
+    }:
+        raise ValueError(
+            "The overview recipe supports the mean of a recorded word measure, grouped by text or participant."
+        )
+    spread = "SD" if a.get("view") == OVERVIEW_SD_VIEW else "Range"
+    return corpus_overview(words, measure, a.get("group_by"), spread=spread)
+
+
+def _recipe_text(a: Mapping[str, Any], words: pd.DataFrame) -> _RecipeText:
+    """The text and screen a Per text or Groups recipe reads, checked
+    against the filtered Words table."""
     from .aggregation import text_screen_options
 
-    difference = a["view"] == "Difference word profile"
-    two_groups = difference or a["view"] == OVERLAID_PROFILES_VIEW
     text = _object(a.get("text"), "text")
     field, text_id = text.get("field"), text.get("id")
     if (
@@ -846,7 +859,6 @@ def _profile_table(
         raise ValueError(
             "The recipe needs a text ID and its matching column in the Words table."
         )
-    options = _profile_options(a, measure, difference=difference)
     screen = a.get("screen")
     if screen is not None and str(screen) not in text_screen_options(
         words, field, text_id
@@ -854,7 +866,59 @@ def _profile_table(
         raise ValueError(
             f"Screen {screen!r} of text {text_id!r} is missing after filtering."
         )
-    where = _RecipeText(field, text_id, screen)
+    return _RecipeText(field, text_id, screen)
+
+
+def _feature_table(
+    a: Mapping[str, Any], words: pd.DataFrame, measure: Measure
+) -> pd.DataFrame:
+    """A Measure vs feature recipe's table: each word's value across readers
+    beside its linguistic feature."""
+    from .aggregation import LINGUISTIC_FEATURES, word_measure_vs_feature
+
+    where = _recipe_text(a, words)
+    label = a.get("feature")
+    spec = LINGUISTIC_FEATURES.get(label) if isinstance(label, str) else None
+    if spec is None:
+        raise ValueError(f"Unsupported linguistic feature {label!r} in the recipe.")
+    if spec[0] not in words:
+        raise ValueError(
+            f"The Words table needs the {spec[0]!r} column for the recipe's "
+            f"feature {label!r}."
+        )
+    agg, norm = a.get("aggregation"), a.get("normalization")
+    if agg not in ("mean", "median", "sum"):
+        raise ValueError("Unsupported aggregation in the measure vs feature recipe.")
+    if norm not in ("none", "z-score per participant") or (
+        measure.is_rate and norm != "none"
+    ):
+        raise ValueError("Unsupported normalization in the measure vs feature recipe.")
+    version = _recipe_word_version(
+        a.get("word_version"), words, where.field, where.text_id, where.screen
+    )
+    return word_measure_vs_feature(
+        words,
+        where.field,
+        where.text_id,
+        measure,
+        spec[0],
+        agg=agg,
+        normalize=norm != "none",
+        screen_id=where.screen,
+        version=version,
+    )
+
+
+def _profile_table(
+    a: Mapping[str, Any],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    measure: Measure,
+) -> pd.DataFrame:
+    difference = a["view"] == "Difference word profile"
+    two_groups = difference or a["view"] == OVERLAID_PROFILES_VIEW
+    where = _recipe_text(a, words)
+    options = _profile_options(a, measure, difference=difference)
     if two_groups:
         table = _two_group_table(
             a, words, fixations, measure, where=where, options=options
@@ -1200,7 +1264,7 @@ def load_recipe_sources(
 
 
 #: The figures a recipe's ``figure`` entry draws (``api.plot_corpus_figure``).
-FIGURE_KINDS = ("overview", "profile", "distribution", "difference")
+FIGURE_KINDS = ("overview", "profile", "distribution", "difference", "feature")
 
 
 def _figure_text(value: object, what: str) -> str:
@@ -1258,6 +1322,8 @@ _FIGURE_READERS: dict[str, Callable[[object, str], object]] = {
     "base_font_size": _figure_size,
     "font_family": _figure_text,
     "group_labels": _figure_labels,
+    "feature_label": _figure_text,
+    "categorical": _figure_switch,
 }
 
 

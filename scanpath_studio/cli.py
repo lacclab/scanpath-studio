@@ -5412,7 +5412,8 @@ def _recipe_parser() -> argparse.ArgumentParser:
     """Options for reproducing a downloaded Corpus Analysis table."""
     parser = _ShortErrorParser(
         prog="scanpath-studio recipe",
-        description="Rerun a corpus overview, cohort profile or two-group difference profile on its source tables.",
+        description="Rerun a corpus overview, cohort profile, measure vs feature "
+        "table or two-group word profile on its source tables.",
     )
     parser.add_argument(
         "recipe",
@@ -5586,7 +5587,8 @@ def _corpus_parser() -> argparse.ArgumentParser:
         help="The CSV. profile reads word_id and the value column, plus "
         "optional lo and hi; distribution reads the value column; difference "
         "reads word_id and diff. Overview reads the group column (--series-col), "
-        "the mean (--value-col) and either lo and hi or sd.",
+        "the mean (--value-col) and either lo and hi or sd. feature reads the "
+        "feature column and the value column, plus optional word_text.",
     )
     parser.add_argument(
         "--recipe",
@@ -5596,9 +5598,9 @@ def _corpus_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--kind",
-        choices=["overview", "profile", "distribution", "difference"],
-        help="A corpus overview, per-word profile, distribution or difference "
-        "profile. Required without --recipe.",
+        choices=["overview", "profile", "distribution", "difference", "feature"],
+        help="A corpus overview, per-word profile, distribution, difference "
+        "profile or measure vs feature chart. Required without --recipe.",
     )
     parser.add_argument(
         "--overview-spread",
@@ -5643,6 +5645,16 @@ def _corpus_parser() -> argparse.ArgumentParser:
         nargs=2,
         metavar=("A", "B"),
         help="A difference's two groups, as its color bar names them.",
+    )
+    parser.add_argument(
+        "--feature-label",
+        help="A feature chart's feature, as its x axis names it (default: Feature).",
+    )
+    parser.add_argument(
+        "--categorical",
+        action="store_true",
+        default=None,
+        help="Draw a feature chart's feature as categories, a box per category.",
     )
     _add_corpus_style_flags(parser)
     return parser
@@ -5740,6 +5752,24 @@ def _add_corpus_style_flags(parser: argparse.ArgumentParser) -> None:
         "--marker-size", type=float, metavar="PX", help="Size of each dot."
     )
     style.add_argument(
+        "--marker-opacity",
+        type=float,
+        metavar="0-1",
+        help="Opacity of the dots, above 0 and at most 1.",
+    )
+    style.add_argument(
+        "--trend-line-width",
+        type=float,
+        metavar="PX",
+        help="Width of a feature chart's trend line.",
+    )
+    style.add_argument(
+        "--axis-lines",
+        action="store_true",
+        default=None,
+        help="Draw both axes as lines, with their ticks outside.",
+    )
+    style.add_argument(
         "--error-bar-thickness",
         type=float,
         metavar="PX",
@@ -5764,6 +5794,8 @@ _CORPUS_KEYWORDS = (
     "base_font_size",
     "font_family",
     "group_labels",
+    "feature_label",
+    "categorical",
     "height",
     "chart_title",
     "x_axis_title",
@@ -5781,8 +5813,11 @@ _CORPUS_KEYWORDS = (
     "legend_names_colored",
     "font_color",
     "marker_size",
+    "marker_opacity",
+    "trend_line_width",
     "error_bar_thickness",
     "error_bar_width",
+    "axis_lines",
 )
 
 

@@ -17,6 +17,7 @@
 ### Fixed
 
 - Compare trials draws every reading's text under the scanpaths, so text or redaction blocks no longer cover fixations, in the overlay and in side-by-side and stacked panels. Exported figure layers are listed in the same bottom-to-top order.
+- Exported PDF figures in Calibri or Carlito keep words such as "time" and "Position" searchable and copyable.
 
 ## Release v0.53.0
 

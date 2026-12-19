@@ -33,8 +33,13 @@ Download recipe**), with the chart's **Chart layout** in it:
 
 | Panel | View | Recipe |
 | --- | --- | --- |
-| By text | Overview, by text, Total fixation duration | `texts/recipes/by_text.json` |
-| Two groups, word by word | Groups → Overlaid word profiles, Text 3, groups Native and Non-native | `texts/recipes/two_groups.json` |
+| By text | Texts → Total fixation duration, Spread set to SD | `texts/recipes/by_text.json` |
+| Two groups, word by word | Groups → Overlaid word profiles, Text 3, groups Native and Non-native, spread set to SD | `texts/recipes/two_groups.json` |
+
+The error bars span one sample standard deviation on either side of the mean
+across six readers. The bands show the same statistic at each word within
+each group of three readers. The vertical axis starts at zero, so the plot
+omits the portions of the bands below zero.
 
 Rerun one and draw its chart:
 `scanpath-studio recipe texts/recipes/two_groups.json --words texts/words.csv --fixations texts/fixations.csv -o two_groups.csv --figure two_groups.pdf`.

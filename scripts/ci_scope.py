@@ -16,6 +16,7 @@ Anywhere else (no second parent) it says ``docs_only=false``.
 
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 import sys
@@ -42,11 +43,37 @@ def docs_only(paths: Iterable[str]) -> bool:
 
 
 def markdown_tests(root: Path = ROOT) -> list[str]:
-    """The test files that read Markdown, relative to ``root``, sorted."""
+    """Include indirect readers, following imports of local test helpers."""
+    sources = {
+        ".".join(path.relative_to(root).with_suffix("").parts): (
+            path.relative_to(root).as_posix(),
+            path.read_text(encoding="utf-8"),
+        )
+        for path in (root / "tests").rglob("*.py")
+    }
+    readers = {
+        name for name, (_, text) in sources.items() if READS_MARKDOWN.search(text)
+    }
+    imports: dict[str, set[str]] = {}
+    for name, (_, text) in sources.items():
+        if name in readers or "import" not in text:
+            continue
+        dependencies: set[str] = set()
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.Import):
+                dependencies.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                parent = name.split(".")[: -node.level] if node.level else []
+                module = ".".join([*parent, node.module or ""]).rstrip(".")
+                dependencies.add(module)
+                dependencies.update(f"{module}.{alias.name}" for alias in node.names)
+        imports[name] = dependencies
+    while new := {
+        name for name, deps in imports.items() if name not in readers and deps & readers
+    }:
+        readers.update(new)
     return sorted(
-        path.relative_to(root).as_posix()
-        for path in (root / "tests").glob("test_*.py")
-        if READS_MARKDOWN.search(path.read_text(encoding="utf-8"))
+        sources[name][0] for name in readers if name.split(".")[-1].startswith("test_")
     )
 
 

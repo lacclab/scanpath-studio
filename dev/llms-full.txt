@@ -166,7 +166,7 @@ To draw a summary with Python or the CLI, see [Plot a summary in code](https://l
 1. [Select the trials](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#before-you-start), then open **Corpus Analysis** and choose a **Reading measure**. In the sample data, try **Total fixation duration — TFD**.
 1. In **Texts**, select a dot or use **Find a text**, then choose **Open word profile**. The **Cohort profile** shows a point for each word with enough observations. Hover over a point to read the word and its value.
 1. Open **Readings behind a word** to check which participants supplied a value. A blank cell means that reading had no recorded value for the selected measure. In **Chart settings**, **Aggregate** sets how the profile combines values, **Spread** controls the shaded band, and **Min participants per word** sets how many readers must contribute.
-1. In **Chart settings**, use **View** to explore the same text. **Measure on the stimulus** colors the words in their original positions. **Measure vs feature** compares the reading measure with a feature in the Words table, such as surprisal, with r and n in the plot. Its **Chart layout** sets the titles, axes, dots and trend line, and its recipe redraws the chart.
+1. In **Chart settings**, use **View** to explore the same text. **Measure on the stimulus** colors the words in their original positions. **Measure vs feature** compares the reading measure with a feature in the Words table, such as surprisal, with r and n in the plot. **Word length (letters)** is counted from the words themselves: letters only, without punctuation or digits. Its **Chart layout** sets the titles, axes, dots and trend line, and its recipe redraws the chart.
 1. [Download the table and recipe](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#keep-the-result).
 
 If participants’ word tables differ, the **Word version** menu lets you choose which readings to combine. Each distinct set of word IDs and spellings is a separate version. For example, a reader whose table omits the final word has a different version from readers whose tables include it. The initial choice is the version with the most readings.
@@ -5682,6 +5682,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Python and the command line read a setup file saved with Download setup file: setup_file= on load_scanpath_data, load_raw_gaze and add_dataset, and --setup-file, load your tables with its mapping, column derivation, extra fields, character-box merge and screen.
 - Corpus Analysis's Chart layout sets the chart's width and can draw both axes as lines with outside ticks (`--width`, `--axis-lines`, `axis_lines=`).
 - Corpus Analysis → Per text → Measure vs feature has a Chart layout panel (size, fonts, titles, ticks, axis ranges, dot size and opacity, trend line width), and its recipe redraws the table and the chart with `scanpath-studio recipe`, `plot_analysis_recipe` and `scanpath-studio corpus --kind feature`.
+- Measure vs feature offers Word length (letters) on any dataset whose Words table has the words' text: each word's letters in any script, without punctuation or digits (a number is left out); its recipe replays the same counts.
 
 ### Changed
 

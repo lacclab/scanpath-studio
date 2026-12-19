@@ -60,7 +60,7 @@ In a **Trials** metadata table, a row applies to everyone with the same trial ID
 - Several files for one table, such as one file per trial, are stacked into one table, with each file's name in a `source_file` column. When an ID is only in the file name, use **Derive columns from text** to extract it into a column you can map. When you click **Apply**, a derived column named like an ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it is empty. With no Participant ID mapped, Fixations or Raw gaze files that hold the same trial are read as one participant, and the import says so. Some exports (Gazepoint's) name the participant only in the file name: map Participant ID to `source_file`, or derive it from part of the name. In code, the loaders' `derive=` and the CLI's `--derive` do the same ([below](#ids-in-file-names)).
 - Trial and Text IDs are matched exactly, so spell them the same way in both tables, including upper and lower case. The import screen says when they differ only in case.
 - The typeface the text was shown in, as Words columns, makes the word labels match a stimulus image: `stimulus_font_px` (the font size in screen pixels), `stimulus_font_family` (a CSS font family) and `stimulus_font_weight` (a CSS weight such as `700`, or `bold` / `normal`). The weight is read per word, so one bold screen, such as OneStop's article title, is labelled in bold.
-- Words tables with one box per character, as in Chinese or Japanese: turn on **Merge character boxes into word boxes**. The import screen suggests it when a word's rows are at different positions. On a dataset that kept a copy of its files, **Edit dataset** can turn it on or off.
+- Words tables with one box per character, as in Chinese or Japanese: turn on **Merge character boxes into word boxes**. The import screen suggests it when a word's rows are at different positions. On a dataset that kept a copy of its files, **Edit dataset** can turn it on or off. In code, pass `merge_character_boxes=True` (`--merge-character-boxes`).
 
 ### Trials over several screens
 
@@ -84,7 +84,23 @@ When some fixations have no usable position, the import reports how many it can 
 
 To reuse a mapping, choose **Start from** → **A dataset you added**, select the dataset and click **Copy column mapping**. You can do this before or after uploading your tables. Your recording setup and other import choices stay the same. Check any columns the app couldn't match and adjust the fields before clicking **Add dataset**. **Undo** restores the previous mapping.
 
-Use **Copy its setup** to copy the recording setup, extra fields, column derivation and character-box merge setting as well. To reuse a setup on another computer, click **Download setup file** before **Add dataset**. On the other computer, choose **Start from** → **A setup file** and upload the setup file and your tables.
+Use **Copy its setup** to copy the recording setup, extra fields, column derivation and character-box merge setting as well. To reuse a setup on another computer, click **Download setup file** before **Add dataset**. On the other computer, choose **Start from** → **A setup file** and upload the setup file and your tables. A script or the command line reads the same file: it loads your tables with its mapping, column derivation, extra fields and character-box merge.
+
+Python and CLI
+
+```
+words, fixations = sps.load_scanpath_data(
+    "ia_report.csv", "fixation_report.csv", setup_file="setup.json"
+)
+sps.add_dataset("Pilot 3", "ia_report.csv", setup_file="setup.json")
+```
+
+```
+scanpath-studio render --words ia_report.csv \
+  --fixations fixation_report.csv --setup-file setup.json -o pilot.html
+```
+
+A mapping you pass (`word_schema=`, `--word-schema`, …) replaces the file's for that table, and fields the file leaves out are detected as on the import screen. Its column derivation runs before your own `derive=` rules. Positions recorded as fractions of the screen are scaled to the screen it states, unless you give `screen_size=` / `--screen-size`, and `add_dataset`, `render` and `export` draw on that screen when you give no `canvas_size=` / `--canvas`. Kept fields are kept from whichever table has them.
 
 \[!\[
 

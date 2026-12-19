@@ -3632,6 +3632,14 @@ has a flag.</p>
 <td><code>--derive '(?P&lt;participant&gt;[^_]+)_fixations'</code> (a regex whose named groups become columns), <code>--derive-split _</code>, or a JSON rule; see <a href="../guides/loading-data/#ids-in-file-names">IDs in the file names</a></td>
 </tr>
 <tr>
+<td>load tables as a saved import did</td>
+<td><code>--setup-file setup.json</code>, a file saved with the import screen's <strong>Download setup file</strong>: its mapping, column derivation, extra fields, character-box merge and screen</td>
+</tr>
+<tr>
+<td>merge character boxes into word boxes</td>
+<td><code>--merge-character-boxes</code>, for a <code>--words</code> table of one box per character</td>
+</tr>
+<tr>
 <td>color fixations</td>
 <td><code>--color-by FIELD</code>, including a column of your own once <code>--keep-columns COLUMN…</code> carries it through loading</td>
 </tr>
@@ -4129,6 +4137,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>WxH</code></td>
 <td>—</td>
 <td>The screen in px, e.g. 1920x1080, that gaze positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, unless the column mapping gives a screen_size. Default: <code>--canvas</code> where the command has it, else 2560x1440. Pixel positions are read as they are. Same as screen_size= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--merge-character-boxes</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Merge a <code>--words</code> table of one box per character (Chinese, Japanese) into one box per word: the boxes of each word ID become the box around them. Same as merge_character_boxes=True in api.load_scanpath_data and the app's Merge character boxes into word boxes.</td>
+</tr>
+<tr>
+<td><code>--setup-file</code></td>
+<td><code>PATH</code></td>
+<td>—</td>
+<td>A setup saved with the import screen's Download setup file: load your <code>--words</code>, <code>--fixations</code> and <code>--raw-gaze</code> (not the <code>--compare-</code>* ones) as that import did, with its column mapping (where <code>--word-schema</code>, <code>--fix-schema</code> or <code>--raw-gaze-schema</code> is not given; fields it leaves out are auto-detected), its Derive columns from text lines (before <code>--derive</code>), its kept fields (with <code>--keep-columns</code>), its character-box merge and, where <code>--canvas</code> is not given, its screen. Same as setup_file= in api.load_scanpath_data.</td>
 </tr>
 <tr>
 <td><code>--eye</code></td>
@@ -6040,6 +6060,18 @@ and the command exits with an error that names it.</p>
 <td>The screen in px, e.g. 1920x1080, that gaze positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, unless the column mapping gives a screen_size. Default: <code>--canvas</code> where the command has it, else 2560x1440. Pixel positions are read as they are. Same as screen_size= in api.load_scanpath_data.</td>
 </tr>
 <tr>
+<td><code>--merge-character-boxes</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Merge a <code>--words</code> table of one box per character (Chinese, Japanese) into one box per word: the boxes of each word ID become the box around them. Same as merge_character_boxes=True in api.load_scanpath_data and the app's Merge character boxes into word boxes.</td>
+</tr>
+<tr>
+<td><code>--setup-file</code></td>
+<td><code>PATH</code></td>
+<td>—</td>
+<td>A setup saved with the import screen's Download setup file: load your <code>--words</code>, <code>--fixations</code> and <code>--raw-gaze</code> (not the <code>--compare-</code>* ones) as that import did, with its column mapping (where <code>--word-schema</code>, <code>--fix-schema</code> or <code>--raw-gaze-schema</code> is not given; fields it leaves out are auto-detected), its Derive columns from text lines (before <code>--derive</code>), its kept fields (with <code>--keep-columns</code>), its character-box merge and, where <code>--canvas</code> is not given, its screen. Same as setup_file= in api.load_scanpath_data.</td>
+</tr>
+<tr>
 <td><code>--participant-metadata</code></td>
 <td><code>FILE [FILE ...]</code></td>
 <td>—</td>
@@ -6601,8 +6633,8 @@ your own computer, not a hosted one.</p>
 <p>A name that is already saved is an error unless you pass <code>--replace</code>, which
 swaps the dataset's tables and keeps its annotations, metadata tables, share
 links, description and recording setup (unless you give a new description or
-<code>--canvas</code>). Without <code>--canvas</code>, the app uses a screen the data records, or
-estimates one from the extent of the data. In Python, use
+<code>--canvas</code> or a <code>--setup-file</code> that states a screen). Without either, the app
+uses a screen the data records, or estimates one from the extent of the data. In Python, use
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="../api/#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>.</p>
 <p>Like <strong>Add dataset</strong>, <code>add</code> saves a compressed copy of your files with the
 dataset, so <strong>Edit dataset</strong> can read them again under another mapping. The
@@ -6725,6 +6757,18 @@ links and setup files never include it. A dataset added with
 <td><code>DELIMITER</code></td>
 <td>—</td>
 <td>Split each file's name on DELIMITER into columns source_file_1, source_file_2, … that the mapping can name. Applied in order with <code>--derive</code>. Same as derive={'split': DELIMITER}.</td>
+</tr>
+<tr>
+<td><code>--merge-character-boxes</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Merge a <code>--words</code> table of one box per character (Chinese, Japanese) into one box per word: the boxes of each word ID become the box around them. Same as merge_character_boxes=True in api.load_scanpath_data and the app's Merge character boxes into word boxes.</td>
+</tr>
+<tr>
+<td><code>--setup-file</code></td>
+<td><code>PATH</code></td>
+<td>—</td>
+<td>A setup saved with the import screen's Download setup file: load your <code>--words</code>, <code>--fixations</code> and <code>--raw-gaze</code> (not the <code>--compare-</code>* ones) as that import did, with its column mapping (where <code>--word-schema</code>, <code>--fix-schema</code> or <code>--raw-gaze-schema</code> is not given; fields it leaves out are auto-detected), its Derive columns from text lines (before <code>--derive</code>), its kept fields (with <code>--keep-columns</code>), its character-box merge and, where <code>--canvas</code> is not given, its screen. Same as setup_file= in api.load_scanpath_data.</td>
 </tr>
 </tbody>
 </table>

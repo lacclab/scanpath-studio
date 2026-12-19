@@ -16,6 +16,8 @@
 - When adding or editing a dataset, you can copy another dataset's column mapping while keeping your recording setup and other settings.
 - In Corpus Analysis, choose the observed range or one standard deviation around each mean in the Texts and Participants overviews.
 - The Python loaders (`load_scanpath_data`, `load_raw_gaze`, `propose_schema`, `add_dataset`) take `derive=` and the CLI takes `--derive` and `--derive-split`, to make columns such as a participant ID from file names, as the import screen's Derive columns from text does; Share → Code now writes these rules for the dataset it loads, instead of asking you to recreate the columns (a second dataset compared with it still gets that note).
+- Character boxes can be merged into word boxes in code: merge_character_boxes=True on load_scanpath_data and add_dataset, --merge-character-boxes on the CLI, and Share → Code writes it for a dataset added with the merge.
+- Python and the command line read a setup file saved with Download setup file: setup_file= on load_scanpath_data, load_raw_gaze and add_dataset, and --setup-file, load your tables with its mapping, column derivation, extra fields, character-box merge and screen.
 
 ### Changed
 

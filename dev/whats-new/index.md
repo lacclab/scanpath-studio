@@ -12,6 +12,7 @@
 - Trial metadata can now match a participant and a trial together in the app. Leaving the participant column blank still applies the row to everyone with that trial ID.
 - A Raw gaze table exported as an EyeLink sample report maps its gaze coordinates on its own: the binocular average when it has values, otherwise the recorded eye. Detection also stops proposing a column for a second field when another field names it exactly, so the participant label is no longer taken as word text.
 - When adding or editing a dataset, you can copy another dataset's column mapping while keeping your recording setup and other settings.
+- In Corpus Analysis, choose the observed range or one standard deviation around each mean in the Texts and Participants overviews.
 
 ### Changed
 

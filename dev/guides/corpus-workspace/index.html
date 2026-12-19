@@ -2569,7 +2569,7 @@ measure</strong> to change it.</p>
 <tr>
 <th>Destination</th>
 <th>Dot</th>
-<th>Line</th>
+<th>Line with <strong>Spread</strong> set to <strong>Range</strong> (default)</th>
 </tr>
 </thead>
 <tbody>
@@ -2592,8 +2592,12 @@ are averaged before they contribute to the text mean.</p>
 word has no first fixation, but its recorded total fixation time of zero
 counts. A missing fixation duration does not contribute to the mean, and a
 total that needs that duration stays blank.</p>
+<p>Choose <strong>SD</strong> under <strong>Spread</strong> to draw the mean ± one sample standard
+deviation. For <strong>Texts</strong>, the SD is across participant means. For
+<strong>Participants</strong>, it is across reading means. With only one contributing
+mean, the dot appears alone and the CSV leaves <code>sd</code> blank.</p>
 <p>The chart starts with the 12 highest means. Select a dot to see the exact mean,
-range and number of observations. Use <strong>Find a text</strong> or <strong>Find a participant</strong>
+range or SD, and number of observations. Use <strong>Find a text</strong> or <strong>Find a participant</strong>
 to inspect any ID, including one outside the first 12. <strong>Table and downloads</strong>
 includes every group with the required IDs, even those with no recorded values.
 Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.</p>
@@ -2703,6 +2707,8 @@ as your data does, so rename it to <code>word_id</code> if needed.
 For a text or participant summary CSV of skip or regression rates, use <code>kind="overview"</code> with
 <code>as_percent=True</code> in Python, or <code>--kind overview --percent</code> with the CLI.
 Set <code>series_col</code> or <code>--series-col</code> to the CSV’s text or participant ID column.
+For a summary with an <code>sd</code> column, set <code>overview_spread="sd"</code> in Python or
+add <code>--overview-spread sd</code> on the command line.
 For a trend over trial order, see <a href="../../gallery/across-experiment/">Across the experiment</a>.</p>
 <details class="example">
 <summary>Python and CLI: word profile</summary>

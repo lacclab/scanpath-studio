@@ -147,7 +147,7 @@ In the app, **Help** → **Task guides** has short steps you can read offline. O
 
 Open a dataset and set the trial filters for your question. Word-level views need [reading measures in the Words table](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#reading-measures); the sample data includes them. To compare participants on one text, their trials of that text must share one text ID.
 
-Choose **Texts** to compare passages or **Participants** to compare readers. Select a dot to see its mean, range and how many readings contributed. **Open word profile** shows where in a text the values change. **Open participant profile** compares one reader’s word values with the others.
+Choose **Texts** to compare passages or **Participants** to compare readers. Under **Spread**, choose **Range** or **SD**. Select a dot to see its mean, the chosen measure of spread and how many readings contributed. **Open word profile** shows where in a text the values change. **Open participant profile** compares one reader’s word values with the others.
 
 ## Keep the result
 
@@ -510,16 +510,18 @@ Open **Corpus Analysis** to compare a reading measure across the trials in your 
 
 Choose **Texts** to compare passages or **Participants** to compare readers. The chart opens with a reading measure from your Words table. Use **Reading measure** to change it.
 
-| Destination      | Dot                                        | Line                               |
-| ---------------- | ------------------------------------------ | ---------------------------------- |
-| **Texts**        | Mean across participants who read the text | Lowest to highest participant mean |
-| **Participants** | Mean across that participant’s readings    | Lowest to highest reading mean     |
+| Destination      | Dot                                        | Line with **Spread** set to **Range** (default) |
+| ---------------- | ------------------------------------------ | ----------------------------------------------- |
+| **Texts**        | Mean across participants who read the text | Lowest to highest participant mean              |
+| **Participants** | Mean across that participant’s readings    | Lowest to highest reading mean                  |
 
 Each reading contributes the mean of its finite word values across all its screens. When a participant reads a text more than once, their reading means are averaged before they contribute to the text mean.
 
 Each mean uses only finite observations. A recorded zero counts. A skipped word has no first fixation, but its recorded total fixation time of zero counts. A missing fixation duration does not contribute to the mean, and a total that needs that duration stays blank.
 
-The chart starts with the 12 highest means. Select a dot to see the exact mean, range and number of observations. Use **Find a text** or **Find a participant** to inspect any ID, including one outside the first 12. **Table and downloads** includes every group with the required IDs, even those with no recorded values. Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
+Choose **SD** under **Spread** to draw the mean ± one sample standard deviation. For **Texts**, the SD is across participant means. For **Participants**, it is across reading means. With only one contributing mean, the dot appears alone and the CSV leaves `sd` blank.
+
+The chart starts with the 12 highest means. Select a dot to see the exact mean, range or SD, and number of observations. Use **Find a text** or **Find a participant** to inspect any ID, including one outside the first 12. **Table and downloads** includes every group with the required IDs, even those with no recorded values. Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
 
 Text summaries use the Text ID mapped in the Words table. Without one, **Participants** opens first and **Texts** lets you inspect a single reading. A saved dataset without this mapping information uses its stored text IDs. Shared word boxes can carry a value for the stimulus. It can tint the word but contributes no participant measurements. A measure calculated separately for each reading still counts.
 
@@ -569,7 +571,7 @@ For the sample data, use `--sample` in place of the table paths, and for the exa
 
 ## Plot a summary in code
 
-Start from a tidy summary table, such as a **Cohort profile** table downloaded from Corpus Analysis. A word profile needs `word_id` and `value` columns, with optional `lo` and `hi` for a band. The downloaded table names the word ID column as your data does, so rename it to `word_id` if needed. For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with `as_percent=True` in Python, or `--kind overview --percent` with the CLI. Set `series_col` or `--series-col` to the CSV’s text or participant ID column. For a trend over trial order, see [Across the experiment](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/index.md).
+Start from a tidy summary table, such as a **Cohort profile** table downloaded from Corpus Analysis. A word profile needs `word_id` and `value` columns, with optional `lo` and `hi` for a band. The downloaded table names the word ID column as your data does, so rename it to `word_id` if needed. For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with `as_percent=True` in Python, or `--kind overview --percent` with the CLI. Set `series_col` or `--series-col` to the CSV’s text or participant ID column. For a summary with an `sd` column, set `overview_spread="sd"` in Python or add `--overview-spread sd` on the command line. For a trend over trial order, see [Across the experiment](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/index.md).
 
 Python and CLI: word profile
 
@@ -2607,6 +2609,7 @@ plot_corpus_figure(
     series_col="series",
     value_col="value",
     as_percent=False,
+    overview_spread="range",
     colors=None,
     canvas_width=1000,
     base_font_size=14,
@@ -2640,12 +2643,13 @@ The headless form of Corpus Analysis's figures, in the same colors. The style op
 
 Parameters:
 
-- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi. It plots the 12 highest means.
+- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd. It plots the 12 highest means.
 - **`kind`** (`str`) – "overview", "profile", "distribution" or "difference".
 - **`measure_label`** (`str`, default: `'Value'` ) – The measure's label, and the series' name when the table has no series_col.
 - **`series_col`** (`str`, default: `'series'` ) – The group ID for an overview, or the column naming each overlaid series.
 - **`value_col`** (`str`, default: `'value'` ) – The column holding the values.
 - **`as_percent`** (`bool`, default: `False` ) – Display overview proportions as percentages on the axis and in hover labels. Supply values and bounds on the 0–1 scale.
+- **`overview_spread`** (`str`, default: `'range'` ) – "range" draws the observed minimum to maximum. "sd" draws mean ± one standard deviation from the sd column. Leave SD blank for a single observation.
 - **`colors`** (`Sequence[str] | None`, default: `None` ) – The series' colors, in order. Left out, the app's palette.
 - **`canvas_width`** (`int`, default: `1000` ) – The figure's width in px.
 - **`base_font_size`** (`int`, default: `14` ) – The base font size in px, for tick labels, titles and legend.
@@ -2668,8 +2672,8 @@ Parameters:
 - **`legend_names_colored`** (`bool`, default: `False` ) – Draw the legend as each series' name in its own color after a dot, with no line or marker sample.
 - **`font_color`** (`str | None`, default: `None` ) – The #rrggbb color of every title, tick label and legend.
 - **`marker_size`** (`float | None`, default: `None` ) – The size in px of each dot (an overview's means, a profile's words).
-- **`error_bar_thickness`** (`float | None`, default: `None` ) – An overview's range line width, in px.
-- **`error_bar_width`** (`float | None`, default: `None` ) – The width in px of the caps on an overview's range line.
+- **`error_bar_thickness`** (`float | None`, default: `None` ) – An overview's error bar line width, in px.
+- **`error_bar_width`** (`float | None`, default: `None` ) – The width in px of the caps on an overview's error bars.
 
 Returns:
 
@@ -4533,6 +4537,8 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
   --measure-label "Total fixation duration (ms)" -o overview.html
 ```
 
+The default range uses the `lo` and `hi` columns. For an overview exported with **Spread** set to **SD**, add `--overview-spread sd`. The chart draws the mean ± one sample standard deviation from the `sd` column. A blank SD leaves the mean visible without an error bar.
+
 The chart layout flags set what Corpus Analysis's **Chart layout** does: size, fonts, titles, ticks, axis ranges, legend and dot sizes. With `--recipe`, the command redraws the figure a recipe was saved beside from its CSV, and any flag given changes that figure.
 
 ```
@@ -4542,19 +4548,20 @@ scanpath-studio corpus --input profiles.csv --recipe profiles.recipe.json \
 
 **Options**
 
-| Option              | Value                                               | Default  | Description                                                                                                                                                                                                                                  |
-| ------------------- | --------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--input`           | `PATH`                                              | required | The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (`--series-col`), the mean (`--value-col`), lo and hi. |
-| `--recipe`          | `RECIPE.json`                                       | —        | The analysis recipe downloaded beside the CSV: draw its figure, with its kind, colors, fonts and chart layout.                                                                                                                               |
-| `--kind`            | `overview`, `profile`, `distribution`, `difference` | —        | A corpus overview, per-word profile, distribution or difference profile. Required without `--recipe`.                                                                                                                                        |
-| `-o` `--output`     | `PATH`                                              | required | Output file: .html, .png, .svg or .pdf.                                                                                                                                                                                                      |
-| `--measure-label`   | `MEASURE_LABEL`                                     | —        | Axis and legend label for the value (default: Value).                                                                                                                                                                                        |
-| `--series-col`      | `SERIES_COL`                                        | —        | Group ID for an overview, or column naming the overlaid series (default: series).                                                                                                                                                            |
-| `--value-col`       | `VALUE_COL`                                         | —        | The value column (default: value).                                                                                                                                                                                                           |
-| `--percent`         | switch                                              | —        | Show overview values and bounds stored as proportions (0–1) as percentages.                                                                                                                                                                  |
-| `--primary-color`   | `PRIMARY_COLOR`                                     | —        | First series color (overview: #0072B2, other figures: #1f77b4).                                                                                                                                                                              |
-| `--secondary-color` | `SECONDARY_COLOR`                                   | —        | Second series color (default: #e45756).                                                                                                                                                                                                      |
-| `--group-labels`    | `A B`                                               | —        | A difference's two groups, as its color bar names them.                                                                                                                                                                                      |
+| Option              | Value                                               | Default  | Description                                                                                                                                                                                                                                                  |
+| ------------------- | --------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--input`           | `PATH`                                              | required | The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (`--series-col`), the mean (`--value-col`) and either lo and hi or sd. |
+| `--recipe`          | `RECIPE.json`                                       | —        | The analysis recipe downloaded beside the CSV: draw its figure, with its kind, colors, fonts and chart layout.                                                                                                                                               |
+| `--kind`            | `overview`, `profile`, `distribution`, `difference` | —        | A corpus overview, per-word profile, distribution or difference profile. Required without `--recipe`.                                                                                                                                                        |
+| `--overview-spread` | `range`, `sd`                                       | —        | Draw the observed range (lo and hi) or mean ± one standard deviation (sd).                                                                                                                                                                                   |
+| `-o` `--output`     | `PATH`                                              | required | Output file: .html, .png, .svg or .pdf.                                                                                                                                                                                                                      |
+| `--measure-label`   | `MEASURE_LABEL`                                     | —        | Axis and legend label for the value (default: Value).                                                                                                                                                                                                        |
+| `--series-col`      | `SERIES_COL`                                        | —        | Group ID for an overview, or column naming the overlaid series (default: series).                                                                                                                                                                            |
+| `--value-col`       | `VALUE_COL`                                         | —        | The value column (default: value).                                                                                                                                                                                                                           |
+| `--percent`         | switch                                              | —        | Show overview values and bounds stored as proportions (0–1) as percentages.                                                                                                                                                                                  |
+| `--primary-color`   | `PRIMARY_COLOR`                                     | —        | First series color (overview: #0072B2, other figures: #1f77b4).                                                                                                                                                                                              |
+| `--secondary-color` | `SECONDARY_COLOR`                                   | —        | Second series color (default: #e45756).                                                                                                                                                                                                                      |
+| `--group-labels`    | `A B`                                               | —        | A difference's two groups, as its color bar names them.                                                                                                                                                                                                      |
 
 **Chart layout**
 
@@ -4580,8 +4587,8 @@ scanpath-studio corpus --input profiles.csv --recipe profiles.recipe.json \
 | `--legend`                | `SPEC`          | —       | Where the legend goes, as render `--legend` spells it: a position (top-right-inside, bottom-center-outside, …), then an arrangement (stacked, side-by-side) and a text size in px, e.g. top-right-inside,stacked,14. |
 | `--legend-names-colored`  | switch          | —       | Draw the legend as each series' name in its own color, with no sample line.                                                                                                                                          |
 | `--marker-size`           | `PX`            | —       | Size of each dot.                                                                                                                                                                                                    |
-| `--error-bar-thickness`   | `PX`            | —       | Width of an overview's range lines.                                                                                                                                                                                  |
-| `--error-bar-width`       | `PX`            | —       | Width of the caps on an overview's range lines.                                                                                                                                                                      |
+| `--error-bar-thickness`   | `PX`            | —       | Width of an overview's error bars.                                                                                                                                                                                   |
+| `--error-bar-width`       | `PX`            | —       | Width of the caps on an overview's error bars.                                                                                                                                                                       |
 
 ## recipe
 
@@ -5526,6 +5533,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Trial metadata can now match a participant and a trial together in the app. Leaving the participant column blank still applies the row to everyone with that trial ID.
 - A Raw gaze table exported as an EyeLink sample report maps its gaze coordinates on its own: the binocular average when it has values, otherwise the recorded eye. Detection also stops proposing a column for a second field when another field names it exactly, so the participant label is no longer taken as word text.
 - When adding or editing a dataset, you can copy another dataset's column mapping while keeping your recording setup and other settings.
+- In Corpus Analysis, choose the observed range or one standard deviation around each mean in the Texts and Participants overviews.
 
 ### Changed
 

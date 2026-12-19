@@ -6,16 +6,18 @@ Open **Corpus Analysis** to compare a reading measure across the trials in your 
 
 Choose **Texts** to compare passages or **Participants** to compare readers. The chart opens with a reading measure from your Words table. Use **Reading measure** to change it.
 
-| Destination      | Dot                                        | Line                               |
-| ---------------- | ------------------------------------------ | ---------------------------------- |
-| **Texts**        | Mean across participants who read the text | Lowest to highest participant mean |
-| **Participants** | Mean across that participant’s readings    | Lowest to highest reading mean     |
+| Destination      | Dot                                        | Line with **Spread** set to **Range** (default) |
+| ---------------- | ------------------------------------------ | ----------------------------------------------- |
+| **Texts**        | Mean across participants who read the text | Lowest to highest participant mean              |
+| **Participants** | Mean across that participant’s readings    | Lowest to highest reading mean                  |
 
 Each reading contributes the mean of its finite word values across all its screens. When a participant reads a text more than once, their reading means are averaged before they contribute to the text mean.
 
 Each mean uses only finite observations. A recorded zero counts. A skipped word has no first fixation, but its recorded total fixation time of zero counts. A missing fixation duration does not contribute to the mean, and a total that needs that duration stays blank.
 
-The chart starts with the 12 highest means. Select a dot to see the exact mean, range and number of observations. Use **Find a text** or **Find a participant** to inspect any ID, including one outside the first 12. **Table and downloads** includes every group with the required IDs, even those with no recorded values. Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
+Choose **SD** under **Spread** to draw the mean ± one sample standard deviation. For **Texts**, the SD is across participant means. For **Participants**, it is across reading means. With only one contributing mean, the dot appears alone and the CSV leaves `sd` blank.
+
+The chart starts with the 12 highest means. Select a dot to see the exact mean, range or SD, and number of observations. Use **Find a text** or **Find a participant** to inspect any ID, including one outside the first 12. **Table and downloads** includes every group with the required IDs, even those with no recorded values. Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
 
 Text summaries use the Text ID mapped in the Words table. Without one, **Participants** opens first and **Texts** lets you inspect a single reading. A saved dataset without this mapping information uses its stored text IDs. Shared word boxes can carry a value for the stimulus. It can tint the word but contributes no participant measurements. A measure calculated separately for each reading still counts.
 
@@ -65,7 +67,7 @@ For the sample data, use `--sample` in place of the table paths, and for the exa
 
 ## Plot a summary in code
 
-Start from a tidy summary table, such as a **Cohort profile** table downloaded from Corpus Analysis. A word profile needs `word_id` and `value` columns, with optional `lo` and `hi` for a band. The downloaded table names the word ID column as your data does, so rename it to `word_id` if needed. For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with `as_percent=True` in Python, or `--kind overview --percent` with the CLI. Set `series_col` or `--series-col` to the CSV’s text or participant ID column. For a trend over trial order, see [Across the experiment](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/index.md).
+Start from a tidy summary table, such as a **Cohort profile** table downloaded from Corpus Analysis. A word profile needs `word_id` and `value` columns, with optional `lo` and `hi` for a band. The downloaded table names the word ID column as your data does, so rename it to `word_id` if needed. For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with `as_percent=True` in Python, or `--kind overview --percent` with the CLI. Set `series_col` or `--series-col` to the CSV’s text or participant ID column. For a summary with an `sd` column, set `overview_spread="sd"` in Python or add `--overview-spread sd` on the command line. For a trend over trial order, see [Across the experiment](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/index.md).
 
 Python and CLI: word profile
 

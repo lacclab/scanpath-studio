@@ -6104,6 +6104,10 @@ whose ID column is named <code>reader</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>overview.csv<span class="w"> </span>--kind<span class="w"> </span>overview<span class="w"> </span>--series-col<span class="w"> </span>reader<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span>--measure-label<span class="w"> </span><span class="s2">"Total fixation duration (ms)"</span><span class="w"> </span>-o<span class="w"> </span>overview.html
 </code></pre></div>
+<p>The default range uses the <code>lo</code> and <code>hi</code> columns. For an overview exported
+with <strong>Spread</strong> set to <strong>SD</strong>, add <code>--overview-spread sd</code>. The chart draws the
+mean ± one sample standard deviation from the <code>sd</code> column. A blank SD leaves
+the mean visible without an error bar.</p>
 <p>The chart layout flags set what Corpus Analysis's <strong>Chart layout</strong> does: size,
 fonts, titles, ticks, axis ranges, legend and dot sizes. With <code>--recipe</code>, the
 command redraws the figure a recipe was saved beside from its CSV, and any
@@ -6127,7 +6131,7 @@ flag given changes that figure.</p>
 <td><code>--input</code></td>
 <td><code>PATH</code></td>
 <td>required</td>
-<td>The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (<code>--series-col</code>), the mean (<code>--value-col</code>), lo and hi.</td>
+<td>The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (<code>--series-col</code>), the mean (<code>--value-col</code>) and either lo and hi or sd.</td>
 </tr>
 <tr>
 <td><code>--recipe</code></td>
@@ -6140,6 +6144,12 @@ flag given changes that figure.</p>
 <td><code>overview</code>, <code>profile</code>, <code>distribution</code>, <code>difference</code></td>
 <td>—</td>
 <td>A corpus overview, per-word profile, distribution or difference profile. Required without <code>--recipe</code>.</td>
+</tr>
+<tr>
+<td><code>--overview-spread</code></td>
+<td><code>range</code>, <code>sd</code></td>
+<td>—</td>
+<td>Draw the observed range (lo and hi) or mean ± one standard deviation (sd).</td>
 </tr>
 <tr>
 <td><code>-o</code><br><code>--output</code></td>
@@ -6328,13 +6338,13 @@ flag given changes that figure.</p>
 <td><code>--error-bar-thickness</code></td>
 <td><code>PX</code></td>
 <td>—</td>
-<td>Width of an overview's range lines.</td>
+<td>Width of an overview's error bars.</td>
 </tr>
 <tr>
 <td><code>--error-bar-width</code></td>
 <td><code>PX</code></td>
 <td>—</td>
-<td>Width of the caps on an overview's range lines.</td>
+<td>Width of the caps on an overview's error bars.</td>
 </tr>
 </tbody>
 </table>

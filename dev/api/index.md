@@ -1105,6 +1105,7 @@ plot_corpus_figure(
     series_col="series",
     value_col="value",
     as_percent=False,
+    overview_spread="range",
     colors=None,
     canvas_width=1000,
     base_font_size=14,
@@ -1138,12 +1139,13 @@ The headless form of Corpus Analysis's figures, in the same colors. The style op
 
 Parameters:
 
-- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi. It plots the 12 highest means.
+- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd. It plots the 12 highest means.
 - **`kind`** (`str`) – "overview", "profile", "distribution" or "difference".
 - **`measure_label`** (`str`, default: `'Value'` ) – The measure's label, and the series' name when the table has no series_col.
 - **`series_col`** (`str`, default: `'series'` ) – The group ID for an overview, or the column naming each overlaid series.
 - **`value_col`** (`str`, default: `'value'` ) – The column holding the values.
 - **`as_percent`** (`bool`, default: `False` ) – Display overview proportions as percentages on the axis and in hover labels. Supply values and bounds on the 0–1 scale.
+- **`overview_spread`** (`str`, default: `'range'` ) – "range" draws the observed minimum to maximum. "sd" draws mean ± one standard deviation from the sd column. Leave SD blank for a single observation.
 - **`colors`** (`Sequence[str] | None`, default: `None` ) – The series' colors, in order. Left out, the app's palette.
 - **`canvas_width`** (`int`, default: `1000` ) – The figure's width in px.
 - **`base_font_size`** (`int`, default: `14` ) – The base font size in px, for tick labels, titles and legend.
@@ -1166,8 +1168,8 @@ Parameters:
 - **`legend_names_colored`** (`bool`, default: `False` ) – Draw the legend as each series' name in its own color after a dot, with no line or marker sample.
 - **`font_color`** (`str | None`, default: `None` ) – The #rrggbb color of every title, tick label and legend.
 - **`marker_size`** (`float | None`, default: `None` ) – The size in px of each dot (an overview's means, a profile's words).
-- **`error_bar_thickness`** (`float | None`, default: `None` ) – An overview's range line width, in px.
-- **`error_bar_width`** (`float | None`, default: `None` ) – The width in px of the caps on an overview's range line.
+- **`error_bar_thickness`** (`float | None`, default: `None` ) – An overview's error bar line width, in px.
+- **`error_bar_width`** (`float | None`, default: `None` ) – The width in px of the caps on an overview's error bars.
 
 Returns:
 

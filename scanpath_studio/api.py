@@ -194,6 +194,7 @@ from .plots import (  # noqa: E402
     replay_page,
     resolve_trial_display_name,
     split_scanpath_layers,
+    tagged_trace_layer,
 )
 from .readings import fixation_range  # noqa: E402
 from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
@@ -349,6 +350,10 @@ def _alternative_groups(kind: TableName) -> tuple[tuple[str, ...], ...]:
     """The groups of which one must be complete (the word box's two encodings)."""
     either = ALTERNATIVES.get(TableKind(kind))
     return tuple(either.groups.values()) if either else ()
+
+
+class _EmptyReplayError(ValueError):
+    """A reading has no events or timed samples to replay."""
 
 
 class SchemaError(ValueError):
@@ -632,7 +637,8 @@ class ScanpathData(tuple[pd.DataFrame, pd.DataFrame]):
 
     With ``names="source"`` (the default) the frames' columns are the dataset's own
     names and each frame carries its map, so any API function takes it, sliced, filtered
-    or merged, and the names it writes are yours. With ``names="canonical"`` they are
+    or copied. After a merge that drops frame metadata, pass
+    ``column_names=data.column_names`` to the figure builder. With ``names="canonical"`` they are
     the internal names, the same for every dataset.
     """
 
@@ -649,6 +655,9 @@ class ScanpathData(tuple[pd.DataFrame, pd.DataFrame]):
         frames = cast("tuple[pd.DataFrame, pd.DataFrame]", (words, fixations))
         data = cast("Self", super().__new__(cls, frames))
         data.column_names = dict(column_names or {})
+        for table, frame in (("words", words), ("fixations", fixations)):
+            if table in data.column_names:
+                data.column_names[table] = data.column_names[table].with_layout(frame)
         return data
 
     def __getnewargs__(
@@ -703,7 +712,7 @@ def _table_names(
     """``table``'s own map for a call — from ``column_names=`` when given, else
     what its frame carried. A word option is read in the words table's names
     first: the merged map gives a shared column (``word_id``) the fixations'."""
-    if given:
+    if given and table in given:
         names = given.get(table)
         if names is None:
             return None
@@ -750,18 +759,19 @@ def load_scanpath_data(
       as an empty frame, and the plots skip that layer.
     - **Stimulus-level words.** A Words table without a participant column holds each
       text's word boxes once, and they are copied onto every trial in the fixations.
-      Each trial is matched by its trial ID, else the trial ID it had before a repeat's
-      ``_r2`` suffix, else its ``text_id`` (for trial IDs that embed the participant).
+      Each trial is matched by its mapped trial ID, a stored legacy base ID, or
+      its ``text_id`` (for trial IDs that embed the participant).
       Trials that match none raise a ``data.StimulusJoinWarning`` (a ``UserWarning``).
-    - **Fixations without x/y** but with a word ID are placed at the centers of their
-      word boxes.
-    - **Text word IDs.** A word ID column that holds text and no numbers (``w1``,
+    - **Fixations missing coordinates** retain each recorded axis. Word boxes
+      can supply missing positions for display when a word ID is available.
+    - **Text word IDs.** A Word ID column with no numeric IDs (``w1``,
       ``Hello_3``) is read as keys, kept in a ``word_key`` column (under the column's
       own name with ``names="source"``). Each word's ``word_id`` is then its position
       in its text, 1, 2, … in the Words table's row order (the order of the reading
       that lists the most of the text), one number for every reader, and a
       fixation's is the number of the word with the same text ID in its trial —
-      exactly the same text, else none. A text ID never matches a number.
+      exactly the same text, else none. Automatic mode uses numbers when present,
+      leaving nonnumeric cells blank. A manual word order matches all IDs as keys.
     - **Bookkeeping columns.** Columns named in ``data.INTERNAL_COLUMNS`` are the
       pipeline's own; ``data.drop_internal_columns`` removes them.
 
@@ -775,6 +785,8 @@ def load_scanpath_data(
         word_schema: A mapping from field to column name for the Words table, replacing
             auto-detection. Start from
             [`propose_schema`][scanpath_studio.api.propose_schema].
+            Set `word_order` to `"@rows"` or a position column to use exact
+            Word IDs as labels. Omit it for automatic ordering.
         fix_schema: The same for the Fixations table.
         trial_parts_manifest: A nested parent-trial/parts definition, for datasets whose
             tables identify screens through arbitrary selector columns. Explicit
@@ -827,6 +839,7 @@ def load_scanpath_data(
     }
 
     options = _LoadOptions(
+        word_schema=word_schema,
         keep_columns=keep_columns,
         include_source_cells=include_source_cells,
         trial_parts_manifest=trial_parts_manifest,
@@ -878,6 +891,7 @@ def load_scanpath_data(
 class _LoadOptions:
     """The ``load_scanpath_data`` arguments its tables are each read under."""
 
+    word_schema: dict[str, Any] | None
     keep_columns: Iterable[str] | None
     include_source_cells: bool
     trial_parts_manifest: dict[str, Any] | None
@@ -898,7 +912,9 @@ def _load_table(
     words = kind is TableKind.WORDS
     # The text plan reads the words verbatim: a word spelled "None" or "NA" is
     # a word, not a missing cell.
-    frame = as_dataframe(table, name, plan_for=_text_plan(kind, schema), kind=name)
+    frame = as_dataframe(
+        table, name, plan_for=_text_plan(kind, schema, options.word_schema), kind=name
+    )
     explicit = schema is not None
     if words:
         schema = schema or _data.propose_word_schema(frame)
@@ -915,7 +931,7 @@ def _load_table(
     normalized = _data.normalize(
         kind,
         frame,
-        schema,
+        schema if words else _data.fixation_word_mapping(schema, options.word_schema),
         keep_columns=_with_optional_fields(
             options.keep_columns,
             _data.WORD_OPTIONAL_FIELDS if words else _data.FIX_OPTIONAL_FIELDS,
@@ -1067,10 +1083,8 @@ def load_trial_metadata(
     [`load_participant_metadata`][scanpath_studio.api.load_participant_metadata], one
     grain down. Nothing is broadcast onto the words or fixations frames.
 
-    **The key is yours to state, and it changes what the table means.** Keyed by trial
-    ID alone, a row describes a *text*, and every trial of it inherits that row. Keyed
-    by participant **and** trial (``participant_column``), a row describes one *trial*.
-    Nothing in a file says which a corpus is, so this is never inferred.
+    Trial ID alone applies a row to every reader of that trial. Add
+    participant_column to limit a row to one reader's trial.
 
     Args:
         table: A DataFrame or file(s), as `load_participant_metadata` takes, stacked
@@ -1795,9 +1809,13 @@ def run_analysis_recipe(
 
     if isinstance(recipe, (str, Path)):
         recipe = json.loads(Path(recipe).read_bytes())
-    words, word_names = named_in(words, "words")
-    fixations, fix_names = named_in(fixations, "fixations", optional=True)
-    samples, _ = named_in(raw_gaze, "raw_gaze", optional=True)
+    words, word_names = named_in(words, "words", column_names=column_names)
+    fixations, fix_names = named_in(
+        fixations, "fixations", optional=True, column_names=column_names
+    )
+    samples, _ = named_in(
+        raw_gaze, "raw_gaze", optional=True, column_names=column_names
+    )
     table = analysis_recipe_table(
         recipe,
         words,
@@ -2808,9 +2826,10 @@ def plot_scanpath(
             app's *Title & labels*. Literal text, not the app's ``{trial_id}``-style
             pattern, since you know which trial it is.
         caption: A caption band, likewise.
-        column_names: The column map for frames loaded with ``names="canonical"``
-            (``data.column_names``). The options then take the dataset's names too, and
-            the figure's text uses them.
+        column_names: Pass ``data.column_names`` from the original load to restore
+            source headers after a merge drops ``DataFrame.attrs``. For frames loaded
+            with ``names="canonical"``, this also lets the options and figure text
+            use the dataset's names.
         **figure_overrides: Any figure option, in place of the app's default. Three take
             a word of explanation:
 
@@ -2848,9 +2867,13 @@ def plot_scanpath(
         figure_overrides, STATIC_FIGURE_PARAMS | {"palette"}, "plot_scanpath"
     )
     _check_canvas_size(canvas_size)
-    words, word_names = named_in(words, "words", optional=True)
-    fixations, fix_names = named_in(fixations, "fixations", optional=True)
-    raw_gaze, gaze_names = _named_samples(raw_gaze)
+    words, word_names = named_in(
+        words, "words", optional=True, column_names=column_names
+    )
+    fixations, fix_names = named_in(
+        fixations, "fixations", optional=True, column_names=column_names
+    )
+    raw_gaze, gaze_names = _named_samples(raw_gaze, column_names)
     names = call_names(
         column_names, fixations=fix_names, words=word_names, raw_gaze=gaze_names
     )
@@ -2898,9 +2921,13 @@ def plot_scanpath(
         settings["illustration_reasons"] = resolve_label_reasons(
             label_mode,
             illustration_reasons(
-                settings,
+                {
+                    **settings,
+                    "align_algorithm": drift_correction,
+                    "playback_speed": 1.0,
+                },
                 synthetic=_made_up(words, fixations, raw_gaze),
-                fix_index_range=fix_index_range,
+                fix_index_range=fixation_range(trial_fixations),
                 full_fixation_range=full_fix_range,
             ),
         )
@@ -2965,12 +2992,13 @@ def _label_mode(illustration_label: str) -> str:
 
 def _named_samples(
     raw_gaze: pd.DataFrame | None,
+    column_names: dict[str, Any] | None = None,
 ) -> tuple[pd.DataFrame | None, ColumnNames | None]:
     """``named_in`` for a raw-gaze table a call may leave out: ``None`` stays
     ``None``, and one that is given must be normalized."""
     if raw_gaze is None:
         return None, None
-    return named_in(raw_gaze, "raw_gaze")
+    return named_in(raw_gaze, "raw_gaze", column_names=column_names)
 
 
 def _estimated_canvas(
@@ -3152,7 +3180,7 @@ def animate_scanpath(
     """
     _check_canvas_size(canvas_size)
     if fixations is None and raw_gaze is None:
-        raise ValueError(
+        raise _EmptyReplayError(
             "This dataset has no fixations to replay. Pass timestamped raw_gaze samples."
         )
     extras = _compare_scanpaths(extra_scanpaths, "A co-animation replays")
@@ -3167,10 +3195,14 @@ def animate_scanpath(
     animation_overrides.setdefault(
         "show_raw_gaze", raw_gaze is not None or raw_gaze_b is not None
     )
-    raw_gaze, gaze_names = _named_samples(raw_gaze)
+    raw_gaze, gaze_names = _named_samples(raw_gaze, column_names)
     raw_gaze_b, _ = _named_samples(raw_gaze_b)
-    words, word_names = named_in(words, "words", optional=True)
-    fixations, fix_names = named_in(fixations, "fixations", optional=True)
+    words, word_names = named_in(
+        words, "words", optional=True, column_names=column_names
+    )
+    fixations, fix_names = named_in(
+        fixations, "fixations", optional=True, column_names=column_names
+    )
     names = call_names(
         column_names, fixations=fix_names, words=word_names, raw_gaze=gaze_names
     )
@@ -3649,15 +3681,13 @@ def _check_replay_content(
     replay, with a warning. ``timed`` is A's and B's timestamped samples."""
     timed_a, timed_b = timed
     if reading_a.fixations.empty and timed_a is None:
-        # The substring "no fixations to replay" is what
-        # `_leave_out_empty_replay` matches on.
         where = (
             f"Screen {reading_a.selected_screen!r} of trial {reading_a.tid!r} "
             f"(participant {reading_a.pid!r})"
             if reading_a.selected_screen is not None
             else f"participant={reading_a.pid!r}, trial={reading_a.tid!r}"
         )
-        raise ValueError(
+        raise _EmptyReplayError(
             f"{where} has no fixations to replay. "
             "Enable raw gaze with recorded timestamps and screen positions."
         )
@@ -4202,7 +4232,7 @@ def _leave_out_empty_replay(
     its replay has nothing to play, so the trial's other screens are still
     drawn, and one asked for by name is refused. Any other failure is raised
     as it was."""
-    if replayable or "no fixations to replay" not in str(exc):
+    if replayable or not isinstance(exc, _EmptyReplayError):
         raise exc
     if named:
         raise ValueError(f"{screen} has no fixations to replay.") from exc
@@ -4553,10 +4583,11 @@ def compare_scanpaths(
         figure_overrides, names, words=word_side, raw_gaze=sample_side
     )
     fields = figure_overrides.get("x_field", "x"), figure_overrides.get("y_field", "y")
-    canonical_words = _cn.to_canonical_frame(words)
-    canonical_fixations = _cn.to_canonical_frame(fixations)
-    if raw_gaze is not None:
-        raw_gaze = require_normalized(raw_gaze, "raw_gaze")
+    canonical_words, _ = named_in(
+        words, "words", optional=True, column_names=column_names
+    )
+    canonical_fixations, _ = named_in(fixations, "fixations", column_names=column_names)
+    raw_gaze, _ = _named_samples(raw_gaze, column_names)
     first = _CompareReading(
         letter="A",
         trial=trial_a,
@@ -4614,17 +4645,13 @@ def compare_scanpaths(
         _finish_compare_reading(
             reading, _requested_window(fix_index_range), fields, drift_correction
         )
-    labels = _separate_repeated_readings(
-        readings, _with_extra_labels(readings, labels, extras)
-    )
+    labels = _with_extra_labels(readings, labels, extras)
     merged_words, merged_fix, merged_raw = _merged_compare_frames(readings)
     settings = _figure_kwargs(
         dict(figure_overrides, style_a=style_a, style_b=style_b), comparing=True
     )
     label_mode = _label_mode(illustration_label)
     reasons = settings.pop("illustration_reasons", None)
-    if reasons is None:
-        reasons = _compare_illustration_reasons(settings, label_mode, readings)
     if any(r.raw_gaze is not None for r in readings):
         settings.setdefault("show_raw_gaze", True)
     render_settings = FigureSettings.from_mapping(
@@ -4659,9 +4686,13 @@ def compare_scanpaths(
             *(r.fixations for r in readings[1:] if r.cross),
         ),
     )
+    if reasons is None:
+        reasons = _compare_illustration_reasons(
+            render_settings, label_mode, readings, drift_correction
+        )
     fig = make_comparison_figure(
-        pd.concat(merged_words, ignore_index=True),
-        pd.concat(merged_fix, ignore_index=True),
+        merged_words,
+        merged_fix,
         (first.figure_pid, first.tid),
         (readings[1].figure_pid, readings[1].tid),
         extra_trials=[(r.figure_pid, r.tid) for r in readings[2:]],
@@ -4752,32 +4783,43 @@ def _compare_screen_a(
 
 def _merged_compare_frames(
     readings: Sequence[_CompareReading],
-) -> tuple[list[pd.DataFrame], list[pd.DataFrame], pd.DataFrame | None]:
-    """Every reading's trial words and fixations aligned on one set of
-    columns, and their samples in one frame, ``None`` when none has any."""
-    from .readings import align_compare_frames
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]:
+    """Keep each occurrence in its own slot for every layer."""
+    from .readings import comparison_frame
 
-    merged_words, _ = align_compare_frames(*(r.trial_words for r in readings))
-    merged_fix, _ = align_compare_frames(*(r.trial_fix for r in readings))
-    raws = [r.trial_raw for r in readings]
-    merged_raw = None
-    if not all(raw.empty for raw in raws):
-        merged_raw = pd.concat(align_compare_frames(*raws)[0])
-    return merged_words, merged_fix, merged_raw
+    samples = [r.trial_raw for r in readings]
+    return (
+        comparison_frame(*(r.trial_words for r in readings)),
+        comparison_frame(*(r.trial_fix for r in readings)),
+        comparison_frame(*samples) if any(not f.empty for f in samples) else None,
+    )
 
 
 def _compare_illustration_reasons(
-    settings: dict[str, Any], label_mode: str, readings: Sequence[_CompareReading]
+    settings: FigureSettings,
+    label_mode: str,
+    readings: Sequence[_CompareReading],
+    drift_correction: str | None,
 ) -> list[str]:
-    """A comparison's Illustration label reasons under ``label_mode``, made
-    up when any reading's frames are."""
+    """Use each drawn path's own effective filter and actual fixation range."""
     from .illustration import illustration_reasons, resolve_label_reasons
+    from .plots import scanpath_styles
 
+    styles = scanpath_styles(settings, len(readings))
     return resolve_label_reasons(
         label_mode,
         illustration_reasons(
-            settings,
+            {"align_algorithm": drift_correction},
             static=False,
+            extra_filters=[
+                (
+                    (style or {}).get("fixation_flags", settings.fixation_flags),
+                    fixation_range(reading.trial_fix),
+                    reading.full_range,
+                )
+                for reading, style in zip(readings, styles, strict=True)
+                if not reading.trial_fix.empty
+            ],
             synthetic=_made_up(
                 *(
                     frame
@@ -4893,6 +4935,7 @@ class _CompareReading:
     screen: str | None = None
     setup: SetupSnapshot | None = None
     window: ComparisonWindow | None = None
+    full_range: tuple[int, int] | None = None
     trial_words: pd.DataFrame = dc_field(default_factory=pd.DataFrame)
     trial_fix: pd.DataFrame = dc_field(default_factory=pd.DataFrame)
     trial_raw: pd.DataFrame = dc_field(default_factory=pd.DataFrame)
@@ -5095,13 +5138,14 @@ def _finish_compare_reading(
         # B follows A's window, as the app's B slider starts on it; C and D
         # have no slider and keep every fixation, in the replay as here.
         window = window_a if reading.letter == "B" else "all"
+    reading.full_range = fixation_range(reading.trial_fix)
     reading.trial_fix = _apply_fix_index_range(
         reading.trial_fix,
         None if window == "all" else window,
         reading.pid,
         reading.tid,
     )
-    if drift_correction:
+    if drift_correction and drift_correction.lower() != "off":
         # Same contract as plot_scanpath — raise, don't silently skip.
         if not drift_correction_enabled():
             raise ValueError(
@@ -5141,45 +5185,6 @@ def _with_extra_labels(
     return names
 
 
-def _separate_repeated_readings(
-    readings: list[_CompareReading], labels: Sequence[str] | None
-) -> Sequence[str] | None:
-    """Rename apart every copy of a reading drawn again (B as A's own trial,
-    say), or the figure's ``(participant, trial)`` slice hands each side every
-    copy. The renamed id is for slicing only, so when one is renamed the
-    default legend names are resolved here, from the real ids; returns the
-    labels to draw."""
-    from .readings import self_compare_participant, separate_self_compare
-
-    defaults = [
-        resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
-        for idx, r in enumerate(readings)
-    ]
-    seen: set[tuple[str, str]] = set()
-    renamed = False
-    for reading in readings:
-        if (reading.figure_pid, reading.tid) in seen:
-            reading.trial_words, reading.trial_fix, reading.trial_raw = (
-                separate_self_compare(frame, reading.figure_pid, reading.letter)
-                for frame in (
-                    reading.trial_words,
-                    reading.trial_fix,
-                    reading.trial_raw,
-                )
-            )
-            reading.figure_pid = self_compare_participant(
-                reading.figure_pid, reading.letter
-            )
-            renamed = True
-        seen.add((reading.figure_pid, reading.tid))
-    if not renamed:
-        return labels
-    # The labels given name the first readings; the renamed ids are for
-    # slicing only, so every reading they leave out takes its default.
-    given = list(labels or ())
-    return [*given, *defaults[len(given) :]]
-
-
 def _compare_raw_gaze(
     raw_gaze: pd.DataFrame | None, pid: str, tid: str, screen: str | None
 ) -> pd.DataFrame:
@@ -5213,9 +5218,9 @@ def publication_figure(
             if "scanpath_panels" in meta:
                 return "scanpath"
         for trace in fig.data:
-            if trace.name in ("words", "saccades", "Raw gaze") or (
-                isinstance(trace.meta, dict) and "publication_order" in trace.meta
-            ):
+            if tagged_trace_layer(trace) is not None:
+                return "scanpath"
+            if trace.meta is None and trace.name in ("words", "saccades", "Raw gaze"):
                 return "scanpath"
         return "chart"
 
@@ -5679,9 +5684,13 @@ def export_bundle(
     _check_canvas_size(canvas_size)
     label_mode = _label_mode(illustration_label)
     records = _bundle_annotations(annotations) if options.include_annotations else None
-    words, word_names = named_in(words, "words", optional=True)
-    fixations, fix_names = named_in(fixations, "fixations", optional=True)
-    raw_gaze, gaze_names = _named_samples(raw_gaze)
+    words, word_names = named_in(
+        words, "words", optional=True, column_names=column_names
+    )
+    fixations, fix_names = named_in(
+        fixations, "fixations", optional=True, column_names=column_names
+    )
+    raw_gaze, gaze_names = _named_samples(raw_gaze, column_names)
     names = call_names(
         column_names, fixations=fix_names, words=word_names, raw_gaze=gaze_names
     )
@@ -5748,6 +5757,14 @@ def export_bundle(
         )
         progress = _write_bundle(request, options, path)
     summary = _export.summarize_export(progress, path.stat().st_size)
+    if progress.missing_stimulus_images:
+        count = progress.missing_stimulus_images
+        warnings.warn(
+            f"No readable stimulus image for {count:,} exported {'screen' if count == 1 else 'screens'}. "
+            "Figures for those screens omit the image.",
+            UserWarning,
+            stacklevel=2,
+        )
     if progress.errors:
         listed = "; ".join(progress.errors[:3])
         more = len(progress.errors) - 3
@@ -6521,7 +6538,9 @@ def add_dataset(
 
 
 def _text_plan(
-    kind: TableKind, schema: dict[str, Any] | None
+    kind: TableKind,
+    schema: dict[str, Any] | None,
+    word_schema: dict[str, Any] | None = None,
 ) -> Callable[[Sequence[str]], _data.ReadPlan]:
     """How this API reads ``kind``'s files for the caller's ``schema`` — the
     one auto-detection proposes from the header without one: the word text
@@ -6529,7 +6548,9 @@ def _text_plan(
     (`_kept_files`)."""
     if kind is TableKind.WORDS:
         return lambda header: _data.verbatim_text_plan(header, schema)
-    return lambda header: _data.identity_text_plan(header, schema, kind=kind)
+    return lambda header: _data.identity_text_plan(
+        header, schema, kind=kind, word_schema=word_schema
+    )
 
 
 def _kept_files(
@@ -6578,7 +6599,9 @@ def _kept_files(
             read_kind=read_kind,
             keep=None if keep is None else frozenset(keep),
             # What the read took as text, each file planned over its header.
-            as_text=read_as_text(map(_text_plan(kind, schema), headers)),
+            as_text=read_as_text(
+                map(_text_plan(kind, schema, tables[TableKind.WORDS][1]), headers)
+            ),
             files=tuple(files),
         )
     return {KEPT_UPLOAD_KEY: KeptUpload(kept)} if kept else {}

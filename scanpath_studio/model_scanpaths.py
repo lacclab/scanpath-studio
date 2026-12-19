@@ -96,6 +96,10 @@ _FIX_COLUMNS = [
     "order_in_trial",
     "eye",
     "saccade_type",
+    "path_source",
+    "timing_source",
+    "model_name",
+    "draw",
 ]
 
 
@@ -243,6 +247,10 @@ def generate_model_scanpath(
     return pd.DataFrame(
         {
             "participant_id": [profile.name] * k,
+            "path_source": "predicted",
+            "timing_source": "simulated",
+            "model_name": profile.name,
+            "draw": nonce,
             "trial_id": [str(reference_trial_id)] * k,
             "text_id": [str(para)] * k,
             "x": fix_x,

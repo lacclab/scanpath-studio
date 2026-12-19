@@ -126,16 +126,22 @@ def extract_trial(
 # (``{prefix}_trial_id``), its sort keys, its per-dataset memory and what a link
 # seeds are all reading keys; only the labels are written for people.
 
-#: Between the participant and the trial id in a reading key. A control
-#: character, so no id a dataset writes holds it, and a value without it is a
-#: trial id alone — what an older recovery cache holds in ``{prefix}_trial_id``
-#: — resolved only when it names one reading.
+#: A picker key uses a unit separator. Escape both control characters in
+#: the source fields, preserving ordinary keys in existing links and sessions.
 READING_KEY_SEP = "\x1f"
+
+
+def _escape_key(value: object) -> str:
+    return str(value).replace("\x1e", "\x1ee").replace(READING_KEY_SEP, "\x1es")
+
+
+def _unescape_key(value: str) -> str:
+    return value.replace("\x1es", READING_KEY_SEP).replace("\x1ee", "\x1e")
 
 
 def reading_key(participant_id: object, trial_id: object) -> str:
     """The trial picker's value for one reading."""
-    return f"{participant_id}{READING_KEY_SEP}{trial_id}"
+    return _escape_key(participant_id) + READING_KEY_SEP + _escape_key(trial_id)
 
 
 def split_reading_key(value: object) -> tuple[str | None, str | None]:
@@ -144,24 +150,26 @@ def split_reading_key(value: object) -> tuple[str | None, str | None]:
     if value is None:
         return None, None
     participant, sep, trial = str(value).partition(READING_KEY_SEP)
-    return (participant, trial) if sep else (None, participant)
+    return (
+        (_unescape_key(participant), _unescape_key(trial))
+        if sep
+        else (None, participant)
+    )
 
 
 def reading_order(value: object) -> tuple[str, str]:
     """Where a picker value sorts in *Trial ID* order: by its trial id, then its
     participant — a trial id alone sorts by the id."""
-    # Inlined rather than through `split_reading_key`: a sort calls it once per
-    # trial in the pool, every rerun.
-    participant, sep, trial = str(value).partition(READING_KEY_SEP)
-    return (trial, participant) if sep else (participant, "")
+    participant, trial = split_reading_key(value)
+    return trial or "", participant or ""
 
 
 def readings_by_trial(keys: Iterable[str]) -> dict[str, list[str]]:
     """The reading keys of each trial id among ``keys``."""
     by_trial: dict[str, list[str]] = {}
     for key in keys:
-        trial = str(key).partition(READING_KEY_SEP)
-        by_trial.setdefault(trial[2] if trial[1] else trial[0], []).append(key)
+        _, trial = split_reading_key(key)
+        by_trial.setdefault(trial or "", []).append(key)
     return by_trial
 
 
@@ -193,9 +201,9 @@ def combo_reading_keys(combos: pd.DataFrame, trial_field: str) -> pd.Series:
     if combos is None or combos.empty or trial_field not in combos.columns:
         return pd.Series(dtype=object)
     return (
-        combos["participant_id"].astype(str)
+        combos["participant_id"].map(_escape_key)
         + READING_KEY_SEP
-        + combos[trial_field].astype(str)
+        + combos[trial_field].map(_escape_key)
     )
 
 
@@ -224,19 +232,8 @@ def trial_display_label(trial_id: object) -> str:
 # matches none of them is shown exactly as it is. Only the display changes: the
 # selection, the deep link and every export keep the id itself.
 #
-# The text id is one part, as it is everywhere else in the app, and a first
-# reading (`r0`) is not shown — only a repeated one says which reading it is.
-
 #: What the pickers put between the parts of a trial id.
 TRIAL_ID_PART_SEPARATOR = " · "
-
-#: The reading number a first reading carries, which the display leaves
-#: out. A OneStop report that mixes both readings composes `_r0` / `_r1`;
-#: `data._disambiguate_repeated_readings` leaves a first reading unsuffixed
-#: and numbers the next `_r2`.
-FIRST_READING = "r0"
-
-_READING_SUFFIX = re.compile(r"_(r\d+)$")
 
 
 def trial_id_parts(
@@ -249,7 +246,7 @@ def trial_id_parts(
     """``(name, value)`` for each part of ``trial_id``, in the order it is written.
 
     ``components`` (a composite trial mapping's ``(column, value)`` pairs) are the
-    answer outright. Otherwise the id is read as ``[<participant>_]<text>[_rN]``.
+    answer outright. Otherwise split only on known participant and text boundaries.
     An id that shape does not account for entirely is one part,
     ``("trial id", trial_id)``.
     """
@@ -267,37 +264,24 @@ def trial_id_parts(
     if text and text != tid and (rest == text or rest.startswith(f"{text}_")):
         parts.append(("text", text))
         rest = rest[len(text) + 1 :]
-    # Split only an id its parts account for entirely: the text must be in it,
-    # and anything after the text a reading number. `synthetic_2line_demo`
-    # starts with its reader's id, but is not made of it.
     if not parts or parts[-1][0] == "participant":
         return whole
     if rest:
-        if not (rest[:1] == "r" and rest[1:].isdigit()):
+        if len(parts) < 2:
             return whole
-        parts.append(("reading", rest))
+        # An opaque part of the source ID, regardless of its spelling.
+        parts.append(("trial id", rest))
     return parts
-
-
-def shown_parts(parts: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """The parts the display writes: all but a first reading."""
-    return [
-        (name, value)
-        for name, value in parts
-        if not (name == "reading" and value == FIRST_READING)
-    ]
 
 
 def trial_id_display(parts: list[tuple[str, str]]) -> str:
     """A trial id as the pickers show it: its parts, `TRIAL_ID_PART_SEPARATOR`-joined.
 
-    A first reading is left out, and an id that does not split still
-    has a trailing reading number set off by the separator, not an underscore.
+    Unrecognized IDs stay intact.
     """
-    parts = shown_parts(parts)
     if len(parts) == 1:
         label = trial_display_label(parts[0][1])
-        return _READING_SUFFIX.sub(rf"{TRIAL_ID_PART_SEPARATOR}\1", label)
+        return label
     return TRIAL_ID_PART_SEPARATOR.join(value for _, value in parts)
 
 
@@ -311,8 +295,7 @@ def trial_id_layout(
 
     ``composite_cols`` are the composite trial mapping's columns (carried on
     ``combos``). The part names are the most common shown layout's — what the
-    picker's help names — with ``"reading"`` added when any trial shows one, and
-    empty when no id splits.
+    picker's help names, empty when no id splits.
     """
     if combos.empty or trial_field not in combos.columns:
         return {}, ()
@@ -329,7 +312,6 @@ def trial_id_layout(
     )
     display: dict[str, str] = {}
     layouts: dict[tuple[str, ...], int] = {}
-    any_reading = False
     for i, tid in enumerate(trial_ids):
         parts = trial_id_parts(
             tid,
@@ -342,14 +324,10 @@ def trial_id_layout(
             ),
         )
         display[tid] = trial_id_display(parts)
-        shown = shown_parts(parts)
-        if len(shown) > 1:
-            names = tuple(name for name, _ in shown if name != "reading")
+        if len(parts) > 1:
+            names = tuple(name for name, _ in parts)
             layouts[names] = layouts.get(names, 0) + 1
-            any_reading = any_reading or any(name == "reading" for name, _ in shown)
     names = max(layouts, key=layouts.__getitem__) if layouts else ()
-    if names and any_reading:
-        names = (*names, "reading")
     return display, names
 
 
@@ -381,11 +359,6 @@ def trial_id_help(part_names: tuple[str, ...]) -> str:
         "A trial id is written as its parts, "
         f"**{TRIAL_ID_PART_SEPARATOR.join(part_names)}**."
     )
-    if "reading" in part_names:
-        sentence += (
-            " A repeated reading ends in its number (`r1`, `r2` …); a first"
-            " reading has none."
-        )
     return sentence
 
 
@@ -403,16 +376,9 @@ def compute_trial_stats(
         if len(dwell_values):
             total_time = float(dwell_values[0])
     if total_time is None:
-        # No duration at all sums to unknown, not to 0 ms.
-        total_time = (
-            float(
-                pd.to_numeric(trial_fixations["duration_ms"], errors="coerce").sum(
-                    min_count=1
-                )
-            )
-            if not trial_fixations.empty
-            else 0.0
-        )
+        from .measures import total_fixation_ms
+
+        total_time = total_fixation_ms(trial_fixations)
     return dict(
         total_reading_time_ms=total_time,
         total_reading_time_s=total_time / 1000.0,
@@ -537,9 +503,8 @@ COMPARE_DATASET_SEP = " · "
 def qualify_for_compare(frame: pd.DataFrame, dataset: str) -> pd.DataFrame:
     """A copy of ``frame`` whose ``participant_id`` is namespaced by ``dataset``.
 
-    Two corpora can hold the same ``(participant_id, trial_id)``, and
-    `plots.make_comparison_figure` slices its frame by exactly that pair — so an
-    unqualified merge would silently render *the wrong scanpath*, or two.
+    This is a display label for legends and hover. Track membership is
+    independent of that text, even when it matches a literal participant id.
 
     Only ever applied to the single-trial frames that feed the comparison
     builder. Nothing the annotations, the export slug, the deep link or Corpus
@@ -558,28 +523,61 @@ def qualify_for_compare(frame: pd.DataFrame, dataset: str) -> pd.DataFrame:
     return out
 
 
-def separate_self_compare(
-    frame: pd.DataFrame, participant: str, letter: str = "B"
-) -> pd.DataFrame:
-    """A copy of B's single-trial ``frame`` renamed apart from A's, or of the
-    reading drawn as ``letter`` (C, D) apart from every earlier copy.
+_TRACK_INDEX = "_scanpath_track"
 
-    B may be A's own trial. `plots.make_comparison_figure` slices its merged
-    frame by ``(participant_id, trial_id)``, so two copies of one trial would hand
-    *each* side both copies (and a duplicated index the word-line clustering
-    rejects). Giving B's copy `self_compare_participant`'s id keeps the halves
-    apart — the same trick `qualify_for_compare` plays across corpora, and just
-    as figure-only: labels, lookups, exports and links keep the real id.
+
+def comparison_frame(*tracks: pd.DataFrame) -> pd.DataFrame:
+    """Stack one layer of an ordered comparison, retaining its track index.
+
+    A through D are appearances, not readers. An empty layer still owns its
+    position. The index stays out of the column vocabulary (including user
+    columns of the same name) and is part of the frame fingerprint.
     """
-    if frame.empty:
-        return frame
-    return frame.assign(participant_id=self_compare_participant(participant, letter))
+    stacked = pd.concat(
+        [frame.reset_index(drop=True) for frame in tracks],
+        keys=range(len(tracks)),
+        names=[_TRACK_INDEX, None],
+    )
+    # A column of blanks is not an absent column (for example, a mapped
+    # Word ID). Preserve each track's own columns, including their order.
+    schemas = tuple(tuple(frame.dtypes.items()) for frame in tracks)
+    stacked.attrs[_TRACK_INDEX] = (
+        schemas if any(schema != schemas[0] for schema in schemas) else ()
+    )
+    return stacked
 
 
-def self_compare_participant(participant: str, letter: str = "B") -> str:
-    """The id `separate_self_compare` gives the ``letter`` copy of
-    ``participant``."""
-    return f"{participant}{COMPARE_DATASET_SEP}{letter}"
+def comparison_rows(
+    frame: pd.DataFrame, slot: int, reading: tuple[str, str]
+) -> pd.DataFrame:
+    """One appearance from a prepared comparison or one reading from a corpus.
+
+    Direct callers of the figure builder can also hand it a whole, unsliced
+    corpus. Only that case needs to look up a participant and trial.
+    """
+    if (
+        isinstance(frame.index, pd.MultiIndex)
+        and frame.index.names[0] == _TRACK_INDEX
+        and _TRACK_INDEX in frame.attrs
+    ):
+        if slot in frame.index.get_level_values(0):
+            rows = cast("pd.DataFrame", frame.xs(slot, level=0))
+        else:
+            rows = frame.iloc[:0].reset_index(drop=True)
+        schemas = frame.attrs[_TRACK_INDEX]
+        if not schemas:
+            return rows
+        schema = dict(schemas[slot])
+        rows = rows.loc[:, list(schema)]
+        # Concatenation with an absent field promotes integers to floats
+        # or a category to plain text. Restore the original field kinds.
+        converted = {c: kind for c, kind in schema.items() if rows[c].dtype != kind}
+        return rows.astype(converted) if converted else rows
+    if frame.empty or not {"participant_id", "trial_id"} <= set(frame.columns):
+        return frame.iloc[:0]
+    return frame[
+        (frame["participant_id"] == reading[0]) & (frame["trial_id"] == reading[1])
+    ]
 
 
 def qualified_participant(dataset: str, participant: str) -> str:

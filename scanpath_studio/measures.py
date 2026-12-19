@@ -30,6 +30,7 @@ The fixations dataframe is also enriched with:
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -55,8 +56,8 @@ def assign_word_ids_single(
 
     Returns a float array aligned to ``fix_chunk`` rows (NaN = out of text).
     """
-    bounds = word_box_bounds(word_chunk)
-    wids = word_chunk["word_id"].to_numpy()
+    bounds, owners = word_box_rectangles(word_chunk)
+    wids = word_chunk["word_id"].to_numpy()[owners]
 
     fx = pd.to_numeric(fix_chunk["x"], errors="coerce").to_numpy(dtype=float)
     fy = pd.to_numeric(fix_chunk["y"], errors="coerce").to_numpy(dtype=float)
@@ -190,6 +191,44 @@ def word_box_bounds(
     return x, y, x + w, y + h
 
 
+def word_box_rectangles(
+    words: pd.DataFrame,
+) -> tuple[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray], np.ndarray]:
+    """Flatten disjoint rectangles and return their zero-based word row positions.
+
+    Character groups with a gap or a line break carry their actual rectangles
+    alongside the enclosing word box. Ordinary tables need no expansion.
+    """
+    bounds = word_box_bounds(words)
+    positions = np.arange(len(bounds[0]))
+    if words is None or "word_rectangles" not in words or words.empty:
+        return bounds, positions
+    parts = np.column_stack(bounds)
+    expanded: list[np.ndarray] = []
+    counts = np.ones(len(positions), dtype=int)
+    for index, value in enumerate(words["word_rectangles"]):
+        row = parts[index : index + 1]
+        if isinstance(value, str) and value:
+            try:
+                boxes = np.asarray(json.loads(value), dtype=float)
+            except (ValueError, TypeError, OverflowError, RecursionError):
+                boxes = np.empty((0, 4))
+            if (
+                boxes.ndim == 2
+                and boxes.shape[1] == 4
+                and len(boxes)
+                and np.isfinite(boxes).all()
+                and (boxes[:, 2:] > boxes[:, :2]).all()
+                and np.allclose(boxes[:, :2].min(axis=0), row[0, :2], rtol=0)
+                and np.allclose(boxes[:, 2:].max(axis=0), row[0, 2:], rtol=0)
+            ):
+                row = boxes
+        expanded.append(row)
+        counts[index] = len(row)
+    x0, y0, x1, y1 = np.concatenate(expanded).T
+    return (x0, y0, x1, y1), np.repeat(positions, counts)
+
+
 def word_box_contains(
     px: np.ndarray,
     py: np.ndarray,
@@ -286,6 +325,42 @@ def word_glyph_span(
     return start, np.where(np.isfinite(run) & (run > 0), run, width)
 
 
+def total_fixation_ms(frame: pd.DataFrame) -> float:
+    """Sum the selected durations only when every fixation contributed a time."""
+    if frame.empty:
+        return 0.0
+    if "duration_ms" not in frame:
+        return np.nan
+    values = pd.to_numeric(frame["duration_ms"], errors="coerce").to_numpy(
+        dtype=float, na_value=np.nan
+    )
+    total = float(values.sum())
+    return total if np.isfinite(total) else np.nan
+
+
+def _order_column(frame: pd.DataFrame) -> list[str]:
+    """Use the normalized event order for incomplete clocks."""
+    if "timestamp_ms" not in frame:
+        return []
+    if "order_in_trial" in frame and frame["timestamp_ms"].isna().any():
+        return ["order_in_trial"]
+    return ["timestamp_ms"]
+
+
+def needs_word_assignment(fixations: pd.DataFrame) -> pd.Series:
+    """A mapped blank is an explicit answer, even in an entirely blank column."""
+    from .data import FIX_WORD_ID_MAPPED
+
+    if "word_id" not in fixations:
+        return pd.Series(True, index=fixations.index)
+    missing = fixations["word_id"].isna()
+    if FIX_WORD_ID_MAPPED in fixations:
+        return missing & ~fixations[FIX_WORD_ID_MAPPED].fillna(False).astype(bool)
+    # A public table can carry an explicitly unassigned column, including
+    # a column in which every fixation was left unassigned.
+    return pd.Series(False, index=fixations.index)
+
+
 def assign_fixations_to_words(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
@@ -299,8 +374,8 @@ def assign_fixations_to_words(
     stays blank, since the data's own "no word" is an answer, not a gap. With
     the ``FIX_WORD_ID_MAPPED`` column, only the blanks it marks True are such
     answers; a blank marked False or left blank there (an id normalization set
-    aside) is placed from geometry. Without that column, only a frame with no
-    word ids at all (or ``overwrite=True``) is assigned from geometry: the word
+    aside) is placed from geometry. Without that column, only a frame without
+    a word ID column (or ``overwrite=True``) is assigned from geometry: the word
     box the fixation falls in, else NaN.
 
     Box edges come from :func:`word_box_bounds` — the experiment's own
@@ -315,14 +390,8 @@ def assign_fixations_to_words(
     if "word_id" not in out.columns or overwrite:
         out["word_id"] = np.nan
 
-    from .data import FIX_WORD_ID_MAPPED
-
-    need_idx = out["word_id"].isna()
-    if not overwrite and "word_id" in fixations and FIX_WORD_ID_MAPPED in out:
-        need_idx &= ~out[FIX_WORD_ID_MAPPED].fillna(False).astype(bool)
-        if not need_idx.any():
-            return out
-    elif not need_idx.all():
+    need_idx = out["word_id"].isna() if overwrite else needs_word_assignment(fixations)
+    if not need_idx.any():
         return out
 
     # Per (participant, trial), do a fast vectorized box-test against that
@@ -389,7 +458,7 @@ def materialize_runs(fixations: pd.DataFrame) -> pd.DataFrame:
     if active.empty:
         return out.sort_index()
     keys = grouping_columns(active)
-    order_cols = keys + (["timestamp_ms"] if "timestamp_ms" in out else [])
+    order_cols = keys + _order_column(out)
     active = active.sort_values(order_cols, kind="stable")
     group = active.groupby(keys, sort=False, dropna=False) if keys else [((), active)]
     pieces = []
@@ -440,17 +509,20 @@ def enrich_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
         return fixations
     out = fixations.copy()
     keys = grouping_columns(out)
-    out = out.sort_values(keys + ["timestamp_ms"])
+    out = out.sort_values(keys + _order_column(out), kind="stable")
 
-    g = out.groupby(keys, sort=False)
+    from .data import recorded_fixations
+
+    g = recorded_fixations(out).groupby(keys, sort=False)
     dx = g["x"].diff()
     dy = g["y"].diff()
-    if "saccade_amplitude" not in out.columns:
-        out["saccade_amplitude"] = np.sqrt(dx * dx + dy * dy)
-    else:
-        out["saccade_amplitude"] = out["saccade_amplitude"].where(
-            out["saccade_amplitude"].notna(), np.sqrt(dx * dx + dy * dy)
-        )
+    distances = cast("pd.Series", np.sqrt(dx * dx + dy * dy))
+    amplitude = out.get("saccade_amplitude", pd.Series(np.nan, index=out.index))
+    out["saccade_amplitude"] = amplitude.where(amplitude.notna(), distances)
+    if "saccade_amplitude_source" not in out:
+        provenance = np.where(amplitude.notna(), "reported", "endpoints")
+        out["saccade_amplitude_source"] = pd.Categorical(provenance)
+        out.loc[out["saccade_amplitude"].isna(), "saccade_amplitude_source"] = np.nan
     incoming = np.degrees(np.arctan2(-dy, dx))
     out["angle_incoming"] = incoming
     g = out.groupby(keys, sort=False)
@@ -494,7 +566,7 @@ def classify_saccades(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Series
         return pd.Series([], dtype=object, index=fixations.index)
 
     keys = grouping_columns(fixations)
-    sort_cols = keys + (["timestamp_ms"] if "timestamp_ms" in fixations.columns else [])
+    sort_cols = keys + _order_column(fixations)
     order = fixations.sort_values(sort_cols).index if sort_cols else fixations.index
 
     if "word_id" in fixations.columns:
@@ -573,7 +645,7 @@ def has_durations(fixations: pd.DataFrame | None) -> bool:
 def paced_durations(ordered_fixations: pd.DataFrame) -> pd.Series:
     """Each fixation's duration on the replay's clock, aligned to its rows.
 
-    A recorded duration as it is; a blank one as 0 ms, as it loaded. A table
+    A recorded duration as it is. A single gap adds no playback time. A table
     with no duration at all paces every fixation :data:`NOMINAL_FIXATION_MS`
     — a stand-in for timing only, never shown or measured as data."""
     index = ordered_fixations.index
@@ -633,7 +705,7 @@ def rebased_fixation_onsets(ordered_fixations: pd.DataFrame) -> np.ndarray:
 
 def _in_any_box(fix_chunk: pd.DataFrame, word_chunk: pd.DataFrame) -> np.ndarray:
     """Boolean array (aligned to fix_chunk order): is each fixation inside any box?"""
-    x0, y0, x1, y1 = word_box_bounds(word_chunk)
+    (x0, y0, x1, y1), _ = word_box_rectangles(word_chunk)
     fx = pd.to_numeric(fix_chunk["x"], errors="coerce").to_numpy(dtype=float)
     fy = pd.to_numeric(fix_chunk["y"], errors="coerce").to_numpy(dtype=float)
     result = np.zeros(len(fx), dtype=bool)
@@ -994,20 +1066,25 @@ def _trial_word_measures(
     # `word_run` (and so second pass). Walking only the in-text rows would glue
     # the two runs into one first pass, and a word's first + second pass would
     # add up to more than its total.
-    trial_chunk = trial_chunk.sort_values("timestamp_ms")
+    from .data import in_fixation_order
+
+    trial_chunk = in_fixation_order(trial_chunk)
     fix_chunk = trial_chunk.dropna(subset=["word_id"])
     if fix_chunk.empty:
         return []
     # Total / n / first-fixation are per-word aggregations
     grp = fix_chunk.groupby("word_id")
-    tot = grp["duration_ms"].sum()
-    n = grp.size()
-    ffd = grp["duration_ms"].first()
-    ffx = grp["x"].first()
-    ffy = grp["y"].first()
-    second_pass = (
-        fix_chunk[_word_run_eq(fix_chunk, 2)].groupby("word_id")["duration_ms"].sum()
+    tot = (
+        grp["duration_ms"]
+        .sum(min_count=1)
+        .where(grp["duration_ms"].count() == grp.size())
     )
+    n = grp.size()
+    ffd = grp["duration_ms"].first(skipna=False)
+    ffx = grp["x"].first(skipna=False)
+    ffy = grp["y"].first(skipna=False)
+    visits = fix_chunk[_word_run_eq(fix_chunk, 2)].groupby("word_id")["duration_ms"]
+    second_pass = visits.sum(min_count=1).where(visits.count() == visits.size())
     first_pass_counts = fix_chunk[_word_run_eq(fix_chunk, 1)].groupby("word_id").size()
     walk = _TrialWalk.of(trial_chunk)
 
@@ -1056,6 +1133,9 @@ def _per_word_rows(
     char_advance: pd.Series,
 ) -> list[dict[str, Any]]:
     """The computed measures of every fixated word, trial by trial."""
+    from .data import landing_fixations
+
+    analysis_fixations = landing_fixations(analysis_fixations)
     # Each trial's word rows, found once. Never locate a fixated word by
     # masking the *whole* words frame: one full-frame comparison per fixated
     # word, per identity column, makes this function quadratic in corpus size
@@ -1093,15 +1173,16 @@ def _fill_computed(
 ) -> pd.DataFrame:
     """``computed``'s defaults with ``new_df``'s values over them, where it
     has one."""
+    # Defaults apply to unfixated words only. A missing time for a
+    # fixated word is still unknown even when skipped words get zero.
     updated = computed.merge(new_df, on=key_cols, how="left", suffixes=("_default", ""))
+    visited = updated["_n_fixations"].notna()
     for col in new_df.columns:
         if col in key_cols:
             continue
         default_col = f"{col}_default"
         if default_col in updated.columns:
-            updated[col] = updated[col].where(
-                updated[col].notna(), updated[default_col]
-            )
+            updated[col] = updated[col].where(visited, updated[default_col])
             updated = updated.drop(columns=default_col)
     return updated
 
@@ -1109,13 +1190,23 @@ def _fill_computed(
 def _adopt_computed(out: pd.DataFrame) -> pd.DataFrame:
     """Give each computed column its canonical name, keeping any value the
     words already had there."""
+    from .data import AOI_TRIAL_ID
+
+    shared = AOI_TRIAL_ID in out
     for src, dst in _CANONICAL_NAMES.items():
         if src not in out.columns:
             continue
-        if dst in out.columns:
-            out[dst] = out[dst].where(out[dst].notna(), out[src])
-        else:
-            out[dst] = out[src]
+        supplied = out[dst].notna() if dst in out else pd.Series(False, index=out.index)
+        filled = ~supplied & out[src].notna()
+        if shared or (filled.any() and supplied.any()):
+            origin = f"{dst}_source"
+            if origin in out:
+                name = f"input_{origin}"
+                while name in out:
+                    name = "input_" + name
+                out = out.rename(columns={origin: name})
+            out[origin] = pd.Categorical(np.where(supplied, "imported", "computed"))
+        out[dst] = out[dst].where(supplied, out[src]) if dst in out else out[src]
         out = out.drop(columns=src)
     return out
 
@@ -1203,6 +1294,10 @@ def compute_per_word_measures(
 
     out = _adopt_computed(words.copy().merge(computed, on=key_cols, how="left"))
     _blank_unfixated(out)
+    for measure in _CANONICAL_NAMES.values():
+        origin = f"{measure}_source"
+        if origin in out and (origin not in words or f"input_{origin}" in out):
+            out.loc[out[measure].isna(), origin] = np.nan
 
     # Canonical aliases used elsewhere in the app
     if (
@@ -1210,6 +1305,8 @@ def compute_per_word_measures(
         and "gaze_duration_ms" not in out.columns
     ):
         out["gaze_duration_ms"] = out["first_pass_gaze_duration_ms"]
+        if "first_pass_gaze_duration_ms_source" in out:
+            out["gaze_duration_ms_source"] = out["first_pass_gaze_duration_ms_source"]
 
     _settle_dtypes(out)
     return out

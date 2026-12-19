@@ -358,7 +358,7 @@ class TestRemapOneStopShaped:
         raw = _normalized_onestop_fixations()
         schema = {
             "participant": "participant",
-            "trial": "unique_paragraph_id",
+            "trial": ["unique_paragraph_id", "TRIAL_INDEX"],
             "x": "fx",
             "y": "fy",
             "duration": "dur",
@@ -367,7 +367,7 @@ class TestRemapOneStopShaped:
             TableKind.FIXATIONS, raw, schema, keep_columns=compute_keep_columns(schema)
         ).frame
         # The two readings share text "para1" but get distinct trial ids.
-        assert list(norm["trial_id"]) == ["para1", "para1", "para1_r2", "para1_r2"]
+        assert list(norm["trial_id"]) == ["para1_1", "para1_1", "para1_2", "para1_2"]
         assert list(norm["text_id"]) == ["para1"] * 4
 
         # The editor seeds text_id -> "text_id" (see _remap_proposed).
@@ -381,7 +381,7 @@ class TestRemapOneStopShaped:
         }
         out = remap_normalized_frame(norm, remap_schema, kind="fixations").frame
         # trial_id is preserved; text_id stays the shared text, NOT trial_id.
-        assert list(out["trial_id"]) == ["para1", "para1", "para1_r2", "para1_r2"]
+        assert list(out["trial_id"]) == ["para1_1", "para1_1", "para1_2", "para1_2"]
         assert list(out["text_id"]) == ["para1"] * 4
         assert "unique_text_id" in out.columns
         assert list(out["unique_text_id"]) == ["para1"] * 4
@@ -985,14 +985,18 @@ class TestEditingADatasetThatKeptItsUpload:
         raw_f = pd.concat([raw_f, raw_f.iloc[:2]], ignore_index=True).assign(
             TRIAL_INDEX=[1, 1, 1, 2, 3, 3]
         )
-        entry = self._entry(words=raw_w, fixations=raw_f)
+        mapping = dict(self._FIXATIONS, trial=["tr", "TRIAL_INDEX"], text_id="tr")
+        entry = kept_upload_entry(
+            {"words": raw_w, "fixations": raw_f},
+            {"words": dict(self._WORDS, text_id="tr"), "fixations": mapping},
+        )
         readings = set(
             zip(entry["fixations"]["participant_id"], entry["fixations"]["trial_id"])
         )
-        assert ("p1", "t1_r2") in readings
+        assert ("p1", "t1_3") in readings
 
         problems, saved = self._apply(
-            entry, {"fixations": {**self._FIXATIONS, "duration": "dur_alt"}}
+            entry, {"fixations": {**mapping, "duration": "dur_alt"}}
         )
         assert not problems
         after = set(
@@ -2823,35 +2827,33 @@ class TestStimulusProvenanceOnRemap:
         )
         return self._save(
             raw_w,
-            {**self._EDGE, "trial": "item", "text_id": "text"},
+            {**self._EDGE, "trial": "item", "text_id": "item"},
             raw_f,
-            {**self._FIX, "text_id": "text"},
+            {**self._FIX, "trial": "TRIAL_INDEX", "text_id": "tr"},
             keep_w=("paragraph",),
             **kwargs,
         )
 
     def test_a_repeat_keeps_one_copy_of_its_boxes_under_the_default_proposal(self):
-        """The editor's own proposal: the fixations' Trial ID stays the
-        stored (suffixed) `trial_id`, so `_base_trial_id` must survive it."""
+        """The chosen index stays the Trial ID on save."""
         before, problems, saved = self._repeat_case()
         assert not problems
-        assert self._cells(before, "r1", "a1p1_r2") == ["first"]
+        assert self._cells(before, "r1", "3") == ["first"]
         for trial, text in (
-            ("a1p1", ["first"]),
-            ("a1p1_r2", ["first"]),
-            ("a1p2", ["second"]),
+            ("1", ["first"]),
+            ("3", ["first"]),
+            ("2", ["second"]),
         ):
             assert self._cells(saved["words"], "r1", trial) == text, trial
 
     def test_a_repeat_keeps_one_copy_after_re_picking_the_words_trial_id(self):
-        """Re-pick the words' Trial ID to the raw paragraph column —
-        `a1p1` must not get its boxes twice, nor `a1p1_r2` none."""
+        """The two trials still share the first paragraph."""
         _before, problems, saved = self._repeat_case(words_pick="paragraph")
         assert not problems
         for trial, text in (
-            ("a1p1", ["first"]),
-            ("a1p1_r2", ["first"]),
-            ("a1p2", ["second"]),
+            ("1", ["first"]),
+            ("3", ["first"]),
+            ("2", ["second"]),
         ):
             assert self._cells(saved["words"], "r1", trial) == text, trial
 
@@ -2878,11 +2880,7 @@ class TestStimulusProvenanceOnRemap:
 
 
 class TestLegacyStoredRepeats:
-    """A dataset stored before the join recorded provenance (v0.32.0 — no
-    `_aoi_trial_id`, no `_base_trial_id`) with a repeated reading. Its repeat's copy of the boxes carries the `_r2` id; the save
-    must fold it back into the trial it copied, or it becomes a phantom AOI
-    trial that makes its text ambiguous for good — and a later save that
-    re-joins by Text ID then leaves 3 of 4 readings without boxes."""
+    """A stored base link lets a remap recover the copied stimulus."""
 
     def test_two_saves_keep_every_readings_boxes(self):
         from scanpath_studio.data import AOI_TRIAL_ID, BASE_TRIAL_ID, harmonize_frames
@@ -2924,7 +2922,7 @@ class TestLegacyStoredRepeats:
         raw_f = pd.DataFrame(
             {
                 "subj": ["r1", "r1", "r1", "r2"],
-                "tr": ["a", "b", "a", "a"],
+                "tr": ["a", "b", "a_r2", "a"],
                 "tx": ["a", "b", "a", "a"],
                 "alt": ["A1", "A2", "A3", "B1"],
                 "TRIAL_INDEX": [1, 2, 3, 1],
@@ -2942,9 +2940,9 @@ class TestLegacyStoredRepeats:
                 keep_columns={"TRIAL_INDEX", "alt"},
             ).frame,
         )
-        # What v0.32.0 stored: no provenance columns.
+        # Simulate a stored explicit link. Never recover it by parsing the label.
         words = words.drop(columns=[AOI_TRIAL_ID])
-        fixations = fixations.drop(columns=[BASE_TRIAL_ID])
+        fixations = fixations.assign(**{BASE_TRIAL_ID: ["a", "b", "a", "a"]})
         assert set(zip(words["participant_id"], words["trial_id"])) == {
             ("r1", "a"),
             ("r1", "a_r2"),

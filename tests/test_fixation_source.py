@@ -40,6 +40,9 @@ def test_parsed_input_row_source_units_assignment_and_missing_identity(tmp_path)
     study = api.load_scanpath_data(words, paths, include_source_cells=True)
     report = study.explain_fixation("p", "t", 1)
     assert report["location"] == {"File": "first.csv", "Row": 2}
+    assert report["input_file_index"] == 1
+    assert float(report["containing_word"]) == 1
+    assert report["coordinate_sources"] == {"x": "input", "y": "input"}
     fields = {x["Field"]: x for x in report["fields"]}
     assert fields["duration_ms"] == {
         "Field": "duration_ms",
@@ -160,3 +163,19 @@ def test_merged_duration_lists_both_source_rows_without_duplicating_numeric_coor
     assert not fixation_source.PRIVATE_COLUMNS.intersection(
         data.drop_internal_columns(merged)
     )
+
+
+def test_duplicate_filenames_are_distinct_even_with_filtered_records():
+    import numpy as np
+    import pandas as pd
+
+    from scanpath_studio import fixation_source as src
+    from scanpath_studio.data import shareable_frame
+
+    raw = pd.DataFrame({"x": [1, 2, 3, 4]})
+    raw.attrs[src.FILE_SPANS] = (("a.csv", 2), ("a.csv", 2))
+    out = pd.DataFrame(index=[0, 2])
+    src.record_rows(out, raw, np.array([0, 2]), remap=False)
+    assert out[src.SOURCE_ROW].tolist() == [1, 1]
+    assert out[src.SOURCE_FILE_INDEX].tolist() == [1, 2]
+    assert not len(shareable_frame(out).columns)

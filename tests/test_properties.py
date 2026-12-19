@@ -64,7 +64,12 @@ from scanpath_studio.column_names import (
     encode_field_list,
 )
 from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
-from scanpath_studio.constants import RESERVED_SOURCE_NAMES, SWITCH_OFF, SWITCH_ON
+from scanpath_studio.constants import (
+    RESERVED_SOURCE_NAMES,
+    SWITCH_OFF,
+    SWITCH_ON,
+    WORD_KEY,
+)
 from scanpath_studio.data_fields import (
     BOX_ROW,
     BROUGHT_MEASURES,
@@ -1335,6 +1340,12 @@ def test_the_stimuli_table_never_folds_words_without_an_id(seen, seed):
         return ids, tuple(w for w, has_id in own if w and not has_id)
 
     versions = {version(own) for own in seen.values()}
+    groups = aggregation.word_versions(words, "text_id", "x") or [
+        tuple((participant, "t1") for participant in seen)
+    ]
+    assert len(groups) == len(versions)
+    for group in groups:
+        assert len({version(seen[reader]) for reader, _ in group}) == 1
     row = table.iloc[0]
     if len(versions) == 1:
         assert row["Text"] == " ".join(passage(next(iter(seen.values()))))
@@ -2868,13 +2879,17 @@ _SPELLINGS = (str, str.upper, str.lower, lambda name: name.replace("_", " "))
 
 @given(table=st.sampled_from(list(TableKind)), pick=st.data())
 def test_a_column_named_like_a_candidate_is_proposed_for_its_field(table, pick):
-    """A table whose one column carries any name a field's auto-detection tries,
+    """A column carrying any name a field's auto-detection tries,
     in any case and with spaces for underscores, has that column proposed for
     the field."""
     field = pick.draw(st.sampled_from([f for f in FIELDS[table] if f.candidates]))
     name = pick.draw(st.sampled_from(field.candidates))
     spelled = pick.draw(st.sampled_from(_SPELLINGS))(name)
     frame = pd.DataFrame(columns=[spelled])
+    if field.key == "word_order":
+        # A saved order is restored only alongside the original Word IDs.
+        assert data.propose_table_schema(frame, table)[field.key] is None
+        frame[WORD_KEY] = []
     assert data.propose_table_schema(frame, table)[field.key] == spelled
 
 
@@ -3444,8 +3459,7 @@ def test_a_feather_head_of_one_record_batch_holds_its_rows_alone():
     )
 )
 def test_word_versions_partition_readings_into_agreeing_groups(seen):
-    """Every reading is in exactly one word version, and within a version no
-    word id shows two different words."""
+    """A version contains all and only the readings with its exact word set."""
     rows = [
         {
             "participant_id": f"p{r}",
@@ -3463,11 +3477,9 @@ def test_word_versions_partition_readings_into_agreeing_groups(seen):
     if not versions:
         versions = [tuple(readings)]
     assert sorted(k for v in versions for k in v) == sorted(readings)
+    assert len(versions) == len({tuple(row) for row in seen})
     for version in versions:
-        members = {int(p[1:]) for p, _ in version}
-        for w in range(3):
-            shown = {seen[r][w] for r in members} - {""}
-            assert len(shown) <= 1
+        assert len({tuple(seen[int(p[1:])]) for p, _ in version}) == 1
 
 
 _PATH_PART = st.text(

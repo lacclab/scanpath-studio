@@ -197,10 +197,8 @@ class TestSharedAndRepeatedIds:
                 "world",
             ]
 
-    def test_a_repeated_reading_joins_by_the_id_it_was_recorded_under(self):
-        """A repeated reading falls out of the general join: `_disambiguate_repeated_readings`
-        records the id it suffixed (`_base_trial_id`), so the `_r2` reading finds
-        its boxes by trial id, and its fallback Text ID is the unsuffixed id."""
+    def test_a_mapped_trial_and_index_share_a_paragraph(self):
+        """The explicitly selected paragraph joins both readings to their boxes."""
         fixations = pd.DataFrame(
             {
                 "reader_id": [7, 7, 7, 7],
@@ -213,30 +211,30 @@ class TestSharedAndRepeatedIds:
         )
         fix_schema = {
             "participant": "reader_id",
-            "trial": "paragraph",
+            "trial": ["paragraph", "TRIAL_INDEX"],
+            "text_id": "paragraph",
             "x": "x",
             "y": "y",
             "duration": "fixation_duration",
         }
         fix_norm = normalize(TableKind.FIXATIONS, fixations, fix_schema).frame
-        # No Text ID mapped: it falls back to the *unsuffixed* trial id.
-        assert set(fix_norm["trial_id"]) == {"t1", "t1_r2"}
+        assert set(fix_norm["trial_id"]) == {"t1_1", "t1_3"}
         assert set(fix_norm["text_id"]) == {"t1"}
         words_norm = normalize(
             TableKind.WORDS,
             self._words(),
             data_module.propose_word_schema(self._words()),
         ).frame
-        assert set(fix_norm[data_module.BASE_TRIAL_ID]) == {"t1"}
+        assert data_module.BASE_TRIAL_ID not in fix_norm
         join = plan_stimulus_join(words_norm, fix_norm)
-        assert (join.key, join.matched, join.readings) == ("trial_id", 2, 2)
+        assert (join.key, join.matched, join.readings) == ("text_id", 2, 2)
         words, _ = sps.load_scanpath_data(
             words=self._words(),
             fixations=fixations,
             fix_schema=fix_schema,
             names="canonical",
         )
-        for trial in ("t1", "t1_r2"):
+        for trial in ("t1_1", "t1_3"):
             assert extract_trial(words, "7", trial)["text"].tolist() == [
                 "Hello",
                 "world",
@@ -560,10 +558,7 @@ class TestPerReadingRule:
         assert "Trial ID (1) and by Text ID (1)" in join.describe()
         assert "all 2 trials have word boxes" in join.describe()
 
-    def test_a_repeat_keeps_its_boxes_under_a_coarser_text_id(self):
-        """Trial = paragraph, Text ID = article (two paragraphs per article):
-        the article is ambiguous, and the `_r2` repeat of a paragraph must
-        still find its paragraph's boxes."""
+    def test_changing_an_unmapped_index_does_not_split_a_paragraph(self):
         words = _aoi(["a1p1", "a1p2"], ["a1", "a1"], ["first", "second"])
         fixations = _fix(
             ["r1", "r1", "r1"],
@@ -578,9 +573,9 @@ class TestPerReadingRule:
             fix_schema={**_FIX_SCHEMA, "text_id": "text"},
             names="canonical",
         )
-        assert set(f["trial_id"]) == {"a1p1", "a1p2", "a1p1_r2"}
+        assert f["trial_id"].tolist() == ["a1p1", "a1p2", "a1p1"]
         assert _boxes(w, "r1", "a1p1") == ["first"]
-        assert _boxes(w, "r1", "a1p1_r2") == ["first"]
+        assert not _boxes(w, "r1", "a1p1_r2")
         assert _boxes(w, "r1", "a1p2") == ["second"]
         # The bookkeeping column stays on the fixations, never on the words.
         assert data_module.BASE_TRIAL_ID not in w.columns
@@ -922,7 +917,7 @@ class TestMessages:
 
 
 class TestInternalColumns:
-    def test_base_trial_id_is_written_on_fixations_only(self):
+    def test_both_tables_use_the_mapped_id_verbatim(self):
         repeated = _aoi(["a", "a"], ["a", "a"], ["x", "y"]).assign(
             subj=["r1", "r1"], TRIAL_INDEX=[1, 2]
         )
@@ -931,14 +926,15 @@ class TestInternalColumns:
             repeated,
             {**_EDGE_SCHEMA, "trial": "trial", "participant": "subj"},
         ).frame
-        assert set(w["trial_id"]) == {"a", "a_r2"}
+        assert w["trial_id"].tolist() == ["a", "a"]
         assert data_module.BASE_TRIAL_ID not in w.columns
         f = normalize(
             TableKind.FIXATIONS,
             _fix(["r1", "r1"], ["a", "a"], ["a", "a"], TRIAL_INDEX=[1, 2]),
             _FIX_SCHEMA,
         ).frame
-        assert set(f[data_module.BASE_TRIAL_ID]) == {"a"}
+        assert data_module.BASE_TRIAL_ID not in f
+        assert f.trial_id.tolist() == ["a", "a"]
 
     def test_exports_and_chips_leave_them_out(self):
         import io
@@ -1186,28 +1182,15 @@ class TestReadingTextsFromWords:
         assert back.source("text_id").note == "the trial ID"
 
 
-class TestRepeatBases:
-    def test_only_the_suffixes_the_disambiguation_writes_count(self):
+class TestSourceTrialIds:
+    def test_never_infer_a_relationship_from_a_literal_suffix(self):
         fixations = pd.DataFrame(
-            {
-                "participant_id": ["r1"] * 5,
-                "trial_id": ["a", "a_r2", "a_r1", "a_r0", "a_r02"],
-            }
+            {"participant_id": ["p", "p"], "trial_id": ["a", "a_r2"]}
         )
-        assert data_module.repeat_bases(fixations) == {("r1", "a_r2"): "a"}
-
-    def test_a_repeat_is_keyed_per_reader(self):
-        """r2 has a trial genuinely named `a_r2` and no `a`: it is no repeat."""
-        fixations = pd.DataFrame(
-            {"participant_id": ["r1", "r1", "r2"], "trial_id": ["a", "a_r2", "a_r2"]}
-        )
-        assert data_module.repeat_bases(fixations) == {("r1", "a_r2"): "a"}
-
-
-class TestRepeatIdsNeverMeetARealTrial:
-    """A repeat's generated id is written looking at the participant's other
-    trials; otherwise two readings of `a` beside a recorded trial `a_r2` would
-    give `a`, `a_r2`, `a_r2` — two readings merged into one scanpath."""
+        assert data_module.repeat_bases(fixations) == {}
+        assert data_module.repeat_bases(fixations.assign(_base_trial_id="a")) == {
+            ("p", "a_r2"): "a"
+        }
 
     def _fixations(self) -> pd.DataFrame:
         return pd.DataFrame(
@@ -1231,53 +1214,23 @@ class TestRepeatIdsNeverMeetARealTrial:
         "y": "y",
     }
 
-    def test_three_readings_stay_three(self):
-        normalized = normalize(
-            TableKind.FIXATIONS, self._fixations(), self._SCHEMA
-        ).frame
-        assert normalized["trial_id"].tolist() == ["a", "a__r2", "a_r2"]
-        keys = normalized[["participant_id", "trial_id"]].drop_duplicates()
-        assert len(keys) == 3
-        # The repeat still names what it re-read, for the stimulus join.
-        assert normalized[data_module.BASE_TRIAL_ID].tolist() == ["a", "a", "a_r2"]
-        # A repeat with no collision keeps its `_r2` exactly.
-        plain = normalize(
-            TableKind.FIXATIONS, self._fixations().iloc[:2], self._SCHEMA
-        ).frame
-        assert plain["trial_id"].tolist() == ["a", "a_r2"]
-
-    def test_the_separator_lengthens_until_it_is_free(self):
-        """Never onto a recorded id, nor onto another repeat's plain `_rN`:
-        `a_`'s repeat is `a__r2`, so `a`'s cannot be."""
-        fixations = _fix(
-            ["p"] * 6,
-            ["a_", "a_", "a", "a", "a_r2", "b"],
-            ["x"] * 6,
-            TRIAL_INDEX=[1, 2, 3, 4, 5, 6],
-        )
-        out = (
-            normalize(TableKind.FIXATIONS, fixations, _FIX_SCHEMA)
-            .frame["trial_id"]
-            .tolist()
-        )
-        assert out == ["a_", "a__r2", "a", "a___r2", "a_r2", "b"]
-        assert len(set(out)) == len(out)
-
-    def test_each_participant_is_checked_on_its_own(self):
-        """Another reader's `a_r2` is no collision."""
-        fixations = _fix(
-            ["p", "p", "q"], ["a", "a", "a_r2"], ["x"] * 3, TRIAL_INDEX=[1, 2, 1]
-        )
-        out = (
-            normalize(TableKind.FIXATIONS, fixations, _FIX_SCHEMA)
-            .frame["trial_id"]
-            .tolist()
-        )
-        assert out == ["a", "a_r2", "a_r2"]
+    def test_single_and_composite_selection(self):
+        raw = self._fixations()
+        assert normalize(
+            TableKind.FIXATIONS, raw, self._SCHEMA
+        ).frame.trial_id.tolist() == ["a", "a", "a_r2"]
+        mapping = dict(self._SCHEMA, trial=["trial_id", "TRIAL_INDEX"])
+        expected = [
+            data_module.compose_id([v, n]) for n, v in enumerate(["a", "a", "a_r2"], 1)
+        ]
+        for kind in [TableKind.RAW_GAZE, TableKind.FIXATIONS]:
+            assert normalize(kind, raw, mapping).frame.trial_id.tolist() == expected
+            assert (
+                normalize(kind, raw.iloc[1:], mapping).frame.trial_id.tolist()
+                == expected[1:]
+            )
 
     def test_words_and_fixations_agree_and_keep_their_own_boxes(self):
-        """Per-reader AOI rows go through the same respelling, so each reading
-        keeps the boxes recorded with it after harmonization."""
         words = _aoi(["a", "a", "a_r2"], ["a", "a", "a_r2"], ["one", "two", "three"])
         words = words.assign(subj="p", TRIAL_INDEX=[1, 2, 3])
         fixations = _fix(
@@ -1286,19 +1239,18 @@ class TestRepeatIdsNeverMeetARealTrial:
         w, f = sps.load_scanpath_data(
             words=words,
             fixations=fixations,
-            word_schema={**_EDGE_SCHEMA, "trial": "trial", "participant": "subj"},
-            fix_schema=_FIX_SCHEMA,
+            word_schema={**_EDGE_SCHEMA, "trial": "TRIAL_INDEX", "participant": "subj"},
+            fix_schema=dict(_FIX_SCHEMA, trial="TRIAL_INDEX", text_id="trial"),
             names="canonical",
         )
-        assert set(f["trial_id"]) == {"a", "a__r2", "a_r2"}
+        assert set(f["trial_id"]) == {"1", "2", "3"}
         assert set(w["trial_id"]) == set(f["trial_id"])
-        assert _boxes(w, "p", "a") == ["one"]
-        assert _boxes(w, "p", "a__r2") == ["two"]
-        assert _boxes(w, "p", "a_r2") == ["three"]
+        assert _boxes(w, "p", "1") == ["one"]
+        assert _boxes(w, "p", "2") == ["two"]
+        assert _boxes(w, "p", "3") == ["three"]
 
     def test_a_stimulus_table_still_reaches_the_repeat(self):
-        """The respelled repeat joins the text it re-read by `_base_trial_id`;
-        the recorded `a_r2` keeps its own boxes."""
+        """Use the source text mapping even when a trial has a literal suffix."""
         words = _aoi(["a", "a_r2"], ["a", "a_r2"], ["first", "other"])
         fixations = _fix(
             ["p"] * 3, ["a", "a", "a_r2"], ["a", "a", "a_r2"], TRIAL_INDEX=[1, 2, 3]
@@ -1306,11 +1258,11 @@ class TestRepeatIdsNeverMeetARealTrial:
         w, f = sps.load_scanpath_data(
             words=words,
             fixations=fixations,
-            word_schema={**_EDGE_SCHEMA, "trial": "trial"},
-            fix_schema=_FIX_SCHEMA,
+            word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
+            fix_schema=dict(_FIX_SCHEMA, trial="TRIAL_INDEX", text_id="trial"),
             names="canonical",
         )
-        assert set(f["trial_id"]) == {"a", "a__r2", "a_r2"}
-        assert _boxes(w, "p", "a") == ["first"]
-        assert _boxes(w, "p", "a__r2") == ["first"]
-        assert _boxes(w, "p", "a_r2") == ["other"]
+        assert set(f["trial_id"]) == {"1", "2", "3"}
+        assert _boxes(w, "p", "1") == ["first"]
+        assert _boxes(w, "p", "2") == ["first"]
+        assert _boxes(w, "p", "3") == ["other"]

@@ -77,6 +77,7 @@ from .data import (
     dropped_columns,
     empty_fixations_frame,
     empty_words_frame,
+    fixation_word_mapping,
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
@@ -131,10 +132,9 @@ from .fields import row_label, switch, tooltip
 from .figure_style import DEFAULT_FIGURE_SIZE, DEFAULT_LINE_SPACING, FONT_FAMILY
 from .html_embed import embed_html_iframe
 from .icons import ICONS, md_literal, spoken
+from .mapping_document import MappingDocument
 from .mapping_ui import (
     ADD_ATTEMPTED_KEY,
-    BOX_FORMAT_EDGES,
-    BOX_FORMAT_ORIGIN,
     FIX_FIELD_SPECS,
     GRID_LABEL_W,
     RAW_GAZE_FIELD_SPECS,
@@ -948,10 +948,7 @@ def _default_trial_columns(
 
     A *trial* is one reading of one passage, so the default composes the
     participant with the finest passage identifier present (paragraph preferred
-    over a coarser text id), plus a repeated-reading column when the data has one
-    — otherwise the two readings of the same paragraph would collapse into one
-    trial (OneStop's own ``unique_trial_id`` is participant + paragraph +
-    repeated reading). When that composite can't be built, prefer a single
+    over a coarser text id). When that composite can't be built, prefer a single
     precomputed unique trial id over a redundant composite (e.g. don't pair
     ``unique_trial_id`` with the paragraph id it already encodes)."""
     cols_frame = pd.DataFrame(columns=list(present_cols))
@@ -964,7 +961,6 @@ def _default_trial_columns(
     # Finest passage grain first: a paragraph is one trial; a text/article may
     # span several paragraphs.
     passage = paragraph or text
-    repeated = pick_column(cols_frame, ["repeated_reading_trial", "reread"])
     trial = proposed.get("trial")
     trial_present = bool(trial) and trial in set(present_cols)
     # A precomputed unique trial id that isn't just the passage we'd otherwise
@@ -972,7 +968,7 @@ def _default_trial_columns(
     if trial_present and trial not in (paragraph, text):
         return [trial]
     if participant and passage:
-        return [c for c in (participant, passage, repeated) if c]
+        return [participant, passage]
     if paragraph and text:
         return [paragraph, text]
     if trial_present:
@@ -2065,8 +2061,9 @@ def _wizard_trial_step(
     _render_identity_field(
         "trial",
         "Trial ID *",
-        "The column that tells one participant's trials apart (e.g. TRIAL_INDEX), "
-        "or several columns joined with `_`. Unique within a participant.",
+        "Choose the columns that identify one trial for a participant, in the "
+        "same order across tables. For example, choose TRIAL_INDEX or session "
+        "and trial number. Studio joins columns with `_`. Unique within a participant.",
         core=core,
         rows=rows,
         default_cols=default_trial,
@@ -2334,31 +2331,7 @@ WIZARD_CHOICES_FIELD = "wizard_choices"
 def _mapping_keys_from_schemas(schemas: dict[str, Any]) -> dict[str, Any]:
     """A stored dataset's mapping (`source_recipe`'s schemas, in its files' own
     column names) as the add screen's ``col_map_*`` widget values."""
-    keys: dict[str, Any] = {}
-    for kind, spec in _TABLES.items():
-        schema, prefix = (schemas or {}).get(kind.value), spec.prefix
-        if not isinstance(schema, dict):
-            continue
-        for field, value in schema.items():
-            # The identity pickers are multiselects: Trial ID everywhere, and
-            # Participant / Text ID on the Fixations and Words table rows.
-            if field == "trial" or (
-                kind is not TableKind.RAW_GAZE and field in ("participant", "text_id")
-            ):
-                value = (
-                    []
-                    if not value
-                    else [value]
-                    if isinstance(value, str)
-                    else list(value)
-                )
-            keys[f"{prefix}_{field}"] = value
-        if kind is TableKind.WORDS:
-            if schema.get("left") or schema.get("right"):
-                keys[f"{prefix}_box_format"] = BOX_FORMAT_EDGES
-            elif schema.get("width") or schema.get("height"):
-                keys[f"{prefix}_box_format"] = BOX_FORMAT_ORIGIN
-    return keys
+    return MappingDocument.from_schemas(schemas or {}).keys_for_setup(for_add=True)
 
 
 def _dataset_setup_config(name: str) -> dict[str, Any] | None:
@@ -2458,13 +2431,9 @@ def _setup_config_writes(config: dict[str, Any]) -> set[Any]:
         _FILENAME_DERIVE_APPLIED_KEY,
         *_SETUP_RESTORE_WRITES,
     }
-    for key in config.get("column_mapping") or {}:  # cleaned: a dict
-        if (
-            isinstance(key, str)
-            and key.startswith("col_map_")
-            and not key.endswith("_upload")
-        ):
-            keys.add(key)
+    keys.update(
+        MappingDocument.read(config.get("column_mapping") or {}).keys_for_setup()
+    )
     widgets = (config.get("filename_derive") or {}).get("widgets")
     if isinstance(widgets, dict):
         keys.update(widgets)
@@ -2559,6 +2528,7 @@ def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> No
     seed_column_mapping(
         config.get("column_mapping"),
         overwrite=True,
+        for_add=True,
         dataset=WIZARD_MAPPING_DATASET,
     )
     # Filename/column-derive settings + keep/filter-field choices. Both
@@ -2825,18 +2795,8 @@ def _keep_and_filter_section() -> dict[str, Any] | None:
 
 
 def _collect_column_mapping() -> dict[str, Any]:
-    """The column-mapping selections from session_state, for a setup file.
-
-    The upload boxes share the ``col_map_*`` prefix (``state_prefix="col_map_fix"``
-    etc.), so their ``file_uploader`` widgets land in this sweep too. Their value
-    is an ``UploadedFile`` (or list of them), which isn't JSON serializable and
-    isn't part of the column mapping — so the ``_upload`` widget keys are
-    excluded."""
-    return {
-        k: st.session_state[k]
-        for k in sorted(st.session_state.keys())
-        if isinstance(k, str) and k.startswith("col_map_") and not k.endswith("_upload")
-    }
+    """The Add draft as setup fields, without headers, uploads or confirmation buttons."""
+    return MappingDocument.read(st.session_state).keys_for_setup()
 
 
 def _wizard_setup_config() -> dict[str, Any]:
@@ -4718,7 +4678,7 @@ MAP_LINES = {
     ),
     "words": (
         ("trial", "participant", "text_id", "screen_id"),
-        ("word_id", "text", "line"),
+        ("word_id", "text", "line", "word_order"),
         ("box",),
     ),
     "raw_gaze": (
@@ -5200,7 +5160,7 @@ _OWN_FIELDS = {
         "landing_letter",
         "landing_offset",
     ),
-    TableKind.WORDS: ("word_id", "text", "line", "box"),
+    TableKind.WORDS: ("word_id", "text", "line", "word_order", "box"),
 }
 
 
@@ -5963,11 +5923,16 @@ def _render_normalization_notes(s6: DeltaGenerator, draft: WizardDraft) -> None:
     for d in (draft.words, draft.fixations):
         if not d.present:
             continue
+        schema = (
+            fixation_word_mapping(d.schema, draft.words.schema)
+            if d is draft.fixations
+            else d.schema
+        )
         for line in _c_normalization_issues(
             d.raw,
-            d.schema,
+            schema,
             frame_fingerprint(d.raw),
-            _schema_key(d.schema),
+            _schema_key(schema),
             d.spec.title,
         ):
             s6.warning(f"{ICONS['warning']} {line}")

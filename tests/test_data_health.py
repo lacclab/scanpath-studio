@@ -202,7 +202,7 @@ class TestChecks:
         assert found.rows == 3
 
     def test_a_blank_last_duration_is_still_flagged(self):
-        """A blank duration loads as 0 ms but was never measured, so it is
+        """A blank duration is missing and is
         flagged even on the reading's last fixation."""
         raw = pd.DataFrame(
             {
@@ -216,7 +216,8 @@ class TestChecks:
         )
         fixations = api.load_scanpath_data(fixations=raw, names="canonical").fixations
         found = _by_check(check_data_health(None, fixations))["fixation_duration"]
-        assert found.breakdown == {"zero": 1}
+        assert found.breakdown == {"missing": 1}
+        assert pd.isna(fixations["duration_ms"].iloc[-1])
 
     def test_a_reading_order_is_no_clock(self):
         """Without mapped onsets the app numbers fixations 0, 1, 2, …; that is

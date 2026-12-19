@@ -34,6 +34,7 @@ from .data_fields import (
     BOX_ROW,
     FIELD,
     FORM_ORDER,
+    ROW_WORD_ORDER,
     TIME_UNITS,
     UNIT_SUFFIX,
     Place,
@@ -44,6 +45,7 @@ from .data_fields import (
 from .fields import LABEL_GAP, plain, row_label, tooltip
 from .icons import ICONS, icon_html, spoken
 from .keyword_check import check_keywords
+from .mapping_document import BOX_FORMAT_EDGES, BOX_FORMAT_ORIGIN
 from .widget_model import ModelMenu, dataset_owner
 
 if TYPE_CHECKING:
@@ -77,8 +79,6 @@ UNMAPPED_PLACEHOLDER = "Not mapped"
 # mapping UI shows a format picker plus four fields instead of all eight at once;
 # both encodings normalize to canonical x/y/width/height in
 # ``data.normalize``, so the returned schema still carries all eight keys.
-BOX_FORMAT_EDGES = "Edges"
-BOX_FORMAT_ORIGIN = "Origin + size"
 _WORD_BOX = ALTERNATIVES[TableKind.WORDS]
 _BOX_SUBFIELDS: dict[str, list[tuple[Any, ...]]] = {
     fmt: [(key, FIELD[TableKind.WORDS, key].label) for key in _WORD_BOX.groups[group]]
@@ -328,16 +328,8 @@ def _saved_field_state(claim: _FieldClaim, detected_label: str) -> tuple[str, st
     return "user", ""
 
 
-#: Marker key recording which table a stored mapping was made for.
-#:
-#: The prefix, not a suffix, and deliberately outside ``col_map_*``:
-#: `wizard._collect_column_mapping` sweeps **every** `col_map_*` key that does not
-#: end in `_upload` into the saved config, so a marker named
-#: ``col_map_fix__mapped_columns`` would travel in one — come back from JSON as a
-#: *list* rather than the tuple it was written as, never compare equal to the
-#: signature again, and so clear the mapping on the first run after every
-#: restore. It describes this session's widget state, not the mapping, and has
-#: no business in a file that opens on another machine.
+#: A table marker belongs to the live editor. Only column choices and
+#: units from the mapping document travel to another session.
 def _mapped_columns_key(state_key_prefix: str) -> str:
     """Session key holding the ``(dataset, columns)`` ``state_key_prefix`` maps."""
     return f"_mapped_columns_{state_key_prefix}"
@@ -599,7 +591,8 @@ def column_mapping_from_state(
 
     def _pick(field_key: str, _label: str, _help: str | None) -> str | None:
         state_key = f"{state_key_prefix}_{field_key}"
-        _seed_select_key(state_key, proposed.get(field_key), options)
+        choices = [ROW_WORD_ORDER, *options] if field_key == "word_order" else options
+        _seed_select_key(state_key, proposed.get(field_key), choices)
         chosen = cast("str | None", st.session_state[state_key])
         return None if chosen in (None, NONE_OPTION) else chosen
 
@@ -1077,15 +1070,24 @@ class _MappingFormRun:
         # sets `clearable=(index is None)`. So the empty state is a real `None`
         # rather than a `"(none)"` sentinel option, and the ✕ sits *inside*
         # the control instead of beside it.
-        _seed_select_key(state_key, self.proposed.get(field_key), self.options)
+        labels = self.labels
+        options = self.options
+        vocabulary = self.vocabulary
+        if field_key == "word_order":
+            labels = {ROW_WORD_ORDER: "Row order", **self.labels}
+            options = list(labels)
+            vocabulary = tuple(labels.items())
+        _seed_select_key(state_key, self.proposed.get(field_key), options)
         selected = self.editor.draw(
             field_col.selectbox,
             field_label,
-            options=self.options,
-            format_func=self.labels.__getitem__,
-            vocabulary=self.vocabulary,
+            options=options,
+            format_func=labels.__getitem__,
+            vocabulary=vocabulary,
             index=None,
-            placeholder=UNMAPPED_PLACEHOLDER,
+            placeholder="Automatic"
+            if field_key == "word_order"
+            else UNMAPPED_PLACEHOLDER,
             key=state_key,
             help=help_text,
             label_visibility="collapsed",
@@ -1093,8 +1095,8 @@ class _MappingFormRun:
             # out of amber even when the value is identical.
             on_change=partial(mark_field_touched, state_key),
         )
-        # A mapping can only reference a column offered by this table's header.
-        chosen = selected if selected in self.labels else None
+        # Never restore a value that this picker did not offer.
+        chosen = selected if selected in labels else None
         state, hover = self._flag_state(field_key, chosen, state_key)
         # A numeric field mapped to a column of words is the one mapping
         # mistake that still loads: say so at the field, in red, as well as

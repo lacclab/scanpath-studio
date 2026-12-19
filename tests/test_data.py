@@ -776,13 +776,13 @@ class TestUnreadableNumbers:
         assert issues == [
             "Fixations: **Duration (ms)** is mapped to `CURRENT_FIX_DURATION`, but "
             "2 of its 3 values aren't numbers (e.g. '2OO', 'n/a?'); those "
-            "fixations are read as 0 ms long. Choose the column that holds "
+            "durations stay blank. Choose the column that holds "
             "fixation durations."
         ]
 
     def test_a_field_mapped_to_a_column_of_words_names_the_field(self):
         """Counted over every row, so unreadable + empty is what *Data checks*
-        reports as 0 ms after the load."""
+        reports as missing after the load."""
         raw = self._fixations(["10", "20", "30", "40"], ["200", "200", "200", "200"])
         raw["CURRENT_FIX_INTEREST_AREA_LABEL"] = ["Robert", "stops", ".", "1998"]
         schema = {**self.SCHEMA, "duration": "CURRENT_FIX_INTEREST_AREA_LABEL"}
@@ -790,8 +790,8 @@ class TestUnreadableNumbers:
         assert issue == (
             "Fixations: **Duration (ms)** is mapped to "
             "`CURRENT_FIX_INTEREST_AREA_LABEL`, but 2 of its 4 values aren't "
-            "numbers (e.g. 'Robert', 'stops') and 1 is empty; those fixations "
-            "are read as 0 ms long. Choose the column that holds fixation "
+            "numbers (e.g. 'Robert', 'stops') and 1 is empty; those durations "
+            "stay blank. Choose the column that holds fixation "
             "durations."
         )
         with pytest.warns(UserWarning, match="Choose the column"):
@@ -897,7 +897,7 @@ class TestUnreadableNumbers:
                     named += 1
                 else:
                     assert (name, holds) == (field.key, "")
-        assert named == 22
+        assert named == 23
 
     def test_values_that_cannot_be_right_are_said_at_import(self):
         raw = self._fixations(
@@ -913,8 +913,8 @@ class TestUnreadableNumbers:
             "kept as they are, and they distort reading-time sums and marker "
             "sizes. Check the column and its unit.",
             "Fixations: **X coordinate** (`CURRENT_FIX_X`): 1 value is infinite "
-            "and 1 is empty (e.g. inf). Those fixations are left off the plot; "
-            "an empty one is placed at its word's center if it has a word id.",
+            "and 1 is empty (e.g. inf). A word ID can supply the missing coordinate "
+            "from its word box. Fixations still missing a coordinate are left off the plot.",
             "Fixations: **Y coordinate** (`CURRENT_FIX_Y`): 1 value is too far "
             "off the screen to draw (e.g. -1e+300). Those fixations are left off "
             "the plot.",
@@ -1035,11 +1035,8 @@ class TestTextWordIds:
     @pytest.mark.parametrize(
         "dtype", ["int64", "Int64", "uint8", "int64[pyarrow]", "float32", "bool"]
     )
-    def test_any_numeric_axis_takes_a_box_centre(self, dtype):
-        """X unmapped and Y mapped to a column that cannot hold the centre
-        (whole numbers, float32): each fixation still lands on its word's
-        centre, both axes from the box, and both columns say so."""
-        # Centres float32 cannot hold exactly, on both axes.
+    def test_box_center_fills_only_the_unmapped_axis(self, dtype):
+        """Y is recorded. Only X needs the center of its word box."""
         boxes = self._words(ids=(0, 1)).assign(width=[50.2, 50.2], height=[20.2, 20.2])
         recorded = self._fixations(ids=(0, 1)).assign(fy=pd.array([1, 0], dtype=dtype))
         words = normalize(TableKind.WORDS, boxes, self.WORD_SCHEMA).frame
@@ -1050,11 +1047,13 @@ class TestTextWordIds:
             words, fixations
         )
         assert placed["x"].tolist() == pytest.approx([25.1, 125.1])
-        assert placed["y"].tolist() == pytest.approx([10.1, 10.1])
-        assert {(table, column) for table, column, _ in rewrites} >= {
-            ("fixations", "x"),
-            ("fixations", "y"),
+        assert placed["y"].tolist() == pytest.approx([1.0, 0.0])
+        assert {(table, column) for table, column, _ in rewrites} == {
+            ("fixations", "x")
         }
+        recorded = data_module.shareable_frame(placed, table="fixations")
+        assert recorded["x"].isna().all()
+        assert recorded["y"].tolist() == [1.0, 0.0]
 
     def test_an_axis_left_unfilled_keeps_its_type(self):
         """Blank X only where there is no Word ID: nothing is placed, so the
@@ -1609,9 +1608,7 @@ class TestCompositeTrialId:
         assert result["participant_id"].tolist() == ["s1_a", "s1_a", "s2_b"]
         assert result["text_id"].tolist() == ["1_x", "1_y", "2_x"]
 
-    def test_composite_participant_disambiguates_repeated_readings(self):
-        # The repeated-reading suffixing must group on the *joined* composite
-        # participant id, not crash on a list participant mapping.
+    def test_composite_participant_respects_the_selected_trial_id(self):
         words = pd.DataFrame(
             {
                 "site": ["s1", "s1"],
@@ -1628,12 +1625,16 @@ class TestCompositeTrialId:
         schema = {
             **self.WORD_SCHEMA,
             "participant": ["site", "subject"],
-            "trial": "para",  # single col → repeated-reading path runs
+            "trial": "para",
             "text_id": "para",
         }
         result = normalize(TableKind.WORDS, words, schema).frame
-        # Same participant + paragraph read twice → second gets an _r2 suffix.
-        assert result["trial_id"].tolist() == ["A", "A_r2"]
+        assert result["trial_id"].tolist() == ["A", "A"]
+        schema["trial"] = ["para", "TRIAL_INDEX"]
+        assert normalize(TableKind.WORDS, words, schema).frame.trial_id.tolist() == [
+            "A_1",
+            "A_2",
+        ]
 
     def test_onestop_composite_reproduces_unique_trial_id_partition(self):
         # OneStop's unique trial id is participant + paragraph + repeated

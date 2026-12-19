@@ -212,8 +212,7 @@ class TestOnTheBundledDemo:
 
     def test_an_under_specified_mapping_is_caught(self):
         """Drop the columns that separate the readings from the Trial ID —
-        a composite mapping, which `_disambiguate_repeated_readings` treats as
-        authoritative and does *not* rescue — and every signal lights up.
+        the selected columns are authoritative, so the checks must flag the merge.
 
         With the screens mapped, the merge never gets that far: each merged
         trial holds one Screen ID at several screen positions."""

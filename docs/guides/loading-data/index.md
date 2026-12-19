@@ -90,6 +90,11 @@ mapping when you import. To keep condition labels and other columns, pick them
 under **Extra fields to keep**. You can filter, sort and group trials by any
 metadata field.
 
+In a **Trials** metadata table, a row applies to everyone with the same
+trial ID by default. If a row describes one reader’s trial, choose the
+reader column under **Participant ID for this trial (optional)**. The app
+then matches both IDs.
+
 ### Files and units { #tables }
 
 - CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files
@@ -98,20 +103,35 @@ metadata field.
   `[s]`, `[μs]` or `[ns]`, is converted. For a column whose header doesn't,
   pick its unit in the box under the column on the import screen, such as
   **In seconds**. The unit is saved with the dataset.
+- Choose the **Trial ID** columns that distinguish trials within a participant.
+  For example, when trial numbers restart each session, map session and trial
+  number together, in the same order in every table. Studio uses that choice
+  as given. A label such as `T_r2` is an ordinary ID.
+- A blank duration stays blank, including in exports. A recorded zero stays
+  zero. If a reading has only some start times, the rows keep their input
+  order. Replay can estimate the timing without changing the recorded values.
 - Fixations without durations, such as a model's predicted scanpath: leave
   **Duration (ms)** empty. Fixations then draw at one size, the heatmap counts
   fixations, and the replay gives each fixation 250 ms. Duration measures are
   left empty, while counts, skips, regressions and landing positions are
   still computed.
-- Fixations with a word ID and no x/y are drawn at the center of their word.
+- A word box can supply either missing coordinate for display. An existing
+  coordinate stays where it was recorded. Both missing coordinates put the
+  fixation at the center of the word. Exports keep the recorded coordinates.
   To place each one where it landed in the word, map **Landing letter** (1 is
   the word's first letter) or **Landing offset (px)** (from the word box's
   left edge). A blank or out-of-word value uses the center, and the import
   says how many did.
 - Word boxes as `x/y/width/height` or EyeLink's `IA_LEFT/RIGHT/TOP/BOTTOM`
-- Word IDs as numbers, or as text such as `w1`. Text IDs must match exactly in
-  the Fixations and Words tables. With text IDs, the order of the rows in the
-  Words table sets the word order.
+- Leave **Word order** on **Automatic** to use numeric Word IDs as positions.
+  In a mixed column such as `w1` and `2`, automatic mode reads the number and
+  leaves the text ID blank. For a column of text IDs only, the order of rows
+  in the Words table sets their positions.
+- Choose **Row order** to keep every Word ID as a label and follow the Words
+  table from top to bottom. Or choose a column with a distinct whole-number
+  position for each word on the screen. Both choices match fixation IDs by
+  their original spelling. For example, when the rows list 10, 30 and 20,
+  **Row order** counts the movement from 30 to 20 as forward.
 - Several files for one table, such as one file per trial, are stacked into
   one table, with each file's name in a `source_file` column. When an ID is
   only in the file name, use **Derive columns from text** to extract it into a

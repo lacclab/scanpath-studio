@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Container, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, cast, overload
 
 from .constants import SAMPLE_INDEX, WORD_KEY
@@ -25,6 +25,7 @@ from .data_fields import (
     ALL_UNIT_KEYS,
     BROUGHT_MEASURES,
     READING_MEASURE_COLUMNS,
+    ROW_WORD_ORDER,
     TableKind,
     unit_key,
 )
@@ -82,6 +83,7 @@ COMPUTED_COLUMNS: frozenset[str] = frozenset(
         "first_fix_y",
         # measures.enrich_fixations / materialize_runs
         "saccade_amplitude",
+        "saccade_amplitude_source",
         "angle_incoming",
         "angle_outgoing",
         "progression",
@@ -132,6 +134,7 @@ _CANONICAL_LABELS: dict[str, str] = {
     "x": "X",
     "y": "Y",
     "saccade_amplitude": "Saccade amplitude (px)",
+    "saccade_amplitude_source": "Saccade amplitude source",
     "angle_incoming": "Incoming angle (°)",
     "angle_outgoing": "Outgoing angle (°)",
     "progression": "Progression",
@@ -297,6 +300,32 @@ class ColumnNames:
     """One table's canonical column → :class:`SourceName` record."""
 
     entries: Mapping[str, SourceName] = field(default_factory=dict)
+
+    # The precise names written by attach(), including collisions and omitted
+    # aliases. Keep a reference alongside the table's descriptors for callers
+    # who subsequently lose DataFrame.attrs in a merge. A canonical map has
+    # no such record and cannot accidentally rename an input.
+    _layout: str | None = field(default=None, repr=False, compare=False, kw_only=True)
+
+    def with_layout(self, frame: object) -> ColumnNames:
+        """Keep this API table's reversible header choices outside its attrs."""
+        layout = getattr(frame, "attrs", {}).get(ATTRS_KEY)
+        return replace(self, _layout=layout) if isinstance(layout, str) else self
+
+    def restore_layout(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """Restore a detached table's names without guessing which columns changed."""
+        if self._layout is None or ATTRS_KEY in frame.attrs:
+            return frame
+        record = json.loads(self._layout)
+        for header, column in (record.get("renamed") or {}).items():
+            if header in frame.columns and column in frame.columns:
+                raise ValueError(
+                    f"Both {header!r} and {column!r} name {column!r} after merging "
+                    "the table. Rename the added column before plotting."
+                )
+        restored = frame.copy(deep=False)
+        restored.attrs[ATTRS_KEY] = self._layout
+        return restored
 
     def source(self, column: object) -> SourceName | None:
         return self.entries.get(str(column))
@@ -673,6 +702,25 @@ def table_figure_labels(
         for column, label in drawn[table].figure_labels(columns[table]).items():
             if out.get(column) != label:
                 out[f"{table}:{column}"] = label
+    # A role normally reads simply "X" or "Y". When a fixation and a
+    # sample come from differently named coordinates, the hover identifies
+    # each source while preserving the plain role for axes and controls.
+    for coordinate in ("x", "y"):
+        headers = {
+            table: source.sources[0]
+            for table in (TableKind.FIXATIONS, TableKind.RAW_GAZE)
+            if table in drawn
+            and coordinate in columns[table]
+            and (source := drawn[table].source(coordinate)) is not None
+            and source.kind == MAPPED
+            and len(source.sources) == 1
+        }
+        if len(set(headers.values())) > 1:
+            for table, header in headers.items():
+                if header.casefold() != coordinate:
+                    out[f"{table}:{coordinate}"] = (
+                        f"{ROLE_LABELS[coordinate]} ({header})"
+                    )
     return out
 
 
@@ -880,9 +928,9 @@ def source_schema(
     out: dict[str, Any] = {}
     unresolved: list[str] = []
     for key, value in schema.items():
-        if key in ALL_UNIT_KEYS:
-            # A declared unit names no column, and stays as declared; a blank
-            # one leaves a unit restated from its column's source in place.
+        if key in ALL_UNIT_KEYS or (key == "word_order" and value == ROW_WORD_ORDER):
+            # A unit or row-order choice is not an input column. A blank unit
+            # leaves a unit restated from its column's source in place.
             if value or key not in out:
                 out[key] = value
             continue
@@ -919,7 +967,15 @@ def stored_source_recipe(stored: Mapping[str, Any]) -> dict[str, Any]:
     """
     recipe = stored.get("source_recipe")
     if isinstance(recipe, Mapping):
-        return dict(recipe)
+        out = dict(recipe)
+        # The wizard keeps the committed split/regex lines separately from
+        # the mapped column names. Ignore unapplied edits and disabled lines.
+        choices = stored.get("wizard_choices") or {}
+        derivation = choices.get("filename_derive") or {}
+        enabled = (derivation.get("widgets") or {}).get("wizard_filename_split", True)
+        if out.get("derived") and enabled and derivation.get("applied"):
+            out["derive"] = derivation["applied"]
+        return out
     names = stored.get("column_names") or {}
     schemas: dict[str, Any] = {}
     unresolved: dict[str, Any] = {}

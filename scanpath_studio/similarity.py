@@ -37,6 +37,7 @@ import pandas as pd
 
 from .measures import (
     assign_word_ids_single,
+    needs_word_assignment,
     rebased_fixation_onsets,
 )
 
@@ -109,10 +110,10 @@ def assign_single_trial_word_ids(
 
 
 def _ordered_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
-    """Fixations in reading order (by ``timestamp_ms`` when available)."""
-    if "timestamp_ms" in fixations.columns and not fixations.empty:
-        return fixations.sort_values("timestamp_ms")
-    return fixations
+    """Follow the same sequence as measures and replay."""
+    from .data import in_fixation_order
+
+    return in_fixation_order(fixations)
 
 
 def ordered_word_ids(
@@ -129,13 +130,17 @@ def ordered_word_ids(
     ordered = _ordered_fixations(fixations)
     if ordered.empty or words.empty:
         return np.array([], dtype=float)
-    if "word_id" in ordered.columns:
-        existing = pd.to_numeric(ordered["word_id"], errors="coerce").to_numpy(
-            dtype=float
+    if "word_id" not in ordered:
+        return assign_single_trial_word_ids(ordered, words)
+    existing = pd.to_numeric(ordered["word_id"], errors="coerce").to_numpy(
+        dtype=float, copy=True
+    )
+    need = needs_word_assignment(ordered)
+    if need.any():
+        existing[need.to_numpy()] = assign_single_trial_word_ids(
+            ordered.loc[need], words
         )
-        if not np.isnan(existing).all():
-            return existing
-    return assign_single_trial_word_ids(ordered, words)
+    return existing
 
 
 def aoi_sequence(

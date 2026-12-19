@@ -3,7 +3,7 @@
   "version": 1,
   "app": {
     "name": "Scanpath Studio",
-    "version": "0.53.0+g88dab5e.dirty"
+    "version": "0.53.0+gce9bfb4"
   },
   "dataset": {
     "name": "Figure 1 texts",
@@ -60,7 +60,7 @@
     "canvas_width": 1000,
     "base_font_size": 60,
     "font_family": "Carlito, Calibri, DejaVu Sans",
-    "height": 480,
+    "height": 560,
     "chart_title": "",
     "x_axis_title": "Reading time per word (ms)",
     "y_axis_title": "",

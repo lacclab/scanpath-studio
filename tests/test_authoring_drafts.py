@@ -194,3 +194,15 @@ def test_the_downloaded_file_round_trips(tmp_path, monkeypatch):
     out = tmp_path / "authored.html"
     cli.main(["render", "--authoring", str(path), "-o", str(out)])
     assert out.stat().st_size > 0
+
+
+def test_draft_follows_unique_words_only():
+    from scanpath_studio.authoring import default_events, follow_target_words
+
+    old = layout_text("One cat and another cat")
+    new = layout_text("Now one cat and another cat")
+    events = default_events(old)
+    updated = follow_target_words(old, new, events, {3: (3, "stale")})
+    assert updated["word_id"].tolist() == [2, 2, 3, 5, 5]
+    assert events["word_id"].tolist() == [1, 2, 3, 4, 5]
+    assert events.drop(columns="word_id").equals(updated.drop(columns="word_id"))

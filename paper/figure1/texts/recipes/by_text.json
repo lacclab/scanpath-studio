@@ -3,7 +3,7 @@
   "version": 1,
   "app": {
     "name": "Scanpath Studio",
-    "version": "0.53.0.post10+g275d7eada"
+    "version": "0.53.0.post19+gd2774d7c1"
   },
   "dataset": {
     "name": "Figure 1 texts",
@@ -33,7 +33,7 @@
       "n_word_rows",
       "n_participants"
     ],
-    "sha256": "d2ccf0ac65443b3b0acb1dee80b4015480ea0c31fe96c91aa7320a3d771945ef"
+    "sha256": "69a80e09462efee391d9cdd6525ac4777f72388c9971abf1b9f30ad3295cd57c"
   },
   "excludes": {
     "figure_settings": "The figure entry holds this chart's style. The Scanpath View's palette, canvas and fonts are in the settings file (Scanpath → Share → Settings file), which has no trial filters.",

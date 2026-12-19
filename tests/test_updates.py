@@ -679,3 +679,9 @@ def test_the_update_cards_cancel_stops_the_update_task():
         app._stop_desktop_update(key)
         with pytest.raises(progress.Cancelled):
             progress.report()  # the download's next chunk
+
+
+def test_unidentified_installer_does_not_assume_pip():
+    result = updates.check_for_updates(latest=_latest(), info=DEV, kind="unknown")
+    assert result.command == ""
+    assert "installer could not be identified" in result.message

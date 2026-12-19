@@ -48,16 +48,16 @@ SENTENCE_DIR = Path(__file__).resolve().parent / "figure1" / "sentence"
 # The example study's tables and the two Corpus Analysis panels' recipes.
 TEXTS_DIR = Path(__file__).resolve().parent / "figure1" / "texts"
 Rect = tuple[float, float, float, float]
-# compare_scanpaths' colors for the first and second trial; Trial 1's is also
-# the single-trial views' color, so the views read as the same trial.
+# Compare's colors for the first and second trial, as the settings files draw
+# them: the Compare key's and the Load block's glyphs.
 TRIAL_COLORS = ("#1f77b4", "#e45756")
 # The views under the scanpath, two to a row.
 GRID = (
     {"compare": "Compare trials", "heatmap": "Heatmap"},
     {"time": "Gaze over time", "illustration": "Illustration"},
 )
-N_OPTIONS = "100+"  # api.figure_options() lists 107
-N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders 27 charts and tables
+N_OPTIONS = "100+"  # api.figure_options() lists over a hundred
+N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders over twenty charts and tables
 
 WIDTH = 6.27  # in, the manuscript's text width
 MARGIN = 0.02  # in, between the figure edge and a block
@@ -153,6 +153,12 @@ def _scanpath_views() -> dict[str, go.Figure]:
     }
 
 
+def _compare_labels() -> tuple[str, ...]:
+    """The two trials' names, as the Compare panel's settings file gives them."""
+    settings = json.loads((SENTENCE_DIR / "settings" / "compare.json").read_text())
+    return tuple(settings["figure_text"]["labels"])
+
+
 def _corpus_views() -> dict[str, go.Figure]:
     """The Corpus Analysis block: the measure by text, and word by word along one
     text for two reader groups, each rerun from its analysis recipe in
@@ -224,8 +230,8 @@ class _Canvas:
             )
         )
 
-    def block(self, rect: Rect, number: str, title: str, page: str = "") -> None:
-        """A framed block with its title above it: number, title, the app's page."""
+    def block(self, rect: Rect, number: str, title: str) -> None:
+        """A framed block with its numbered title above it."""
         x, top = rect[:2]
         self.box(rect, fc="none", ec=FRAME, lw=1.0)
         y = top - TITLE_H / 2 - 0.01
@@ -236,10 +242,7 @@ class _Canvas:
         # Two characters (2a) set smaller, to stay inside the badge.
         self.line(x + 0.08, y, number, 7.5 if len(number) == 1 else 6.3,
                   ha="center", weight="bold", color="white")  # fmt: skip
-        head = self.line(x + 0.2, y, title, 10.5, weight="bold", color=INK)
-        if page:
-            self.line(x + 0.26 + self.width(head), y, page, 8, color=MUTED,
-                      style="italic")  # fmt: skip
+        self.line(x + 0.2, y, title, 10.5, weight="bold", color=INK)
 
     def bar(self, x: float, top: float, w: float, s: str) -> float:
         """A navy header across a block; returns the y below it."""
@@ -283,10 +286,10 @@ class _Canvas:
             )
         )
 
-    def view(self, rect: Rect, view: View, below: float = 0.0) -> None:
+    def view(self, rect: Rect, view: View) -> None:
         """Reserve ``rect`` for a vector view; it is placed, and framed, after
-        saving. The frame reaches ``below`` in further down, for a caption."""
-        self.slots.append((rect, view, below))
+        saving."""
+        self.slots.append((rect, view))
 
     def save(self, out: Path) -> None:
         """Save the frame, then place each view's PDF into its slot as vectors."""
@@ -296,7 +299,7 @@ class _Canvas:
         plt.close(self.fig)
         with pymupdf.open(out) as doc:
             page = doc[0]
-            for (x, top, w, h), view, below in self.slots:
+            for (x, top, w, h), view in self.slots:
                 with pymupdf.open(view.pdf) as src:
                     size = src[0].rect
                     left, upper, right, lower = view.clip
@@ -311,8 +314,7 @@ class _Canvas:
                     )
                     # Under the frame's own drawing, so labels can sit on a view.
                     page.show_pdf_page(target, src, 0, clip=clip, overlay=False)
-                    frame = target + (0, 0, 0, below * 72)
-                    page.draw_rect(frame, color=(0.71, 0.71, 0.71), width=0.5)
+                    page.draw_rect(target, color=(0.71, 0.71, 0.71), width=0.5)
             doc.save(out.with_suffix(".tmp.pdf"), garbage=4, deflate=True)
         out.with_suffix(".tmp.pdf").replace(out)
 
@@ -340,7 +342,7 @@ def _polyline(
     xy = [canvas.xy(px, py) for px, py in points]
     canvas.fig.add_artist(
         Line2D(*zip(*xy, strict=True), transform=canvas.fig.transFigure, zorder=2,
-               **({"color": TRIAL_COLORS[0]} | style))  # ty: ignore[invalid-argument-type]
+               **({"color": TRIAL_COLORS[0]} | style))  # ty: ignore[invalid-argument-type] — Matplotlib's Line2D keywords, passed through
     )  # fmt: skip
 
 
@@ -457,9 +459,9 @@ def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
             canvas.line(tx, y - LABEL_H / 2 - 0.01, label, 8, weight="bold", color=INK)
             canvas.view((tx, y, thumb_w, thumb_h), views[name])
             if name == "compare":
-                # The overlay's own legend lies outside the crop; name the trials here.
+                # The settings file hides the overlay's legend; name its trials here.
                 _key(canvas, tx + thumb_w, y - LABEL_H / 2 - 0.01,
-                     ("Trial 1", "Trial 2"), TRIAL_COLORS)  # fmt: skip
+                     _compare_labels(), TRIAL_COLORS)  # fmt: skip
             tx += thumb_w + THUMB_GAP
         y += thumb_h
     y += ROW_H / 2 + 0.03

@@ -63,20 +63,8 @@ READINGS: dict[tuple[str, str], tuple[tuple[int, float, int], ...]] = {
 }  # fmt: skip
 SACCADE_MS = 30
 LINE_BOX = 64  # px of each word box kept, of the study's 111
-Y_JITTER = (
-    -6,
-    4,
-    -2,
-    7,
-    0,
-    -5,
-    3,
-    -3,
-    6,
-    -1,
-    2,
-    -4,
-)  # px, so a line isn't ruler-straight
+# px, so a line isn't ruler-straight
+Y_JITTER = (-6, 4, -2, 7, 0, -5, 3, -3, 6, -1, 2, -4)
 LAYOUT_TEXT = "2_2_4_Ele"  # the sample paragraph whose layout the sentence takes
 
 # The example study's texts, as Figure 1 names them, and its reader groups.
@@ -234,8 +222,9 @@ def _settings_file(
         with zipfile.ZipFile(path) as bundle:
             (name,) = (n for n in bundle.namelist() if n.endswith("plot_config.json"))
             document = json.loads(bundle.read(name))
-    for key in ("exported_at", "app"):
-        document.pop(key, None)  # so the files change only when a setting does
+    # The release, not the build, so the files change only when a setting does.
+    document.pop("exported_at", None)
+    document["app"]["version"] = sps.__release__
     return document
 
 

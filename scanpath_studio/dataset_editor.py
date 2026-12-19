@@ -68,6 +68,7 @@ from scanpath_studio.data import (
     aggregate_char_boxes,
     assign_fingerprint,
     compute_canvas_size,
+    declared_screen_size,
     distinct_key_codes,
     drop_internal_columns,
     empty_fixations_frame,
@@ -87,6 +88,7 @@ from scanpath_studio.data import (
     remap_normalized_frame,
     repeat_bases,
     schema_source_columns,
+    screen_fractions,
     trial_id_series,
     trial_identity_scope,
     trial_mapping_columns,
@@ -103,6 +105,7 @@ from scanpath_studio.data_fields import (
     BROUGHT_MEASURES,
     FIELD,
     ROW_WORD_ORDER,
+    SCREEN_SIZE_KEY,
     TableKind,
     TableName,
     column_fields,
@@ -547,8 +550,10 @@ def _apply_remap() -> None:
     if active is None:
         return
     name, stored = active
-    pending = st.session_state.get("_remap_pending_schemas") or {}
     added = _remap_added_tables(name)
+    pending = _with_dataset_screen(
+        name, stored, st.session_state.get("_remap_pending_schemas") or {}, added
+    )
     problems = _remap_problems(stored, pending, added)
     if problems:
         st.session_state["_remap_problems"] = problems
@@ -790,6 +795,53 @@ def _saved_names(
     return {table: table_names.to_payload() for table, table_names in saved.items()}
 
 
+def _with_dataset_screen(
+    name: str, stored: dict[str, Any], pending: dict[str, Any], added: list[str]
+) -> dict[str, Any]:
+    """``pending`` with the dataset's screen, as the editor's *Recording
+    setup* gives it, for each Fixations or Raw gaze table whose positions are
+    fractions of the screen: one stored with a screen size, or one added here
+    that holds fractions. No picker edits it; a changed screen scales the
+    positions to it (`_rescaled`), as ➕ Add dataset scales them."""
+    from scanpath_studio.experimental_setup import SetupSnapshot
+
+    payload = st.session_state.get("_remap_pending_setup")
+    if not isinstance(payload, dict):
+        payload = stored.get("setup") or {}
+    setup = SetupSnapshot.from_dict(payload, fallback=SetupSnapshot())
+    size = f"{int(setup.canvas_width)}x{int(setup.canvas_height)}"
+    saved = stored.get("schemas") or {}
+    out = dict(pending)
+    for table_key in ("fixations", "raw_gaze"):
+        schema = out.get(table_key)
+        if not isinstance(schema, dict):
+            continue
+        if table_key in added:
+            raw = st.session_state.get(_added_raw_key(name, table_key))
+            fractional = isinstance(raw, pd.DataFrame) and (
+                screen_fractions(raw, schema) is not None
+            )
+        else:
+            fractional = SCREEN_SIZE_KEY in (saved.get(table_key) or {})
+        if fractional:
+            out[table_key] = {**schema, SCREEN_SIZE_KEY: size}
+    return out
+
+
+def _rescaled(
+    frame: pd.DataFrame, before: Mapping[str, Any] | None, after: Mapping[str, Any]
+) -> pd.DataFrame:
+    """``frame``'s positions, scaled to the screen of ``before``, scaled to
+    the screen of ``after`` instead."""
+    old, new = declared_screen_size(before), declared_screen_size(after)
+    if old is None or new is None or old == new:
+        return frame
+    frame = frame.copy()
+    frame["x"] = frame["x"] * (new[0] / old[0])
+    frame["y"] = frame["y"] * (new[1] / old[1])
+    return frame
+
+
 def _remapped_entry(
     name: str, stored: dict[str, Any], pending: dict[str, Any], added: list[str]
 ) -> dict[str, Any] | None:
@@ -843,7 +895,9 @@ def _remapped_entry(
                 table_key: [mapping_failure_problem(exc)]
             }
             return None
-        new_entry[table_key] = remapped.frame
+        new_entry[table_key] = _rescaled(
+            remapped.frame, (stored.get("schemas") or {}).get(table_key), schema
+        )
         earlier = ColumnNames.from_payload(new_names.get(table_key))
         recipe_schemas[table_key], missing = source_schema(schema, earlier)
         new_schemas[table_key], recipe_schemas[table_key] = _kept_event_type(

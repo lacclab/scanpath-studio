@@ -28,7 +28,7 @@ from collections.abc import (
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -48,6 +48,7 @@ from .column_names import (
     COMPOSITE,
     COMPUTED,
     CONVERTED,
+    FRACTION_NOTE,
     GENERATED,
     MAPPED,
     ColumnNames,
@@ -74,6 +75,8 @@ from .data_fields import (
     READING_MEASURE_COLUMNS,
     READING_MEASURE_KEYS,
     ROW_WORD_ORDER,
+    SCREEN_SIZE_KEY,
+    SCREEN_SIZE_TABLES,
     TIME_UNITS,
     UNFIXATED_BLANK_MEASURES,
     UNIT_KEYS,
@@ -1273,7 +1276,7 @@ def _unit_problems(
     table: str, schema: Mapping[str, Any] | None
 ) -> list[tuple[str, str]]:
     """:func:`check_declared_units`, each message with its unit key."""
-    problems = []
+    problems = _screen_size_problems(table, schema)
     for key, unit in (schema or {}).items():
         if key not in ALL_UNIT_KEYS or not unit:
             continue
@@ -1290,6 +1293,27 @@ def _unit_problems(
                 )
             )
     return problems
+
+
+def _screen_size_problems(
+    table: str, schema: Mapping[str, Any] | None
+) -> list[tuple[str, str]]:
+    """A message when the mapping's ``screen_size`` cannot be read, or is
+    given for a table whose positions are never screen fractions."""
+    if (schema or {}).get(SCREEN_SIZE_KEY) in (None, ""):
+        return []
+    if TableKind(table) not in SCREEN_SIZE_TABLES:
+        return [
+            (
+                SCREEN_SIZE_KEY,
+                f"{SCREEN_SIZE_KEY!r} is for Fixations and Raw gaze positions",
+            )
+        ]
+    try:
+        declared_screen_size(schema)
+    except ValueError as exc:
+        return [(SCREEN_SIZE_KEY, str(exc))]
+    return []
 
 
 def _as_ms(values: pd.Series, column: object, declared: str | None = None) -> pd.Series:
@@ -1783,7 +1807,10 @@ def mapping_blockers(table: str, schema: dict[str, Any]) -> list[MappingBlocker]
         missing = tuple(k for g in groups for k in g if not schema.get(k))
         issues.append(MappingBlocker(either.missing, missing))
     issues.extend(
-        MappingBlocker(problem, (key.removesuffix(UNIT_SUFFIX),))
+        MappingBlocker(
+            problem,
+            ("x", "y") if key == SCREEN_SIZE_KEY else (key.removesuffix(UNIT_SUFFIX),),
+        )
         for key, problem in _unit_problems(table, schema)
     )
     return issues
@@ -3886,9 +3913,110 @@ def identity_issues(
 
 
 #: Positions that never leave this band are fractions of the screen, not
-#: pixels: Gazepoint's FPOGX/FPOGY and Pupil Labs Core's norm_pos_x/y. Wider
+#: pixels: Gazepoint's FPOGX/FPOGY and Pupil Labs' normalized positions. Wider
 #: than 0–1, because a fraction strays a little off-screen.
 _FRACTION_BAND = (-0.5, 1.5)
+#: Headers that say a position is a fraction of the screen whatever its
+#: values: Gazepoint's fixation (FPOG) and best (BPOG) point of gaze, Pupil
+#: Cloud's ``[normalized]`` surface positions, Pupil Core's ``x_norm`` and
+#: ``norm_pos_x``, and Tobii's ``(MCSnorm)``.
+_FRACTION_HEADER = re.compile(
+    r"^[FB]POG[XY]$|\[normalized\]|norm_pos|^[xy]_norm$|MCSnorm", re.IGNORECASE
+)
+#: Pupil Core counts y up from the bottom of the surface; the others, like
+#: pixels, down from the top.
+_FROM_BOTTOM_HEADER = re.compile(r"norm_pos|^[xy]_norm$", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class ScreenFractions:
+    """X/Y columns that hold fractions of the screen rather than pixels."""
+
+    x: str
+    y: str
+    #: Whether y counts up from the bottom of the screen (Pupil Core).
+    from_bottom: bool
+
+
+def screen_fractions(
+    raw: pd.DataFrame,
+    schema: Mapping[str, Any],
+    *,
+    parses: dict[str, Any] | None = None,
+) -> ScreenFractions | None:
+    """The mapped X/Y columns when they are fractions of the screen.
+
+    Their headers say so (:data:`_FRACTION_HEADER`), or every position falls
+    in :data:`_FRACTION_BAND` with some strictly between 0 and 1 — no
+    scanpath in pixels fits in a 2-pixel square. ``parses`` are
+    :func:`normalization_issues`' readings of the columns.
+    """
+    x, y = schema.get("x"), schema.get("y")
+    if not (isinstance(x, str) and isinstance(y, str)):
+        return None
+    if x not in raw.columns or y not in raw.columns:
+        return None
+    parses = parses or {}
+    xs = parses[x].parsed if x in parses else _to_number(raw[x])
+    ys = parses[y].parsed if y in parses else _to_number(raw[y])
+    named = bool(_FRACTION_HEADER.search(x) and _FRACTION_HEADER.search(y))
+    if not _in_fraction_band(xs, ys, named=named):
+        return None
+    return ScreenFractions(x, y, bool(_FROM_BOTTOM_HEADER.search(y)))
+
+
+def _in_fraction_band(xs: pd.Series, ys: pd.Series, *, named: bool) -> bool:
+    """Whether every position falls in :data:`_FRACTION_BAND`: a file
+    already converted to pixels keeps its vendor's headers. Unless the
+    headers say fractions (``named``), some X must also fall strictly between
+    0 and 1: all 0 or all 1 is degenerate data, not a fraction."""
+    both = xs.notna() & ys.notna()
+    low, high = _FRACTION_BAND
+    xs, ys = xs[both], ys[both]
+    if not (xs.between(low, high).all() and ys.between(low, high).all()):
+        return False
+    if named:
+        return True
+    return bool(both.any() and xs.between(0, 1, inclusive="neither").any())
+
+
+def declared_screen_size(schema: Mapping[str, Any] | None) -> tuple[int, int] | None:
+    """The mapping's ``screen_size``, ``(width, height)`` in px, or ``None``.
+
+    Raises ``ValueError`` on a value that is not two positive numbers; a
+    ``"1920x1080"`` string is read too, as the CLI and a hand-written settings
+    file spell it.
+    """
+    value = (schema or {}).get(SCREEN_SIZE_KEY)
+    if value is None or value == "":
+        return None
+    parts: Sequence[Any]
+    if isinstance(value, str):
+        parts = re.split(r"\s*[x×,]\s*", value.strip(), flags=re.IGNORECASE)
+    elif isinstance(value, Sequence):
+        parts = value
+    else:
+        parts = ()
+    try:
+        width, height = (float(part) for part in parts)
+    except (TypeError, ValueError):
+        width = height = float("nan")
+    if not (np.isfinite(width) and np.isfinite(height) and width > 0 and height > 0):
+        raise ValueError(
+            f"{SCREEN_SIZE_KEY!r} is {value!r}; it is the screen's width and "
+            "height in px, such as [1920, 1080]"
+        )
+    return round(width), round(height)
+
+
+def fraction_screen(schema: Mapping[str, Any] | None) -> tuple[tuple[int, int], bool]:
+    """The screen that screen fractions are scaled to, and whether it was
+    assumed: the mapping's ``screen_size``, else the app's default screen,
+    which is also the canvas the app draws on when no screen is given."""
+    size = declared_screen_size(schema)
+    if size is not None:
+        return size, False
+    return (int(DEFAULT_FIGURE_SIZE[0]), int(DEFAULT_FIGURE_SIZE[1])), True
 
 
 def screen_fraction_issues(
@@ -3897,40 +4025,71 @@ def screen_fraction_issues(
     *,
     table: str,
     parses: dict[str, Any] | None = None,
-) -> list[Any]:
-    """A warning when the mapped X/Y are screen fractions rather than pixels.
+) -> list[str]:
+    """What the load does with X/Y that are fractions of the screen: scale
+    them to the screen's pixels (:func:`_scale_screen_fractions`)."""
+    fractions = screen_fractions(raw, schema, parses=parses)
+    if fractions is None:
+        return []
+    try:
+        (width, height), assumed = fraction_screen(schema)
+    except ValueError:
+        return []  # the mapping's own blocker says why
+    canvas = [schema.get(key) for key in ("canvas_width", "canvas_height")]
+    if all(isinstance(column, str) and column in raw for column in canvas):
+        screen = f"of each row's screen (`{canvas[0]}` × `{canvas[1]}`)"
+        assumed = False
+    else:
+        screen = f"of a {width} × {height} px screen"
+    bottom = ", y counted from the bottom" if fractions.from_bottom else ""
+    line = (
+        f"{table}: the positions in `{fractions.x}` / `{fractions.y}` are "
+        f"fractions of the screen{bottom}, so they are read as pixels {screen}."
+    )
+    if assumed:
+        line += (
+            " No screen size was given, so this one is assumed. If word boxes "
+            "or a stimulus image are in pixels, give the real screen size "
+            "(`screen_size` in the column mapping) so the positions line up "
+            "with them."
+        )
+    return [line]
 
-    Not converted: the load knows no screen size to scale by, and a
-    guessed one would put every fixation in the wrong place while looking
-    plausible — the one outcome worse than a figure that is obviously wrong.
-    ``parses`` are :func:`normalization_issues`' readings of the columns.
-    """
-    x, y = schema.get("x"), schema.get("y")
-    if not (isinstance(x, str) and isinstance(y, str)):
-        return []
-    if x not in raw.columns or y not in raw.columns:
-        return []
-    parses = parses or {}
-    xs = parses[x].parsed if x in parses else _to_number(raw[x])
-    ys = parses[y].parsed if y in parses else _to_number(raw[y])
-    both = xs.notna() & ys.notna()
-    if not both.any():
-        return []
-    low, high = _FRACTION_BAND
-    xs, ys = xs[both], ys[both]
-    if not (xs.between(low, high).all() and ys.between(low, high).all()):
-        return []
-    if not (xs.between(0, 1, inclusive="neither").any()):
-        return []  # all 0 / all 1 is degenerate data, not a fraction
-    return [
-        f"{table}: the positions in `{x}` / `{y}` all fall around 0 to 1. They "
-        "look like fractions of the screen (such as Gazepoint's FPOGX/FPOGY or "
-        "Pupil Labs Core's norm_pos), not pixels, so the scanpath is drawn in a "
-        "1-pixel corner of the canvas. The app does not know the screen size, so "
-        "it does not convert them. Multiply them by the screen width and height "
-        "in pixels before uploading. Pupil Core's y points up, so use "
-        "(1 − y) × height for it."
-    ]
+
+def _scale_screen_fractions(
+    df: pd.DataFrame,
+    source: pd.DataFrame,
+    schema: dict[str, Any],
+    names: dict[str, SourceName],
+    *,
+    renormalizing: bool,
+) -> None:
+    """Scale ``df``'s X/Y, read from ``source``, to pixels when they are
+    fractions of the screen: by each row's mapped canvas size where it has
+    one, else by :func:`fraction_screen`'s. A loaded table re-read
+    (``renormalizing``) holds pixels already."""
+    if renormalizing or "x" not in df or "y" not in df:
+        return
+    # The positions as `df` already read them, not read again.
+    parsed: dict[str, Any] = {
+        str(schema[key]): SimpleNamespace(parsed=df[key])
+        for key in ("x", "y")
+        if isinstance(schema.get(key), str)
+    }
+    fractions = screen_fractions(source, schema, parses=parsed)
+    if fractions is None:
+        return
+    (width, height), _assumed = fraction_screen(schema)
+    widths: pd.Series | float = width
+    heights: pd.Series | float = height
+    if CANVAS_WIDTH in df and CANVAS_HEIGHT in df:
+        widths = pd.to_numeric(df[CANVAS_WIDTH], errors="coerce").fillna(width)
+        heights = pd.to_numeric(df[CANVAS_HEIGHT], errors="coerce").fillna(height)
+    ys = 1 - df["y"] if fractions.from_bottom else df["y"]
+    df["x"] = df["x"] * widths
+    df["y"] = ys * heights
+    for key, column in (("x", fractions.x), ("y", fractions.y)):
+        names[key] = SourceName((column,), CONVERTED, f"{column}{FRACTION_NOTE}")
 
 
 def normalization_issues(
@@ -3940,6 +4099,7 @@ def normalization_issues(
     table: str,
     fixations: bool = False,
     fingerprint: FrameKey | None = None,
+    scaling: bool = True,
 ) -> list[str]:
     """Everything the load will do to ``raw`` under ``schema`` that the user
     should hear about: rows left out for want of an id, mapped numeric columns
@@ -3973,21 +4133,29 @@ def normalization_issues(
     issues += value_range_issues(
         raw, schema, table=table, fixations=fixations, parses=parses, keep=keep
     )
-    if fixations:
+    if fixations and scaling:
         issues += screen_fraction_issues(raw, schema, table=table, parses=parses)
     return issues
 
 
 def _warn_normalization_issues(
-    raw: pd.DataFrame, schema: dict[str, Any], *, table: str, fixations: bool = False
+    raw: pd.DataFrame,
+    schema: dict[str, Any],
+    *,
+    table: str,
+    fixations: bool = False,
+    scaling: bool = True,
 ) -> None:
     """Raise each :func:`normalization_issues` line as a ``UserWarning``.
 
     The headless API and ``render`` have no page to put a warning on, so the
     normalizers say it themselves; the wizard shows the same lines above
-    ✅ Add dataset.
+    ✅ Add dataset. A loaded table re-read (not ``scaling``) holds pixels.
     """
-    for issue in normalization_issues(raw, schema, table=table, fixations=fixations):
+    issues = normalization_issues(
+        raw, schema, table=table, fixations=fixations, scaling=scaling
+    )
+    for issue in issues:
         plain = issue.replace("**", "").replace("`", "'")
         warnings.warn(plain, UserWarning, stacklevel=4)
 
@@ -5948,6 +6116,14 @@ _RAW_GAZE_READS: dict[str, Callable[[pd.Series], pd.Series]] = {
 _RAW_GAZE_NAMED = ("x", "y", "text", "word_id", "eye", "pupil_area", "pupil_diameter")
 
 
+def _warn_raw_gaze_source(raw_gaze: pd.DataFrame, schema: dict[str, Any]) -> None:
+    """Say what the load makes of samples as uploaded: files read as one
+    participant, positions read as fractions of the screen."""
+    _warn_unnamed_participants(raw_gaze, schema, table="Raw gaze")
+    for issue in screen_fraction_issues(raw_gaze, schema, table="Raw gaze"):
+        warnings.warn(issue.replace("`", "'"), UserWarning, stacklevel=4)
+
+
 def _normalize_raw_gaze(
     raw_gaze: pd.DataFrame,
     schema: dict[str, Any],
@@ -5965,7 +6141,7 @@ def _normalize_raw_gaze(
     for issue in identity_issues(raw_gaze, schema, table="Raw gaze", unkeyed=unkeyed):
         warnings.warn(issue.replace("`", "'"), UserWarning, stacklevel=3)
     if not renormalizing:
-        _warn_unnamed_participants(raw_gaze, schema, table="Raw gaze")
+        _warn_raw_gaze_source(raw_gaze, schema)
     if (blank | unkeyed).any():
         raw_gaze = raw_gaze.loc[~(blank | unkeyed)]
     df = pd.DataFrame(index=raw_gaze.index)
@@ -5985,6 +6161,7 @@ def _normalize_raw_gaze(
         for key in _RAW_GAZE_NAMED
         if schema.get(key)
     }
+    _scale_screen_fractions(df, raw_gaze, schema, names, renormalizing=renormalizing)
     skip = schema_source_columns(schema)
     if onset := schema.get("timestamp"):
         unit = declared_unit(schema, "timestamp")
@@ -9099,7 +9276,13 @@ def _normalize_fixations(
     if not renormalizing:
         fixations = _drop_reserved_columns(fixations, schema, table="Fixations")
         _warn_unnamed_participants(fixations, schema, table="Fixations")
-    _warn_normalization_issues(fixations, schema, table="Fixations", fixations=True)
+    _warn_normalization_issues(
+        fixations,
+        schema,
+        table="Fixations",
+        fixations=True,
+        scaling=not renormalizing,
+    )
     keep = _fixation_rows_read(fixations, schema)
     source = fixations
     if not keep.all():
@@ -9122,6 +9305,7 @@ def _normalize_fixations(
         else:
             df[coord] = np.nan
             names[coord] = SourceName((), COMPUTED, _placed_from(schema, coord))
+    _scale_screen_fractions(df, fixations, schema, names, renormalizing=renormalizing)
     _read_fixation_times(df, fixations, schema, names, renormalizing=renormalizing)
     _read_fixation_ids(df, fixations, schema, names)
     _read_landing_positions(df, fixations, schema, names)
@@ -10803,7 +10987,9 @@ def canvas_geometry_frames(
     under another name. This projects just the mapped coordinate columns (word boxes
     as edges *or* origin + size, fixation x/y) onto ``x``/``y``/``width``/
     ``height`` — cheap, and correct for any mapping the user has picked so far.
-    A field that is not mapped yet is simply absent.
+    A field that is not mapped yet is simply absent, and so are fixations that
+    are fractions of the screen: they say nothing of its size, and are scaled
+    to the size estimated without them.
     """
 
     word_geometry = pd.DataFrame()
@@ -10811,7 +10997,12 @@ def canvas_geometry_frames(
         word_geometry = _word_box_geometry(words, word_schema)
 
     fixation_geometry = pd.DataFrame()
-    if fixations is not None and not fixations.empty and fixation_schema:
+    if (
+        fixations is not None
+        and not fixations.empty
+        and fixation_schema
+        and screen_fractions(fixations, fixation_schema) is None
+    ):
         x, y = (
             _mapped_number(fixations, fixation_schema, "x"),
             _mapped_number(fixations, fixation_schema, "y"),

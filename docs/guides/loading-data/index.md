@@ -98,7 +98,14 @@ then matches both IDs.
 ### Files and units { #tables }
 
 - CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files
-- Positions in pixels
+- Positions in pixels. Positions recorded as fractions of the screen, such
+  as Gazepoint's `FPOGX`/`FPOGY` or Pupil Labs' normalized positions, are
+  scaled to the screen under **Recording setup**, or to 2560 × 1440 px when
+  none is given; the import says which. When the dataset also has word boxes
+  in pixels, give the real resolution so the two line up. In code, pass
+  `screen_size=(1920, 1080)` to `load_scanpath_data` or `load_raw_gaze` (or
+  `screen_size` in the column mapping); on the command line, `--screen-size
+  1920x1080` (`render` also reads `--canvas`).
 - Times in milliseconds. A time column whose header names its unit, such as
   `[s]`, `[μs]` or `[ns]`, is converted. For a column whose header doesn't,
   pick its unit in the box under the column on the import screen, such as

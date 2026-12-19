@@ -123,7 +123,7 @@ The Python API loads the same datasets with
 | add a layer | `--word-boxes`, `--fixation-index`, `--heatmap` |
 | hide a layer | `--no-text`, `--no-fixations`, `--no-saccades` |
 | animate | `--animate`, optionally `--playback-speed X`; `-o` a `.html`, `.gif` or `.mp4`. The replay uses every styling flag it can draw and names the rest in a warning |
-| set the screen size | `--canvas WIDTHxHEIGHT`. `--crop-to-data` frames the data instead of the whole screen, with `--crop-margin PX` around it (default: 5% of the data's extent, at least 20 px) |
+| set the screen size | `--canvas WIDTHxHEIGHT`, which also scales gaze positions recorded as fractions of the screen (Gazepoint's `FPOGX`, Pupil Labs' normalized positions); `--screen-size WIDTHxHEIGHT` scales them on `analyze`, `export`, `check` and `recipe` too (default 2560x1440, and the load says it assumed it). `--crop-to-data` frames the data instead of the whole screen, with `--crop-margin PX` around it (default: 5% of the data's extent, at least 20 px) |
 | color fixations | `--color-by FIELD`, including a column of your own once `--keep-columns COLUMN…` carries it through loading |
 | size fixations by duration | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--duration-size-legend` (show the optional size key) |
 | draw only part of a trial | `--fix-index-range START:END` (1-based, both inclusive; `--animate` and comparisons honor it too) |

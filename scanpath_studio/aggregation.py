@@ -582,13 +582,17 @@ def _trend_values(frame: pd.DataFrame, metric: str) -> pd.Series:
 
 def _overview_statistics(units: pd.Series, field: str, spread: str) -> pd.DataFrame:
     """Summarize independent contributors, leaving SD blank for a single value."""
-    groups = units.to_frame("unit").groupby(level=field)
+    groups = units.groupby(level=field)
     if spread == "SD":
-        return groups.agg(value=("unit", "mean"), sd=("unit", "std"))
+        # Recipes verify the exact CSV. Square before summing so a fused
+        # multiply-add cannot change the last digit of the sample SD.
+        mean = groups.mean()
+        delta = units.sub(mean, level=field)
+        squares = (delta * delta).groupby(level=field).sum(min_count=2)
+        sd = np.sqrt(squares / (groups.count() - 1))
+        return pd.DataFrame({"value": mean, "sd": sd})
     if spread == "Range":
-        return groups.agg(
-            value=("unit", "mean"), lo=("unit", "min"), hi=("unit", "max")
-        )
+        return cast("pd.DataFrame", groups.agg(value="mean", lo="min", hi="max"))
     raise ValueError("Choose Range or SD for the overview spread.")
 
 

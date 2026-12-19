@@ -425,6 +425,9 @@ COMPARE_IDENTITY_STATE_KEY = "_compare_selected_identity"
 #: (`SHARE_INT_RANGE_PARAMS`) and `URL_OPTIONAL_PARAMS`, which is what says
 #: a link may legitimately not carry it.
 FIX_RANGE_PARAM = "fix_range"
+#: The **Eye** filter: every eye (``Both``), or ``L`` / ``R`` of a recording
+#: that names each fixation's eye. On the wire as ``eye``.
+SINGLE_EYE = "single_eye"
 #: *Keep this range across trials*: the fixation window applies to every
 #: trial, clamped to each one's length.
 SINGLE_FIX_RANGE_ALL_TRIALS = "single_fix_range_all_trials"
@@ -810,6 +813,11 @@ NOT_IN_SETTINGS_FILE: Mapping[str, str] = MappingProxyType(
         SINGLE_DATA_PANEL: (
             "The data panel beside the plot is view chrome, not part of the "
             "figure the file restores; the recovery cache keeps it."
+        ),
+        SINGLE_EYE: (
+            "Which eye the data is read from is a choice about the data, like "
+            "the trial filters, which the file does not hold either: a file "
+            "styles any data. Links and the recovery cache keep it."
         ),
         "global_word_hover_measure": (
             "Superseded by global_word_hover_fields, which the file carries: the "

@@ -4378,3 +4378,31 @@ def test_an_event_type_reads_each_fixation_once(rows, repeat_labels):
     assert sorted(map(tuple, read.dropna(subset=["index"])[["index", "x"]].values)) == (
         sorted(set(map(tuple, with_id[["index", "x"]].values)))
     )
+
+
+@given(
+    rows=st.lists(
+        st.tuples(st.sampled_from(["p1", "p2"]), st.sampled_from(["L", "R"])),
+        min_size=1,
+        max_size=30,
+    ),
+    eye=st.sampled_from(["L", "R"]),
+)
+def test_one_eye_is_numbered_from_one_in_time_order(rows, eye):
+    """Choosing an eye keeps that eye's rows, in their order, numbered 1, 2, …
+    per reading; choosing it again changes nothing."""
+    frame = pd.DataFrame(
+        {
+            "participant_id": [p for p, _ in rows],
+            "trial_id": "t1",
+            "eye": [e for _, e in rows],
+        }
+    )
+    frame["order_in_trial"] = frame.groupby("participant_id").cumcount() + 1
+    if eye not in set(frame["eye"]):
+        return
+    kept = data.choose_eye(frame, eye)
+    assert set(kept["eye"]) == {eye}
+    for _, reading in kept.groupby("participant_id"):
+        assert reading["order_in_trial"].tolist() == list(range(1, len(reading) + 1))
+    assert data.choose_eye(kept, eye).equals(kept)

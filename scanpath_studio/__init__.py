@@ -21,6 +21,7 @@ __all__ = [
     "build_authored_scanpath",
     "cache_status",
     "check_for_updates",
+    "choose_eye",
     "cite",
     "clear_cache",
     "compare_scanpaths",

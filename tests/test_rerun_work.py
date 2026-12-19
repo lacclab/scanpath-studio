@@ -917,3 +917,30 @@ def test_a_rerun_with_a_raw_gaze_upload_detects_its_columns_once():
     assert not at.exception, at.exception
     assert "rows=2" in [m.value for m in at.markdown]
     assert at.session_state["proposals"] == 1
+
+
+@pytest.mark.timeout(300)
+def test_a_rerun_with_one_eye_chosen_does_no_work(tmp_path, monkeypatch, work):
+    """The chosen eye's fixations are worked out once and named by where they
+    came from, so a rerun neither narrows nor hashes the dataset again."""
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path / "cache"))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    words, fixations = (
+        frame[frame["part"].eq("Paragraph")].drop(columns=["part", "screen_index"])
+        for frame in data.read_sample_tables()
+    )
+    eye = next(c for c in ("EYE_TRACKED", "EYE_USED") if c in fixations.columns)
+    binocular = pd.concat(
+        [fixations.assign(**{eye: "LEFT"}), fixations.assign(**{eye: "RIGHT"})],
+        ignore_index=True,
+    )
+    api.add_dataset("Both eyes", words, binocular)
+    at = _drawn(VIEW_SCANPATH, {}, {"single_eye": "L"})
+    assert at.session_state["data_source_choice"] == "Both eyes"
+    work.reset()
+    sizes = _hashed_and_grouped(monkeypatch)
+    at.run()
+    assert not at.exception, at.exception
+    redone = {name: n for name, n in work.items() if name != "drawing"}
+    assert not redone, f"a rerun with nothing changed redid: {redone}"
+    _assert_nothing_large(sizes)

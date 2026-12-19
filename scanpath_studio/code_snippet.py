@@ -2193,6 +2193,12 @@ def _python_loading_lines(
     # A raw-gaze-only source loaded its samples as its data half already.
     if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
         lines.append(_raw_gaze_python(source))
+    if state.eye:
+        samples_only = source.kind == SOURCE_RAW_GAZE
+        if not samples_only:
+            lines.append(f"fixations = sps.choose_eye(fixations, {_py(state.eye)})")
+        if samples_only or _loads_primary_raw_gaze(state, source):
+            lines.append(f"raw_gaze = sps.choose_eye(raw_gaze, {_py(state.eye)})")
     if other is not None:
         lines += _dataset_python(other, kept_columns(state.settings))
     if raw_gaze_b is not None:
@@ -2691,6 +2697,8 @@ def _cli_window_and_gaze_args(source: SnippetSource, state: ViewRequest) -> list
     rather than through `_CLI_EMITTERS`. Both builders take it, so it sits
     outside the static/animation split."""
     argv: list[str] = []
+    if state.eye:
+        argv += ["--eye", state.eye]
     if state.fix_index_range:
         lo, hi = state.fix_index_range
         argv += ["--fix-index-range", f"{int(lo)}:{int(hi)}"]

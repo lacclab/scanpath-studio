@@ -393,8 +393,10 @@ from scanpath_studio.tour import (
     stash_tutorial_context,
 )
 from scanpath_studio.trial_filters_ui import (
+    apply_eye_choice,
     clear_trial_filter,
     clear_trial_filters,
+    eye_chosen,
     has_active_trial_filters,
     metadata_readings,
     read_trial_filters,
@@ -9695,6 +9697,12 @@ class _AppRun:
                 host=self.slots.data_location_slot,
                 notices=self.notices,
             )
+        # The tables as loaded, every eye: what the mapping read, for the
+        # checks on it and the readings metadata can name.
+        loaded_fixations, loaded_raw_gaze = fixations_df, raw_gaze_df
+        # One eye of a binocular recording, for every view, when the Eye
+        # filter chose one; before preprocessing, which reads one sequence.
+        fixations_df, raw_gaze_df = apply_eye_choice(fixations_df, raw_gaze_df)
         fixations_df = self._preprocess(words_df, fixations_df)
 
         # If the selected corpus isn't on disk, say so here — in the main
@@ -9709,7 +9717,9 @@ class _AppRun:
             or metadata_mod.active(metadata_mod.Grain.PARTICIPANT) is not None
             or metadata_mod.active(metadata_mod.Grain.TEXT) is not None
         ):
-            metadata_keys = metadata_readings(words_df, fixations_df, raw_gaze_df)
+            metadata_keys = metadata_readings(
+                words_df, loaded_fixations, loaded_raw_gaze
+            )
             _refresh_participant_metadata(metadata_mod.participant_ids(metadata_keys))
 
         # The dataset is loaded and normalized — one line saying *what*, and
@@ -9723,7 +9733,7 @@ class _AppRun:
             words=len(words_df),
             fixations=len(fixations_df),
         )
-        self._check_trial_identity(words_df, fixations_df)
+        self._check_trial_identity(words_df, loaded_fixations)
         return _Dataset(
             words_all=words_df,
             fixations_all=fixations_df,
@@ -10120,7 +10130,7 @@ class _AppRun:
         loading.release_page()
         # Library rows describe entire datasets. The current dataset's
         # overview describes the recordings left by the trial filters.
-        trials_filtered = has_active_trial_filters()
+        trials_filtered = has_active_trial_filters() or eye_chosen()
         self._render_datasets_table(
             ds.words_all,
             ds.fixations_all,

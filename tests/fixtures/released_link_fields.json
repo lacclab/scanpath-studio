@@ -214,6 +214,7 @@
     "critical_span_style": "global_critical_span_style",
     "data_panel": "single_data_panel",
     "export_width_unit": "export_figure_width_unit",
+    "eye": "single_eye",
     "fixation_color": "global_fixation_color",
     "fixation_colorbar_orientation": "global_fixation_colorbar_orientation",
     "fixation_colorscale": "global_fixation_colorscale",

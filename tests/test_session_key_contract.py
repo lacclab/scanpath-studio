@@ -353,6 +353,7 @@ def test_deep_link_seeds_frozen_state_keys():
         sk.COMPARE_STIMULUS_PARAM: "B",
         # The data panel reads its menu's spellings, in any case.
         "data_panel": "aois",
+        "eye": "R",
     }
     # Colours are read as `#rrggbb` only, so a placeholder is rejected.
     from scanpath_studio.settings_kinds import LINK_PARAMS, SETTINGS, Color

@@ -327,6 +327,7 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "global_critical_span_style": "drawn only while a highlight column is on",
     "export_figure_width_unit": "the Export subtab's print size",
     "single_data_panel": "drawn only while the data panel is open",
+    "single_eye": "drawn only for data recorded with both eyes",
     "global_legend_colors_size": _LEGEND_OFF,
     "global_legend_compare_size": _LEGEND_OFF,
     "global_legend_highlight_arrangement": _LEGEND_OFF,

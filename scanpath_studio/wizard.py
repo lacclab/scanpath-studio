@@ -2217,7 +2217,11 @@ def _keep_options(
         # leftover measures: the ones the app uses are mapped on the *Reading
         # measures* lines above, and pre-keeping the rest (last-run dwell,
         # trial dwell/count, …) would only widen every table by default.
-        if d["category"] in ("meta", "linguistic") and src not in mapped:
+        # The eye is pre-kept too: without it, a recording of both eyes would
+        # read as one scanpath, with nothing to choose an eye by.
+        if (
+            d["category"] in ("meta", "linguistic") or d["dest"] == "eye"
+        ) and src not in mapped:
             default.append(src)
         if d["category"] == "meta":
             meta_dest_by_source[src] = d["dest"]

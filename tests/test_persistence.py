@@ -3378,3 +3378,40 @@ def test_an_older_dataset_takes_its_texts_from_the_words_on_restore(tmp_path):
     fixations = restored["_datasets"]["Corpus"]["fixations"]
     assert fixations["text_id"].tolist() == ["A", "A"]
     assert data.text_column(fixations) == "text_id"
+
+
+def test_a_dataset_saved_with_spelled_out_eyes_reads_them_as_l_and_r(
+    tmp_path, monkeypatch
+):
+    """A dataset stored before eye columns were read as L / R restores with
+    them, so the Eye filter, links and ``--eye`` find its eyes."""
+    from scanpath_studio import api
+
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["p"] * 4,
+            "trial_id": ["t"] * 4,
+            "x": [10, 14, 200, 206],
+            "y": [100] * 4,
+            "duration_ms": [110, 110, 120, 120],
+            "timestamp_ms": [1000, 1000, 1250, 1250],
+            "EYE_USED": ["LEFT", "RIGHT", "LEFT", "RIGHT"],
+        }
+    )
+    api.add_dataset("Both eyes", fixations=fixations)
+    stored = [
+        path
+        for path in tmp_path.rglob("*.parquet")
+        if "eye" in pd.read_parquet(path).columns
+    ]
+    assert stored
+    for path in stored:
+        frame = pd.read_parquet(path)
+        frame["eye"] = frame["eye"].map({"L": "LEFT", "R": "RIGHT"})
+        frame.to_parquet(path)
+    session: dict = {}
+    assert persistence.restore_state(session, tmp_path)
+    restored = session["_datasets"]["Both eyes"]["fixations"]
+    assert sorted(restored["eye"].unique()) == ["L", "R"]

@@ -104,11 +104,19 @@ def test_edit_matches_fields_without_shortening_ids_or_changing_setup():
     before = dict(target["setup"])
     open_dataset_editor(at)
     assert at.selectbox(key="remap_copy_from").options == ["Pilot"]
+    y_field = f"remap_{name}_fixations_y"
+    prior_y = editor_key(at, y_field)
     at.button(key="remap_copy_mapping").click().run()
     assert not at.exception, at.exception
+    # Even an unchanged choice belongs to the new draft. A delayed
+    # selection from the previous control must not change it.
+    assert editor_key(at, y_field) != prior_y
+    state[prior_y] = "x"
+    at.run()
     pending = state["_remap_pending_schemas"]["fixations"]
     assert pending["trial"] == "trial_id"
     assert pending["x"] == "corrected"
+    assert pending["y"] == "y"
     assert pending["duration"] == "duration"
     assert not pending.get("duration_unit")
     assert any("item" in w.value and "elapsed" in w.value for w in at.warning)

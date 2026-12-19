@@ -1674,7 +1674,11 @@ def _copy_editor_mapping(targets: dict[str, _MappingTarget]) -> None:
         if picks:
             copied.append(TABLE_LABELS[table])
             for key, value in picks.items():
-                st.session_state[f"{target.prefix}_{key}"] = value
+                # Retire the field's old control so a late edit cannot
+                # overwrite the copied choice, even if its value was unchanged.
+                model_key = f"{target.prefix}_{key}"
+                discard_editor_value(model_key)
+                st.session_state[model_key] = value
         if skipped:
             notes.append(
                 f"Could not match {TABLE_LABELS[table]} fields "

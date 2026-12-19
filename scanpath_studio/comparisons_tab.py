@@ -54,17 +54,20 @@ from scanpath_studio.plots import (
     make_metric_convergence_figure,
     make_readings_overlay_figure,
     overlay_reading_color,
+    replay_page_box,
 )
 from scanpath_studio.rail_settings import build_figure_settings
 from scanpath_studio.readings import trial_id_shown
 from scanpath_studio.session_keys import (
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
+    MULTI_N_COLS,
     MULTI_VIEW,
     MULTI_VIEW_GRID,
     MULTI_VIEW_OVERLAY,
     PARAM_MATCH,
 )
+from scanpath_studio.settings_kinds import MATCH_COLUMN_BOUNDS
 from scanpath_studio.similarity import (
     METRICS,
     compute_similarity_table,
@@ -850,19 +853,16 @@ def _render_comparison_overlay(
             "word axis, so word *n* of one text sits on word *n* of another. "
             "Match on the text, or set **View** to **Grid**."
         )
-    on_chart = axes != ("x", "y")
-    aspect = (
-        0.6 if on_chart else options["canvas_height"] / (options["canvas_width"] or 1)
+    # The overlay draws no raw gaze: its colours name readings.
+    overlay_fig = make_readings_overlay_figure(
+        page.selected.words,
+        readings,
+        **{k: v for k, v in options.items() if k != "raw_gaze"},
     )
     render_true_scale_chart(
-        # The overlay draws no raw gaze: its colours name readings.
-        make_readings_overlay_figure(
-            page.selected.words,
-            readings,
-            **{k: v for k, v in options.items() if k != "raw_gaze"},
-        ),
+        overlay_fig,
         key="multi_overlay",
-        max_height=int(1200 * aspect) + 24,
+        max_height=_panel_height(overlay_fig, _GRID_WIDTH_PX),
     )
     if missing:
         st.caption(
@@ -1223,10 +1223,10 @@ def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow
     n_cols = edit_model(
         cols_col.slider,
         "Columns",
-        min_value=1,
-        max_value=4,
+        min_value=MATCH_COLUMN_BOUNDS[0],
+        max_value=MATCH_COLUMN_BOUNDS[1],
         value=2,
-        key="multi_n_cols",
+        key=MULTI_N_COLS,
         help=cols_help,
         label_visibility="collapsed",
     )
@@ -1444,6 +1444,20 @@ def _render_match_chips(page: _MatchPage, pool_raw_gaze: pd.DataFrame | None) ->
     )
 
 
+#: The width the Comparisons panels are sized for, in px: the page's main
+#: column on a common laptop screen. A wider column scales each panel to the
+#: height cap; a narrower one leaves a little room under it.
+_GRID_WIDTH_PX = 1200
+
+
+def _panel_height(fig: go.Figure, width_px: int) -> int:
+    """The height cap, in px, of ``fig`` drawn at most ``width_px`` wide at
+    its own aspect, with room for the frame. A capped panel is never drawn
+    larger than its own size."""
+    width, height, toolbar = replay_page_box(fig)
+    return int(min(width_px, width) * height / (width or 1)) + toolbar + 24
+
+
 def _render_match_grid(
     panels: _ComparisonPanels, page: _MatchPage, n_cols: int
 ) -> None:
@@ -1460,22 +1474,21 @@ def _render_match_grid(
         if on_chart and panels.axes[0] != "timestamp_ms"
         else None
     )
-    # Estimate a uniform cell height from the figure aspect + column count so
-    # panels line up and don't leave a tall whitespace band below each. A
-    # chart has no screen, so it takes a fixed landscape aspect.
-    screen = panels.screen
-    aspect = (
-        0.6
-        if on_chart
-        else float(screen.canvas_height) / float(screen.canvas_width or 1)
-    )
-    assumed_col_px = max(360, int(1200 / max(1, n_cols)))
-    cell_h = max(280, int(assumed_col_px * aspect) + 24)
+    # Each row's cells take its tallest panel's height at the column's
+    # width: the row's panels line up, none is shrunk below its column, and
+    # an axis range that crops them to the text leaves no band of the full
+    # screen's height below the row.
+    col_px = max(360, _GRID_WIDTH_PX // max(1, n_cols))
 
     for start in range(0, 0 if page.overlay else len(page.names), n_cols):
         row_names = page.names[start : start + n_cols]
+        figures = [
+            panels.figure(page.words[name], page.candidates[name], page_x_range)
+            for name in row_names
+        ]
+        cell_h = max(_panel_height(fig, col_px) for fig in figures)
         grid_cols = st.columns(n_cols)
-        for offset, (cell, name) in enumerate(zip(grid_cols, row_names)):
+        for offset, (cell, name, fig) in enumerate(zip(grid_cols, row_names, figures)):
             with cell:
                 nld = page.nld_by_gen.get(name)
                 trial_label = page.captions[name]
@@ -1486,9 +1499,7 @@ def _render_match_grid(
                 # Key on the absolute panel index (dict order is stable), so two
                 # labels differing only by spaces can't collide on the iframe key.
                 render_true_scale_chart(
-                    panels.figure(
-                        page.words[name], page.candidates[name], page_x_range
-                    ),
+                    fig,
                     key=f"multi_gen_{start + offset}",
                     max_height=cell_h,
                 )

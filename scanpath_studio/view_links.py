@@ -18,7 +18,7 @@ holds that every session key a link carries is the one the reader seeds.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -454,12 +454,39 @@ def _match_params(match: str | None, match_view: str | None) -> dict[str, str]:
     return params
 
 
+def _view_chrome(
+    match: str | None,
+    match_columns: int | None,
+    trial_summary_fields: Sequence[str] | None,
+) -> dict[str, object]:
+    """The session keys a link sets for the page around the figure: the
+    Comparisons grid's columns and the trial summary's fields."""
+    from .session_keys import MULTI_N_COLS, TRIAL_SUMMARY_FIELDS
+
+    chrome: dict[str, object] = {}
+    if match_columns is not None:
+        if isinstance(match_columns, bool) or not isinstance(match_columns, int):
+            raise TypeError("match_columns is a whole number of panels per row.")
+        if match is None:
+            raise ValueError("match_columns= lays out a match=: pass match= too.")
+        chrome[MULTI_N_COLS] = match_columns
+    if trial_summary_fields is not None:
+        if isinstance(trial_summary_fields, str) or not all(
+            isinstance(name, str) for name in trial_summary_fields
+        ):
+            raise TypeError("trial_summary_fields is a list of field names.")
+        chrome[TRIAL_SUMMARY_FIELDS] = list(trial_summary_fields)
+    return chrome
+
+
 def link_query(
     view: ViewRequest,
     source: LinkSource,
     *,
     match: str | None = None,
     match_view: str | None = None,
+    match_columns: int | None = None,
+    trial_summary_fields: Sequence[str] | None = None,
     aliases: Mapping[str, str] | None = None,
 ) -> str:
     """The query string of a link to ``dataset``'s reading, URL-encoded, no ``?``.
@@ -468,7 +495,8 @@ def link_query(
     dataset by name (with its share ID and the digest of its tables, when
     given; a dataset the app has itself by its ``?source=``, see
     `builtin_source_params`), the reading, the Comparisons subtab's *Match
-    field* when ``match`` names one, then the figure settings.
+    field* when ``match`` names one (and the grid's ``match_columns``), the
+    trial summary's fields, then the figure settings.
     """
 
     params = source.params(aliases)
@@ -481,7 +509,11 @@ def link_query(
             raise ValueError("A screen belongs to a trial: pass trial= with screen=.")
         params["screen"] = view.screen
     params.update(_match_params(match, match_view))
-    settings = settings_params(options_state(view.settings))
+    chrome = _view_chrome(match, match_columns, trial_summary_fields)
+    settings = {
+        **settings_params(chrome),
+        **settings_params(options_state(view.settings)),
+    }
     _check_link_values(settings)
     params.update(settings)
     if view.eye:

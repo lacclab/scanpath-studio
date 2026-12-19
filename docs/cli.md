@@ -542,7 +542,10 @@ input, output and `--stimulus-image` flags are refused, and
 **Comparisons** tab on that match field, in Full: a column as the dataset names
 it, or `same_text` / `same_participant` (offered when the dataset maps a Text
 ID); `--match-view overlay` opens it
-with every match on one figure. In Python, use
+with every match on one figure, and `--match-columns 3` lays the grid out three
+panels to a row. `--trial-summary-fields participant_id,@fixation_count` picks the
+trial summary's fields, in order (`--trial-summary-fields-json '[]'` hides it).
+In Python, use
 [`app_link`][scanpath_studio.api.app_link].
 
 ```python exec="true"

@@ -84,7 +84,8 @@
     "heatmap_colorbar_tickfont_size": "global_heatmap_colorbar_tickfont_size",
     "order_font_size": "global_order_font_size",
     "title_font_size": "global_title_font_size",
-    "trail_length": "global_trail_length"
+    "trail_length": "global_trail_length",
+    "match_columns": "multi_n_cols"
   },
   "INT_RANGE": {
     "cmp_a_marker_size_range": "cmp0_marker_size_range",
@@ -276,6 +277,7 @@
     "y_axis_title": "global_y_axis_title",
     "y_axis_title_position": "global_y_axis_title_position",
     "y_field": "global_y_field",
-    "y_tick_suffix": "global_y_tick_suffix"
+    "y_tick_suffix": "global_y_tick_suffix",
+    "trial_summary_fields": "trial_chip_fields"
   }
 }

@@ -162,10 +162,10 @@ def test_disk_bundle_reads_members_across_part_boundaries(members, part_size):
 
 
 @given(st.lists(st.text(max_size=30), max_size=8))
-def test_shared_hover_fields_preserve_exact_names_and_order(fields):
+def test_shared_field_lists_preserve_exact_names_and_order(fields):
     value, as_json = encode_field_list(fields)
-    for table in ("word", "fixation"):
-        key = f"{table}_hover_fields" + ("_json" if as_json else "")
+    for param in settings_kinds._FIELD_LIST_PARAMS:
+        key = param + ("_json" if as_json else "")
         assert settings_kinds.read_link_value(key, value)[1] == fields
 
 
@@ -3761,7 +3761,10 @@ def test_a_declared_font_weight_is_always_one_plotly_draws(values):
     assert list(trace.textfont.weight) == weights
 
 
-_POSITION = st.floats(min_value=0, max_value=1000, allow_nan=False, width=32)
+#: Pixel positions. Positions that all fall within 1.5 px of the origin read
+#: as fractions of the screen and are scaled to it, which is another
+#: property's subject.
+_POSITION = st.floats(min_value=2, max_value=1000, allow_nan=False, width=32)
 
 
 @settings(max_examples=25, suppress_health_check=[HealthCheck.too_slow], deadline=None)

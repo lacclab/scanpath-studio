@@ -37,7 +37,7 @@ _MONO_FAMILIES = ("mono", "courier", "consolas", "menlo", "typewriter")
 # label with no tick mark, plus a little for one with.
 _LABEL_GAP_PX = 6
 # Over the plot's top edge, px, so the title clears the top tick label.
-_ABOVE_GAP_PX = 4
+ABOVE_GAP_PX = 4
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -110,7 +110,7 @@ def _axis_id(name: str) -> str:
     return name[0] + name[len("xaxis") :]
 
 
-def _grow_margin(fig: go.Figure, side: str, px: float) -> None:
+def grow_margin(fig: go.Figure, side: str, px: float) -> None:
     """At least ``px`` of margin on ``side``. Plotly's automargin grows a
     margin for an axis's labels and title, never for an annotation or the
     half of the last x label past the plot's right edge."""
@@ -125,8 +125,8 @@ def _room_for_last_x_label(fig: go.Figure) -> None:
     for name in _axis_names(fig, "x"):
         labels = tick_labels(fig, _axis_id(name))
         if labels:
-            font = _font(fig, fig.layout[name].tickfont)
-            _grow_margin(fig, "r", _text_px(labels[-1], font) / 2 + _LABEL_GAP_PX)
+            font = resolved_font(fig, fig.layout[name].tickfont)
+            grow_margin(fig, "r", text_px(labels[-1], font) / 2 + _LABEL_GAP_PX)
 
 
 def _style_axis(
@@ -186,12 +186,12 @@ def _move_y_title_above(fig: go.Figure, name: str, color: str | None) -> None:
     title = axis.title.text if axis.title else None
     if not title:
         return
-    font = _font(fig, axis.title.font)
-    tick_font = _font(fig, axis.tickfont)
+    font = resolved_font(fig, axis.title.font)
+    tick_font = resolved_font(fig, axis.tickfont)
     if color:
         font["color"] = color
     label_px = max(
-        (_text_px(label, tick_font) for label in tick_labels(fig, _axis_id(name))),
+        (text_px(label, tick_font) for label in tick_labels(fig, _axis_id(name))),
         default=0.0,
     )
     axis.update(title_text=None)
@@ -205,16 +205,16 @@ def _move_y_title_above(fig: go.Figure, name: str, color: str | None) -> None:
         xanchor="left",
         yanchor="bottom",
         xshift=-(label_px + _LABEL_GAP_PX) if axis.showticklabels is not False else 0,
-        yshift=_ABOVE_GAP_PX,
+        yshift=ABOVE_GAP_PX,
         showarrow=False,
         align="left",
         font=font,
     )
-    _grow_margin(fig, "t", 1.5 * font["size"] + _ABOVE_GAP_PX)
-    _grow_margin(fig, "l", label_px + _LABEL_GAP_PX + 2)
+    grow_margin(fig, "t", 1.5 * font["size"] + ABOVE_GAP_PX)
+    grow_margin(fig, "l", label_px + _LABEL_GAP_PX + 2)
 
 
-def _font(fig: go.Figure, own: object) -> dict[str, Any]:
+def resolved_font(fig: go.Figure, own: object) -> dict[str, Any]:
     """``own`` font's family, size and colour, each the figure's where unset."""
     base = fig.layout.font
     template = fig.layout.template.layout.font if fig.layout.template else None
@@ -234,11 +234,14 @@ def _font(fig: go.Figure, own: object) -> dict[str, Any]:
     }
 
 
-def _text_px(text: str, font: dict[str, Any]) -> float:
-    """About how wide ``text`` is drawn in ``font``, in px."""
+def text_px(text: str, font: dict[str, Any], *, em: float = _CHAR_EM) -> float:
+    """About how wide ``text`` is drawn in ``font``, in px: ``em`` font sizes
+    a character, or a monospace font's own width. The default errs wide, as
+    room kept for a label should."""
     family = str(font["family"] or "").lower()
     first = family.split(",", 1)[0]
-    em = _MONO_CHAR_EM if any(m in first for m in _MONO_FAMILIES) else _CHAR_EM
+    if any(m in first for m in _MONO_FAMILIES):
+        em = _MONO_CHAR_EM
     return len(text) * em * float(font["size"])
 
 

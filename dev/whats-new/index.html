@@ -2707,6 +2707,7 @@
 <li>An eye column (<code>EYE_USED</code>, <code>EYE_TRACKED</code>, <code>eye</code>) now reads as <code>L</code> / <code>R</code> for every spelling of the left and right eye (<code>LEFT</code>, <code>Right</code>, …), in the app, the API and exports: a script that compares it with <code>"LEFT"</code> should compare with <code>"L"</code>.</li>
 <li>Gaze positions recorded as fractions of the screen (Gazepoint's FPOGX/FPOGY, Pupil Labs' normalized positions) are now scaled to the screen's pixels: the Recording setup screen in the app, screen_size= in Python, --screen-size on the command line, else 2560 × 1440, which the import says it assumed.</li>
 <li>Measure vs feature shows r and n inside the plot instead of in the chart title, where a long title cut them off, and draws its dots in the Figure style's primary color.</li>
+<li>The paper's corpus examples now use the same passages throughout and show word counts, mean word lengths and mean word frequencies for each passage.</li>
 </ul>
 <h3 id="exec-20--fixed">Fixed<a class="headerlink" href="#exec-20--fixed" title="Permanent link">&para;</a></h3>
 <ul>

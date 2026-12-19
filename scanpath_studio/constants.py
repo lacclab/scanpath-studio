@@ -797,3 +797,11 @@ SUBTAB_LINE_ASSIGNMENT = f"{ICONS['line_assignment']} Line assignment"
 SUBTAB_EXPORT = f"{ICONS['export']} Export"
 SUBTAB_SHARE = f"{ICONS['share']} Share"
 SUBTAB_MORE = f"{ICONS['add']} More"
+
+
+#: The eye choice that keeps every eye of a recording that names each
+#: fixation's eye (`data.choose_eye`).
+BOTH_EYES = "Both"
+#: What the Eye filter offers: every eye, or one of the two as the data names
+#: them once read (`data.read_eye`).
+EYE_CHOICES = (BOTH_EYES, "L", "R")

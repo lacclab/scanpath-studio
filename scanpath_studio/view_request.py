@@ -93,6 +93,9 @@ class ViewRequest:
     title: str = ""
     caption: str = ""
     fix_index_range: tuple[int, int] | None = None
+    #: The one eye the data is read from (``choose_eye``), or ``None`` for
+    #: every eye.
+    eye: str | None = None
     #: Scanpath B's own window (``compare_scanpaths`` /
     #: ``animate_scanpath``'s ``fix_index_range_b``); only beside a ``compare``.
     fix_index_range_b: ComparisonWindow | None = None

@@ -542,6 +542,60 @@ def _add_schema_flags(group: argparse._ActionsContainer) -> None:
     )
 
 
+def _add_eye_flag(group: argparse._ActionsContainer) -> None:
+    """``--eye``: one eye of a recording whose rows name their eye."""
+    group.add_argument(
+        "--eye",
+        metavar="EYE",
+        default=None,
+        help="Keep the fixations and samples of one eye, L or R, of a recording "
+        "that names each row's eye (a binocular EDF, SMI BeGaze's Eye L/R, an "
+        "EYE_USED column); its fixations are numbered again 1, 2, … per "
+        "reading. Both keeps every eye, as leaving it out does. Same as eye= in "
+        "api.load_scanpath_data and api.load_raw_gaze, and the app's Eye filter.",
+    )
+
+
+def _chosen_eye(args: argparse.Namespace, *frames: pd.DataFrame | None) -> str | None:
+    """``--eye``, or ``None`` when it keeps every eye; an eye given for data
+    that names none ends the run."""
+    from .data import BOTH_EYES, eyes_in
+
+    eye = cast("str | None", getattr(args, "eye", None))
+    if eye is None or eye == BOTH_EYES:
+        return None
+    if not any(eyes_in(frame) for frame in frames):
+        raise SystemExit(
+            f"--eye {eye}: the data names no eye, so there is none to choose. "
+            "Leave --eye out to keep every row."
+        )
+    return eye
+
+
+def _of_eye(frame: pd.DataFrame, eye: str) -> pd.DataFrame:
+    """``frame``'s rows of ``eye``, or all of them when it names no eye."""
+    from .data import choose_eye, eyes_in
+
+    if not eyes_in(frame):
+        return frame
+    try:
+        return choose_eye(frame, eye)
+    except ValueError as exc:
+        raise SystemExit(f"--eye: {exc}") from None
+
+
+def _eye_tables(
+    args: argparse.Namespace,
+    fixations: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
+    """The fixations and samples of ``--eye`` (:func:`_of_eye`)."""
+    if eye := _chosen_eye(args, fixations, raw_gaze):
+        fixations = None if fixations is None else _of_eye(fixations, eye)
+        raw_gaze = None if raw_gaze is None else _of_eye(raw_gaze, eye)
+    return fixations, raw_gaze
+
+
 def _trial_parts_manifest(path: str | None) -> dict[str, Any] | None:
     if path is None:
         return None
@@ -949,6 +1003,7 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
         "have no screen column.",
     )
     _add_schema_flags(src)
+    _add_eye_flag(src)
     src.add_argument(
         "--potec",
         metavar="DIR",
@@ -3123,6 +3178,7 @@ def _print_reproduction_code(
         title=args.title or "",
         caption=args.caption or "",
         illustration_label=str(args.illustration_label or "auto").lower(),
+        eye=None if args.eye in (None, "Both") else args.eye,
         drift_correction=args.drift_correction,
         drift_connectors=bool(args.drift_connectors),
         # A builder *parameter* rather than a figure keyword, like the drift
@@ -4301,6 +4357,9 @@ def _load_render_input(
         if (found := _cn.frame_names(raw_gaze)) is not None:
             column_names[found[0]] = found[1]
         raw_gaze = _cn.to_canonical_frame(raw_gaze)
+    if eye := _chosen_eye(args, fixations, raw_gaze):
+        fixations = _of_eye(fixations, eye)
+        raw_gaze = None if raw_gaze is None else _of_eye(raw_gaze, eye)
     run.words, run.fixations, run.raw_gaze = words, fixations, raw_gaze
     run.column_names = column_names
 
@@ -6280,7 +6339,7 @@ def _export_parser() -> argparse.ArgumentParser:
     _export_metadata_flags(src)
     render = _render_parser()
     by_dest = {action.dest: action for action in render._actions}
-    for dest in ("image_root", "image_pattern"):
+    for dest in ("image_root", "image_pattern", "eye"):
         src._add_action(by_dest[dest])
     (viz,) = (
         g for g in render._action_groups if (g.title or "").startswith("visualization")
@@ -6656,10 +6715,11 @@ def _export_frames(
             )
     except (ValueError, OSError) as exc:
         raise SystemExit(_load_error_message(exc)) from exc
-    if not _any_raw_gaze(args):
-        return words, fixations, None
-    schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
-    return words, fixations, _load_raw_gaze_input(args, schema)
+    raw_gaze = None
+    if _any_raw_gaze(args):
+        schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
+        raw_gaze = _load_raw_gaze_input(args, schema)
+    return (words, *_eye_tables(args, fixations, raw_gaze))
 
 
 def _export_metadata(

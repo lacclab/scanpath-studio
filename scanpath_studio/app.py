@@ -393,6 +393,7 @@ from scanpath_studio.tour import (
     stash_tutorial_context,
 )
 from scanpath_studio.trial_filters_ui import (
+    apply_eye_choice,
     clear_trial_filter,
     clear_trial_filters,
     has_active_trial_filters,
@@ -9696,6 +9697,9 @@ class _AppRun:
                 notices=self.notices,
             )
         fixations_df = self._preprocess(words_df, fixations_df)
+        # One eye of a binocular recording, for every view, when the Eye
+        # filter chose one.
+        fixations_df, raw_gaze_df = apply_eye_choice(fixations_df, raw_gaze_df)
 
         # If the selected corpus isn't on disk, say so here — in the main
         # area, where the (demo) plot the user is actually looking at is — rather than

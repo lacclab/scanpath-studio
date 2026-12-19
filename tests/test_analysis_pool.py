@@ -196,3 +196,49 @@ def test_a_cleared_filter_stays_cleared_across_views():
         at.run(timeout=90)
         assert not at.exception, at.exception
     assert _pool_line(at) == "**24 trials · 2 participants**"
+
+
+def _eye_app() -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from scanpath_studio.trial_filters_ui import apply_eye_choice, render_eye_choice
+
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 4,
+            "trial_id": ["t1"] * 4,
+            "eye": ["L", "R", "L", "R"],
+            "order_in_trial": [1, 2, 3, 4],
+        }
+    )
+    samples = pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"], "x": [1.0]})
+    read, gaze = apply_eye_choice(fixations, samples)
+    render_eye_choice(st.container())
+    st.session_state["read_rows"] = read["order_in_trial"].tolist()
+    st.session_state["gaze_rows"] = len(gaze)
+
+
+def test_the_eye_filter_reads_one_eye_for_every_view():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_eye_app).run()
+    assert not at.exception
+    assert at.session_state["read_rows"] == [1, 2, 3, 4]
+    (control,) = at.button_group
+    assert control.label == "Eye"
+    control.set_value("R").run()
+    assert at.session_state["read_rows"] == [1, 2]
+    # Samples that name no eye are kept whole.
+    assert at.session_state["gaze_rows"] == 1
+
+
+def test_a_link_naming_an_eye_the_data_lacks_reads_every_eye():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_eye_app)
+    at.session_state["single_eye"] = "X"
+    at.run()
+    assert not at.exception
+    assert at.session_state["read_rows"] == [1, 2, 3, 4]
+    assert at.session_state["single_eye"] == "Both"

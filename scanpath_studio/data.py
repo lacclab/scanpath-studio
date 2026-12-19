@@ -54,6 +54,7 @@ from .column_names import (
     SourceName,
 )
 from .constants import (
+    BOTH_EYES,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     ONESTOP_FONT_FAMILY,
     ONESTOP_FONT_PX,
@@ -5791,6 +5792,80 @@ def _shared_bundled_raw_gaze(
     return frame, schema, names, ident
 
 
+#: How eye columns spell the two eyes, read as ``L`` and ``R`` (the EyeLink
+#: import's own letters), so one dataset's eyes are named alike and a filter on
+#: ``L`` finds SMI BeGaze's ``Left`` too.
+_EYE_SPELLINGS = {"l": "L", "left": "L", "r": "R", "right": "R"}
+
+
+def read_eye(values: pd.Series) -> pd.Series:
+    """An eye column with each spelling of the left and right eye as ``L`` and
+    ``R``; any other value (``Both``, a code) is kept as it is."""
+    spelled = {
+        value: letter
+        for value in pd.unique(values.dropna())
+        if (letter := _EYE_SPELLINGS.get(str(value).strip().casefold()))
+        and letter != value
+    }
+    return values.replace(spelled) if spelled else values
+
+
+def eyes_in(frame: pd.DataFrame | None) -> tuple[str, ...]:
+    """The eyes ``frame``'s rows were recorded with, sorted, or none when it
+    names no eye."""
+    if frame is None or "eye" not in frame.columns:
+        return ()
+    values = frame["eye"].dropna().astype(str).str.strip()
+    return tuple(
+        sorted(str(v) for v in values.unique() if v and str(v).casefold() != "nan")
+    )
+
+
+def binocular_eyes(frame: pd.DataFrame | None) -> tuple[str, ...]:
+    """``frame``'s eyes (:func:`eyes_in`) when some reading of it has rows of
+    two eyes, else none: a dataset whose readers were each tracked with one eye
+    has nothing to choose within a reading."""
+    eyes = eyes_in(frame)
+    if len(eyes) < 2 or frame is None:
+        return ()
+    keys = [c for c in PARENT_KEY if c in frame.columns]
+    if not keys:
+        return eyes
+    per_reading = frame.groupby(keys, sort=False, dropna=False)["eye"].nunique()
+    return eyes if bool((per_reading > 1).any()) else ()
+
+
+def choose_eye(frame: pd.DataFrame, eye: str | None) -> pd.DataFrame:
+    """``frame``'s rows recorded with ``eye``, its fixations numbered again
+    1, 2, … per reading (and per screen), or ``frame`` itself for ``None`` or
+    :data:`BOTH_EYES`, and for a frame that names no eye.
+
+    Raises:
+        ValueError: ``frame`` names its eyes and ``eye`` is not one of them.
+    """
+    if eye is None or eye == BOTH_EYES or "eye" not in frame.columns:
+        return frame
+    recorded = eyes_in(frame)
+    if eye not in recorded:
+        shown = ", ".join(recorded) or "none"
+        raise ValueError(
+            f"eye={eye!r} names no eye of this data; its rows name {shown}. "
+            f"Use one of them, or {BOTH_EYES!r} for every eye."
+        )
+    kept = frame[frame["eye"].astype(str).str.strip().eq(eye).to_numpy()].copy()
+    for column, keys in (
+        ("order_in_trial", [c for c in PARENT_KEY if c in kept.columns]),
+        ("order_in_screen", grouping_columns(kept)),
+    ):
+        if column in kept.columns and keys and not kept.empty:
+            kept[column] = (
+                kept.groupby(keys, sort=False, dropna=False)[column]
+                .rank(method="first")
+                .astype("int64")
+            )
+    return kept
+
+
 #: The raw gaze fields read as they are, when mapped, and how each is read. Raw
 #: gaze samples are never run through word assignment the way fixations are
 #: (there is no per-sample geometry step for it), so a ``word_id`` is carried
@@ -5800,7 +5875,7 @@ _RAW_GAZE_READS: dict[str, Callable[[pd.Series], pd.Series]] = {
     "word_id": lambda values: values,
     "x": _to_number,
     "y": _to_number,
-    "eye": lambda values: values,
+    "eye": read_eye,
     "pupil_area": _to_number,
     "pupil_diameter": _to_number,
 }
@@ -7907,9 +7982,10 @@ FIX_OPTIONAL_FIELDS = [
     # velocity. The figure's "recorded" saccades and `saccade_table` read them.
     *RECORDED_SACCADE_FIELDS,
     ("next_saccade_amplitude_deg", "next_saccade_amplitude_deg", "numeric", "fixation"),
-    ("eye", "eye", "string", "fixation"),
-    ("EYE_USED", "eye", "string", "fixation"),
-    ("EYE_TRACKED", "eye", "string", "fixation"),
+    ("eye", "eye", "eye", "fixation"),
+    ("EYE_USED", "eye", "eye", "fixation"),
+    ("EYE_TRACKED", "eye", "eye", "fixation"),
+    ("Eye L/R", "eye", "eye", "fixation"),  # SMI BeGaze
     ("is_blink", "is_blink", "boolean", "fixation"),
     ("blink", "is_blink", "boolean", "fixation"),
     ("blink_flag", "is_blink", "boolean", "fixation"),
@@ -8110,6 +8186,8 @@ def _apply_optional_fields(
             df[dest] = _to_number(col)
         elif kind == "string":
             df[dest] = col.astype(str)
+        elif kind == "eye":
+            df[dest] = read_eye(col.astype(str))
         elif kind == "boolean" and category == "measure":
             # A reading measure keeps "not recorded" apart from "false".
             df[dest] = coerce_measure_flag(col)
@@ -10362,33 +10440,44 @@ def _all_trial_keys(
     return all_keys
 
 
+def _per_eye(fixations: pd.DataFrame, fkey: list[str]) -> list[str]:
+    """``fkey``, and the eye when the fixations name one: each eye of a
+    binocular recording numbers and times its own fixations."""
+    return [*fkey, "eye"] if "eye" in fixations.columns else fkey
+
+
+def _flagged_readings(bad: pd.Series, fkey: list[str]) -> tuple[int, set[Any]]:
+    """The readings of the groups in ``bad``'s index, whose first ``fkey``
+    values name the reading, and how many there are."""
+    readings = {tuple(str(v) for v in _as_tuple(k)[: len(fkey)]) for k in bad.index}
+    return len(readings), readings
+
+
 def _repeated_fixation_id_trials(
     fixations: pd.DataFrame, fkey: list[str]
 ) -> tuple[int, set[Any]]:
-    """How many readings repeat a fixation id, and those readings."""
-    counts = fixations.groupby(fkey, dropna=False)["fixation_id"].agg(
-        lambda s: int(s.size - s.nunique())
-    )
-    bad = counts[counts > 0]
-    return len(bad), {tuple(str(v) for v in _as_tuple(k)) for k in bad.index}
+    """How many readings repeat a fixation id within one eye, and those
+    readings."""
+    counts = fixations.groupby(_per_eye(fixations, fkey), dropna=False)[
+        "fixation_id"
+    ].agg(lambda s: int(s.size - s.nunique()))
+    return _flagged_readings(counts[counts > 0], fkey)
 
 
 def _backwards_clock_trials(
     fixations: pd.DataFrame, fkey: list[str]
 ) -> tuple[int, set[Any]]:
-    """How many readings have a clock that runs backwards, and those
-    readings."""
+    """How many readings have a clock that runs backwards within one eye, and
+    those readings."""
     clock = pd.to_numeric(fixations["timestamp_ms"], errors="coerce")
     ordered = pd.DataFrame({"_t": clock.to_numpy()})
-    for col in fkey:
+    keys = _per_eye(fixations, fkey)
+    for col in keys:
         ordered[col] = fixations[col].astype(str).to_numpy()
-    drops = ordered.groupby(fkey, dropna=False)["_t"].apply(
+    drops = ordered.groupby(keys, dropna=False)["_t"].apply(
         lambda s: bool((s.diff() < 0).any())
     )
-    bad_clock = drops[drops]
-    return len(bad_clock), {
-        tuple(str(v) for v in _as_tuple(k)) for k in bad_clock.index
-    }
+    return _flagged_readings(drops[drops], fkey)
 
 
 def _multi_valued_columns(

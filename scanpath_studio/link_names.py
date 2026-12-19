@@ -50,6 +50,9 @@ _NOT_GLOBAL = {
     "fix_index_range_d": "single_compare3_fix_range",
     # It goes with the window, which a stock view keeps.
     "fix_range_all_trials": "single_fix_range_all_trials",
+    # Which eye the data is read from: the data's, not a design's, so a stock
+    # view and Reset keep it.
+    "eye": "single_eye",
     # The print size is not part of a design (`presets.is_design_key`).
     "export_dpi": "export_figure_dpi",
     "export_width": "export_figure_width",

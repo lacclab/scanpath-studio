@@ -732,6 +732,7 @@ def load_scanpath_data(
     image_root: str | Path | None = None,
     image_pattern: str = DEFAULT_STIMULUS_IMAGE_PATTERN,
     keep_columns: Iterable[str] | None = None,
+    eye: str | None = None,
     names: str = NAMES_SOURCE,
     include_source_cells: bool = False,
     _row_counts: dict[str, Any] | None = None,
@@ -805,6 +806,10 @@ def load_scanpath_data(
             names, such as a pupil size or a detection confidence, from whichever table
             has them, so a figure can color, hover or plot by them. The app's *Extra
             fields to keep*; ``render --keep-columns``.
+        eye: Keep the fixations of one eye, ``"L"`` or ``"R"``, of a recording
+            that names each fixation's eye (a binocular EDF, SMI BeGaze's ``Eye L/R``,
+            an ``EYE_USED`` column), numbered again 1, 2, … per reading. ``None`` or
+            ``"Both"`` keeps every eye. The app's *Eye* trial filter; ``render --eye``.
         names: ``"source"`` keeps the dataset's column names; ``"canonical"`` returns
             the internal names, the same for every dataset, for code that works across
             datasets.
@@ -818,6 +823,7 @@ def load_scanpath_data(
             column names auto-detection looked for, and the columns the table has.
         ValueError: ``image_root`` does not exist, or ``image_pattern`` is absolute or
             climbs out of it.
+        ValueError: ``eye`` names an eye the fixations do not, or they name none.
         data.StimulusJoinError: A stimulus-level Words table shares neither a trial ID
             nor a ``text_id`` with any trial (or, multipart, with every screen a trial
             has fixations on). A ``ValueError``.
@@ -861,7 +867,8 @@ def load_scanpath_data(
             for name in ("words", "fixations")
         )
     )
-    words_frame, fixations_frame = pair.words, pair.fixations
+    words_frame = pair.words
+    fixations_frame = _one_eye(pair.fixations, eye, "fixations")
     if image_root is not None:
         words_frame = _data.resolve_stimulus_image_paths(
             words_frame, image_root, image_pattern
@@ -885,6 +892,19 @@ def load_scanpath_data(
             fixations_frame, "fixations", maps.get("fixations")
         )
     return ScanpathData(words_frame, fixations_frame, maps)
+
+
+def _one_eye(frame: pd.DataFrame, eye: str | None, table: str) -> pd.DataFrame:
+    """``frame``'s rows of ``eye`` (``data.choose_eye``), refusing an eye
+    choice for a table that names no eye: it would silently keep every row."""
+    if eye is None or eye == _data.BOTH_EYES or frame.empty:
+        return frame
+    if "eye" not in frame.columns:
+        raise ValueError(
+            f"eye={eye!r}: the {table} name no eye, so there is none to choose. "
+            "Leave eye= out to keep every row."
+        )
+    return _data.choose_eye(frame, eye)
 
 
 @dataclass(frozen=True)
@@ -1278,6 +1298,7 @@ def load_raw_gaze(
     table: TablesLike,
     *,
     raw_gaze_schema: dict[str, Any] | None = None,
+    eye: str | None = None,
     names: str = NAMES_SOURCE,
     _row_counts: dict[str, Any] | None = None,
     _schemas: dict[str, Any] | None = None,
@@ -1297,6 +1318,9 @@ def load_raw_gaze(
             Columns are auto-detected the same way.
         raw_gaze_schema: A mapping from field to column, replacing auto-detection. Start
             from ``propose_schema(table, "raw_gaze")``.
+        eye: Keep the samples of one eye, ``"L"`` or ``"R"``, as
+            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s ``eye``
+            keeps fixations. ``None`` or ``"Both"`` keeps every eye.
         names: ``"source"`` keeps the table's column names; ``"canonical"`` returns the
             internal ones.
 
@@ -1324,12 +1348,45 @@ def load_raw_gaze(
     normalized, names_map = _data.normalize(TableKind.RAW_GAZE, frame, schema)
     if _row_counts is not None:
         _row_counts["raw_gaze"] = _data.input_row_counts(frame, schema, len(normalized))
+    normalized = _one_eye(normalized, eye, "raw gaze samples")
     if _schemas is not None:
         _schemas["raw_gaze"] = schema
         _schemas["raw_gaze_names"] = names_map
     if names == NAMES_CANONICAL:
         return normalized
     return _cn.attach(normalized, "raw_gaze", names_map)
+
+
+def choose_eye(frame: pd.DataFrame, eye: str | None) -> pd.DataFrame:
+    """The rows of one eye, ``"L"`` or ``"R"``, of a loaded fixations or raw gaze
+    table that names each row's eye, its fixations numbered again 1, 2, … per
+    reading.
+
+    For a table already loaded, such as one from a corpus loader, which takes
+    no ``eye=``; [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s
+    ``eye`` does the same while loading. The table keeps its column names.
+
+    Args:
+        frame: Fixations or raw gaze samples, as the loaders return them.
+        eye: ``"L"`` or ``"R"``, as the table spells them (a left or right eye
+            in any spelling reads as ``L`` / ``R``). ``None`` or ``"Both"``
+            returns ``frame`` as it is, and so does a table that names no eye.
+
+    Returns:
+        The rows of ``eye``.
+
+    Raises:
+        ValueError: The table names its eyes and ``eye`` is not one of them.
+
+    Examples:
+        ```python
+        words, fixations = sps.load_potec("data/PoTeC", download=True)
+        fixations = sps.choose_eye(fixations, "R")
+        ```
+    """
+    found = _cn.frame_names(frame)
+    chosen = _data.choose_eye(_cn.to_canonical_frame(frame), eye)
+    return chosen if found is None else _cn.attach(chosen, found[0], found[1])
 
 
 def load_sample_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:

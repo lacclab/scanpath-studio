@@ -2646,3 +2646,60 @@ class TestCanvasGeometryFrames:
         )
         assert "y" not in word_geometry.columns
         assert fixation_geometry.empty
+
+
+class TestEyes:
+    """Recordings that name each fixation's eye."""
+
+    def _two_eyes(self):
+        return pd.DataFrame(
+            {
+                "participant_id": ["p1"] * 4 + ["p2"] * 2,
+                "trial_id": ["t1"] * 6,
+                "eye": ["L", "R", "L", "R", "R", "R"],
+                "order_in_trial": [1, 2, 3, 4, 1, 2],
+            }
+        )
+
+    def test_every_spelling_of_an_eye_reads_as_its_letter(self):
+        values = pd.Series(["Left", "RIGHT", " l ", "r", "Both", None])
+        read = data_module.read_eye(values)
+        assert read[:5].tolist() == ["L", "R", "L", "R", "Both"]
+        assert pd.isna(read[5])
+
+    def test_one_eye_is_numbered_again_per_reading(self):
+        right = data_module.choose_eye(self._two_eyes(), "R")
+        assert right["order_in_trial"].tolist() == [1, 2, 1, 2]
+        assert data_module.choose_eye(self._two_eyes(), "Both").equals(self._two_eyes())
+
+    def test_an_eye_the_data_does_not_name_is_refused(self):
+        with pytest.raises(ValueError, match="names no eye of this data"):
+            data_module.choose_eye(self._two_eyes(), "X")
+
+    def test_only_a_reading_with_two_eyes_offers_a_choice(self):
+        assert data_module.binocular_eyes(self._two_eyes()) == ("L", "R")
+        # Each reader tracked with one eye: nothing to choose within a reading.
+        one_each = self._two_eyes().iloc[[0, 2, 4, 5]]
+        assert data_module.binocular_eyes(one_each) == ()
+
+    def test_the_load_refuses_an_eye_for_data_that_names_none(self, tmp_path):
+        import scanpath_studio as sps
+
+        path = tmp_path / "f.csv"
+        path.write_text("participant_id,trial_id,x,y,duration_ms\np,t,1,2,200\n")
+        with pytest.raises(ValueError, match="name no eye"):
+            sps.load_scanpath_data(None, path, eye="L")
+
+    def test_choose_eye_keeps_the_files_own_column_names(self, tmp_path):
+        import scanpath_studio as sps
+
+        path = tmp_path / "f.csv"
+        path.write_text(
+            "RECORDING_SESSION_LABEL,TRIAL_INDEX,CURRENT_FIX_X,CURRENT_FIX_Y,"
+            "CURRENT_FIX_DURATION,EYE_USED\n"
+            "p,1,1,2,200,LEFT\np,1,3,4,210,RIGHT\n"
+        )
+        fixations = sps.load_scanpath_data(None, path).fixations
+        right = sps.choose_eye(fixations, "R")
+        assert "CURRENT_FIX_X" in right.columns
+        assert right["CURRENT_FIX_X"].tolist() == [3]

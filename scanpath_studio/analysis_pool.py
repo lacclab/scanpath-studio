@@ -32,6 +32,7 @@ from scanpath_studio.trial_filters_ui import (
     format_filter_item,
     has_active_trial_filters,
     read_trial_filters,
+    render_eye_choice,
     render_narrow_by,
     render_trial_filters,
 )
@@ -118,6 +119,7 @@ def render_pool_filters(
     draw the same widgets under the same ``filter_*`` keys; only one view runs
     per rerun, so the keys never meet.
     """
+    render_eye_choice(host)
     words, fixations = pool_filter_frames(words_all, fixations_all, raw_gaze_all)
     render_narrow_by(words, fixations, raw_gaze_all, text_host=host, part_host=host)
     render_trial_filters(words, fixations, raw_gaze_all, host=host)

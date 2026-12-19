@@ -28,7 +28,7 @@ from typing import cast
 from . import figure_fields as ff
 from .alignment import OPTIONS as ALIGN_OPTIONS
 from .column_names import encode_field_list, json_field_list, split_field_list
-from .constants import parse_switch
+from .constants import EYE_CHOICES, parse_switch
 from .figure_style import (
     BG_CHOICES,
     COLORSCALES,
@@ -577,6 +577,9 @@ def _settings() -> dict[str, Setting | None]:
             link=Spelling.WORDS,
             what="compare stimulus source",
             stored=Spelling.WORDS,
+        ),
+        "single_eye": Choice(
+            EYE_CHOICES, link=Spelling.WORDS, what="eye", stored=Spelling.WORDS
         ),
         "single_data_panel": Choice(
             ("Off", "Fixations", "AOIs"),

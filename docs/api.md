@@ -61,6 +61,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_raw_gaze
 
+::: scanpath_studio.api.choose_eye
+
 ::: scanpath_studio.api.load_participant_metadata
 
 ::: scanpath_studio.api.load_trial_metadata

@@ -101,6 +101,24 @@ class TestSmiBeGaze:
         assert _per_reading(fixations) == {("P01", "Trial001"): 6}
         assert fixations["x"].notna().all()
 
+    def test_each_eye_reads_as_its_own_scanpath(self):
+        with pytest.warns(UserWarning, match="not fixations"):
+            data = sps.load_scanpath_data(
+                None, BEGAZE_EVENTS, eye="R", names="canonical"
+            )
+        right = data.fixations
+        assert set(right["eye"]) == {"R"}
+        assert right["order_in_trial"].tolist() == [1, 2, 3]
+        assert right["timestamp_ms"].tolist() == pytest.approx([0, 263.9, 567.8])
+
+    def test_both_eyes_are_not_read_as_merged_trials(self):
+        from scanpath_studio.data import diagnose_trial_identity
+
+        with pytest.warns(UserWarning, match="not fixations"):
+            fixations = _fixations(BEGAZE_EVENTS)
+        assert sorted(set(fixations["eye"])) == ["L", "R"]
+        assert not diagnose_trial_identity(None, fixations)["affected_trials"]
+
     def test_fixation_ids_that_restart_per_eye_stay_apart(self):
         # `Index` counts each eye's events from 1: the same ID at another
         # position is the other eye's fixation, not a repeated sample.

@@ -295,6 +295,7 @@ from scanpath_studio.session_keys import (
     SINGLE_COMPARE_LAYOUT,
     SINGLE_COMPARE_STIMULUS,
     SINGLE_COMPARE_TOGGLE,
+    SINGLE_EYE,
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
     compare_extra_key,
@@ -307,6 +308,8 @@ from scanpath_studio.trial_filters_ui import (
     FILTER_POPOVER_KEY,
     SUMMARY_CHIP_FIELDS,
     chip_field_label,
+    dataset_eyes,
+    eye_chosen,
     field_help,
     has_active_trial_filters,
     read_trial_filters,
@@ -2186,6 +2189,7 @@ def _publish_snippet_state(
         title=title,
         caption=caption,
         fix_index_range=window,
+        eye=st.session_state.get(SINGLE_EYE) if eye_chosen() else None,
         fix_index_range_b=fix_index_range_b if compare is not None else None,
         # "Off" is the rail's word for no correction; the API's is None.
         drift_correction=(
@@ -8314,11 +8318,12 @@ def _render_trial_filters(
     )
     box = pop.container(key="tour_grp_narrow_by")
     box.caption(
-        "Select whole readings. Each selected reading keeps all of its fixations."
+        "Select whole readings. Each selected reading keeps all of its fixations"
+        + (", of the eye chosen here." if dataset_eyes() else ".")
     )
     render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
     # After the filters, so the dot reflects this run's edits.
-    funnel.html(funnel_state_css(active=has_active_trial_filters()))
+    funnel.html(funnel_state_css(active=has_active_trial_filters() or eye_chosen()))
     data_panel.render_toggle(host)
     # The chips' menu closes A's cluster (◀ ▶ ⇅ 🔎 ✏️), so the chip
     # table below has the plot's whole width, and hiding it

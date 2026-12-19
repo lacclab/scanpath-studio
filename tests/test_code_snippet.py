@@ -39,9 +39,7 @@ def _state(kind: str = "static", **overrides) -> cs.ViewRequest:
             ),
         ),
         settings={**api.figure_options(kind), **figure},
-        participant="p1",
-        trial="t1",
-        **overrides,
+        **{"participant": "p1", "trial": "t1", **overrides},
     )
 
 
@@ -3133,3 +3131,34 @@ def test_null_side_filters_keep_the_shared_fixation_and_saccade_filters():
     assert "--compare-saccade-classes" not in command
     assert "--compare-fixation-flag" not in command
     assert "--fixation-flags-b" not in command
+
+
+@pytest.fixture
+def two_eye_fixations(tmp_path):
+    path = tmp_path / "binocular.csv"
+    path.write_text(
+        "participant_id,trial_id,x,y,duration_ms,timestamp_ms,EYE_USED\n"
+        "A,1,10,100,110,1000,LEFT\nA,1,14,100,110,1000,RIGHT\n"
+        "A,1,200,100,120,1250,LEFT\nA,1,206,100,120,1250,RIGHT\n"
+    )
+    return path
+
+
+def test_the_eye_filter_is_reproduced_by_the_code_and_the_command(
+    two_eye_fixations, tmp_path
+):
+    source = cs.SnippetSource(
+        kind=cs.SOURCE_FILES, options={"fixations": [two_eye_fixations]}
+    )
+    state = _state(participant="A", trial="1", eye="R")
+    python = cs.python_snippet(source, state)
+    assert "fixations = sps.choose_eye(fixations, 'R')" in python
+    data = _reproduced_traces(source, state, tmp_path / "right.html")
+    xs = [x for t in data if isinstance(t.get("x"), list) for x in t["x"]]
+    assert {14, 206} <= set(xs)
+    assert not {10, 200} & set(xs)
+    scope: dict = {}
+    exec(python, scope)  # noqa: S102 — the snippet under test
+    drawn = [x for t in scope["fig"].data if t.x is not None for x in t.x]
+    assert {14, 206} <= set(drawn)
+    assert not {10, 200} & set(drawn)

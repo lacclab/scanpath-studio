@@ -22,13 +22,21 @@ from streamlit_sortables import sort_items
 from . import column_names as cn
 from . import trial_filters as tf
 from .annotations import has_screen_annotations, known_tags
-from .constants import DEMO_CHOICE
-from .data import INTERNAL_COLUMNS, coerce_bool_or_na, frame_fingerprint, text_column
+from .constants import BOTH_EYES, DEMO_CHOICE
+from .data import (
+    INTERNAL_COLUMNS,
+    binocular_eyes,
+    choose_eye,
+    coerce_bool_or_na,
+    eyes_in,
+    frame_fingerprint,
+    text_column,
+)
 from .icons import ICONS, spoken
 from .keyword_check import check_keywords
 from .rail_form import current_form, drop_stale_multi, rail_column_names
 from .readings import single_valued_columns
-from .session_keys import COMPARE_SOURCE_STATE_KEY
+from .session_keys import COMPARE_SOURCE_STATE_KEY, SINGLE_EYE
 from .widget_model import ModelMenu
 
 if TYPE_CHECKING:
@@ -2057,3 +2065,90 @@ def _mirror_filter_selections(
     st.session_state[f"{prefix}_trial_filters_raw"] = {
         k: st.session_state[k] for k in keys if k in st.session_state
     }
+
+
+#: The eyes the open dataset offers to choose from (`binocular_eyes` of its
+#: fixations and samples as loaded), kept while the choice narrows the frames
+#: the panel sees.
+DATASET_EYES_KEY = "_dataset_eyes"
+_EYE_LABELS = {BOTH_EYES: "Both", "L": "Left", "R": "Right"}
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _binocular_eyes_cached(
+    _frame: pd.DataFrame,
+    cache_key: Hashable,  # noqa: ARG001 — the cache key
+) -> tuple[str, ...]:
+    return binocular_eyes(_frame)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _eye_rows(
+    _frame: pd.DataFrame,
+    eye: str,
+    cache_key: Hashable,  # noqa: ARG001 — the cache key
+) -> pd.DataFrame:
+    return choose_eye(_frame, eye)
+
+
+def apply_eye_choice(
+    fixations: pd.DataFrame, raw_gaze: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The open dataset's fixations and samples of the eye the **Eye** filter
+    chose, for every view; each table that names no such eye is kept whole.
+
+    Records the eyes the dataset offers (`DATASET_EYES_KEY`) first, from the
+    tables as loaded, so the filter stays on offer once it has narrowed them.
+    A choice the dataset does not offer (another dataset's, or a link's) reads
+    every eye."""
+    offered: set[str] = set()
+    for frame in (fixations, raw_gaze):
+        if "eye" in frame.columns:
+            offered |= set(
+                _binocular_eyes_cached(frame, cache_key=frame_fingerprint(frame))
+            )
+    st.session_state[DATASET_EYES_KEY] = tuple(sorted(offered))
+    eye = st.session_state.get(SINGLE_EYE, BOTH_EYES)
+    if eye not in offered:
+        return fixations, raw_gaze
+
+    def _of_eye(frame: pd.DataFrame) -> pd.DataFrame:
+        if eye not in eyes_in(frame):
+            return frame
+        return _eye_rows(frame, eye, cache_key=(frame_fingerprint(frame), eye))
+
+    return _of_eye(fixations), _of_eye(raw_gaze)
+
+
+def dataset_eyes() -> tuple[str, ...]:
+    """The eyes the open dataset's **Eye** filter offers: none unless some
+    reading has rows of two eyes."""
+    eyes = tuple(str(eye) for eye in st.session_state.get(DATASET_EYES_KEY) or ())
+    return eyes if len(eyes) > 1 else ()
+
+
+def eye_chosen() -> bool:
+    """Whether the **Eye** filter keeps one eye of the open dataset."""
+    eye = st.session_state.get(SINGLE_EYE, BOTH_EYES)
+    return bool(eye != BOTH_EYES and eye in st.session_state.get(DATASET_EYES_KEY, ()))
+
+
+def render_eye_choice(host: DeltaGenerator) -> None:
+    """The **Eye** filter, for a dataset with readings recorded with both eyes:
+    every view reads the chosen eye's fixations and samples."""
+    eyes = dataset_eyes()
+    if not eyes:
+        return
+    options = (BOTH_EYES, *eyes)
+    if st.session_state.get(SINGLE_EYE) not in options:
+        st.session_state[SINGLE_EYE] = BOTH_EYES
+    host.segmented_control(
+        "Eye",
+        options=options,
+        format_func=lambda eye: _EYE_LABELS.get(eye, eye),
+        key=SINGLE_EYE,
+        required=True,
+        help="These readings were recorded with both eyes. Choose one to read "
+        "its fixations and samples in every view, numbered 1, 2, … again. Both "
+        "reads the two eyes as one sequence, in time order.",
+    )

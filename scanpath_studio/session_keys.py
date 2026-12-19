@@ -427,6 +427,9 @@ COMPARE_IDENTITY_STATE_KEY = "_compare_selected_identity"
 FIX_RANGE_PARAM = "fix_range"
 #: *Keep this range across trials*: the fixation window applies to every
 #: trial, clamped to each one's length.
+#: The **Eye** filter: every eye (``Both``), or ``L`` / ``R`` of a recording
+#: that names each fixation's eye. On the wire as ``eye``.
+SINGLE_EYE = "single_eye"
 SINGLE_FIX_RANGE_ALL_TRIALS = "single_fix_range_all_trials"
 #: …on the wire, as "1" and only while it is on (off is the default).
 FIX_RANGE_ALL_TRIALS_PARAM = "fix_range_all_trials"

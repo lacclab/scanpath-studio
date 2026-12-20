@@ -31,9 +31,11 @@ For the corresponding Python keywords and CLI flags, use the
 <a class="sps-ctl sps-ctl--menu" data-label="Trial summary menu" href="../../../assets/screenshots/controls/chips.webp" title="Open full size"><img src="../../../assets/screenshots/controls/chips.webp" alt="The trial summary menu, opened from the pencil button" loading="lazy"></a>
 
 The bar above the plot: pick a dataset and a trial, step through the trials,
-and narrow, sort or label the list. Essentials has all of it except the slider,
-**⇅**, the filter (:material/filter_alt:) and the trial summary table with its
-pencil (:material/edit:), which are in Full.
+and narrow, sort or label the list. Under it, the trial summary table ends in
+its pencil (:material/edit:), and the data panel's button
+(:material/left_panel_open:) sits at the figure's top-left corner. Essentials
+has all of it except the slider, **⇅**, the filter (:material/filter_alt:) and
+the trial summary table with its pencil, which are in Full.
 
 | Control | What it does |
 | --- | --- |
@@ -53,12 +55,12 @@ pencil (:material/edit:), which are in Full.
 | :material/filter_alt: → **Excluding tags** | Hide trials with any of these tags, such as *To exclude*. |
 | :material/filter_alt: → **✕ Clear all filters** | Reset every filter in the panel. |
 | **Filtered:** line under the trial picker | Shown while any filter is on, with a dot on :material/filter_alt:: how many of the dataset's trials the filters keep, which filters they are, and **✕ Clear filters** to reset them all. |
-| :material/edit: → **Show the trial summary above the plot** | Show or hide the row of facts about the trial above the plot. |
+| :material/edit: → **Show the trial summary above the plot** | Show or hide the row of facts about the trial above the plot. While it is hidden, the pencil sits at the figure's top-left corner. |
 | :material/edit: → field lists | Drag fields between *Shown* and *Available* to choose the trial summary's fields, and drag within *Shown* to reorder them. *Available* holds every field with one value per trial: participant, text and condition columns, the columns of any metadata table you attached, and statistics such as reading time and fixation count. A Share link keeps the *Shown* list by the app's field names (`trial_summary_fields=participant_id,@fixation_count`; `trial_summary_fields_json=[]` for none). |
 | :material/edit: → **Field colors** | Give a field a highlight color. Its **✕** puts it back to the default gray. |
 | :material/edit: → :material/refresh: **Refresh fields** | Check again which fields have one value per trial. |
 | **Screen** and its **◀ ▶** | On a trial recorded over several screens: the screen to show. |
-| :material/left_panel_open: **Data panel** | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw (opening the panel if it is closed), and the line above the table sums them up: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
+| :material/left_panel_open: **Data panel**, at the figure's top-left corner | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw (opening the panel if it is closed), and the line above the table sums them up: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
 
 ## Plot controls
 
@@ -180,7 +182,7 @@ Click **Fixations** to edit the markers. The switch shows or hides them.
 | **Fixation index** → **Show** | Number each fixation in reading order. |
 | **Fixation index** → color, **Size** | Choose the numbers' size in every view. For one scanpath, choose their color here. When comparing two scanpaths, each number uses its scanpath’s fixation color, including during replay. |
 | **Marker appearance** → **Number position** | Put each number above its fixation, inside it, or below it. |
-| **Position on the text** → **Snap to line** | Move each fixation up or down onto its line of text. Choose **Show positions before snapping** above the figure to see the original trial coordinates beside the illustration, on the same axes. Downloads use the illustration. |
+| **Position on the text** → **Snap to line** | Move each fixation up or down onto its line of text. Downloads use the illustration. |
 | **Position on the text** → **Position** | Choose where on its line a snapped fixation sits. |
 
 ### :material/arrow_outward: Saccades

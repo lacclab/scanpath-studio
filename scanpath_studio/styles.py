@@ -522,6 +522,43 @@ def get_app_css() -> str:
        no box of its own; without this its empty element would still take a
        block gap above the figure while the panel is closed. */
     .st-key-data_panel_link { display: none; }
+    /* The buttons over the figure's top-left corner (`tabs._figure_tools`):
+       the data panel's, and the trial summary's ✏️ while the summary is
+       hidden. They take no height, so the figure starts where it would
+       without them, and sit in the empty left end of the row its zoom
+       buttons are in; a replay's toolbar there starts after them
+       (`insetToolbar`). An empty row takes no block gap either. */
+    .st-key-figure_tools {
+        position: relative;
+        z-index: 6;
+        height: 0;
+        overflow: visible;
+        align-items: flex-start !important;
+        padding: 3px 0 0 4px;
+    }
+    [data-testid="stLayoutWrapper"]:has(> .st-key-figure_tools) {
+        height: 0;
+        margin-bottom: 0 !important;
+    }
+    /* The open panel's row starts the button where the closed panel's
+       stood, so it stays under the pointer as the panel opens and closes. */
+    .st-key-data_panel_head { padding: 4px 0 0 4px; }
+    .st-key-figure_tools > div,
+    .st-key-chip_menu_cell > div,
+    .st-key-data_panel_head > div:has(.st-key-data_panel_toggle) {
+        flex: 0 0 auto !important;
+        width: auto !important;
+    }
+    :is(.st-key-figure_tools, .st-key-chip_menu_cell, .st-key-data_panel_head)
+        :is([data-testid="stPopoverButton"], [data-testid^="stBaseButton"]) {
+        min-height: 0 !important;
+        height: 1.68rem;
+        min-width: 2.3rem;
+        padding: 0.1rem 0.65rem !important;
+        border-radius: 999px !important;
+        font-size: 0.9rem !important;
+        background: var(--sps-page-bg);
+    }
     /* An icon-only *button* names itself with `icons.spoken`, an
        `<em>` in its label clipped the same way, so the glyph or icon stays
        all that is drawn. No button label uses emphasis for anything else
@@ -1098,7 +1135,11 @@ def get_app_css() -> str:
         white-space: nowrap;
         font-weight: 400;
     }
+    /* The header row is at least two lines tall, whether its labels wrap or
+       not, so a trial whose values widen a column keeps the plot below where
+       it was. */
     .sps-chip-table-wrap table.sps-chip-table thead th {
+        height: calc(2.5em + 0.28rem);
         padding-top: 0;
         vertical-align: bottom;
         white-space: normal;
@@ -1425,7 +1466,7 @@ def get_app_css() -> str:
         width: auto !important;
     }
     [class*="st-key-railbtn_"] > div + div { margin-left: 3px !important; }
-    /* The ⇅ 🔎 ◫ ✏️ cluster at the end of a trial row nests each trigger a few
+    /* The ⇅ 🔎 cluster at the end of a trial row nests each trigger a few
        blocks deep, and the usual 0.25rem under every block stacks up and lifts
        the pills above the ◀ ▶ beside them. Without those margins the cluster is
        one button tall; its own margin then puts its bottom where the ◀ ▶ end,
@@ -2444,10 +2485,15 @@ def get_app_css() -> str:
             z-index: 1;
         }
         __WORKSPACE_ROW__:has(.sps-browse[open]) { column-gap: 0.6rem !important; }
+        /* With the rail hidden the column holds only the button, which sits
+           a little lower than the column is tall: its own scroll box would
+           show a scrollbar where scrollbars take room, and that narrower box
+           clips the button's left edge. */
         __WORKSPACE_ROW__ > __RAIL_COLUMN__:has(.sps-browse[open]) {
             flex: 0 0 calc(var(--browse-width) + 0.5rem) !important;
             min-width: 0 !important;
             min-height: 2.75rem;
+            overflow: visible !important;
         }
         __WORKSPACE_ROW__:has(.sps-browse[open]) .st-key-scanpath_rail {
             display: none !important;

@@ -707,11 +707,13 @@ _TRUE_SCALE_TEMPLATE = """
   }
   // The Scanpath view's figure (`fit_window`): the height left between its
   // top and the window's bottom once the subtab bar under it (Annotations …
-  // Export) and whatever sits between the two are kept in view — so the bar
-  // is on screen without scrolling. Measured from the page's top, not the
-  // viewport's, so scrolling never resizes it. It may go below true size
-  // (as fitting the column's width already does), but not under `FIT_MIN`
-  // px. 0 when there is nothing to measure.
+  // Export) is kept in view — so the bar is on screen without scrolling.
+  // Measured from the page's top, not the viewport's, so scrolling never
+  // resizes it. What comes and goes between the two (a note, a heatmap's
+  // button) pushes the bar down instead of shrinking the figure, so the
+  // figure keeps its size as options and trials change. It may go below
+  // true size (as fitting the column's width already does), but not under
+  // `FIT_MIN` px. 0 when there is nothing to measure.
   function fitRoom(vh) {
     var fr = null;
     try { fr = window.frameElement; } catch (e) { fr = null; }
@@ -724,9 +726,24 @@ _TRUE_SCALE_TEMPLATE = """
     var below = 0, bars = doc.querySelectorAll('[role="tablist"]');
     for (var i = 0; i < bars.length; i++) {
       var bar = bars[i].getBoundingClientRect();
-      if (bar.top >= box.bottom - 1) { below = bar.bottom - box.bottom; break; }
+      if (bar.top >= box.bottom - 1) {
+        below = bar.bottom - box.bottom - between(fr);
+        break;
+      }
     }
     return vh - (box.top + scrolled) - below - 12 - 16;
+  }
+  // The height of what the page draws between this figure and the subtab
+  // bar: the figure's later siblings, up to the figure area's end
+  // (`tabs._reserve_plot_layout`'s notes under the figure included).
+  function between(fr) {
+    var total = 0, area = fr.closest(".st-key-scanpath_figure_area");
+    for (var n = fr; n && n !== area; n = n.parentElement) {
+      for (var s = n.nextElementSibling; s; s = s.nextElementSibling) {
+        total += s.getBoundingClientRect().height;
+      }
+    }
+    return area ? total : 0;
   }
   // The frame follows the figure's fitted height, so a figure scaled down
   // leaves no band below it and one scaled up is not cut off. Not in
@@ -768,12 +785,39 @@ _TRUE_SCALE_TEMPLATE = """
     if (transport) {
       transport.style.marginLeft = fitLeft + "px";
       transport.style.width = Math.min(columnWidth(), Math.round(W * base)) + "px";
+      insetToolbar(fitLeft);
     }
     outer.style.height = Math.round(H * base) + "px";
     fitFrame();
     outer.style.overflow = zoom > 1.001 ? "auto" : "hidden";
     outer.style.cursor = zoom > 1.001 ? "grab" : "";
     if (label) { label.textContent = Math.round(zoom * 100) + "%"; }
+  }
+  // The buttons the page lays over this frame's top-left corner
+  // (`tabs._figure_tools`): the toolbar row starts after them, so a replay's
+  // ▶ is never under them. Only a row level with this frame's top counts.
+  function figureTools() {
+    try {
+      return window.frameElement.ownerDocument.querySelector(".__TOOLS__");
+    } catch (e) { return null; }
+  }
+  function insetToolbar(fitLeft) {
+    var tools = figureTools(), right = 0, fr = null;
+    try { fr = window.frameElement; } catch (e) { fr = null; }
+    if (tools && fr) {
+      var top = fr.getBoundingClientRect();
+      tools.querySelectorAll("button").forEach(function(b) {
+        var r = b.getBoundingClientRect();
+        if (r.width && Math.abs(r.top - top.top) < BAR && r.left < top.right) {
+          right = Math.max(right, r.right - top.left);
+        }
+      });
+    }
+    var pad = right ? Math.max(0, Math.ceil(right) + 6 - fitLeft) + "px" : "";
+    if (transport.style.paddingLeft !== pad) {
+      transport.style.boxSizing = "border-box";
+      transport.style.paddingLeft = pad;
+    }
   }
   // Zoom about a viewport-relative anchor so the point under the cursor (or the
   // centre, for the buttons) stays put.
@@ -811,6 +855,9 @@ _TRUE_SCALE_TEMPLATE = """
         });
         var main = window.frameElement.closest('[data-testid="stMain"]');
         watch.observe(main || window.frameElement.ownerDocument.body);
+        // A button added over the corner, which moves nothing else.
+        var tools = figureTools();
+        if (tools) { watch.observe(tools); }
         window.addEventListener("pagehide", function() { watch.disconnect(); });
       }
       window.addEventListener("pagehide", function() {
@@ -1104,6 +1151,7 @@ def _true_scale_html(
         .replace("__FIT__", "true" if fit_window and max_height is None else "false")
         .replace("__FIT_MIN__", str(_FIT_WINDOW_MIN_PX))
         .replace("__ZMAX__", str(_ZOOM_MAX))
+        .replace("__TOOLS__", f"st-key-{FIGURE_TOOLS_KEY}")
         .replace("__W__", str(int(width)))
         .replace("__H__", str(int(height)))
         .replace("__KEY__", key)
@@ -4829,7 +4877,7 @@ def _no_fixations_note(
 ) -> str:
     """What a trial with no fixations shows, and what it cannot.
 
-    Said above the plot, because the rail alone can only grey a control: a
+    Said with the plot, because the rail alone can only grey a control: a
     raw-gaze-only trial draws its samples as recorded and nothing else of the
     scanpath, and "nothing is detected from the samples" is the fact that
     explains every greyed control at once. ``""`` for a trial with fixations,
@@ -7154,8 +7202,8 @@ def _render_trial_condition_chips(
 def _render_chip_menu(
     host: DeltaGenerator, words: pd.DataFrame, fixations: pd.DataFrame
 ) -> None:
-    """The ✏️ chips menu at the end of A's trial row: show or hide the chips
-    above the plot, and pick and order their fields.
+    """The ✏️ chips menu, in ``host`` (`_chip_menu_slot`): show or hide the
+    chips above the plot, and pick and order their fields.
 
     Hiding keeps ``trial_chip_fields``, so showing them again restores the same
     row; it applies to Compare's table too."""
@@ -7170,6 +7218,9 @@ def _render_chip_menu(
         width="content",
         wrap=True,
         key="iconpop_chip_fields",
+        # Its open state is kept, so the menu stays open when its own switch
+        # moves it between the summary's row and the figure's corner.
+        on_change="rerun",
     ):
         edit_model(
             st.container(key=SINGLE_SHOW_CHIPS).toggle,
@@ -7743,19 +7794,15 @@ class _StaticView:
 
     settings: FigureSettings
     viz_settings: dict[str, Any]
-    #: Why the figure is an illustration (snapping, drift correction, …).
-    detected_reasons: list[str]
     canvas: tuple[int, int]
     save_slug: str
     combo_row: Callable[[], dict[str, Any] | None]
     #: The card that covers the plot while it draws.
     loading_slot: DeltaGenerator
-    #: The notes and switches drawn just above the plot.
-    notes_slot: DeltaGenerator
 
 
 def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Figure:
-    """Draw the static Scanpath figure and the notes above it; returns it.
+    """Draw the static Scanpath figure and the notes under it; returns it.
 
     The corrected frame (``plot_fixations``) is built by the caller and shared
     with the animation and comparison paths. Only the static figure can colour
@@ -7791,31 +7838,19 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
             trial=reading.trial,
             combo_row=view.combo_row,
         )
-        preview_positions = _position_preview_switch(reading, view)
-        left, right = (
-            st.columns(2)
-            if preview_positions
-            else (contextlib.nullcontext(), contextlib.nullcontext())
-        )
-        with left:
-            if preview_positions:
-                st.caption("Illustration · figure selected for export")
-            render_true_scale_chart(
+        render_true_scale_chart(
+            displayed_fig,
+            key=DATA_PANEL_PLOT_KEY,
+            download_name=f"scanpath_{_safe_filename(view.save_slug)}",
+            alt=_scanpath_alt(
+                reading.participant,
+                _metadata_mod.trial_text_id(reading.plot_fixations, reading.words)
+                or reading.trial,
+                len(reading.fixations),
                 displayed_fig,
-                key=DATA_PANEL_PLOT_KEY,
-                download_name=f"scanpath_{_safe_filename(view.save_slug)}",
-                alt=_scanpath_alt(
-                    reading.participant,
-                    _metadata_mod.trial_text_id(reading.plot_fixations, reading.words)
-                    or reading.trial,
-                    len(reading.fixations),
-                    displayed_fig,
-                ),
-                fit_window=True,
-            )
-        if preview_positions:
-            with right:
-                _render_unsnapped_preview(reading, view, static_settings, displayed_fig)
+            ),
+            fit_window=True,
+        )
     _offer_heatmap_range_pin(displayed_fig, static_settings)
     note = _full_screen_note(view.viz_settings, canvas_width, canvas_height)
     if note and (static_settings.x_field, static_settings.y_field) == ("x", "y"):
@@ -7868,83 +7903,6 @@ def _offer_heatmap_range_pin(fig: go.Figure, static_settings: FigureSettings) ->
                 help="Keep the raw values shown on this reading’s word-box legend as the fixed range.",
             )
             break
-
-
-def _position_preview_switch(reading: _StaticReading, view: _StaticView) -> bool:
-    """*Show positions before snapping*, offered while the figure snaps
-    fixations to lines. It turns off when another reading is selected."""
-    if "fixations snapped to lines" not in view.detected_reasons or reading.words.empty:
-        return False
-    preview_scope = (
-        current_dataset_token(),
-        reading.participant,
-        reading.trial,
-        reading.screen,
-    )
-    if st.session_state.get("_position_preview_scope") != preview_scope:
-        st.session_state.pop("preview_unsnapped_positions", None)
-        st.session_state["_position_preview_scope"] = preview_scope
-    return bool(
-        view.notes_slot.toggle(
-            "Show positions before snapping",
-            key="preview_unsnapped_positions",
-            help="Compare the illustration with the trial’s original fixation coordinates on identical axes. Imports with missing coordinates may use word-box centers.",
-        )
-    )
-
-
-def _render_unsnapped_preview(
-    reading: _StaticReading,
-    view: _StaticView,
-    static_settings: FigureSettings,
-    displayed_fig: go.Figure,
-) -> None:
-    """The reading's fixations at the trial's own coordinates, on the
-    displayed figure's axes, beside it."""
-    reasons = [
-        reason
-        for reason in view.detected_reasons
-        if reason != "fixations snapped to lines"
-        and not reason.startswith("drift correction:")
-    ]
-    original = static_settings.with_overrides(
-        fixation_snap_to_line=False,
-        show_connectors=False,
-        illustration_reasons=tuple(
-            resolve_label_reasons(
-                view.viz_settings.get("illustration_label", "Auto"), reasons
-            )
-        ),
-    )
-    preview = _cached_scanpath_figure(
-        reading.words,
-        reading.window_fixations,
-        original,
-        reading.raw_gaze,
-        fig_key=_figure_input_key(
-            reading.words,
-            reading.window_fixations,
-            {
-                **original.for_builder(accepted("static")),
-                "raw_gaze": reading.raw_gaze,
-                "column_labels": original.column_labels,
-                "color_categories": original.color_categories,
-            },
-        ),
-    )
-    preview.update_layout(
-        xaxis_range=displayed_fig.layout.xaxis.range,
-        yaxis_range=displayed_fig.layout.yaxis.range,
-        width=displayed_fig.layout.width,
-        height=displayed_fig.layout.height,
-    )
-    st.caption("Trial coordinates before snapping")
-    render_true_scale_chart(
-        preview,
-        key="unsnapped_preview",
-        fit_window=True,
-        alt=f"Fixation positions before snapping for {reading.participant}, {reading.trial}.",
-    )
 
 
 @dataclass(frozen=True)
@@ -8142,9 +8100,8 @@ class _ChipsInput:
 def _render_reading_chips(chips: _ChipsInput) -> None:
     """The condition chips above the plot: A's row, or one table of every
     reading drawn while comparing."""
-    # The ✏️ menu that picks the fields — and hides the row — is
-    # at the end of A's trial row (`_render_chip_menu`), so the table has
-    # the plot's whole width.
+    # The ✏️ menu that picks the fields — and hides the row — ends the
+    # table's row (`_render_chip_menu`).
     chip_fields = st.session_state.get("trial_chip_fields") or []
     if st.session_state.get(SINGLE_SHOW_CHIPS, True):
         if chips.comparing and chips.compare_meta:
@@ -8303,11 +8260,10 @@ def _render_trial_filters(
 ) -> None:
     """Every way to narrow the pool, behind one funnel.
 
-    The funnel and the chips' menu are each their own Full-only
-    container, so each stays a direct child of the ``railbtn_*``
-    cluster and lays out as the cluster's other cells do. In Essentials
-    they stay in the page, hidden, with their values, and a ＋ More
-    list takes the cell."""
+    The funnel is its own Full-only container, so it stays a direct child
+    of the ``railbtn_*`` cluster and lays out as the cluster's other cells
+    do. In Essentials it stays in the page, hidden, with its values, and a
+    ＋ More list takes the cell."""
     funnel = ui_mode.advanced_only(host, "trial_filters")
     pop = funnel.popover(
         "Filter the trial list",
@@ -8324,14 +8280,6 @@ def _render_trial_filters(
     render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
     # After the filters, so the dot reflects this run's edits.
     funnel.html(funnel_state_css(active=has_active_trial_filters() or eye_chosen()))
-    data_panel.render_toggle(host)
-    # The chips' menu closes A's cluster (◀ ▶ ⇅ 🔎 ✏️), so the chip
-    # table below has the plot's whole width, and hiding it
-    # leaves no row behind. Drawn here, before the table reads
-    # `trial_chip_fields`, so an edit applies the same run.
-    _render_chip_menu(
-        ui_mode.advanced_only(host, "chip_fields"), words_all, fixations_all
-    )
     ui_mode.render_more_popover(
         ui_mode.simple_only(host, "picker_more"),
         "picker",
@@ -8344,17 +8292,42 @@ class _PlotLayout(NamedTuple):
 
     compare_slot: DeltaGenerator
     chips_slot: DeltaGenerator
+    #: Where the trial summary's ✏️ menu goes this run (`_chip_menu_slot`).
+    chip_menu_slot: DeltaGenerator
     #: The data panel's column, while the panel is open.
     data_panel_slot: DeltaGenerator | None
+    #: The row above the open panel's table, which the table switch goes in.
+    data_panel_head: DeltaGenerator | None
     plot_notes_slot: DeltaGenerator
     plot_slot: DeltaGenerator
     plot_loading_slot: DeltaGenerator
+    #: Notes on the figure that come and go with the trial or an option, under
+    #: it so the figure keeps its place (and its size: `fitRoom`).
+    figure_notes_slot: DeltaGenerator
     subtabs_slot: DeltaGenerator
+
+
+#: The buttons over the empty left end of the row the zoom buttons sit in,
+#: above the figure (`styles.py`, and `_TRUE_SCALE_TEMPLATE`'s
+#: ``insetToolbar``, which keeps a replay's ▶ clear of them).
+FIGURE_TOOLS_KEY = "figure_tools"
+
+
+def _figure_tools(host: DeltaGenerator) -> DeltaGenerator:
+    """The row of buttons over the figure's top-left corner. Drawn every run,
+    empty or not, so the figure below keeps its place in the tree."""
+    return host.container(
+        key=FIGURE_TOOLS_KEY,
+        horizontal=True,
+        width="content",
+        gap="small",
+        vertical_alignment="center",
+    )
 
 
 def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
     """Reserve, in ``host``, the slots the Scanpath view fills once the reading
-    is resolved."""
+    is resolved, and draw the data panel's button into its place."""
     # Slots filled once the selection is resolved (chips need the trial).
     #
     # Creation order *is* screen order, so these reservations are the whole
@@ -8365,18 +8338,34 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
     # Keyed containers double as welcome-tour spotlight targets.
     compare_slot = host.container(key="tour_grp_compare_picker")
     # Full-only: Essentials hides the trial summary table (the wrapper is
-    # drawn either way, so the figure keeps its position).
-    chips_slot = ui_mode.advanced_only(host, ui_mode.TRIAL_CHIPS).container(
-        key="tour_grp_chips"
+    # drawn either way, so the figure keeps its position). Its ✏️ menu ends
+    # the table's row, so the menu reads as the table's own.
+    chips_row = ui_mode.advanced_only(host, ui_mode.TRIAL_CHIPS).container(
+        key="tour_grp_chips",
+        horizontal=True,
+        gap="small",
+        vertical_alignment="center",
     )
+    chips_slot = chips_row.container(width="stretch")
+    chips_menu_cell = chips_row.container(width="content", key="chip_menu_cell")
     # The data panel, when open, takes a column left of the figure; the
-    # subtabs below keep the plot column's whole width.
-    data_panel_slot = None
+    # subtabs below keep the plot column's whole width. Its button sits at
+    # the figure area's top-left corner, open or closed: over the figure's
+    # toolbar row while closed, and before the open panel's table switch,
+    # so it is where the table appears and stays put as it opens.
+    data_panel_slot = data_panel_head = None
     figure_area: Any = host.container(key="scanpath_figure_area")
     if data_panel.panel_table() is not None:
         panel_col, figure_col = figure_area.columns(
             [1.35, 2.65], gap="small", vertical_alignment="top"
         )
+        data_panel_head = panel_col.container(
+            key="data_panel_head",
+            horizontal=True,
+            gap="small",
+            vertical_alignment="center",
+        )
+        data_panel.render_toggle(data_panel_head)
         # Filled once the reading is resolved. A plain container, not an
         # `st.empty`: a placeholder drawn first would replace the panel on
         # every rerun, remounting the table (losing its scroll) and the link.
@@ -8387,9 +8376,13 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
         # stage, so the figure is always the stage's second child and a
         # figure already on screen stays put while the next one is built.
         plot_notes_slot = st.container()
+        tools = _figure_tools(figure_area)
+        if data_panel_slot is None:
+            data_panel.render_toggle(tools)
         plot_slot = st.container(key="tour_grp_plot")
         # The stage's first child: the size box + loading card (styles.py).
         plot_loading_slot = plot_slot.empty()
+        figure_notes_slot = st.container(key="figure_notes")
 
     # Keep the panels immediately below the plot even when the controls
     # extend farther down the right side.
@@ -8397,12 +8390,26 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
     return _PlotLayout(
         compare_slot,
         chips_slot,
+        _chip_menu_slot(chips_menu_cell, tools),
         data_panel_slot,
+        data_panel_head,
         plot_notes_slot,
         plot_slot,
         plot_loading_slot,
+        figure_notes_slot,
         subtabs_slot,
     )
+
+
+def _chip_menu_slot(
+    summary_cell: DeltaGenerator, figure_tools: DeltaGenerator
+) -> DeltaGenerator:
+    """The trial summary's ✏️ menu's place: the end of the summary's row, or,
+    while the summary is hidden, the buttons over the figure's corner, so
+    the menu that shows it again takes no row of its own."""
+    st.session_state.setdefault(SINGLE_SHOW_CHIPS, True)
+    shown = bool(st.session_state.get(SINGLE_SHOW_CHIPS))
+    return ui_mode.advanced_only(summary_cell if shown else figure_tools, "chip_fields")
 
 
 @dataclass(frozen=True)
@@ -8595,6 +8602,7 @@ def _render_scanpath_view_without_data(
             )
         if st.session_state.setdefault(SINGLE_ANIMATE, False):
             _render_idle_transport(st.container(key="no_dataset_transport"))
+        _render_idle_figure_tools(_figure_tools(plot_col))
         figure_renderer(
             st.container(
                 key="no_dataset_figure",
@@ -8683,10 +8691,9 @@ def _render_idle_screen_navigator(host: DeltaGenerator) -> None:
 
 
 def _render_idle_trial_filters(host: DeltaGenerator) -> None:
-    """The trial row's filter cell with no dataset open: the 🔎 filters, the
-    data panel's button, the ✏️ trial summary menu and Essentials' ＋ More,
-    each where `_render_trial_filters` draws it, disabled and under a key of
-    its own."""
+    """The trial row's filter cell with no dataset open: the 🔎 filters and
+    Essentials' ＋ More, each where `_render_trial_filters` draws it,
+    disabled and under a key of its own."""
     ui_mode.advanced_only(host, "trial_filters").popover(
         "Filter the trial list",
         icon=_FILTER_ICON,
@@ -8695,6 +8702,20 @@ def _render_idle_trial_filters(host: DeltaGenerator) -> None:
         disabled=True,
         key="iconpop_no_dataset_filter_trials",
     )
+    ui_mode.simple_only(host, "picker_more").popover(
+        "More",
+        icon=ICONS["add"],
+        width="content",
+        help="Open a dataset to see what Full adds to the trial list.",
+        disabled=True,
+        key="iconpop_more_no_dataset_picker",
+    )
+
+
+def _render_idle_figure_tools(host: DeltaGenerator) -> None:
+    """The buttons over the figure's corner with no dataset open: the data
+    panel's and the trial summary's ✏️ menu, where a dataset's view draws
+    them while the summary is hidden, disabled and under keys of their own."""
     host.button(
         spoken("Show the data panel"),
         icon=ICONS["data_panel_open"],
@@ -8711,14 +8732,6 @@ def _render_idle_trial_filters(host: DeltaGenerator) -> None:
         help="Open a dataset to choose the trial summary’s fields.",
         disabled=True,
         key="iconpop_no_dataset_chip_fields",
-    )
-    ui_mode.simple_only(host, "picker_more").popover(
-        "More",
-        icon=ICONS["add"],
-        width="content",
-        help="Open a dataset to see what Full adds to the trial list.",
-        disabled=True,
-        key="iconpop_more_no_dataset_picker",
     )
 
 
@@ -9446,6 +9459,9 @@ def _render_selection(inputs: _TabInputs) -> _Selection:
             frames.fixations_all,
         )
         layout = _reserve_plot_layout(plot_col)
+        # Before the table reads `trial_chip_fields`, so an edit applies the
+        # same run.
+        _render_chip_menu(layout.chip_menu_slot, frames.words_all, frames.fixations_all)
 
     # A dataset that fails its data checks badly (most fixations at 0 ms, most
     # positions missing) still draws a plausible figure; say so above it.
@@ -10090,9 +10106,9 @@ def _illustrated_settings(
     base: _FigureBase,
     window: _FixWindow,
     plan: _ComparePlan,
-) -> tuple[Any, FigureSettings]:
-    """The illustration label's reasons, set on both settings, and the
-    settings the figure builders draw with."""
+) -> FigureSettings:
+    """The settings the figure builders draw with, the illustration label's
+    reasons set on them and on the view's settings."""
     cmp = ctx.compare
     mode = cmp.mode
     inputs = ctx.inputs
@@ -10184,7 +10200,7 @@ def _illustrated_settings(
             else None,
         ),
     )
-    return detected_reasons, render_settings
+    return render_settings
 
 
 class _Drift(NamedTuple):
@@ -10362,7 +10378,6 @@ class _FigurePlan:
     window: _FixWindow
     drift: _Drift
     frames: _CompareFrames
-    detected_reasons: Any
     settings: FigureSettings
 
 
@@ -10379,9 +10394,7 @@ def _plan_figure(ctx: _ViewContext, rail: _RailResult) -> _FigurePlan | None:
         return None
     plan = _plan_compare(ctx, rail, base)
     window = _window_fixations(ctx, viz_settings)
-    detected_reasons, render_settings = _illustrated_settings(
-        ctx, rail, base, window, plan
-    )
+    render_settings = _illustrated_settings(ctx, rail, base, window, plan)
     drift = _correct_drift(ctx, viz_settings, window)
     _render_view_reading_labels(ctx, rail.modes.compare_labels, drift)
     return _FigurePlan(
@@ -10390,7 +10403,6 @@ def _plan_figure(ctx: _ViewContext, rail: _RailResult) -> _FigurePlan | None:
         window,
         drift,
         _merged_compare_frames(ctx, plan, drift, base.fields),
-        detected_reasons,
         render_settings,
     )
 
@@ -10635,12 +10647,13 @@ def _overlay_warning(ctx: _ViewContext, figure: _FigurePlan) -> None:
 
 
 def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
-    """The notes above the figure: raw gaze it cannot draw, a reading
-    without fixations, and the fixation windows."""
+    """The notes on the figure: raw gaze it cannot draw, a reading without
+    fixations, and the fixation windows, under it; and two readings that
+    can't share one plot, above it."""
     trial, cmp = ctx.trial, ctx.compare
     reading = trial.reading
     raw_gaze = ctx.inputs.frames.raw_gaze
-    plot_notes_slot = ctx.selection.layout.plot_notes_slot
+    notes = ctx.selection.layout.figure_notes_slot
     _overlay_warning(ctx, figure)
     compare_raw_gaze = figure.compare.raw_gaze
     window = figure.window
@@ -10662,11 +10675,11 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
         and trial.has_raw_gaze
         and window.timed_a is None
     ):
-        plot_notes_slot.caption(
+        notes.caption(
             "Raw gaze playback needs samples with recorded timestamps and screen coordinates."
         )
     if raw_gaze_missing:
-        plot_notes_slot.warning(raw_gaze_missing, icon=ICONS["warning"])
+        notes.warning(raw_gaze_missing, icon=ICONS["warning"])
     no_fixations_note = _no_fixations_note(
         trial_has_fixations=trial.has_fixations,
         trial_has_raw_gaze=trial.has_raw_gaze,
@@ -10680,8 +10693,7 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
         screen=reading.screen is not None,
     )
     if no_fixations_note:
-        # Above the stage, like every other pre-figure note.
-        plot_notes_slot.caption(no_fixations_note)
+        notes.caption(no_fixations_note)
     window_note = _fix_window_note(
         window.fix_range if window.windowed else None,
         window.full_fix_range,
@@ -10690,7 +10702,7 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
         essentials=ui_mode.is_simple(),
     )
     if window_note:
-        plot_notes_slot.info(window_note, icon=ICONS["plot_filter"])
+        notes.info(window_note, icon=ICONS["plot_filter"])
 
 
 class _DrawnFigure(NamedTuple):
@@ -10809,12 +10821,10 @@ def _draw_view_figure(
                 _StaticView(
                     settings=figure.settings,
                     viz_settings=rail.viz_settings,
-                    detected_reasons=figure.detected_reasons,
                     canvas=reading.canvas,
                     save_slug=save_slug,
                     combo_row=rail.combo_row,
                     loading_slot=layout.plot_loading_slot,
-                    notes_slot=layout.plot_notes_slot,
                 ),
             )
     return _DrawnFigure(
@@ -10915,6 +10925,7 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
             plot_fixations if linkable else window.fixations,
             link,
             scope,
+            head=layout.data_panel_head,
         )
 
 

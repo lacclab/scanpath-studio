@@ -170,6 +170,7 @@ VIEWS = {
         {md.TRIAL_SESSION_KEY: _trial_halves()},
         {metadata_filter_key("half", grain="trial"): ["x"]},
     ),
+    "scanpath · summary hidden": (VIEW_SCANPATH, {"single_show_chips": False}),
     "scanpath · fixations panel": (VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
     "scanpath · AOIs panel": (VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
     "scanpath · panel closed, last AOIs": (

@@ -75,7 +75,7 @@ def _column_unique_strs(
 
 
 @st.cache_data(show_spinner=False)
-def _numeric_column_bounds(
+def numeric_column_bounds(
     _df: pd.DataFrame,
     column: str,
     cache_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
@@ -250,7 +250,7 @@ _FILTER_FIELD_LABELS = {
 
 # Built-in sources (no wizard) auto-offer these known trial-level conditions when
 # present; the Upload source uses the fields the user chose in the wizard.
-_DEFAULT_FILTER_FIELDS = [
+DEFAULT_FILTER_FIELDS = [
     "question_preview",
     "difficulty_level",
     "repeated_reading_trial",
@@ -965,7 +965,7 @@ def _filter_fields_for(
     if filter_fields is None:
         filter_fields = [
             c
-            for c in _DEFAULT_FILTER_FIELDS
+            for c in DEFAULT_FILTER_FIELDS
             if c in words.columns or c in fixations.columns
         ]
     return cast("Sequence[str]", filter_fields)
@@ -1099,7 +1099,7 @@ def _numeric_filter_fields(
             continue
         if not pd.api.types.is_numeric_dtype(frame[col]):
             continue
-        bounds = _numeric_column_bounds(
+        bounds = numeric_column_bounds(
             frame, col, cache_key=(frame_fingerprint(frame), col)
         )
         if bounds is None:

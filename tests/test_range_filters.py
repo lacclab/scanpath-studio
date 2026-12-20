@@ -272,7 +272,7 @@ class TestTheBundledDemoOffersOne:
         return sps_data.harmonize_frames(words, fixations)
 
     def test_it_is_offered(self):
-        assert "TRIAL_INDEX" in trial_filters_ui._DEFAULT_FILTER_FIELDS
+        assert "TRIAL_INDEX" in trial_filters_ui.DEFAULT_FILTER_FIELDS
 
     def test_the_demo_actually_carries_it_as_a_trial_level_column(self):
         """Offered is not the same as present: the field list is intersected
@@ -285,7 +285,7 @@ class TestTheBundledDemoOffersOne:
 
     def test_it_resolves_to_an_integer_slider(self):
         words, _ = self._demo_frames()
-        bounds = trial_filters_ui._numeric_column_bounds(
+        bounds = trial_filters_ui.numeric_column_bounds(
             words, "TRIAL_INDEX", cache_key="demo"
         )
         assert bounds is not None

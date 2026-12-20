@@ -2013,6 +2013,148 @@ def per_participant_trend(
     return out.sort_values(["participant_id", "trial_index"]).reset_index(drop=True)
 
 
+# --- Datasets compared in one pool ------------------------------------------
+
+#: The column naming the dataset each row of a combined pool came from
+#: (:func:`combine_datasets`): a field the groups can split or filter by.
+DATASET_COLUMN = "dataset"
+
+#: One dataset's tables, as :func:`combine_datasets` takes them.
+DatasetTables = tuple[pd.DataFrame, pd.DataFrame | None]
+
+
+def combine_datasets(
+    datasets: Mapping[str, DatasetTables],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Several datasets' Words and Fixations tables as one pool to group.
+
+    ``datasets`` maps each dataset's name to its normalized ``(words,
+    fixations)``; the first is the pool's own dataset. Every row gets the
+    name in :data:`DATASET_COLUMN` (replacing a column of that name), so a
+    group is a dataset, or a dataset narrowed by its own fields.
+
+    The datasets' readers are different people even when two studies use
+    the same IDs, so the other datasets' participant IDs are qualified with
+    their dataset's name (``"<dataset> · <participant>"``, the namespacing
+    Compare uses); the first keeps its own, which its metadata, annotations
+    and trial filters are keyed by. Text IDs are kept, so a text two datasets
+    share is one text: a dataset that lacks a more specific text column the
+    other has (``unique_text_id``) fills it from its own text column.
+
+    A reading measure is offered only when every dataset carries it, so its
+    column is dropped where one dataset lacks it: one group would otherwise
+    read empty beside the other.
+    """
+    if not datasets:
+        raise ValueError("Name at least one dataset to combine.")
+    names = [str(name) for name in datasets]
+    if any(not name.strip() for name in names) or len(set(names)) != len(names):
+        raise ValueError("Each combined dataset needs its own, non-blank name.")
+    from .data import empty_fixations_frame
+
+    tables = [
+        (str(name), words, empty_fixations_frame() if fix is None else fix)
+        for name, (words, fix) in datasets.items()
+    ]
+    words = _combined_table([(n, w) for n, w, _ in tables], TableKind.WORDS)
+    fixations = _combined_table([(n, f) for n, _, f in tables], TableKind.FIXATIONS)
+    return words, fixations
+
+
+#: What a compared dataset's filters can hold, as a recipe records them in
+#: its ``selection``: readers, values of trial-level fields, numeric ranges.
+DATASET_SELECTION_KEYS = ("participants", "conditions", "ranges")
+
+
+def narrow_dataset(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame | None,
+    selection: Mapping[str, Any] | None,
+) -> DatasetTables:
+    """One dataset's tables narrowed to ``selection``'s readings, before
+    :func:`combine_datasets` stacks them.
+
+    ``selection`` holds ``participants`` (the dataset's own IDs),
+    ``conditions`` (``{field: [values]}``, a reading kept when its value is
+    one of them) and ``ranges`` (``{field: [low, high]}``, inclusive); each
+    keeps whole readings (`data.select_trials`), so a reading's words and
+    fixations stay together. An empty or absent selection keeps everything.
+    """
+    if not selection:
+        return words, fixations
+    if unknown := set(selection) - set(DATASET_SELECTION_KEYS):
+        raise ValueError(
+            f"Unsupported dataset filter: {', '.join(sorted(map(str, unknown)))}."
+        )
+    from .data import empty_fixations_frame, filter_trials
+
+    fix = empty_fixations_frame() if fixations is None else fixations
+    participants = selection.get("participants")
+    conditions = {
+        str(name): set(values)
+        for name, values in (selection.get("conditions") or {}).items()
+    }
+    ranges = {
+        str(name): (float(bounds[0]), float(bounds[1]))
+        for name, bounds in (selection.get("ranges") or {}).items()
+    }
+    if missing := (set(conditions) | set(ranges)) - {*words.columns, *fix.columns}:
+        raise ValueError(
+            f"The dataset has no field {', '.join(sorted(missing))} to filter by."
+        )
+    words, fix = filter_trials(
+        words,
+        fix,
+        participants=None if participants is None else {str(p) for p in participants},
+        metadata=conditions or None,
+        ranges=ranges or None,
+    )
+    return words, (None if fixations is None else fix)
+
+
+def _combined_table(
+    frames: Sequence[tuple[str, pd.DataFrame]], kind: TableKind
+) -> pd.DataFrame:
+    """One table kind of :func:`combine_datasets`, its datasets stacked."""
+    from .data import TEXT_ID_COLUMNS, stable_id, text_column
+    from .readings import COMPARE_DATASET_SEP, align_compare_frames
+
+    present = [frame for _, frame in frames if not frame.empty]
+    # A dataset with no rows of this table carries none of its measures.
+    shared = set.intersection(
+        *(set() if frame.empty else set(frame.columns) for _, frame in frames)
+    )
+    unshared_measures = {
+        m.column for m in MEASURES.values() if m.frame == kind
+    } - shared
+    text_columns = [c for c in TEXT_ID_COLUMNS if any(c in frame for frame in present)]
+    parts = []
+    for index, (name, frame) in enumerate(frames):
+        if frame.empty:
+            continue
+        part = frame.drop(columns=list(unshared_measures & set(frame.columns)))
+        part[DATASET_COLUMN] = name
+        if index and "participant_id" in part:
+            part["participant_id"] = (
+                name + COMPARE_DATASET_SEP + stable_id(part["participant_id"])
+            )
+        own = text_column(frame)
+        for column in text_columns:
+            if column not in part and own is not None:
+                part[column] = frame[own]
+        parts.append(part)
+    if not parts:
+        empty = frames[0][1].iloc[:0].copy()
+        empty[DATASET_COLUMN] = pd.Series(dtype="string")
+        return empty
+    aligned, _ = align_compare_frames(*parts)
+    combined = pd.concat(aligned, ignore_index=True)
+    combined.attrs = {}
+    # A few names over every row of the pool.
+    combined[DATASET_COLUMN] = combined[DATASET_COLUMN].astype("category")
+    return combined
+
+
 # --- Groups + group comparison ----------------------------------------------
 
 

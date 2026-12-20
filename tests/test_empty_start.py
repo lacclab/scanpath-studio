@@ -145,8 +145,8 @@ def _shows_the_scanpath_page_without_a_scanpath(at: AppTest) -> None:
     assert trial.disabled and not trial.options
     assert at.button(key="single_no_dataset_prev_trial").disabled
     assert at.button(key="single_no_dataset_next_trial").disabled
-    # The row's ⇅ 🔎 and Essentials' ＋ More, each in its usual cell, and
-    # the ◫ ✏️ over the figure's corner, where a hidden summary puts them.
+    # The row's ⇅ 🔎 ✏️ and Essentials' ＋ More, each in its usual cell, and
+    # the ◫ over the figure's corner.
     popovers = {p.key: p for p in at.get("popover")}
     for key, cell in (
         ("iconpop_sort_trial_single_no_dataset", "railbtn_single_sort"),
@@ -158,7 +158,6 @@ def _shows_the_scanpath_page_without_a_scanpath(at: AppTest) -> None:
         assert cell in keys_around(at, key), key
     assert at.button(key="no_dataset_data_panel_toggle").disabled
     assert "figure_tools" in keys_around(at, "no_dataset_data_panel_toggle")
-    assert "figure_tools" in keys_around(at, "iconpop_no_dataset_chip_fields")
     # The mode's subtabs under the frame, the open one saying what it needs.
     simple = at.session_state[ui_mode.UI_MODE] == ui_mode.SIMPLE
     labels = subtab_labels_for(

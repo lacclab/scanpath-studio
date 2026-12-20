@@ -1,1 +1,1 @@
-Notes about missing raw gaze or fixations and the fixation window now appear under the figure, and the figure keeps its place and size when you change trials, presets or options.
+Notes that come and go with the trial or the settings (missing raw gaze or fixations, the fixation window, the settings Essentials hides) now appear under the figure, and the figure keeps its place and size as you step through trials, switch presets or open the data panel.

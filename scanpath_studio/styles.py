@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from scanpath_studio.constants import (
+    DATA_PANEL_CLOSED_CLASS,
     SELECTOR_ROW_FLOOR_CAPS,
     SELECTOR_ROW_FLOORS_REM,
     SELECTOR_ROW_WRAP_REM,
@@ -523,12 +524,11 @@ def get_app_css() -> str:
        no box of its own; without this its empty element would still take a
        block gap above the figure while the panel is closed. */
     .st-key-data_panel_link { display: none; }
-    /* The buttons over the figure's top-left corner (`tabs._figure_tools`):
-       the data panel's, and the trial summary's ✏️ while the summary is
-       hidden. They take no height, so the figure starts where it would
-       without them, and sit in the empty left end of the row its zoom
-       buttons are in; a replay's toolbar there starts after them
-       (`insetToolbar`). An empty row takes no block gap either. */
+    /* The data panel's button over the figure area's top-left corner
+       (`tabs._figure_tools`). It takes no height, so the figure starts where
+       it would without it, and sits in the empty left end of the row the
+       figure's zoom buttons are in; a replay's toolbar there starts after it
+       (`insetToolbar`). Open, the panel's table switch starts after it. */
     .st-key-figure_tools {
         position: relative;
         z-index: 6;
@@ -541,17 +541,11 @@ def get_app_css() -> str:
         height: 0;
         margin-bottom: 0 !important;
     }
-    /* The open panel's row starts the button where the closed panel's
-       stood, so it stays under the pointer as the panel opens and closes. */
-    .st-key-data_panel_head { padding: 4px 0 0 4px; }
-    .st-key-figure_tools > div,
-    .st-key-chip_menu_cell > div,
-    .st-key-data_panel_head > div:has(.st-key-data_panel_toggle) {
+    .st-key-figure_tools > div {
         flex: 0 0 auto !important;
         width: auto !important;
     }
-    :is(.st-key-figure_tools, .st-key-chip_menu_cell, .st-key-data_panel_head)
-        :is([data-testid="stPopoverButton"], [data-testid^="stBaseButton"]) {
+    .st-key-figure_tools :is([data-testid="stPopoverButton"], [data-testid^="stBaseButton"]) {
         min-height: 0 !important;
         height: 1.68rem;
         min-width: 2.3rem;
@@ -559,6 +553,19 @@ def get_app_css() -> str:
         border-radius: 999px !important;
         font-size: 0.9rem !important;
         background: var(--sps-page-bg);
+    }
+    .st-key-data_panel_head { padding-left: calc(2.3rem + 1.6rem); }
+    /* The panel's column is drawn while the panel is closed too, so the
+       figure keeps its place in the page as it opens; closed, the column is
+       hidden and the figure's takes the row. */
+    .st-key-scanpath_figure_area [data-testid="stColumn"]:has(.__PANEL_CLOSED__) {
+        display: none !important;
+    }
+    .st-key-scanpath_figure_area [data-testid="stHorizontalBlock"]:has(.__PANEL_CLOSED__)
+        > [data-testid="stColumn"] {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        max-width: 100% !important;
     }
     /* An icon-only *button* names itself with `icons.spoken`, an
        `<em>` in its label clipped the same way, so the glyph or icon stays
@@ -1469,7 +1476,7 @@ def get_app_css() -> str:
         width: auto !important;
     }
     [class*="st-key-railbtn_"] > div + div { margin-left: 3px !important; }
-    /* The ⇅ 🔎 cluster at the end of a trial row nests each trigger a few
+    /* The ⇅ 🔎 ✏️ cluster at the end of a trial row nests each trigger a few
        blocks deep, and the usual 0.25rem under every block stacks up and lifts
        the pills above the ◀ ▶ beside them. Without those margins the cluster is
        one button tall; its own margin then puts its bottom where the ◀ ▶ end,
@@ -1621,6 +1628,15 @@ def get_app_css() -> str:
                 > [data-testid="stLayoutWrapper"]:has([class*="screen_picker"]) {
                 flex-basis: __SELECTOR_SCREEN_PICKER_WRAPPED__ !important;
             }
+            /* The tail fills the rest of its line, so A's ✏️ reaches the
+               row's right end (below). Every row's tail does, so B's screen
+               picker still starts under A's. Later than the shrink-wrap
+               above. */
+            [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="_row_tail"]) {
+                flex-grow: 1 !important;
+            }
         }
         :where([data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__)) > [data-testid="stColumn"] {
             min-width: 0;
@@ -1656,6 +1672,21 @@ def get_app_css() -> str:
     }
     [class*="_row_tail"] {
         flex-wrap: nowrap !important;
+    }
+    /* A's ✏️ (the trial summary's menu) sits at the row's right end, right
+       above the summary table's top-right corner, and stays there while the
+       table is hidden. Its row tail and the ⇅ 🔎 ✏️ cells grow to the row's
+       end, and the ✏️ takes the space before it. */
+    [data-testid="stLayoutWrapper"]:has(> .st-key-single_row_tail),
+    .st-key-single_row_tail > [data-testid="stLayoutWrapper"]:has(
+        > .st-key-railbtn_single_menus),
+    .st-key-railbtn_single_menus > [data-testid="stLayoutWrapper"]:has(
+        > :is(.st-key-railbtn_single_filter, .st-key-railbtn_single_filter_solo)) {
+        flex: 1 1 auto !important;
+    }
+    :is(.st-key-railbtn_single_filter, .st-key-railbtn_single_filter_solo)
+        > [data-testid="stLayoutWrapper"]:has(> .st-key-adv_only_chip_fields) {
+        margin-left: auto !important;
     }
     /* One width on both rows (`SELECTOR_SCREEN_PICKER_REM`), so B's screen
        picker lines up under A's and its ⇅ 🔎 under A's; it only gives way
@@ -3157,6 +3188,7 @@ def get_app_css() -> str:
         )
         .replace("__SELECTOR_SCREEN_PICKER__", f"{SELECTOR_SCREEN_PICKER_REM}rem")
         .replace("__SELECTOR_ROW_WRAP__", f"{SELECTOR_ROW_WRAP_REM:g}rem")
+        .replace("__PANEL_CLOSED__", DATA_PANEL_CLOSED_CLASS)
     )
     swatches = []
     for name, colors in PALETTES.items():

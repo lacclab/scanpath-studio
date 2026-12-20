@@ -31,9 +31,10 @@ For the corresponding Python keywords and CLI flags, use the
 <a class="sps-ctl sps-ctl--menu" data-label="Trial summary menu" href="../../../assets/screenshots/controls/chips.webp" title="Open full size"><img src="../../../assets/screenshots/controls/chips.webp" alt="The trial summary menu, opened from the pencil button" loading="lazy"></a>
 
 The bar above the plot: pick a dataset and a trial, step through the trials,
-and narrow, sort or label the list. Under it, the trial summary table ends in
-its pencil (:material/edit:), and the data panel's button
-(:material/left_panel_open:) sits at the figure's top-left corner. Essentials
+and narrow, sort or label the list. The bar's pencil (:material/edit:), at
+its right end, sits above the trial summary table's top-right corner, and the
+data panel's button (:material/left_panel_open:) sits at the figure's top-left
+corner. Essentials
 has all of it except the slider, **⇅**, the filter (:material/filter_alt:) and
 the trial summary table with its pencil, which are in Full.
 
@@ -55,7 +56,7 @@ the trial summary table with its pencil, which are in Full.
 | :material/filter_alt: → **Excluding tags** | Hide trials with any of these tags, such as *To exclude*. |
 | :material/filter_alt: → **✕ Clear all filters** | Reset every filter in the panel. |
 | **Filtered:** line under the trial picker | Shown while any filter is on, with a dot on :material/filter_alt:: how many of the dataset's trials the filters keep, which filters they are, and **✕ Clear filters** to reset them all. |
-| :material/edit: → **Show the trial summary above the plot** | Show or hide the row of facts about the trial above the plot. While it is hidden, the pencil sits at the figure's top-left corner. |
+| :material/edit: → **Show the trial summary above the plot** | Show or hide the row of facts about the trial above the plot. The pencil stays in place while it is hidden. |
 | :material/edit: → field lists | Drag fields between *Shown* and *Available* to choose the trial summary's fields, and drag within *Shown* to reorder them. *Available* holds every field with one value per trial: participant, text and condition columns, the columns of any metadata table you attached, and statistics such as reading time and fixation count. A Share link keeps the *Shown* list by the app's field names (`trial_summary_fields=participant_id,@fixation_count`; `trial_summary_fields_json=[]` for none). |
 | :material/edit: → **Field colors** | Give a field a highlight color. Its **✕** puts it back to the default gray. |
 | :material/edit: → :material/refresh: **Refresh fields** | Check again which fields have one value per trial. |

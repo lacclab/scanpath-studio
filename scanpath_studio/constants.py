@@ -725,22 +725,28 @@ SELECTOR_ROW_TRIO = [
 #: nominal, like the actions track's.
 SELECTOR_SCREEN_TRACK = 1.0
 
+#: Marks the Scanpath View's data panel column while the panel is closed, so
+#: the stylesheet hides it and the figure takes the whole row. (An empty
+#: container would leave no element to find.)
+DATA_PANEL_CLOSED_CLASS = "sps-panel-closed"
+
 #: The screen track's minimum width, in rem: the screen navigator
-#: (`SELECTOR_SCREEN_PICKER_REM`), then the row's ⇅ 🔎 (~7.5rem, measured
-#: 119px) and the gaps around them, with room to spare so the dropdown shows a
+#: (`SELECTOR_SCREEN_PICKER_REM`), then the row's ⇅ 🔎 ✏️ (~9.5rem, measured
+#: 154px) and the gaps around them, with room to spare so the dropdown shows a
 #: whole value ("3/6 · Paragraph"). Below it the "Screen" label wraps and the
 #: dropdown shows a character or two.
 SELECTOR_SCREEN_FLOOR_REM = 28.75
 
 #: The screen navigator's own width inside that track, in rem: an ~8rem
 #: dropdown, which keeps its "Screen" label on one line, beside its ~5rem ◀ ▶
-#: pair. Fixed rather than "what the menus leave", so B's navigator is as wide
-#: as A's, right under it, whatever each row's menus are.
+#: pair. Fixed rather than "what the menus leave", because B's row has no ✏️:
+#: taking the difference would make B's navigator wider than A's, right under
+#: it.
 SELECTOR_SCREEN_PICKER_REM = 13.75
 
 #: The screen navigator's width once its row wraps, in rem. The screen tail
 #: then has a line to itself, so the dropdown shows a whole value
-#: ("3/6 · Paragraph") instead of the width it shares with ⇅ 🔎 on one line.
+#: ("3/6 · Paragraph") instead of the width it shares with ⇅ 🔎 ✏️ on one line.
 SELECTOR_SCREEN_PICKER_WRAPPED_REM = 17.0
 
 #: With a screen track, the actions track keeps only ◀ ▶: its floor, in rem.
@@ -749,7 +755,7 @@ SELECTOR_STEPS_FLOOR_REM = 5.2
 #: The least the trial scrubber is squeezed to before a selector row wraps.
 SELECTOR_SCRUB_MIN_REM = 7.5
 #: How wide a selector row must be to stay on one line: every floor of its
-#: widest shape (dataset · trial · scrubber · ◀ ▶ · screen + ⇅ 🔎) plus
+#: widest shape (dataset · trial · scrubber · ◀ ▶ · screen + ⇅ 🔎 ✏️) plus
 #: the 1rem gaps between its five columns. Wider, the row keeps one line and
 #: compresses (the scrubber gives first); narrower, it wraps, the screen and
 #: action cluster moving to a line of their own rather than running past the

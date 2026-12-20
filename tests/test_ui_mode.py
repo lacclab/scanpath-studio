@@ -986,11 +986,13 @@ def test_samples_only_dataset_in_full_highlights_the_same_view():
     ("mode", "hidden"), [("essentials", "adv_only_"), ("full", "simple_only_")]
 )
 def test_mode_css_drops_the_rail_wrapper_of_a_hidden_part(mode, hidden):
-    """A hidden rail part leaves no gap: its wrapper block goes too, in a rule
-    of its own so a browser without ``:has()`` still hides the part."""
+    """A hidden rail or button-cluster part leaves no gap: its wrapper block
+    goes too, in a rule of its own so a browser without ``:has()`` still
+    hides the part."""
     css = ui_mode.mode_css(mode)
     wrapper = (
-        '.st-key-scanpath_rail [data-testid="stLayoutWrapper"]'
+        ':is(.st-key-scanpath_rail, [class*="st-key-railbtn_"])'
+        ' [data-testid="stLayoutWrapper"]'
         f':has(> [class*="st-key-{hidden}"]) {{ display: none !important; }}'
     )
     assert wrapper in css

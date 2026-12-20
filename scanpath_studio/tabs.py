@@ -82,6 +82,7 @@ from scanpath_studio.compared_readings import (
 )
 from scanpath_studio.comprehension import parse_comprehension_questions
 from scanpath_studio.constants import (
+    DATA_PANEL_CLOSED_CLASS,
     DEMO_CHOICE,
     GENERATED_SOURCES,
     SELECTOR_ROW_GRID,
@@ -661,6 +662,8 @@ _TRUE_SCALE_TEMPLATE = """
 (function() {
   var W = __W__, H = __H__, ZMAX = __ZMAX__, ZOOMABLE = __ZOOMABLE__;
   var GROW = __GROW__, FIT = __FIT__, FIT_MIN = __FIT_MIN__;
+  // The space between the figure's frame and the subtab bar under it.
+  var BAR_GAP = 12;
   // A replay's toolbar (`plots.REPLAY_TOOLBAR_PX`) sits above the figure, at
   // its own size: the figure is fitted to what is left under it.
   var BAR = __BAR__;
@@ -714,11 +717,12 @@ _TRUE_SCALE_TEMPLATE = """
   // top and the window's bottom once the subtab bar under it (Annotations …
   // Export) is kept in view — so the bar is on screen without scrolling.
   // Measured from the page's top, not the viewport's, so scrolling never
-  // resizes it. What comes and goes between the two (a note, a heatmap's
-  // button) pushes the bar down instead of shrinking the figure, so the
-  // figure keeps its size as options and trials change. It may go below
-  // true size (as fitting the column's width already does), but not under
-  // `FIT_MIN` px. 0 when there is nothing to measure.
+  // resizes it. Only the bar's own height counts, not where it is now: what
+  // comes and goes between the two (a note, a heatmap's button) pushes the
+  // bar down instead of shrinking the figure, and a figure drawn before the
+  // page below it has its size from the start. It may go below true size
+  // (as fitting the column's width already does), but not under `FIT_MIN`
+  // px. 0 when there is nothing to measure.
   function fitRoom(vh) {
     var fr = null;
     try { fr = window.frameElement; } catch (e) { fr = null; }
@@ -728,27 +732,9 @@ _TRUE_SCALE_TEMPLATE = """
     for (var p = fr.parentElement; p; p = p.parentElement) {
       scrolled += p.scrollTop || 0;
     }
-    var below = 0, bars = doc.querySelectorAll('[role="tablist"]');
-    for (var i = 0; i < bars.length; i++) {
-      var bar = bars[i].getBoundingClientRect();
-      if (bar.top >= box.bottom - 1) {
-        below = bar.bottom - box.bottom - between(fr);
-        break;
-      }
-    }
+    var bar = doc.querySelector('.st-key-tour_grp_subtabs [role="tablist"]');
+    var below = ((bar && bar.getBoundingClientRect().height) || 40) + BAR_GAP;
     return vh - (box.top + scrolled) - below - 12 - 16;
-  }
-  // The height of what the page draws between this figure and the subtab
-  // bar: the figure's later siblings, up to the figure area's end
-  // (`tabs._reserve_plot_layout`'s notes under the figure included).
-  function between(fr) {
-    var total = 0, area = fr.closest(".st-key-scanpath_figure_area");
-    for (var n = fr; n && n !== area; n = n.parentElement) {
-      for (var s = n.nextElementSibling; s; s = s.nextElementSibling) {
-        total += s.getBoundingClientRect().height;
-      }
-    }
-    return area ? total : 0;
   }
   // The frame follows the figure's fitted height, so a figure scaled down
   // leaves no band below it and one scaled up is not cut off. Not in
@@ -858,8 +844,12 @@ _TRUE_SCALE_TEMPLATE = """
           queued = true;
           requestAnimationFrame(function() { queued = false; render(); });
         });
+        // `stMain` scrolls, so its own box keeps the window's size; the
+        // block inside it is what grows when something above appears.
         var main = window.frameElement.closest('[data-testid="stMain"]');
         watch.observe(main || window.frameElement.ownerDocument.body);
+        var content = main && main.querySelector('[data-testid="stMainBlockContainer"]');
+        if (content) { watch.observe(content); }
         // A button added over the corner, which moves nothing else.
         var tools = figureTools();
         if (tools) { watch.observe(tools); }
@@ -7598,8 +7588,8 @@ def _render_trial_condition_chips(
 def _render_chip_menu(
     host: DeltaGenerator, words: pd.DataFrame, fixations: pd.DataFrame
 ) -> None:
-    """The ✏️ chips menu, in ``host`` (`_chip_menu_slot`): show or hide the
-    chips above the plot, and pick and order their fields.
+    """The ✏️ chips menu at the end of A's trial row: show or hide the chips
+    above the plot, and pick and order their fields.
 
     Hiding keeps ``trial_chip_fields``, so showing them again restores the same
     row; it applies to Compare's table too."""
@@ -7614,9 +7604,6 @@ def _render_chip_menu(
         width="content",
         wrap=True,
         key="iconpop_chip_fields",
-        # Its open state is kept, so the menu stays open when its own switch
-        # moves it between the summary's row and the figure's corner.
-        on_change="rerun",
     ):
         edit_model(
             st.container(key=SINGLE_SHOW_CHIPS).toggle,
@@ -8496,8 +8483,9 @@ class _ChipsInput:
 def _render_reading_chips(chips: _ChipsInput) -> None:
     """The condition chips above the plot: A's row, or one table of every
     reading drawn while comparing."""
-    # The ✏️ menu that picks the fields — and hides the row — ends the
-    # table's row (`_render_chip_menu`).
+    # The ✏️ menu that picks the fields — and hides the row — ends A's
+    # trial row (`_render_chip_menu`), right above the table's top-right
+    # corner, so the table has the plot's whole width.
     chip_fields = st.session_state.get("trial_chip_fields") or []
     if st.session_state.get(SINGLE_SHOW_CHIPS, True):
         if chips.comparing and chips.compare_meta:
@@ -8654,12 +8642,13 @@ def _render_trial_filters(
     raw_gaze_all: pd.DataFrame | None,
     combos: pd.DataFrame,
 ) -> None:
-    """Every way to narrow the pool, behind one funnel.
+    """Every way to narrow the pool, behind one funnel, and the chips' menu.
 
-    The funnel is its own Full-only container, so it stays a direct child
-    of the ``railbtn_*`` cluster and lays out as the cluster's other cells
-    do. In Essentials it stays in the page, hidden, with its values, and a
-    ＋ More list takes the cell."""
+    The funnel and the chips' menu are each their own Full-only
+    container, so each stays a direct child of the ``railbtn_*``
+    cluster and lays out as the cluster's other cells do. In Essentials
+    they stay in the page, hidden, with their values, and a ＋ More
+    list takes the cell."""
     funnel = ui_mode.advanced_only(host, "trial_filters")
     pop = funnel.popover(
         "Filter the trial list",
@@ -8676,6 +8665,13 @@ def _render_trial_filters(
     render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
     # After the filters, so the dot reflects this run's edits.
     funnel.html(funnel_state_css(active=has_active_trial_filters() or eye_chosen()))
+    # The chips' menu ends A's cluster (◀ ▶ ⇅ 🔎 ✏️), right above the chip
+    # table's top-right corner, where it stays while the table is hidden.
+    # Drawn here, before the table reads `trial_chip_fields`, so an edit
+    # applies the same run.
+    _render_chip_menu(
+        ui_mode.advanced_only(host, "chip_fields"), words_all, fixations_all
+    )
     ui_mode.render_more_popover(
         ui_mode.simple_only(host, "picker_more"),
         "picker",
@@ -8688,8 +8684,6 @@ class _PlotLayout(NamedTuple):
 
     compare_slot: DeltaGenerator
     chips_slot: DeltaGenerator
-    #: Where the trial summary's ✏️ menu goes this run (`_chip_menu_slot`).
-    chip_menu_slot: DeltaGenerator
     #: The data panel's column, while the panel is open.
     data_panel_slot: DeltaGenerator | None
     #: The row above the open panel's table, which the table switch goes in.
@@ -8703,15 +8697,16 @@ class _PlotLayout(NamedTuple):
     subtabs_slot: DeltaGenerator
 
 
-#: The buttons over the empty left end of the row the zoom buttons sit in,
-#: above the figure (`styles.py`, and `_TRUE_SCALE_TEMPLATE`'s
-#: ``insetToolbar``, which keeps a replay's ▶ clear of them).
+#: The data panel's button over the figure area's top-left corner: over the
+#: empty left end of the row the zoom buttons sit in, above the figure
+#: (`styles.py`, and `_TRUE_SCALE_TEMPLATE`'s ``insetToolbar``, which keeps a
+#: replay's ▶ clear of it).
 FIGURE_TOOLS_KEY = "figure_tools"
 
 
 def _figure_tools(host: DeltaGenerator) -> DeltaGenerator:
-    """The row of buttons over the figure's top-left corner. Drawn every run,
-    empty or not, so the figure below keeps its place in the tree."""
+    """The row over the figure area's top-left corner, which takes no
+    height."""
     return host.container(
         key=FIGURE_TOOLS_KEY,
         horizontal=True,
@@ -8734,47 +8729,42 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
     # Keyed containers double as welcome-tour spotlight targets.
     compare_slot = host.container(key="tour_grp_compare_picker")
     # Full-only: Essentials hides the trial summary table (the wrapper is
-    # drawn either way, so the figure keeps its position). Its ✏️ menu ends
-    # the table's row, so the menu reads as the table's own.
-    chips_row = ui_mode.advanced_only(host, ui_mode.TRIAL_CHIPS).container(
-        key="tour_grp_chips",
-        horizontal=True,
-        gap="small",
-        vertical_alignment="center",
+    # drawn either way, so the figure keeps its position).
+    chips_slot = ui_mode.advanced_only(host, ui_mode.TRIAL_CHIPS).container(
+        key="tour_grp_chips"
     )
-    chips_slot = chips_row.container(width="stretch")
-    chips_menu_cell = chips_row.container(width="content", key="chip_menu_cell")
-    # The data panel, when open, takes a column left of the figure; the
-    # subtabs below keep the plot column's whole width. Its button sits at
-    # the figure area's top-left corner, open or closed: over the figure's
-    # toolbar row while closed, and before the open panel's table switch,
-    # so it is where the table appears and stays put as it opens.
-    data_panel_slot = data_panel_head = None
     figure_area: Any = host.container(key="scanpath_figure_area")
+    # Notes about the figure that come *before* it sit above the panel and
+    # the stage, so the figure is always the stage's second child and a
+    # figure already on screen stays put while the next one is built.
+    plot_notes_slot = figure_area.container()
+    # The data panel's button sits at the figure area's top-left corner, open
+    # or closed, always in the same place in the page, so a click neither
+    # moves it nor leaves a copy of it behind while the panel is drawn: over
+    # the figure's toolbar row while the panel is closed, and before the
+    # open panel's table switch.
+    data_panel.render_toggle(_figure_tools(figure_area))
+    # The panel's column is always there, hidden while the panel is closed
+    # (`styles.py`), so opening it resizes the figure beside it rather than
+    # drawing the figure again in a new place.
+    panel_col, figure_col = figure_area.columns(
+        [1.35, 2.65], gap="small", vertical_alignment="top"
+    )
+    data_panel_slot = data_panel_head = None
     if data_panel.panel_table() is not None:
-        panel_col, figure_col = figure_area.columns(
-            [1.35, 2.65], gap="small", vertical_alignment="top"
-        )
         data_panel_head = panel_col.container(
             key="data_panel_head",
             horizontal=True,
             gap="small",
             vertical_alignment="center",
         )
-        data_panel.render_toggle(data_panel_head)
         # Filled once the reading is resolved. A plain container, not an
         # `st.empty`: a placeholder drawn first would replace the panel on
         # every rerun, remounting the table (losing its scroll) and the link.
         data_panel_slot = panel_col.container(key="data_panel")
-        figure_area = figure_col
-    with figure_area:
-        # Notes about the figure that come *before* it sit above the
-        # stage, so the figure is always the stage's second child and a
-        # figure already on screen stays put while the next one is built.
-        plot_notes_slot = st.container()
-        tools = _figure_tools(figure_area)
-        if data_panel_slot is None:
-            data_panel.render_toggle(tools)
+    else:
+        panel_col.html(f'<span class="{DATA_PANEL_CLOSED_CLASS}" hidden></span>')
+    with figure_col:
         plot_slot = st.container(key="tour_grp_plot")
         # The stage's first child: the size box + loading card (styles.py).
         plot_loading_slot = plot_slot.empty()
@@ -8786,7 +8776,6 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
     return _PlotLayout(
         compare_slot,
         chips_slot,
-        _chip_menu_slot(chips_menu_cell, tools),
         data_panel_slot,
         data_panel_head,
         plot_notes_slot,
@@ -8795,17 +8784,6 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
         figure_notes_slot,
         subtabs_slot,
     )
-
-
-def _chip_menu_slot(
-    summary_cell: DeltaGenerator, figure_tools: DeltaGenerator
-) -> DeltaGenerator:
-    """The trial summary's ✏️ menu's place: the end of the summary's row, or,
-    while the summary is hidden, the buttons over the figure's corner, so
-    the menu that shows it again takes no row of its own."""
-    st.session_state.setdefault(SINGLE_SHOW_CHIPS, True)
-    shown = bool(st.session_state.get(SINGLE_SHOW_CHIPS))
-    return ui_mode.advanced_only(summary_cell if shown else figure_tools, "chip_fields")
 
 
 @dataclass(frozen=True)
@@ -9087,9 +9065,9 @@ def _render_idle_screen_navigator(host: DeltaGenerator) -> None:
 
 
 def _render_idle_trial_filters(host: DeltaGenerator) -> None:
-    """The trial row's filter cell with no dataset open: the 🔎 filters and
-    Essentials' ＋ More, each where `_render_trial_filters` draws it,
-    disabled and under a key of its own."""
+    """The trial row's filter cell with no dataset open: the 🔎 filters, the
+    ✏️ trial summary menu and Essentials' ＋ More, each where
+    `_render_trial_filters` draws it, disabled and under a key of its own."""
     ui_mode.advanced_only(host, "trial_filters").popover(
         "Filter the trial list",
         icon=_FILTER_ICON,
@@ -9097,6 +9075,15 @@ def _render_idle_trial_filters(host: DeltaGenerator) -> None:
         help="Open a dataset to filter its trials.",
         disabled=True,
         key="iconpop_no_dataset_filter_trials",
+    )
+    ui_mode.advanced_only(host, "chip_fields").popover(
+        "Trial summary above the plot",
+        icon=ICONS["edit"],
+        width="content",
+        wrap=True,
+        help="Open a dataset to choose the trial summary’s fields.",
+        disabled=True,
+        key="iconpop_no_dataset_chip_fields",
     )
     ui_mode.simple_only(host, "picker_more").popover(
         "More",
@@ -9109,9 +9096,8 @@ def _render_idle_trial_filters(host: DeltaGenerator) -> None:
 
 
 def _render_idle_figure_tools(host: DeltaGenerator) -> None:
-    """The buttons over the figure's corner with no dataset open: the data
-    panel's and the trial summary's ✏️ menu, where a dataset's view draws
-    them while the summary is hidden, disabled and under keys of their own."""
+    """The data panel's button over the figure's corner with no dataset
+    open, disabled and under a key of its own."""
     host.button(
         spoken("Show the data panel"),
         icon=ICONS["data_panel_open"],
@@ -9119,15 +9105,6 @@ def _render_idle_figure_tools(host: DeltaGenerator) -> None:
         help="Open a dataset to see a trial’s fixations and areas of interest "
         "beside the plot.",
         disabled=True,
-    )
-    ui_mode.advanced_only(host, "chip_fields").popover(
-        "Trial summary above the plot",
-        icon=ICONS["edit"],
-        width="content",
-        wrap=True,
-        help="Open a dataset to choose the trial summary’s fields.",
-        disabled=True,
-        key="iconpop_no_dataset_chip_fields",
     )
 
 
@@ -9860,9 +9837,6 @@ def _render_selection(inputs: _TabInputs) -> _Selection:
             frames.fixations_all,
         )
         layout = _reserve_plot_layout(plot_col)
-        # Before the table reads `trial_chip_fields`, so an edit applies the
-        # same run.
-        _render_chip_menu(layout.chip_menu_slot, frames.words_all, frames.fixations_all)
 
     # A dataset that fails its data checks badly (most fixations at 0 ms, most
     # positions missing) still draws a plausible figure; say so above it.
@@ -10215,11 +10189,12 @@ def _render_hidden_settings_note(
     """Say, in Essentials, which settings Full sets are shaping the figure."""
     frames = ctx.inputs.frames
     # Essentials hides the controls that Full sets, but they keep shaping the
-    # figure; say which are in play. The container is drawn on every run, in
-    # both modes and empty when there is nothing to say, so the notes below it
-    # never change position.
+    # figure; say which are in play. Under the figure, since a preset or a
+    # sort brings it and takes it away, and that must not move the figure.
+    # The container is drawn on every run, in both modes and empty when there
+    # is nothing to say, so the notes after it never change position.
     ui_mode.render_hidden_settings_note(
-        ctx.selection.layout.plot_notes_slot.container(),
+        ctx.selection.layout.figure_notes_slot.container(),
         ui_mode.hidden_settings_reasons(
             narrowed=len(frames.combos) < len(frames.combos_all),
             sorted_=trial_sort_is_set("single"),

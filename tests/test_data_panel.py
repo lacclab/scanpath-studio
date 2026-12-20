@@ -9,8 +9,8 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import data_panel
-from scanpath_studio.session_keys import SINGLE_DATA_PANEL, SINGLE_SHOW_CHIPS
-from tests.conftest import keys_around
+from scanpath_studio.session_keys import SINGLE_DATA_PANEL
+from tests.conftest import find_keyed, keys_around
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -195,20 +195,27 @@ def test_the_toggle_closes_and_reopens_the_last_table():
 
 
 @pytest.mark.timeout(240)
-def test_the_corner_buttons_follow_the_panel_and_the_summary():
-    """The panel's button stays at the figure area's top-left corner, open or
-    closed, and the summary's ✏️ ends the summary's row, or joins the corner
-    while the summary is hidden."""
+def test_the_button_and_the_figure_keep_their_places_as_the_panel_opens():
+    """The panel's button stays in the corner, and the figure stays in its
+    column, so opening the panel moves neither in the page's tree."""
+
+    def plot_path(at):
+        _node, around = find_keyed(at, "tour_grp_plot")
+        return [(block.type, getattr(block, "key", None)) for block in around]
+
     at = _run_with_panel("off")
-    assert "figure_tools" in keys_around(at, "data_panel_toggle")
-    assert "chip_menu_cell" in keys_around(at, "iconpop_chip_fields")
-    at.session_state[SINGLE_SHOW_CHIPS] = False
-    at.run()
-    assert "figure_tools" in keys_around(at, "iconpop_chip_fields")
+    button = keys_around(at, "data_panel_toggle")
+    figure = plot_path(at)
+    assert "figure_tools" in button
     at.button(key="data_panel_toggle").click().run()
     assert not at.exception
-    assert "data_panel_head" in keys_around(at, "data_panel_toggle")
-    assert "figure_tools" in keys_around(at, "iconpop_chip_fields")
+    assert at.session_state[SINGLE_DATA_PANEL] == data_panel.PANEL_FIXATIONS
+    assert keys_around(at, "data_panel_toggle") == button
+    assert plot_path(at) == figure
+    # The summary's ✏️ ends the trial row, right above the table.
+    cells = keys_around(at, "iconpop_chip_fields")
+    assert "tour_grp_trial_picker" in cells
+    assert any(k.startswith("railbtn_single") for k in cells)
 
 
 def test_onsets_are_rounded_not_truncated():

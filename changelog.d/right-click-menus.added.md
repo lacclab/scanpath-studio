@@ -1,0 +1,1 @@
+Right-click a preset tile, a saved preset or the Scanpath figure for a menu of what you can do with it: apply, save, rename, duplicate or delete a preset; show a fixation or word in the data panel; open the matching style settings.

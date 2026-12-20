@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from . import chart_axes, ui_mode
+from . import chart_axes, context_menu, ui_mode
 from .constants import WORD_KEY
 from .data import (
     PER_TRIAL_CACHE_ENTRIES,
@@ -420,7 +420,9 @@ def _detail(table: str, frame: pd.DataFrame, rows: list[int]) -> str:
 
 _LINK_CSS = ":host { display: none; }"
 
-_LINK_JS = r"""
+_LINK_JS = (
+    context_menu.MENU_JS
+    + r"""
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   const link = parentElement.__spsDataLink || (parentElement.__spsDataLink = {
@@ -654,6 +656,86 @@ export default function (component) {
       }
       draw();
     };
+    // Right click (or a long press): a menu for the fixation or word box
+    // under the pointer, or for the figure as a whole.
+    const openMenu = (clientX, clientY, target) => {
+      const d = link.data;
+      if (target.closest && target.closest('.modebar, .updatemenu-container')) return false;
+      const frame = gd.ownerDocument.defaultView.frameElement;
+      const off = frame ? frame.getBoundingClientRect() : { left: 0, top: 0 };
+      const scale = frame && frame.offsetWidth ? off.width / frame.offsetWidth : 1;
+      const e = { clientX, clientY };
+      const [px, py] = eventPx(gd, e);
+      let order = null, bestDist = Infinity;
+      for (const [key, m] of markers(gd)) {
+        const [mx, my] = toPx(gd, m.x, m.y);
+        const dist = Math.hypot(px - mx, py - my);
+        if (dist <= Math.max(m.r + 3, 7) && dist < bestDist) { order = key; bestDist = dist; }
+      }
+      const fixRow = order === null ? -1 : d.menu_orders.indexOf(order);
+      let wordRow = null;
+      if (fixRow < 0 && d.spatial) {
+        const fl = gd._fullLayout;
+        const x = fl.xaxis.p2d(px - fl.xaxis._offset), y = fl.yaxis.p2d(py - fl.yaxis._offset);
+        let bestArea = Infinity;
+        d.menu_boxes.forEach((coords, row) => {
+          for (const b of rectangles(coords)) {
+            if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) {
+              const area = (b[2] - b[0]) * (b[3] - b[1]);
+              if (area < bestArea) { wordRow = row; bestArea = area; }
+            }
+          }
+        });
+      }
+      const items = [], picks = {};
+      let title = 'Figure';
+      const settings = (slug, label) => items.push({ action: 'settings:' + slug, label });
+      if (fixRow >= 0) {
+        title = `Fixation ${String(order).split(':')[0] || fixRow + 1}`;
+        items.push({ action: 'row', label: 'Show in the data panel' });
+        picks.row = { table: 'Fixations', rows: [fixRow] };
+        settings('fix', 'Fixation style…');
+        settings('sac', 'Saccade style…');
+        items.push('-');
+      } else if (wordRow !== null) {
+        title = d.menu_words[wordRow] ? `Word “${d.menu_words[wordRow]}”` : 'Word box';
+        items.push({ action: 'row', label: 'Show in the AOIs table' });
+        picks.row = { table: 'AOIs', rows: [wordRow] };
+        settings('boxes', 'Word box style…');
+        settings('stim', 'Text style…');
+        items.push('-');
+      }
+      settings('screen', 'Screen & framing…');
+      settings('axis_text', 'Titles and ticks…');
+      settings('labels', 'Title & labels…');
+      settings('legends', 'Legends…');
+      settings('hover', 'Hover fields…');
+      const menu = installMenu();
+      const Plotly = gd.ownerDocument.defaultView.Plotly;
+      if (Plotly && Plotly.Fx) Plotly.Fx.unhover(gd);
+      menu.show({
+        x: off.left + clientX * scale, y: off.top + clientY * scale, title, items,
+        themeFrom: parentElement, returnFocus: null, docs: [gd.ownerDocument],
+        onPick: (action) => {
+          link.nonce += 1;
+          if (action === 'row') {
+            const pick = picks.row;
+            link.data = { ...link.data, open: true, selected: pick.rows };
+            setTriggerValue('pick', { ...pick, nonce: link.nonce });
+            return;
+          }
+          const slug = action.slice('settings:'.length);
+          if (!menu.openSettings(slug)) {
+            setTriggerValue('menu', { action: 'settings', slug, nonce: link.nonce });
+          }
+        },
+      });
+      return true;
+    };
+    const onContext = (e) => {
+      if (openMenu(e.clientX, e.clientY, e.target)) e.preventDefault();
+    };
+    const stopLongPress = installMenu().longPress(gd, (x, y, target) => openMenu(x, y, target));
     // A pointer over something clickable says so.
     const onMove = (e) => {
       if (!link.data.open) return;
@@ -663,6 +745,7 @@ export default function (component) {
     gd.addEventListener('mousedown', onDown, true);
     gd.addEventListener('click', onClick, true);
     gd.addEventListener('mousemove', onMove);
+    gd.addEventListener('contextmenu', onContext);
     if (gd.on) {
       gd.on('plotly_afterplot', draw);
       gd.on('plotly_selected', onSelected);
@@ -671,6 +754,8 @@ export default function (component) {
       gd.removeEventListener('mousedown', onDown, true);
       gd.removeEventListener('click', onClick, true);
       gd.removeEventListener('mousemove', onMove);
+      gd.removeEventListener('contextmenu', onContext);
+      stopLongPress();
       if (gd.removeListener) {
         gd.removeListener('plotly_afterplot', draw);
         gd.removeListener('plotly_selected', onSelected);
@@ -723,6 +808,7 @@ export default function (component) {
   };
 }
 """
+)
 
 
 def _link_component() -> ComponentRenderer:
@@ -827,7 +913,14 @@ def render_panel(
         fixations_shown = table == PANEL_FIXATIONS
         orders = _fixation_orders(frame) if fixations_shown else []
         boxes = [] if fixations_shown else aoi_boxes(words)
-        _render_link(table, orders, boxes, figure, selected)
+        _render_link(
+            table,
+            orders,
+            boxes,
+            figure,
+            selected,
+            menu=_menu_targets(words, fixations, orders, boxes, spatial=figure.spatial),
+        )
 
 
 def _fixation_orders(frame: pd.DataFrame) -> list[str]:
@@ -842,12 +935,62 @@ def _reading_orders(fixations: pd.DataFrame) -> list[str]:
     return chart_axes.event_keys(in_fixation_order(fixations)["order_in_trial"])
 
 
+class _MenuTargets(NamedTuple):
+    """What the figure's right-click menu can name: every fixation's event key
+    in Fixations-table order, and every word's box and text in AOIs order."""
+
+    orders: list[str]
+    boxes: list[list[float] | None]
+    words: list[str]
+
+
+def _menu_targets(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    orders: list[str],
+    boxes: list[list[float] | None],
+    *,
+    spatial: bool,
+) -> _MenuTargets:
+    """The right-click menu's targets, reusing what the link already built."""
+    if not orders:
+        orders = _reading_orders(fixations)
+    if spatial and not boxes:
+        boxes = aoi_boxes(words)
+    texts = (
+        words.reset_index(drop=True)["text"].astype(str).tolist()
+        if spatial and "text" in words.columns
+        else []
+    )
+    return _MenuTargets(orders, boxes if spatial else [], texts)
+
+
+#: The figure's settings menus its right-click menu may open
+#: (`controls._plot_menu` slugs).
+_MENU_SETTINGS = frozenset(
+    {"fix", "sac", "boxes", "stim", "screen", "axis_text", "labels", "legends", "hover"}
+)
+
+
+def _on_menu() -> None:
+    """``on_menu_change``: a settings menu picked from the figure's right-click
+    menu that the rail does not show yet."""
+    result = st.session_state.get(LINK_COMPONENT_KEY)
+    pick = getattr(result, "menu", None)
+    if pick is None and isinstance(result, dict):
+        pick = result.get("menu")
+    if isinstance(pick, dict) and pick.get("slug") in _MENU_SETTINGS:
+        context_menu.open_settings(str(pick["slug"]))
+
+
 def _render_link(
     table: str,
     orders: list[str],
     boxes: list[list[float] | None],
     figure: FigureLink,
     selected: list[int],
+    *,
+    menu: _MenuTargets,
 ) -> None:
     """The component that links ``table``'s rows to ``figure``'s graph div.
 
@@ -869,8 +1012,12 @@ def _render_link(
             "scroll": bool(st.session_state.pop(_SCROLL_KEY, False)),
             "grid_key": GRID_CONTAINER_KEY,
             "row_px": _ROW_PX,
+            "menu_orders": menu.orders,
+            "menu_boxes": menu.boxes,
+            "menu_words": menu.words,
         },
         on_pick_change=_on_pick,
+        on_menu_change=_on_menu,
         height=0,
     )
 
@@ -899,5 +1046,6 @@ def render_closed_link(
         orders, boxes = _reading_orders(fixations), []
     else:
         orders, boxes = [], aoi_boxes(words)
+    menu = _menu_targets(words, fixations, orders, boxes, spatial=figure.spatial)
     with host:
-        _render_link(table, orders, boxes, figure, [])
+        _render_link(table, orders, boxes, figure, [], menu=menu)

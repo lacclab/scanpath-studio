@@ -31,7 +31,7 @@ from streamlit.errors import StreamlitAPIException
 
 from . import chart_axes as charts
 from . import column_names as cn
-from . import dialogs, presets, rail_settings
+from . import context_menu, dialogs, presets, rail_settings
 from .alignment import OPTIONS as ALIGN_OPTIONS
 from .alignment import method_label as align_method_label
 from .constants import (
@@ -1611,7 +1611,7 @@ def _custom_preset_dialog() -> None:
         icon=ICONS["plot_controls"],
         type="primary",
     ):
-        _show_plot_settings()
+        show_plot_settings()
         dialogs.close()
         st.rerun(scope="app")
     if (
@@ -1626,7 +1626,7 @@ def _custom_preset_dialog() -> None:
         st.rerun(scope="app")
 
 
-def _show_plot_settings() -> None:
+def show_plot_settings() -> None:
     """Open the rail's Customize section, in Full, and scroll the rail to it."""
     if current_mode() != ADVANCED:
         switch_to_full()
@@ -2163,15 +2163,7 @@ def _draw_view_grid(
     for index, (name, (label, icon, help_text)) in enumerate(_VIEW_TILES.items(), 1):
         if index % 2 == 0:
             row = grid.columns(2, gap="small", wrap=False)
-        reason = None
-        if name == "illustration" and comparing:
-            reason = f"Turn off Compare trials to use {label}."
-        elif name == "gaze_over_time" and not has_time:
-            reason = (
-                "Both readings need recorded fixation onsets to compare gaze over time."
-                if comparing
-                else "This reading needs recorded fixation onsets to plot gaze over time."
-            )
+        reason = _tile_unavailable(name, label, comparing=comparing, has_time=has_time)
         row[index % 2].button(
             label,
             key=f"viz_view_{name}",
@@ -2183,6 +2175,114 @@ def _draw_view_grid(
             on_click=_choose_plot_view,
             args=(name, design),
         )
+    context_menu.render(
+        grid,
+        [
+            *(
+                _tile_menu(name, label, design, comparing=comparing, has_time=has_time)
+                for name, (label, _icon, _help) in _VIEW_TILES.items()
+            ),
+            *(_design_menu(name) for name in design_presets()),
+        ],
+    )
+
+
+def _tile_unavailable(
+    name: str, label: str, *, comparing: bool, has_time: bool
+) -> str | None:
+    """Why the ``name`` preset tile can't be used now, or ``None``."""
+    if name == "illustration" and comparing:
+        return f"Turn off Compare trials to use {label}."
+    if name == "gaze_over_time" and not has_time:
+        return (
+            "Both readings need recorded fixation onsets to compare gaze over time."
+            if comparing
+            else "This reading needs recorded fixation onsets to plot gaze over time."
+        )
+    return None
+
+
+def _save_tile_as_design(name: str, current: str | None) -> None:
+    """Apply the ``name`` tile, then ask for a name to save it under."""
+    if name not in (current, _CUSTOM_VIEW):
+        _choose_plot_view(name, current)
+    if current_mode() != ADVANCED:
+        switch_to_full()
+    _ask_save_design()
+
+
+def _tile_menu(
+    name: str, label: str, current: str | None, *, comparing: bool, has_time: bool
+) -> context_menu.Menu:
+    """The right-click menu of one preset tile."""
+    usable = (
+        _tile_unavailable(name, label, comparing=comparing, has_time=has_time) is None
+    )
+    items: list[context_menu.Item | None] = []
+    if usable and name != current:
+        items.append(
+            context_menu.Item(
+                "apply", f"Apply {label}", partial(_choose_plot_view, name, current)
+            )
+        )
+    if usable:
+        items.append(
+            context_menu.Item(
+                "save",
+                "Save as my preset…",
+                partial(_save_tile_as_design, name, current),
+            )
+        )
+    if name == _CUSTOM_VIEW:
+        items.append(
+            context_menu.Item("settings", "Show the settings", show_plot_settings)
+        )
+    return context_menu.Menu(f"viz_view_{name}", f"{label} preset", items)
+
+
+def duplicate_design_preset(name: str) -> str | None:
+    """Save a copy of the ``name`` design as "<name> copy" (or "copy 2", …),
+    right after it in the list. Returns the copy's name."""
+    saved = design_presets()
+    if name not in saved:
+        return None
+    base = f"{name} copy"[:60]
+    copy, n = base, 2
+    while copy in saved:
+        copy = f"{base} {n}"
+        n += 1
+    out: dict[str, dict[str, Any]] = {}
+    for key, value in saved.items():
+        out[key] = value
+        if key == name:
+            out[copy] = deepcopy(value)
+    st.session_state[DESIGN_PRESETS_KEY] = out
+    return copy
+
+
+def _design_menu(name: str) -> context_menu.Menu:
+    """The right-click menu of one saved design in *My presets*."""
+    return context_menu.Menu(
+        f"design_row_{name}",
+        name,
+        [
+            context_menu.Item("apply", "Apply", partial(_apply_view_preset, name)),
+            context_menu.Item(
+                "update",
+                "Update with current settings",
+                partial(save_design_preset, name),
+            ),
+            None,
+            context_menu.Item(
+                "rename", "Rename…", partial(_toggle_design_editor, name)
+            ),
+            context_menu.Item(
+                "duplicate", "Duplicate", partial(duplicate_design_preset, name)
+            ),
+            None,
+            context_menu.Item("delete", "Delete…", partial(_ask_delete_design, name)),
+        ],
+    )
 
 
 #: The rail's foldable sections, top to bottom.

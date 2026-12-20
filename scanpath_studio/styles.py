@@ -15,6 +15,7 @@ from scanpath_studio.constants import (
     SELECTOR_STEPS_FLOOR_REM,
 )
 from scanpath_studio.figure_style import PALETTES, palette_tile_key
+from scanpath_studio.session_keys import COMPARE_EXTRA_SLOTS, compare_extra_key
 
 # --- App theme -----------------------------------------------------------------
 # The branded look. Streamlit only auto-loads ``.streamlit/config.toml`` relative
@@ -1221,10 +1222,7 @@ def get_app_css() -> str:
     :is(.st-key-ui_mode_switch, .st-key-single_trial_id, .st-key-single_trial_pos,
         .st-key-cmp_dataset, .st-key-single_compare_trial, .st-key-single_compare_pos,
         .st-key-single_screen_id, .st-key-single_compare_screen_id,
-        .st-key-single_compare2_dataset, .st-key-single_compare2_trial,
-        .st-key-single_compare2_pos, .st-key-single_compare2_screen_id,
-        .st-key-single_compare3_dataset, .st-key-single_compare3_trial,
-        .st-key-single_compare3_pos, .st-key-single_compare3_screen_id)
+        __COMPARE_EXTRA_PICKERS__)
         > [data-testid="stElementContainer"]:only-child { margin-bottom: 0 !important; }
     /* The dataset row is bottom-aligned, and + sits under its help icon in a
        column of its own; the usual last-child margin would lift + above the
@@ -1241,9 +1239,7 @@ def get_app_css() -> str:
     .st-key-single_trial_id [data-testid="stWidgetLabel"] p,
     .st-key-single_compare_trial [data-testid="stWidgetLabel"] p,
     .st-key-cmp_dataset [data-testid="stWidgetLabel"] p,
-    :is(.st-key-single_compare2_dataset, .st-key-single_compare2_trial,
-        .st-key-single_compare3_dataset, .st-key-single_compare3_trial)
-        [data-testid="stWidgetLabel"] p {
+    :is(__COMPARE_EXTRA_NAMED_PICKERS__) [data-testid="stWidgetLabel"] p {
         font-weight: 600;
     }
     /* Every toggle in these rows takes `wrap=True`, which switches
@@ -3086,6 +3082,13 @@ def get_app_css() -> str:
         "__WORKSPACE_ROW__",
         '.st-key-scanpath_workspace > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]',
     ).replace("__RAIL_COLUMN__", '[data-testid="stColumn"]:has(.st-key-scanpath_rail)')
+    # Scanpaths C's and D's pickers, as B's are listed by name above.
+    css = css.replace(
+        "__COMPARE_EXTRA_PICKERS__",
+        _compare_extra_selectors("dataset", "trial", "pos", "screen_id"),
+    ).replace(
+        "__COMPARE_EXTRA_NAMED_PICKERS__", _compare_extra_selectors("dataset", "trial")
+    )
     css = css.replace(
         "__SELECTOR_ROW_END__",
         '[data-testid="stColumn"] > [data-testid="stVerticalBlock"] '
@@ -3179,6 +3182,16 @@ def menu_width_css(widget_key: str, labels: Iterable[object]) -> str:
         f" width: max(var(--trigger-width, 0px), min({want}, 92vw)) !important;"
         " max-width: 92vw !important; }"
         f' {scope} {menu} [role="option"] {{ white-space: nowrap; }}</style>'
+    )
+
+
+def _compare_extra_selectors(*parts: str) -> str:
+    """``.st-key-…`` selectors for each of scanpath C's and D's ``parts``
+    (`session_keys.compare_extra_key`), comma-separated."""
+    return ", ".join(
+        f".st-key-{compare_extra_key(slot, part)}"
+        for slot in COMPARE_EXTRA_SLOTS
+        for part in parts
     )
 
 

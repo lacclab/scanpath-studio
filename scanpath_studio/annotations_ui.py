@@ -12,6 +12,7 @@ from __future__ import annotations
 import html
 import json
 from collections.abc import Iterable, Mapping
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 import pandas as pd
@@ -140,10 +141,32 @@ def widget_slug(
     return json.dumps(ident, ensure_ascii=False)
 
 
-def toggle_star(participant_id: str, trial_id: str) -> bool:
-    """Star the trial, or unstar it, keeping its tags and note. Returns the new
-    state. The editor's checkbox is re-seeded from the store on its next run."""
-    entry = get_entry(participant_id, trial_id)
+_SCOPE_SCREEN = "This screen"
+
+
+def _scope_key(participant_id: str, trial_id: str) -> str:
+    """The editor's *Annotation scope* radio for a trial with screens."""
+    return f"{WIDGET_PREFIX}scope_{widget_slug(participant_id, trial_id)}"
+
+
+def annotation_screen(
+    participant_id: str, trial_id: str, screen_id: object
+) -> str | None:
+    """The screen the trial's annotations are written for: ``screen_id`` when
+    the editor's scope is *This screen*, else ``None`` (the whole trial)."""
+    if screen_id is None:
+        return None
+    scope = st.session_state.get(_scope_key(participant_id, trial_id))
+    return str(screen_id) if scope == _SCOPE_SCREEN else None
+
+
+def toggle_star(
+    participant_id: str, trial_id: str, screen_id: str | None = None
+) -> bool:
+    """Star the trial (or only its ``screen_id``), or unstar it, keeping its
+    tags and note. Returns the new state. The editor's checkbox is re-seeded
+    from the store on its next run."""
+    entry = get_entry(participant_id, trial_id, screen_id)
     starred = not entry["star"]
     set_entry(
         participant_id,
@@ -151,11 +174,54 @@ def toggle_star(participant_id: str, trial_id: str) -> bool:
         star=starred,
         tags=list(entry["tags"]),
         note=entry["note"],
+        screen_id=screen_id,
     )
-    st.session_state.pop(
-        f"{WIDGET_PREFIX}star_{widget_slug(participant_id, trial_id)}", None
-    )
+    slug = widget_slug(participant_id, trial_id, screen_id)
+    st.session_state.pop(f"{WIDGET_PREFIX}star_{slug}", None)
     return starred
+
+
+#: The right-click menu of the Scanpath view's trial picker.
+TRIAL_MENU_KEY = "context_menu_trial"
+
+
+def render_trial_menu(
+    host: DeltaGenerator, picker_key: str, participant: object, trial: object
+) -> None:
+    """The right-click menu of the trial picker keyed ``picker_key``, for the
+    reading it shows: star it, tag it, copy its ids. Drawn every run (empty
+    with no reading), so it keeps its place on the page."""
+    from . import context_menu
+    from .constants import SUBTAB_ANNOTATIONS
+
+    menus: list[context_menu.Menu] = []
+    if participant not in (None, "") and trial not in (None, ""):
+        pid, tid = str(participant), str(trial)
+        starred = bool(get_entry(pid, tid)["star"])
+        menus.append(
+            context_menu.Menu(
+                picker_key,
+                f"Trial {tid}",
+                [
+                    context_menu.Item(
+                        "star",
+                        "Unstar this trial" if starred else "Star this trial",
+                        partial(toggle_star, pid, tid),
+                    ),
+                    context_menu.Item(
+                        "annotations",
+                        "Add a tag or note…",
+                        partial(context_menu.open_subtab, SUBTAB_ANNOTATIONS),
+                    ),
+                    None,
+                    context_menu.copy_item("copy_trial", "Copy trial ID", tid),
+                    context_menu.copy_item(
+                        "copy_participant", "Copy participant ID", pid
+                    ),
+                ],
+            )
+        )
+    context_menu.render(host, menus, key=TRIAL_MENU_KEY)
 
 
 def render_trial_annotations(
@@ -168,14 +234,14 @@ def render_trial_annotations(
     """Render the per-trial annotations (star / tags / notes).
 
     ``bare=True`` drops the expander wrapper so it can sit inside a subtab."""
-    annotation_screen = None
+    scoped_screen = None
     if screen_id is not None:
-        scope_key = f"{WIDGET_PREFIX}scope_{widget_slug(participant_id, trial_id)}"
+        scope_key = _scope_key(participant_id, trial_id)
         scope = panel_field(
             st,
             "radio",
             "Annotation scope",
-            options=["Whole trial", "This screen"],
+            options=["Whole trial", _SCOPE_SCREEN],
             key=scope_key,
             horizontal=True,
             help=(
@@ -183,17 +249,17 @@ def render_trial_annotations(
                 "**This screen** applies it only to the screen you are viewing."
             ),
         )
-        if scope == "This screen":
-            annotation_screen = str(screen_id)
-    unit = "screen" if annotation_screen is not None else "trial"
-    entry = get_entry(participant_id, trial_id, annotation_screen)
-    slug = widget_slug(participant_id, trial_id, annotation_screen)
+        if scope == _SCOPE_SCREEN:
+            scoped_screen = str(screen_id)
+    unit = "screen" if scoped_screen is not None else "trial"
+    entry = get_entry(participant_id, trial_id, scoped_screen)
+    slug = widget_slug(participant_id, trial_id, scoped_screen)
     star_key = f"{WIDGET_PREFIX}star_{slug}"
     tags_key = f"{WIDGET_PREFIX}tags_{slug}"
     note_key = f"{WIDGET_PREFIX}note_{slug}"
     newtag_key = f"{WIDGET_PREFIX}newtag_{slug}"
     save_args = (
-        (participant_id, trial_id, annotation_screen),
+        (participant_id, trial_id, scoped_screen),
         (star_key, tags_key, note_key),
     )
 
@@ -213,7 +279,7 @@ def render_trial_annotations(
         # Said in the editor of the reading it is about, until another
         # reading's editor (or another scope's) is the one on screen.
         receipt = st.session_state.get(RECEIPT_KEY)
-        reading = _receipt_reading(participant_id, trial_id, annotation_screen)
+        reading = _receipt_reading(participant_id, trial_id, scoped_screen)
         if receipt and tuple(receipt[:2]) == (
             st.session_state.get(OWNER_KEY),
             reading,
@@ -293,7 +359,7 @@ def render_trial_annotations(
             star=star,
             tags=tags,
             note=note,
-            screen_id=annotation_screen,
+            screen_id=scoped_screen,
         )
         # The destination is a content-width button on the caption's row, not
         # a full-width one, so the sentence leads into it.

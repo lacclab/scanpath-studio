@@ -62,7 +62,7 @@ from scanpath_studio.animation_export import (
     export_animation,
     mime_for,
 )
-from scanpath_studio.annotations_ui import render_trial_annotations
+from scanpath_studio.annotations_ui import render_trial_annotations, render_trial_menu
 from scanpath_studio.code_snippet import (
     SNIPPET_STATE_KEY,
     UNPUBLISHED_SETTINGS,
@@ -333,6 +333,7 @@ from scanpath_studio.trial_picker import (
     combo_source,
     commit_trial_choices,
     compare_step_linked,
+    picker_key,
     reading_owner,
     remember_compare_identity,
     render_empty_trial_row,
@@ -9836,6 +9837,8 @@ def _render_selection(inputs: _TabInputs) -> _Selection:
                 words=frames.words,
                 fixations=frames.fixations,
             )
+        # The picker's right-click menu: drawn every run, hidden.
+        render_trial_menu(st.container(), picker_key("single"), reading[0], reading[1])
         # Drawn every run (empty when nothing filters), so turning a filter on
         # or off keeps the elements below at the same place in the tree and the
         # figure is not redrawn.

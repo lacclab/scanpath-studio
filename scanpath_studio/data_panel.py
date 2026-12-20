@@ -20,7 +20,7 @@ drift-corrected positions included; word boxes by the data's own rectangles
 from __future__ import annotations
 
 from collections.abc import MutableMapping
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import numpy as np
 import pandas as pd
@@ -420,9 +420,11 @@ def _detail(table: str, frame: pd.DataFrame, rows: list[int]) -> str:
 
 _LINK_CSS = ":host { display: none; }"
 
-_LINK_JS = (
-    context_menu.MENU_JS
-    + r"""
+_LINK_JS = r"""
+// The page's shared right-click menu, installed by the rail's
+// `context_menu` component (absent until it has drawn).
+const sharedMenu = () => window.__spsMenu || null;
+
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   const link = parentElement.__spsDataLink || (parentElement.__spsDataLink = {
@@ -623,6 +625,78 @@ export default function (component) {
     return rows;
   };
 
+  // The figure's axes, and the range each was first drawn with.
+  const axesOf = (gd) => Object.entries(gd._fullLayout || {})
+    .filter(([name, ax]) => /^[xy]axis\d*$/.test(name) && ax && ax.range);
+  const initialRange = (ax) => (ax._rangeInitial0 !== undefined
+    ? [ax._rangeInitial0, ax._rangeInitial1] : ax._rangeInitial);
+  const zoomed = (gd) => axesOf(gd).some(([, ax]) => {
+    const start = initialRange(ax);
+    return Boolean(start) && (ax.range[0] !== start[0] || ax.range[1] !== start[1]);
+  });
+  const resetZoom = (gd) => {
+    const update = {};
+    for (const [name, ax] of axesOf(gd)) {
+      const start = initialRange(ax);
+      if (!start) continue;
+      update[name + '.range[0]'] = start[0];
+      update[name + '.range[1]'] = start[1];
+    }
+    const Plotly = gd.ownerDocument.defaultView.Plotly;
+    if (Plotly) Plotly.relayout(gd, update);
+  };
+  // The picker's ◀ or ▶ (`step`: prev, next), when it can be pressed.
+  const stepButton = (step) => {
+    const name = link.data.menu_steps && link.data.menu_steps[step];
+    const host = name && document.querySelector('.st-key-' + name);
+    const button = host && host.querySelector('[data-testid^="stBaseButton"]');
+    return button && !button.disabled && button.offsetParent ? button : null;
+  };
+  // A number in a copied line: one decimal at most, blank when missing.
+  const cell = (v) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) : '');
+  // Pixel distance from (px, py) to the segment a–b.
+  const toSegment = (px, py, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / len)) : 0;
+    return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
+  };
+
+  // The drawn fixation (its event key) at figure data point `xy`, if any.
+  const markerAt = (gd, xy) => {
+    const [px, py] = toPx(gd, xy[0], xy[1]);
+    for (const [key, m] of markers(gd)) {
+      const [mx, my] = toPx(gd, m.x, m.y);
+      if (Math.hypot(px - mx, py - my) <= 2) return key;
+    }
+    return null;
+  };
+
+  // The saccade line nearest (px, py), within 5 px: its two ends, in data
+  // units. A trace's lines are runs of points split by gaps; a run that only
+  // joins fixations is cut at the segment hit, an arc's run is kept whole.
+  const saccadeAt = (gd, px, py) => {
+    let best = 5, found = null;
+    for (const t of gd._fullData || []) {
+      if (!t.meta || t.meta.scanpath_layer !== 'saccades' || t.visible !== true) continue;
+      if (!String(t.mode || '').includes('lines') || t.xaxis !== 'x' || t.yaxis !== 'y') continue;
+      const xs = t.x, ys = t.y;
+      for (let k = 0; k + 1 < xs.length; k += 1) {
+        if (xs[k] == null || xs[k + 1] == null) continue;
+        const dist = toSegment(px, py, toPx(gd, xs[k], ys[k]), toPx(gd, xs[k + 1], ys[k + 1]));
+        if (dist < best) { best = dist; found = [t, k]; }
+      }
+    }
+    if (!found) return null;
+    const [t, k] = found;
+    const at = (i) => [Number(t.x[i]), Number(t.y[i])];
+    if (markerAt(gd, at(k)) !== null && markerAt(gd, at(k + 1)) !== null) return [at(k), at(k + 1)];
+    let a = k, b = k + 1;
+    while (a > 0 && t.x[a - 1] != null) a -= 1;
+    while (b + 1 < t.x.length && t.x[b + 1] != null) b += 1;
+    return [at(a), at(b)];
+  };
+
   const attach = (gd) => {
     let down = null;
     const onDown = (e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; };
@@ -673,13 +747,22 @@ export default function (component) {
         const dist = Math.hypot(px - mx, py - my);
         if (dist <= Math.max(m.r + 3, 7) && dist < bestDist) { order = key; bestDist = dist; }
       }
-      const fixRow = order === null ? -1 : d.menu_orders.indexOf(order);
+      const orders = d.menu_orders || d.orders;
+      const fixRow = order === null ? -1 : orders.indexOf(order);
+      // A saccade: a line the figure drew (its saccade traces, so the
+      // filter, arcs and recorded saccades are as drawn), and the fixations
+      // at its two ends when they are drawn too.
+      const sac = d.menu_saccades || {};
+      const line = fixRow < 0 && sac.live ? saccadeAt(gd, px, py) : null;
+      const ends = line ? line.map((xy) => markerAt(gd, xy)) : null;
+      const sacRows = ends && ends.every((o) => o !== null)
+        ? ends.map((o) => orders.indexOf(o)) : null;
       let wordRow = null;
-      if (fixRow < 0 && d.spatial) {
+      if (fixRow < 0 && !line && d.spatial) {
         const fl = gd._fullLayout;
         const x = fl.xaxis.p2d(px - fl.xaxis._offset), y = fl.yaxis.p2d(py - fl.yaxis._offset);
         let bestArea = Infinity;
-        d.menu_boxes.forEach((coords, row) => {
+        (d.menu_boxes || d.boxes).forEach((coords, row) => {
           for (const b of rectangles(coords)) {
             if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) {
               const area = (b[2] - b[0]) * (b[3] - b[1]);
@@ -706,21 +789,45 @@ export default function (component) {
         layers(null);
       } else if (on('.xaxislayer-above, .yaxislayer-above, .g-xtitle, .g-ytitle')) {
         title = 'Axis';
+        if (zoomed(gd)) items.push({ action: 'reset_zoom', label: 'Reset zoom' }, '-');
         settings('axis_text', 'Titles and ticks…');
         settings('grid', 'Coordinate grid…');
       } else if (fixRow >= 0) {
         const number = String(order).split(':')[0] || String(fixRow + 1);
-        const ms = d.menu_durations[fixRow];
+        const ms = (d.menu_durations || [])[fixRow];
         title = Number.isFinite(ms) ? `Fixation ${number} · ${Math.round(ms)} ms` : `Fixation ${number}`;
         items.push({ action: 'row', label: 'Show in the data panel' });
         picks.row = { table: 'Fixations', rows: [fixRow] };
-        if (d.menu_lines[fixRow]) items.push({ action: 'copy', label: 'Copy fixation values' });
-        if (Number.isFinite(ms) && ms > 0) {
-          items.push({ action: 'hide_shorter', label: `Hide fixations shorter than ${Math.round(ms)} ms` });
+        const values = [(d.menu_x || [])[fixRow], (d.menu_y || [])[fixRow], ms];
+        if (values.some(Number.isFinite)) {
+          items.push({ action: 'copy', label: 'Copy fixation values' });
+          picks.copy = `${d.menu_copy_header}\n${[number, ...values.map(cell)].join('\t')}\n`;
         }
         items.push('-');
         settings('fix', 'Fixation style…');
+        settings('filter', 'Filters & highlights…');
         settings('sac', 'Saccade style…');
+        layers(['global_show_fixations', 'global_show_saccades']);
+      } else if (line) {
+        title = 'Saccade';
+        if (sacRows && sacRows.every((row) => row >= 0)) {
+          const name = (o) => String(o).split(':')[0];
+          title = `Saccade ${name(ends[0])} → ${name(ends[1])}`;
+          items.push({ action: 'row', label: 'Show its two fixations in the data panel' });
+          picks.row = { table: 'Fixations', rows: sacRows };
+          items.push('-');
+        }
+        settings('sac', 'Saccade style…');
+        if (sac.only_regressions) {
+          items.push({ action: 'saccades:all', label: 'Show every saccade' });
+        } else if (sac.regressions) {
+          items.push({ action: 'saccades:hide_regressions', label: 'Hide regressions' });
+          items.push({ action: 'saccades:only_regressions', label: 'Show only regressions' });
+          if (sac.filtered) items.push({ action: 'saccades:all', label: 'Show every saccade' });
+        } else {
+          items.push({ action: 'saccades:show_regressions', label: 'Show regressions' });
+          items.push({ action: 'saccades:all', label: 'Show every saccade' });
+        }
         layers(['global_show_fixations', 'global_show_saccades']);
       } else if (wordRow !== null) {
         title = d.menu_words[wordRow] ? `Word “${d.menu_words[wordRow]}”` : 'Word box';
@@ -730,15 +837,25 @@ export default function (component) {
         settings('stim', 'Text style…');
         layers(['global_show_words', 'global_show_stimulus', 'global_show_heatmap']);
       } else {
+        title = '';  // the section headers name what each part is about
         if (d.menu_trial) {
-          title = '';  // the section headers name what each part is about
           items.push({ header: 'This trial' });
-          items.push({ action: 'trial:star', label: 'Starred', checked: d.menu_trial.starred });
+          items.push({
+            action: 'trial:star', checked: d.menu_trial.starred,
+            label: d.menu_trial.screen ? 'Starred (this screen)' : 'Starred',
+          });
           items.push({ action: 'trial:annotations', label: 'Add a tag or note…' });
+        }
+        if (stepButton('prev')) items.push({ action: 'step:prev', label: 'Previous trial' });
+        if (stepButton('next')) items.push({ action: 'step:next', label: 'Next trial' });
+        items.push('-', { header: 'Figure' });
+        if (zoomed(gd)) items.push({ action: 'reset_zoom', label: 'Reset zoom' });
+        items.push({ action: 'copy_image', label: 'Copy figure as image' });
+        if (d.menu_trial) {
           items.push({ action: 'trial:export', label: 'Export figure…' });
           items.push({ action: 'trial:share', label: 'Share this view…' });
-          items.push('-', { header: 'Figure settings' });
         }
+        items.push('-', { header: 'Figure settings' });
         settings('screen', 'Screen & framing…');
         settings('axis_text', 'Titles and ticks…');
         settings('labels', 'Title & labels…');
@@ -746,7 +863,8 @@ export default function (component) {
         settings('hover', 'Hover fields…');
         layers(null);
       }
-      const menu = installMenu();
+      const menu = sharedMenu();
+      if (!menu) return false;
       const Plotly = gd.ownerDocument.defaultView.Plotly;
       if (Plotly && Plotly.Fx) Plotly.Fx.unhover(gd);
       menu.show({
@@ -760,15 +878,31 @@ export default function (component) {
             setTriggerValue('pick', { ...pick, nonce: link.nonce });
             return;
           }
+          const at = [off.left + clientX * scale, off.top + clientY * scale];
           if (action === 'copy') {
-            const text = `${d.menu_copy_header}\n${d.menu_lines[fixRow]}\n`;
-            const clip = navigator.clipboard;
-            if (clip && clip.writeText) clip.writeText(text).catch(() => {});
+            menu.copy(picks.copy, ...at);
             return;
           }
-          if (action === 'hide_shorter') {
+          if (action === 'copy_image') {
+            const Plotly = gd.ownerDocument.defaultView.Plotly;
+            const png = Plotly
+              ? Plotly.toImage(gd, { format: 'png', scale: 2 }).then((url) => fetch(url)).then((r) => r.blob())
+              : Promise.reject(new Error('no figure'));
+            menu.copy(png, ...at);
+            return;
+          }
+          if (action === 'reset_zoom') {
+            resetZoom(gd);
+            return;
+          }
+          if (action.startsWith('step:')) {
+            const button = stepButton(action.slice('step:'.length));
+            if (button) button.click();
+            return;
+          }
+          if (action.startsWith('saccades:')) {
             setTriggerValue('menu', {
-              action: 'hide_shorter', ms: Math.round(d.menu_durations[fixRow]), nonce: link.nonce,
+              action: 'saccades', which: action.slice('saccades:'.length), nonce: link.nonce,
             });
             return;
           }
@@ -793,9 +927,19 @@ export default function (component) {
       return true;
     };
     const onContext = (e) => {
+      const menu = sharedMenu();
+      if (menu && menu.justLongPressed()) { e.preventDefault(); return; }
       if (openMenu(e.clientX, e.clientY, e.target)) e.preventDefault();
     };
-    const stopLongPress = installMenu().longPress(gd, (x, y, target) => openMenu(x, y, target));
+    // Bound once the shared menu is on the page.
+    let stopLongPress = () => {};
+    let pressWait = null;
+    const bindLongPress = () => {
+      const menu = sharedMenu();
+      if (menu) stopLongPress = menu.longPress(gd, (x, y, target) => openMenu(x, y, target));
+      else pressWait = setTimeout(bindLongPress, 250);
+    };
+    bindLongPress();
     // A pointer over something clickable says so.
     const onMove = (e) => {
       if (!link.data.open) return;
@@ -815,6 +959,7 @@ export default function (component) {
       gd.removeEventListener('click', onClick, true);
       gd.removeEventListener('mousemove', onMove);
       gd.removeEventListener('contextmenu', onContext);
+      clearTimeout(pressWait);
       stopLongPress();
       if (gd.removeListener) {
         gd.removeListener('plotly_afterplot', draw);
@@ -868,7 +1013,6 @@ export default function (component) {
   };
 }
 """
-)
 
 
 def _link_component() -> ComponentRenderer:
@@ -1003,47 +1147,43 @@ class _MenuTargets(NamedTuple):
     orders: list[str]
     boxes: list[list[float] | None]
     words: list[str]
-    #: Each fixation's duration (ms, ``None`` when unknown), in ``orders``' order.
+    #: Each fixation's recorded duration (ms) and position, ``None`` where the
+    #: app estimated or nobody recorded it, in ``orders``' order.
     durations: list[float | None]
-    #: Each fixation as a tab-separated line under :data:`MENU_COPY_HEADER`.
-    lines: list[str]
+    x: list[float | None]
+    y: list[float | None]
+    #: The figure's saccades, for the menu of a line between two fixations.
+    saccades: dict[str, object]
 
 
 #: The columns *Copy fixation values* writes, tab-separated.
 MENU_COPY_HEADER = "fixation\tx\ty\tduration_ms"
 
 
-def _fixation_facts(fixations: pd.DataFrame) -> tuple[list[float | None], list[str]]:
-    """Durations and copy lines for the figure's fixation menu, in reading order."""
+def _recorded(frame: pd.DataFrame, column: str) -> list[float | None]:
+    """``column`` as numbers to one decimal, ``None`` where missing."""
+    if column not in frame.columns:
+        return [None] * len(frame)
+    values = pd.to_numeric(frame[column], errors="coerce").round(1)
+    return cast(
+        "list[float | None]", values.astype(object).where(values.notna(), None).tolist()
+    )
+
+
+def _fixation_facts(
+    fixations: pd.DataFrame,
+) -> tuple[list[float | None], list[float | None], list[float | None]]:
+    """Recorded durations, x and y for the figure's fixation menu, in reading
+    order. Values the app placed or filled in are left out, as in the
+    Fixations table."""
     if fixations.empty or "order_in_trial" not in fixations.columns:
-        return [], []
-    ordered = in_fixation_order(fixations)
-    n = len(ordered)
-    missing = pd.Series(np.nan, index=ordered.index)
-    duration = pd.to_numeric(ordered.get("duration_ms", missing), errors="coerce")
-    x = pd.to_numeric(ordered.get("x", missing), errors="coerce")
-    y = pd.to_numeric(ordered.get("y", missing), errors="coerce")
-    number = ordered["order_in_trial"].astype(str)
-    durations = [None if pd.isna(v) else float(v) for v in duration]
-    lines = [
-        "\t".join(
-            (
-                number.iloc[i],
-                _cell(x.iloc[i]),
-                _cell(y.iloc[i]),
-                _cell(duration.iloc[i]),
-            )
-        )
-        for i in range(n)
-    ]
-    return durations, lines
-
-
-def _cell(value: float) -> str:
-    """A number for a copied line: up to one decimal, blank when missing."""
-    if pd.isna(value):
-        return ""
-    return f"{float(value):.1f}".removesuffix(".0")
+        return [], [], []
+    ordered = recorded_fixations(in_fixation_order(fixations))
+    return (
+        _recorded(ordered, "duration_ms"),
+        _recorded(ordered, "x"),
+        _recorded(ordered, "y"),
+    )
 
 
 #: The figure layers its right-click menu can show or hide, by their
@@ -1059,13 +1199,38 @@ MENU_LAYERS = {
 
 
 def _menu_layers() -> list[dict[str, object]]:
-    """Each layer the rail has drawn a switch for, and whether it is on."""
+    """Each layer the rail lets be switched now, and whether it is on."""
+    from .controls import layer_live
+
     state = st.session_state
     return [
         {"key": key, "label": label, "on": bool(state[key])}
         for key, label in MENU_LAYERS.items()
-        if key in state
+        if key in state and layer_live(key)
     ]
+
+
+#: The saccade classes the figure's saccade menu hides or keeps alone.
+_REGRESSION = "regression"
+#: Whether the figure on screen offers its saccade menu: its pick is only
+#: acted on then.
+_SACCADE_MENU_LIVE_KEY = "_data_panel_saccade_menu_live"
+
+
+def _menu_saccades(*, spatial: bool) -> dict[str, object]:
+    """Whether the figure's saccade lines get a menu, and which reading
+    classes its saccade filter keeps. A figure on chart axes draws its
+    fixation sequence, which the filter doesn't apply to, so it gets none."""
+    from .figure_style import SACCADE_CLASS_ORDER
+
+    state = st.session_state
+    shown = list(state.get("global_saccade_classes") or SACCADE_CLASS_ORDER)
+    return {
+        "live": bool(spatial and state.get("global_show_saccades", True)),
+        "filtered": set(shown) != set(SACCADE_CLASS_ORDER),
+        "regressions": _REGRESSION in shown,
+        "only_regressions": shown == [_REGRESSION],
+    }
 
 
 def _menu_targets(
@@ -1082,14 +1247,22 @@ def _menu_targets(
     if spatial and not boxes:
         boxes = aoi_boxes(words)
     texts = (
-        words.reset_index(drop=True)["text"].astype(str).tolist()
+        words.reset_index(drop=True)["text"].fillna("").astype(str).tolist()
         if spatial and "text" in words.columns
         else []
     )
-    durations, lines = _fixation_facts(fixations)
+    durations, x, y = _fixation_facts(fixations)
     if len(durations) != len(orders):
-        durations, lines = [], []
-    return _MenuTargets(orders, boxes if spatial else [], texts, durations, lines)
+        durations, x, y = [], [], []
+    return _MenuTargets(
+        orders,
+        boxes if spatial else [],
+        texts,
+        durations,
+        x,
+        y,
+        _menu_saccades(spatial=spatial),
+    )
 
 
 #: The figure's settings menus its right-click menu may open
@@ -1098,6 +1271,7 @@ _MENU_SETTINGS = frozenset(
     {
         "fix",
         "sac",
+        "filter",
         "boxes",
         "stim",
         "screen",
@@ -1110,32 +1284,50 @@ _MENU_SETTINGS = frozenset(
 )
 
 
-def _hide_shorter(ms: object) -> None:
-    """Hide fixations shorter than ``ms`` with the rail's short-fixation filter."""
-    if isinstance(ms, bool) or not isinstance(ms, (int, float)) or not ms > 0:
-        return
+def _saccade_filter(which: object) -> None:
+    """Hide the regressions, keep them alone, or draw every saccade again,
+    with the rail's saccade filter."""
+    from .figure_style import SACCADE_CLASS_ORDER
+
     state = st.session_state
-    state["global_fixclass_short_threshold_ms"] = round(float(ms))
-    state["global_fixclass_short_mode"] = "Hide"
+    shown = list(state.get("global_saccade_classes") or SACCADE_CLASS_ORDER)
+    if which == "hide_regressions":
+        state["global_saccade_classes"] = [c for c in shown if c != _REGRESSION]
+    elif which == "show_regressions":
+        state["global_saccade_classes"] = [
+            c for c in SACCADE_CLASS_ORDER if c in shown or c == _REGRESSION
+        ]
+    elif which == "only_regressions":
+        state["global_saccade_classes"] = [_REGRESSION]
+    elif which == "all":
+        state["global_saccade_classes"] = list(SACCADE_CLASS_ORDER)
 
 
-#: The reading the figure's menu is about: ``(participant, trial)``.
+#: The reading the figure's menu is about: ``(participant, trial, screen)``,
+#: the screen ``None`` when its annotations are for the whole trial.
 _MENU_TRIAL_KEY = "_data_panel_menu_trial"
 
 
 def _menu_trial(scope: tuple[object, ...]) -> dict[str, object] | None:
     """The trial facts the figure's menu shows, and remember which trial it is.
 
-    ``scope`` is ``(dataset, participant, trial, …)``, as `render_panel` takes.
+    ``scope`` is ``(dataset, participant, trial, screen, …)``, as `render_panel`
+    takes. The star follows the Annotations editor's scope: the screen's own
+    when it is set to *This screen*.
     """
     from .annotations import get_entry
+    from .annotations_ui import annotation_screen
 
     if len(scope) < 3 or not scope[1] or not scope[2]:
         st.session_state.pop(_MENU_TRIAL_KEY, None)
         return None
     participant, trial = str(scope[1]), str(scope[2])
-    st.session_state[_MENU_TRIAL_KEY] = (participant, trial)
-    return {"starred": bool(get_entry(participant, trial)["star"])}
+    screen = annotation_screen(participant, trial, scope[3] if len(scope) > 3 else None)
+    st.session_state[_MENU_TRIAL_KEY] = (participant, trial, screen)
+    return {
+        "starred": bool(get_entry(participant, trial, screen)["star"]),
+        "screen": screen is not None,
+    }
 
 
 def _on_trial_action(what: str) -> None:
@@ -1149,7 +1341,7 @@ def _on_trial_action(what: str) -> None:
         "export": SUBTAB_EXPORT,
         "share": SUBTAB_SHARE,
     }
-    if what == "star" and isinstance(trial, tuple) and len(trial) == 2:
+    if what == "star" and isinstance(trial, tuple) and len(trial) == 3:
         toggle_star(*trial)
     elif what in subtabs:
         context_menu.open_subtab(subtabs[what])
@@ -1164,15 +1356,24 @@ def _on_menu() -> None:
         pick = result.get("menu")
     if not isinstance(pick, dict):
         return
-    if pick.get("action") == "hide_shorter":
-        _hide_shorter(pick.get("ms"))
+    if pick.get("action") == "saccades":
+        if st.session_state.get(_SACCADE_MENU_LIVE_KEY):
+            _saccade_filter(pick.get("which"))
     elif pick.get("action") == "trial":
         _on_trial_action(str(pick.get("what")))
     elif pick.get("action") == "layer" and pick.get("key") in MENU_LAYERS:
-        state = st.session_state
-        state[str(pick["key"])] = not state.get(str(pick["key"]), False)
+        from .controls import layer_live
+
+        key = str(pick["key"])
+        if layer_live(key):
+            st.session_state[key] = not st.session_state.get(key, False)
     elif pick.get("slug") in _MENU_SETTINGS:
         context_menu.open_settings(str(pick["slug"]))
+
+
+#: The Scanpath view's trial picker (its ``key_prefix``), whose ◀ ▶ the
+#: figure's menu presses.
+_PICKER = "single"
 
 
 def _render_link(
@@ -1191,6 +1392,9 @@ def _render_link(
     for a box or lasso selection, which opens the panel on ``table`` with
     those rows picked.
     """
+    from .trial_picker import step_key
+
+    st.session_state[_SACCADE_MENU_LIVE_KEY] = bool(menu.saccades.get("live"))
     _link_component()(
         key=LINK_COMPONENT_KEY,
         data={
@@ -1205,14 +1409,18 @@ def _render_link(
             "scroll": bool(st.session_state.pop(_SCROLL_KEY, False)),
             "grid_key": GRID_CONTAINER_KEY,
             "row_px": _ROW_PX,
-            "menu_orders": menu.orders,
-            "menu_boxes": menu.boxes,
+            # The link's own lists when they are the same, sent once.
+            "menu_orders": None if menu.orders == orders else menu.orders,
+            "menu_boxes": None if menu.boxes == boxes else menu.boxes,
             "menu_words": menu.words,
             "menu_durations": menu.durations,
-            "menu_lines": menu.lines,
+            "menu_x": menu.x,
+            "menu_y": menu.y,
             "menu_copy_header": MENU_COPY_HEADER,
             "menu_layers": _menu_layers(),
+            "menu_saccades": menu.saccades,
             "menu_trial": menu_trial,
+            "menu_steps": {step: step_key(_PICKER, step) for step in ("prev", "next")},
         },
         on_pick_change=_on_pick,
         on_menu_change=_on_menu,

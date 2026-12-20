@@ -1085,6 +1085,8 @@ _DESIGN_EDIT_KEY = "_design_preset_editing"
 #: The 💾 dialog's two ways of saving, and the radio that picks between them.
 _SAVE_MODE_NEW = "new"
 _SAVE_MODE_REPLACE = "replace"
+#: The longest name a saved design keeps.
+_DESIGN_NAME_CHARS = 60
 _DESIGN_SAVE_MODE_KEY = "design_save_mode"
 #: `[name | ✏️ | 🗑️]` — the shared column split, so the rename field lands
 #: exactly where the name it replaces was.
@@ -1120,7 +1122,7 @@ def save_design_preset(name: str) -> str | None:
     to current settings* means; the caller is what distinguishes saving a new
     design from updating one, because only it knows which the user asked for.
     """
-    clean = " ".join(str(name).split())[:60]
+    clean = " ".join(str(name).split())[:_DESIGN_NAME_CHARS]
     if not clean:
         return None
     presets = dict(design_presets())
@@ -1141,7 +1143,7 @@ def save_design_preset(name: str) -> str | None:
 
 def rename_design_preset(old: str, new: str) -> str | None:
     """Rename a saved design in place, keeping its position in the list."""
-    clean = " ".join(str(new).split())[:60]
+    clean = " ".join(str(new).split())[:_DESIGN_NAME_CHARS]
     presets = design_presets()
     if not clean or old not in presets or clean == old:
         return None
@@ -1437,6 +1439,14 @@ def _ask_save_design() -> None:
     """💾 arms the name-it dialog; it opens beside the button."""
     dialogs.arm(dialogs.SavePreset())
     st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_NEW
+
+
+def _ask_replace_design(name: str) -> None:
+    """Open the save dialog set to replace ``name``, with its warning that the
+    old settings can't be recovered."""
+    dialogs.arm(dialogs.SavePreset())
+    st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_REPLACE
+    st.session_state[_DESIGN_REPLACE_TARGET_KEY] = name
 
 
 def _ask_delete_design(name: str) -> None:
@@ -2226,7 +2236,9 @@ def _tile_menu(
                 "apply", f"Apply {label}", partial(_choose_plot_view, name, current)
             )
         )
-    if usable:
+    # Custom is saved only while it is the figure on screen: applying it
+    # first would ask about its settings rather than show them.
+    if usable and (name != _CUSTOM_VIEW or name == current):
         items.append(
             context_menu.Item(
                 "save",
@@ -2247,10 +2259,14 @@ def duplicate_design_preset(name: str) -> str | None:
     saved = design_presets()
     if name not in saved:
         return None
-    base = f"{name} copy"[:60]
-    copy, n = base, 2
+
+    def named(suffix: str) -> str:
+        # Within the 60 characters a saved or renamed name keeps.
+        return name[: _DESIGN_NAME_CHARS - len(suffix)].rstrip() + suffix
+
+    copy, n = named(" copy"), 2
     while copy in saved:
-        copy = f"{base} {n}"
+        copy = named(f" copy {n}")
         n += 1
     out: dict[str, dict[str, Any]] = {}
     for key, value in saved.items():
@@ -2282,11 +2298,14 @@ def _design_menu(name: str) -> context_menu.Menu:
         design_row_key(name),
         name,
         [
-            context_menu.Item("apply", "Apply", partial(_apply_view_preset, name)),
+            # The preset on screen has nothing to apply.
+            None
+            if selected_design_name() == name
+            else context_menu.Item("apply", "Apply", partial(_apply_view_preset, name)),
             context_menu.Item(
                 "update",
-                "Update with current settings",
-                partial(save_design_preset, name),
+                "Update with current settings…",
+                partial(_ask_replace_design, name),
             ),
             None,
             context_menu.Item(
@@ -5071,6 +5090,51 @@ def _details_drawn(menu: PopoverContainer, section: ExpanderContainer) -> bool:
     return bool(menu.open or section.open)
 
 
+#: Each layer row of the rail: its settings menu's slug, its name, and the
+#: ``global_show_*`` switch it carries, top to bottom.
+RAIL_LAYERS = (
+    ("fix", "Fixations", "global_show_fixations"),
+    ("sac", "Saccades", "global_show_saccades"),
+    ("stim", "Stimulus", "global_show_stimulus"),
+    ("boxes", "Word boxes", "global_show_words"),
+    ("heatmap", "Heatmap", "global_show_heatmap"),
+    ("rawgaze", "Raw gaze", "global_show_raw_gaze"),
+)
+#: Whether each layer switch (by key) is greyed on this run, for the menus
+#: that switch layers from elsewhere (the figure's, the layer rows').
+LAYER_GATES_KEY = "_rail_layer_gates"
+#: The right-click menus of the layer rows.
+LAYER_MENU_KEY = "context_menu_layers"
+
+
+def layer_live(visibility_key: str) -> bool:
+    """Whether the rail lets the ``visibility_key`` layer be switched now."""
+    gates = st.session_state.get(LAYER_GATES_KEY) or {}
+    return visibility_key in gates and not gates[visibility_key]
+
+
+def show_only_layer(visibility_key: str) -> None:
+    """Switch on the ``visibility_key`` layer and every other live one off."""
+    state = st.session_state
+    for _slug, _label, key in RAIL_LAYERS:
+        if key == visibility_key or layer_live(key):
+            state[key] = key == visibility_key
+
+
+def _layer_menu(slug: str, label: str, visibility_key: str) -> context_menu.Menu:
+    """The right-click menu of one layer row."""
+    items: list[context_menu.Item | None] = [
+        context_menu.settings_item("settings", f"{label} settings…", slug)
+    ]
+    if layer_live(visibility_key):
+        items.append(
+            context_menu.Item(
+                "only", f"Show only {label}", partial(show_only_layer, visibility_key)
+            )
+        )
+    return context_menu.Menu(f"plot_layer_{slug}", label, items)
+
+
 def _layer_row(
     host: DeltaGenerator,
     label: str,
@@ -5084,6 +5148,8 @@ def _layer_row(
     on_change: Callable[[], None] | None = None,
 ) -> tuple[bool, PopoverContainer]:
     """Open a layer's settings by name, or change visibility with its switch."""
+    gates = st.session_state.setdefault(LAYER_GATES_KEY, {})
+    gates[visibility_key] = disabled
     row = host.container(
         horizontal=True,
         wrap=False,
@@ -5991,6 +6057,11 @@ def _draw_layer_rows(
             else f"{ICONS['warning']} No raw gaze samples to show.",
             raw.reason,
         ),
+    )
+    context_menu.render(
+        layers,
+        [_layer_menu(*layer) for layer in RAIL_LAYERS],
+        key=LAYER_MENU_KEY,
     )
     return _LayerRows(
         _Layer(show_fix, fix_grp),

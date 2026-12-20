@@ -1,17 +1,22 @@
 """Right-click menus: one shared menu, drawn by the browser, for the rail's
-preset tiles, the saved presets and the Scanpath figure.
+preset tiles, saved presets and layer rows, the trial picker and the Scanpath
+figure.
 
 Streamlit has no right-click event, so a small v2 component installs the menu
 on the page once (:data:`MENU_JS`, kept on ``window.__spsMenu``) and listens,
 delegated from the document, for ``contextmenu`` on the elements it is told
-about by widget key. The figure's own menu is opened by the data panel's link
-(`data_panel`), which already hit-tests fixations and word boxes in the
-figure's iframe.
+about by widget key. Other parts of the page hand it their menus through
+instances of their own. The figure's own menu is opened by the data panel's
+link (`data_panel`), which already hit-tests fixations, saccades and word
+boxes in the figure's iframe.
 
-Every menu only offers actions the app already has somewhere else, so nothing
-here needs a CLI or API counterpart. The same menu opens from the keyboard
-(Shift+F10 or the Menu key on a focused button, which browsers report as a
-``contextmenu`` event) and from a long press on a touch screen.
+A menu is a shortcut to what the app already does elsewhere (apply, rename,
+a settings menu, a layer switch, a filter). What it adds on its own works on
+what is on screen in this browser (copying values or the figure, duplicating
+a saved preset), so nothing here needs a CLI or API counterpart. The same
+menu opens from the keyboard (Shift+F10 or the Menu key on a focused button,
+which browsers report as a ``contextmenu`` event) and from a long press on a
+touch screen.
 
 A pick comes back as ``{"target": …, "action": …, "nonce": n}`` through the
 component's ``pick`` trigger; :func:`_on_pick` checks both against what this
@@ -22,6 +27,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import streamlit as st
@@ -31,6 +37,7 @@ if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
 
 #: The component's widget key. Its slot is hidden by its own ``:host`` rule.
+#: Other parts of the page draw more instances, keyed ``context_menu_<part>``.
 MENU_KEY = "context_menu"
 
 #: A rail settings menu (`controls._plot_menu` slug) to open on the next run,
@@ -46,11 +53,33 @@ _OFFERED_KEY = "_context_menu_offered"
 
 
 class Item(NamedTuple):
-    """One row of a menu. ``action`` is what comes back when it is picked."""
+    """One row of a menu. ``action`` is what comes back when it is picked.
+
+    With ``copy``, the browser copies that text itself, and with ``settings`` it
+    opens that rail menu itself; then nothing comes back unless it can't.
+    """
 
     action: str
     label: str
     run: Callable[[], object]
+    copy: str | None = None
+    #: A rail settings menu (`controls._plot_menu` slug) the browser opens.
+    settings: str | None = None
+
+
+def _nothing() -> None:
+    """The ``run`` of an item the browser handles on its own."""
+
+
+def copy_item(action: str, label: str, text: str) -> Item:
+    """An item that copies ``text`` to the clipboard."""
+    return Item(action, label, _nothing, copy=text)
+
+
+def settings_item(action: str, label: str, slug: str) -> Item:
+    """An item that opens the rail's ``slug`` settings menu: the browser clicks
+    it open when it is on screen, else the pick shows it (:func:`open_settings`)."""
+    return Item(action, label, partial(open_settings, slug), settings=slug)
 
 
 def css_key(key: str) -> str:
@@ -67,7 +96,7 @@ def css_key(key: str) -> str:
 MENU_JS = r"""
 const installMenu = () => {
   const w = window;
-  if (w.__spsMenu && w.__spsMenu.version === 1) return w.__spsMenu;
+  if (w.__spsMenu && w.__spsMenu.version === 2) return w.__spsMenu;
   const doc = document;
   if (!doc.getElementById('sps-context-menu-style')) {
     const style = doc.createElement('style');
@@ -89,7 +118,10 @@ const installMenu = () => {
       .sps-context-menu .sps-menu-tick { display: inline-block; width: 1.2rem; flex: none;
         color: var(--sps-menu-accent, #176bad); font-weight: 600; }
       .sps-context-menu hr { border: 0; border-top: 1px solid var(--sps-menu-border, rgba(49,51,63,.2));
-        margin: .25rem .2rem; }`;
+        margin: .25rem .2rem; }
+      .sps-menu-flash { position: fixed; z-index: 1000201; padding: .25rem .6rem;
+        border-radius: .4rem; background: rgba(38,39,48,.92); color: #fff;
+        font: 13px/1.3 sans-serif; pointer-events: none; transition: opacity .3s; }`;
     doc.head.appendChild(style);
   }
   let current = null;
@@ -159,6 +191,7 @@ const installMenu = () => {
       }
       b.addEventListener('click', (e) => {
         e.preventDefault();
+        e.stopPropagation();
         close(false);
         onPick(item.action);
       });
@@ -189,6 +222,10 @@ const installMenu = () => {
     };
     const onOutside = (e) => { if (!el.contains(e.target)) close(false); };
     const onAway = () => close(false);
+    // The press that opened the menu can focus a control and scroll it into
+    // view: a scroll that soon is that, not the reader moving away.
+    const opened = Date.now();
+    const onScroll = () => { if (Date.now() - opened > 300) close(false); };
     el.addEventListener('keydown', onKey);
     const all = [doc, ...(docs || [])];
     // Deferred, so the press that opened the menu doesn't close it.
@@ -197,7 +234,7 @@ const installMenu = () => {
     }, 0);
     w.addEventListener('blur', onAway);
     w.addEventListener('resize', onAway);
-    doc.addEventListener('scroll', onAway, true);
+    doc.addEventListener('scroll', onScroll, true);
     current = {
       el, returnFocus,
       cleanup: () => {
@@ -205,7 +242,7 @@ const installMenu = () => {
         for (const d of all) d.removeEventListener('pointerdown', onOutside, true);
         w.removeEventListener('blur', onAway);
         w.removeEventListener('resize', onAway);
-        doc.removeEventListener('scroll', onAway, true);
+        doc.removeEventListener('scroll', onScroll, true);
       },
     };
   };
@@ -219,7 +256,10 @@ const installMenu = () => {
       if (e.pointerType !== 'touch') return;
       start = [e.clientX, e.clientY];
       cancel();
-      timer = setTimeout(() => { timer = null; open(e.clientX, e.clientY, e.target); }, 550);
+      timer = setTimeout(() => {
+        timer = null;
+        if (open(e.clientX, e.clientY, e.target)) api.lastLongPress = Date.now();
+      }, 550);
     };
     const move = (e) => {
       if (timer && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 8) cancel();
@@ -228,12 +268,15 @@ const installMenu = () => {
     el.addEventListener('pointermove', move, true);
     el.addEventListener('pointerup', cancel, true);
     el.addEventListener('pointercancel', cancel, true);
+    // A browser that reports the press as `contextmenu` first: that opens it.
+    el.addEventListener('contextmenu', cancel, true);
     return () => {
       cancel();
       el.removeEventListener('pointerdown', down, true);
       el.removeEventListener('pointermove', move, true);
       el.removeEventListener('pointerup', cancel, true);
       el.removeEventListener('pointercancel', cancel, true);
+      el.removeEventListener('contextmenu', cancel, true);
     };
   };
 
@@ -244,12 +287,64 @@ const installMenu = () => {
     const button = host && host.querySelector('button');
     if (!button || !button.offsetParent) return false;
     button.scrollIntoView({ block: 'nearest' });
-    if (button.getAttribute('aria-expanded') !== 'true') button.click();
+    // After the click that picked it is done with: the popover would read
+    // that click as one outside it and close again.
+    setTimeout(() => {
+      if (button.getAttribute('aria-expanded') !== 'true') button.click();
+    }, 0);
     return true;
   };
 
-  w.__spsMenu = { version: 1, show, close, longPress, openSettings };
-  return w.__spsMenu;
+  // A word at (x, y) that fades: says a copy (which shows nothing) happened.
+  const flash = (x, y, text) => {
+    const el = doc.createElement('div');
+    el.className = 'sps-menu-flash';
+    el.setAttribute('role', 'status');
+    el.textContent = text;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    doc.body.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; }, 900);
+    setTimeout(() => el.remove(), 1300);
+  };
+
+  // Copy `what` (text, or a promise of a PNG blob) and say whether it worked.
+  const copy = (what, x, y) => {
+    const clip = navigator.clipboard;
+    let done;
+    if (typeof what === 'string') {
+      done = clip && clip.writeText ? clip.writeText(what) : Promise.reject();
+    } else {
+      done = clip && clip.write && w.ClipboardItem
+        ? clip.write([new w.ClipboardItem({ 'image/png': what })])
+        : Promise.reject();
+    }
+    done.then(() => flash(x, y, 'Copied'), () => flash(x, y, 'Could not copy'));
+  };
+
+  // A text field keeps the browser's own menu (paste, spelling); a select's
+  // search box does not count, its menu is the select's.
+  const editable = (node) => {
+    const el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    if (!el || !el.closest) return false;
+    if (el.closest('[data-testid="stSelectbox"]')) return false;
+    const field = el.closest('input, textarea, [contenteditable=""], [contenteditable="true"]');
+    if (!field) return false;
+    if (field.tagName !== 'INPUT') return true;
+    const type = (field.getAttribute('type') || '').toLowerCase();
+    return ['', 'text', 'search', 'email', 'number', 'password', 'url', 'tel'].includes(type);
+  };
+
+  // A long press on Android also fires `contextmenu`: the menu it opened
+  // already stands, so that event is swallowed.
+  const justLongPressed = () => Date.now() - (api.lastLongPress || 0) < 1000;
+
+  const api = {
+    version: 2, show, close, longPress, openSettings, flash, copy, editable,
+    justLongPressed, lastLongPress: 0,
+  };
+  w.__spsMenu = api;
+  return api;
 };
 """
 
@@ -265,35 +360,44 @@ export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   const menu = installMenu();
   const w = window;
-  const state = w.__spsMenuTargets || (w.__spsMenuTargets = { nonce: 0 });
-  state.data = data;
-  state.send = setTriggerValue;
-  state.host = parentElement;
+  // Each instance (`data.instance`) brings the menus of one part of the page;
+  // one listener on the document serves them all.
+  const state = w.__spsMenuTargets || (w.__spsMenuTargets = { nonce: 0, sources: {} });
+  state.sources[data.instance] = { data, send: setTriggerValue, host: parentElement };
 
   const targetOf = (node) => {
     for (let el = node; el && el !== document.body; el = el.parentElement) {
       if (!el.classList) continue;
       for (const cls of el.classList) {
-        if (cls.startsWith('st-key-') && state.data.targets[cls]) return [cls, el];
+        if (!cls.startsWith('st-key-')) continue;
+        for (const source of Object.values(state.sources)) {
+          if (source.data.targets[cls]) return [source, cls, el];
+        }
       }
     }
-    return [null, null];
+    return [null, null, null];
   };
   const open = (x, y, node) => {
-    const [cls, el] = targetOf(node);
-    if (!cls) return false;
-    const spec = state.data.targets[cls];
-    const focusTarget = el.querySelector('button') || el;
+    const [source, cls, el] = targetOf(node);
+    if (!source) return false;
+    const spec = source.data.targets[cls];
+    const focusTarget = el.querySelector('button, input') || el;
     if (x === null) {
       const r = focusTarget.getBoundingClientRect();
       x = r.left + 8; y = r.bottom + 2;
     }
     menu.show({
-      x, y, title: spec.title, items: spec.items, themeFrom: state.host,
+      x, y, title: spec.title, items: spec.items, themeFrom: source.host,
       returnFocus: focusTarget,
       onPick: (action) => {
+        const item = spec.items.find((it) => it && it.action === action);
+        if (item && typeof item.copy === 'string') {
+          menu.copy(item.copy, x, y);
+          return;
+        }
+        if (item && item.settings && menu.openSettings(item.settings)) return;
         state.nonce += 1;
-        state.send('pick', { target: spec.name, action, nonce: state.nonce });
+        source.send('pick', { target: spec.name, action, nonce: state.nonce });
       },
     });
     return true;
@@ -302,13 +406,15 @@ export default function (component) {
   if (!state.bound) {
     state.bound = true;
     document.addEventListener('contextmenu', (e) => {
+      if (menu.editable(e.target)) return;
+      if (menu.justLongPressed()) { e.preventDefault(); return; }
       // A keyboard-opened menu (Shift+F10, the Menu key) has no pointer.
       const keyboard = e.clientX === 0 && e.clientY === 0;
       if (open(keyboard ? null : e.clientX, keyboard ? null : e.clientY, e.target)) {
         e.preventDefault();
       }
     }, true);
-    menu.longPress(document, (x, y, node) => open(x, y, node));
+    menu.longPress(document, (x, y, node) => !menu.editable(node) && open(x, y, node));
   }
 
   // A subtab picked on the last run: bring the subtab bar into view.
@@ -331,15 +437,42 @@ export default function (component) {
     };
     setTimeout(attempt, 50);
   }
+
+  return () => {
+    if (state.sources[data.instance] && state.sources[data.instance].data === data) {
+      delete state.sources[data.instance];
+    }
+  };
 }
 """
 )
 
 
-def _component() -> ComponentRenderer:
+#: Every other instance only hands its menus to the main one's listener, so
+#: the menu's script travels once a run.
+_PART_JS = r"""
+export default function (component) {
+  const { data, parentElement, setTriggerValue } = component;
+  const w = window;
+  const state = w.__spsMenuTargets || (w.__spsMenuTargets = { nonce: 0, sources: {} });
+  state.sources[data.instance] = { data, send: setTriggerValue, host: parentElement };
+  return () => {
+    if (state.sources[data.instance] && state.sources[data.instance].data === data) {
+      delete state.sources[data.instance];
+    }
+  };
+}
+"""
+
+
+def _component(instance: str = MENU_KEY) -> ComponentRenderer:
     """Register once per script run (the v2 registry is run-scoped in AppTest)."""
+    if instance == MENU_KEY:
+        return st.components.v2.component(
+            "scanpath_context_menu", html="", css=_CSS, js=_JS
+        )
     return st.components.v2.component(
-        "scanpath_context_menu", html="", css=_CSS, js=_JS
+        "scanpath_context_menu_part", html="", css=_CSS, js=_PART_JS
     )
 
 
@@ -372,25 +505,31 @@ def open_subtab(label: str) -> None:
     st.session_state[PENDING_SUBTAB_KEY] = True
 
 
-def _on_pick() -> None:
+def _on_pick(instance: str = MENU_KEY) -> None:
     """``on_pick_change``: run the picked item, if this run offered it."""
     state = st.session_state
-    result = state.get(MENU_KEY)
+    result = state.get(instance)
     pick = getattr(result, "pick", None)
     if pick is None and isinstance(result, Mapping):
         pick = result.get("pick")
     if not isinstance(pick, Mapping):
         return
-    offered = cast(
-        "Mapping[str, Mapping[str, Callable[[], object]]]", state.get(_OFFERED_KEY, {})
+    every = cast(
+        "Mapping[str, Mapping[str, Mapping[str, Callable[[], object]]]]",
+        state.get(_OFFERED_KEY, {}),
     )
+    offered = every.get(instance, {})
     run = offered.get(str(pick.get("target")), {}).get(str(pick.get("action")))
     if run is not None:
         run()
 
 
-def render(host: DeltaGenerator, menus: Sequence[Menu]) -> None:
+def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) -> None:
     """Draw the component into ``host`` with this run's ``menus``.
+
+    ``key`` is the widget key: one per part of the page, each drawn once
+    a run (an empty ``menus`` keeps its place). Only :data:`MENU_KEY`, drawn
+    with the rail, opens a settings menu or a subtab asked for on the last run.
 
     The callables are kept in session state (this session's memory only) so
     the pick's callback, which runs before the next script run, can reach them.
@@ -404,7 +543,12 @@ def render(host: DeltaGenerator, menus: Sequence[Menu]) -> None:
                 if items and items[-1] != "-":
                     items.append("-")
                 continue
-            items.append({"action": item.action, "label": item.label})
+            spec: dict[str, object] = {"action": item.action, "label": item.label}
+            if item.copy is not None:
+                spec["copy"] = item.copy
+            if item.settings is not None:
+                spec["settings"] = item.settings
+            items.append(spec)
         while items and items[-1] == "-":
             items.pop()
         if not items:
@@ -417,15 +561,20 @@ def render(host: DeltaGenerator, menus: Sequence[Menu]) -> None:
         offered[menu.key] = {
             item.action: item.run for item in menu.items if item is not None
         }
-    st.session_state[_OFFERED_KEY] = offered
+    state = st.session_state
+    state[_OFFERED_KEY] = {**state.get(_OFFERED_KEY, {}), key: offered}
+    main = key == MENU_KEY
     with host:
-        _component()(
-            key=MENU_KEY,
+        _component(key)(
+            key=key,
             data={
+                "instance": key,
                 "targets": targets,
-                "open_settings": st.session_state.pop(PENDING_SETTINGS_KEY, None),
-                "show_subtab": bool(st.session_state.pop(PENDING_SUBTAB_KEY, False)),
+                "open_settings": state.pop(PENDING_SETTINGS_KEY, None)
+                if main
+                else None,
+                "show_subtab": bool(main and state.pop(PENDING_SUBTAB_KEY, False)),
             },
-            on_pick_change=_on_pick,
+            on_pick_change=partial(_on_pick, key),
             height=0,
         )

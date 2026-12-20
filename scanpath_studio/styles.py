@@ -239,9 +239,10 @@ def get_app_css() -> str:
        nothing to show, drawn on every run at the top of the page's notices. */
     .st-key-wizard_watch { display: none !important; }
 
-    /* The right-click menus' script (`context_menu`), drawn under the
-       preset tiles: nothing to show, so it takes no room. */
-    .st-key-context_menu { display: none !important; }
+    /* The right-click menus' scripts (`context_menu` under the preset
+       tiles, `context_menu_<part>` elsewhere): nothing to show, so they take
+       no room. */
+    [class*="st-key-context_menu"] { display: none !important; }
 
     /* 📂 Available datasets as a focused table, built from keyed
        containers (`app.render_dataset_table`): `dsrow_head` + one

@@ -1313,6 +1313,16 @@ def _sort_trial_pool(
     return trial_options, picker_label
 
 
+def picker_key(key_prefix: str) -> str:
+    """The widget key of a trial picker's selectbox (and of its container)."""
+    return f"{key_prefix}_trial_id" if key_prefix else "_trial_picker_selection"
+
+
+def step_key(key_prefix: str, step: str) -> str:
+    """The widget key of a picker's ◀ (``step="prev"``) or ▶ (``"next"``)."""
+    return f"{key_prefix}_{step}_trial" if key_prefix else f"{step}_trial"
+
+
 def _step_trial(trial_options: list[str], trial_id_key: str, delta: int) -> None:
     """◀ / ▶ : move the canonical selection one trial earlier/later."""
     commit_trial_choices(trial_id_key)
@@ -1380,7 +1390,7 @@ def _draw_trial_steps(
     # `spoken` names the glyph buttons for screen readers.
     step_col.button(
         f"◀ {spoken('Previous trial')}",
-        key=f"{key_prefix}_prev_trial" if key_prefix else "prev_trial",
+        key=step_key(key_prefix, "prev"),
         wrap=True,
         on_click=step,
         args=(-1,),
@@ -1390,7 +1400,7 @@ def _draw_trial_steps(
     )
     step_col.button(
         f"▶ {spoken('Next trial')}",
-        key=f"{key_prefix}_next_trial" if key_prefix else "next_trial",
+        key=step_key(key_prefix, "next"),
         wrap=True,
         on_click=step,
         args=(1,),
@@ -1446,7 +1456,7 @@ def _select_trial_none_mode(
 
     n_trials = len(trial_options)
     picker_label = "Select trial"
-    trial_id_key = f"{key_prefix}_trial_id" if key_prefix else "_trial_picker_selection"
+    trial_id_key = picker_key(key_prefix)
     slider_key = f"{key_prefix}_trial_pos" if key_prefix else "trial_pos"
 
     # The selectbox (`*_trial_id`) is the canonical selection — the deep-link /

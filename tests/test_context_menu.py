@@ -117,24 +117,94 @@ def _menu(state: dict[str, Any], **pick: Any) -> None:
     data_panel._on_menu()
 
 
-def test_the_figure_menu_switches_only_known_layers(state):
+def test_the_figure_menu_switches_only_known_live_layers(state):
     state["global_show_saccades"] = True
+    state["global_show_raw_gaze"] = False
+    state[controls.LAYER_GATES_KEY] = {
+        "global_show_saccades": False,
+        "global_show_raw_gaze": True,
+    }
     _menu(state, action="layer", key="global_show_saccades")
+    _menu(state, action="layer", key="global_show_raw_gaze")
     _menu(state, action="layer", key="global_palette")
     assert state["global_show_saccades"] is False
+    assert state["global_show_raw_gaze"] is False
     assert "global_palette" not in state
+    assert [layer["key"] for layer in data_panel._menu_layers()] == [
+        "global_show_saccades"
+    ]
 
 
-@pytest.mark.parametrize("ms", [0, -5, "120", True, None, float("nan")])
-def test_hide_shorter_ignores_a_duration_that_is_not_one(state, ms):
-    _menu(state, action="hide_shorter", ms=ms)
-    assert "global_fixclass_short_mode" not in state
+def test_a_layer_rows_menu_offers_show_only_while_the_switch_is_live(state):
+    state[controls.LAYER_GATES_KEY] = {
+        "global_show_fixations": False,
+        "global_show_saccades": False,
+        "global_show_heatmap": False,
+        "global_show_raw_gaze": True,
+    }
+    state.update(
+        global_show_fixations=True,
+        global_show_saccades=True,
+        global_show_heatmap=False,
+        global_show_raw_gaze=False,
+    )
+    live = controls._layer_menu("heatmap", "Heatmap", "global_show_heatmap")
+    greyed = controls._layer_menu("rawgaze", "Raw gaze", "global_show_raw_gaze")
+    assert [i.action for i in live.items if i] == ["settings", "only"]
+    assert [i.action for i in greyed.items if i] == ["settings"]
+    assert live.items[0] is not None and live.items[0].settings == "heatmap"
+    controls.show_only_layer("global_show_heatmap")
+    assert state["global_show_heatmap"] is True
+    assert state["global_show_fixations"] is False
+    assert state["global_show_saccades"] is False
+    assert state["global_show_raw_gaze"] is False
 
 
-def test_hide_shorter_sets_the_short_fixation_filter(state):
-    _menu(state, action="hide_shorter", ms=151.6)
-    assert state["global_fixclass_short_threshold_ms"] == 152
-    assert state["global_fixclass_short_mode"] == "Hide"
+@pytest.mark.parametrize(
+    ("which", "classes"),
+    [
+        (
+            "hide_regressions",
+            ["forward", "skip", "refixation", "return_sweep", "other"],
+        ),
+        ("only_regressions", ["regression"]),
+        (
+            "all",
+            ["forward", "skip", "refixation", "return_sweep", "regression", "other"],
+        ),
+        ("nonsense", None),
+    ],
+)
+def test_the_saccade_menu_sets_the_rails_saccade_filter(state, which, classes):
+    state[data_panel._SACCADE_MENU_LIVE_KEY] = True
+    _menu(state, action="saccades", which=which)
+    assert state.get("global_saccade_classes") == classes
+
+
+def test_show_regressions_puts_them_back_in_the_rails_order(state):
+    state["global_saccade_classes"] = ["skip", "forward"]
+    state[data_panel._SACCADE_MENU_LIVE_KEY] = True
+    _menu(state, action="saccades", which="show_regressions")
+    assert state["global_saccade_classes"] == ["forward", "skip", "regression"]
+
+
+def test_a_saccade_pick_is_ignored_once_the_figure_offers_none(state):
+    state[data_panel._SACCADE_MENU_LIVE_KEY] = False
+    _menu(state, action="saccades", which="only_regressions")
+    assert "global_saccade_classes" not in state
+
+
+def test_saccade_lines_get_a_menu_only_on_screen_axes(state):
+    assert data_panel._menu_saccades(spatial=True)["live"] is True
+    assert data_panel._menu_saccades(spatial=False)["live"] is False
+    state["global_show_saccades"] = False
+    assert data_panel._menu_saccades(spatial=True)["live"] is False
+
+
+def test_the_saccade_menu_names_the_filter_state(state):
+    state["global_saccade_classes"] = ["regression"]
+    menu = data_panel._menu_saccades(spatial=True)
+    assert menu["filtered"] and menu["regressions"] and menu["only_regressions"]
 
 
 def test_star_from_the_figure_keeps_tags_and_note(state):
@@ -149,19 +219,102 @@ def test_star_from_the_figure_keeps_tags_and_note(state):
     assert star_key not in state
 
 
-def test_fixation_facts_follow_reading_order_and_copy_one_decimal():
+def test_the_figure_star_follows_the_editors_screen_scope(state):
+    store: dict = {}
+    scope_key = annotations_ui._scope_key("p1", "t1")
+    with patch("scanpath_studio.annotations.live_store", return_value=store):
+        assert data_panel._menu_trial(("d", "p1", "t1", "2", None)) == {
+            "starred": False,
+            "screen": False,
+        }
+        state[scope_key] = "This screen"
+        assert data_panel._menu_trial(("d", "p1", "t1", "2", None)) == {
+            "starred": False,
+            "screen": True,
+        }
+        _menu(state, action="trial", what="star")
+    assert store == {("p1", "t1", "2"): {"star": True, "tags": [], "note": ""}}
+
+
+def test_fixation_facts_follow_reading_order_and_leave_estimates_out():
     fixations = pd.DataFrame(
         {
-            "order_in_trial": [2, 1],
-            "timestamp_ms": [300.0, 100.0],
-            "x": [10.25, 3.0],
-            "y": [5.0, float("nan")],
-            "duration_ms": [120.0, float("nan")],
+            "order_in_trial": [2, 1, 3],
+            "timestamp_ms": [300.0, 100.0, 500.0],
+            "x": [10.25, 3.0, 7.0],
+            "y": [5.0, float("nan"), 9.0],
+            "duration_ms": [120.0, float("nan"), 80.0],
+            "_duration_missing": [False, False, True],
+            "_estimated_x": [False, True, False],
         }
     )
-    durations, lines = data_panel._fixation_facts(fixations)
-    assert durations == [None, 120.0]
-    assert lines == ["1\t3\t\t", "2\t10.2\t5\t120"]
+    durations, x, y = data_panel._fixation_facts(fixations)
+    assert durations == [None, 120.0, None]
+    assert x == [None, 10.2, 7.0]
+    assert y == [None, 5.0, 9.0]
+
+
+def test_update_asks_through_the_save_dialog_before_overwriting(state):
+    state[controls.DESIGN_PRESETS_KEY] = {"Mine": {"global_show_saccades": False}}
+    menu = controls._design_menu("Mine")
+    _render([menu])
+    with patch.object(controls, "save_design_preset") as saved:
+        _pick(state, menu.key, "update")
+    saved.assert_not_called()
+    assert state[controls._DESIGN_SAVE_MODE_KEY] == controls._SAVE_MODE_REPLACE
+    assert state[controls._DESIGN_REPLACE_TARGET_KEY] == "Mine"
+
+
+def test_a_duplicate_name_stays_within_the_name_limit(state):
+    long = "x" * 60
+    state[controls.DESIGN_PRESETS_KEY] = {long: {}}
+    first = controls.duplicate_design_preset(long)
+    second = controls.duplicate_design_preset(long)
+    assert first is not None and second is not None
+    assert first.endswith(" copy") and second.endswith(" copy 2")
+    assert len(first) <= 60 and len(second) <= 60
+
+
+def test_a_copy_item_carries_its_text_to_the_browser(state):
+    data = _render(
+        [
+            context_menu.Menu(
+                "single_trial_id",
+                "Trial t1",
+                [context_menu.copy_item("copy_trial", "Copy trial ID", "t1")],
+            )
+        ]
+    )
+    item = data["targets"]["st-key-single_trial_id"]["items"][0]
+    assert item == {"action": "copy_trial", "label": "Copy trial ID", "copy": "t1"}
+
+
+def test_each_instance_runs_only_its_own_picks(state):
+    ran: list[str] = []
+    drawn = _Drawn()
+    with patch.object(context_menu, "_component", return_value=drawn):
+        context_menu.render(
+            st.container(),
+            [
+                context_menu.Menu(
+                    "a", "A", [context_menu.Item("go", "Go", lambda: ran.append("a"))]
+                )
+            ],
+        )
+        context_menu.render(
+            st.container(),
+            [
+                context_menu.Menu(
+                    "b", "B", [context_menu.Item("go", "Go", lambda: ran.append("b"))]
+                )
+            ],
+            key="context_menu_other",
+        )
+    state["context_menu_other"] = {"pick": {"target": "a", "action": "go", "nonce": 1}}
+    context_menu._on_pick("context_menu_other")
+    state["context_menu_other"] = {"pick": {"target": "b", "action": "go", "nonce": 2}}
+    context_menu._on_pick("context_menu_other")
+    assert ran == ["b"]
 
 
 #: Names that share a class under Streamlit's key rule: punctuation, two Hebrew
@@ -186,7 +339,7 @@ def test_presets_whose_names_share_a_css_class_keep_their_own_menus(state):
 def test_a_pick_on_a_row_that_moved_away_acts_on_nothing(state):
     """A pick sent before the browser saw a delete names the old row."""
     ran: list[str] = []
-    with patch.object(controls, "save_design_preset", ran.append):
+    with patch.object(controls, "_ask_replace_design", ran.append):
         _render([controls._design_menu(name) for name in ("A", "B", "C")])
         _render([controls._design_menu(name) for name in ("A", "C")])
         _pick(state, controls.design_row_key("B"), "update")

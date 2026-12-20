@@ -2698,6 +2698,8 @@
 <li>Share links, <code>scanpath-studio open</code> and <code>app_link</code> now keep the trial summary's shown fields (<code>trial_summary_fields=</code>) and the Comparisons grid's columns (<code>match_columns=</code>), so a link reopens the page exactly as it was laid out.</li>
 <li>Data Management's Texts table shows each text's mean word length and the mean of every numeric word feature the words bring, with a Screen picker that counts one screen (such as the passage alone); scanpath-studio texts and api.texts_table write the same table.</li>
 <li>Corpus Analysis → Groups can compare datasets: add other datasets under Edit groups → Compare with datasets, and the groups split by the new Dataset field. Each added dataset can be filtered on its own (participants, texts, trial fields). Their recipes replay with <code>scanpath-studio recipe --compare-words/--compare-sample/--compare-example</code> or <code>run_analysis_recipe(compared_datasets=…)</code>, and <code>combine_datasets</code> stacks datasets in Python.</li>
+<li>Scanpaths C and D in Compare now have B's trial controls: a slider and ◀ ▶ to page through their trials, a sort menu and their own trial filters, and their trial ids read as B's do.</li>
+<li>Scanpath B's row in Compare has a ✕: scanpath C takes B's place with its reading and settings, D takes C's, and with B alone Compare turns off.</li>
 </ul>
 <h3 id="exec-20--changed">Changed<a class="headerlink" href="#exec-20--changed" title="Permanent link">&para;</a></h3>
 <ul>

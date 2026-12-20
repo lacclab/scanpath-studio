@@ -24,6 +24,8 @@
 - Share links, `scanpath-studio open` and `app_link` now keep the trial summary's shown fields (`trial_summary_fields=`) and the Comparisons grid's columns (`match_columns=`), so a link reopens the page exactly as it was laid out.
 - Data Management's Texts table shows each text's mean word length and the mean of every numeric word feature the words bring, with a Screen picker that counts one screen (such as the passage alone); scanpath-studio texts and api.texts_table write the same table.
 - Corpus Analysis → Groups can compare datasets: add other datasets under Edit groups → Compare with datasets, and the groups split by the new Dataset field. Each added dataset can be filtered on its own (participants, texts, trial fields). Their recipes replay with `scanpath-studio recipe --compare-words/--compare-sample/--compare-example` or `run_analysis_recipe(compared_datasets=…)`, and `combine_datasets` stacks datasets in Python.
+- Scanpaths C and D in Compare now have B's trial controls: a slider and ◀ ▶ to page through their trials, a sort menu and their own trial filters, and their trial ids read as B's do.
+- Scanpath B's row in Compare has a ✕: scanpath C takes B's place with its reading and settings, D takes C's, and with B alone Compare turns off.
 
 ### Changed
 

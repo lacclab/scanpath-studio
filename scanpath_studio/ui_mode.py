@@ -255,12 +255,13 @@ def mode_css(mode: str) -> str:
     advanced = parse_mode(mode) == ADVANCED
     hidden = f'[class*="st-key-{_SIMPLE_PREFIX if advanced else _ADV_PREFIX}"]'
     # In the rail, a hidden container's wrapper block would still take the
-    # rail's gap and the margin under each block: hide the wrapper with it. A
-    # rule of its own, so a browser without `:has()` still hides the container.
+    # rail's gap and the margin under each block, and in a ``railbtn_*``
+    # cluster its width: hide the wrapper with it. A rule of its own, so a
+    # browser without `:has()` still hides the container.
     hide = (
         f"{hidden} {{ display: none !important; }}"
-        ' .st-key-scanpath_rail [data-testid="stLayoutWrapper"]'
-        f":has(> {hidden}) {{ display: none !important; }}"
+        ' :is(.st-key-scanpath_rail, [class*="st-key-railbtn_"])'
+        f' [data-testid="stLayoutWrapper"]:has(> {hidden}) {{ display: none !important; }}'
     )
     if advanced:
         rules = hide

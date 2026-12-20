@@ -1,0 +1,1 @@
+Notes that come and go with the trial or the settings (missing raw gaze or fixations, the fixation window, the settings Essentials hides) now appear under the figure, and the figure keeps its place, width and scale as you step through trials, switch presets (Illustration's arcs make it taller rather than narrower) or open the data panel.

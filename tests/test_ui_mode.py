@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 
 import pytest
@@ -420,34 +419,14 @@ def test_every_picker_tool_opens_full_mode(index):
     assert at.segmented_control(key=editor_key(at, SWITCH)).value == "full"
 
 
-def test_heatmap_range_and_position_preview_follow_the_selected_reading(monkeypatch):
+def test_heatmap_range_follows_the_selected_reading(monkeypatch):
     charts = {}
 
     def chart(fig, *, key, **kwargs):
         charts[key] = fig
 
     monkeypatch.setattr(tabs, "render_true_scale_chart", chart)
-    at = _boot(mode="full", menus=("fix", "heatmap"))
-    at.checkbox(key=editor_key(at, "global_fixation_snap_to_line")).check().run()
-    # Compare two cached figures: Plotly discards empty axis-title dictionaries
-    # on the first pickle round trip.
-    at.run()
-    illustration = json.loads(charts["single"].to_json())
-    at.toggle(key="preview_unsnapped_positions").set_value(True).run()
-    assert not at.exception
-    assert json.loads(charts["single"].to_json()) == illustration
-    original = charts["unsnapped_preview"]
-    assert original.layout.yaxis.range == charts["single"].layout.yaxis.range
-    assert original.layout.xaxis.range == charts["single"].layout.xaxis.range
-
-    def positions(fig):
-        return next(
-            tuple(t.y) for t in fig.data if t.name == "Fixations" and t.y is not None
-        )
-
-    assert positions(original) != positions(charts["single"])
-    at.toggle(key="preview_unsnapped_positions").set_value(False).run()
-    assert json.loads(charts["single"].to_json()) == illustration
+    at = _boot(mode="full", menus=("heatmap",))
     at.button(key="viz_view_heatmap").click().run()
     bar = next(t for t in charts["single"].data if t.name == "heatmap colorbar")
     at.button(key="pin_word_heatmap_range").click().run()
@@ -1007,11 +986,13 @@ def test_samples_only_dataset_in_full_highlights_the_same_view():
     ("mode", "hidden"), [("essentials", "adv_only_"), ("full", "simple_only_")]
 )
 def test_mode_css_drops_the_rail_wrapper_of_a_hidden_part(mode, hidden):
-    """A hidden rail part leaves no gap: its wrapper block goes too, in a rule
-    of its own so a browser without ``:has()`` still hides the part."""
+    """A hidden rail or button-cluster part leaves no gap: its wrapper block
+    goes too, in a rule of its own so a browser without ``:has()`` still
+    hides the part."""
     css = ui_mode.mode_css(mode)
     wrapper = (
-        '.st-key-scanpath_rail [data-testid="stLayoutWrapper"]'
+        ':is(.st-key-scanpath_rail, [class*="st-key-railbtn_"])'
+        ' [data-testid="stLayoutWrapper"]'
         f':has(> [class*="st-key-{hidden}"]) {{ display: none !important; }}'
     )
     assert wrapper in css

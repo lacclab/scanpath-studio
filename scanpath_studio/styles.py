@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from scanpath_studio.constants import (
+    DATA_PANEL_CLOSED_CLASS,
     SELECTOR_ROW_FLOOR_CAPS,
     SELECTOR_ROW_FLOORS_REM,
     SELECTOR_ROW_WRAP_REM,
@@ -521,8 +522,51 @@ def get_app_css() -> str:
     [class*="st-key-more_to_advanced_"] { margin-top: 0.35rem; }
     /* The data panel's figure link draws over the figure from script and has
        no box of its own; without this its empty element would still take a
-       block gap above the figure while the panel is closed. */
+       block gap under the figure while the panel is closed. */
     .st-key-data_panel_link { display: none; }
+    /* The data panel's button over the figure area's top-left corner
+       (`tabs._figure_tools`). It takes no height, so the figure starts where
+       it would without it, and sits in the empty left end of the row the
+       figure's zoom buttons are in; a replay's toolbar there starts after it
+       (`insetToolbar`). Open, the panel's table switch starts after it. */
+    .st-key-figure_tools {
+        position: relative;
+        z-index: 6;
+        height: 0;
+        overflow: visible;
+        align-items: flex-start !important;
+        padding: 3px 0 0 4px;
+    }
+    [data-testid="stLayoutWrapper"]:has(> .st-key-figure_tools) {
+        height: 0;
+        margin-bottom: 0 !important;
+    }
+    .st-key-figure_tools > div {
+        flex: 0 0 auto !important;
+        width: auto !important;
+    }
+    .st-key-figure_tools :is([data-testid="stPopoverButton"], [data-testid^="stBaseButton"]) {
+        min-height: 0 !important;
+        height: 1.68rem;
+        min-width: 2.3rem;
+        padding: 0.1rem 0.65rem !important;
+        border-radius: 999px !important;
+        font-size: 0.9rem !important;
+        background: var(--sps-page-bg);
+    }
+    .st-key-data_panel_head { padding-left: calc(2.3rem + 1.6rem); }
+    /* The panel's column is drawn while the panel is closed too, so the
+       figure keeps its place in the page as it opens; closed, the column is
+       hidden and the figure's takes the row. */
+    .st-key-scanpath_figure_area [data-testid="stColumn"]:has(.__PANEL_CLOSED__) {
+        display: none !important;
+    }
+    .st-key-scanpath_figure_area [data-testid="stHorizontalBlock"]:has(.__PANEL_CLOSED__)
+        > [data-testid="stColumn"] {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
     /* An icon-only *button* names itself with `icons.spoken`, an
        `<em>` in its label clipped the same way, so the glyph or icon stays
        all that is drawn. No button label uses emphasis for anything else
@@ -1099,7 +1143,11 @@ def get_app_css() -> str:
         white-space: nowrap;
         font-weight: 400;
     }
+    /* The header row is at least two lines tall, whether its labels wrap or
+       not, so a trial whose values widen a column keeps the plot below where
+       it was. */
     .sps-chip-table-wrap table.sps-chip-table thead th {
+        height: calc(2.5em + 0.28rem);
         padding-top: 0;
         vertical-align: bottom;
         white-space: normal;
@@ -1428,7 +1476,7 @@ def get_app_css() -> str:
         width: auto !important;
     }
     [class*="st-key-railbtn_"] > div + div { margin-left: 3px !important; }
-    /* The ⇅ 🔎 ◫ ✏️ cluster at the end of a trial row nests each trigger a few
+    /* The ⇅ 🔎 ✏️ cluster at the end of a trial row nests each trigger a few
        blocks deep, and the usual 0.25rem under every block stacks up and lifts
        the pills above the ◀ ▶ beside them. Without those margins the cluster is
        one button tall; its own margin then puts its bottom where the ◀ ▶ end,
@@ -1580,6 +1628,15 @@ def get_app_css() -> str:
                 > [data-testid="stLayoutWrapper"]:has([class*="screen_picker"]) {
                 flex-basis: __SELECTOR_SCREEN_PICKER_WRAPPED__ !important;
             }
+            /* The tail fills the rest of its line, so A's ✏️ reaches the
+               row's right end (below). Every row's tail does, so B's screen
+               picker still starts under A's. Later than the shrink-wrap
+               above. */
+            [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="_row_tail"]) {
+                flex-grow: 1 !important;
+            }
         }
         :where([data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__)) > [data-testid="stColumn"] {
             min-width: 0;
@@ -1615,6 +1672,21 @@ def get_app_css() -> str:
     }
     [class*="_row_tail"] {
         flex-wrap: nowrap !important;
+    }
+    /* A's ✏️ (the trial summary's menu) sits at the row's right end, right
+       above the summary table's top-right corner, and stays there while the
+       table is hidden. Its row tail and the ⇅ 🔎 ✏️ cells grow to the row's
+       end, and the ✏️ takes the space before it. */
+    [data-testid="stLayoutWrapper"]:has(> .st-key-single_row_tail),
+    .st-key-single_row_tail > [data-testid="stLayoutWrapper"]:has(
+        > .st-key-railbtn_single_menus),
+    .st-key-railbtn_single_menus > [data-testid="stLayoutWrapper"]:has(
+        > :is(.st-key-railbtn_single_filter, .st-key-railbtn_single_filter_solo)) {
+        flex: 1 1 auto !important;
+    }
+    :is(.st-key-railbtn_single_filter, .st-key-railbtn_single_filter_solo)
+        > [data-testid="stLayoutWrapper"]:has(> .st-key-adv_only_chip_fields) {
+        margin-left: auto !important;
     }
     /* One width on both rows (`SELECTOR_SCREEN_PICKER_REM`), so B's screen
        picker lines up under A's and its ⇅ 🔎 under A's; it only gives way
@@ -2447,10 +2519,15 @@ def get_app_css() -> str:
             z-index: 1;
         }
         __WORKSPACE_ROW__:has(.sps-browse[open]) { column-gap: 0.6rem !important; }
+        /* With the rail hidden the column holds only the button, which sits
+           a little lower than the column is tall: its own scroll box would
+           show a scrollbar where scrollbars take room, and that narrower box
+           clips the button's left edge. */
         __WORKSPACE_ROW__ > __RAIL_COLUMN__:has(.sps-browse[open]) {
             flex: 0 0 calc(var(--browse-width) + 0.5rem) !important;
             min-width: 0 !important;
             min-height: 2.75rem;
+            overflow: visible !important;
         }
         __WORKSPACE_ROW__:has(.sps-browse[open]) .st-key-scanpath_rail {
             display: none !important;
@@ -3111,6 +3188,7 @@ def get_app_css() -> str:
         )
         .replace("__SELECTOR_SCREEN_PICKER__", f"{SELECTOR_SCREEN_PICKER_REM}rem")
         .replace("__SELECTOR_ROW_WRAP__", f"{SELECTOR_ROW_WRAP_REM:g}rem")
+        .replace("__PANEL_CLOSED__", DATA_PANEL_CLOSED_CLASS)
     )
     swatches = []
     for name, colors in PALETTES.items():

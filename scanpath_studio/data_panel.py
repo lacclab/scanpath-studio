@@ -758,24 +758,27 @@ def render_panel(
     fixations: pd.DataFrame,
     figure: FigureLink,
     scope: tuple[object, ...],
+    *,
+    head: DeltaGenerator | None = None,
 ) -> None:
-    """Draw the open panel into ``host``. ``scope`` names the reading; a new
-    one clears the selection."""
+    """Draw the open panel into ``host``, its table switch into ``head``
+    (the row with the panel's button) when given. ``scope`` names the
+    reading; a new one clears the selection."""
     plot_id, spatial, unlinked_note = figure.plot_id, figure.spatial, figure.note
     table = panel_table()
     if table is None:
         return
     _forget_selection_on_new_reading(scope)
+    edit_model(
+        (head or host).segmented_control,
+        "Table",
+        key=SINGLE_DATA_PANEL,
+        options=list(PANEL_TABLES),
+        required=True,
+        label_visibility="collapsed",
+        width="stretch",
+    )
     with host:
-        edit_model(
-            st.segmented_control,
-            "Table",
-            key=SINGLE_DATA_PANEL,
-            options=list(PANEL_TABLES),
-            required=True,
-            label_visibility="collapsed",
-            width="stretch",
-        )
         table = panel_table() or PANEL_FIXATIONS
         frame = (
             fixation_table(fixations, words)

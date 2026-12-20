@@ -119,8 +119,14 @@ under **Compare with datasets**. They join this dataset's pool in Groups
 only, and the groups split by the new **Dataset** field: Group A is this
 dataset, Group B the one you added. Every Groups view then compares them,
 and **Independent filter sets** can narrow either group to some of its
-participants, texts or conditions. The trial filters apply to this dataset;
-the others come in whole.
+participants, texts or conditions.
+
+Each added dataset has its own **Filter** section under the picker: its
+participants, its texts, and its trial fields (a numeric one as a range).
+They narrow that dataset's readings before it joins the pool, and the
+caption says how many readings they keep. This dataset's own filters are
+the page's **Edit filters**, as everywhere else. A recipe records each
+dataset's filters and applies them again when it replays.
 
 Only the reading measures every compared dataset carries are offered. Each
 reader stays separate: another dataset's participants read

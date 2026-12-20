@@ -1006,11 +1006,14 @@ def _render_tidy_downloads(
 def _compared_entries(
     compared: Iterable[Mapping[str, Any]], *, replayable: bool
 ) -> list[dict[str, Any]]:
-    """The recipe's ``compared_datasets``: each one's name and token, and for
-    a table the runner reproduces, how it reads that dataset's files."""
+    """The recipe's ``compared_datasets``: each one's name and token, the
+    filters that narrowed it (``selection``, when any did), and for a table
+    the runner reproduces, how it reads that dataset's files."""
     out: list[dict[str, Any]] = []
     for dataset in compared:
         entry: dict[str, Any] = {"name": dataset["name"], "source": dataset["source"]}
+        if dataset.get("selection"):
+            entry["selection"] = dataset["selection"]
         if replayable:
             entry["inputs"] = _recipe_inputs(dataset.get("entry"), {})
         out.append(entry)

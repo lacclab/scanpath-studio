@@ -750,7 +750,8 @@ def analysis_recipe_table(
 
     ``compared`` holds the normalized tables of each dataset the recipe's
     Groups compared beside its own (``compared_datasets``), by the name it
-    records; the trial filters apply to ``words`` alone, as in the app."""
+    records, whole; the trial filters apply to ``words`` alone, and each
+    compared dataset's own recorded ``selection`` to it, as in the app."""
     from .aggregation import MEASURES
 
     recipe = decode(ANALYSIS_RECIPE, recipe)
@@ -823,6 +824,29 @@ def compared_dataset_names(recipe: Mapping[str, Any]) -> list[str]:
     return cast("list[str]", names)
 
 
+def _compared_selections(recipe: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Each compared dataset's filters, as `aggregation.narrow_dataset`
+    takes them, in `compared_dataset_names`' order; empty for one the app
+    did not narrow."""
+    from .aggregation import DATASET_SELECTION_KEYS
+
+    selections = []
+    for entry in recipe.get("compared_datasets") or []:
+        selection = _object(
+            _object(entry, "compared dataset").get("selection", {}), "selection"
+        )
+        if unknown := set(selection) - set(DATASET_SELECTION_KEYS):
+            raise ValueError(
+                f"Unsupported compared-dataset filter: {', '.join(sorted(unknown))}."
+            )
+        conditions, ranges = _predicates(selection, "conditions")
+        kept: dict[str, Any] = {"conditions": conditions, "ranges": ranges}
+        if "participants" in selection:
+            kept["participants"] = _list(selection["participants"], "participants")
+        selections.append(kept)
+    return selections
+
+
 def _with_compared(
     recipe: Mapping[str, Any],
     words: pd.DataFrame,
@@ -833,10 +857,12 @@ def _with_compared(
     measure: Measure,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``words`` and ``fixations`` with the recipe's compared datasets stacked
-    beside them (`aggregation.combine_datasets`), their fixations of ``eye``,
-    as Groups stacked them; as they are for a recipe that compares none.
+    beside them (`aggregation.combine_datasets`), each narrowed by its
+    recorded ``selection`` (`aggregation.narrow_dataset`) and read with its
+    fixations of ``eye``, as Groups stacked them; as they are for a recipe
+    that compares none.
     Every compared dataset needs the recipe's ``measure``."""
-    from .aggregation import combine_datasets
+    from .aggregation import combine_datasets, narrow_dataset
     from .data import choose_eye
 
     names = compared_dataset_names(recipe)
@@ -859,11 +885,12 @@ def _with_compared(
         raise ValueError("The recipe's dataset needs a name of its own.")
     letter = None if eye is None else str(eye)
     tables = {primary: (words, fixations)}
-    for name in names:
+    for name, selection in zip(names, _compared_selections(recipe), strict=True):
         other_words, other_fixations = given[name]
-        tables[name] = (
+        tables[name] = narrow_dataset(
             other_words,
             None if other_fixations is None else choose_eye(other_fixations, letter),
+            selection,
         )
     words, fixations = combine_datasets(tables)
     if measure.column not in words:

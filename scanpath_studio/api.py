@@ -2113,8 +2113,9 @@ def run_analysis_recipe(
         column_names: Source column maps when supplying canonical frames.
         compared_datasets: The other datasets the recipe's groups were drawn
             from, ``{name: (words, fixations)}``, each as `load_scanpath_data`
-            or a built-in loader returns it. The trial filters apply to
-            ``words`` alone, as in the app.
+            or a built-in loader returns it: the whole tables. The page's
+            trial filters apply to ``words`` alone; each compared dataset is
+            narrowed by the filters the recipe records for it, as in the app.
 
     Returns:
         The published table under the dataset's own output column names.

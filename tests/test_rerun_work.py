@@ -61,6 +61,7 @@ from scanpath_studio.constants import (
     VIEW_DATA,
     VIEW_SCANPATH,
 )
+from scanpath_studio.corpus_datasets import _filter_key
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_SOURCE_STATE_KEY,
@@ -294,6 +295,13 @@ VIEWS = {
             ("Group means", {}),
             ("Difference word profile", {"cmp_view": "Difference word profile"}),
             ("one group", {"groups_compare": False}),
+            (
+                "filtered",
+                {
+                    _filter_key(EXAMPLE_CHOICE, "condition"): ["Reading"],
+                    _filter_key(EXAMPLE_CHOICE, "trial_index"): (1, 3),
+                },
+            ),
         )
     },
     "compare · raw gaze · B the example": (
@@ -886,12 +894,25 @@ def test_the_compared_datasets_are_let_go_once_none_is_picked():
 
     page, state, then = VIEWS["corpus · datasets · Group means"]
     at = _drawn(page, state, then)
-    slots = ("corpus_compared_pool", "corpus_compared_source")
-    assert all(slot in at.session_state[_FRAME_CACHE_KEY] for slot in slots)
+    slots = (
+        "corpus_compared_pool",
+        "corpus_compared_source",
+        "corpus_compared_filter_options",
+    )
+
+    def held():
+        return {
+            slot
+            for name in at.session_state[_FRAME_CACHE_KEY]
+            for slot in slots
+            if isinstance(name, str) and name.startswith(slot)
+        }
+
+    assert held() == set(slots)
     at.session_state["corpus_compared_datasets"] = []
     at.run()
     assert not at.exception, at.exception
-    assert not any(slot in at.session_state[_FRAME_CACHE_KEY] for slot in slots)
+    assert not held()
 
 
 def test_a_group_of_every_row_is_the_pool_itself():

@@ -23,6 +23,7 @@ from scanpath_studio.aggregation import (
     available_measures,
     combine_datasets,
     group_word_difference,
+    narrow_dataset,
     resolve_group_spec,
 )
 from scanpath_studio.analysis_recipe import (
@@ -31,6 +32,7 @@ from scanpath_studio.analysis_recipe import (
     group_definition,
 )
 from scanpath_studio.constants import EXAMPLE_CHOICE
+from scanpath_studio.corpus_datasets import _filter_key
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 #: The example study's readers, split into two studies that read the same texts.
@@ -134,6 +136,54 @@ class TestCombineDatasets:
         assert "total_fixation_duration_ms" in words
 
 
+class TestNarrowDataset:
+    """An added dataset's own filters keep whole readings of it."""
+
+    def test_readers_values_and_ranges_keep_whole_readings(self):
+        words, fixations = api.load_example_data(names="canonical")
+        cases = [
+            ({"participants": ["p01", "p02"]}, {"p01", "p02"}),
+            ({"conditions": {"reader_group": ["L2"]}}, None),
+            ({"ranges": {"trial_index": [1, 2]}}, None),
+        ]
+        for selection, readers in cases:
+            kept_words, kept_fix = narrow_dataset(words, fixations, selection)
+            assert 0 < len(kept_words) < len(words), selection
+            readings = set(zip(kept_fix.participant_id, kept_fix.trial_id))
+            # Every kept reading keeps all its rows in both tables.
+            assert len(kept_fix) == sum(
+                (p, t) in readings
+                for p, t in zip(fixations.participant_id, fixations.trial_id)
+            )
+            assert set(zip(kept_words.participant_id, kept_words.trial_id)) == readings
+            assert len(kept_words) == sum(
+                (p, t) in readings for p, t in zip(words.participant_id, words.trial_id)
+            )
+            if readers is not None:
+                assert set(kept_words.participant_id) == readers
+        kept_words, _ = narrow_dataset(
+            words, fixations, {"conditions": {"reader_group": ["L2"]}}
+        )
+        assert set(kept_words["reader_group"]) == {"L2"}
+
+    def test_none_keeps_everything(self):
+        words, fixations = api.load_example_data(names="canonical")
+        assert narrow_dataset(words, fixations, {}) == (words, fixations)
+        assert narrow_dataset(words, None, None)[1] is None
+
+    @pytest.mark.parametrize(
+        ("selection", "message"),
+        [
+            ({"metadata": {}}, "Unsupported dataset filter: metadata"),
+            ({"conditions": {"genre": ["x"]}}, "no field genre"),
+        ],
+    )
+    def test_an_unknown_filter_is_refused(self, selection, message):
+        words, fixations = api.load_example_data(names="canonical")
+        with pytest.raises(ValueError, match=message):
+            narrow_dataset(words, fixations, selection)
+
+
 def _difference_recipe(words, fixations, table):
     """The recipe the app writes for a difference profile of two datasets."""
     csv = table.to_csv(index=False, lineterminator="\n").encode()
@@ -195,6 +245,39 @@ def test_a_recipe_of_two_datasets_replays_with_the_other_datasets_tables():
         api.run_analysis_recipe(
             recipe, *first, compared_datasets={"Study B": second, "C": second}
         )
+
+
+def test_a_filtered_compared_dataset_replays_from_its_whole_tables():
+    first, second = _two_studies()
+    selection = {"conditions": {"condition": ["Reading"]}}
+    words, fixations = combine_datasets(
+        {"Study A": first, "Study B": narrow_dataset(*second, selection)}
+    )
+    specs = [
+        resolve_group_spec({DATASET_COLUMN: [name]}, words, fixations).spec
+        for name in ("Study A", "Study B")
+    ]
+    table = group_word_difference(
+        words,
+        "text_id",
+        "bees",
+        MEASURES["tfd"],
+        spec_a=specs[0],
+        spec_b=specs[1],
+        screen_id="passage",
+    )
+    # Only p04 and p06 read bees for comprehension.
+    assert table["n_b"].eq(2).all()
+    recipe = _difference_recipe(words, fixations, table)
+    recipe["compared_datasets"][0]["selection"] = selection
+    replayed = api.run_analysis_recipe(
+        recipe, *first, compared_datasets={"Study B": second}
+    )
+    pd.testing.assert_frame_equal(replayed, table.reset_index(drop=True))
+
+    recipe["compared_datasets"][0]["selection"] = {"metadata": {}}
+    with pytest.raises(ValueError, match="Unsupported compared-dataset filter"):
+        api.run_analysis_recipe(recipe, *first, compared_datasets={"Study B": second})
 
 
 def test_a_compared_dataset_without_the_recipes_measure_is_refused():
@@ -264,6 +347,13 @@ def _compare_with(at, datasets):
     assert not at.exception, at.exception
 
 
+def _filter(at, field, values):
+    """Set one of the added Example study's filters."""
+    picker = at.multiselect(key=editor_key(at, _filter_key(EXAMPLE_CHOICE, field)))
+    picker.set_value(values).run()
+    assert not at.exception, at.exception
+
+
 @pytest.mark.timeout(300)
 def test_adding_a_dataset_splits_the_groups_by_dataset():
     at = _groups_page()
@@ -288,6 +378,13 @@ def test_adding_a_dataset_splits_the_groups_by_dataset():
     at.run()
     assert any("**Sample data** read none of this text" in i.value for i in at.info)
 
+    # The added dataset's own filters narrow its group.
+    _filter(at, "reader_group", ["L1"])
+    captions = " ".join(c.value for c in at.caption)
+    assert "**Group B (Example study)**: 3 participants" in captions
+    assert "**Example study**: 12 of 24 readings kept by its filters" in captions
+    _filter(at, "reader_group", [])
+
     state["groups_compare"] = False
     at.run()
     assert not at.exception, at.exception
@@ -295,9 +392,12 @@ def test_adding_a_dataset_splits_the_groups_by_dataset():
 
     state["groups_compare"] = True
     at.run()
+    _filter(at, "participants", ["p01"])
     _compare_with(at, [])
     assert at.session_state["cmp_field"] != DATASET_COLUMN
     assert not any("Example study" in c.value for c in at.caption)
+    # Its filters went with it: added again, it starts whole.
+    assert _filter_key(EXAMPLE_CHOICE, "participants") not in at.session_state
 
 
 @pytest.mark.timeout(300)
@@ -318,6 +418,7 @@ def test_a_two_dataset_table_replays_through_the_api_and_the_cli(monkeypatch, tm
     monkeypatch.setattr(corpus_tab, "partial", capture)
     at = _groups_page()
     _compare_with(at, ["Example study"])
+    _filter(at, "condition", ["Reading"])
     at.session_state["cmp_view"] = "Difference word profile"
     at.run()
     assert not at.exception, at.exception
@@ -328,6 +429,7 @@ def test_a_two_dataset_table_replays_through_the_api_and_the_cli(monkeypatch, tm
     assert recipe["dataset"]["name"] == "Sample data"
     (compared,) = recipe["compared_datasets"]
     assert (compared["name"], compared["source"]) == ("Example study", EXAMPLE_CHOICE)
+    assert compared["selection"] == {"conditions": {"condition": ["Reading"]}}
     assert recipe["analysis"]["groups"][1]["constraints"] == [
         {"field": DATASET_COLUMN, "values": ["Example study"]}
     ]

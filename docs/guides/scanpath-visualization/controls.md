@@ -151,7 +151,7 @@ saved:
 | --- | --- |
 | :material/timeline: **Scanpath** / :material/local_fire_department: **Heatmap** / :material/draw: **Illustration** | Ready-made presets: fixations and saccades over the text, a word-box heatmap, or a clean schematic. |
 | :material/show_chart: **Gaze over time** | Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). The line stays flat for each fixation's duration, then jumps to the next fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation. |
-| :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. On first use, start with the figure on screen. |
+| :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. Before you have edited any setting, or while Custom is already selected, it opens a dialog that points to **Customize** (**Show the settings**, or **Switch to Full** in Essentials) and, in Full with a hand-edited figure selected, offers **Save as a preset**. |
 | :material/palette: **My presets** | Your saved presets. Click one to apply it. :material/edit: renames it and :material/delete: deletes it. |
 | :material/palette: **My presets** → :material/save: | Save the settings on screen as a named preset, to apply again later in one click. |
 | :material/palette: **My presets** → **Export** / **Import** | Download your presets as a file, or load a file of presets, to share a look with co-authors or move your presets to another computer. A preset in the file replaces yours of the same name. |

@@ -342,8 +342,9 @@ def _on_switch() -> None:
     _choose_mode(st.session_state.get(SWITCH_KEY))
 
 
-def _switch_to_advanced() -> None:
-    """The ＋ More lists' button: the same choice the header switch makes."""
+def switch_to_full() -> None:
+    """Switch to Full, the same choice the header switch makes: the ＋ More
+    lists' button, and 🛠️ Custom's *Show the settings* in Essentials."""
     _choose_mode(ADVANCED)
 
 
@@ -361,7 +362,7 @@ _PICKER_TARGETS = (
 def _open_full_picker_tool(index: int) -> None:
     import streamlit as st
 
-    _switch_to_advanced()
+    switch_to_full()
     st.session_state["_full_picker_focus"] = index
 
 
@@ -423,9 +424,7 @@ def render_more_list(
             type="tertiary",
             width="stretch",
             disabled=needs_readings,
-            on_click=_open_full_picker_tool
-            if area == "picker"
-            else _switch_to_advanced,
+            on_click=_open_full_picker_tool if area == "picker" else switch_to_full,
             args=(index,) if area == "picker" else (),
         )
     host.button(
@@ -433,7 +432,7 @@ def render_more_list(
         key=f"more_to_advanced_{area}",
         type="primary",
         width="stretch",
-        on_click=_switch_to_advanced,
+        on_click=switch_to_full,
     )
 
 
@@ -522,7 +521,7 @@ def render_hidden_settings_note(host: DeltaGenerator, reasons: list[str]) -> Non
     row.button(
         "Edit in Full",
         key="hidden_note_to_advanced",
-        on_click=_switch_to_advanced,
+        on_click=switch_to_full,
     )
 
 
@@ -620,7 +619,7 @@ def render_export_pointer(host: DeltaGenerator | ModuleType) -> None:
     row.button(
         "Switch to Full",
         key="export_to_advanced",
-        on_click=_switch_to_advanced,
+        on_click=switch_to_full,
     )
 
 

@@ -314,7 +314,7 @@ from scanpath_studio.figure_style import (
     FONT_FAMILY,
     WORD_LABEL_COLOR,
 )
-from scanpath_studio.html_embed import embed_html_iframe
+from scanpath_studio.html_embed import embed_html_iframe, scroll_to_section_script
 from scanpath_studio.icons import ICONS, icon_html, md_literal, spoken
 from scanpath_studio.mapping_ui import (
     FIX_FIELD_SPECS,
@@ -4656,7 +4656,7 @@ def _render_current_dataset(
                 target = st.session_state.pop("_data_table_target", None)
                 if target in ("fixations", "words", "raw_gaze"):
                     embed_html_iframe(
-                        _scroll_to_section_script(f"data_table_{target}"), height=0
+                        scroll_to_section_script(f"data_table_{target}"), height=0
                     )
             else:
                 render_dataset_summary(
@@ -4885,57 +4885,8 @@ def _dataset_added_dialog(message: str, positions: str | None = None) -> None:
 #: Scroll to the editor header once when the editor is opened.
 _EDITOR_SCROLL_KEY = "_dataset_editor_scroll"
 
-#: Bring a keyed section's top under the app's header — in its own scroller,
-#: never by `scrollIntoView` (which moves the document; see `tour.py`). Waits
-#: while Streamlit is still laying the section out, then keeps its top in place
-#: for a second, because the page above it is still settling and a single
-#: scroll lands wherever the layout happened to be at that moment.
-_SCROLL_TO_SECTION_TEMPLATE = """<script>
-(function () {
-  const doc = window.parent.document;
-  const win = doc.defaultView;
-  // Layout can keep moving after the first alignment. A new click, scroll or
-  // navigation belongs to the reader, including a link to a different table.
-  const controller = new win.AbortController();
-  const stop = () => controller.abort();
-  const events = {capture: true, passive: true, signal: controller.signal};
-  for (const type of ["pointerdown", "keydown", "wheel", "click", "hashchange"]) {
-    win.addEventListener(type, stop, events);
-  }
-  window.addEventListener("pagehide", stop, {once: true});
-  let tries = 0, aligned = 0;
-  (function attempt() {
-    if (controller.signal.aborted) return;
-    const el = doc.querySelector(".st-key-__SECTION_KEY__");
-    const r = el && el.getBoundingClientRect();
-    if (!r || r.height === 0) {
-      if (++tries < 20) setTimeout(attempt, 150);
-      else stop();
-      return;
-    }
-    for (let box = el.parentElement; box; box = box.parentElement) {
-      const cs = win.getComputedStyle(box);
-      if (/(auto|scroll|overlay)/.test(cs.overflowY)
-          && box.scrollHeight > box.clientHeight + 4) {
-        const b = box.getBoundingClientRect();
-        box.scrollTop += r.top - b.top - 56;
-        break;
-      }
-    }
-    if (++aligned < 8) setTimeout(attempt, 150);
-    else stop();
-  })();
-})();
-</script>"""
-
-
-def _scroll_to_section_script(key: str) -> str:
-    """The script that brings the container keyed ``key`` to the top."""
-    return _SCROLL_TO_SECTION_TEMPLATE.replace("__SECTION_KEY__", key)
-
-
 #: The ✏️ Edit dataset screen, brought down to once when it opens.
-_SCROLL_TO_EDITOR_SCRIPT = _scroll_to_section_script("data_dataset_editor")
+_SCROLL_TO_EDITOR_SCRIPT = scroll_to_section_script("data_dataset_editor")
 
 
 #: ✏️ Edit dataset's record of the metadata tables as the edit found them.
@@ -9830,7 +9781,7 @@ class _AppRun:
             if asked == dialogs.DatasetAdded(self.data_choice) and self.data_view:
                 with self.slots.page_scroll_slot:
                     embed_html_iframe(
-                        _scroll_to_section_script(DATA_OVERVIEW_KEY), height=0
+                        scroll_to_section_script(DATA_OVERVIEW_KEY), height=0
                     )
 
     def _filter(self, ds: _Dataset) -> _Pool | None:

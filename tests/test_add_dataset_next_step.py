@@ -128,7 +128,7 @@ def _added_app(trial_columns=None):
 
 @pytest.mark.timeout(240)
 def test_main_raises_the_dialog_after_an_add():
-    from scanpath_studio import app
+    from scanpath_studio import html_embed
     from scanpath_studio.constants import DATA_OVERVIEW_KEY
 
     at = _added_app()
@@ -138,7 +138,7 @@ def test_main_raises_the_dialog_after_an_add():
     assert any(m.value.startswith("**Lab** added: ") for m in at.markdown)
     assert not at.toast
     # The list of datasets, the new one Current in it, is scrolled back to.
-    scroll = app._scroll_to_section_script(DATA_OVERVIEW_KEY)
+    scroll = html_embed.scroll_to_section_script(DATA_OVERVIEW_KEY)
     assert any(scroll in doc for doc in iframe_sources(at._tree))
 
 
@@ -179,9 +179,9 @@ def test_a_help_click_during_the_load_opens_first_and_the_added_dialog_follows()
 
 
 def test_the_section_scroll_targets_the_key_it_is_given():
-    from scanpath_studio import app
+    from scanpath_studio import app, html_embed
 
-    script = app._scroll_to_section_script("data_overview")
+    script = html_embed.scroll_to_section_script("data_overview")
     assert '.st-key-data_overview"' in script
     assert "__SECTION_KEY__" not in script
     assert '.st-key-data_dataset_editor"' in app._SCROLL_TO_EDITOR_SCRIPT

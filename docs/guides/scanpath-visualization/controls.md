@@ -153,7 +153,7 @@ saved:
 | --- | --- |
 | :material/timeline: **Scanpath** / :material/local_fire_department: **Heatmap** / :material/draw: **Illustration** | Ready-made presets: fixations and saccades over the text, a word-box heatmap, or a clean schematic. |
 | :material/show_chart: **Gaze over time** | Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). The line stays flat for each fixation's duration, then jumps to the next fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation. |
-| :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. On first use, start with the figure on screen. |
+| :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. Before you have edited any setting, or while Custom is already selected, it opens a dialog that points to **Customize** (**Show the settings**, or **Switch to Full** in Essentials) and, in Full with a hand-edited figure selected, offers **Save as a preset**. |
 | :material/palette: **My presets** | Your saved presets. Click one to apply it. :material/edit: renames it and :material/delete: deletes it. |
 | :material/palette: **My presets** → :material/save: | Save the settings on screen as a named preset, to apply again later in one click. |
 | :material/palette: **My presets** → **Export** / **Import** | Download your presets as a file, or load a file of presets, to share a look with co-authors or move your presets to another computer. A preset in the file replaces yours of the same name. |
@@ -369,9 +369,10 @@ several menus split into a **Scanpath A** and a **Scanpath B** group.
 | **Dataset B** | Choose the dataset scanpath B comes from. A public dataset is listed once its files are on this computer, as in **Select dataset**. To reopen a shared comparison with PoTeC or OneStop, the recipient needs the corpus on their computer. If the link opens only A, open the named corpus as the main dataset to locate or download its files, then reopen the link. |
 | **Trial B**, slider, **◀ ▶** | Choose scanpath B's trial: 📄 marks the same text, 👤 the same participant. |
 | **Screen B** | On a trial recorded over several screens: B's screen to show. |
-| **Add scanpath C**, then **D** | Compare up to four scanpaths. Each added row picks its own dataset, trial and screen; **✕** removes it. C and D take the palette's third and fourth colors and keep every fixation, with no filters or styles of their own. A Share link and a settings file keep them. |
-| **⇅** on B's row | Sort scanpath B's trial list, apart from A's. The default, **Same text, then same participant**, lists trials of A's text first, then A's participant, then the rest. You can also sort by any field, as on A's row. |
-| :material/filter_alt: on B's row | Filter scanpath B's trials, apart from A's. |
+| **✕** on B's row | Remove scanpath B. C takes B's place with its reading and settings, and D takes C's; with B alone, Compare turns off. |
+| **Add scanpath C**, then **D** | Compare up to four scanpaths. Each added row is laid out as B's: its own dataset, trial, slider, **◀ ▶**, screen, **⇅** and :material/filter_alt:; **✕** removes it. C and D take the palette's third and fourth colors. A Share link and a settings file keep their readings. |
+| **⇅** on B's, C's or D's row | Sort that scanpath's trial list, apart from the others. The default, **Same text, then same participant**, lists trials of A's text first, then A's participant, then the rest. You can also sort by any field, as on A's row. |
+| :material/filter_alt: on B's, C's or D's row | Filter that scanpath's trials, apart from the others. |
 | **Layers** → **Fixations** → **Scanpath A / B** → **Color**, **Size**, **Opacity** | Choose each scanpath's fixation marker color, size range and opacity. When the markers are colored by a column, **Color** becomes **Outline**. |
 | **Layers** → **Saccades** → **Scanpath A / B** → **Color**, **Style**, **Width** | Choose each scanpath's saccade line color, style and width. |
 | **Layers** → **Word boxes** → **Scanpath A / B** → **Line**, **Fill** | Choose each scanpath's word box outline and fill colors and opacities. |

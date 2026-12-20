@@ -10,6 +10,7 @@ from scanpath_studio import session_keys as sk
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
 from scanpath_studio.figure_mode import Mode
+from scanpath_studio.html_embed import scroll_to_section_script
 from tests.conftest import (
     APP_SCRIPT,
     editor_key,
@@ -710,6 +711,87 @@ def test_replay_settings_leave_the_view_highlighted(mode):
     assert at.session_state["single_playback_speed"] == 2.0
     assert at.session_state["global_autoplay"] is False
     assert at.session_state["global_anim_quality"] == "Fine"
+
+
+def _custom_dialog_open(at: AppTest) -> bool:
+    return (
+        dialogs.OPEN_DIALOG_KEY in at.session_state
+        and at.session_state[dialogs.OPEN_DIALOG_KEY] == dialogs.CustomPreset()
+    )
+
+
+@pytest.mark.parametrize("mode", ["full", "essentials"])
+def test_custom_with_nothing_to_bring_back_shows_the_way_to_the_settings(mode):
+    """No hand-set figure yet: Custom keeps the figure and its highlight, and
+    explains instead; its button opens Customize (in Full) and scrolls there."""
+    at = _boot(mode=mode)
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
+    at.session_state["_rail_folded_sections"] = frozenset({"customize"})
+    at.run()
+    before = {
+        key: at.session_state[key]
+        for key in ("global_show_fixations", "global_show_saccades", "global_palette")
+    }
+    at.button(key="viz_view_custom").click().run()
+    assert not at.exception
+    assert _custom_dialog_open(at)
+    assert _lit_tiles(at) == ["scanpath"]
+    assert {key: at.session_state[key] for key in before} == before
+    keys = {button.key for button in at.button}
+    assert "custom_preset_save" not in keys  # nothing of its own to save
+    show = at.button(key="custom_preset_show")
+    assert show.label == ("Show the settings" if mode == "full" else "Switch to Full")
+    show.click().run()
+    assert not at.exception
+    assert not _custom_dialog_open(at)
+    assert at.session_state["ui_mode"] == "full"
+    assert "customize" not in at.session_state["_rail_folded_sections"]
+    scroll = scroll_to_section_script("rail_customize_section")
+    assert any(scroll in doc for doc in iframe_sources(at._tree))
+    at.run()
+    assert not any(scroll in doc for doc in iframe_sources(at._tree))
+    assert _lit_tiles(at) == ["scanpath"]
+
+
+def test_custom_during_a_replay_with_nothing_to_bring_back_ends_it_and_explains():
+    at = _boot(mode="essentials")
+    assert at.session_state["single_animate"] is True
+    at.button(key="viz_view_custom").click().run()
+    assert not at.exception
+    assert at.session_state["single_animate"] is False
+    assert _custom_dialog_open(at)
+    assert _lit_tiles(at) == ["scanpath"]
+
+
+def test_the_lit_custom_tile_offers_to_save_its_figure():
+    at = _boot(mode="full", menus=("fix",))
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
+    at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
+    assert _lit_tiles(at) == ["custom"]
+    at.button(key="viz_view_custom").click().run()
+    assert _custom_dialog_open(at)
+    at.button(key="custom_preset_save").click().run()
+    assert not at.exception
+    assert at.session_state[dialogs.OPEN_DIALOG_KEY] == dialogs.SavePreset()
+    assert at.session_state["global_fixation_color"] == "#123456"
+    assert _lit_tiles(at) == ["custom"]
+
+
+def test_custom_brings_back_its_figure_without_a_dialog():
+    at = _boot(mode="full", menus=("fix",))
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
+    at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
+    at.button(key="viz_view_heatmap").click().run()
+    at.button(key="viz_view_custom").click().run()
+    assert not _custom_dialog_open(at)
+    assert _lit_tiles(at) == ["custom"]
+    assert at.session_state["global_fixation_color"] == "#123456"
+    # Lit, it has nothing more to bring back; Close changes nothing.
+    at.button(key="viz_view_custom").click().run()
+    assert _custom_dialog_open(at)
+    at.button(key="custom_preset_close").click().run()
+    assert not _custom_dialog_open(at)
+    assert _lit_tiles(at) == ["custom"]
 
 
 @pytest.mark.parametrize("compare", [True, False], ids=["on", "off"])

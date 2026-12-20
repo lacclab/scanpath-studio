@@ -147,6 +147,7 @@ from scanpath_studio.data_source import (
     COMPARE_SOURCE_RESOLVED_KEY,
     THIS_DATASET,
     SecondaryDataset,
+    compare_extra_resolved_key,
     current_dataset_name,
     current_dataset_token,
     load_secondary_dataset,
@@ -280,7 +281,6 @@ from scanpath_studio.readings import (
 )
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
-    COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     EMPTY_VIEW_SEEDED_KEY,
@@ -293,11 +293,13 @@ from scanpath_studio.session_keys import (
     PLOT_CONFIG_STATE_KEYS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_LAYOUT,
+    SINGLE_COMPARE_SCREEN_ID,
     SINGLE_COMPARE_STIMULUS,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_EYE,
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
+    compare_extra_filter_prefix,
     compare_extra_key,
     compare_filter_state_keys,
     compare_state_keys,
@@ -308,10 +310,12 @@ from scanpath_studio.trial_filters_ui import (
     FILTER_POPOVER_KEY,
     SUMMARY_CHIP_FIELDS,
     chip_field_label,
+    clear_trial_filters,
     dataset_eyes,
     eye_chosen,
     field_help,
     has_active_trial_filters,
+    move_trial_filters,
     read_trial_filters,
     render_narrow_by,
     render_trial_chip_picker,
@@ -320,6 +324,7 @@ from scanpath_studio.trial_filters_ui import (
 from scanpath_studio.trial_picker import (
     COMPARE_OPTIONS_SNAPSHOT_KEY,
     COMPARE_STEP_LINK_KEY,
+    COMPARE_TRIAL_KEY,
     TRIAL_SORT_DATA_ORDER,
     TRIAL_SORT_DEFAULT,
     at_list_end,
@@ -461,7 +466,7 @@ def _render_screen_navigator(
             return (
                 *reading_owner(),
                 submitted_choice(compare_extra_key(int(slot), "dataset"), ""),
-                submitted_choice(compare_extra_key(int(slot), "trial"), ""),
+                submitted_choice(compare_extra_key(int(slot), "trial"), "", "__slider"),
             )
         if key_prefix == "single_compare":
             return (
@@ -2964,21 +2969,29 @@ def _resolve_compare_source(
     return source, ""
 
 
-def _compare_pool(source: SecondaryDataset, chosen: str) -> SecondaryDataset:
-    """Apply B's filters to the complete source. A dataset switch discards
-    the previous dataset's selection before the popover seeds the new one."""
+def _compare_pool(
+    source: SecondaryDataset,
+    chosen: str,
+    *,
+    prefix: str = _COMPARE_FILTER_PREFIX,
+    resolved_key: str = _COMPARE_SOURCE_RESOLVED_KEY,
+) -> SecondaryDataset:
+    """Apply a compared scanpath's filters (B's by default; ``prefix`` and
+    ``resolved_key`` name C's or D's) to the complete source. A dataset switch
+    discards the previous dataset's selection before the popover seeds the
+    new one."""
     filters = read_trial_filters(
-        _COMPARE_FILTER_PREFIX,
+        prefix,
         (
             *pool_filter_frames(source.words, source.fixations, source.raw_gaze),
             source.raw_gaze,
         ),
         fields=source.filter_fields,
     )
-    if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != chosen:
+    if st.session_state.get(resolved_key) != chosen:
         filters = TrialFilters()
-    st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = chosen
-    return _narrow_secondary(source, filters)
+    st.session_state[resolved_key] = chosen
+    return _narrow_secondary(source, filters, prefix)
 
 
 def _offer_demo_download(
@@ -3051,24 +3064,32 @@ def _compare_label_display(
     return f"{shown}{rest} {markers}" if markers else shown + rest
 
 
-def _render_compare_filters(host: DeltaGenerator, source: SecondaryDataset) -> None:
-    """Every way to narrow **B's** pool, behind one funnel — A's popover, for B.
+def _render_compare_filters(
+    host: DeltaGenerator,
+    source: SecondaryDataset,
+    *,
+    prefix: str = _COMPARE_FILTER_PREFIX,
+    letter: str = "B",
+) -> None:
+    """Every way to narrow a compared scanpath's pool, behind one funnel — A's
+    popover, for B (or, with ``prefix`` and ``letter``, for C or D).
 
-    B's narrow-by row and its **More** filters sit behind the one icon that
-    closes B's line, so both lines end in the same cluster. The widgets carry
-    the ``cmp`` prefix.
+    The narrow-by row and its **More** filters sit behind the one icon that
+    closes the scanpath's line, so every line ends in the same cluster. The
+    widgets carry ``prefix`` (``cmp`` for B).
     """
+    suffix = "" if prefix == _COMPARE_FILTER_PREFIX else prefix.removeprefix("cmp")
     pop = host.popover(
-        "Filter scanpath B's trials",
+        f"Filter scanpath {letter}'s trials",
         icon=_FILTER_ICON,
         width="content",
-        help="Filter scanpath B's trials",
-        key="iconpop_filter_compare",
+        help=f"Filter scanpath {letter}'s trials",
+        key=f"iconpop_filter_compare{suffix}",
     )
-    box = pop.container(key="cmp_narrow_by")
+    box = pop.container(key=f"{prefix}_narrow_by")
     box.caption(
         f"Filter the trials of **{md_literal(_dataset_label(source.name))}**. "
-        "These apply to scanpath B only."
+        f"These apply to scanpath {letter} only."
     )
     # Offered from the frames B's pool is narrowed by, as A's panel is: a
     # raw-gaze-only B's readers and trials are in its samples.
@@ -3079,7 +3100,7 @@ def _render_compare_filters(host: DeltaGenerator, source: SecondaryDataset) -> N
         words,
         fixations,
         source.raw_gaze,
-        prefix=_COMPARE_FILTER_PREFIX,
+        prefix=prefix,
         fields=source.filter_fields,
         text_host=box,
         part_host=box,
@@ -3088,37 +3109,45 @@ def _render_compare_filters(host: DeltaGenerator, source: SecondaryDataset) -> N
         words,
         fixations,
         source.raw_gaze,
-        prefix=_COMPARE_FILTER_PREFIX,
+        prefix=prefix,
         fields=source.filter_fields,
         host=box,
         names=across_tables(source.column_names),
     )
 
 
+def _narrowing_slots(prefix: str = _COMPARE_FILTER_PREFIX) -> tuple[str, ...]:
+    """The `frame_cache` slots `_narrow_secondary` keeps its copies of one
+    compared scanpath's pool in: B's (``cmp``), C's or D's."""
+    return tuple(f"{prefix}_{name}" for name in POOL_FILTER_SLOTS)
+
+
 #: The `frame_cache` slots `_narrow_secondary` keeps its copies of B's pool in.
-COMPARE_NARROWING_SLOTS = tuple("cmp_" + name for name in POOL_FILTER_SLOTS)
+COMPARE_NARROWING_SLOTS = _narrowing_slots()
 
 
-def _forget_compare_narrowing() -> None:
-    """Drop B's narrowed copies of its pool once nothing narrows B: Compare is
-    off, or B's dataset did not load."""
-    for slot in COMPARE_NARROWING_SLOTS:
+def _forget_compare_narrowing(prefix: str = _COMPARE_FILTER_PREFIX) -> None:
+    """Drop one compared scanpath's narrowed copies of its pool once nothing
+    narrows it: Compare is off, its slot is gone, or its dataset did not
+    load."""
+    for slot in _narrowing_slots(prefix):
         forget_frame_cache(slot)
 
 
 def _narrow_secondary(
-    source: SecondaryDataset, filters: TrialFilters
+    source: SecondaryDataset,
+    filters: TrialFilters,
+    prefix: str = _COMPARE_FILTER_PREFIX,
 ) -> SecondaryDataset:
-    """Apply the shared reading filters with B's store and cache slots."""
+    """Apply the shared reading filters with one compared scanpath's store and
+    cache slots: B's, or with ``prefix`` C's or D's."""
     selected = narrow_pool(
         source.words,
         source.fixations,
         source.raw_gaze,
         filters,
-        annotations=store_for_prefix(_COMPARE_FILTER_PREFIX)
-        if filters.annotations
-        else {},
-        slot_prefix="cmp_",
+        annotations=store_for_prefix(prefix) if filters.annotations else {},
+        slot_prefix=f"{prefix}_",
     )
     words, fixations = selected.words, selected.fixations
     samples = None if selected.raw_gaze.empty else selected.raw_gaze
@@ -3154,16 +3183,30 @@ def _add_compare_extra() -> None:
     )
 
 
-def _extra_slot_keys(slot: int) -> list[str]:
-    """Every session key a slot after B owns: its reading, its ``cmp{slot}_*``
-    styles and filters, and its fixation window with the window's flags."""
-    window = COMPARE_EXTRA_FIX_RANGES[slot]
+def _slot_settings_keys(slot: int) -> list[str]:
+    """The session keys a compared scanpath (1 is B, 2 C, 3 D) owns besides
+    its reading and trial filters, in the same order for every slot: its
+    ``cmp{slot}_*`` styles and fixation filters, its fixation window with the
+    window's flags, its sort and the dataset its filters last applied to."""
+    window, window_trial = compare_window_keys(slot)
+    sort_menu = _B_SORT_MENU if slot == 1 else _extra_sort_menu(slot)
     return [
-        *(compare_extra_key(slot, part) for part in ("dataset", "trial", "screen_id")),
         *sorted(compare_state_keys(slot) | compare_filter_state_keys(slot)),
         window,
         f"{window}_user_set",
-        f"_compare{slot}_fix_range_trial",
+        window_trial,
+        sort_menu.order,
+        sort_menu.descending,
+        _COMPARE_SOURCE_RESOLVED_KEY if slot == 1 else compare_extra_resolved_key(slot),
+    ]
+
+
+def _extra_slot_keys(slot: int) -> list[str]:
+    """Every session key a slot after B owns but its trial filters
+    (`move_trial_filters`): its reading, then `_slot_settings_keys`."""
+    return [
+        *(compare_extra_key(slot, part) for part in ("dataset", "trial", "screen_id")),
+        *_slot_settings_keys(slot),
     ]
 
 
@@ -3181,9 +3224,56 @@ def _remove_compare_extra(position: int) -> None:
                 state[target] = state[source]
             else:
                 state.pop(target, None)
-    for key in _extra_slot_keys(COMPARE_EXTRA_SLOTS[count - 1]):
+        move_trial_filters(
+            compare_extra_filter_prefix(COMPARE_EXTRA_SLOTS[later + 1]),
+            compare_extra_filter_prefix(COMPARE_EXTRA_SLOTS[later]),
+        )
+    last = COMPARE_EXTRA_SLOTS[count - 1]
+    for key in _extra_slot_keys(last):
         state.pop(key, None)
+    clear_trial_filters(compare_extra_filter_prefix(last))
+    _forget_compare_narrowing(compare_extra_filter_prefix(last))
     state[COMPARE_EXTRA_COUNT] = max(count - 1, 0)
+
+
+def _remove_compare_b() -> None:
+    """B's ✕. With C drawn, C becomes B, with its dataset, reading, screen,
+    styles, filters, window and sort, and D becomes C; with B alone, Compare
+    turns off."""
+    from scanpath_studio.compared_readings import parse_compare_value
+
+    state = st.session_state
+    if not _extra_count():
+        state[SINGLE_COMPARE_TOGGLE] = False
+        return
+    slot = COMPARE_EXTRA_SLOTS[0]
+    state[COMPARE_SOURCE_KEY] = state.get(
+        compare_extra_key(slot, "dataset"), THIS_DATASET
+    )
+    ids = parse_compare_value(state.get(compare_extra_key(slot, "trial")) or "")
+    if ids is not None:
+        # B's picker holds a label; the reading lands by its ids, as a link's.
+        state[PENDING_COMPARE_STATE_KEY] = {
+            "participant_id": ids[0],
+            "trial_id": ids[1],
+        }
+        state[_COMPARE_IDENTITY_KEY] = tuple(ids)
+    else:
+        # No reading to hand over: B's default, not the old B's reading.
+        state.pop(_COMPARE_IDENTITY_KEY, None)
+    # B's picker holds a label of the old pool; the identity decides.
+    state.pop(COMPARE_TRIAL_KEY, None)
+    pairs = [
+        (SINGLE_COMPARE_SCREEN_ID, compare_extra_key(slot, "screen_id")),
+        *zip(_slot_settings_keys(1), _slot_settings_keys(slot), strict=True),
+    ]
+    for target, source in pairs:
+        if source in state:
+            state[target] = state[source]
+        else:
+            state.pop(target, None)
+    move_trial_filters(compare_extra_filter_prefix(slot), _COMPARE_FILTER_PREFIX)
+    _remove_compare_extra(0)
 
 
 def _extra_count() -> int:
@@ -3201,17 +3291,29 @@ def _this_dataset_pool(
     combos: pd.DataFrame,
     raw_gaze: pd.DataFrame | None,
 ) -> SecondaryDataset:
-    """Scanpath A's whole dataset as a pool a slot after B draws from."""
+    """Scanpath A's whole dataset, before A's filters, as the pool a compared
+    scanpath with *This dataset* picked is narrowed from: with A's filter
+    fields, composite trial ids and column names, so its own filters and sort
+    menu offer what A's do."""
     name = str(current_dataset_token() or THIS_DATASET)
     words = pd.DataFrame() if words is None else words
     fixations = pd.DataFrame() if fixations is None else fixations
+    state = st.session_state
     return SecondaryDataset(
         name=name,
         words=words,
         fixations=fixations,
         combos=combos,
         setup=snapshot_for(name, words, fixations),
+        composite_trial_columns=tuple(state.get("_composite_trial_columns") or ()),
+        filter_fields=tuple(fields)
+        if (fields := state.get("wizard_filter_fields")) is not None
+        else None,
         raw_gaze=raw_gaze if raw_gaze is not None and not raw_gaze.empty else None,
+        column_names={
+            table: active_column_names(state, table)
+            for table in ("fixations", "words", "raw_gaze")
+        },
     )
 
 
@@ -3228,6 +3330,8 @@ class _ExtraContext:
     taken: tuple[tuple[str, str], ...]
     dataset_canvas: tuple[int, int] | None
     elapsed_axis: bool
+    #: A's row has a screen cell, so every row keeps one.
+    screen_track: bool
 
 
 @dataclass(frozen=True)
@@ -3241,12 +3345,12 @@ class _SlotSources:
 
 
 def _render_compare_extras(context: _ExtraContext) -> list[dict[str, Any]]:
-    """Compare's scanpaths after B: a row each — ``[Dataset C] [Trial C]
-    [screen] [✕]`` under B's — and **Add scanpath** while fewer than two.
+    """Compare's scanpaths after B: a row each under B's, laid out as B's
+    (`_render_compare_extra`), and **Add scanpath** while fewer than two.
 
-    A slot picks any dataset B could come from and any of its readings, with
-    no filters of its own. Returns each drawn slot's `_build_compare_meta`
-    result, with its ``letter``."""
+    A slot picks any dataset B could come from and any of its readings, under
+    trial filters and a sort of its own. Returns each drawn slot's
+    `_build_compare_meta` result, with its ``letter``."""
     count = _extra_count()
     metas: list[dict[str, Any]] = []
     if count:
@@ -3316,39 +3420,52 @@ def _render_compare_extra(
     """One slot after B (``position`` 0 is C): its row, and its reading's
     `_build_compare_meta`, or ``None`` when it has none to draw.
 
-    The pickers edit plain session values (`ModelMenu`), so a slot keeps its
-    reading through runs that do not draw it."""
-    from scanpath_studio.compared_readings import compare_value, parse_compare_value
-
-    state = st.session_state
+    The row is B's: ``[Dataset C] [Trial C] [scrub slider] [◀ ▶ ⇅ filter ✕]``
+    on A's grid, its screen navigator before ⇅ when there are screens. The
+    slot's filters (``cmp2`` / ``cmp3``, `compare_extra_filter_prefix`) and
+    sort narrow and order its own picker, and nothing else. The pickers edit
+    plain session values (`ModelMenu`), so a slot keeps its reading through
+    runs that do not draw it."""
     slot = COMPARE_EXTRA_SLOTS[position]
     letter = COMPARE_SIDE_LETTERS[slot]
     dataset_key = compare_extra_key(slot, "dataset")
-    if state.get(dataset_key) not in sources.names:
-        state[dataset_key] = THIS_DATASET
-    dataset_labels = {
-        token: _dataset_label(token)
-        if sources.ready.get(token, True)
-        else f"{_dataset_label(token)} (needs setup)"
-        for token in sources.names
-        if token != THIS_DATASET
-    }
-    dataset_labels[THIS_DATASET] = "This dataset"
-    # B's dataset track first, so the dataset pickers line up down the page;
-    # the screen needs room for its dropdown and steps, the ✕ only its icon.
-    lead, sel, screen_cell, trail = st.columns(
-        [SELECTOR_ROW_GRID[0], 4.4, 2.6, 0.4], vertical_alignment="bottom"
+    if st.session_state.get(dataset_key) not in sources.names:
+        st.session_state[dataset_key] = THIS_DATASET
+    chosen = str(st.session_state[dataset_key])
+    # Loaded before the row is laid out: how many readings the slot offers
+    # decides whether its row has a slider. A load's card shows above the row.
+    full, source, problem = _extra_pool(
+        context, chosen, sources, letter=letter, host=st.container()
     )
-    ModelMenu(owner=reading_owner).draw(
-        lead.selectbox,
-        f"Dataset {letter}",
-        options=sources.names,
-        vocabulary=tuple(dataset_labels.items()),
-        key=dataset_key,
-        format_func=dataset_labels.__getitem__,
-        help=f"The dataset scanpath {letter} comes from.",
+    pool = _extra_narrowed(full, slot, chosen)
+    options = (
+        build_comparison_options(
+            pool.combos,
+            *context.selected,
+            cross_dataset=source is not None,
+            store_prefix=compare_extra_filter_prefix(slot),
+        )
+        if pool is not None
+        else []
     )
-    trail.button(
+    screen_hosts: dict[str, DeltaGenerator] = {}
+    layout = _compare_row_layout(
+        f"single_compare{slot}",
+        len(options),
+        lambda host: screen_hosts.update(
+            screen=host.container(key=f"compare{slot}_screen_picker")
+        ),
+        screen_track=context.screen_track or _has_screens(full),
+    )
+    _render_extra_dataset_cell(layout.lead, slot, sources)
+    if full is not None:
+        _render_compare_filters(
+            layout.cluster.container(key=f"railbtn_single_compare{slot}_filter"),
+            full,
+            prefix=compare_extra_filter_prefix(slot),
+            letter=letter,
+        )
+    layout.cluster.container(key=f"railbtn_single_compare{slot}_remove").button(
         spoken(f"Remove scanpath {letter}"),
         icon=ICONS["close"],
         key=f"compare_extra_remove_{slot}",
@@ -3357,25 +3474,177 @@ def _render_compare_extra(
         args=(position,),
         help=f"Remove scanpath {letter}.",
     )
-    chosen = str(state[dataset_key])
-    pool, source, problem = _extra_pool(
-        context, chosen, sources, letter=letter, host=sel
-    )
-    if pool is None:
+    sel = layout.cells.sel_col
+    if full is None or pool is None:
         sel.caption(problem)
         _offer_demo_download(
             sel, chosen, sources.ready, key=f"compare_extra_{slot}_sample_data"
         )
         return None
-    pid_a, tid_a, text_a = context.selected
-    options = build_comparison_options(
-        pool.combos, pid_a, tid_a, text_a, cross_dataset=source is not None
-    )
-    if not options:
-        sel.caption(f"{ICONS['warning']} No readings to pick.")
+    if not _extra_has_options(pool, full, options, letter=letter, host=sel):
         return None
+    ids = _render_extra_trial_picker(
+        context, slot, _sort_extra_options(pool, source, options, slot, layout.cells)
+    )
+    if ids is None:
+        return None
+    return _extra_meta(
+        context,
+        _ExtraReading(slot, ids, pool, source),
+        screen_hosts.get("screen", layout.cluster),
+    )
+
+
+def _extra_narrowed(
+    full: SecondaryDataset | None, slot: int, chosen: str
+) -> SecondaryDataset | None:
+    """Slot ``slot``'s pool under its own filters, or ``None`` when its
+    dataset is not here (and nothing of it is kept narrowed)."""
+    prefix = compare_extra_filter_prefix(slot)
+    if full is None:
+        _forget_compare_narrowing(prefix)
+        return None
+    return _compare_pool(
+        full, chosen, prefix=prefix, resolved_key=compare_extra_resolved_key(slot)
+    )
+
+
+def _has_screens(dataset: SecondaryDataset | None) -> bool:
+    """Whether any of ``dataset``'s tables names screens."""
+    if dataset is None:
+        return False
+    return any(
+        frame is not None and SCREEN_ID in frame.columns
+        for frame in (dataset.words, dataset.fixations, dataset.raw_gaze)
+    )
+
+
+def _render_extra_dataset_cell(
+    host: DeltaGenerator, slot: int, sources: _SlotSources
+) -> None:
+    """C's or D's *Dataset* picker, its row's leading cell."""
+    dataset_key = compare_extra_key(slot, "dataset")
+    dataset_labels = {
+        token: _dataset_label(token)
+        if sources.ready.get(token, True)
+        else f"{_dataset_label(token)} (needs setup)"
+        for token in sources.names
+        if token != THIS_DATASET
+    }
+    dataset_labels[THIS_DATASET] = "This dataset"
+    letter = COMPARE_SIDE_LETTERS[slot]
+    ModelMenu(owner=reading_owner).draw(
+        host.container(key=dataset_key).selectbox,
+        f"Dataset {letter}",
+        options=sources.names,
+        vocabulary=tuple(dataset_labels.items()),
+        key=dataset_key,
+        format_func=dataset_labels.__getitem__,
+        help=f"The dataset scanpath {letter} comes from.",
+    )
+    widen_menu(dataset_key, [dataset_labels[name] for name in sources.names])
+
+
+def _extra_has_options(
+    pool: SecondaryDataset,
+    full: SecondaryDataset,
+    options: list[tuple[str, str, str, str]],
+    *,
+    letter: str,
+    host: DeltaGenerator,
+) -> bool:
+    """Whether a slot has readings to pick; says why not, and names a filter
+    its dataset cannot apply, as B's row does."""
+    if pool.filter_conflicts:
+        st.warning(
+            trial_filter_conflict_note(
+                pool.filter_conflicts,
+                across_tables(pool.column_names).label,
+                subject=f"the filter for scanpath {letter} "
+                f"({md_literal(_dataset_label(pool.name))})",
+            ),
+            icon=ICONS["warning"],
+        )
+    if options:
+        return True
+    host.caption(
+        f"{ICONS['warning']} No trials match scanpath {letter}'s filters."
+        if pool is not full
+        else f"{ICONS['warning']} No readings to pick."
+    )
+    return False
+
+
+class _ExtraOptions(NamedTuple):
+    """A slot's readings in the order its ⇅ menu picks, the editor its
+    pickers draw with, and the row cells they draw in."""
+
+    options: list[tuple[str, str, str, str]]
+    editor: ModelMenu
+    cells: _CompareRowCells
+    pool: SecondaryDataset
+
+
+def _sort_extra_options(
+    pool: SecondaryDataset,
+    source: SecondaryDataset | None,
+    options: list[tuple[str, str, str, str]],
+    slot: int,
+    cells: _CompareRowCells,
+) -> _ExtraOptions:
+    """C's or D's readings ordered by its own ⇅ menu, which offers B's
+    choices; a pool of one has no menu."""
+    dataset_key = compare_extra_key(slot, "dataset")
+    editor = ModelMenu(
+        owner=lambda: (*reading_owner(), submitted_choice(dataset_key, ""))
+    )
+    if cells.sort_col is not None:
+        sort_keys = trial_sort_keys(
+            pool.combos,
+            "trial_id",
+            words=pool.words,
+            fixations=pool.fixations,
+            label_of=(
+                across_tables(source.column_names)
+                if source is not None
+                else active_all(st.session_state)
+            ).label,
+        )
+        order_choice, descending = _render_compare_sort_menu(
+            cells.sort_col,
+            [_CMP_SORT_DEFAULT, TRIAL_SORT_DEFAULT, *sort_keys],
+            sort_keys,
+            editor,
+            _extra_sort_menu(slot),
+        )
+        options = cast(
+            "list[tuple[str, str, str, str]]",
+            _order_compare_options(
+                options, order_choice, sort_keys, descending=descending
+            ),
+        )
+    return _ExtraOptions(options, editor, cells, pool)
+
+
+def _render_extra_trial_picker(
+    context: _ExtraContext, slot: int, listed: _ExtraOptions
+) -> tuple[str, str] | None:
+    """C's or D's *Trial* picker, and its scrub slider and ◀ ▶ for a pool of
+    several readings. Returns the reading it selects."""
+    from scanpath_studio.compared_readings import compare_value, parse_compare_value
+
+    state = st.session_state
+    letter = COMPARE_SIDE_LETTERS[slot]
+    options = listed.options
     values = [compare_value(pid, tid) for pid, tid, _label, _markers in options]
-    labels = dict(zip(values, (label for *_ids, label, _m in options), strict=True))
+    # Each trial id spelled out part by part, as A's and B's pickers show it.
+    id_display, id_part_names = trial_id_layout(
+        listed.pool.combos, composite_cols=listed.pool.composite_trial_columns
+    )
+    labels = {
+        value: _compare_label_display(label, str(tid), markers, id_display)
+        for value, (_pid, tid, label, markers) in zip(values, options, strict=True)
+    }
     trial_key = compare_extra_key(slot, "trial")
     saved = state.get(trial_key)
     if saved not in labels:
@@ -3385,22 +3654,105 @@ def _render_compare_extra(
         if missing is not None:
             st.caption(
                 f"{ICONS['warning']} Scanpath {letter}'s reading "
-                f"{md_literal(' · '.join(missing))} isn't in this dataset, so "
+                f"{md_literal(' · '.join(missing))} isn't among its trials, so "
                 "it shows another."
             )
-    ModelMenu(owner=lambda: (*reading_owner(), submitted_choice(dataset_key, ""))).draw(
-        sel.selectbox,
+    listed.editor.draw(
+        listed.cells.sel_col.container(key=trial_key).selectbox,
         f"Trial {letter}",
         options=values,
         vocabulary=tuple(labels.items()),
         key=trial_key,
         format_func=labels.__getitem__,
-        help=f"Scanpath {letter}'s reading.",
+        help=" ".join(
+            filter(
+                None,
+                (
+                    f"Scanpath {letter}'s reading. {SAME_TEXT_MARKER} the same "
+                    f"text as the selected trial · {SAME_PARTICIPANT_MARKER} the "
+                    "same participant. ★ favorite · 🏷️ tagged · 📝 has notes.",
+                    trial_id_help(id_part_names),
+                ),
+            )
+        ),
     )
-    ids = parse_compare_value(state[trial_key])
-    if ids is None:
-        return None
-    participant, trial = ids
+    widen_menu(trial_key, list(labels.values()))
+    if len(values) > 1:
+        previews = {
+            value: id_display.get(str(tid), str(tid))
+            for value, (_pid, tid, _label, _markers) in zip(
+                values, options, strict=True
+            )
+        }
+        _render_extra_steps(listed, slot, values, previews)
+    return parse_compare_value(state[trial_key])
+
+
+def _step_extra_trial(values: list[str], trial_key: str, delta: int) -> None:
+    """C's or D's ◀ / ▶: one reading earlier or later in the list as shown,
+    with a pick sent in the same packet applied first."""
+    commit_pending_choice(trial_key)
+    commit_pending_choice(trial_key, "__slider")
+    step_within(values, trial_key, delta)
+
+
+def _render_extra_steps(
+    listed: _ExtraOptions, slot: int, values: list[str], previews: dict[str, str]
+) -> None:
+    """C's or D's scrub slider and ◀ ▶, as B's: they move that scanpath only."""
+    letter = COMPARE_SIDE_LETTERS[slot]
+    trial_key = compare_extra_key(slot, "trial")
+    current_idx = values.index(st.session_state[trial_key])
+    slider_labels = trial_slider_labels(values, current_idx, previews)
+    with cast("DeltaGenerator", listed.cells.slider_col):
+        listed.editor.draw(
+            st.container(key=f"single_compare{slot}_pos").select_slider,
+            f"Scanpath {letter} position",
+            vocabulary=tuple(previews.items()),
+            options=values,
+            key=(trial_key, "__slider"),
+            label_visibility="collapsed",
+            format_func=lambda value: slider_labels.get(value, value),
+            help=f"Move through the {len(values)} trials scanpath {letter} can show.",
+        )
+    step_col = cast("DeltaGenerator", listed.cells.step_col)
+    step_col.button(
+        f"◀ {spoken(f'Previous trial for scanpath {letter}')}",
+        wrap=True,
+        key=f"single_compare{slot}_prev",
+        on_click=_step_extra_trial,
+        args=(values, trial_key, -1),
+        disabled=current_idx == 0,
+        help=f"Previous trial for scanpath {letter}.",
+    )
+    step_col.button(
+        f"▶ {spoken(f'Next trial for scanpath {letter}')}",
+        wrap=True,
+        key=f"single_compare{slot}_next",
+        on_click=_step_extra_trial,
+        args=(values, trial_key, 1),
+        disabled=current_idx == len(values) - 1,
+        help=f"Next trial for scanpath {letter}.",
+    )
+
+
+class _ExtraReading(NamedTuple):
+    """The reading a slot after B draws, and the pool it comes from."""
+
+    slot: int
+    ids: tuple[str, str]
+    #: The slot's own filtered pool.
+    pool: SecondaryDataset
+    #: Its dataset, when it is not A's.
+    source: SecondaryDataset | None
+
+
+def _extra_meta(
+    context: _ExtraContext, reading: _ExtraReading, screen_host: DeltaGenerator
+) -> dict[str, Any] | None:
+    """A slot's screen navigator, drawn in ``screen_host``, and its reading's
+    `_build_compare_meta`."""
+    slot, (participant, trial), pool, source = reading
     samples = pool.raw_gaze
     screens, _error = screen_catalog_status(
         extract_trial(pool.words, participant, trial),
@@ -3410,8 +3762,9 @@ def _render_compare_extra(
         else None,
     )
     screen = _render_screen_navigator(
-        screens, key_prefix=f"single_compare{slot}", host=screen_cell
+        screens, key_prefix=f"single_compare{slot}", host=screen_host
     )
+    pid_a, tid_a, _text_a = context.selected
     meta = _build_compare_meta(
         pool.words,
         pool.fixations,
@@ -3429,7 +3782,7 @@ def _render_compare_extra(
         elapsed_axis=context.elapsed_axis,
     )
     if meta is not None:
-        meta["letter"] = letter
+        meta["letter"] = COMPARE_SIDE_LETTERS[slot]
         meta["screen_id"] = screen
         # Its dataset's column map, for its row of the chip table.
         meta["column_names"] = (
@@ -3524,33 +3877,8 @@ def _this_dataset_candidates(
         frames.fixations_all if frames.fixations_all is not None else frames.fixations
     )
     full_combos = frames.combos_all if frames.combos_all is not None else frames.combos
-    if full_words is None:
-        full_words = pd.DataFrame()
-    if full_fixations is None:
-        full_fixations = pd.DataFrame()
-    current_name = str(current_dataset_token() or THIS_DATASET)
-    raw_gaze_all = frames.raw_gaze_all
-    filter_source = SecondaryDataset(
-        name=current_name,
-        words=full_words,
-        fixations=full_fixations,
-        combos=full_combos,
-        setup=snapshot_for(current_name, full_words, full_fixations),
-        composite_trial_columns=tuple(
-            st.session_state.get("_composite_trial_columns") or ()
-        ),
-        filter_fields=tuple(fields)
-        if (fields := st.session_state.get("wizard_filter_fields")) is not None
-        else None,
-        raw_gaze=(
-            raw_gaze_all
-            if raw_gaze_all is not None and not raw_gaze_all.empty
-            else None
-        ),
-        column_names={
-            table: active_column_names(st.session_state, table)
-            for table in ("fixations", "words", "raw_gaze")
-        },
+    filter_source = _this_dataset_pool(
+        full_words, full_fixations, full_combos, frames.raw_gaze_all
     )
     narrowed = _compare_pool(filter_source, THIS_DATASET)
     options = build_comparison_options(
@@ -3601,7 +3929,6 @@ def _render_compare_row(
     # Built BEFORE the "no candidates" notice below, so the dataset picker and
     # the filters that emptied the pool are still on screen to undo it.
     n = len(cands.options)
-    slider_col = None
     screen_track = screen_track or any(
         frame is not None and SCREEN_ID in frame.columns
         for frame in (
@@ -3615,7 +3942,49 @@ def _render_compare_row(
         if screen_cells is not None:
             screen_cells["b"] = host.container(key="tour_grp_compare_screen_picker")
 
-    step_col = sort_col = None
+    layout = _compare_row_layout(
+        "single_compare", n, _reserve, screen_track=screen_track
+    )
+    _render_compare_dataset_cell(layout.lead, names, ready_by_name)
+    # B always has its own filter set. For "This dataset" it starts from the
+    # unfiltered active frames, so narrowing B never changes scanpath A.
+    if cands.filter_source is not None:
+        _render_compare_filters(
+            layout.cluster.container(key="railbtn_single_compare_filter"),
+            cands.filter_source,
+        )
+    layout.cluster.container(key="railbtn_single_compare_remove").button(
+        spoken("Remove scanpath B"),
+        icon=ICONS["close"],
+        key="compare_remove_b",
+        type="tertiary",
+        on_click=_remove_compare_b,
+        help="Remove scanpath B. C and D move up; with B alone, Compare turns off.",
+    )
+    return layout.cells
+
+
+class _CompareRowLayout(NamedTuple):
+    """A compared scanpath's row: its dataset cell, the trial, slider, step
+    and sort cells (`_CompareRowCells`), and the cluster its menus end in."""
+
+    lead: DeltaGenerator
+    cells: _CompareRowCells
+    cluster: DeltaGenerator
+
+
+def _compare_row_layout(
+    key_prefix: str,
+    n: int,
+    reserve: Callable[[DeltaGenerator], None],
+    *,
+    screen_track: bool,
+) -> _CompareRowLayout:
+    """Lay out a compared scanpath's row on A's grid, for a pool of ``n``
+    candidates: ``[Dataset] [Trial] [scrub slider] [◀ ▶ ⇅ filter]``, with a
+    screen cell at the end when ``screen_track``, which ``reserve`` is handed.
+    A pool of one drops the slider and the steps, as A's row does."""
+    slider_col = step_col = sort_col = None
     if n > 1:
         extra_track = [SELECTOR_SCREEN_TRACK] if screen_track else []
         lead_col, sel_col, slider_col, trail_col, *extra = st.columns(
@@ -3624,26 +3993,20 @@ def _render_compare_row(
         # The ◀ ▶ stay beside the slider. Sort and filter follow the screen
         # navigator when present, otherwise they share the ◀ ▶ cluster.
         trail = trail_col.container(
-            key=f"railbtn_single_compare_trail{'_steps' if extra else ''}"
+            key=f"railbtn_{key_prefix}_trail{'_steps' if extra else ''}"
         )
-        cluster = row_tail(extra[0], "single_compare", _reserve) if extra else trail
-        step_col = trail.container(key="railbtn_single_compare_step")
-        sort_col = cluster.container(key="railbtn_single_compare_sort")
+        cluster = row_tail(extra[0], key_prefix, reserve) if extra else trail
+        step_col = trail.container(key=f"railbtn_{key_prefix}_step")
+        sort_col = cluster.container(key=f"railbtn_{key_prefix}_sort")
     else:
         lead_col, sel_col, cluster = solo_row_columns(
-            st, "single_compare", _reserve if screen_track else None
+            st, key_prefix, reserve if screen_track else None
         )
         if not screen_track:
-            cluster = cluster.container(key="railbtn_single_compare_trail")
-    _render_compare_dataset_cell(lead_col, names, ready_by_name)
-    # B always has its own filter set. For "This dataset" it starts from the
-    # unfiltered active frames, so narrowing B never changes scanpath A.
-    if cands.filter_source is not None:
-        _render_compare_filters(
-            cluster.container(key="railbtn_single_compare_filter"),
-            cands.filter_source,
-        )
-    return _CompareRowCells(sel_col, slider_col, step_col, sort_col)
+            cluster = cluster.container(key=f"railbtn_{key_prefix}_trail")
+    return _CompareRowLayout(
+        lead_col, _CompareRowCells(sel_col, slider_col, step_col, sort_col), cluster
+    )
 
 
 def _render_compare_notices(
@@ -3707,8 +4070,6 @@ def _sort_compare_options(
         owner=lambda: (*reading_owner(), submitted_choice(COMPARE_SOURCE_KEY, ""))
     )
     if sort_col is not None:
-        if st.session_state.get("single_compare_order") not in sort_options:
-            st.session_state["single_compare_order"] = _CMP_SORT_DEFAULT
         order_choice, sort_desc = _render_compare_sort_menu(
             sort_col, sort_options, sort_keys, editor
         )
@@ -3721,27 +4082,58 @@ def _sort_compare_options(
     return cast("list[tuple[str, str, str, str]]", options), editor
 
 
+class _SortMenuKeys(NamedTuple):
+    """Where a compared scanpath's ⇅ menu keeps its choice; what follows
+    ``iconpop_sort_compare`` in its popover's key; and whose trials it sorts,
+    for its name."""
+
+    order: str
+    descending: str
+    suffix: str
+    whose: str
+
+
+#: B's ⇅ menu.
+_B_SORT_MENU = _SortMenuKeys(
+    "single_compare_order", "single_compare_sort_desc", "", "the comparison"
+)
+
+
+def _extra_sort_menu(slot: int) -> _SortMenuKeys:
+    """C's or D's ⇅ menu."""
+    return _SortMenuKeys(
+        compare_extra_key(slot, "order"),
+        compare_extra_key(slot, "sort_desc"),
+        str(slot),
+        f"scanpath {COMPARE_SIDE_LETTERS[slot]}'s",
+    )
+
+
 def _render_compare_sort_menu(
     sort_col: DeltaGenerator,
     sort_options: list[str],
     sort_keys: dict[str, pd.Series],
     editor: ModelMenu,
+    menu: _SortMenuKeys = _B_SORT_MENU,
 ) -> tuple[str, bool]:
-    """B's ⇅ menu. Returns what the list is ordered by, which linking can
-    override (see below), and whether it descends."""
+    """A compared scanpath's ⇅ menu, B's unless ``menu`` names C's or D's.
+    Returns what the list is ordered by, which linking can override for B (see
+    below), and whether it descends."""
+    if st.session_state.get(menu.order) not in sort_options:
+        st.session_state[menu.order] = _CMP_SORT_DEFAULT
     # Named for screen readers; `styles.py` draws ⇅ alone.
     with sort_col.popover(
-        "Sort the comparison trials",
+        f"Sort {menu.whose} trials",
         width="content",
         wrap=True,
-        help="Sort the comparison trials",
-        key="iconpop_sort_compare",
+        help=f"Sort {menu.whose} trials",
+        key=f"iconpop_sort_compare{menu.suffix}",
     ):
         sort_choice = current_form().field(
             "selectbox",
             "Sort trials by",
             options=sort_options,
-            key="single_compare_order",
+            key=menu.order,
             editor=editor,
             vocabulary=tuple(sort_options),
             help="The default keeps related trials together: same text, then "
@@ -3751,7 +4143,7 @@ def _render_compare_sort_menu(
         sort_desc = current_form().field(
             "checkbox",
             "Descending",
-            key="single_compare_sort_desc",
+            key=menu.descending,
             editor=editor,
             disabled=sort_choice in {_CMP_SORT_DEFAULT, TRIAL_SORT_DEFAULT},
         )
@@ -3765,7 +4157,11 @@ def _render_compare_sort_menu(
         # it, else Trial ID. Resolved into a local, never written back to the
         # widget key: the user's chosen sort must survive un-linking (the same
         # don't-rewrite-a-gated-setting rule as `controls._mode_gate`).
-        if compare_step_linked() and sort_choice == _CMP_SORT_DEFAULT:
+        if (
+            menu == _B_SORT_MENU
+            and compare_step_linked()
+            and sort_choice == _CMP_SORT_DEFAULT
+        ):
             order_choice = (
                 TRIAL_SORT_DATA_ORDER
                 if TRIAL_SORT_DATA_ORDER in sort_keys
@@ -8834,7 +9230,11 @@ def _resolve_compare_selection(
         # Compare off loads no second dataset — stop the one an
         # earlier run left loading for B — and keeps no copy of B's pool.
         _abandon_compare_task()
-        _forget_compare_narrowing()
+        for prefix in (
+            _COMPARE_FILTER_PREFIX,
+            *map(compare_extra_filter_prefix, COMPARE_EXTRA_SLOTS),
+        ):
+            _forget_compare_narrowing(prefix)
         return _CompareSelection(
             None, None, None, frames.words, frames.fixations, None, None, "", []
         )
@@ -8959,6 +9359,7 @@ def _select_compare_extras(
             taken=((selected_participant, selected_trial), reading_b),
             dataset_canvas=row.dataset_canvas,
             elapsed_axis=row.elapsed_axis,
+            screen_track=row.has_screens,
         )
     )
 

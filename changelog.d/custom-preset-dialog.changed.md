@@ -1,0 +1,1 @@
+Clicking the Custom preset before changing any setting, or while it is already selected, now opens a dialog that shows where the plot settings are and offers to save a hand-edited figure as a preset, instead of only lighting the Custom tile over an unchanged figure.

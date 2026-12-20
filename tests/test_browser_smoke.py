@@ -368,7 +368,7 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
 
 
 def test_a_second_table_link_keeps_its_scroll_position(browser):
-    from scanpath_studio.app import _scroll_to_section_script
+    from scanpath_studio.html_embed import scroll_to_section_script
 
     with browser.new_context(viewport={"width": 390, "height": 844}) as context:
         page = context.new_page()
@@ -381,7 +381,7 @@ def test_a_second_table_link_keeps_its_scroll_position(browser):
             "<iframe hidden></iframe>"
         )
         frame = page.frames[1]
-        frame.set_content(_scroll_to_section_script("data_table_words"))
+        frame.set_content(scroll_to_section_script("data_table_words"))
         sync_api.expect(page.get_by_role("heading", name="Words")).to_be_in_viewport()
         page.get_by_role("link", name="Texts").click()
         page.clock.run_for(1500)

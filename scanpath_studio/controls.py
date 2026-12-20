@@ -211,6 +211,7 @@ from .ui_mode import (
     current_mode,
     render_more_popover,
     simple_only,
+    switch_to_full,
 )
 from .view_request import LINK_ALIASES
 from .viz_history import Design, PlotHistory
@@ -1425,6 +1426,8 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
     match dialogs.armed():
         case dialogs.SavePreset():
             _design_save_dialog()
+        case dialogs.CustomPreset():
+            _custom_preset_dialog()
         case dialogs.DeletePreset(name=name) if name in saved:
             _design_delete_dialog(name)
 
@@ -1573,6 +1576,63 @@ def _design_save_dialog() -> None:
         else:
             _close_design_save_dialog()
             st.rerun(scope="app")
+
+
+@st.dialog("Custom preset", on_dismiss=dialogs.close)
+@guarded()
+def _custom_preset_dialog() -> None:
+    """🛠️ Custom, clicked with no figure of its own to bring back: what it
+    holds, and the way to the settings that make one.
+
+    Its buttons act on their return value and rerun the app, for the same
+    reason as `_reset_viz_confirmation_dialog`: a dialog body is a fragment.
+    """
+    full = current_mode() == ADVANCED
+    lit = st.session_state.get(_QUICK_VIEW_SELECTION_KEY) == _CUSTOM_VIEW
+    where = "under **Customize**" if full else "in **Full** mode"
+    if lit:
+        st.markdown(
+            "This figure is your **Custom** preset, the settings you changed "
+            f"yourself. Change it further {where}. It stays as you leave it, "
+            "and this tile brings it back after you try another preset."
+        )
+    else:
+        st.markdown(
+            "**Custom** holds a figure you set up yourself. Change any plot "
+            f"setting {where} and this tile lights up. After you try another "
+            "preset, this tile brings your settings back."
+        )
+    if lit and full:
+        st.caption("To keep it for later sessions, save it as a preset.")
+    row = st.container(horizontal=True, gap="small")
+    if row.button(
+        "Show the settings" if full else "Switch to Full",
+        key="custom_preset_show",
+        icon=ICONS["plot_controls"],
+        type="primary",
+    ):
+        _show_plot_settings()
+        dialogs.close()
+        st.rerun(scope="app")
+    if (
+        lit
+        and full
+        and row.button("Save as a preset", key="custom_preset_save", icon=ICONS["save"])
+    ):
+        _ask_save_design()
+        st.rerun(scope="app")
+    if row.button("Close", key="custom_preset_close"):
+        dialogs.close()
+        st.rerun(scope="app")
+
+
+def _show_plot_settings() -> None:
+    """Open the rail's Customize section, in Full, and scroll the rail to it."""
+    if current_mode() != ADVANCED:
+        switch_to_full()
+    if "customize" in folded_sections():
+        _set_rail_section("customize", fold=False)
+    st.session_state[_SHOW_CUSTOMIZE_KEY] = True
 
 
 def _render_design_rename(row: DeltaGenerator, name: str) -> None:
@@ -1950,7 +2010,7 @@ _VIEW_TILES = {
     _CUSTOM_VIEW: (
         "Custom",
         "preset_custom",
-        "Return to your last custom figure, or start one from the current settings.",
+        "Return to the figure you set up yourself, or see where to set one up.",
     ),
 }
 
@@ -2029,13 +2089,41 @@ def _choose_animation(design: str | None) -> None:
 
 
 def _choose_plot_view(name: str, current: str | None) -> None:
-    """A static view ends the replay. Custom brings back its own palette too."""
+    """A static view ends the replay. Custom brings back its own palette too,
+    and opens its dialog when it has no other figure to bring back."""
+    if name == _CUSTOM_VIEW and not _custom_figure_differs(current):
+        # Leaving the replay of the lit Custom figure is a change of its own.
+        replaying_custom = bool(st.session_state.get(SINGLE_ANIMATE)) and (
+            current == _CUSTOM_VIEW
+        )
+        leave_animation()
+        if not replaying_custom:
+            dialogs.arm(dialogs.CustomPreset())
+        return
     leave_animation()
     if name != current:
         keep = tuple(key for key in st.session_state if _is_view_mode_key(key))
         if name != _CUSTOM_VIEW:
             keep += (*_palette_keys(), "_palette_picked")
         _apply_view_preset(name, keep=keep, built_in=True)
+
+
+def _custom_figure_differs(current: str | None) -> bool:
+    """Whether 🛠️ Custom holds a hand-set figure other than ``current``'s.
+
+    Lit, or with no edits kept (none made yet, or the ones kept are what is
+    already drawn), it has nothing to bring back, so a click explains instead."""
+    snapshot = st.session_state.get(_QUICK_VIEW_CUSTOM_STATE)
+    return (
+        current != _CUSTOM_VIEW
+        and isinstance(snapshot, dict)
+        and _design_drifted(snapshot, _capture_quick_view_state())
+    )
+
+
+#: Set by the Custom dialog's *Show the settings*: the next run scrolls the
+#: rail to Customize.
+_SHOW_CUSTOMIZE_KEY = "_rail_show_customize"
 
 
 #: The 🔵 Raw gaze layer's switch, which `app.seed_raw_gaze_default` seeds.
@@ -2161,6 +2249,19 @@ def render_rail_fold_cookie(host: DeltaGenerator | ModuleType) -> None:
         embed_html_iframe(rail_fold_cookie_script(folded_sections()), height=0)
 
 
+def _scroll_rail_to_customize(host: DeltaGenerator | ModuleType) -> None:
+    """Bring the rail's Customize section into view, once, after the Custom
+    dialog's *Show the settings*. The container is drawn every run, so the
+    script's coming and going moves nothing else in the rail."""
+    box = host.container(key="rail_scroll")
+    if not st.session_state.pop(_SHOW_CUSTOMIZE_KEY, False):
+        return
+    from scanpath_studio.html_embed import embed_html_iframe, scroll_to_section_script
+
+    with box:
+        embed_html_iframe(scroll_to_section_script("rail_customize_section"), height=0)
+
+
 def rail_fold_cookie_script(folded: Collection[str]) -> str:
     """A same-origin script that keeps ``folded`` in a year-long cookie. Only
     known section names reach it, so the value needs no escaping."""
@@ -2255,6 +2356,7 @@ def _render_view_controls(
         design == _CUSTOM_VIEW or design not in _VIEW_TILES
     )
     render_rail_fold_cookie(host)
+    _scroll_rail_to_customize(host)
     view_body = rail_section(
         host,
         "view",

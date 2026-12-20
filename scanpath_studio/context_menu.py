@@ -81,6 +81,9 @@ const installMenu = () => {
         border-radius: .3rem; cursor: pointer; }
       .sps-context-menu button:hover, .sps-context-menu button:focus-visible {
         background: var(--sps-menu-hover, rgba(23,107,173,.12)); outline: none; }
+      .sps-context-menu [role=menuitemcheckbox] { display: flex; align-items: baseline; }
+      .sps-context-menu .sps-menu-tick { display: inline-block; width: 1.2rem; flex: none;
+        color: var(--sps-menu-accent, #176bad); font-weight: 600; }
       .sps-context-menu hr { border: 0; border-top: 1px solid var(--sps-menu-border, rgba(49,51,63,.2));
         margin: .25rem .2rem; }`;
     doc.head.appendChild(style);
@@ -115,6 +118,7 @@ const installMenu = () => {
       set('--sps-menu-fg', pick('--st-text-color'));
       set('--sps-menu-border', pick('--st-border-color'));
       set('--sps-menu-font', pick('--st-font'));
+      set('--sps-menu-accent', pick('--st-primary-color'));
     }
     if (title) {
       const head = doc.createElement('div');
@@ -125,11 +129,30 @@ const installMenu = () => {
     const buttons = [];
     for (const item of items) {
       if (item === '-') { el.appendChild(doc.createElement('hr')); continue; }
+      if (item.header) {
+        const head = doc.createElement('div');
+        head.className = 'sps-menu-title';
+        head.textContent = item.header;
+        el.appendChild(head);
+        continue;
+      }
       const b = doc.createElement('button');
       b.type = 'button';
-      b.setAttribute('role', 'menuitem');
       b.tabIndex = -1;
-      b.textContent = item.label;
+      // A switch (a layer shown or hidden) reads as a checkbox row with a tick.
+      if (typeof item.checked === 'boolean') {
+        b.setAttribute('role', 'menuitemcheckbox');
+        b.setAttribute('aria-checked', String(item.checked));
+        const tick = doc.createElement('span');
+        tick.className = 'sps-menu-tick';
+        tick.setAttribute('aria-hidden', 'true');
+        tick.textContent = item.checked ? '✓' : '';
+        b.appendChild(tick);
+        b.appendChild(doc.createTextNode(item.label));
+      } else {
+        b.setAttribute('role', 'menuitem');
+        b.textContent = item.label;
+      }
       b.addEventListener('click', (e) => {
         e.preventDefault();
         close(false);

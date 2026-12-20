@@ -2171,7 +2171,7 @@ def _draw_view_grid(
             type="primary" if current == name else "secondary",
             width="stretch",
             disabled=reason is not None,
-            help=reason or help_text,
+            help=reason or f"{help_text} Right-click for more.",
             on_click=_choose_plot_view,
             args=(name, design),
         )

@@ -690,26 +690,37 @@ export default function (component) {
       const items = [], picks = {};
       let title = 'Figure';
       const settings = (slug, label) => items.push({ action: 'settings:' + slug, label });
+      // The figure's layers as switches; `keys` picks the ones this menu shows.
+      const layers = (keys) => {
+        const shown = d.menu_layers.filter((layer) => !keys || keys.includes(layer.key));
+        if (!shown.length) return;
+        items.push('-', { header: 'Show' });
+        for (const layer of shown) {
+          items.push({ action: 'layer:' + layer.key, label: layer.label, checked: layer.on });
+        }
+      };
       if (fixRow >= 0) {
         title = `Fixation ${String(order).split(':')[0] || fixRow + 1}`;
         items.push({ action: 'row', label: 'Show in the data panel' });
         picks.row = { table: 'Fixations', rows: [fixRow] };
         settings('fix', 'Fixation style…');
         settings('sac', 'Saccade style…');
-        items.push('-');
+        layers(['global_show_fixations', 'global_show_saccades']);
       } else if (wordRow !== null) {
         title = d.menu_words[wordRow] ? `Word “${d.menu_words[wordRow]}”` : 'Word box';
         items.push({ action: 'row', label: 'Show in the AOIs table' });
         picks.row = { table: 'AOIs', rows: [wordRow] };
         settings('boxes', 'Word box style…');
         settings('stim', 'Text style…');
-        items.push('-');
+        layers(['global_show_words', 'global_show_stimulus', 'global_show_heatmap']);
+      } else {
+        settings('screen', 'Screen & framing…');
+        settings('axis_text', 'Titles and ticks…');
+        settings('labels', 'Title & labels…');
+        settings('legends', 'Legends…');
+        settings('hover', 'Hover fields…');
+        layers(null);
       }
-      settings('screen', 'Screen & framing…');
-      settings('axis_text', 'Titles and ticks…');
-      settings('labels', 'Title & labels…');
-      settings('legends', 'Legends…');
-      settings('hover', 'Hover fields…');
       const menu = installMenu();
       const Plotly = gd.ownerDocument.defaultView.Plotly;
       if (Plotly && Plotly.Fx) Plotly.Fx.unhover(gd);
@@ -722,6 +733,12 @@ export default function (component) {
             const pick = picks.row;
             link.data = { ...link.data, open: true, selected: pick.rows };
             setTriggerValue('pick', { ...pick, nonce: link.nonce });
+            return;
+          }
+          if (action.startsWith('layer:')) {
+            setTriggerValue('menu', {
+              action: 'layer', key: action.slice('layer:'.length), nonce: link.nonce,
+            });
             return;
           }
           const slug = action.slice('settings:'.length);
@@ -944,6 +961,28 @@ class _MenuTargets(NamedTuple):
     words: list[str]
 
 
+#: The figure layers its right-click menu can show or hide, by their
+#: ``global_show_*`` key, in the rail's order.
+MENU_LAYERS = {
+    "global_show_fixations": "Fixations",
+    "global_show_saccades": "Saccades",
+    "global_show_stimulus": "Text",
+    "global_show_words": "Word boxes",
+    "global_show_heatmap": "Heatmap",
+    "global_show_raw_gaze": "Raw gaze",
+}
+
+
+def _menu_layers() -> list[dict[str, object]]:
+    """Each layer the rail has drawn a switch for, and whether it is on."""
+    state = st.session_state
+    return [
+        {"key": key, "label": label, "on": bool(state[key])}
+        for key, label in MENU_LAYERS.items()
+        if key in state
+    ]
+
+
 def _menu_targets(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
@@ -973,13 +1012,18 @@ _MENU_SETTINGS = frozenset(
 
 
 def _on_menu() -> None:
-    """``on_menu_change``: a settings menu picked from the figure's right-click
-    menu that the rail does not show yet."""
+    """``on_menu_change``: a layer switched from the figure's right-click menu,
+    or a settings menu picked there that the rail does not show yet."""
     result = st.session_state.get(LINK_COMPONENT_KEY)
     pick = getattr(result, "menu", None)
     if pick is None and isinstance(result, dict):
         pick = result.get("menu")
-    if isinstance(pick, dict) and pick.get("slug") in _MENU_SETTINGS:
+    if not isinstance(pick, dict):
+        return
+    if pick.get("action") == "layer" and pick.get("key") in MENU_LAYERS:
+        state = st.session_state
+        state[str(pick["key"])] = not state.get(str(pick["key"]), False)
+    elif pick.get("slug") in _MENU_SETTINGS:
         context_menu.open_settings(str(pick["slug"]))
 
 
@@ -1015,6 +1059,7 @@ def _render_link(
             "menu_orders": menu.orders,
             "menu_boxes": menu.boxes,
             "menu_words": menu.words,
+            "menu_layers": _menu_layers(),
         },
         on_pick_change=_on_pick,
         on_menu_change=_on_menu,

@@ -26,6 +26,7 @@ ALLOWED_TERTIARY = {
     "sample_invitation_dismiss": "an icon-only ✕ on a notice",
     "sps_cancelled_notice_close": "an icon-only ✕ on a notice",
     "compare_extra_remove_{}": "an icon-only ✕ on a Compare row",
+    "compare_remove_b": "an icon-only ✕ on a Compare row",
     "design_apply_{}": "a preset's name inside its bordered row; the active one is primary",
     "design_edit_{}": "an icon on a preset's row",
     "design_delete_{}": "an icon on a preset's row",

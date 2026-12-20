@@ -281,7 +281,6 @@ from scanpath_studio.readings import (
 )
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
-    COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     EMPTY_VIEW_SEEDED_KEY,
@@ -294,6 +293,7 @@ from scanpath_studio.session_keys import (
     PLOT_CONFIG_STATE_KEYS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_LAYOUT,
+    SINGLE_COMPARE_SCREEN_ID,
     SINGLE_COMPARE_STIMULUS,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_EYE,
@@ -324,6 +324,7 @@ from scanpath_studio.trial_filters_ui import (
 from scanpath_studio.trial_picker import (
     COMPARE_OPTIONS_SNAPSHOT_KEY,
     COMPARE_STEP_LINK_KEY,
+    COMPARE_TRIAL_KEY,
     TRIAL_SORT_DATA_ORDER,
     TRIAL_SORT_DEFAULT,
     at_list_end,
@@ -3134,22 +3135,30 @@ def _add_compare_extra() -> None:
     )
 
 
-def _extra_slot_keys(slot: int) -> list[str]:
-    """Every session key a slot after B owns but its trial filters
-    (`move_trial_filters`): its reading, its ``cmp{slot}_*`` styles and
-    fixation filters, its fixation window with the window's flags, its sort
-    and the dataset its filters last applied to."""
-    window = COMPARE_EXTRA_FIX_RANGES[slot]
-    sort_menu = _extra_sort_menu(slot)
+def _slot_settings_keys(slot: int) -> list[str]:
+    """The session keys a compared scanpath (1 is B, 2 C, 3 D) owns besides
+    its reading and trial filters, in the same order for every slot: its
+    ``cmp{slot}_*`` styles and fixation filters, its fixation window with the
+    window's flags, its sort and the dataset its filters last applied to."""
+    window, window_trial = compare_window_keys(slot)
+    sort_menu = _B_SORT_MENU if slot == 1 else _extra_sort_menu(slot)
     return [
-        *(compare_extra_key(slot, part) for part in ("dataset", "trial", "screen_id")),
         *sorted(compare_state_keys(slot) | compare_filter_state_keys(slot)),
         window,
         f"{window}_user_set",
-        f"_compare{slot}_fix_range_trial",
+        window_trial,
         sort_menu.order,
         sort_menu.descending,
-        compare_extra_resolved_key(slot),
+        _COMPARE_SOURCE_RESOLVED_KEY if slot == 1 else compare_extra_resolved_key(slot),
+    ]
+
+
+def _extra_slot_keys(slot: int) -> list[str]:
+    """Every session key a slot after B owns but its trial filters
+    (`move_trial_filters`): its reading, then `_slot_settings_keys`."""
+    return [
+        *(compare_extra_key(slot, part) for part in ("dataset", "trial", "screen_id")),
+        *_slot_settings_keys(slot),
     ]
 
 
@@ -3177,6 +3186,46 @@ def _remove_compare_extra(position: int) -> None:
     clear_trial_filters(compare_extra_filter_prefix(last))
     _forget_compare_narrowing(compare_extra_filter_prefix(last))
     state[COMPARE_EXTRA_COUNT] = max(count - 1, 0)
+
+
+def _remove_compare_b() -> None:
+    """B's ✕. With C drawn, C becomes B, with its dataset, reading, screen,
+    styles, filters, window and sort, and D becomes C; with B alone, Compare
+    turns off."""
+    from scanpath_studio.compared_readings import parse_compare_value
+
+    state = st.session_state
+    if not _extra_count():
+        state[SINGLE_COMPARE_TOGGLE] = False
+        return
+    slot = COMPARE_EXTRA_SLOTS[0]
+    state[COMPARE_SOURCE_KEY] = state.get(
+        compare_extra_key(slot, "dataset"), THIS_DATASET
+    )
+    ids = parse_compare_value(state.get(compare_extra_key(slot, "trial")) or "")
+    if ids is not None:
+        # B's picker holds a label; the reading lands by its ids, as a link's.
+        state[PENDING_COMPARE_STATE_KEY] = {
+            "participant_id": ids[0],
+            "trial_id": ids[1],
+        }
+        state[_COMPARE_IDENTITY_KEY] = tuple(ids)
+    else:
+        # No reading to hand over: B's default, not the old B's reading.
+        state.pop(_COMPARE_IDENTITY_KEY, None)
+    # B's picker holds a label of the old pool; the identity decides.
+    state.pop(COMPARE_TRIAL_KEY, None)
+    pairs = [
+        (SINGLE_COMPARE_SCREEN_ID, compare_extra_key(slot, "screen_id")),
+        *zip(_slot_settings_keys(1), _slot_settings_keys(slot), strict=True),
+    ]
+    for target, source in pairs:
+        if source in state:
+            state[target] = state[source]
+        else:
+            state.pop(target, None)
+    move_trial_filters(compare_extra_filter_prefix(slot), _COMPARE_FILTER_PREFIX)
+    _remove_compare_extra(0)
 
 
 def _extra_count() -> int:
@@ -3856,6 +3905,14 @@ def _render_compare_row(
             layout.cluster.container(key="railbtn_single_compare_filter"),
             cands.filter_source,
         )
+    layout.cluster.container(key="railbtn_single_compare_remove").button(
+        spoken("Remove scanpath B"),
+        icon=ICONS["close"],
+        key="compare_remove_b",
+        type="tertiary",
+        on_click=_remove_compare_b,
+        help="Remove scanpath B. C and D move up; with B alone, Compare turns off.",
+    )
     return layout.cells
 
 

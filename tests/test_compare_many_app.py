@@ -523,3 +523,46 @@ def test_each_compared_scanpath_reads_its_own_datasets_annotations():
     assert STORE.compare_dataset(session, "cmp2") == "Third"
     assert STORE.compare_dataset(session, "cmp3") is None
     assert STORE.compare_dataset(session, "") is None
+
+
+def test_removing_b_moves_c_and_d_up():
+    """B's ✕ hands B's place to C, with C's reading, styles and filters, and
+    C's to D."""
+    at = _open(FOUR)
+    at.session_state["cmp2_fix_color"] = "#123456"
+    at.session_state["cmp2filter_participants"] = [C[0]]
+    at.session_state["cmp3_fix_color"] = "#abcdef"
+    at.run()
+    at.button(key="compare_remove_b").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["single_compare_toggle"]
+    assert at.session_state[COMPARE_EXTRA_COUNT] == 1
+    assert at.session_state["_compare_selected_identity"] == tuple(C)
+    assert at.session_state["cmp1_fix_color"] == "#123456"
+    assert at.session_state["cmpfilter_participants"] == [C[0]]
+    assert url_state.parse_compare_value(
+        at.session_state[compare_extra_key(2, "trial")]
+    ) == tuple(D)
+    assert at.session_state["cmp2_fix_color"] == "#abcdef"
+    # D brought no filter of its own along to C.
+    assert not at.session_state["cmp2filter_participants"]
+    b = at.session_state["_share_selection"]["compare"]
+    assert (b["participant_id"], b["trial_id"]) == C
+
+
+def test_b_and_c_own_the_same_settings():
+    """B's ✕ hands C's settings to B key for key, so each slot lists them in
+    the same order."""
+    b, c = tabs._slot_settings_keys(1), tabs._slot_settings_keys(2)
+    styles = [key for key in b if key.startswith("cmp1_")]
+    assert [key.replace("cmp1_", "cmp2_", 1) for key in styles] == c[: len(styles)]
+    assert len(b) == len(c) == len(tabs._slot_settings_keys(3))
+
+
+def test_removing_a_lone_b_leaves_compare():
+    query = {key: value for key, value in FOUR.items() if "2" not in key}
+    query = {key: value for key, value in query.items() if "3" not in key}
+    at = _open(query)
+    at.button(key="compare_remove_b").click().run()
+    assert not at.exception, at.exception
+    assert not at.session_state["single_compare_toggle"]

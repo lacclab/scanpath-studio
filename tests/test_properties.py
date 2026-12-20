@@ -4534,10 +4534,20 @@ def test_a_saved_setups_mapping_reads_back_as_the_mapping_saved(
     assert setup.saved(TableKind.WORDS) is None
 
 
+# A dataset's name is typed or read from a UTF-8 file, so it never holds a
+# lone surrogate (Arrow-backed strings can't store one).
+_STACKED_NAME = st.text(
+    alphabet=st.one_of(
+        st.sampled_from("_\\:,·"), st.characters(blacklist_categories=("Cs",))
+    ),
+    max_size=12,
+).filter(str.strip)
+
+
 @given(
     st.lists(
         st.tuples(
-            _ID_TEXT.filter(str.strip),
+            _STACKED_NAME,
             st.lists(st.sampled_from(["p1", "p2", "1", "x · y"]), max_size=4),
         ),
         min_size=1,

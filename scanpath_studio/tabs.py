@@ -11291,8 +11291,11 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
         window.fix_range if window.windowed else None,
     )
     if data_panel_slot is None:
+        # Under the figure: it draws nothing, but the still figure has it and
+        # a replay doesn't, and above the figure its block would move the
+        # figure between the two.
         data_panel.render_closed_link(
-            layout.plot_notes_slot, reading.words, plot_fixations, link, scope
+            layout.figure_notes_slot, reading.words, plot_fixations, link, scope
         )
     else:
         data_panel.render_panel(

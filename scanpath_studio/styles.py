@@ -522,7 +522,7 @@ def get_app_css() -> str:
     [class*="st-key-more_to_advanced_"] { margin-top: 0.35rem; }
     /* The data panel's figure link draws over the figure from script and has
        no box of its own; without this its empty element would still take a
-       block gap above the figure while the panel is closed. */
+       block gap under the figure while the panel is closed. */
     .st-key-data_panel_link { display: none; }
     /* The data panel's button over the figure area's top-left corner
        (`tabs._figure_tools`). It takes no height, so the figure starts where

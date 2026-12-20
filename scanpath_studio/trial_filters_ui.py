@@ -31,11 +31,16 @@ from .data import (
     frame_fingerprint,
     text_column,
 )
+from .dataset_store import COMPARE_PREFIX_SOURCES
 from .icons import ICONS, spoken
 from .keyword_check import check_keywords
 from .rail_form import current_form, drop_stale_multi, rail_column_names
 from .readings import single_valued_columns
-from .session_keys import COMPARE_SOURCE_STATE_KEY, SINGLE_EYE
+from .session_keys import (
+    COMPARE_EXTRA_SLOTS,
+    SINGLE_EYE,
+    compare_extra_filter_prefix,
+)
 from .widget_model import ModelMenu, edit_model
 
 if TYPE_CHECKING:
@@ -154,10 +159,12 @@ def _column_present_bools(
 
 
 def _filter_owner(prefix: str) -> tuple[Any, ...]:
+    """Whose filters ``prefix``'s widgets edit: the active dataset, and for a
+    compared scanpath the dataset its own picker names (B's, C's or D's), so
+    a widget drawn for another dataset is retired."""
     state = st.session_state
-    return state.get("_filters_for"), state.get(
-        COMPARE_SOURCE_STATE_KEY
-    ) if prefix else None
+    source_key = COMPARE_PREFIX_SOURCES.get(prefix)
+    return state.get("_filters_for"), state.get(source_key) if source_key else None
 
 
 def _filter_editor(prefix: str) -> ModelMenu:
@@ -273,11 +280,21 @@ DEFAULT_FILTER_FIELDS = [
 
 
 #: Every filter-layer namespace in the app. ``""`` is the main trial pool;
-#: ``"cmp"`` is compare mode's scanpath B. The empty prefix's
-#: clear-sweep uses this to know which keys are *not* its own — without it,
-#: "Clear all filters" on A would wipe B too, since ``"filter_"`` is a prefix of
-#: ``"cmpfilter_"``. Register a new instance here, not just at its call site.
-FILTER_PREFIXES: tuple[str, ...] = ("", "cmp")
+#: ``"cmp"`` is compare mode's scanpath B, ``"cmp2"`` and ``"cmp3"`` its C and
+#: D. The empty prefix's clear-sweep uses this to know which keys are *not*
+#: its own — without it, "Clear all filters" on A would wipe B too, since
+#: ``"filter_"`` is a prefix of ``"cmpfilter_"``. Register a new instance
+#: here, not just at its call site.
+FILTER_PREFIXES: tuple[str, ...] = (
+    "",
+    "cmp",
+    *(compare_extra_filter_prefix(slot) for slot in COMPARE_EXTRA_SLOTS),
+)
+
+#: What `move_trial_filters` leaves under a prefix's derived filters: not a
+#: `TrialFilters`, so `read_trial_filters` derives them again from the moved
+#: widget values on its next read.
+_DERIVE_AGAIN = "derive again"
 
 
 def read_trial_filters(
@@ -301,7 +318,8 @@ def read_trial_filters(
     stays global across every view. A value of another class under that key
     (one a reloaded module left behind) is derived again from ``frames``, the
     ``(words, fixations, raw_gaze)`` the panel filters, and stashed; without
-    them it reads as no filter.
+    them it reads as no filter. `move_trial_filters` leaves such a value
+    behind on purpose.
     """
     key = f"{prefix}_trial_filters"
     stored = st.session_state.get(key)
@@ -336,6 +354,32 @@ def clear_trial_filters(prefix: str = "") -> None:
         st.session_state[SINGLE_EYE] = BOTH_EYES
     st.session_state.pop(f"{prefix}_trial_filters", None)
     st.session_state.pop(f"{prefix}_trial_filters_raw", None)
+
+
+def move_trial_filters(source: str, target: str) -> None:
+    """Hand prefix ``source``'s filters to ``target``, whose own are dropped
+    and ``source`` left with none: a Compare slot taking the place of the one
+    after it. The next read of ``target``'s filters derives them again from
+    the moved values, so the same run applies them. Safe as a button
+    ``on_click``, as :func:`clear_trial_filters` is."""
+    clear_trial_filters(target)
+    state = st.session_state
+
+    def renamed(key: str) -> str:
+        return target + key[len(source) :]
+
+    moved = _own_filter_keys(source)
+    for key in moved:
+        state[renamed(str(key))] = state.pop(key)
+    raw = state.pop(f"{source}_trial_filters_raw", None)
+    if raw:
+        state[f"{target}_trial_filters_raw"] = {
+            renamed(key) if key.startswith(f"{source}filter_") else key: value
+            for key, value in raw.items()
+        }
+    if moved or raw:
+        state[f"{target}_trial_filters"] = _DERIVE_AGAIN
+    state.pop(f"{source}_trial_filters", None)
 
 
 #: Stable container for the trial funnel and its active-filter indicator.
@@ -1702,7 +1746,8 @@ def text_field_and_frame(
 class NarrowBy(TypedDict, total=False):
     """The keywords of :func:`render_narrow_by` after the frames."""
 
-    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B.
+    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B,
+    #: ``"cmp2"`` / ``"cmp3"`` for C and D.
     prefix: str
     fields: Sequence[str] | None
     #: Where the Text and the Participant pickers draw; inline by default.
@@ -1808,7 +1853,8 @@ class TrialFilterPanel(TypedDict, total=False):
     """The keywords of :func:`render_trial_filters` after the frames."""
 
     host: Required[DeltaGenerator]
-    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B.
+    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B,
+    #: ``"cmp2"`` / ``"cmp3"`` for C and D.
     prefix: str
     fields: Sequence[str] | None
     #: Whose column names title the filters; the open dataset's by default.

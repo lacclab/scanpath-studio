@@ -482,6 +482,13 @@ def compare_extra_key(slot: int, part: str) -> str:
     return f"single_compare{slot}_{part}"
 
 
+def compare_extra_filter_prefix(slot: int) -> str:
+    """Scanpath ``slot``'s (C's or D's) trial-filter namespace, as ``cmp`` is
+    B's (`trial_filters_ui.FILTER_PREFIXES`): ``cmp2`` or ``cmp3``. Its
+    filter widgets are ``cmp2filter_*``; nothing of it is wire format."""
+    return f"cmp{slot}"
+
+
 #: Every session key Compare's slots after B keep: a link and a settings file
 #: write them, so their names are wire format.
 COMPARE_EXTRA_STATE_KEYS = frozenset(

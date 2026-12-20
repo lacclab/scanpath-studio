@@ -1110,10 +1110,11 @@ def active(grain: Grain, prefix: str = "") -> MetadataTable | None:
     """The table of ``grain`` the filters under key ``prefix`` narrow by.
 
     The main pool's filters read the selected dataset's table — the one
-    attached to this session. Compare mode's scanpath B (the ``cmp`` prefix)
-    can come from another dataset, and then its filters must read *that*
-    dataset's own table — which waits in the store — not A's; it is built from
-    the stored payload once per store revision. Outside a script run (the API,
+    attached to this session. Compare mode's scanpaths B, C and D (the
+    ``cmp``, ``cmp2`` and ``cmp3`` prefixes) can each come from another
+    dataset, and then its filters must read *that* dataset's own table —
+    which waits in the store — not A's; it is built from the stored payload
+    once per store revision. Outside a script run (the API,
     the CLI) there is none.
     """
     session = _session_state()

@@ -47,9 +47,11 @@ from .data import (
 )
 from .experimental_setup import Provenance, SetupSnapshot
 from .session_keys import (
+    COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     SAME_DATASET,
+    compare_extra_key,
 )
 
 Frames = tuple[pd.DataFrame, pd.DataFrame]
@@ -291,17 +293,30 @@ COMPARE_SOURCE_KEY = COMPARE_SOURCE_STATE_KEY
 COMPARE_SOURCE_RESOLVED_KEY = "_compare_source_resolved"
 
 
+def compare_extra_resolved_key(slot: int) -> str:
+    """The dataset scanpath C's or D's last run filtered against, as
+    `COMPARE_SOURCE_RESOLVED_KEY` is B's."""
+    return f"_compare{slot}_source_resolved"
+
+
 def forget_compare_dataset(session: MutableMapping[Any, Any], token: str) -> None:
     """Let go of ``token`` as scanpath B's dataset once it is removed: the pick,
     what the last run resolved, B's remembered reading, and B's entry in the
-    share selection. Until the Compare row draws again they would name a
-    dataset that is gone, and a dataset that later takes the name would open
-    as B on the old reading."""
+    share selection; and the same of C and D (their pick, reading and screen,
+    and what their last runs resolved). Until the Compare row draws again
+    they would name a dataset that is gone, and a dataset that later takes
+    the name would open as B, C or D on the old reading."""
     if session.get(COMPARE_SOURCE_KEY) == token:
         session.pop(COMPARE_SOURCE_KEY, None)
         session.pop(COMPARE_IDENTITY_STATE_KEY, None)
     if session.get(COMPARE_SOURCE_RESOLVED_KEY) == token:
         session.pop(COMPARE_SOURCE_RESOLVED_KEY, None)
+    for slot in COMPARE_EXTRA_SLOTS:
+        if session.get(compare_extra_key(slot, "dataset")) == token:
+            for part in ("dataset", "trial", "screen_id"):
+                session.pop(compare_extra_key(slot, part), None)
+        if session.get(compare_extra_resolved_key(slot)) == token:
+            session.pop(compare_extra_resolved_key(slot), None)
     selection = session.get("_share_selection") or {}
     if (selection.get("compare") or {}).get("source") == token:
         session["_share_selection"] = {

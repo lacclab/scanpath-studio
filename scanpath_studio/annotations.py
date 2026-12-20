@@ -807,10 +807,11 @@ def store_for_prefix(prefix: str = "") -> dict[Key, Entry]:
     """The store the trial filters under key ``prefix`` narrow by.
 
     The main pool's filters read the selected dataset's. Compare mode's
-    scanpath B (the ``cmp`` prefix) can come from another dataset, and then its
-    ⭐ / tag filters, its tag list and its picker's markers are *that*
-    dataset's (:meth:`DatasetStore.compare_dataset`) — the rule
-    ``metadata.active`` follows for its tables. Outside a script run (API,
+    scanpaths B, C and D (the ``cmp``, ``cmp2`` and ``cmp3`` prefixes) can
+    each come from another dataset, and then its ⭐ / tag filters, its tag
+    list and its picker's markers are *that* dataset's
+    (:meth:`DatasetStore.compare_dataset`) — the rule ``metadata.active``
+    follows for its tables. Outside a script run (API,
     CLI) there is no store: ``{}``.
     """
     try:

@@ -37,6 +37,7 @@
 - Gaze positions recorded as fractions of the screen (Gazepoint's FPOGX/FPOGY, Pupil Labs' normalized positions) are now scaled to the screen's pixels: the Recording setup screen in the app, screen_size= in Python, --screen-size on the command line, else 2560 × 1440, which the import says it assumed.
 - Measure vs feature shows r and n inside the plot instead of in the chart title, where a long title cut them off, and draws its dots in the Figure style's primary color.
 - The paper's corpus examples now use the same passages throughout and show word counts, mean word lengths and mean word frequencies for each passage.
+- Clicking the Custom preset before changing any setting, or while it is already selected, now opens a dialog that shows where the plot settings are and offers to save a hand-edited figure as a preset, instead of only lighting the Custom tile over an unchanged figure.
 
 ### Fixed
 

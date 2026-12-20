@@ -50,6 +50,11 @@
 (function() {
   var W = 960, H = 540, ZMAX = 8.0, ZOOMABLE = true;
   var GROW = true, FIT = false, FIT_MIN = 420;
+  // The px at the figure's top that fitting the window leaves out: room for
+  // Arc saccades above the screen, which grows the figure downward instead.
+  var FIT_H = H - 0;
+  // The space between the figure's frame and the subtab bar under it.
+  var BAR_GAP = 12;
   // A replay's toolbar (`plots.REPLAY_TOOLBAR_PX`) sits above the figure, at
   // its own size: the figure is fitted to what is left under it.
   var BAR = 32;
@@ -91,19 +96,23 @@
   // How tall the figure may grow above true size: most of the browser
   // window's height, so a figure scaled up to its column still fits on
   // screen. Never below 1 — the height only ever limits growing. A figure
-  // that `FIT`s the window takes `fitRoom()` instead.
+  // that `FIT`s the window takes `fitRoom()` instead, for all of it but its
+  // headroom (`FIT_H`).
   function growCap() {
     var vh = 0;
     try { vh = window.parent.innerHeight; } catch (e) { vh = 0; }
     var room = FIT ? fitRoom(vh) - BAR : 0;
-    if (room > 0) { return Math.max(room, Math.min(FIT_MIN, H)) / H; }
+    if (room > 0) { return Math.max(room, Math.min(FIT_MIN, FIT_H)) / FIT_H; }
     return Math.max(1, ((vh || H) * 0.85 - BAR) / H);
   }
   // The Scanpath view's figure (`fit_window`): the height left between its
   // top and the window's bottom once the subtab bar under it (Annotations …
-  // Export) and whatever sits between the two are kept in view — so the bar
-  // is on screen without scrolling. Measured from the page's top, not the
-  // viewport's, so scrolling never resizes it. It may go below true size
+  // Export) is kept in view — so the bar is on screen without scrolling.
+  // Measured from the page's top, not the viewport's, so scrolling never
+  // resizes it. Only the bar's own height counts, not where it is now: what
+  // comes and goes between the two (a note, a heatmap's button) pushes the
+  // bar down instead of shrinking the figure, and a figure drawn before the
+  // page below it has its size from the start. It may go below true size
   // (as fitting the column's width already does), but not under `FIT_MIN`
   // px. 0 when there is nothing to measure.
   function fitRoom(vh) {
@@ -115,11 +124,8 @@
     for (var p = fr.parentElement; p; p = p.parentElement) {
       scrolled += p.scrollTop || 0;
     }
-    var below = 0, bars = doc.querySelectorAll('[role="tablist"]');
-    for (var i = 0; i < bars.length; i++) {
-      var bar = bars[i].getBoundingClientRect();
-      if (bar.top >= box.bottom - 1) { below = bar.bottom - box.bottom; break; }
-    }
+    var bar = doc.querySelector('.st-key-tour_grp_subtabs [role="tablist"]');
+    var below = ((bar && bar.getBoundingClientRect().height) || 40) + BAR_GAP;
     return vh - (box.top + scrolled) - below - 12 - 16;
   }
   // The frame follows the figure's fitted height, so a figure scaled down
@@ -162,12 +168,39 @@
     if (transport) {
       transport.style.marginLeft = fitLeft + "px";
       transport.style.width = Math.min(columnWidth(), Math.round(W * base)) + "px";
+      insetToolbar(fitLeft);
     }
     outer.style.height = Math.round(H * base) + "px";
     fitFrame();
     outer.style.overflow = zoom > 1.001 ? "auto" : "hidden";
     outer.style.cursor = zoom > 1.001 ? "grab" : "";
     if (label) { label.textContent = Math.round(zoom * 100) + "%"; }
+  }
+  // The buttons the page lays over this frame's top-left corner
+  // (`tabs._figure_tools`): the toolbar row starts after them, so a replay's
+  // ▶ is never under them. Only a row level with this frame's top counts.
+  function figureTools() {
+    try {
+      return window.frameElement.ownerDocument.querySelector(".st-key-figure_tools");
+    } catch (e) { return null; }
+  }
+  function insetToolbar(fitLeft) {
+    var tools = figureTools(), right = 0, fr = null;
+    try { fr = window.frameElement; } catch (e) { fr = null; }
+    if (tools && fr) {
+      var top = fr.getBoundingClientRect();
+      tools.querySelectorAll("button").forEach(function(b) {
+        var r = b.getBoundingClientRect();
+        if (r.width && Math.abs(r.top - top.top) < BAR && r.left < top.right) {
+          right = Math.max(right, r.right - top.left);
+        }
+      });
+    }
+    var pad = right ? Math.max(0, Math.ceil(right) + 6 - fitLeft) + "px" : "";
+    if (transport.style.paddingLeft !== pad) {
+      transport.style.boxSizing = "border-box";
+      transport.style.paddingLeft = pad;
+    }
   }
   // Zoom about a viewport-relative anchor so the point under the cursor (or the
   // centre, for the buttons) stays put.
@@ -203,8 +236,15 @@
           queued = true;
           requestAnimationFrame(function() { queued = false; render(); });
         });
+        // `stMain` scrolls, so its own box keeps the window's size; the
+        // block inside it is what grows when something above appears.
         var main = window.frameElement.closest('[data-testid="stMain"]');
         watch.observe(main || window.frameElement.ownerDocument.body);
+        var content = main && main.querySelector('[data-testid="stMainBlockContainer"]');
+        if (content) { watch.observe(content); }
+        // A button added over the corner, which moves nothing else.
+        var tools = figureTools();
+        if (tools) { watch.observe(tools); }
         window.addEventListener("pagehide", function() { watch.disconnect(); });
       }
       window.addEventListener("pagehide", function() {

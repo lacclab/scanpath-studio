@@ -38,6 +38,12 @@
 - Measure vs feature shows r and n inside the plot instead of in the chart title, where a long title cut them off, and draws its dots in the Figure style's primary color.
 - The paper's corpus examples now use the same passages throughout and show word counts, mean word lengths and mean word frequencies for each passage.
 - Clicking the Custom preset before changing any setting, or while it is already selected, now opens a dialog that shows where the plot settings are and offers to save a hand-edited figure as a preset, instead of only lighting the Custom tile over an unchanged figure.
+- The data panel button now sits at the top-left corner of the figure, where the panel opens, and the trial summary menu sits at the right end of the trial row, right above the summary table, where it stays while the table is hidden.
+- Notes that come and go with the trial or the settings (missing raw gaze or fixations, the fixation window, the settings Essentials hides) now appear under the figure, and the figure keeps its place, width and scale as you step through trials, switch presets (Illustration's arcs make it taller rather than narrower) or open the data panel.
+
+### Removed
+
+- Removed the Show positions before snapping switch that appeared above a figure with snapped fixations.
 
 ### Fixed
 
@@ -68,6 +74,7 @@
 - PDF exports keep the full figure, including the bottom and right edges of the plot frame.
 - A Corpus Analysis recipe downloaded with no trial filters replays with `scanpath-studio recipe` instead of being refused as having no trial selection.
 - In Comparisons, grid panels cropped by an axis range no longer leave a band of empty space below each row, and the overlay is sized to its figure.
+- The Show controls button is no longer cut off at its left edge in browsers that draw scrollbars.
 
 ## Release v0.53.0
 

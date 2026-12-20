@@ -5542,7 +5542,46 @@ def _recipe_parser() -> argparse.ArgumentParser:
         help="Also draw the recipe's figure from the reproduced CSV, as Corpus "
         "Analysis drew it: .html, .png, .svg or .pdf.",
     )
+    _add_recipe_compare_flags(parser)
     return parser
+
+
+def _add_recipe_compare_flags(parser: argparse.ArgumentParser) -> None:
+    """The other dataset of a recipe whose groups compared two datasets
+    (Groups → Compare with datasets)."""
+    other = parser.add_argument_group(
+        "compared dataset",
+        "For a recipe whose groups came from two datasets: the other one, read "
+        "with the column mapping the recipe records for it and the same "
+        "--screen-size. One other dataset; for more, use "
+        "api.run_analysis_recipe(compared_datasets=…).",
+    )
+    source = other.add_mutually_exclusive_group()
+    source.add_argument(
+        "--compare-sample", action="store_true", help="It is the sample data."
+    )
+    source.add_argument(
+        "--compare-example", action="store_true", help="It is the example study."
+    )
+    source.add_argument(
+        "--compare-words", nargs="+", metavar="FILE", help="Its Words table(s)."
+    )
+    other.add_argument(
+        "--compare-fixations",
+        nargs="+",
+        metavar="FILE",
+        help="Its Fixations table(s), with --compare-words.",
+    )
+    for flag, table in (
+        ("--compare-word-schema", "--compare-words"),
+        ("--compare-fix-schema", "--compare-fixations"),
+    ):
+        other.add_argument(
+            flag,
+            metavar="JSON",
+            help=f"Column mapping for the {table} table, replacing the one the "
+            "recipe records (a JSON object or the path of a JSON file).",
+        )
 
 
 def _input_tables(args: argparse.Namespace) -> tuple[Any, Any, Any]:
@@ -5653,6 +5692,7 @@ def recipe(argv: list[str]) -> None:
             trial_metadata=args.trial_metadata,
             text_metadata=args.text_metadata,
             annotations=args.annotations,
+            compared_datasets=_recipe_compared_dataset(saved, args),
         )
         result.to_csv(args.output, index=False, lineterminator="\n")
         if args.figure:
@@ -5660,6 +5700,72 @@ def recipe(argv: list[str]) -> None:
             print(f"Wrote {api.save_figure(fig, args.figure)}")
     except (ValueError, OSError, RuntimeError) as exc:
         raise SystemExit(str(exc)) from exc
+
+
+def _recipe_compared_dataset(
+    saved: dict[str, Any], args: argparse.Namespace
+) -> dict[str, Any] | None:
+    """The other dataset a recipe's groups were drawn from, read from the
+    ``--compare-*`` flags, or ``None`` for a recipe that compares none."""
+    from .analysis_recipe import compared_dataset_names, load_recipe_sources
+
+    given = args.compare_sample or args.compare_example or args.compare_words
+    if not given:
+        for flag in ("compare_fixations", "compare_word_schema", "compare_fix_schema"):
+            if getattr(args, flag):
+                raise SystemExit(
+                    f"--{flag.replace('_', '-')} needs --compare-words, "
+                    "--compare-sample or --compare-example."
+                )
+    if (args.compare_sample or args.compare_example) and (
+        args.compare_fixations or args.compare_word_schema or args.compare_fix_schema
+    ):
+        raise SystemExit(
+            "--compare-sample and --compare-example use the bundled tables and "
+            "their mappings. Pass --compare-words to use your own."
+        )
+    try:
+        names = compared_dataset_names(saved)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    if not names:
+        if given:
+            raise SystemExit(
+                "This recipe compares no other dataset. Leave out the --compare-* flags."
+            )
+        return None
+    if len(names) > 1:
+        raise SystemExit(
+            f"This recipe compares {len(names)} other datasets, and the --compare-* "
+            "flags give one. Use api.run_analysis_recipe(compared_datasets=…) instead."
+        )
+    if not given:
+        raise SystemExit(
+            f"This recipe compares the dataset {names[0]!r} too. Give its tables "
+            "with --compare-words and --compare-fixations, or --compare-sample "
+            "or --compare-example."
+        )
+    entry = next(iter(saved.get("compared_datasets") or []), {})
+    words, fixations, _raw = _input_tables(
+        argparse.Namespace(
+            sample=args.compare_sample,
+            example=args.compare_example,
+            words=args.compare_words,
+            fixations=args.compare_fixations,
+            raw_gaze=None,
+        )
+    )
+    tables, _samples = load_recipe_sources(
+        {"inputs": entry.get("inputs") or {}},
+        words,
+        fixations,
+        word_schema=_parse_schema_arg(
+            args.compare_word_schema, "--compare-word-schema"
+        ),
+        fix_schema=_parse_schema_arg(args.compare_fix_schema, "--compare-fix-schema"),
+        screen_size=_screen_size(args),
+    )
+    return {names[0]: tuple(tables)}
 
 
 def _corpus_parser() -> argparse.ArgumentParser:

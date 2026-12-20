@@ -54,6 +54,7 @@ from scanpath_studio import (
 from scanpath_studio import metadata as _metadata_mod
 from scanpath_studio.aggregation import (
     COMPUTED_FEATURES,
+    DATASET_COLUMN,
     MEASURES,
     RATE_SERIES,
     READING_TIME_ESTIMATED,
@@ -121,6 +122,7 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import corpus_style_controls
+from scanpath_studio.corpus_datasets import render_compared_datasets
 from scanpath_studio.corpus_figures import (
     break_at_gaps,
     make_corpus_overview_figure,
@@ -644,6 +646,8 @@ def _pretty_col(col: str) -> str:
         return f"{_META_GRAIN_MARKS[grain]} {md.field_label(name)}"
     if isinstance(col, tuple):
         return " × ".join(_pretty_col(part) for part in col)
+    if col == DATASET_COLUMN:
+        return "Dataset"
     # A mapped role is named by its role, as on the Scanpath view; its
     # source column goes in the picker's tooltip (`field_help`).
     return active_all(st.session_state).field_label(col)
@@ -950,38 +954,20 @@ def _render_tidy_downloads(
         return
     recipe = dict(recipe)
     counts = result_counts(df, recipe.pop("counts", None))
+    compared = recipe.pop(_COMPARED_RECIPE_KEY, ())
     replayable = (context.get("section"), recipe.get("view")) in REPLAYABLE_VIEWS
     result_csv = None
+    if compared:
+        context: dict[str, Any] = {
+            **context,
+            _COMPARED_RECIPE_KEY: _compared_entries(compared, replayable=replayable),
+        }
     if replayable:
         entry = (st.session_state.get("_datasets") or {}).get(
             context.get("dataset", {}).get("source")
         )
-        inputs = (
-            stored_source_recipe(entry)
-            if entry
-            else {"schemas": st.session_state.get("_active_column_mapping") or {}}
-        )
-        # Only the mapping and file transformations travel. A local session-set path does not.
-        tables = ("words", "fixations", "raw_gaze")
-        mapping = {
-            t: inputs["schemas"][t]
-            for t in tables
-            if (inputs.get("schemas") or {}).get(t)
-        }
-        choices = (entry or {}).get("wizard_choices") or {}
-        derivations = choices.get("filename_derive") or {}
-        keep = (choices.get("keep_and_filter") or {}).get("wizard_keep_extra") or []
-        context = {
-            **context,
-            "inputs": {
-                "schemas": mapping,
-                "steps": inputs.get("steps") or [],
-                "derive": derivations.get("applied")
-                if (derivations.get("widgets") or {}).get("wizard_filename_split", True)
-                else None,
-                "keep_columns": keep,
-            },
-        }
+        mapping = st.session_state.get("_active_column_mapping") or {}
+        context = {**context, "inputs": _recipe_inputs(entry, mapping)}
         result_csv = csv
         # Record the app's headers even if the runner loads canonical tables.
         counts["headers"] = as_written(df.iloc[:0], names).columns.tolist()
@@ -1015,6 +1001,42 @@ def _render_tidy_downloads(
             "data rows."
         ),
     )
+
+
+def _compared_entries(
+    compared: Iterable[Mapping[str, Any]], *, replayable: bool
+) -> list[dict[str, Any]]:
+    """The recipe's ``compared_datasets``: each one's name and token, and for
+    a table the runner reproduces, how it reads that dataset's files."""
+    out: list[dict[str, Any]] = []
+    for dataset in compared:
+        entry: dict[str, Any] = {"name": dataset["name"], "source": dataset["source"]}
+        if replayable:
+            entry["inputs"] = _recipe_inputs(dataset.get("entry"), {})
+        out.append(entry)
+    return out
+
+
+def _recipe_inputs(
+    entry: Mapping[str, Any] | None, mapping: Mapping[str, Any]
+) -> dict[str, Any]:
+    """How a recipe's runner reads a dataset's source files: the column
+    mapping and file transformations of its stored ``entry``, else
+    ``mapping`` (a built-in's). A local session-set path does not travel."""
+    inputs = stored_source_recipe(entry) if entry else {"schemas": dict(mapping or {})}
+    tables = ("words", "fixations", "raw_gaze")
+    schemas = inputs.get("schemas") or {}
+    choices = (entry or {}).get("wizard_choices") or {}
+    derivations = choices.get("filename_derive") or {}
+    keep = (choices.get("keep_and_filter") or {}).get("wizard_keep_extra") or []
+    return {
+        "schemas": {t: schemas[t] for t in tables if schemas.get(t)},
+        "steps": inputs.get("steps") or [],
+        "derive": derivations.get("applied")
+        if (derivations.get("widgets") or {}).get("wizard_filename_split", True)
+        else None,
+        "keep_columns": keep,
+    }
 
 
 def _tidy_csv(df: pd.DataFrame, names: ColumnNames) -> bytes:
@@ -1054,6 +1076,7 @@ def _recipe_json(
         build_analysis_recipe(
             app_version=__version__,
             dataset=context.get("dataset") or {},
+            compared_datasets=context.get(_COMPARED_RECIPE_KEY),
             inputs=context.get("inputs"),
             trial_filters=context.get("trial_filters") or [],
             pool=context.get("pool") or {},
@@ -1196,6 +1219,7 @@ def _apply_rate_min_readers(
 # (``{column: [allowed values]}``) consumed by ``aggregation.group_mask``.
 
 _GROUP_SPLIT_CANDIDATES = (
+    DATASET_COLUMN,
     "reader_group",
     "condition",
     "text_language",
@@ -1209,6 +1233,7 @@ _GROUP_SPLIT_CANDIDATES = (
     "participant_id",
 )
 _FILTER_SET_FIELDS = (
+    DATASET_COLUMN,
     "reader_group",
     "condition",
     "text_language",
@@ -1424,8 +1449,10 @@ def _join_label(values: Sequence[Hashable] | None) -> str:
 
 def _group_name(col: str, values: Sequence[Hashable]) -> str:
     """A split group's name: its field and values (a bare ``True`` or ``2``
-    names nothing in a legend)."""
+    names nothing in a legend), or a dataset's own name."""
     joined = _join_label(values)
+    if col == DATASET_COLUMN:
+        return joined
     return f"{_pretty_col(col)} = {joined}" if joined else ""
 
 
@@ -1888,6 +1915,9 @@ class CorpusContext:
     #: Where a view puts its chart's *Chart layout* panel: the page's figure
     #: controls row (`corpus_layout_ui.chart_layout`).
     layout_host: Any = None
+    #: The datasets the pool stacks when Groups compares datasets, the open
+    #: one first (`corpus_datasets.ComparedPool.datasets`); empty otherwise.
+    datasets: tuple[Mapping[str, Any], ...] = ()
 
     @property
     def fonts(self) -> dict[str, Any]:
@@ -3474,6 +3504,32 @@ def render_per_reader_tab(ctx: CorpusContext) -> None:
     view.render(_ReaderScope(ctx, view.name, pid, top[1], settings))
 
 
+def _with_compared_datasets(
+    ctx: CorpusContext, editor: DeltaGenerator
+) -> CorpusContext:
+    """``ctx`` with the datasets picked in the groups ``editor`` beside the
+    open one (`corpus_datasets.render_compared_datasets`), or as it is while
+    none is."""
+    context = _RECIPE_CONTEXT.get() or {}
+    eye = (context.get("selection") or {}).get("eye")
+    # The open dataset as the recipes name it, so a replay stacks it under
+    # the name its group A was split on.
+    dataset = context.get("dataset") or {}
+    name, token = dataset.get("name"), dataset.get("source")
+    pool = render_compared_datasets(
+        editor,
+        ctx.words,
+        ctx.fixations,
+        primary=(name, token) if name and token else None,
+        eye=eye if isinstance(eye, str) else None,
+    )
+    if pool is None:
+        return ctx
+    return replace(
+        ctx, words=pool.words, fixations=pool.fixations, datasets=pool.datasets
+    )
+
+
 def render_groups_tab(ctx: CorpusContext) -> None:
     """Compare two groups or turn the comparison off to profile the first group."""
     toolbar = st.container(horizontal=True, vertical_alignment="bottom")
@@ -3496,6 +3552,16 @@ def _groups_compare_toggle(host: DeltaGenerator | None = None) -> bool:
         on_change=corpus_overview.keep_first_group,
         help="Turn off to explore the first group on its own.",
     )
+
+
+#: The key a view's recipe choices carry the compared datasets under, which
+#: `_render_tidy_downloads` moves beside the page's own dataset.
+_COMPARED_RECIPE_KEY = "compared_datasets"
+
+
+def _compared_recipe(ctx: CorpusContext) -> dict[str, Any]:
+    """The datasets a Groups recipe stacks beside the open one, when any."""
+    return {_COMPARED_RECIPE_KEY: ctx.datasets[1:]} if ctx.datasets else {}
 
 
 @dataclass(frozen=True, eq=False)
@@ -3528,6 +3594,7 @@ class _GroupScope:
                 "group_readers": self.n_readers,
                 "group_fixations": self.n_fixations,
             },
+            **_compared_recipe(self.ctx),
         }
 
 
@@ -3760,6 +3827,8 @@ def render_per_group_tab(
     editor = toolbar.popover("Edit group", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
     view = _view_menu(settings, _GROUP_VIEWS, key="pgrp_view")
+    ctx = _with_compared_datasets(ctx, editor)
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
     spec, label = _render_group_definition(
         words_filtered, fixations_filtered, key="pgrp", two_groups=False, host=editor
     )
@@ -3862,6 +3931,7 @@ class _GroupsScope:
             "groups": [(self.label_a, self.spec_a), (self.label_b, self.spec_b)],
             **choices,
             "counts": self.reader_counts if counts is None else counts,
+            **_compared_recipe(self.ctx),
         }
 
 
@@ -3931,6 +4001,7 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
         key="cmp_word_version",
         parents=("cmp_text", "cmp_screen"),
     )
+    _note_unread_text(g, words, text_col, text_id)
     measure = _measure_picker(
         g.measure_host, words, g.ctx.fixations, key="cmp_measure", offer="per word"
     )
@@ -3939,6 +4010,40 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
     return _GroupsText(
         words, text_col, text_id, screen_id, measure, version, version_id
     )
+
+
+def _note_unread_text(
+    g: _GroupsScope, words: pd.DataFrame, text_col: str, text_id: object
+) -> None:
+    """Say which group read none of the chosen text, which leaves a word view
+    nothing to compare: two datasets' groups, or two conditions, may share
+    few texts or none."""
+    specs = (g.use_a, g.use_b)
+
+    def _absent() -> tuple[bool, ...]:
+        # Matched on the column's distinct values, kept between reruns, not
+        # on every row's text.
+        codes, texts = distinct_key_codes(words, (text_col,))
+        rows = words.loc[texts.isin({str(text_id)})[codes]]
+        return tuple(not group_mask(rows, spec).any() for spec in specs)
+
+    key = (
+        *_group_means_key(words, (g.readings_a, g.readings_b), specs),
+        text_col,
+        str(text_id),
+    )
+    missing = frame_cache("corpus_unread_text", key, _absent)
+    # Named after the lookup: a renamed group reads its new name at once.
+    absent = [
+        md_literal(label)
+        for label, gone in zip((g.label_a, g.label_b), missing, strict=True)
+        if gone
+    ]
+    if absent:
+        st.info(
+            f"**{' and '.join(absent)}** read none of this text. Pick a text "
+            "both groups read to compare their words."
+        )
 
 
 def _two_group_measure(g: _GroupsScope) -> Measure | None:
@@ -4443,6 +4548,8 @@ def render_group_comparison_tab(
     editor = toolbar.popover("Edit groups", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
     view = _view_menu(settings, _GROUPS_VIEWS, key="cmp_view")
+    ctx = _with_compared_datasets(ctx, editor)
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
     spec_a, spec_b, label_a, label_b = _render_group_definition(
         words_filtered, fixations_filtered, key="cmp", two_groups=True, host=editor
     )

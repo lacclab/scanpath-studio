@@ -111,6 +111,26 @@ For skip and regression rates, **Group means & difference** shows each mean
 as a percentage and their difference in percentage points. A word-by-word
 comparison across readings needs a shared Text ID in the Words table.
 
+### Compare datasets
+
+To compare readers from two studies, such as a native and a non-native
+cohort recorded separately, open **Edit groups** and add the other datasets
+under **Compare with datasets**. They join this dataset's pool in Groups
+only, and the groups split by the new **Dataset** field: Group A is this
+dataset, Group B the one you added. Every Groups view then compares them,
+and **Independent filter sets** can narrow either group to some of its
+participants, texts or conditions. The trial filters apply to this dataset;
+the others come in whole.
+
+Only the reading measures every compared dataset carries are offered. Each
+reader stays separate: another dataset's participants read
+*dataset · participant*, even when two studies reuse the same IDs. The word
+views compare the datasets on a text that both of them read, under the same
+Text ID. A dataset can be compared once its files are on this computer, so a
+public dataset or the sample data has to be downloaded first. A share link
+doesn't carry the compared datasets, just as it doesn't carry the groups. To
+reproduce a table of two datasets, download its recipe (see below).
+
 For a repeated-measures design, **Within-participant contrast** shows each
 participant's mean in A and B and the difference A − B. The summary averages
 only complete pairs. The CSV keeps readers who are missing either condition.
@@ -150,7 +170,9 @@ scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixatio
 ```
 
 For the sample data, use `--sample` in place of the table paths, and for the
-example study `--example`. If you
+example study `--example`. A profile of two datasets needs the other one too:
+`--compare-words` and `--compare-fixations`, or `--compare-sample` or
+`--compare-example`. Its recipe records that dataset's name and column mapping. If you
 filtered by participant, trial or text metadata, supply the original table with
 `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star
 or tag filter, supply the dataset’s exported annotations with `--annotations`.
@@ -159,7 +181,8 @@ the command reports the mismatch before writing the output. A recipe
 without a checksum skips this check. Supply its original mappings if needed, and download a
 fresh recipe when one of its filter labels is ambiguous. In Python, pass
 the decoded recipe or its path and the normalized frames to
-[`run_analysis_recipe`][scanpath_studio.api.run_analysis_recipe], and the
+[`run_analysis_recipe`][scanpath_studio.api.run_analysis_recipe] (with
+`compared_datasets=` for the other datasets), and the
 recipe and its table to
 [`plot_analysis_recipe`][scanpath_studio.api.plot_analysis_recipe] for the
 figure.

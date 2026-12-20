@@ -4532,3 +4532,52 @@ def test_a_saved_setups_mapping_reads_back_as_the_mapping_saved(
     setup = read_setup_file(source)
     assert setup.saved(TableKind.FIXATIONS) == schema
     assert setup.saved(TableKind.WORDS) is None
+
+
+@given(
+    st.lists(
+        st.tuples(
+            _ID_TEXT.filter(str.strip),
+            st.lists(st.sampled_from(["p1", "p2", "1", "x · y"]), max_size=4),
+        ),
+        min_size=1,
+        max_size=4,
+        unique_by=lambda dataset: dataset[0],
+    )
+)
+def test_combined_datasets_keep_every_row_and_tell_their_readers_apart(datasets):
+    """Stacking datasets loses no row, and each dataset's rows come back as
+    they were: the first under its own participant IDs, the others' read
+    back from the qualified ones. No two of the other datasets share a
+    reader. (The first keeps its raw IDs, so one that already reads
+    *dataset · participant* can match another's; no loader writes one.)"""
+    tables = {
+        name: (
+            pd.DataFrame(
+                {
+                    "participant_id": readers,
+                    "trial_id": "t1",
+                    "text_id": "story",
+                    "word_id": range(len(readers)),
+                    "total_fixation_duration_ms": 200.0,
+                }
+            ),
+            None,
+        )
+        for name, readers in datasets
+    }
+    words, _ = aggregation.combine_datasets(tables)
+    assert len(words) == sum(len(readers) for _, readers in datasets)
+    readers_of = {}
+    for index, (name, readers) in enumerate(datasets):
+        rows = words[words[aggregation.DATASET_COLUMN] == name]
+        ids = rows["participant_id"].astype(str).tolist()
+        if index:
+            prefix = f"{name} · "
+            assert all(i.startswith(prefix) for i in ids)
+            ids = [i.removeprefix(prefix) for i in ids]
+        assert ids == readers
+        readers_of[name] = set(rows["participant_id"].astype(str))
+    for (a, ids_a), (b, ids_b) in itertools.combinations(readers_of.items(), 2):
+        if datasets[0][0] not in (a, b):
+            assert not ids_a & ids_b, (a, b)

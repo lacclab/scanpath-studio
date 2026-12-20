@@ -33,6 +33,7 @@ from .data import (
     assign_derived,
     empty_fixations_frame,
     empty_words_frame,
+    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     load_example_data,
@@ -626,6 +627,45 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
         raw_gaze=raw_gaze,
         column_names=column_names,
     )
+
+
+def corpus_dataset_frames(
+    name: str,
+) -> tuple[pd.DataFrame, pd.DataFrame, Mapping[str, Any] | None] | None:
+    """One dataset's normalized Words and Fixations, for Corpus Analysis to
+    group beside the open one, with its stored entry when it is one of the
+    user's datasets (a recipe records the mapping it was imported with).
+
+    ``None`` when ``name`` is no dataset this session can read without a
+    download: a public corpus or the sample data not on this computer yet,
+    or a dataset with no Words table, which has no reading measures to
+    compare. A built-in's tables are read once per location
+    (`frame_cache`), since `_comparison_frames` hands every call a copy.
+    """
+    source = source_for(name)
+    entry: Mapping[str, Any] | None = None
+    if isinstance(source, Stored):
+        entry = source.load()
+        words, fixations = entry.get("words"), entry.get("fixations")
+    elif isinstance(source, (Demo, Example, Synthetic, Public)):
+        location = source.location() if isinstance(source, Public) else ""
+        frames = frame_cache(
+            "corpus_compared_source",
+            (name, location),
+            lambda: _builtin_comparison_frames(source),
+            keep=4,
+        )
+        if frames is None:
+            # Not here yet: ask again on the next run, once it may be.
+            forget_frame_cache("corpus_compared_source")
+            return None
+        words, fixations, _payloads = frames
+    else:
+        return None
+    if not isinstance(words, pd.DataFrame) or words.empty:
+        return None
+    fixations = fixations if isinstance(fixations, pd.DataFrame) else None
+    return words, empty_fixations_frame() if fixations is None else fixations, entry
 
 
 def dataset_stimulus_images(token: str | None) -> dict[str, str] | None:

@@ -45,6 +45,7 @@ from scanpath_studio.data import (
 )
 from scanpath_studio.fields import LABEL_GAP, PANEL_LABEL_W, panel_field, row_label
 from scanpath_studio.figure_style import (
+    CHART_FONT_FAMILY,
     DEFAULT_LINE_SPACING,
     PLOTLY_CONFIG,
     UNIFORM_COLOR_FIELD,
@@ -1515,7 +1516,7 @@ def _render_convergence_chart(
         title=title,
         canvas_width=520,
         base_font_size=int(screen.base_font_size),
-        font_family=screen.font_family,
+        font_family=CHART_FONT_FAMILY,
     )
     st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
         fig,

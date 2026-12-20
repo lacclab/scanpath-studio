@@ -41,6 +41,7 @@ from .figure_fields import parse as parse_field
 from .figure_style import (
     CANVAS_PAD_FRACTION,
     CANVAS_PAD_MIN_PX,
+    CHART_FONT_FAMILY,
     COMPARE_FIXATION_OPACITY,
     COMPARE_SIDE_LETTERS,
     COMPARISON_PALETTE,
@@ -10532,7 +10533,7 @@ def make_metric_convergence_figure(
     Optionally shades ``highlight_x_range`` (e.g. the selected fixation window).
     """
     fig = go.Figure()
-    font_settings = dict(family=font_family or FONT_FAMILY, size=base_font_size)
+    font_settings = dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size)
     has_data = False
     for i, (name, xy) in enumerate(series.items()):
         xs, ys = xy

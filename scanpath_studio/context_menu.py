@@ -37,6 +37,10 @@ MENU_KEY = "context_menu"
 #: once the rail shows it. Set by :func:`open_settings`.
 PENDING_SETTINGS_KEY = "_context_menu_open_settings"
 
+#: Set by :func:`open_subtab`: scroll the trial's subtab bar into view on the
+#: next run.
+PENDING_SUBTAB_KEY = "_context_menu_show_subtab"
+
 #: This run's menus, by target name: what :func:`_on_pick` may act on.
 _OFFERED_KEY = "_context_menu_offered"
 
@@ -307,6 +311,17 @@ export default function (component) {
     menu.longPress(document, (x, y, node) => open(x, y, node));
   }
 
+  // A subtab picked on the last run: bring the subtab bar into view.
+  if (data.show_subtab) {
+    let tries = 0;
+    const scroll = () => {
+      const bar = document.querySelector('.st-key-single_subtab');
+      if (bar && bar.offsetParent) { bar.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+      if (++tries <= 30) setTimeout(scroll, 100);
+    };
+    setTimeout(scroll, 50);
+  }
+
   // A settings menu asked for on the last run: open it once the rail shows it.
   if (data.open_settings) {
     let tries = 0;
@@ -343,6 +358,18 @@ def open_settings(slug: str) -> None:
 
     show_plot_settings()
     st.session_state[PENDING_SETTINGS_KEY] = slug
+
+
+def open_subtab(label: str) -> None:
+    """Select the trial's ``label`` subtab (Annotations, Export, Share) and
+    scroll to it on the next run. Annotations is Full-only, so it switches."""
+    from .constants import SUBTAB_EXPORT, SUBTAB_SHARE
+    from .ui_mode import is_simple, switch_to_full
+
+    if label not in (SUBTAB_EXPORT, SUBTAB_SHARE) and is_simple():
+        switch_to_full()
+    st.session_state["single_subtab"] = label
+    st.session_state[PENDING_SUBTAB_KEY] = True
 
 
 def _on_pick() -> None:
@@ -397,6 +424,7 @@ def render(host: DeltaGenerator, menus: Sequence[Menu]) -> None:
             data={
                 "targets": targets,
                 "open_settings": st.session_state.pop(PENDING_SETTINGS_KEY, None),
+                "show_subtab": bool(st.session_state.pop(PENDING_SUBTAB_KEY, False)),
             },
             on_pick_change=_on_pick,
             height=0,

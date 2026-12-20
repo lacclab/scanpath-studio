@@ -140,6 +140,24 @@ def widget_slug(
     return json.dumps(ident, ensure_ascii=False)
 
 
+def toggle_star(participant_id: str, trial_id: str) -> bool:
+    """Star the trial, or unstar it, keeping its tags and note. Returns the new
+    state. The editor's checkbox is re-seeded from the store on its next run."""
+    entry = get_entry(participant_id, trial_id)
+    starred = not entry["star"]
+    set_entry(
+        participant_id,
+        trial_id,
+        star=starred,
+        tags=list(entry["tags"]),
+        note=entry["note"],
+    )
+    st.session_state.pop(
+        f"{WIDGET_PREFIX}star_{widget_slug(participant_id, trial_id)}", None
+    )
+    return starred
+
+
 def render_trial_annotations(
     participant_id: str,
     trial_id: str,

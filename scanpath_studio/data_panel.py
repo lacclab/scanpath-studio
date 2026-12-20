@@ -714,6 +714,15 @@ export default function (component) {
         settings('stim', 'Text style…');
         layers(['global_show_words', 'global_show_stimulus', 'global_show_heatmap']);
       } else {
+        if (d.menu_trial) {
+          title = '';  // the section headers name what each part is about
+          items.push({ header: 'This trial' });
+          items.push({ action: 'trial:star', label: 'Starred', checked: d.menu_trial.starred });
+          items.push({ action: 'trial:annotations', label: 'Add a tag or note…' });
+          items.push({ action: 'trial:export', label: 'Export figure…' });
+          items.push({ action: 'trial:share', label: 'Share this view…' });
+          items.push('-', { header: 'Figure settings' });
+        }
         settings('screen', 'Screen & framing…');
         settings('axis_text', 'Titles and ticks…');
         settings('labels', 'Title & labels…');
@@ -733,6 +742,12 @@ export default function (component) {
             const pick = picks.row;
             link.data = { ...link.data, open: true, selected: pick.rows };
             setTriggerValue('pick', { ...pick, nonce: link.nonce });
+            return;
+          }
+          if (action.startsWith('trial:')) {
+            setTriggerValue('menu', {
+              action: 'trial', what: action.slice('trial:'.length), nonce: link.nonce,
+            });
             return;
           }
           if (action.startsWith('layer:')) {
@@ -937,6 +952,7 @@ def render_panel(
             figure,
             selected,
             menu=_menu_targets(words, fixations, orders, boxes, spatial=figure.spatial),
+            menu_trial=_menu_trial(scope),
         )
 
 
@@ -1011,6 +1027,42 @@ _MENU_SETTINGS = frozenset(
 )
 
 
+#: The reading the figure's menu is about: ``(participant, trial)``.
+_MENU_TRIAL_KEY = "_data_panel_menu_trial"
+
+
+def _menu_trial(scope: tuple[object, ...]) -> dict[str, object] | None:
+    """The trial facts the figure's menu shows, and remember which trial it is.
+
+    ``scope`` is ``(dataset, participant, trial, …)``, as `render_panel` takes.
+    """
+    from .annotations import get_entry
+
+    if len(scope) < 3 or not scope[1] or not scope[2]:
+        st.session_state.pop(_MENU_TRIAL_KEY, None)
+        return None
+    participant, trial = str(scope[1]), str(scope[2])
+    st.session_state[_MENU_TRIAL_KEY] = (participant, trial)
+    return {"starred": bool(get_entry(participant, trial)["star"])}
+
+
+def _on_trial_action(what: str) -> None:
+    """A *This trial* item of the figure's menu."""
+    from .annotations_ui import toggle_star
+    from .constants import SUBTAB_ANNOTATIONS, SUBTAB_EXPORT, SUBTAB_SHARE
+
+    trial = st.session_state.get(_MENU_TRIAL_KEY)
+    subtabs = {
+        "annotations": SUBTAB_ANNOTATIONS,
+        "export": SUBTAB_EXPORT,
+        "share": SUBTAB_SHARE,
+    }
+    if what == "star" and isinstance(trial, tuple) and len(trial) == 2:
+        toggle_star(*trial)
+    elif what in subtabs:
+        context_menu.open_subtab(subtabs[what])
+
+
 def _on_menu() -> None:
     """``on_menu_change``: a layer switched from the figure's right-click menu,
     or a settings menu picked there that the rail does not show yet."""
@@ -1020,7 +1072,9 @@ def _on_menu() -> None:
         pick = result.get("menu")
     if not isinstance(pick, dict):
         return
-    if pick.get("action") == "layer" and pick.get("key") in MENU_LAYERS:
+    if pick.get("action") == "trial":
+        _on_trial_action(str(pick.get("what")))
+    elif pick.get("action") == "layer" and pick.get("key") in MENU_LAYERS:
         state = st.session_state
         state[str(pick["key"])] = not state.get(str(pick["key"]), False)
     elif pick.get("slug") in _MENU_SETTINGS:
@@ -1035,6 +1089,7 @@ def _render_link(
     selected: list[int],
     *,
     menu: _MenuTargets,
+    menu_trial: dict[str, object] | None = None,
 ) -> None:
     """The component that links ``table``'s rows to ``figure``'s graph div.
 
@@ -1060,6 +1115,7 @@ def _render_link(
             "menu_boxes": menu.boxes,
             "menu_words": menu.words,
             "menu_layers": _menu_layers(),
+            "menu_trial": menu_trial,
         },
         on_pick_change=_on_pick,
         on_menu_change=_on_menu,
@@ -1093,4 +1149,6 @@ def render_closed_link(
         orders, boxes = [], aoi_boxes(words)
     menu = _menu_targets(words, fixations, orders, boxes, spatial=figure.spatial)
     with host:
-        _render_link(table, orders, boxes, figure, [], menu=menu)
+        _render_link(
+            table, orders, boxes, figure, [], menu=menu, menu_trial=_menu_trial(scope)
+        )

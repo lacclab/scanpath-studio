@@ -164,18 +164,60 @@ def test_fixation_facts_follow_reading_order_and_copy_one_decimal():
     assert lines == ["1\t3\t\t", "2\t10.2\t5\t120"]
 
 
-def test_presets_whose_names_differ_only_in_punctuation_or_script_get_own_menus(state):
-    names = ["My preset", "My-preset", "מועדף", "שמור"]
-    data = _render([controls._design_menu(i, name) for i, name in enumerate(names)])
-    targets = data["targets"]
-    assert len(targets) == len(names)
-    assert [t["title"] for t in targets.values()] == names
-    assert set(targets) == {
-        context_menu.css_key(controls.design_row_key(i)) for i in range(len(names))
-    }
-    picked: list[str] = []
-    with patch.object(controls, "_apply_view_preset", picked.append):
-        menus = [controls._design_menu(i, name) for i, name in enumerate(names)]
-        _render(menus)
-        _pick(state, controls.design_row_key(1), "apply")
-    assert picked == ["My-preset"]
+#: Names that share a class under Streamlit's key rule: punctuation, two Hebrew
+#: words of one length, emoji.
+_CLASHING_NAMES = ["My preset", "My-preset", "שלום", "עולם", "🎨", "🌊"]
+
+
+def test_presets_whose_names_share_a_css_class_keep_their_own_menus(state):
+    menus = [controls._design_menu(name) for name in _CLASHING_NAMES]
+    data = _render(menus)
+    assert len(data["targets"]) == len(_CLASHING_NAMES)
+    titles = [data["targets"][context_menu.css_key(m.key)]["title"] for m in menus]
+    assert titles == _CLASHING_NAMES
+    applied: list[str] = []
+    with patch.object(controls, "_apply_view_preset", applied.append):
+        _render([controls._design_menu(name) for name in _CLASHING_NAMES])
+        _pick(state, controls.design_row_key("My-preset"), "apply")
+        _pick(state, controls.design_row_key("עולם"), "apply")
+    assert applied == ["My-preset", "עולם"]
+
+
+def test_a_pick_on_a_row_that_moved_away_acts_on_nothing(state):
+    """A pick sent before the browser saw a delete names the old row."""
+    ran: list[str] = []
+    with patch.object(controls, "save_design_preset", ran.append):
+        _render([controls._design_menu(name) for name in ("A", "B", "C")])
+        _render([controls._design_menu(name) for name in ("A", "C")])
+        _pick(state, controls.design_row_key("B"), "update")
+    assert ran == []
+
+
+def _saved_designs_app() -> None:
+    import streamlit as st
+
+    from scanpath_studio import controls
+
+    controls._render_saved_designs(st.container())
+
+
+def test_each_saved_preset_row_carries_its_menu_key():
+    """The rows and the menus must agree on the key, or no right click finds one."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_saved_designs_app, default_timeout=30)
+    at.session_state[controls.DESIGN_PRESETS_KEY] = {n: {} for n in _CLASHING_NAMES}
+    at.run()
+    assert not at.exception, at.exception
+
+    def keys(node: Any) -> list[str]:
+        own = (
+            [node.key]
+            if str(getattr(node, "key", "")).startswith("design_row_")
+            else []
+        )
+        children = getattr(node, "children", None)
+        kids = children.values() if isinstance(children, dict) else []
+        return own + [key for child in kids for key in keys(child)]
+
+    assert keys(at._tree) == [controls._design_menu(n).key for n in _CLASHING_NAMES]

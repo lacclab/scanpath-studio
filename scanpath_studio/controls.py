@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import html
 import math
 from collections.abc import (
@@ -1372,10 +1373,10 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
                 f"click {ICONS['save']} to save them here. You can then apply them "
                 "to any trial in one click."
             )
-        for index, name in enumerate(saved):
+        for name in saved:
             # One bordered container per design, so a design reads as one object
             # rather than as three buttons that happen to be adjacent.
-            row = st.container(border=True, key=design_row_key(index))
+            row = st.container(border=True, key=design_row_key(name))
             if st.session_state.get(_DESIGN_EDIT_KEY) == name:
                 _render_design_rename(row, name)
                 continue
@@ -2182,7 +2183,7 @@ def _draw_view_grid(
                 _tile_menu(name, label, design, comparing=comparing, has_time=has_time)
                 for name, (label, _icon, _help) in _VIEW_TILES.items()
             ),
-            *(_design_menu(index, name) for index, name in enumerate(design_presets())),
+            *(_design_menu(name) for name in design_presets()),
         ],
     )
 
@@ -2260,21 +2261,25 @@ def duplicate_design_preset(name: str) -> str | None:
     return copy
 
 
-def design_row_key(index: int) -> str:
-    """The widget key of the ``index``-th row in *My presets*.
+def design_row_key(name: str) -> str:
+    """The widget key of the *My presets* row of the design ``name``.
 
-    By position, not by name: the browser finds a row by its ``st-key-`` class,
-    which keeps only ASCII letters, digits, ``_`` and ``-``. Two names that
-    differ only in other characters ("My preset" and "My-preset", or two Hebrew
-    names) would share a class, and a right click could act on the other one.
+    The browser finds a row by its ``st-key-`` class, which keeps only ASCII
+    letters, digits, ``_`` and ``-``, so the name itself can't be the key: "My
+    preset" and "My-preset", or two Hebrew names, would share a class and a
+    right click could act on the other one. A position can't be either: a pick
+    made while a delete or duplicate shifts the rows would land on a neighbour.
+    A digest of the name is a valid class, differs per name, and a stale pick
+    finds no menu instead of the wrong one.
     """
-    return f"design_row_{index}"
+    digest = hashlib.sha256(name.encode()).hexdigest()[:16]
+    return f"design_row_{digest}"
 
 
-def _design_menu(index: int, name: str) -> context_menu.Menu:
-    """The right-click menu of the ``index``-th saved design, ``name``."""
+def _design_menu(name: str) -> context_menu.Menu:
+    """The right-click menu of the saved design ``name`` in *My presets*."""
     return context_menu.Menu(
-        design_row_key(index),
+        design_row_key(name),
         name,
         [
             context_menu.Item("apply", "Apply", partial(_apply_view_preset, name)),

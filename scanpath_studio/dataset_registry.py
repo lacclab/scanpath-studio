@@ -1072,18 +1072,22 @@ def _onestop_regime_entry(regime: str) -> dict[str, Any]:
 
 #: What each MECO release's dataset says about itself.
 _MECO_RELEASE_DESCRIPTIONS = {
-    "l1_wave1": "native readers in 13 labs, each reading the same 12 "
-    "encyclopedic texts translated into its own language (Dutch, English, "
-    "Estonian, Finnish, German, Greek, Hebrew, Italian, Korean, Norwegian, "
-    "Russian, Spanish, Turkish).",
-    "l1_wave2": "native readers in 16 labs, each reading the same 12 "
-    "encyclopedic texts translated into its own language (Basque, Brazilian "
-    "Portuguese, simplified and traditional Chinese, Danish, English, German, "
-    "Hindi, Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
-    "l2_wave1": "readers of English as a second language in 12 labs, "
-    "reading 12 English texts.",
-    "l2_wave2": "readers of English as a second language in 16 labs, "
-    "reading 12 English texts.",
+    "l1_wave1": "native readers in 13 labs, each reading 12 encyclopedic texts in "
+    "its own language, five translated from shared English originals and seven "
+    "written locally on the same topics (Dutch, English, Estonian, Finnish, "
+    "German, Greek, Hebrew, Italian, Korean, Norwegian, Russian, Spanish, "
+    "Turkish).",
+    "l1_wave2": "native readers in 16 labs, each reading 12 encyclopedic texts in "
+    "its own language, five translated from shared English originals and seven "
+    "written locally on the same topics (Basque, Brazilian Portuguese, "
+    "simplified and traditional Chinese, Danish, English, German, Hindi, "
+    "Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
+    "l2_wave1": "readers of English as a second language in 12 labs, all reading "
+    "the same 12 English texts in the session where they also read MECO's L1 "
+    "texts.",
+    "l2_wave2": "readers of English as a second language in 16 labs, all reading "
+    "the same 12 English texts in the session where they also read MECO's L1 "
+    "texts.",
 }
 
 #: The labs a release's word boxes cannot be rebuilt for: their reports do

@@ -3964,11 +3964,14 @@ def load_meco(
     """Load MECO, the Multilingual Eye-movement Corpus, ready to plot.
 
     A participant is MECO's ``uniform_id`` (``"du_1"``), its lab's code and a
-    number. A text is one lab's rendering of one of the twelve texts,
+    number. A text is one lab's version of one of the twelve texts,
     ``<lab>-<item>`` (``"du-1"``), and a trial is one reader's reading of one,
-    ``<participant>-<item>`` (``"du_1-1"``). In the L1 datasets each lab reads the texts in its
-    own language; in the L2 datasets every lab reads the same English texts,
-    each on its own screen.
+    ``<participant>-<item>`` (``"du_1-1"``). In the L1 datasets each lab reads
+    the texts in its own language: texts 1, 3, 7, 11 and 12 are translations of
+    shared English originals, the other seven were written locally on the same
+    topics, so the same item number in two labs is only a matched text for
+    those five. In the L2 datasets every lab reads the same English texts, each
+    on its own screen.
 
     MECO publishes no word boxes: they are rebuilt from where popEye placed
     each fixation's letter. Fixations are drawn where they were recorded

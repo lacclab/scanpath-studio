@@ -128,7 +128,7 @@
   },
   "MECO — L1 · Wave 1": {
    "about": {
-    "description": "MECO, L1 · Wave 1: native readers in 13 labs, each reading the same 12 encyclopedic texts translated into its own language (Dutch, English, Estonian, Finnish, German, Greek, Hebrew, Italian, Korean, Norwegian, Russian, Spanish, Turkish).",
+    "description": "MECO, L1 · Wave 1: native readers in 13 labs, each reading 12 encyclopedic texts in its own language, five translated from shared English originals and seven written locally on the same topics (Dutch, English, Estonian, Finnish, German, Greek, Hebrew, Italian, Korean, Norwegian, Russian, Spanish, Turkish).",
     "language": "Multilingual (L1)",
     "link": "https://meco-read.com",
     "published_counts": {
@@ -146,7 +146,7 @@
   },
   "MECO — L1 · Wave 2": {
    "about": {
-    "description": "MECO, L1 · Wave 2: native readers in 16 labs, each reading the same 12 encyclopedic texts translated into its own language (Basque, Brazilian Portuguese, simplified and traditional Chinese, Danish, English, German, Hindi, Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
+    "description": "MECO, L1 · Wave 2: native readers in 16 labs, each reading 12 encyclopedic texts in its own language, five translated from shared English originals and seven written locally on the same topics (Basque, Brazilian Portuguese, simplified and traditional Chinese, Danish, English, German, Hindi, Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
     "language": "Multilingual (L1)",
     "link": "https://meco-read.com",
     "published_counts": {
@@ -164,7 +164,7 @@
   },
   "MECO — L2 · Wave 1": {
    "about": {
-    "description": "MECO, L2 · Wave 1: readers of English as a second language in 12 labs, reading 12 English texts.",
+    "description": "MECO, L2 · Wave 1: readers of English as a second language in 12 labs, all reading the same 12 English texts in the session where they also read MECO's L1 texts.",
     "language": "English (L2)",
     "link": "https://meco-read.com",
     "published_counts": {
@@ -182,7 +182,7 @@
   },
   "MECO — L2 · Wave 2": {
    "about": {
-    "description": "MECO, L2 · Wave 2: readers of English as a second language in 16 labs, reading 12 English texts.",
+    "description": "MECO, L2 · Wave 2: readers of English as a second language in 16 labs, all reading the same 12 English texts in the session where they also read MECO's L1 texts.",
     "language": "English (L2)",
     "link": "https://meco-read.com",
     "published_counts": {
@@ -391,7 +391,7 @@
      "y": "ys"
     }
    ],
-   "description": "MECO, L1 · Wave 1: native readers in 13 labs, each reading the same 12 encyclopedic texts translated into its own language (Dutch, English, Estonian, Finnish, German, Greek, Hebrew, Italian, Korean, Norwegian, Russian, Spanish, Turkish).",
+   "description": "MECO, L1 · Wave 1: native readers in 13 labs, each reading 12 encyclopedic texts in its own language, five translated from shared English originals and seven written locally on the same topics (Dutch, English, Estonian, Finnish, German, Greek, Hebrew, Italian, Korean, Norwegian, Russian, Spanish, Turkish).",
    "download_size": "36.5 MB",
    "downloadable": true,
    "family": "meco",
@@ -448,7 +448,7 @@
      "y": "ys"
     }
    ],
-   "description": "MECO, L1 · Wave 2: native readers in 16 labs, each reading the same 12 encyclopedic texts translated into its own language (Basque, Brazilian Portuguese, simplified and traditional Chinese, Danish, English, German, Hindi, Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
+   "description": "MECO, L1 · Wave 2: native readers in 16 labs, each reading 12 encyclopedic texts in its own language, five translated from shared English originals and seven written locally on the same topics (Basque, Brazilian Portuguese, simplified and traditional Chinese, Danish, English, German, Hindi, Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
    "download_size": "59.0 MB",
    "downloadable": true,
    "family": "meco",
@@ -505,7 +505,7 @@
      "y": "ys"
     }
    ],
-   "description": "MECO, L2 · Wave 1: readers of English as a second language in 12 labs, reading 12 English texts.",
+   "description": "MECO, L2 · Wave 1: readers of English as a second language in 12 labs, all reading the same 12 English texts in the session where they also read MECO's L1 texts.",
    "download_size": "37.4 MB",
    "downloadable": true,
    "family": "meco",
@@ -562,7 +562,7 @@
      "y": "ys"
     }
    ],
-   "description": "MECO, L2 · Wave 2: readers of English as a second language in 16 labs, reading 12 English texts.",
+   "description": "MECO, L2 · Wave 2: readers of English as a second language in 16 labs, all reading the same 12 English texts in the session where they also read MECO's L1 texts.",
    "download_size": "43.6 MB",
    "downloadable": true,
    "family": "meco",

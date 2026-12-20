@@ -423,3 +423,103 @@ def test_removing_c_moves_ds_own_settings_up():
     ) == tuple(D)
     assert at.session_state["cmp2_fix_color"] == "#123456"
     assert at.session_state["cmp2_fixclass_short_mode"] == "Hide"
+
+
+def _trial_picker(at: AppTest, letter: str):
+    (picker,) = [box for box in at.selectbox if box.label == f"Trial {letter}"]
+    return picker
+
+
+def test_c_and_d_page_through_their_trials_as_b_does():
+    """C's and D's rows have B's scrub slider, ◀ ▶, ⇅ and filter funnel, and
+    C's steps move C alone."""
+    at = _open(FOUR)
+    popovers = {pop.key for pop in at.get("popover")}
+    for slot in (2, 3):
+        assert {f"iconpop_sort_compare{slot}", f"iconpop_filter_compare{slot}"} <= (
+            popovers
+        )
+    sliders = {slider.label for slider in at.select_slider}
+    assert {"Scanpath C position", "Scanpath D position"} <= sliders
+    before = {
+        key: at.session_state[key]
+        for key in ("single_compare_trial", compare_extra_key(3, "trial"))
+    }
+    at.button(key="single_compare2_next").click().run()
+    assert not at.exception, at.exception
+    assert url_state.parse_compare_value(
+        at.session_state[compare_extra_key(2, "trial")]
+    ) != tuple(C)
+    assert {key: at.session_state[key] for key in before} == before
+    at.button(key="single_compare2_prev").click().run()
+    assert url_state.parse_compare_value(
+        at.session_state[compare_extra_key(2, "trial")]
+    ) == tuple(C)
+
+
+def test_cs_filters_narrow_cs_trials_alone():
+    at = _open(FOUR)
+    at.session_state["cmp2filter_participants"] = [D[0]]
+    # The filter applies from the run after its funnel derives it.
+    at.run()
+    at.run()
+    assert not at.exception, at.exception
+    shown = _trial_picker(at, "C").options
+    assert shown
+    assert all(D[0] in label for label in shown), shown
+    assert any(C[0] in label for label in _trial_picker(at, "B").options)
+    assert any(C[0] in label for label in _trial_picker(at, "D").options)
+    # C's reading was another reader's, so C moved onto one of D[0]'s.
+    reading = url_state.parse_compare_value(
+        at.session_state[compare_extra_key(2, "trial")]
+    )
+    assert reading[0] == D[0]
+
+
+def test_cs_sort_orders_cs_list_alone():
+    at = _open(FOUR)
+    unsorted_b = _trial_picker(at, "B").options
+    unsorted_c = _trial_picker(at, "C").options
+    # No two demo readings share a total fixation time, so the two
+    # directions are each other's reverse.
+    at.session_state[compare_extra_key(2, "order")] = (
+        "Total fixation time, s (computed)"
+    )
+    at.session_state[compare_extra_key(2, "sort_desc")] = True
+    at.run()
+    assert not at.exception, at.exception
+    descending = _trial_picker(at, "C").options
+    assert sorted(descending) == sorted(unsorted_c)
+    assert descending != unsorted_c
+    assert _trial_picker(at, "B").options == unsorted_b
+    at.session_state[compare_extra_key(2, "sort_desc")] = False
+    at.run()
+    assert _trial_picker(at, "C").options == descending[::-1]
+
+
+def test_removing_c_moves_ds_trial_filters_and_sort_up():
+    at = _open(FOUR)
+    at.session_state["cmp3filter_participants"] = [C[0]]
+    at.session_state[compare_extra_key(3, "sort_desc")] = True
+    at.run()
+    at.run()
+    at.button(key="compare_extra_remove_2").click().run()
+    assert not at.exception, at.exception
+    assert at.session_state["cmp2filter_participants"] == [C[0]]
+    assert at.session_state[compare_extra_key(2, "sort_desc")] is True
+    assert "cmp3filter_participants" not in at.session_state
+    assert all(C[0] in label for label in _trial_picker(at, "C").options)
+
+
+def test_each_compared_scanpath_reads_its_own_datasets_annotations():
+    from scanpath_studio.annotations import STORE
+
+    session = {
+        "cmp_dataset": "Other",
+        compare_extra_key(2, "dataset"): "Third",
+        compare_extra_key(3, "dataset"): "",
+    }
+    assert STORE.compare_dataset(session, "cmp") == "Other"
+    assert STORE.compare_dataset(session, "cmp2") == "Third"
+    assert STORE.compare_dataset(session, "cmp3") is None
+    assert STORE.compare_dataset(session, "") is None

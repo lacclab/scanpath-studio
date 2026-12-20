@@ -1220,7 +1220,11 @@ def get_app_css() -> str:
        one widget. The outer block already takes the usual 0.25rem margin. */
     :is(.st-key-ui_mode_switch, .st-key-single_trial_id, .st-key-single_trial_pos,
         .st-key-cmp_dataset, .st-key-single_compare_trial, .st-key-single_compare_pos,
-        .st-key-single_screen_id, .st-key-single_compare_screen_id)
+        .st-key-single_screen_id, .st-key-single_compare_screen_id,
+        .st-key-single_compare2_dataset, .st-key-single_compare2_trial,
+        .st-key-single_compare2_pos, .st-key-single_compare2_screen_id,
+        .st-key-single_compare3_dataset, .st-key-single_compare3_trial,
+        .st-key-single_compare3_pos, .st-key-single_compare3_screen_id)
         > [data-testid="stElementContainer"]:only-child { margin-bottom: 0 !important; }
     /* The dataset row is bottom-aligned, and + sits under its help icon in a
        column of its own; the usual last-child margin would lift + above the
@@ -1236,7 +1240,10 @@ def get_app_css() -> str:
     .st-key-data_source_picker [data-testid="stWidgetLabel"] p,
     .st-key-single_trial_id [data-testid="stWidgetLabel"] p,
     .st-key-single_compare_trial [data-testid="stWidgetLabel"] p,
-    .st-key-cmp_dataset [data-testid="stWidgetLabel"] p {
+    .st-key-cmp_dataset [data-testid="stWidgetLabel"] p,
+    :is(.st-key-single_compare2_dataset, .st-key-single_compare2_trial,
+        .st-key-single_compare3_dataset, .st-key-single_compare3_trial)
+        [data-testid="stWidgetLabel"] p {
         font-weight: 600;
     }
     /* Every toggle in these rows takes `wrap=True`, which switches

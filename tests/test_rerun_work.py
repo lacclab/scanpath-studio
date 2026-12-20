@@ -208,6 +208,16 @@ VIEWS = {
         },
         {"cmpfilter_favorites": True},
     ),
+    # C's own filters narrow its pool as B's do (`tabs._extra_narrowed`).
+    "compare · C filtered": (
+        VIEW_SCANPATH,
+        {
+            "single_compare_toggle": True,
+            COMPARE_EXTRA_COUNT: 1,
+            "trial_annotations": {_READING: _STAR, _demo_reading(1): _STAR},
+        },
+        {"cmp2filter_favorites": True},
+    ),
     # B's samples are narrowed with its pool (`tabs._narrow_secondary`).
     "compare · B filtered · raw gaze": (
         VIEW_SCANPATH,
@@ -633,6 +643,7 @@ REDRAWN = [
     "scanpath · trial metadata filter",
     "compare · B filtered",
     "compare · B filtered · raw gaze",
+    "compare · C filtered",
 ]
 
 

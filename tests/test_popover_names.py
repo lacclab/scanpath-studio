@@ -149,6 +149,18 @@ def test_every_popover_has_a_plain_name():
     assert not problems, problems
 
 
+def _popover_label_text(node) -> str | None:
+    """A popover label's text; an f-string naming a scanpath by a variable
+    (``f"Filter scanpath {letter}'s trials"``) is read by its literal parts,
+    which have to carry the words."""
+    text = _label_text(node)
+    if text is None and isinstance(node, ast.JoinedStr):
+        return "".join(
+            part.value for part in node.values if isinstance(part, ast.Constant)
+        )
+    return text
+
+
 def test_the_clipped_popovers_are_named_in_plain_words():
     """A popover whose label `styles.py` clips shows its icon via ``icon=``
     (or, for the ⇅ sorts, the stylesheet), never inside the clipped label."""
@@ -169,7 +181,7 @@ def test_the_clipped_popovers_are_named_in_plain_words():
         if not ("iconpop_" in source or any(k in source for k in _KEYED_POPOVERS)):
             continue
         found.update(family for family in families if family in source)
-        text = _label_text(node.args[0])
+        text = _popover_label_text(node.args[0])
         assert text and _visible_words(text) and not _SHORTCODE.search(text), where
         assert _keyword(node, "icon") is not None or "iconpop_sort_" in source, where
     # A shared renderer can draw several buttons from one call site.

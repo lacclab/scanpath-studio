@@ -31,9 +31,12 @@ For the corresponding Python keywords and CLI flags, use the
 <a class="sps-ctl sps-ctl--menu" data-label="Trial summary menu" href="../../../assets/screenshots/controls/chips.webp" title="Open full size"><img src="../../../assets/screenshots/controls/chips.webp" alt="The trial summary menu, opened from the pencil button" loading="lazy"></a>
 
 The bar above the plot: pick a dataset and a trial, step through the trials,
-and narrow, sort or label the list. Essentials has all of it except the slider,
-**⇅**, the filter (:material/filter_alt:) and the trial summary table with its
-pencil (:material/edit:), which are in Full.
+and narrow, sort or label the list. The bar's pencil (:material/edit:), at
+its right end, sits above the trial summary table's top-right corner, and the
+data panel's button (:material/left_panel_open:) sits at the figure's top-left
+corner. Essentials
+has all of it except the slider, **⇅**, the filter (:material/filter_alt:) and
+the trial summary table with its pencil, which are in Full.
 
 | Control | What it does |
 | --- | --- |
@@ -53,12 +56,12 @@ pencil (:material/edit:), which are in Full.
 | :material/filter_alt: → **Excluding tags** | Hide trials with any of these tags, such as *To exclude*. |
 | :material/filter_alt: → **✕ Clear all filters** | Reset every filter in the panel. |
 | **Filtered:** line under the trial picker | Shown while any filter is on, with a dot on :material/filter_alt:: how many of the dataset's trials the filters keep, which filters they are, and **✕ Clear filters** to reset them all. |
-| :material/edit: → **Show the trial summary above the plot** | Show or hide the row of facts about the trial above the plot. |
+| :material/edit: → **Show the trial summary above the plot** | Show or hide the row of facts about the trial above the plot. The pencil stays in place while it is hidden. |
 | :material/edit: → field lists | Drag fields between *Shown* and *Available* to choose the trial summary's fields, and drag within *Shown* to reorder them. *Available* holds every field with one value per trial: participant, text and condition columns, the columns of any metadata table you attached, and statistics such as reading time and fixation count. A Share link keeps the *Shown* list by the app's field names (`trial_summary_fields=participant_id,@fixation_count`; `trial_summary_fields_json=[]` for none). |
 | :material/edit: → **Field colors** | Give a field a highlight color. Its **✕** puts it back to the default gray. |
 | :material/edit: → :material/refresh: **Refresh fields** | Check again which fields have one value per trial. |
 | **Screen** and its **◀ ▶** | On a trial recorded over several screens: the screen to show. |
-| :material/left_panel_open: **Data panel** | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw (opening the panel if it is closed), and the line above the table sums them up: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
+| :material/left_panel_open: **Data panel**, at the figure's top-left corner | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw (opening the panel if it is closed), and the line above the table sums them up: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
 
 ## Plot controls
 
@@ -151,7 +154,7 @@ saved:
 | --- | --- |
 | :material/timeline: **Scanpath** / :material/local_fire_department: **Heatmap** / :material/draw: **Illustration** | Ready-made presets: fixations and saccades over the text, a word-box heatmap, or a clean schematic. |
 | :material/show_chart: **Gaze over time** | Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). The line stays flat for each fixation's duration, then jumps to the next fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation. |
-| :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. On first use, start with the figure on screen. |
+| :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. Before you have edited any setting, or while Custom is already selected, it opens a dialog that points to **Customize** (**Show the settings**, or **Switch to Full** in Essentials) and, in Full with a hand-edited figure selected, offers **Save as a preset**. |
 | :material/palette: **My presets** | Your saved presets. Click one to apply it. :material/edit: renames it and :material/delete: deletes it. |
 | :material/palette: **My presets** → :material/save: | Save the settings on screen as a named preset, to apply again later in one click. |
 | :material/palette: **My presets** → **Export** / **Import** | Download your presets as a file, or load a file of presets, to share a look with co-authors or move your presets to another computer. A preset in the file replaces yours of the same name. |
@@ -180,7 +183,7 @@ Click **Fixations** to edit the markers. The switch shows or hides them.
 | **Fixation index** → **Show** | Number each fixation in reading order. |
 | **Fixation index** → color, **Size** | Choose the numbers' size in every view. For one scanpath, choose their color here. When comparing two scanpaths, each number uses its scanpath’s fixation color, including during replay. |
 | **Marker appearance** → **Number position** | Put each number above its fixation, inside it, or below it. |
-| **Position on the text** → **Snap to line** | Move each fixation up or down onto its line of text. Choose **Show positions before snapping** above the figure to see the original trial coordinates beside the illustration, on the same axes. Downloads use the illustration. |
+| **Position on the text** → **Snap to line** | Move each fixation up or down onto its line of text. Downloads use the illustration. |
 | **Position on the text** → **Position** | Choose where on its line a snapped fixation sits. |
 
 ### :material/arrow_outward: Saccades
@@ -367,9 +370,10 @@ several menus split into a **Scanpath A** and a **Scanpath B** group.
 | **Dataset B** | Choose the dataset scanpath B comes from. A public dataset is listed once its files are on this computer, as in **Select dataset**. To reopen a shared comparison with a public dataset, the recipient needs the corpus on their computer. If the link opens only A, open the named corpus as the main dataset to locate or download its files, then reopen the link. |
 | **Trial B**, slider, **◀ ▶** | Choose scanpath B's trial: 📄 marks the same text, 👤 the same participant. |
 | **Screen B** | On a trial recorded over several screens: B's screen to show. |
-| **Add scanpath C**, then **D** | Compare up to four scanpaths. Each added row picks its own dataset, trial and screen; **✕** removes it. C and D take the palette's third and fourth colors and keep every fixation, with no filters or styles of their own. A Share link and a settings file keep them. |
-| **⇅** on B's row | Sort scanpath B's trial list, apart from A's. The default, **Same text, then same participant**, lists trials of A's text first, then A's participant, then the rest. You can also sort by any field, as on A's row. |
-| :material/filter_alt: on B's row | Filter scanpath B's trials, apart from A's. |
+| **✕** on B's row | Remove scanpath B. C takes B's place with its reading and settings, and D takes C's; with B alone, Compare turns off. |
+| **Add scanpath C**, then **D** | Compare up to four scanpaths. Each added row is laid out as B's: its own dataset, trial, slider, **◀ ▶**, screen, **⇅** and :material/filter_alt:; **✕** removes it. C and D take the palette's third and fourth colors. A Share link and a settings file keep their readings. |
+| **⇅** on B's, C's or D's row | Sort that scanpath's trial list, apart from the others. The default, **Same text, then same participant**, lists trials of A's text first, then A's participant, then the rest. You can also sort by any field, as on A's row. |
+| :material/filter_alt: on B's, C's or D's row | Filter that scanpath's trials, apart from the others. |
 | **Layers** → **Fixations** → **Scanpath A / B** → **Color**, **Size**, **Opacity** | Choose each scanpath's fixation marker color, size range and opacity. When the markers are colored by a column, **Color** becomes **Outline**. |
 | **Layers** → **Saccades** → **Scanpath A / B** → **Color**, **Style**, **Width** | Choose each scanpath's saccade line color, style and width. |
 | **Layers** → **Word boxes** → **Scanpath A / B** → **Line**, **Fill** | Choose each scanpath's word box outline and fill colors and opacities. |

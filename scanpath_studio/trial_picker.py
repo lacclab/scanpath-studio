@@ -1702,6 +1702,7 @@ def build_comparison_options(
     *,
     cross_dataset: bool = False,
     include_primary: bool = True,
+    store_prefix: str = "cmp",
 ) -> list[tuple[str, str, str, str]]:
     """Build a prioritized list of comparison-trial options.
 
@@ -1728,13 +1729,17 @@ def build_comparison_options(
     It is only a *candidate*: the picker defaults B to the first trial that is
     not A. Pass ``False`` to ask "is there anything else to compare with?" —
     the question the Compare gate asks.
+
+    ``store_prefix`` names the scanpath whose dataset a cross-dataset pool's
+    annotations are read from: ``cmp`` for B, ``cmp2`` / ``cmp3`` for C and D
+    (`annotations.store_for_prefix`).
     """
     text_field = "unique_text_id" if "unique_text_id" in combos.columns else "text_id"
     # A trial-id fallback is no text (`data.text_column`): nothing is 📄.
     names_texts = text_column(combos) is not None
     uniq = combos.drop_duplicates(subset=["participant_id", "trial_id"])
 
-    foreign_store = store_for_prefix("cmp") if cross_dataset else None
+    foreign_store = store_for_prefix(store_prefix) if cross_dataset else None
     rows: list[dict[str, Any]] = []
     for row in uniq.itertuples():
         if (

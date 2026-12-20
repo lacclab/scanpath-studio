@@ -67,6 +67,7 @@ scanpath_studio/
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
 │  ├─ corpus_layout_ui.py the Corpus Analysis "Chart layout" popover and the figure entry it records in a recipe
+│  ├─ corpus_datasets.py Groups' *Compare with datasets*: the other datasets stacked into the groups' pool
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
 │  │                     linked both ways to the figure by a view-only overlay component
 │  ├─ controls.py        the Scanpath rail

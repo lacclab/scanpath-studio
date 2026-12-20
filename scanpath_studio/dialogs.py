@@ -143,6 +143,12 @@ class SavePreset:
 
 
 @dataclass(frozen=True)
+class CustomPreset:
+    """Presets → 🛠️ Custom, clicked when it has no figure of its own to
+    bring back: where the plot settings are, and saving them as a preset."""
+
+
+@dataclass(frozen=True)
 class DeletePreset:
     """My presets → a preset's 🗑."""
 
@@ -164,7 +170,7 @@ class LeaveSetup:
 PageDialog = About | Shortcuts | Feedback | Debug | DeleteDownload | ClearSaved
 LoadedDialog = DatasetAdded | MappingSaved
 TableDialog = RemoveDataset | UnreachableDataset | ChooseVariant
-PresetDialog = SavePreset | DeletePreset
+PresetDialog = SavePreset | CustomPreset | DeletePreset
 OpenDialog = (
     PageDialog
     | TaskGuides

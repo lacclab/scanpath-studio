@@ -427,7 +427,15 @@ the regenerated CSV against the checksum in the recipe when available.
 ```bash
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 scanpath-studio recipe profile.recipe.json --example -o profile.csv
+scanpath-studio recipe difference.recipe.json --sample --compare-example -o difference.csv
 ```
+
+A **Groups** table that compared two datasets also needs the other dataset:
+its files with `--compare-words` and `--compare-fixations`, or
+`--compare-sample` / `--compare-example` for a built-in one. The command reads
+it with the column mapping its recipe records. It takes one other dataset; a
+recipe that stacked several replays in Python with
+`run_analysis_recipe(compared_datasets=…)`.
 
 ```python exec="true"
 from docs_support import cli_reference

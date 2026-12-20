@@ -24,6 +24,7 @@ __all__ = [
     "choose_eye",
     "cite",
     "clear_cache",
+    "combine_datasets",
     "compare_scanpaths",
     "download_sample_data",
     "example_reading_draft",

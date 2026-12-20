@@ -751,10 +751,16 @@ SELECTOR_ROW_TRIO = [
 #: nominal, like the actions track's.
 SELECTOR_SCREEN_TRACK = 1.0
 
+#: Marks the Scanpath View's data panel column while the panel is closed, so
+#: the stylesheet hides it and the figure takes the whole row. (An empty
+#: container would leave no element to find.)
+DATA_PANEL_CLOSED_CLASS = "sps-panel-closed"
+
 #: The screen track's minimum width, in rem: the screen navigator
-#: (`SELECTOR_SCREEN_PICKER_REM`), then the row's ⇅ 🔎 ◫ ✏️ (~14rem, measured
-#: 223px) and the 1rem gap before them. Below it the "Screen" label wraps and
-#: the dropdown shows a character or two.
+#: (`SELECTOR_SCREEN_PICKER_REM`), then the row's ⇅ 🔎 ✏️ (~9.5rem, measured
+#: 154px) and the gaps around them, with room to spare so the dropdown shows a
+#: whole value ("3/6 · Paragraph"). Below it the "Screen" label wraps and the
+#: dropdown shows a character or two.
 SELECTOR_SCREEN_FLOOR_REM = 28.75
 
 #: The screen navigator's own width inside that track, in rem: an ~8rem
@@ -775,7 +781,7 @@ SELECTOR_STEPS_FLOOR_REM = 5.2
 #: The least the trial scrubber is squeezed to before a selector row wraps.
 SELECTOR_SCRUB_MIN_REM = 7.5
 #: How wide a selector row must be to stay on one line: every floor of its
-#: widest shape (dataset · trial · scrubber · ◀ ▶ · screen + ⇅ 🔎 ◫ ✏️) plus
+#: widest shape (dataset · trial · scrubber · ◀ ▶ · screen + ⇅ 🔎 ✏️) plus
 #: the 1rem gaps between its five columns. Wider, the row keeps one line and
 #: compresses (the scrubber gives first); narrower, it wraps, the screen and
 #: action cluster moving to a line of their own rather than running past the

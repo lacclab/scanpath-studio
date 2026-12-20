@@ -23,6 +23,11 @@ To compare two reading conditions in the sample data, use the advanced
    10 percentage points.
 4. [Download the table and recipe](index.md#keep-the-result).
 
+To compare two datasets instead, such as two studies' cohorts, add the other
+dataset under **Compare with datasets** in **Edit groups**. The groups then
+split by **Dataset**: this dataset is Group A and the added one Group B. See
+[Compare datasets](../../guides/corpus-workspace/index.md#compare-datasets).
+
 For a different comparison, open **Chart settings** and choose a **View**. To
 explore Group A on its own, turn off **Compare two groups**.
 

@@ -2092,9 +2092,14 @@ def run_analysis_recipe(
     text_metadata: TablesLike | None = None,
     annotations: str | Path | None = None,
     column_names: dict[str, Any] | None = None,
+    compared_datasets: Mapping[str, DatasetLike] | None = None,
 ) -> pd.DataFrame:
     """Recreate a corpus overview, per-word cohort profile, measure vs feature
     table or two-group word profile.
+
+    A two-group word profile whose groups came from several datasets (Groups →
+    **Compare with datasets**) needs each other dataset's tables too, under
+    the name the recipe's ``compared_datasets`` records.
 
     Args:
         recipe: The downloaded recipe JSON path or its decoded object.
@@ -2106,12 +2111,29 @@ def run_analysis_recipe(
         text_metadata: The original text metadata table for a text filter.
         annotations: Path to the dataset's exported annotations JSON for a star or tag filter.
         column_names: Source column maps when supplying canonical frames.
+        compared_datasets: The other datasets the recipe's groups were drawn
+            from, ``{name: (words, fixations)}``, each as `load_scanpath_data`
+            or a built-in loader returns it: the whole tables. The page's
+            trial filters apply to ``words`` alone; each compared dataset is
+            narrowed by the filters the recipe records for it, as in the app.
 
     Returns:
         The published table under the dataset's own output column names.
 
     Raises:
-        ValueError: Unsupported recipe, missing filter fields or mismatched result.
+        ValueError: Unsupported recipe, missing filter fields, a compared
+            dataset missing or extra, or mismatched result.
+
+    Examples:
+        ```python
+        words, fixations = sps.load_sample_data()
+        table = sps.run_analysis_recipe(
+            "difference_profile_tfd.recipe.json",
+            words,
+            fixations,
+            compared_datasets={"Example study": sps.load_example_data()},
+        )
+        ```
     """
     from .analysis_recipe import analysis_recipe_table
 
@@ -2135,6 +2157,7 @@ def run_analysis_recipe(
             "text": text_metadata,
         },
         annotations=annotations,
+        compared=_canonical_datasets(compared_datasets),
     )
     headers = recipe["result"].get("headers")
     if headers is not None:
@@ -2159,6 +2182,67 @@ def run_analysis_recipe(
                 "The reproduced CSV differs from the original. Check the source tables, import mapping, filter inputs and app version."
             )
     return table
+
+
+#: One dataset's ``(words, fixations)``, as `combine_datasets` and
+#: `run_analysis_recipe` take it; the fixations may be ``None``.
+DatasetLike = tuple[pd.DataFrame, pd.DataFrame | None]
+
+
+def _canonical_datasets(
+    datasets: Mapping[str, DatasetLike] | None,
+) -> dict[str, tuple[pd.DataFrame, pd.DataFrame | None]] | None:
+    """Each dataset's tables under the canonical names, as checked inputs."""
+    if datasets is None:
+        return None
+    out: dict[str, tuple[pd.DataFrame, pd.DataFrame | None]] = {}
+    for name, tables in datasets.items():
+        if not isinstance(tables, tuple) or len(tables) != 2:
+            raise ValueError(f"Give dataset {name!r} as its (words, fixations) tables.")
+        words, _ = named_in(tables[0], "words")
+        fixations, _ = named_in(tables[1], "fixations", optional=True)
+        out[str(name)] = (words, fixations)
+    return out
+
+
+def combine_datasets(datasets: Mapping[str, DatasetLike]) -> ScanpathData:
+    """Stack several datasets into one pool to compare, as Corpus Analysis'
+    Groups → **Compare with datasets** stacks them.
+
+    Each row gets its dataset's name in a ``dataset`` column, which groups can
+    split or filter by. The first dataset keeps its participant IDs; the
+    others' read ``"<dataset> · <participant>"``, since two studies can reuse
+    IDs for different readers. Text IDs are kept, so a text two datasets share
+    is one text. A reading measure only some of the datasets carry is dropped,
+    so every measure left compares all of them.
+
+    Args:
+        datasets: ``{name: (words, fixations)}``, each as `load_scanpath_data`
+            or a built-in loader returns it, the pool's own dataset first. The
+            fixations may be ``None``.
+
+    Returns:
+        The combined ``(words, fixations)``, under the canonical column names.
+
+    Raises:
+        ValueError: No dataset, a blank or repeated name, or a table that is
+            not normalized.
+
+    Examples:
+        ```python
+        words, fixations = sps.combine_datasets(
+            {
+                "Sample data": sps.load_sample_data(),
+                "Example study": sps.load_example_data(),
+            }
+        )
+        words.groupby("dataset")["total_fixation_duration_ms"].mean()
+        ```
+    """
+    from .aggregation import combine_datasets as combine
+
+    tables = _canonical_datasets(datasets) or {}
+    return ScanpathData(*combine(tables))
 
 
 def plot_analysis_recipe(

@@ -82,6 +82,7 @@ from scanpath_studio.compared_readings import (
 )
 from scanpath_studio.comprehension import parse_comprehension_questions
 from scanpath_studio.constants import (
+    DATA_PANEL_CLOSED_CLASS,
     DEMO_CHOICE,
     GENERATED_SOURCES,
     SELECTOR_ROW_GRID,
@@ -147,6 +148,7 @@ from scanpath_studio.data_source import (
     COMPARE_SOURCE_RESOLVED_KEY,
     THIS_DATASET,
     SecondaryDataset,
+    compare_extra_resolved_key,
     current_dataset_name,
     current_dataset_token,
     load_secondary_dataset,
@@ -221,6 +223,7 @@ from scanpath_studio.phrases import Phrase
 from scanpath_studio.phrases_ui import marked_words, render_phrase
 from scanpath_studio.plot_navigation import detail_section
 from scanpath_studio.plots import (
+    ARC_HEADROOM_META,
     COMPARE_FILTER_STYLE_KEYS,
     TEXT_STYLE_FIELDS,
     FigureSettings,
@@ -280,7 +283,6 @@ from scanpath_studio.readings import (
 )
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
-    COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     EMPTY_VIEW_SEEDED_KEY,
@@ -293,11 +295,13 @@ from scanpath_studio.session_keys import (
     PLOT_CONFIG_STATE_KEYS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_LAYOUT,
+    SINGLE_COMPARE_SCREEN_ID,
     SINGLE_COMPARE_STIMULUS,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_EYE,
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
+    compare_extra_filter_prefix,
     compare_extra_key,
     compare_filter_state_keys,
     compare_state_keys,
@@ -308,10 +312,12 @@ from scanpath_studio.trial_filters_ui import (
     FILTER_POPOVER_KEY,
     SUMMARY_CHIP_FIELDS,
     chip_field_label,
+    clear_trial_filters,
     dataset_eyes,
     eye_chosen,
     field_help,
     has_active_trial_filters,
+    move_trial_filters,
     read_trial_filters,
     render_narrow_by,
     render_trial_chip_picker,
@@ -320,6 +326,7 @@ from scanpath_studio.trial_filters_ui import (
 from scanpath_studio.trial_picker import (
     COMPARE_OPTIONS_SNAPSHOT_KEY,
     COMPARE_STEP_LINK_KEY,
+    COMPARE_TRIAL_KEY,
     TRIAL_SORT_DATA_ORDER,
     TRIAL_SORT_DEFAULT,
     at_list_end,
@@ -461,7 +468,7 @@ def _render_screen_navigator(
             return (
                 *reading_owner(),
                 submitted_choice(compare_extra_key(int(slot), "dataset"), ""),
-                submitted_choice(compare_extra_key(int(slot), "trial"), ""),
+                submitted_choice(compare_extra_key(int(slot), "trial"), "", "__slider"),
             )
         if key_prefix == "single_compare":
             return (
@@ -656,6 +663,11 @@ _TRUE_SCALE_TEMPLATE = """
 (function() {
   var W = __W__, H = __H__, ZMAX = __ZMAX__, ZOOMABLE = __ZOOMABLE__;
   var GROW = __GROW__, FIT = __FIT__, FIT_MIN = __FIT_MIN__;
+  // The px at the figure's top that fitting the window leaves out: room for
+  // Arc saccades above the screen, which grows the figure downward instead.
+  var FIT_H = H - __HEADROOM__;
+  // The space between the figure's frame and the subtab bar under it.
+  var BAR_GAP = 12;
   // A replay's toolbar (`plots.REPLAY_TOOLBAR_PX`) sits above the figure, at
   // its own size: the figure is fitted to what is left under it.
   var BAR = __BAR__;
@@ -697,19 +709,23 @@ _TRUE_SCALE_TEMPLATE = """
   // How tall the figure may grow above true size: most of the browser
   // window's height, so a figure scaled up to its column still fits on
   // screen. Never below 1 — the height only ever limits growing. A figure
-  // that `FIT`s the window takes `fitRoom()` instead.
+  // that `FIT`s the window takes `fitRoom()` instead, for all of it but its
+  // headroom (`FIT_H`).
   function growCap() {
     var vh = 0;
     try { vh = window.parent.innerHeight; } catch (e) { vh = 0; }
     var room = FIT ? fitRoom(vh) - BAR : 0;
-    if (room > 0) { return Math.max(room, Math.min(FIT_MIN, H)) / H; }
+    if (room > 0) { return Math.max(room, Math.min(FIT_MIN, FIT_H)) / FIT_H; }
     return Math.max(1, ((vh || H) * 0.85 - BAR) / H);
   }
   // The Scanpath view's figure (`fit_window`): the height left between its
   // top and the window's bottom once the subtab bar under it (Annotations …
-  // Export) and whatever sits between the two are kept in view — so the bar
-  // is on screen without scrolling. Measured from the page's top, not the
-  // viewport's, so scrolling never resizes it. It may go below true size
+  // Export) is kept in view — so the bar is on screen without scrolling.
+  // Measured from the page's top, not the viewport's, so scrolling never
+  // resizes it. Only the bar's own height counts, not where it is now: what
+  // comes and goes between the two (a note, a heatmap's button) pushes the
+  // bar down instead of shrinking the figure, and a figure drawn before the
+  // page below it has its size from the start. It may go below true size
   // (as fitting the column's width already does), but not under `FIT_MIN`
   // px. 0 when there is nothing to measure.
   function fitRoom(vh) {
@@ -721,11 +737,8 @@ _TRUE_SCALE_TEMPLATE = """
     for (var p = fr.parentElement; p; p = p.parentElement) {
       scrolled += p.scrollTop || 0;
     }
-    var below = 0, bars = doc.querySelectorAll('[role="tablist"]');
-    for (var i = 0; i < bars.length; i++) {
-      var bar = bars[i].getBoundingClientRect();
-      if (bar.top >= box.bottom - 1) { below = bar.bottom - box.bottom; break; }
-    }
+    var bar = doc.querySelector('.st-key-tour_grp_subtabs [role="tablist"]');
+    var below = ((bar && bar.getBoundingClientRect().height) || 40) + BAR_GAP;
     return vh - (box.top + scrolled) - below - 12 - 16;
   }
   // The frame follows the figure's fitted height, so a figure scaled down
@@ -768,12 +781,39 @@ _TRUE_SCALE_TEMPLATE = """
     if (transport) {
       transport.style.marginLeft = fitLeft + "px";
       transport.style.width = Math.min(columnWidth(), Math.round(W * base)) + "px";
+      insetToolbar(fitLeft);
     }
     outer.style.height = Math.round(H * base) + "px";
     fitFrame();
     outer.style.overflow = zoom > 1.001 ? "auto" : "hidden";
     outer.style.cursor = zoom > 1.001 ? "grab" : "";
     if (label) { label.textContent = Math.round(zoom * 100) + "%"; }
+  }
+  // The buttons the page lays over this frame's top-left corner
+  // (`tabs._figure_tools`): the toolbar row starts after them, so a replay's
+  // ▶ is never under them. Only a row level with this frame's top counts.
+  function figureTools() {
+    try {
+      return window.frameElement.ownerDocument.querySelector(".__TOOLS__");
+    } catch (e) { return null; }
+  }
+  function insetToolbar(fitLeft) {
+    var tools = figureTools(), right = 0, fr = null;
+    try { fr = window.frameElement; } catch (e) { fr = null; }
+    if (tools && fr) {
+      var top = fr.getBoundingClientRect();
+      tools.querySelectorAll("button").forEach(function(b) {
+        var r = b.getBoundingClientRect();
+        if (r.width && Math.abs(r.top - top.top) < BAR && r.left < top.right) {
+          right = Math.max(right, r.right - top.left);
+        }
+      });
+    }
+    var pad = right ? Math.max(0, Math.ceil(right) + 6 - fitLeft) + "px" : "";
+    if (transport.style.paddingLeft !== pad) {
+      transport.style.boxSizing = "border-box";
+      transport.style.paddingLeft = pad;
+    }
   }
   // Zoom about a viewport-relative anchor so the point under the cursor (or the
   // centre, for the buttons) stays put.
@@ -809,8 +849,15 @@ _TRUE_SCALE_TEMPLATE = """
           queued = true;
           requestAnimationFrame(function() { queued = false; render(); });
         });
+        // `stMain` scrolls, so its own box keeps the window's size; the
+        // block inside it is what grows when something above appears.
         var main = window.frameElement.closest('[data-testid="stMain"]');
         watch.observe(main || window.frameElement.ownerDocument.body);
+        var content = main && main.querySelector('[data-testid="stMainBlockContainer"]');
+        if (content) { watch.observe(content); }
+        // A button added over the corner, which moves nothing else.
+        var tools = figureTools();
+        if (tools) { watch.observe(tools); }
         window.addEventListener("pagehide", function() { watch.disconnect(); });
       }
       window.addEventListener("pagehide", function() {
@@ -1050,6 +1097,7 @@ def _true_scale_html(
     zoomable: bool,
     fit_window: bool = False,
     toolbar: int = 0,
+    headroom: int = 0,
 ) -> tuple[str, int]:
     """Wrap a fixed-size Plotly div in the fit-to-column (+ zoom) transform.
 
@@ -1058,6 +1106,10 @@ def _true_scale_html(
 
     ``fit_window`` (an uncapped figure only) sizes it to the window's height
     left under its top, keeping the subtab bar below it on screen (`fitRoom`).
+    The ``headroom`` px at the figure's top (room for Arc saccades above the
+    screen) are left out of that height, so the arcs grow the figure downward
+    rather than shrink it: it keeps the width and scale of the same screen
+    drawn without them.
 
     ``toolbar`` is the height in px of a replay's toolbar
     (`plots.replay_page_box`): a slot that tall goes above the figure, outside
@@ -1103,7 +1155,9 @@ def _true_scale_html(
         .replace("__GROW__", "true" if max_height is None else "false")
         .replace("__FIT__", "true" if fit_window and max_height is None else "false")
         .replace("__FIT_MIN__", str(_FIT_WINDOW_MIN_PX))
+        .replace("__HEADROOM__", str(max(0, int(headroom))))
         .replace("__ZMAX__", str(_ZOOM_MAX))
+        .replace("__TOOLS__", f"st-key-{FIGURE_TOOLS_KEY}")
         .replace("__W__", str(int(width)))
         .replace("__H__", str(int(height)))
         .replace("__KEY__", key)
@@ -1156,6 +1210,9 @@ def render_true_scale_chart(
     replay) — sizes it instead to the window's height left under its top once
     the subtab bar below it is kept on screen, so Export is a click away
     without scrolling; down to `_FIT_WINDOW_MIN_PX`, below which it scrolls.
+    Arc saccades' room above the screen (`plots.ARC_HEADROOM_META`) is left
+    out of that height: it grows the figure past the room, pushing the bar
+    down, rather than drawing the screen smaller.
 
     **Zoom** rides on the same transform: the fit scale is multiplied by a
     zoom factor (1×–8×) driven by the small toolbar, Ctrl/Cmd + wheel and
@@ -1197,7 +1254,16 @@ def render_true_scale_chart(
         alt=alt or figure_alt(fig, "Scanpath figure"),
         fit_window=fit_window,
         toolbar=toolbar,
+        headroom=_arc_headroom_px(fig) if fit_window else 0,
     )
+
+
+def _arc_headroom_px(fig: go.Figure) -> int:
+    """The px of ``fig``'s height its Arc saccades add above the screen
+    (`plots.ARC_HEADROOM_META`), 0 for any other figure."""
+    meta = fig.layout.meta
+    value = meta.get(ARC_HEADROOM_META) if isinstance(meta, dict) else None
+    return int(value) if isinstance(value, int | float) else 0
 
 
 def _true_scale_plot_html(
@@ -1281,11 +1347,13 @@ def _render_true_scale_plot(
     alt: str | None = None,
     fit_window: bool = False,
     toolbar: int = 0,
+    headroom: int = 0,
 ) -> None:
     """Embed `_true_scale_plot_html`'s markup in the true-scale iframe.
 
-    ``width`` / ``height`` are the figure's on the page and ``toolbar`` its
-    replay toolbar's height (`plots.replay_page_box`)."""
+    ``width`` / ``height`` are the figure's on the page, ``toolbar`` its
+    replay toolbar's height (`plots.replay_page_box`) and ``headroom`` the px
+    at its top that fitting the window leaves out (`_true_scale_html`)."""
     # The installed plotly's own plotly.min.js, served by this app's server —
     # not cdn.plot.ly, so the figure draws offline too.
     html, iframe_height = _true_scale_html(
@@ -1297,6 +1365,7 @@ def _render_true_scale_plot(
         zoomable=zoomable,
         fit_window=fit_window,
         toolbar=toolbar,
+        headroom=headroom,
     )
     # Iframe height = full true height (or the cap); the script trims the
     # visible block to the scaled height. A zoomable figure is a Tab stop; the
@@ -2916,21 +2985,29 @@ def _resolve_compare_source(
     return source, ""
 
 
-def _compare_pool(source: SecondaryDataset, chosen: str) -> SecondaryDataset:
-    """Apply B's filters to the complete source. A dataset switch discards
-    the previous dataset's selection before the popover seeds the new one."""
+def _compare_pool(
+    source: SecondaryDataset,
+    chosen: str,
+    *,
+    prefix: str = _COMPARE_FILTER_PREFIX,
+    resolved_key: str = _COMPARE_SOURCE_RESOLVED_KEY,
+) -> SecondaryDataset:
+    """Apply a compared scanpath's filters (B's by default; ``prefix`` and
+    ``resolved_key`` name C's or D's) to the complete source. A dataset switch
+    discards the previous dataset's selection before the popover seeds the
+    new one."""
     filters = read_trial_filters(
-        _COMPARE_FILTER_PREFIX,
+        prefix,
         (
             *pool_filter_frames(source.words, source.fixations, source.raw_gaze),
             source.raw_gaze,
         ),
         fields=source.filter_fields,
     )
-    if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != chosen:
+    if st.session_state.get(resolved_key) != chosen:
         filters = TrialFilters()
-    st.session_state[_COMPARE_SOURCE_RESOLVED_KEY] = chosen
-    return _narrow_secondary(source, filters)
+    st.session_state[resolved_key] = chosen
+    return _narrow_secondary(source, filters, prefix)
 
 
 def _offer_demo_download(
@@ -3003,24 +3080,32 @@ def _compare_label_display(
     return f"{shown}{rest} {markers}" if markers else shown + rest
 
 
-def _render_compare_filters(host: DeltaGenerator, source: SecondaryDataset) -> None:
-    """Every way to narrow **B's** pool, behind one funnel — A's popover, for B.
+def _render_compare_filters(
+    host: DeltaGenerator,
+    source: SecondaryDataset,
+    *,
+    prefix: str = _COMPARE_FILTER_PREFIX,
+    letter: str = "B",
+) -> None:
+    """Every way to narrow a compared scanpath's pool, behind one funnel — A's
+    popover, for B (or, with ``prefix`` and ``letter``, for C or D).
 
-    B's narrow-by row and its **More** filters sit behind the one icon that
-    closes B's line, so both lines end in the same cluster. The widgets carry
-    the ``cmp`` prefix.
+    The narrow-by row and its **More** filters sit behind the one icon that
+    closes the scanpath's line, so every line ends in the same cluster. The
+    widgets carry ``prefix`` (``cmp`` for B).
     """
+    suffix = "" if prefix == _COMPARE_FILTER_PREFIX else prefix.removeprefix("cmp")
     pop = host.popover(
-        "Filter scanpath B's trials",
+        f"Filter scanpath {letter}'s trials",
         icon=_FILTER_ICON,
         width="content",
-        help="Filter scanpath B's trials",
-        key="iconpop_filter_compare",
+        help=f"Filter scanpath {letter}'s trials",
+        key=f"iconpop_filter_compare{suffix}",
     )
-    box = pop.container(key="cmp_narrow_by")
+    box = pop.container(key=f"{prefix}_narrow_by")
     box.caption(
         f"Filter the trials of **{md_literal(_dataset_label(source.name))}**. "
-        "These apply to scanpath B only."
+        f"These apply to scanpath {letter} only."
     )
     # Offered from the frames B's pool is narrowed by, as A's panel is: a
     # raw-gaze-only B's readers and trials are in its samples.
@@ -3031,7 +3116,7 @@ def _render_compare_filters(host: DeltaGenerator, source: SecondaryDataset) -> N
         words,
         fixations,
         source.raw_gaze,
-        prefix=_COMPARE_FILTER_PREFIX,
+        prefix=prefix,
         fields=source.filter_fields,
         text_host=box,
         part_host=box,
@@ -3040,37 +3125,45 @@ def _render_compare_filters(host: DeltaGenerator, source: SecondaryDataset) -> N
         words,
         fixations,
         source.raw_gaze,
-        prefix=_COMPARE_FILTER_PREFIX,
+        prefix=prefix,
         fields=source.filter_fields,
         host=box,
         names=across_tables(source.column_names),
     )
 
 
+def _narrowing_slots(prefix: str = _COMPARE_FILTER_PREFIX) -> tuple[str, ...]:
+    """The `frame_cache` slots `_narrow_secondary` keeps its copies of one
+    compared scanpath's pool in: B's (``cmp``), C's or D's."""
+    return tuple(f"{prefix}_{name}" for name in POOL_FILTER_SLOTS)
+
+
 #: The `frame_cache` slots `_narrow_secondary` keeps its copies of B's pool in.
-COMPARE_NARROWING_SLOTS = tuple("cmp_" + name for name in POOL_FILTER_SLOTS)
+COMPARE_NARROWING_SLOTS = _narrowing_slots()
 
 
-def _forget_compare_narrowing() -> None:
-    """Drop B's narrowed copies of its pool once nothing narrows B: Compare is
-    off, or B's dataset did not load."""
-    for slot in COMPARE_NARROWING_SLOTS:
+def _forget_compare_narrowing(prefix: str = _COMPARE_FILTER_PREFIX) -> None:
+    """Drop one compared scanpath's narrowed copies of its pool once nothing
+    narrows it: Compare is off, its slot is gone, or its dataset did not
+    load."""
+    for slot in _narrowing_slots(prefix):
         forget_frame_cache(slot)
 
 
 def _narrow_secondary(
-    source: SecondaryDataset, filters: TrialFilters
+    source: SecondaryDataset,
+    filters: TrialFilters,
+    prefix: str = _COMPARE_FILTER_PREFIX,
 ) -> SecondaryDataset:
-    """Apply the shared reading filters with B's store and cache slots."""
+    """Apply the shared reading filters with one compared scanpath's store and
+    cache slots: B's, or with ``prefix`` C's or D's."""
     selected = narrow_pool(
         source.words,
         source.fixations,
         source.raw_gaze,
         filters,
-        annotations=store_for_prefix(_COMPARE_FILTER_PREFIX)
-        if filters.annotations
-        else {},
-        slot_prefix="cmp_",
+        annotations=store_for_prefix(prefix) if filters.annotations else {},
+        slot_prefix=f"{prefix}_",
     )
     words, fixations = selected.words, selected.fixations
     samples = None if selected.raw_gaze.empty else selected.raw_gaze
@@ -3106,16 +3199,30 @@ def _add_compare_extra() -> None:
     )
 
 
-def _extra_slot_keys(slot: int) -> list[str]:
-    """Every session key a slot after B owns: its reading, its ``cmp{slot}_*``
-    styles and filters, and its fixation window with the window's flags."""
-    window = COMPARE_EXTRA_FIX_RANGES[slot]
+def _slot_settings_keys(slot: int) -> list[str]:
+    """The session keys a compared scanpath (1 is B, 2 C, 3 D) owns besides
+    its reading and trial filters, in the same order for every slot: its
+    ``cmp{slot}_*`` styles and fixation filters, its fixation window with the
+    window's flags, its sort and the dataset its filters last applied to."""
+    window, window_trial = compare_window_keys(slot)
+    sort_menu = _B_SORT_MENU if slot == 1 else _extra_sort_menu(slot)
     return [
-        *(compare_extra_key(slot, part) for part in ("dataset", "trial", "screen_id")),
         *sorted(compare_state_keys(slot) | compare_filter_state_keys(slot)),
         window,
         f"{window}_user_set",
-        f"_compare{slot}_fix_range_trial",
+        window_trial,
+        sort_menu.order,
+        sort_menu.descending,
+        _COMPARE_SOURCE_RESOLVED_KEY if slot == 1 else compare_extra_resolved_key(slot),
+    ]
+
+
+def _extra_slot_keys(slot: int) -> list[str]:
+    """Every session key a slot after B owns but its trial filters
+    (`move_trial_filters`): its reading, then `_slot_settings_keys`."""
+    return [
+        *(compare_extra_key(slot, part) for part in ("dataset", "trial", "screen_id")),
+        *_slot_settings_keys(slot),
     ]
 
 
@@ -3133,9 +3240,56 @@ def _remove_compare_extra(position: int) -> None:
                 state[target] = state[source]
             else:
                 state.pop(target, None)
-    for key in _extra_slot_keys(COMPARE_EXTRA_SLOTS[count - 1]):
+        move_trial_filters(
+            compare_extra_filter_prefix(COMPARE_EXTRA_SLOTS[later + 1]),
+            compare_extra_filter_prefix(COMPARE_EXTRA_SLOTS[later]),
+        )
+    last = COMPARE_EXTRA_SLOTS[count - 1]
+    for key in _extra_slot_keys(last):
         state.pop(key, None)
+    clear_trial_filters(compare_extra_filter_prefix(last))
+    _forget_compare_narrowing(compare_extra_filter_prefix(last))
     state[COMPARE_EXTRA_COUNT] = max(count - 1, 0)
+
+
+def _remove_compare_b() -> None:
+    """B's ✕. With C drawn, C becomes B, with its dataset, reading, screen,
+    styles, filters, window and sort, and D becomes C; with B alone, Compare
+    turns off."""
+    from scanpath_studio.compared_readings import parse_compare_value
+
+    state = st.session_state
+    if not _extra_count():
+        state[SINGLE_COMPARE_TOGGLE] = False
+        return
+    slot = COMPARE_EXTRA_SLOTS[0]
+    state[COMPARE_SOURCE_KEY] = state.get(
+        compare_extra_key(slot, "dataset"), THIS_DATASET
+    )
+    ids = parse_compare_value(state.get(compare_extra_key(slot, "trial")) or "")
+    if ids is not None:
+        # B's picker holds a label; the reading lands by its ids, as a link's.
+        state[PENDING_COMPARE_STATE_KEY] = {
+            "participant_id": ids[0],
+            "trial_id": ids[1],
+        }
+        state[_COMPARE_IDENTITY_KEY] = tuple(ids)
+    else:
+        # No reading to hand over: B's default, not the old B's reading.
+        state.pop(_COMPARE_IDENTITY_KEY, None)
+    # B's picker holds a label of the old pool; the identity decides.
+    state.pop(COMPARE_TRIAL_KEY, None)
+    pairs = [
+        (SINGLE_COMPARE_SCREEN_ID, compare_extra_key(slot, "screen_id")),
+        *zip(_slot_settings_keys(1), _slot_settings_keys(slot), strict=True),
+    ]
+    for target, source in pairs:
+        if source in state:
+            state[target] = state[source]
+        else:
+            state.pop(target, None)
+    move_trial_filters(compare_extra_filter_prefix(slot), _COMPARE_FILTER_PREFIX)
+    _remove_compare_extra(0)
 
 
 def _extra_count() -> int:
@@ -3153,17 +3307,29 @@ def _this_dataset_pool(
     combos: pd.DataFrame,
     raw_gaze: pd.DataFrame | None,
 ) -> SecondaryDataset:
-    """Scanpath A's whole dataset as a pool a slot after B draws from."""
+    """Scanpath A's whole dataset, before A's filters, as the pool a compared
+    scanpath with *This dataset* picked is narrowed from: with A's filter
+    fields, composite trial ids and column names, so its own filters and sort
+    menu offer what A's do."""
     name = str(current_dataset_token() or THIS_DATASET)
     words = pd.DataFrame() if words is None else words
     fixations = pd.DataFrame() if fixations is None else fixations
+    state = st.session_state
     return SecondaryDataset(
         name=name,
         words=words,
         fixations=fixations,
         combos=combos,
         setup=snapshot_for(name, words, fixations),
+        composite_trial_columns=tuple(state.get("_composite_trial_columns") or ()),
+        filter_fields=tuple(fields)
+        if (fields := state.get("wizard_filter_fields")) is not None
+        else None,
         raw_gaze=raw_gaze if raw_gaze is not None and not raw_gaze.empty else None,
+        column_names={
+            table: active_column_names(state, table)
+            for table in ("fixations", "words", "raw_gaze")
+        },
     )
 
 
@@ -3180,6 +3346,8 @@ class _ExtraContext:
     taken: tuple[tuple[str, str], ...]
     dataset_canvas: tuple[int, int] | None
     elapsed_axis: bool
+    #: A's row has a screen cell, so every row keeps one.
+    screen_track: bool
 
 
 @dataclass(frozen=True)
@@ -3193,12 +3361,12 @@ class _SlotSources:
 
 
 def _render_compare_extras(context: _ExtraContext) -> list[dict[str, Any]]:
-    """Compare's scanpaths after B: a row each — ``[Dataset C] [Trial C]
-    [screen] [✕]`` under B's — and **Add scanpath** while fewer than two.
+    """Compare's scanpaths after B: a row each under B's, laid out as B's
+    (`_render_compare_extra`), and **Add scanpath** while fewer than two.
 
-    A slot picks any dataset B could come from and any of its readings, with
-    no filters of its own. Returns each drawn slot's `_build_compare_meta`
-    result, with its ``letter``."""
+    A slot picks any dataset B could come from and any of its readings, under
+    trial filters and a sort of its own. Returns each drawn slot's
+    `_build_compare_meta` result, with its ``letter``."""
     count = _extra_count()
     metas: list[dict[str, Any]] = []
     if count:
@@ -3268,39 +3436,52 @@ def _render_compare_extra(
     """One slot after B (``position`` 0 is C): its row, and its reading's
     `_build_compare_meta`, or ``None`` when it has none to draw.
 
-    The pickers edit plain session values (`ModelMenu`), so a slot keeps its
-    reading through runs that do not draw it."""
-    from scanpath_studio.compared_readings import compare_value, parse_compare_value
-
-    state = st.session_state
+    The row is B's: ``[Dataset C] [Trial C] [scrub slider] [◀ ▶ ⇅ filter ✕]``
+    on A's grid, its screen navigator before ⇅ when there are screens. The
+    slot's filters (``cmp2`` / ``cmp3``, `compare_extra_filter_prefix`) and
+    sort narrow and order its own picker, and nothing else. The pickers edit
+    plain session values (`ModelMenu`), so a slot keeps its reading through
+    runs that do not draw it."""
     slot = COMPARE_EXTRA_SLOTS[position]
     letter = COMPARE_SIDE_LETTERS[slot]
     dataset_key = compare_extra_key(slot, "dataset")
-    if state.get(dataset_key) not in sources.names:
-        state[dataset_key] = THIS_DATASET
-    dataset_labels = {
-        token: _dataset_label(token)
-        if sources.ready.get(token, True)
-        else f"{_dataset_label(token)} (needs setup)"
-        for token in sources.names
-        if token != THIS_DATASET
-    }
-    dataset_labels[THIS_DATASET] = "This dataset"
-    # B's dataset track first, so the dataset pickers line up down the page;
-    # the screen needs room for its dropdown and steps, the ✕ only its icon.
-    lead, sel, screen_cell, trail = st.columns(
-        [SELECTOR_ROW_GRID[0], 4.4, 2.6, 0.4], vertical_alignment="bottom"
+    if st.session_state.get(dataset_key) not in sources.names:
+        st.session_state[dataset_key] = THIS_DATASET
+    chosen = str(st.session_state[dataset_key])
+    # Loaded before the row is laid out: how many readings the slot offers
+    # decides whether its row has a slider. A load's card shows above the row.
+    full, source, problem = _extra_pool(
+        context, chosen, sources, letter=letter, host=st.container()
     )
-    ModelMenu(owner=reading_owner).draw(
-        lead.selectbox,
-        f"Dataset {letter}",
-        options=sources.names,
-        vocabulary=tuple(dataset_labels.items()),
-        key=dataset_key,
-        format_func=dataset_labels.__getitem__,
-        help=f"The dataset scanpath {letter} comes from.",
+    pool = _extra_narrowed(full, slot, chosen)
+    options = (
+        build_comparison_options(
+            pool.combos,
+            *context.selected,
+            cross_dataset=source is not None,
+            store_prefix=compare_extra_filter_prefix(slot),
+        )
+        if pool is not None
+        else []
     )
-    trail.button(
+    screen_hosts: dict[str, DeltaGenerator] = {}
+    layout = _compare_row_layout(
+        f"single_compare{slot}",
+        len(options),
+        lambda host: screen_hosts.update(
+            screen=host.container(key=f"compare{slot}_screen_picker")
+        ),
+        screen_track=context.screen_track or _has_screens(full),
+    )
+    _render_extra_dataset_cell(layout.lead, slot, sources)
+    if full is not None:
+        _render_compare_filters(
+            layout.cluster.container(key=f"railbtn_single_compare{slot}_filter"),
+            full,
+            prefix=compare_extra_filter_prefix(slot),
+            letter=letter,
+        )
+    layout.cluster.container(key=f"railbtn_single_compare{slot}_remove").button(
         spoken(f"Remove scanpath {letter}"),
         icon=ICONS["close"],
         key=f"compare_extra_remove_{slot}",
@@ -3309,25 +3490,177 @@ def _render_compare_extra(
         args=(position,),
         help=f"Remove scanpath {letter}.",
     )
-    chosen = str(state[dataset_key])
-    pool, source, problem = _extra_pool(
-        context, chosen, sources, letter=letter, host=sel
-    )
-    if pool is None:
+    sel = layout.cells.sel_col
+    if full is None or pool is None:
         sel.caption(problem)
         _offer_demo_download(
             sel, chosen, sources.ready, key=f"compare_extra_{slot}_sample_data"
         )
         return None
-    pid_a, tid_a, text_a = context.selected
-    options = build_comparison_options(
-        pool.combos, pid_a, tid_a, text_a, cross_dataset=source is not None
-    )
-    if not options:
-        sel.caption(f"{ICONS['warning']} No readings to pick.")
+    if not _extra_has_options(pool, full, options, letter=letter, host=sel):
         return None
+    ids = _render_extra_trial_picker(
+        context, slot, _sort_extra_options(pool, source, options, slot, layout.cells)
+    )
+    if ids is None:
+        return None
+    return _extra_meta(
+        context,
+        _ExtraReading(slot, ids, pool, source),
+        screen_hosts.get("screen", layout.cluster),
+    )
+
+
+def _extra_narrowed(
+    full: SecondaryDataset | None, slot: int, chosen: str
+) -> SecondaryDataset | None:
+    """Slot ``slot``'s pool under its own filters, or ``None`` when its
+    dataset is not here (and nothing of it is kept narrowed)."""
+    prefix = compare_extra_filter_prefix(slot)
+    if full is None:
+        _forget_compare_narrowing(prefix)
+        return None
+    return _compare_pool(
+        full, chosen, prefix=prefix, resolved_key=compare_extra_resolved_key(slot)
+    )
+
+
+def _has_screens(dataset: SecondaryDataset | None) -> bool:
+    """Whether any of ``dataset``'s tables names screens."""
+    if dataset is None:
+        return False
+    return any(
+        frame is not None and SCREEN_ID in frame.columns
+        for frame in (dataset.words, dataset.fixations, dataset.raw_gaze)
+    )
+
+
+def _render_extra_dataset_cell(
+    host: DeltaGenerator, slot: int, sources: _SlotSources
+) -> None:
+    """C's or D's *Dataset* picker, its row's leading cell."""
+    dataset_key = compare_extra_key(slot, "dataset")
+    dataset_labels = {
+        token: _dataset_label(token)
+        if sources.ready.get(token, True)
+        else f"{_dataset_label(token)} (needs setup)"
+        for token in sources.names
+        if token != THIS_DATASET
+    }
+    dataset_labels[THIS_DATASET] = "This dataset"
+    letter = COMPARE_SIDE_LETTERS[slot]
+    ModelMenu(owner=reading_owner).draw(
+        host.container(key=dataset_key).selectbox,
+        f"Dataset {letter}",
+        options=sources.names,
+        vocabulary=tuple(dataset_labels.items()),
+        key=dataset_key,
+        format_func=dataset_labels.__getitem__,
+        help=f"The dataset scanpath {letter} comes from.",
+    )
+    widen_menu(dataset_key, [dataset_labels[name] for name in sources.names])
+
+
+def _extra_has_options(
+    pool: SecondaryDataset,
+    full: SecondaryDataset,
+    options: list[tuple[str, str, str, str]],
+    *,
+    letter: str,
+    host: DeltaGenerator,
+) -> bool:
+    """Whether a slot has readings to pick; says why not, and names a filter
+    its dataset cannot apply, as B's row does."""
+    if pool.filter_conflicts:
+        st.warning(
+            trial_filter_conflict_note(
+                pool.filter_conflicts,
+                across_tables(pool.column_names).label,
+                subject=f"the filter for scanpath {letter} "
+                f"({md_literal(_dataset_label(pool.name))})",
+            ),
+            icon=ICONS["warning"],
+        )
+    if options:
+        return True
+    host.caption(
+        f"{ICONS['warning']} No trials match scanpath {letter}'s filters."
+        if pool is not full
+        else f"{ICONS['warning']} No readings to pick."
+    )
+    return False
+
+
+class _ExtraOptions(NamedTuple):
+    """A slot's readings in the order its ⇅ menu picks, the editor its
+    pickers draw with, and the row cells they draw in."""
+
+    options: list[tuple[str, str, str, str]]
+    editor: ModelMenu
+    cells: _CompareRowCells
+    pool: SecondaryDataset
+
+
+def _sort_extra_options(
+    pool: SecondaryDataset,
+    source: SecondaryDataset | None,
+    options: list[tuple[str, str, str, str]],
+    slot: int,
+    cells: _CompareRowCells,
+) -> _ExtraOptions:
+    """C's or D's readings ordered by its own ⇅ menu, which offers B's
+    choices; a pool of one has no menu."""
+    dataset_key = compare_extra_key(slot, "dataset")
+    editor = ModelMenu(
+        owner=lambda: (*reading_owner(), submitted_choice(dataset_key, ""))
+    )
+    if cells.sort_col is not None:
+        sort_keys = trial_sort_keys(
+            pool.combos,
+            "trial_id",
+            words=pool.words,
+            fixations=pool.fixations,
+            label_of=(
+                across_tables(source.column_names)
+                if source is not None
+                else active_all(st.session_state)
+            ).label,
+        )
+        order_choice, descending = _render_compare_sort_menu(
+            cells.sort_col,
+            [_CMP_SORT_DEFAULT, TRIAL_SORT_DEFAULT, *sort_keys],
+            sort_keys,
+            editor,
+            _extra_sort_menu(slot),
+        )
+        options = cast(
+            "list[tuple[str, str, str, str]]",
+            _order_compare_options(
+                options, order_choice, sort_keys, descending=descending
+            ),
+        )
+    return _ExtraOptions(options, editor, cells, pool)
+
+
+def _render_extra_trial_picker(
+    context: _ExtraContext, slot: int, listed: _ExtraOptions
+) -> tuple[str, str] | None:
+    """C's or D's *Trial* picker, and its scrub slider and ◀ ▶ for a pool of
+    several readings. Returns the reading it selects."""
+    from scanpath_studio.compared_readings import compare_value, parse_compare_value
+
+    state = st.session_state
+    letter = COMPARE_SIDE_LETTERS[slot]
+    options = listed.options
     values = [compare_value(pid, tid) for pid, tid, _label, _markers in options]
-    labels = dict(zip(values, (label for *_ids, label, _m in options), strict=True))
+    # Each trial id spelled out part by part, as A's and B's pickers show it.
+    id_display, id_part_names = trial_id_layout(
+        listed.pool.combos, composite_cols=listed.pool.composite_trial_columns
+    )
+    labels = {
+        value: _compare_label_display(label, str(tid), markers, id_display)
+        for value, (_pid, tid, label, markers) in zip(values, options, strict=True)
+    }
     trial_key = compare_extra_key(slot, "trial")
     saved = state.get(trial_key)
     if saved not in labels:
@@ -3337,22 +3670,105 @@ def _render_compare_extra(
         if missing is not None:
             st.caption(
                 f"{ICONS['warning']} Scanpath {letter}'s reading "
-                f"{md_literal(' · '.join(missing))} isn't in this dataset, so "
+                f"{md_literal(' · '.join(missing))} isn't among its trials, so "
                 "it shows another."
             )
-    ModelMenu(owner=lambda: (*reading_owner(), submitted_choice(dataset_key, ""))).draw(
-        sel.selectbox,
+    listed.editor.draw(
+        listed.cells.sel_col.container(key=trial_key).selectbox,
         f"Trial {letter}",
         options=values,
         vocabulary=tuple(labels.items()),
         key=trial_key,
         format_func=labels.__getitem__,
-        help=f"Scanpath {letter}'s reading.",
+        help=" ".join(
+            filter(
+                None,
+                (
+                    f"Scanpath {letter}'s reading. {SAME_TEXT_MARKER} the same "
+                    f"text as the selected trial · {SAME_PARTICIPANT_MARKER} the "
+                    "same participant. ★ favorite · 🏷️ tagged · 📝 has notes.",
+                    trial_id_help(id_part_names),
+                ),
+            )
+        ),
     )
-    ids = parse_compare_value(state[trial_key])
-    if ids is None:
-        return None
-    participant, trial = ids
+    widen_menu(trial_key, list(labels.values()))
+    if len(values) > 1:
+        previews = {
+            value: id_display.get(str(tid), str(tid))
+            for value, (_pid, tid, _label, _markers) in zip(
+                values, options, strict=True
+            )
+        }
+        _render_extra_steps(listed, slot, values, previews)
+    return parse_compare_value(state[trial_key])
+
+
+def _step_extra_trial(values: list[str], trial_key: str, delta: int) -> None:
+    """C's or D's ◀ / ▶: one reading earlier or later in the list as shown,
+    with a pick sent in the same packet applied first."""
+    commit_pending_choice(trial_key)
+    commit_pending_choice(trial_key, "__slider")
+    step_within(values, trial_key, delta)
+
+
+def _render_extra_steps(
+    listed: _ExtraOptions, slot: int, values: list[str], previews: dict[str, str]
+) -> None:
+    """C's or D's scrub slider and ◀ ▶, as B's: they move that scanpath only."""
+    letter = COMPARE_SIDE_LETTERS[slot]
+    trial_key = compare_extra_key(slot, "trial")
+    current_idx = values.index(st.session_state[trial_key])
+    slider_labels = trial_slider_labels(values, current_idx, previews)
+    with cast("DeltaGenerator", listed.cells.slider_col):
+        listed.editor.draw(
+            st.container(key=f"single_compare{slot}_pos").select_slider,
+            f"Scanpath {letter} position",
+            vocabulary=tuple(previews.items()),
+            options=values,
+            key=(trial_key, "__slider"),
+            label_visibility="collapsed",
+            format_func=lambda value: slider_labels.get(value, value),
+            help=f"Move through the {len(values)} trials scanpath {letter} can show.",
+        )
+    step_col = cast("DeltaGenerator", listed.cells.step_col)
+    step_col.button(
+        f"◀ {spoken(f'Previous trial for scanpath {letter}')}",
+        wrap=True,
+        key=f"single_compare{slot}_prev",
+        on_click=_step_extra_trial,
+        args=(values, trial_key, -1),
+        disabled=current_idx == 0,
+        help=f"Previous trial for scanpath {letter}.",
+    )
+    step_col.button(
+        f"▶ {spoken(f'Next trial for scanpath {letter}')}",
+        wrap=True,
+        key=f"single_compare{slot}_next",
+        on_click=_step_extra_trial,
+        args=(values, trial_key, 1),
+        disabled=current_idx == len(values) - 1,
+        help=f"Next trial for scanpath {letter}.",
+    )
+
+
+class _ExtraReading(NamedTuple):
+    """The reading a slot after B draws, and the pool it comes from."""
+
+    slot: int
+    ids: tuple[str, str]
+    #: The slot's own filtered pool.
+    pool: SecondaryDataset
+    #: Its dataset, when it is not A's.
+    source: SecondaryDataset | None
+
+
+def _extra_meta(
+    context: _ExtraContext, reading: _ExtraReading, screen_host: DeltaGenerator
+) -> dict[str, Any] | None:
+    """A slot's screen navigator, drawn in ``screen_host``, and its reading's
+    `_build_compare_meta`."""
+    slot, (participant, trial), pool, source = reading
     samples = pool.raw_gaze
     screens, _error = screen_catalog_status(
         extract_trial(pool.words, participant, trial),
@@ -3362,8 +3778,9 @@ def _render_compare_extra(
         else None,
     )
     screen = _render_screen_navigator(
-        screens, key_prefix=f"single_compare{slot}", host=screen_cell
+        screens, key_prefix=f"single_compare{slot}", host=screen_host
     )
+    pid_a, tid_a, _text_a = context.selected
     meta = _build_compare_meta(
         pool.words,
         pool.fixations,
@@ -3381,7 +3798,7 @@ def _render_compare_extra(
         elapsed_axis=context.elapsed_axis,
     )
     if meta is not None:
-        meta["letter"] = letter
+        meta["letter"] = COMPARE_SIDE_LETTERS[slot]
         meta["screen_id"] = screen
         # Its dataset's column map, for its row of the chip table.
         meta["column_names"] = (
@@ -3476,33 +3893,8 @@ def _this_dataset_candidates(
         frames.fixations_all if frames.fixations_all is not None else frames.fixations
     )
     full_combos = frames.combos_all if frames.combos_all is not None else frames.combos
-    if full_words is None:
-        full_words = pd.DataFrame()
-    if full_fixations is None:
-        full_fixations = pd.DataFrame()
-    current_name = str(current_dataset_token() or THIS_DATASET)
-    raw_gaze_all = frames.raw_gaze_all
-    filter_source = SecondaryDataset(
-        name=current_name,
-        words=full_words,
-        fixations=full_fixations,
-        combos=full_combos,
-        setup=snapshot_for(current_name, full_words, full_fixations),
-        composite_trial_columns=tuple(
-            st.session_state.get("_composite_trial_columns") or ()
-        ),
-        filter_fields=tuple(fields)
-        if (fields := st.session_state.get("wizard_filter_fields")) is not None
-        else None,
-        raw_gaze=(
-            raw_gaze_all
-            if raw_gaze_all is not None and not raw_gaze_all.empty
-            else None
-        ),
-        column_names={
-            table: active_column_names(st.session_state, table)
-            for table in ("fixations", "words", "raw_gaze")
-        },
+    filter_source = _this_dataset_pool(
+        full_words, full_fixations, full_combos, frames.raw_gaze_all
     )
     narrowed = _compare_pool(filter_source, THIS_DATASET)
     options = build_comparison_options(
@@ -3553,7 +3945,6 @@ def _render_compare_row(
     # Built BEFORE the "no candidates" notice below, so the dataset picker and
     # the filters that emptied the pool are still on screen to undo it.
     n = len(cands.options)
-    slider_col = None
     screen_track = screen_track or any(
         frame is not None and SCREEN_ID in frame.columns
         for frame in (
@@ -3567,7 +3958,49 @@ def _render_compare_row(
         if screen_cells is not None:
             screen_cells["b"] = host.container(key="tour_grp_compare_screen_picker")
 
-    step_col = sort_col = None
+    layout = _compare_row_layout(
+        "single_compare", n, _reserve, screen_track=screen_track
+    )
+    _render_compare_dataset_cell(layout.lead, names, ready_by_name)
+    # B always has its own filter set. For "This dataset" it starts from the
+    # unfiltered active frames, so narrowing B never changes scanpath A.
+    if cands.filter_source is not None:
+        _render_compare_filters(
+            layout.cluster.container(key="railbtn_single_compare_filter"),
+            cands.filter_source,
+        )
+    layout.cluster.container(key="railbtn_single_compare_remove").button(
+        spoken("Remove scanpath B"),
+        icon=ICONS["close"],
+        key="compare_remove_b",
+        type="tertiary",
+        on_click=_remove_compare_b,
+        help="Remove scanpath B. C and D move up; with B alone, Compare turns off.",
+    )
+    return layout.cells
+
+
+class _CompareRowLayout(NamedTuple):
+    """A compared scanpath's row: its dataset cell, the trial, slider, step
+    and sort cells (`_CompareRowCells`), and the cluster its menus end in."""
+
+    lead: DeltaGenerator
+    cells: _CompareRowCells
+    cluster: DeltaGenerator
+
+
+def _compare_row_layout(
+    key_prefix: str,
+    n: int,
+    reserve: Callable[[DeltaGenerator], None],
+    *,
+    screen_track: bool,
+) -> _CompareRowLayout:
+    """Lay out a compared scanpath's row on A's grid, for a pool of ``n``
+    candidates: ``[Dataset] [Trial] [scrub slider] [◀ ▶ ⇅ filter]``, with a
+    screen cell at the end when ``screen_track``, which ``reserve`` is handed.
+    A pool of one drops the slider and the steps, as A's row does."""
+    slider_col = step_col = sort_col = None
     if n > 1:
         extra_track = [SELECTOR_SCREEN_TRACK] if screen_track else []
         lead_col, sel_col, slider_col, trail_col, *extra = st.columns(
@@ -3576,26 +4009,20 @@ def _render_compare_row(
         # The ◀ ▶ stay beside the slider. Sort and filter follow the screen
         # navigator when present, otherwise they share the ◀ ▶ cluster.
         trail = trail_col.container(
-            key=f"railbtn_single_compare_trail{'_steps' if extra else ''}"
+            key=f"railbtn_{key_prefix}_trail{'_steps' if extra else ''}"
         )
-        cluster = row_tail(extra[0], "single_compare", _reserve) if extra else trail
-        step_col = trail.container(key="railbtn_single_compare_step")
-        sort_col = cluster.container(key="railbtn_single_compare_sort")
+        cluster = row_tail(extra[0], key_prefix, reserve) if extra else trail
+        step_col = trail.container(key=f"railbtn_{key_prefix}_step")
+        sort_col = cluster.container(key=f"railbtn_{key_prefix}_sort")
     else:
         lead_col, sel_col, cluster = solo_row_columns(
-            st, "single_compare", _reserve if screen_track else None
+            st, key_prefix, reserve if screen_track else None
         )
         if not screen_track:
-            cluster = cluster.container(key="railbtn_single_compare_trail")
-    _render_compare_dataset_cell(lead_col, names, ready_by_name)
-    # B always has its own filter set. For "This dataset" it starts from the
-    # unfiltered active frames, so narrowing B never changes scanpath A.
-    if cands.filter_source is not None:
-        _render_compare_filters(
-            cluster.container(key="railbtn_single_compare_filter"),
-            cands.filter_source,
-        )
-    return _CompareRowCells(sel_col, slider_col, step_col, sort_col)
+            cluster = cluster.container(key=f"railbtn_{key_prefix}_trail")
+    return _CompareRowLayout(
+        lead_col, _CompareRowCells(sel_col, slider_col, step_col, sort_col), cluster
+    )
 
 
 def _render_compare_notices(
@@ -3659,8 +4086,6 @@ def _sort_compare_options(
         owner=lambda: (*reading_owner(), submitted_choice(COMPARE_SOURCE_KEY, ""))
     )
     if sort_col is not None:
-        if st.session_state.get("single_compare_order") not in sort_options:
-            st.session_state["single_compare_order"] = _CMP_SORT_DEFAULT
         order_choice, sort_desc = _render_compare_sort_menu(
             sort_col, sort_options, sort_keys, editor
         )
@@ -3673,27 +4098,58 @@ def _sort_compare_options(
     return cast("list[tuple[str, str, str, str]]", options), editor
 
 
+class _SortMenuKeys(NamedTuple):
+    """Where a compared scanpath's ⇅ menu keeps its choice; what follows
+    ``iconpop_sort_compare`` in its popover's key; and whose trials it sorts,
+    for its name."""
+
+    order: str
+    descending: str
+    suffix: str
+    whose: str
+
+
+#: B's ⇅ menu.
+_B_SORT_MENU = _SortMenuKeys(
+    "single_compare_order", "single_compare_sort_desc", "", "the comparison"
+)
+
+
+def _extra_sort_menu(slot: int) -> _SortMenuKeys:
+    """C's or D's ⇅ menu."""
+    return _SortMenuKeys(
+        compare_extra_key(slot, "order"),
+        compare_extra_key(slot, "sort_desc"),
+        str(slot),
+        f"scanpath {COMPARE_SIDE_LETTERS[slot]}'s",
+    )
+
+
 def _render_compare_sort_menu(
     sort_col: DeltaGenerator,
     sort_options: list[str],
     sort_keys: dict[str, pd.Series],
     editor: ModelMenu,
+    menu: _SortMenuKeys = _B_SORT_MENU,
 ) -> tuple[str, bool]:
-    """B's ⇅ menu. Returns what the list is ordered by, which linking can
-    override (see below), and whether it descends."""
+    """A compared scanpath's ⇅ menu, B's unless ``menu`` names C's or D's.
+    Returns what the list is ordered by, which linking can override for B (see
+    below), and whether it descends."""
+    if st.session_state.get(menu.order) not in sort_options:
+        st.session_state[menu.order] = _CMP_SORT_DEFAULT
     # Named for screen readers; `styles.py` draws ⇅ alone.
     with sort_col.popover(
-        "Sort the comparison trials",
+        f"Sort {menu.whose} trials",
         width="content",
         wrap=True,
-        help="Sort the comparison trials",
-        key="iconpop_sort_compare",
+        help=f"Sort {menu.whose} trials",
+        key=f"iconpop_sort_compare{menu.suffix}",
     ):
         sort_choice = current_form().field(
             "selectbox",
             "Sort trials by",
             options=sort_options,
-            key="single_compare_order",
+            key=menu.order,
             editor=editor,
             vocabulary=tuple(sort_options),
             help="The default keeps related trials together: same text, then "
@@ -3703,7 +4159,7 @@ def _render_compare_sort_menu(
         sort_desc = current_form().field(
             "checkbox",
             "Descending",
-            key="single_compare_sort_desc",
+            key=menu.descending,
             editor=editor,
             disabled=sort_choice in {_CMP_SORT_DEFAULT, TRIAL_SORT_DEFAULT},
         )
@@ -3717,7 +4173,11 @@ def _render_compare_sort_menu(
         # it, else Trial ID. Resolved into a local, never written back to the
         # widget key: the user's chosen sort must survive un-linking (the same
         # don't-rewrite-a-gated-setting rule as `controls._mode_gate`).
-        if compare_step_linked() and sort_choice == _CMP_SORT_DEFAULT:
+        if (
+            menu == _B_SORT_MENU
+            and compare_step_linked()
+            and sort_choice == _CMP_SORT_DEFAULT
+        ):
             order_choice = (
                 TRIAL_SORT_DATA_ORDER
                 if TRIAL_SORT_DATA_ORDER in sort_keys
@@ -4829,7 +5289,7 @@ def _no_fixations_note(
 ) -> str:
     """What a trial with no fixations shows, and what it cannot.
 
-    Said above the plot, because the rail alone can only grey a control: a
+    Said with the plot, because the rail alone can only grey a control: a
     raw-gaze-only trial draws its samples as recorded and nothing else of the
     scanpath, and "nothing is detected from the samples" is the fact that
     explains every greyed control at once. ``""`` for a trial with fixations,
@@ -7743,19 +8203,15 @@ class _StaticView:
 
     settings: FigureSettings
     viz_settings: dict[str, Any]
-    #: Why the figure is an illustration (snapping, drift correction, …).
-    detected_reasons: list[str]
     canvas: tuple[int, int]
     save_slug: str
     combo_row: Callable[[], dict[str, Any] | None]
     #: The card that covers the plot while it draws.
     loading_slot: DeltaGenerator
-    #: The notes and switches drawn just above the plot.
-    notes_slot: DeltaGenerator
 
 
 def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Figure:
-    """Draw the static Scanpath figure and the notes above it; returns it.
+    """Draw the static Scanpath figure and the notes under it; returns it.
 
     The corrected frame (``plot_fixations``) is built by the caller and shared
     with the animation and comparison paths. Only the static figure can colour
@@ -7791,31 +8247,19 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
             trial=reading.trial,
             combo_row=view.combo_row,
         )
-        preview_positions = _position_preview_switch(reading, view)
-        left, right = (
-            st.columns(2)
-            if preview_positions
-            else (contextlib.nullcontext(), contextlib.nullcontext())
-        )
-        with left:
-            if preview_positions:
-                st.caption("Illustration · figure selected for export")
-            render_true_scale_chart(
+        render_true_scale_chart(
+            displayed_fig,
+            key=DATA_PANEL_PLOT_KEY,
+            download_name=f"scanpath_{_safe_filename(view.save_slug)}",
+            alt=_scanpath_alt(
+                reading.participant,
+                _metadata_mod.trial_text_id(reading.plot_fixations, reading.words)
+                or reading.trial,
+                len(reading.fixations),
                 displayed_fig,
-                key=DATA_PANEL_PLOT_KEY,
-                download_name=f"scanpath_{_safe_filename(view.save_slug)}",
-                alt=_scanpath_alt(
-                    reading.participant,
-                    _metadata_mod.trial_text_id(reading.plot_fixations, reading.words)
-                    or reading.trial,
-                    len(reading.fixations),
-                    displayed_fig,
-                ),
-                fit_window=True,
-            )
-        if preview_positions:
-            with right:
-                _render_unsnapped_preview(reading, view, static_settings, displayed_fig)
+            ),
+            fit_window=True,
+        )
     _offer_heatmap_range_pin(displayed_fig, static_settings)
     note = _full_screen_note(view.viz_settings, canvas_width, canvas_height)
     if note and (static_settings.x_field, static_settings.y_field) == ("x", "y"):
@@ -7868,83 +8312,6 @@ def _offer_heatmap_range_pin(fig: go.Figure, static_settings: FigureSettings) ->
                 help="Keep the raw values shown on this reading’s word-box legend as the fixed range.",
             )
             break
-
-
-def _position_preview_switch(reading: _StaticReading, view: _StaticView) -> bool:
-    """*Show positions before snapping*, offered while the figure snaps
-    fixations to lines. It turns off when another reading is selected."""
-    if "fixations snapped to lines" not in view.detected_reasons or reading.words.empty:
-        return False
-    preview_scope = (
-        current_dataset_token(),
-        reading.participant,
-        reading.trial,
-        reading.screen,
-    )
-    if st.session_state.get("_position_preview_scope") != preview_scope:
-        st.session_state.pop("preview_unsnapped_positions", None)
-        st.session_state["_position_preview_scope"] = preview_scope
-    return bool(
-        view.notes_slot.toggle(
-            "Show positions before snapping",
-            key="preview_unsnapped_positions",
-            help="Compare the illustration with the trial’s original fixation coordinates on identical axes. Imports with missing coordinates may use word-box centers.",
-        )
-    )
-
-
-def _render_unsnapped_preview(
-    reading: _StaticReading,
-    view: _StaticView,
-    static_settings: FigureSettings,
-    displayed_fig: go.Figure,
-) -> None:
-    """The reading's fixations at the trial's own coordinates, on the
-    displayed figure's axes, beside it."""
-    reasons = [
-        reason
-        for reason in view.detected_reasons
-        if reason != "fixations snapped to lines"
-        and not reason.startswith("drift correction:")
-    ]
-    original = static_settings.with_overrides(
-        fixation_snap_to_line=False,
-        show_connectors=False,
-        illustration_reasons=tuple(
-            resolve_label_reasons(
-                view.viz_settings.get("illustration_label", "Auto"), reasons
-            )
-        ),
-    )
-    preview = _cached_scanpath_figure(
-        reading.words,
-        reading.window_fixations,
-        original,
-        reading.raw_gaze,
-        fig_key=_figure_input_key(
-            reading.words,
-            reading.window_fixations,
-            {
-                **original.for_builder(accepted("static")),
-                "raw_gaze": reading.raw_gaze,
-                "column_labels": original.column_labels,
-                "color_categories": original.color_categories,
-            },
-        ),
-    )
-    preview.update_layout(
-        xaxis_range=displayed_fig.layout.xaxis.range,
-        yaxis_range=displayed_fig.layout.yaxis.range,
-        width=displayed_fig.layout.width,
-        height=displayed_fig.layout.height,
-    )
-    st.caption("Trial coordinates before snapping")
-    render_true_scale_chart(
-        preview,
-        key="unsnapped_preview",
-        fit_window=True,
-        alt=f"Fixation positions before snapping for {reading.participant}, {reading.trial}.",
-    )
 
 
 @dataclass(frozen=True)
@@ -8142,9 +8509,9 @@ class _ChipsInput:
 def _render_reading_chips(chips: _ChipsInput) -> None:
     """The condition chips above the plot: A's row, or one table of every
     reading drawn while comparing."""
-    # The ✏️ menu that picks the fields — and hides the row — is
-    # at the end of A's trial row (`_render_chip_menu`), so the table has
-    # the plot's whole width.
+    # The ✏️ menu that picks the fields — and hides the row — ends A's
+    # trial row (`_render_chip_menu`), right above the table's top-right
+    # corner, so the table has the plot's whole width.
     chip_fields = st.session_state.get("trial_chip_fields") or []
     if st.session_state.get(SINGLE_SHOW_CHIPS, True):
         if chips.comparing and chips.compare_meta:
@@ -8301,7 +8668,7 @@ def _render_trial_filters(
     raw_gaze_all: pd.DataFrame | None,
     combos: pd.DataFrame,
 ) -> None:
-    """Every way to narrow the pool, behind one funnel.
+    """Every way to narrow the pool, behind one funnel, and the chips' menu.
 
     The funnel and the chips' menu are each their own Full-only
     container, so each stays a direct child of the ``railbtn_*``
@@ -8324,11 +8691,10 @@ def _render_trial_filters(
     render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
     # After the filters, so the dot reflects this run's edits.
     funnel.html(funnel_state_css(active=has_active_trial_filters() or eye_chosen()))
-    data_panel.render_toggle(host)
-    # The chips' menu closes A's cluster (◀ ▶ ⇅ 🔎 ✏️), so the chip
-    # table below has the plot's whole width, and hiding it
-    # leaves no row behind. Drawn here, before the table reads
-    # `trial_chip_fields`, so an edit applies the same run.
+    # The chips' menu ends A's cluster (◀ ▶ ⇅ 🔎 ✏️), right above the chip
+    # table's top-right corner, where it stays while the table is hidden.
+    # Drawn here, before the table reads `trial_chip_fields`, so an edit
+    # applies the same run.
     _render_chip_menu(
         ui_mode.advanced_only(host, "chip_fields"), words_all, fixations_all
     )
@@ -8346,15 +8712,39 @@ class _PlotLayout(NamedTuple):
     chips_slot: DeltaGenerator
     #: The data panel's column, while the panel is open.
     data_panel_slot: DeltaGenerator | None
+    #: The row above the open panel's table, which the table switch goes in.
+    data_panel_head: DeltaGenerator | None
     plot_notes_slot: DeltaGenerator
     plot_slot: DeltaGenerator
     plot_loading_slot: DeltaGenerator
+    #: Notes on the figure that come and go with the trial or an option, under
+    #: it so the figure keeps its place (and its size: `fitRoom`).
+    figure_notes_slot: DeltaGenerator
     subtabs_slot: DeltaGenerator
+
+
+#: The data panel's button over the figure area's top-left corner: over the
+#: empty left end of the row the zoom buttons sit in, above the figure
+#: (`styles.py`, and `_TRUE_SCALE_TEMPLATE`'s ``insetToolbar``, which keeps a
+#: replay's ▶ clear of it).
+FIGURE_TOOLS_KEY = "figure_tools"
+
+
+def _figure_tools(host: DeltaGenerator) -> DeltaGenerator:
+    """The row over the figure area's top-left corner, which takes no
+    height."""
+    return host.container(
+        key=FIGURE_TOOLS_KEY,
+        horizontal=True,
+        width="content",
+        gap="small",
+        vertical_alignment="center",
+    )
 
 
 def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
     """Reserve, in ``host``, the slots the Scanpath view fills once the reading
-    is resolved."""
+    is resolved, and draw the data panel's button into its place."""
     # Slots filled once the selection is resolved (chips need the trial).
     #
     # Creation order *is* screen order, so these reservations are the whole
@@ -8369,27 +8759,42 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
     chips_slot = ui_mode.advanced_only(host, ui_mode.TRIAL_CHIPS).container(
         key="tour_grp_chips"
     )
-    # The data panel, when open, takes a column left of the figure; the
-    # subtabs below keep the plot column's whole width.
-    data_panel_slot = None
     figure_area: Any = host.container(key="scanpath_figure_area")
+    # Notes about the figure that come *before* it sit above the panel and
+    # the stage, so the figure is always the stage's second child and a
+    # figure already on screen stays put while the next one is built.
+    plot_notes_slot = figure_area.container()
+    # The data panel's button sits at the figure area's top-left corner, open
+    # or closed, always in the same place in the page, so a click neither
+    # moves it nor leaves a copy of it behind while the panel is drawn: over
+    # the figure's toolbar row while the panel is closed, and before the
+    # open panel's table switch.
+    data_panel.render_toggle(_figure_tools(figure_area))
+    # The panel's column is always there, hidden while the panel is closed
+    # (`styles.py`), so opening it resizes the figure beside it rather than
+    # drawing the figure again in a new place.
+    panel_col, figure_col = figure_area.columns(
+        [1.35, 2.65], gap="small", vertical_alignment="top"
+    )
+    data_panel_slot = data_panel_head = None
     if data_panel.panel_table() is not None:
-        panel_col, figure_col = figure_area.columns(
-            [1.35, 2.65], gap="small", vertical_alignment="top"
+        data_panel_head = panel_col.container(
+            key="data_panel_head",
+            horizontal=True,
+            gap="small",
+            vertical_alignment="center",
         )
         # Filled once the reading is resolved. A plain container, not an
         # `st.empty`: a placeholder drawn first would replace the panel on
         # every rerun, remounting the table (losing its scroll) and the link.
         data_panel_slot = panel_col.container(key="data_panel")
-        figure_area = figure_col
-    with figure_area:
-        # Notes about the figure that come *before* it sit above the
-        # stage, so the figure is always the stage's second child and a
-        # figure already on screen stays put while the next one is built.
-        plot_notes_slot = st.container()
+    else:
+        panel_col.html(f'<span class="{DATA_PANEL_CLOSED_CLASS}" hidden></span>')
+    with figure_col:
         plot_slot = st.container(key="tour_grp_plot")
         # The stage's first child: the size box + loading card (styles.py).
         plot_loading_slot = plot_slot.empty()
+        figure_notes_slot = st.container(key="figure_notes")
 
     # Keep the panels immediately below the plot even when the controls
     # extend farther down the right side.
@@ -8398,9 +8803,11 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
         compare_slot,
         chips_slot,
         data_panel_slot,
+        data_panel_head,
         plot_notes_slot,
         plot_slot,
         plot_loading_slot,
+        figure_notes_slot,
         subtabs_slot,
     )
 
@@ -8595,6 +9002,7 @@ def _render_scanpath_view_without_data(
             )
         if st.session_state.setdefault(SINGLE_ANIMATE, False):
             _render_idle_transport(st.container(key="no_dataset_transport"))
+        _render_idle_figure_tools(_figure_tools(plot_col))
         figure_renderer(
             st.container(
                 key="no_dataset_figure",
@@ -8684,9 +9092,8 @@ def _render_idle_screen_navigator(host: DeltaGenerator) -> None:
 
 def _render_idle_trial_filters(host: DeltaGenerator) -> None:
     """The trial row's filter cell with no dataset open: the 🔎 filters, the
-    data panel's button, the ✏️ trial summary menu and Essentials' ＋ More,
-    each where `_render_trial_filters` draws it, disabled and under a key of
-    its own."""
+    ✏️ trial summary menu and Essentials' ＋ More, each where
+    `_render_trial_filters` draws it, disabled and under a key of its own."""
     ui_mode.advanced_only(host, "trial_filters").popover(
         "Filter the trial list",
         icon=_FILTER_ICON,
@@ -8694,14 +9101,6 @@ def _render_idle_trial_filters(host: DeltaGenerator) -> None:
         help="Open a dataset to filter its trials.",
         disabled=True,
         key="iconpop_no_dataset_filter_trials",
-    )
-    host.button(
-        spoken("Show the data panel"),
-        icon=ICONS["data_panel_open"],
-        key="no_dataset_data_panel_toggle",
-        help="Open a dataset to see a trial’s fixations and areas of interest "
-        "beside the plot.",
-        disabled=True,
     )
     ui_mode.advanced_only(host, "chip_fields").popover(
         "Trial summary above the plot",
@@ -8719,6 +9118,19 @@ def _render_idle_trial_filters(host: DeltaGenerator) -> None:
         help="Open a dataset to see what Full adds to the trial list.",
         disabled=True,
         key="iconpop_more_no_dataset_picker",
+    )
+
+
+def _render_idle_figure_tools(host: DeltaGenerator) -> None:
+    """The data panel's button over the figure's corner with no dataset
+    open, disabled and under a key of its own."""
+    host.button(
+        spoken("Show the data panel"),
+        icon=ICONS["data_panel_open"],
+        key="no_dataset_data_panel_toggle",
+        help="Open a dataset to see a trial’s fixations and areas of interest "
+        "beside the plot.",
+        disabled=True,
     )
 
 
@@ -8821,7 +9233,11 @@ def _resolve_compare_selection(
         # Compare off loads no second dataset — stop the one an
         # earlier run left loading for B — and keeps no copy of B's pool.
         _abandon_compare_task()
-        _forget_compare_narrowing()
+        for prefix in (
+            _COMPARE_FILTER_PREFIX,
+            *map(compare_extra_filter_prefix, COMPARE_EXTRA_SLOTS),
+        ):
+            _forget_compare_narrowing(prefix)
         return _CompareSelection(
             None, None, None, frames.words, frames.fixations, None, None, "", []
         )
@@ -8946,6 +9362,7 @@ def _select_compare_extras(
             taken=((selected_participant, selected_trial), reading_b),
             dataset_canvas=row.dataset_canvas,
             elapsed_axis=row.elapsed_axis,
+            screen_track=row.has_screens,
         )
     )
 
@@ -9798,11 +10215,12 @@ def _render_hidden_settings_note(
     """Say, in Essentials, which settings Full sets are shaping the figure."""
     frames = ctx.inputs.frames
     # Essentials hides the controls that Full sets, but they keep shaping the
-    # figure; say which are in play. The container is drawn on every run, in
-    # both modes and empty when there is nothing to say, so the notes below it
-    # never change position.
+    # figure; say which are in play. Under the figure, since a preset or a
+    # sort brings it and takes it away, and that must not move the figure.
+    # The container is drawn on every run, in both modes and empty when there
+    # is nothing to say, so the notes after it never change position.
     ui_mode.render_hidden_settings_note(
-        ctx.selection.layout.plot_notes_slot.container(),
+        ctx.selection.layout.figure_notes_slot.container(),
         ui_mode.hidden_settings_reasons(
             narrowed=len(frames.combos) < len(frames.combos_all),
             sorted_=trial_sort_is_set("single"),
@@ -10090,9 +10508,9 @@ def _illustrated_settings(
     base: _FigureBase,
     window: _FixWindow,
     plan: _ComparePlan,
-) -> tuple[Any, FigureSettings]:
-    """The illustration label's reasons, set on both settings, and the
-    settings the figure builders draw with."""
+) -> FigureSettings:
+    """The settings the figure builders draw with, the illustration label's
+    reasons set on them and on the view's settings."""
     cmp = ctx.compare
     mode = cmp.mode
     inputs = ctx.inputs
@@ -10184,7 +10602,7 @@ def _illustrated_settings(
             else None,
         ),
     )
-    return detected_reasons, render_settings
+    return render_settings
 
 
 class _Drift(NamedTuple):
@@ -10362,7 +10780,6 @@ class _FigurePlan:
     window: _FixWindow
     drift: _Drift
     frames: _CompareFrames
-    detected_reasons: Any
     settings: FigureSettings
 
 
@@ -10379,9 +10796,7 @@ def _plan_figure(ctx: _ViewContext, rail: _RailResult) -> _FigurePlan | None:
         return None
     plan = _plan_compare(ctx, rail, base)
     window = _window_fixations(ctx, viz_settings)
-    detected_reasons, render_settings = _illustrated_settings(
-        ctx, rail, base, window, plan
-    )
+    render_settings = _illustrated_settings(ctx, rail, base, window, plan)
     drift = _correct_drift(ctx, viz_settings, window)
     _render_view_reading_labels(ctx, rail.modes.compare_labels, drift)
     return _FigurePlan(
@@ -10390,7 +10805,6 @@ def _plan_figure(ctx: _ViewContext, rail: _RailResult) -> _FigurePlan | None:
         window,
         drift,
         _merged_compare_frames(ctx, plan, drift, base.fields),
-        detected_reasons,
         render_settings,
     )
 
@@ -10635,12 +11049,13 @@ def _overlay_warning(ctx: _ViewContext, figure: _FigurePlan) -> None:
 
 
 def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
-    """The notes above the figure: raw gaze it cannot draw, a reading
-    without fixations, and the fixation windows."""
+    """The notes on the figure: raw gaze it cannot draw, a reading without
+    fixations, and the fixation windows, under it; and two readings that
+    can't share one plot, above it."""
     trial, cmp = ctx.trial, ctx.compare
     reading = trial.reading
     raw_gaze = ctx.inputs.frames.raw_gaze
-    plot_notes_slot = ctx.selection.layout.plot_notes_slot
+    notes = ctx.selection.layout.figure_notes_slot
     _overlay_warning(ctx, figure)
     compare_raw_gaze = figure.compare.raw_gaze
     window = figure.window
@@ -10662,11 +11077,11 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
         and trial.has_raw_gaze
         and window.timed_a is None
     ):
-        plot_notes_slot.caption(
+        notes.caption(
             "Raw gaze playback needs samples with recorded timestamps and screen coordinates."
         )
     if raw_gaze_missing:
-        plot_notes_slot.warning(raw_gaze_missing, icon=ICONS["warning"])
+        notes.warning(raw_gaze_missing, icon=ICONS["warning"])
     no_fixations_note = _no_fixations_note(
         trial_has_fixations=trial.has_fixations,
         trial_has_raw_gaze=trial.has_raw_gaze,
@@ -10680,8 +11095,7 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
         screen=reading.screen is not None,
     )
     if no_fixations_note:
-        # Above the stage, like every other pre-figure note.
-        plot_notes_slot.caption(no_fixations_note)
+        notes.caption(no_fixations_note)
     window_note = _fix_window_note(
         window.fix_range if window.windowed else None,
         window.full_fix_range,
@@ -10690,7 +11104,7 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
         essentials=ui_mode.is_simple(),
     )
     if window_note:
-        plot_notes_slot.info(window_note, icon=ICONS["plot_filter"])
+        notes.info(window_note, icon=ICONS["plot_filter"])
 
 
 class _DrawnFigure(NamedTuple):
@@ -10809,12 +11223,10 @@ def _draw_view_figure(
                 _StaticView(
                     settings=figure.settings,
                     viz_settings=rail.viz_settings,
-                    detected_reasons=figure.detected_reasons,
                     canvas=reading.canvas,
                     save_slug=save_slug,
                     combo_row=rail.combo_row,
                     loading_slot=layout.plot_loading_slot,
-                    notes_slot=layout.plot_notes_slot,
                 ),
             )
     return _DrawnFigure(
@@ -10905,8 +11317,11 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
         window.fix_range if window.windowed else None,
     )
     if data_panel_slot is None:
+        # Under the figure: it draws nothing, but the still figure has it and
+        # a replay doesn't, and above the figure its block would move the
+        # figure between the two.
         data_panel.render_closed_link(
-            layout.plot_notes_slot, reading.words, plot_fixations, link, scope
+            layout.figure_notes_slot, reading.words, plot_fixations, link, scope
         )
     else:
         data_panel.render_panel(
@@ -10915,6 +11330,7 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
             plot_fixations if linkable else window.fixations,
             link,
             scope,
+            head=layout.data_panel_head,
         )
 
 

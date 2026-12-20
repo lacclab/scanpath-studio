@@ -8,7 +8,7 @@ open in Scanpath Studio, so each one can be made again in the app:
   Load the two tables as a dataset, then open a panel's settings file with
   **Share → Settings file** (or ``scanpath-studio render --settings``, or
   ``figure_from_settings``).
-- ``figure1/texts/``: the example study's Words and Fixations tables, with its
+- ``figure1/texts/``: the example study's passage screens only, with its
   texts named Text 1 to Text 4 (by mean reading time per word, highest first)
   and its reader groups named Native and Non-native. Its ``recipes/`` are the
   analysis recipes the two Corpus Analysis views downloaded in the app, with
@@ -268,6 +268,7 @@ def write_texts() -> None:
     words, fixations, _ = example_study.read_tables()
     TEXTS_DIR.mkdir(parents=True, exist_ok=True)
     for name, table in (("words", words), ("fixations", fixations)):
+        table = table.loc[table["screen_id"].eq("passage")]
         table = table.assign(
             text_id=table["text_id"].map(TEXT_NAMES),
             text_title=table["text_id"].map(TEXT_NAMES),
@@ -279,6 +280,7 @@ def write_texts() -> None:
 def check_text_order() -> None:
     """Text 1 to Text 4 run from the highest mean reading time per word down."""
     words, _ = sps.load_example_data(names="canonical")
+    words = words.loc[words["screen_id"].eq("passage")]
     overview = aggregation.corpus_overview(words, aggregation.MEASURES["tfd"], "text")
     order = [TEXT_NAMES[t] for t in overview[overview.columns[0]]]
     if order != sorted(order):

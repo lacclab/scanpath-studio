@@ -105,6 +105,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.run_analysis_recipe
 
+::: scanpath_studio.api.combine_datasets
+
 ## Plot
 
 ::: scanpath_studio.api.figure_from_settings

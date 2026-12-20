@@ -27,6 +27,7 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_figs.py` | `fig_scanpath`, `fig_comparison`, `fig_replay` | sample data (none) |
 | `paper_fig_architecture.py` | `fig1_architecture.pdf` | none |
 | `paper_fig_workflow.py` | `fig_scanpath_studio_workflow.pdf` (run with `uv run --with pymupdf --with matplotlib --with qtawesome`) | `figure1/` (written by `figure1_inputs.py`; see `figure1/README.md`) |
+| `paper_fig_corpus_features.py` | `fig_corpus_features.pdf` | The same four passages in `figure1/texts/` |
 | `paper_fig_potec.py` | `fig_potec` | a local PoTeC copy under `data/PoTeC` |
 | `paper_fig_drift.py` | `fig_drift` | PoTeC under `data/PoTeC` |
 | `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`datasets.download_onestop`) |
@@ -34,7 +35,20 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_timings.py` | the runtime table | sample data, plus PoTeC for the long-trial row |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 
-The corpus scripts look for their inputs relative to the working directory.
+To reproduce the reading measures and text characteristics in Figure 7, use
+the [same fonts and Chromium setup as Figure 1](figure1/README.md).
+
+```bash
+uv run --with pymupdf --with matplotlib --with wordfreq==3.0.2 --with 'setuptools<81' python paper/paper_fig_corpus_features.py
+```
+
+The script supplies each word's Zipf frequency in the passage language
+(English or Hebrew) in the `wordfreq_frequency` column. It plots the two
+Figure 1 recipes and the word-level means for Text 3 without fitted lines or
+correlations. The last panel uses `texts_table(screen="passage")` for word
+counts and means, with the language from the Words table.
+
+The PoTeC and OneStop scripts look for their inputs relative to the working directory.
 From the repository root, put the PoTeC checkout at `data/PoTeC/` and the two
 ordinary-reading reports at these paths. Existing data directories can be
 linked into place.

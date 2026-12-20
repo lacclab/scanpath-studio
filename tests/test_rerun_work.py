@@ -61,6 +61,7 @@ from scanpath_studio.constants import (
     VIEW_DATA,
     VIEW_SCANPATH,
 )
+from scanpath_studio.corpus_datasets import _filter_key
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_SOURCE_STATE_KEY,
@@ -171,6 +172,7 @@ VIEWS = {
         {md.TRIAL_SESSION_KEY: _trial_halves()},
         {metadata_filter_key("half", grain="trial"): ["x"]},
     ),
+    "scanpath · summary hidden": (VIEW_SCANPATH, {"single_show_chips": False}),
     "scanpath · fixations panel": (VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
     "scanpath · AOIs panel": (VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
     "scanpath · panel closed, last AOIs": (
@@ -208,6 +210,16 @@ VIEWS = {
             "trial_annotations": {_READING: _STAR, _demo_reading(1): _STAR},
         },
         {"cmpfilter_favorites": True},
+    ),
+    # C's own filters narrow its pool as B's do (`tabs._extra_narrowed`).
+    "compare · C filtered": (
+        VIEW_SCANPATH,
+        {
+            "single_compare_toggle": True,
+            COMPARE_EXTRA_COUNT: 1,
+            "trial_annotations": {_READING: _STAR, _demo_reading(1): _STAR},
+        },
+        {"cmp2filter_favorites": True},
     ),
     # B's samples are narrowed with its pool (`tabs._narrow_secondary`).
     "compare · B filtered · raw gaze": (
@@ -277,6 +289,33 @@ VIEWS = {
         VIEW_CORPUS,
         {"data_source_choice": EXAMPLE_CHOICE, CORPUS_SUBTAB: "Groups"},
     ),
+    # Groups with the example study stacked beside the sample data.
+    **{
+        f"corpus · datasets · {name}": (
+            VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Groups"},
+            {
+                "corpus_compared_datasets": [EXAMPLE_CHOICE],
+                "cmp_mode": "Split a field",
+                "cmp_field": "dataset",
+                "cmp_a": ["Sample data"],
+                "cmp_b": ["Example study"],
+                **then,
+            },
+        )
+        for name, then in (
+            ("Group means", {}),
+            ("Difference word profile", {"cmp_view": "Difference word profile"}),
+            ("one group", {"groups_compare": False}),
+            (
+                "filtered",
+                {
+                    _filter_key(EXAMPLE_CHOICE, "condition"): ["Reading"],
+                    _filter_key(EXAMPLE_CHOICE, "trial_index"): (1, 3),
+                },
+            ),
+        )
+    },
     "compare · raw gaze · B the example": (
         VIEW_SCANPATH,
         {
@@ -639,6 +678,7 @@ REDRAWN = [
     "scanpath · trial metadata filter",
     "compare · B filtered",
     "compare · B filtered · raw gaze",
+    "compare · C filtered",
 ]
 
 
@@ -863,6 +903,34 @@ def test_the_one_group_frames_are_let_go_when_two_groups_are_compared():
     at.run()
     assert not at.exception, at.exception
     assert corpus_tab._ONE_GROUP_SLOT not in at.session_state[_FRAME_CACHE_KEY]
+
+
+def test_the_compared_datasets_are_let_go_once_none_is_picked():
+    """The stacked pool and the other datasets' tables are kept between
+    reruns while a dataset is compared, and dropped once none is."""
+    from scanpath_studio.data import _FRAME_CACHE_KEY
+
+    page, state, then = VIEWS["corpus · datasets · Group means"]
+    at = _drawn(page, state, then)
+    slots = (
+        "corpus_compared_pool",
+        "corpus_compared_source",
+        "corpus_compared_filter_options",
+    )
+
+    def held():
+        return {
+            slot
+            for name in at.session_state[_FRAME_CACHE_KEY]
+            for slot in slots
+            if isinstance(name, str) and name.startswith(slot)
+        }
+
+    assert held() == set(slots)
+    at.session_state["corpus_compared_datasets"] = []
+    at.run()
+    assert not at.exception, at.exception
+    assert not held()
 
 
 def test_a_group_of_every_row_is_the_pool_itself():

@@ -212,7 +212,8 @@ const installMenu = () => {
 
   // Click a rail settings menu (`plot_menu_<slug>`) open, if it is on screen.
   const openSettings = (slug) => {
-    const host = doc.querySelector(`.st-key-plot_menu_${slug}`);
+    const host = [...doc.querySelectorAll('[class*="st-key-plot_menu_"]')]
+      .find((el) => el.classList.contains('st-key-plot_menu_' + slug));
     const button = host && host.querySelector('button');
     if (!button || !button.offsetParent) return false;
     button.scrollIntoView({ block: 'nearest' });

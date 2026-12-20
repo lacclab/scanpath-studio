@@ -661,6 +661,7 @@ export default function (component) {
     const openMenu = (clientX, clientY, target) => {
       const d = link.data;
       if (target.closest && target.closest('.modebar, .updatemenu-container')) return false;
+      const on = (selector) => Boolean(target.closest && target.closest(selector));
       const frame = gd.ownerDocument.defaultView.frameElement;
       const off = frame ? frame.getBoundingClientRect() : { left: 0, top: 0 };
       const scale = frame && frame.offsetWidth ? off.width / frame.offsetWidth : 1;
@@ -699,10 +700,25 @@ export default function (component) {
           items.push({ action: 'layer:' + layer.key, label: layer.label, checked: layer.on });
         }
       };
-      if (fixRow >= 0) {
-        title = `Fixation ${String(order).split(':')[0] || fixRow + 1}`;
+      if (on('.legend')) {
+        title = 'Legend';
+        settings('legends', 'Legends…');
+        layers(null);
+      } else if (on('.xaxislayer-above, .yaxislayer-above, .g-xtitle, .g-ytitle')) {
+        title = 'Axis';
+        settings('axis_text', 'Titles and ticks…');
+        settings('grid', 'Coordinate grid…');
+      } else if (fixRow >= 0) {
+        const number = String(order).split(':')[0] || String(fixRow + 1);
+        const ms = d.menu_durations[fixRow];
+        title = Number.isFinite(ms) ? `Fixation ${number} · ${Math.round(ms)} ms` : `Fixation ${number}`;
         items.push({ action: 'row', label: 'Show in the data panel' });
         picks.row = { table: 'Fixations', rows: [fixRow] };
+        if (d.menu_lines[fixRow]) items.push({ action: 'copy', label: 'Copy fixation values' });
+        if (Number.isFinite(ms) && ms > 0) {
+          items.push({ action: 'hide_shorter', label: `Hide fixations shorter than ${Math.round(ms)} ms` });
+        }
+        items.push('-');
         settings('fix', 'Fixation style…');
         settings('sac', 'Saccade style…');
         layers(['global_show_fixations', 'global_show_saccades']);
@@ -742,6 +758,18 @@ export default function (component) {
             const pick = picks.row;
             link.data = { ...link.data, open: true, selected: pick.rows };
             setTriggerValue('pick', { ...pick, nonce: link.nonce });
+            return;
+          }
+          if (action === 'copy') {
+            const text = `${d.menu_copy_header}\n${d.menu_lines[fixRow]}\n`;
+            const clip = navigator.clipboard;
+            if (clip && clip.writeText) clip.writeText(text).catch(() => {});
+            return;
+          }
+          if (action === 'hide_shorter') {
+            setTriggerValue('menu', {
+              action: 'hide_shorter', ms: Math.round(d.menu_durations[fixRow]), nonce: link.nonce,
+            });
             return;
           }
           if (action.startsWith('trial:')) {
@@ -975,6 +1003,47 @@ class _MenuTargets(NamedTuple):
     orders: list[str]
     boxes: list[list[float] | None]
     words: list[str]
+    #: Each fixation's duration (ms, ``None`` when unknown), in ``orders``' order.
+    durations: list[float | None]
+    #: Each fixation as a tab-separated line under :data:`MENU_COPY_HEADER`.
+    lines: list[str]
+
+
+#: The columns *Copy fixation values* writes, tab-separated.
+MENU_COPY_HEADER = "fixation\tx\ty\tduration_ms"
+
+
+def _fixation_facts(fixations: pd.DataFrame) -> tuple[list[float | None], list[str]]:
+    """Durations and copy lines for the figure's fixation menu, in reading order."""
+    if fixations.empty or "order_in_trial" not in fixations.columns:
+        return [], []
+    ordered = in_fixation_order(fixations)
+    n = len(ordered)
+    missing = pd.Series(np.nan, index=ordered.index)
+    duration = pd.to_numeric(ordered.get("duration_ms", missing), errors="coerce")
+    x = pd.to_numeric(ordered.get("x", missing), errors="coerce")
+    y = pd.to_numeric(ordered.get("y", missing), errors="coerce")
+    number = ordered["order_in_trial"].astype(str)
+    durations = [None if pd.isna(v) else float(v) for v in duration]
+    lines = [
+        "\t".join(
+            (
+                number.iloc[i],
+                _cell(x.iloc[i]),
+                _cell(y.iloc[i]),
+                _cell(duration.iloc[i]),
+            )
+        )
+        for i in range(n)
+    ]
+    return durations, lines
+
+
+def _cell(value: float) -> str:
+    """A number for a copied line: up to one decimal, blank when missing."""
+    if pd.isna(value):
+        return ""
+    return f"{float(value):.1f}".removesuffix(".0")
 
 
 #: The figure layers its right-click menu can show or hide, by their
@@ -1017,14 +1086,37 @@ def _menu_targets(
         if spatial and "text" in words.columns
         else []
     )
-    return _MenuTargets(orders, boxes if spatial else [], texts)
+    durations, lines = _fixation_facts(fixations)
+    if len(durations) != len(orders):
+        durations, lines = [], []
+    return _MenuTargets(orders, boxes if spatial else [], texts, durations, lines)
 
 
 #: The figure's settings menus its right-click menu may open
 #: (`controls._plot_menu` slugs).
 _MENU_SETTINGS = frozenset(
-    {"fix", "sac", "boxes", "stim", "screen", "axis_text", "labels", "legends", "hover"}
+    {
+        "fix",
+        "sac",
+        "boxes",
+        "stim",
+        "screen",
+        "axis_text",
+        "grid",
+        "labels",
+        "legends",
+        "hover",
+    }
 )
+
+
+def _hide_shorter(ms: object) -> None:
+    """Hide fixations shorter than ``ms`` with the rail's short-fixation filter."""
+    if isinstance(ms, bool) or not isinstance(ms, (int, float)) or not ms > 0:
+        return
+    state = st.session_state
+    state["global_fixclass_short_threshold_ms"] = round(float(ms))
+    state["global_fixclass_short_mode"] = "Hide"
 
 
 #: The reading the figure's menu is about: ``(participant, trial)``.
@@ -1072,7 +1164,9 @@ def _on_menu() -> None:
         pick = result.get("menu")
     if not isinstance(pick, dict):
         return
-    if pick.get("action") == "trial":
+    if pick.get("action") == "hide_shorter":
+        _hide_shorter(pick.get("ms"))
+    elif pick.get("action") == "trial":
         _on_trial_action(str(pick.get("what")))
     elif pick.get("action") == "layer" and pick.get("key") in MENU_LAYERS:
         state = st.session_state
@@ -1114,6 +1208,9 @@ def _render_link(
             "menu_orders": menu.orders,
             "menu_boxes": menu.boxes,
             "menu_words": menu.words,
+            "menu_durations": menu.durations,
+            "menu_lines": menu.lines,
+            "menu_copy_header": MENU_COPY_HEADER,
             "menu_layers": _menu_layers(),
             "menu_trial": menu_trial,
         },

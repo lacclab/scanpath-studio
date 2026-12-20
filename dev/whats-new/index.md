@@ -23,6 +23,7 @@
 - Measure vs feature offers Word length (letters) on any dataset whose Words table has the words' text: each word's letters in any script, without punctuation or digits (a number is left out); its recipe replays the same counts.
 - Share links, `scanpath-studio open` and `app_link` now keep the trial summary's shown fields (`trial_summary_fields=`) and the Comparisons grid's columns (`match_columns=`), so a link reopens the page exactly as it was laid out.
 - Data Management's Texts table shows each text's mean word length and the mean of every numeric word feature the words bring, with a Screen picker that counts one screen (such as the passage alone); scanpath-studio texts and api.texts_table write the same table.
+- Corpus Analysis → Groups can compare datasets: add other datasets under Edit groups → Compare with datasets, and the groups split by the new Dataset field. Each added dataset can be filtered on its own (participants, texts, trial fields). Their recipes replay with `scanpath-studio recipe --compare-words/--compare-sample/--compare-example` or `run_analysis_recipe(compared_datasets=…)`, and `combine_datasets` stacks datasets in Python.
 
 ### Changed
 

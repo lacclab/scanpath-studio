@@ -2426,6 +2426,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Compare groups">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#compare-datasets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare datasets
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2656,6 +2673,28 @@ first group on its own, turn off <strong>Compare two groups</strong>.
 For skip and regression rates, <strong>Group means &amp; difference</strong> shows each mean
 as a percentage and their difference in percentage points. A word-by-word
 comparison across readings needs a shared Text ID in the Words table.</p>
+<h3 id="compare-datasets">Compare datasets<a class="headerlink" href="#compare-datasets" title="Permanent link">&para;</a></h3>
+<p>To compare readers from two studies, such as a native and a non-native
+cohort recorded separately, open <strong>Edit groups</strong> and add the other datasets
+under <strong>Compare with datasets</strong>. They join this dataset's pool in Groups
+only, and the groups split by the new <strong>Dataset</strong> field: Group A is this
+dataset, Group B the one you added. Every Groups view then compares them,
+and <strong>Independent filter sets</strong> can narrow either group to some of its
+participants, texts or conditions.</p>
+<p>Each added dataset has its own <strong>Filter</strong> section under the picker: its
+participants, its texts, and its trial fields (a numeric one as a range).
+They narrow that dataset's readings before it joins the pool, and the
+caption says how many readings they keep. This dataset's own filters are
+the page's <strong>Edit filters</strong>, as everywhere else. A recipe records each
+dataset's filters and applies them again when it replays.</p>
+<p>Only the reading measures every compared dataset carries are offered. Each
+reader stays separate: another dataset's participants read
+<em>dataset · participant</em>, even when two studies reuse the same IDs. The word
+views compare the datasets on a text that both of them read, under the same
+Text ID. A dataset can be compared once its files are on this computer, so a
+public dataset or the sample data has to be downloaded first. A share link
+doesn't carry the compared datasets, just as it doesn't carry the groups. To
+reproduce a table of two datasets, download its recipe (see below).</p>
 <p>For a repeated-measures design, <strong>Within-participant contrast</strong> shows each
 participant's mean in A and B and the difference A − B. The summary averages
 only complete pairs. The CSV keeps readers who are missing either condition.</p>
@@ -2686,7 +2725,9 @@ merges used at import. Supply the original files to reproduce the CSV.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
 </code></pre></div>
 <p>For the sample data, use <code>--sample</code> in place of the table paths, and for the
-example study <code>--example</code>. If you
+example study <code>--example</code>. A profile of two datasets needs the other one too:
+<code>--compare-words</code> and <code>--compare-fixations</code>, or <code>--compare-sample</code> or
+<code>--compare-example</code>. Its recipe records that dataset's name and column mapping. If you
 filtered by participant, trial or text metadata, supply the original table with
 <code>--participant-metadata</code>, <code>--trial-metadata</code> or <code>--text-metadata</code>. For a star
 or tag filter, supply the dataset’s exported annotations with <code>--annotations</code>.
@@ -2695,7 +2736,8 @@ the command reports the mismatch before writing the output. A recipe
 without a checksum skips this check. Supply its original mappings if needed, and download a
 fresh recipe when one of its filter labels is ambiguous. In Python, pass
 the decoded recipe or its path and the normalized frames to
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;run_analysis_recipe&lt;/span&gt;" href="../../api/#scanpath_studio.api.run_analysis_recipe"><code>run_analysis_recipe</code></a>, and the
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;run_analysis_recipe&lt;/span&gt;" href="../../api/#scanpath_studio.api.run_analysis_recipe"><code>run_analysis_recipe</code></a> (with
+<code>compared_datasets=</code> for the other datasets), and the
 recipe and its table to
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_analysis_recipe&lt;/span&gt;" href="../../api/#scanpath_studio.api.plot_analysis_recipe"><code>plot_analysis_recipe</code></a> for the
 figure.</p>

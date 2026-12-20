@@ -776,7 +776,10 @@ Recreate an **Overview**, **Cohort profile**, **Measure vs feature**, **Differen
 ```
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 scanpath-studio recipe profile.recipe.json --example -o profile.csv
+scanpath-studio recipe difference.recipe.json --sample --compare-example -o difference.csv
 ```
+
+A **Groups** table that compared two datasets also needs the other dataset: its files with `--compare-words` and `--compare-fixations`, or `--compare-sample` / `--compare-example` for a built-in one. The command reads it with the column mapping its recipe records. It takes one other dataset; a recipe that stacked several replays in Python with `run_analysis_recipe(compared_datasets=…)`.
 
 **Positional arguments**
 
@@ -806,6 +809,17 @@ scanpath-studio recipe profile.recipe.json --example -o profile.csv
 | `--annotations`          | `ANNOTATIONS`               | —        | Annotations JSON used for favorites or tag filters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `-o` `--output`          | `OUTPUT`                    | required | Where to write the reproduced CSV.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `--figure`               | `PATH`                      | —        | Also draw the recipe's figure from the reproduced CSV, as Corpus Analysis drew it: .html, .png, .svg or .pdf.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+**Compared dataset**
+
+| Option                  | Value             | Default | Description                                                                                                                          |
+| ----------------------- | ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `--compare-sample`      | switch            | —       | It is the sample data.                                                                                                               |
+| `--compare-example`     | switch            | —       | It is the example study.                                                                                                             |
+| `--compare-words`       | `FILE [FILE ...]` | —       | Its Words table(s).                                                                                                                  |
+| `--compare-fixations`   | `FILE [FILE ...]` | —       | Its Fixations table(s), with `--compare-words`.                                                                                      |
+| `--compare-word-schema` | `JSON`            | —       | Column mapping for the `--compare-words` table, replacing the one the recipe records (a JSON object or the path of a JSON file).     |
+| `--compare-fix-schema`  | `JSON`            | —       | Column mapping for the `--compare-fixations` table, replacing the one the recipe records (a JSON object or the path of a JSON file). |
 
 ## draft
 

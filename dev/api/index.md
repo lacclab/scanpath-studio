@@ -47,6 +47,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | list_parts                                                                                                    | List the ordered screens of multipart data, optionally for one trial.                                                                                                                                                                                                                                                                       |
 | texts_table                                                                                                   | The Texts table of 🗂️ Data Management, built from the recordings: one row per text, with its readers (*# Participants*), its words (*# Words*), the mean of each word feature over those words (*Mean word length (letters)*, counted from the words, and any feature the words bring, such as *Mean GPT-2 surprisal*) and the text itself. |
 | run_analysis_recipe                                                                                           | Recreate a corpus overview, per-word cohort profile, measure vs feature table or two-group word profile.                                                                                                                                                                                                                                    |
+| combine_datasets                                                                                              | Stack several datasets into one pool to compare, as Corpus Analysis' Groups → **Compare with datasets** stacks them.                                                                                                                                                                                                                        |
 | **Plot**                                                                                                      |                                                                                                                                                                                                                                                                                                                                             |
 | figure_from_settings                                                                                          | Draw the reading saved by Share → Settings file or an export bundle.                                                                                                                                                                                                                                                                        |
 | plot_scanpath                                                                                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.                                                                                                                                                                                                                                                                 |
@@ -763,10 +764,13 @@ run_analysis_recipe(
     text_metadata=None,
     annotations=None,
     column_names=None,
+    compared_datasets=None,
 )
 ```
 
 Recreate a corpus overview, per-word cohort profile, measure vs feature table or two-group word profile.
+
+A two-group word profile whose groups came from several datasets (Groups → **Compare with datasets**) needs each other dataset's tables too, under the name the recipe's `compared_datasets` records.
 
 Parameters:
 
@@ -779,6 +783,7 @@ Parameters:
 - **`text_metadata`** (`TablesLike | None`, default: `None` ) – The original text metadata table for a text filter.
 - **`annotations`** (`str | Path | None`, default: `None` ) – Path to the dataset's exported annotations JSON for a star or tag filter.
 - **`column_names`** (`dict[str, Any] | None`, default: `None` ) – Source column maps when supplying canonical frames.
+- **`compared_datasets`** (`Mapping[str, DatasetLike] | None`, default: `None` ) – The other datasets the recipe's groups were drawn from, {name: (words, fixations)}, each as load_scanpath_data or a built-in loader returns it: the whole tables. The page's trial filters apply to words alone; each compared dataset is narrowed by the filters the recipe records for it, as in the app.
 
 Returns:
 
@@ -786,7 +791,53 @@ Returns:
 
 Raises:
 
-- `ValueError` – Unsupported recipe, missing filter fields or mismatched result.
+- `ValueError` – Unsupported recipe, missing filter fields, a compared dataset missing or extra, or mismatched result.
+
+Examples:
+
+```
+words, fixations = sps.load_sample_data()
+table = sps.run_analysis_recipe(
+    "difference_profile_tfd.recipe.json",
+    words,
+    fixations,
+    compared_datasets={"Example study": sps.load_example_data()},
+)
+```
+
+### combine_datasets
+
+```
+combine_datasets(datasets)
+```
+
+Stack several datasets into one pool to compare, as Corpus Analysis' Groups → **Compare with datasets** stacks them.
+
+Each row gets its dataset's name in a `dataset` column, which groups can split or filter by. The first dataset keeps its participant IDs; the others' read `"<dataset> · <participant>"`, since two studies can reuse IDs for different readers. Text IDs are kept, so a text two datasets share is one text. A reading measure only some of the datasets carry is dropped, so every measure left compares all of them.
+
+Parameters:
+
+- **`datasets`** (`Mapping[str, DatasetLike]`) – {name: (words, fixations)}, each as load_scanpath_data or a built-in loader returns it, the pool's own dataset first. The fixations may be None.
+
+Returns:
+
+- `ScanpathData` – The combined (words, fixations), under the canonical column names.
+
+Raises:
+
+- `ValueError` – No dataset, a blank or repeated name, or a table that is not normalized.
+
+Examples:
+
+```
+words, fixations = sps.combine_datasets(
+    {
+        "Sample data": sps.load_sample_data(),
+        "Example study": sps.load_example_data(),
+    }
+)
+words.groupby("dataset")["total_fixation_duration_ms"].mean()
+```
 
 ## Plot
 

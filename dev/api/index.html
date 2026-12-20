@@ -2660,6 +2660,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.api.combine_datasets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;combine_datasets
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3813,6 +3824,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.api.combine_datasets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;combine_datasets
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4684,6 +4706,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;run_analysis_recipe&lt;/span&gt;" href="#scanpath_studio.api.run_analysis_recipe"><code>run_analysis_recipe</code></a></td>
 <td>Recreate a corpus overview, per-word cohort profile, measure vs feature table or two-group word profile.</td>
+</tr>
+<tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;combine_datasets&lt;/span&gt;" href="#scanpath_studio.api.combine_datasets"><code>combine_datasets</code></a></td>
+<td>Stack several datasets into one pool to compare, as Corpus Analysis' Groups → <strong>Compare with datasets</strong> stacks them.</td>
 </tr>
 <tr>
 <td><strong>Plot</strong></td>
@@ -6989,13 +7015,17 @@ without that screen keeps its row, with no words. <code>fixations</code> and
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">text_metadata</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">annotations</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">column_names</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">)</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">compared_datasets</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
         <p>Recreate a corpus overview, per-word cohort profile, measure vs feature
 table or two-group word profile.</p>
+<p>A two-group word profile whose groups came from several datasets (Groups →
+<strong>Compare with datasets</strong>) needs each other dataset's tables too, under
+the name the recipe's <code>compared_datasets</code> records.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -7086,6 +7116,20 @@ table or two-group word profile.</p>
             <p>Source column maps when supplying canonical frames.</p>
           </div>
         </li>
+        <li class="doc-section-item field-body">
+            <b><code>compared_datasets</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Mapping&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping">Mapping</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <span title="scanpath_studio.api.DatasetLike">DatasetLike</span>] | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The other datasets the recipe's groups were drawn
+from, <code>{name: (words, fixations)}</code>, each as <code>load_scanpath_data</code>
+or a built-in loader returns it: the whole tables. The page's
+trial filters apply to <code>words</code> alone; each compared dataset is
+narrowed by the filters the recipe records for it, as in the app.</p>
+          </div>
+        </li>
     </ul>
 
 
@@ -7107,10 +7151,100 @@ table or two-group word profile.</p>
               <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
             –
           <div class="doc-md-description">
-            <p>Unsupported recipe, missing filter fields or mismatched result.</p>
+            <p>Unsupported recipe, missing filter fields, a compared
+dataset missing or extra, or mismatched result.</p>
           </div>
         </li>
     </ul>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.api.run_analysis_recipe--__codelineno-0-1" name="scanpath_studio.api.run_analysis_recipe--__codelineno-0-1" href="#scanpath_studio.api.run_analysis_recipe--__codelineno-0-1"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
+<a id="scanpath_studio.api.run_analysis_recipe--__codelineno-0-2" name="scanpath_studio.api.run_analysis_recipe--__codelineno-0-2" href="#scanpath_studio.api.run_analysis_recipe--__codelineno-0-2"></a><span class="n">table</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">run_analysis_recipe</span><span class="p">(</span>
+<a id="scanpath_studio.api.run_analysis_recipe--__codelineno-0-3" name="scanpath_studio.api.run_analysis_recipe--__codelineno-0-3" href="#scanpath_studio.api.run_analysis_recipe--__codelineno-0-3"></a>    <span class="s2">"difference_profile_tfd.recipe.json"</span><span class="p">,</span>
+<a id="scanpath_studio.api.run_analysis_recipe--__codelineno-0-4" name="scanpath_studio.api.run_analysis_recipe--__codelineno-0-4" href="#scanpath_studio.api.run_analysis_recipe--__codelineno-0-4"></a>    <span class="n">words</span><span class="p">,</span>
+<a id="scanpath_studio.api.run_analysis_recipe--__codelineno-0-5" name="scanpath_studio.api.run_analysis_recipe--__codelineno-0-5" href="#scanpath_studio.api.run_analysis_recipe--__codelineno-0-5"></a>    <span class="n">fixations</span><span class="p">,</span>
+<a id="scanpath_studio.api.run_analysis_recipe--__codelineno-0-6" name="scanpath_studio.api.run_analysis_recipe--__codelineno-0-6" href="#scanpath_studio.api.run_analysis_recipe--__codelineno-0-6"></a>    <span class="n">compared_datasets</span><span class="o">=</span><span class="p">{</span><span class="s2">"Example study"</span><span class="p">:</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_example_data</span><span class="p">()},</span>
+<a id="scanpath_studio.api.run_analysis_recipe--__codelineno-0-7" name="scanpath_studio.api.run_analysis_recipe--__codelineno-0-7" href="#scanpath_studio.api.run_analysis_recipe--__codelineno-0-7"></a><span class="p">)</span>
+</code></pre></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.api.combine_datasets" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">combine_datasets</span>
+
+
+<a href="#scanpath_studio.api.combine_datasets" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">combine_datasets</span><span class="p">(</span><span class="n">datasets</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Stack several datasets into one pool to compare, as Corpus Analysis'
+Groups → <strong>Compare with datasets</strong> stacks them.</p>
+<p>Each row gets its dataset's name in a <code>dataset</code> column, which groups can
+split or filter by. The first dataset keeps its participant IDs; the
+others' read <code>"&lt;dataset&gt; · &lt;participant&gt;"</code>, since two studies can reuse
+IDs for different readers. Text IDs are kept, so a text two datasets share
+is one text. A reading measure only some of the datasets carry is dropped,
+so every measure left compares all of them.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+            <b><code>datasets</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Mapping&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping">Mapping</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <span title="scanpath_studio.api.DatasetLike">DatasetLike</span>]</code>)
+          –
+          <div class="doc-md-description">
+            <p><code>{name: (words, fixations)}</code>, each as <code>load_scanpath_data</code>
+or a built-in loader returns it, the pool's own dataset first. The
+fixations may be <code>None</code>.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Returns:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;ScanpathData&lt;/span&gt; (&lt;code&gt;scanpath_studio.api.ScanpathData&lt;/code&gt;)" href="#scanpath_studio.api.ScanpathData">ScanpathData</a></code>
+          –
+          <div class="doc-md-description">
+            <p>The combined <code>(words, fixations)</code>, under the canonical column names.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
+            –
+          <div class="doc-md-description">
+            <p>No dataset, a blank or repeated name, or a table that is
+not normalized.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.api.combine_datasets--__codelineno-0-1" name="scanpath_studio.api.combine_datasets--__codelineno-0-1" href="#scanpath_studio.api.combine_datasets--__codelineno-0-1"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">combine_datasets</span><span class="p">(</span>
+<a id="scanpath_studio.api.combine_datasets--__codelineno-0-2" name="scanpath_studio.api.combine_datasets--__codelineno-0-2" href="#scanpath_studio.api.combine_datasets--__codelineno-0-2"></a>    <span class="p">{</span>
+<a id="scanpath_studio.api.combine_datasets--__codelineno-0-3" name="scanpath_studio.api.combine_datasets--__codelineno-0-3" href="#scanpath_studio.api.combine_datasets--__codelineno-0-3"></a>        <span class="s2">"Sample data"</span><span class="p">:</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">(),</span>
+<a id="scanpath_studio.api.combine_datasets--__codelineno-0-4" name="scanpath_studio.api.combine_datasets--__codelineno-0-4" href="#scanpath_studio.api.combine_datasets--__codelineno-0-4"></a>        <span class="s2">"Example study"</span><span class="p">:</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_example_data</span><span class="p">(),</span>
+<a id="scanpath_studio.api.combine_datasets--__codelineno-0-5" name="scanpath_studio.api.combine_datasets--__codelineno-0-5" href="#scanpath_studio.api.combine_datasets--__codelineno-0-5"></a>    <span class="p">}</span>
+<a id="scanpath_studio.api.combine_datasets--__codelineno-0-6" name="scanpath_studio.api.combine_datasets--__codelineno-0-6" href="#scanpath_studio.api.combine_datasets--__codelineno-0-6"></a><span class="p">)</span>
+<a id="scanpath_studio.api.combine_datasets--__codelineno-0-7" name="scanpath_studio.api.combine_datasets--__codelineno-0-7" href="#scanpath_studio.api.combine_datasets--__codelineno-0-7"></a><span class="n">words</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"dataset"</span><span class="p">)[</span><span class="s2">"total_fixation_duration_ms"</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+</code></pre></div>
 
 
     </div>

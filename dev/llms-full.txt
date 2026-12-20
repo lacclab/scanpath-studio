@@ -188,6 +188,8 @@ To compare two reading conditions in the sample data, use the advanced (**Adv**)
 1. Read **Difference (A − B)**. For total fixation duration, a difference of 20 ms means that Group A spent 20 ms longer per word on average. The counts show how many participants contributed a value to each mean. For a rate, a change from 30% in B to 40% in A is a difference of 10 percentage points.
 1. [Download the table and recipe](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#keep-the-result).
 
+To compare two datasets instead, such as two studies' cohorts, add the other dataset under **Compare with datasets** in **Edit groups**. The groups then split by **Dataset**: this dataset is Group A and the added one Group B. See [Compare datasets](https://lacclab.github.io/scanpath-studio/dev/guides/corpus-workspace/#compare-datasets).
+
 For a different comparison, open **Chart settings** and choose a **View**. To explore Group A on its own, turn off **Compare two groups**.
 
 The word views (**Difference word profile**, **Overlaid word profiles** and **Two-group word heatmap**) compare both groups on the same words. **Overlaid word profiles** draws each group's line along the text with its spread band. If the word IDs or spellings differ across readings, even by one missing word, choose a **Word version** for both groups as in [Analyze one text](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/analyze-one-text/index.md).
@@ -549,6 +551,14 @@ Word-level views use the [reading measures in your data](https://lacclab.github.
 
 Choose **Groups** to see the two group means and their difference, with the same dot-and-range chart as Texts and Participants, one row per group. Open **Edit groups** to change which readings belong to A and B. **Split a field** uses the values of a column. **Independent filter sets** lets you choose participants, texts or conditions separately for each group. To examine the first group on its own, turn off **Compare two groups**. For skip and regression rates, **Group means & difference** shows each mean as a percentage and their difference in percentage points. A word-by-word comparison across readings needs a shared Text ID in the Words table.
 
+### Compare datasets
+
+To compare readers from two studies, such as a native and a non-native cohort recorded separately, open **Edit groups** and add the other datasets under **Compare with datasets**. They join this dataset's pool in Groups only, and the groups split by the new **Dataset** field: Group A is this dataset, Group B the one you added. Every Groups view then compares them, and **Independent filter sets** can narrow either group to some of its participants, texts or conditions.
+
+Each added dataset has its own **Filter** section under the picker: its participants, its texts, and its trial fields (a numeric one as a range). They narrow that dataset's readings before it joins the pool, and the caption says how many readings they keep. This dataset's own filters are the page's **Edit filters**, as everywhere else. A recipe records each dataset's filters and applies them again when it replays.
+
+Only the reading measures every compared dataset carries are offered. Each reader stays separate: another dataset's participants read *dataset · participant*, even when two studies reuse the same IDs. The word views compare the datasets on a text that both of them read, under the same Text ID. A dataset can be compared once its files are on this computer, so a public dataset or the sample data has to be downloaded first. A share link doesn't carry the compared datasets, just as it doesn't carry the groups. To reproduce a table of two datasets, download its recipe (see below).
+
 For a repeated-measures design, **Within-participant contrast** shows each participant's mean in A and B and the difference A − B. The summary averages only complete pairs. The CSV keeps readers who are missing either condition.
 
 In **Edit filters**, **Study inclusion and exclusions** downloads participant and reading counts for the active pool. The separate per-reading file names all matching exclusion reasons, so a reading that fails two rules counts only once.
@@ -567,7 +577,7 @@ Save the recipe alongside the CSV from a text or participant summary, a **Cohort
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 ```
 
-For the sample data, use `--sample` in place of the table paths, and for the example study `--example`. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. A recipe also records a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. A recipe without a checksum skips this check. Supply its original mappings if needed, and download a fresh recipe when one of its filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe, and the recipe and its table to plot_analysis_recipe for the figure.
+For the sample data, use `--sample` in place of the table paths, and for the example study `--example`. A profile of two datasets needs the other one too: `--compare-words` and `--compare-fixations`, or `--compare-sample` or `--compare-example`. Its recipe records that dataset's name and column mapping. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. A recipe also records a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. A recipe without a checksum skips this check. Supply its original mappings if needed, and download a fresh recipe when one of its filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe (with `compared_datasets=` for the other datasets), and the recipe and its table to plot_analysis_recipe for the figure.
 
 ## Plot a summary in code
 
@@ -1596,6 +1606,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | list_parts                                                                                                    | List the ordered screens of multipart data, optionally for one trial.                                                                                                                                                                                                                                                                       |
 | texts_table                                                                                                   | The Texts table of 🗂️ Data Management, built from the recordings: one row per text, with its readers (*# Participants*), its words (*# Words*), the mean of each word feature over those words (*Mean word length (letters)*, counted from the words, and any feature the words bring, such as *Mean GPT-2 surprisal*) and the text itself. |
 | run_analysis_recipe                                                                                           | Recreate a corpus overview, per-word cohort profile, measure vs feature table or two-group word profile.                                                                                                                                                                                                                                    |
+| combine_datasets                                                                                              | Stack several datasets into one pool to compare, as Corpus Analysis' Groups → **Compare with datasets** stacks them.                                                                                                                                                                                                                        |
 | **Plot**                                                                                                      |                                                                                                                                                                                                                                                                                                                                             |
 | figure_from_settings                                                                                          | Draw the reading saved by Share → Settings file or an export bundle.                                                                                                                                                                                                                                                                        |
 | plot_scanpath                                                                                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.                                                                                                                                                                                                                                                                 |
@@ -2312,10 +2323,13 @@ run_analysis_recipe(
     text_metadata=None,
     annotations=None,
     column_names=None,
+    compared_datasets=None,
 )
 ```
 
 Recreate a corpus overview, per-word cohort profile, measure vs feature table or two-group word profile.
+
+A two-group word profile whose groups came from several datasets (Groups → **Compare with datasets**) needs each other dataset's tables too, under the name the recipe's `compared_datasets` records.
 
 Parameters:
 
@@ -2328,6 +2342,7 @@ Parameters:
 - **`text_metadata`** (`TablesLike | None`, default: `None` ) – The original text metadata table for a text filter.
 - **`annotations`** (`str | Path | None`, default: `None` ) – Path to the dataset's exported annotations JSON for a star or tag filter.
 - **`column_names`** (`dict[str, Any] | None`, default: `None` ) – Source column maps when supplying canonical frames.
+- **`compared_datasets`** (`Mapping[str, DatasetLike] | None`, default: `None` ) – The other datasets the recipe's groups were drawn from, {name: (words, fixations)}, each as load_scanpath_data or a built-in loader returns it: the whole tables. The page's trial filters apply to words alone; each compared dataset is narrowed by the filters the recipe records for it, as in the app.
 
 Returns:
 
@@ -2335,7 +2350,53 @@ Returns:
 
 Raises:
 
-- `ValueError` – Unsupported recipe, missing filter fields or mismatched result.
+- `ValueError` – Unsupported recipe, missing filter fields, a compared dataset missing or extra, or mismatched result.
+
+Examples:
+
+```
+words, fixations = sps.load_sample_data()
+table = sps.run_analysis_recipe(
+    "difference_profile_tfd.recipe.json",
+    words,
+    fixations,
+    compared_datasets={"Example study": sps.load_example_data()},
+)
+```
+
+### combine_datasets
+
+```
+combine_datasets(datasets)
+```
+
+Stack several datasets into one pool to compare, as Corpus Analysis' Groups → **Compare with datasets** stacks them.
+
+Each row gets its dataset's name in a `dataset` column, which groups can split or filter by. The first dataset keeps its participant IDs; the others' read `"<dataset> · <participant>"`, since two studies can reuse IDs for different readers. Text IDs are kept, so a text two datasets share is one text. A reading measure only some of the datasets carry is dropped, so every measure left compares all of them.
+
+Parameters:
+
+- **`datasets`** (`Mapping[str, DatasetLike]`) – {name: (words, fixations)}, each as load_scanpath_data or a built-in loader returns it, the pool's own dataset first. The fixations may be None.
+
+Returns:
+
+- `ScanpathData` – The combined (words, fixations), under the canonical column names.
+
+Raises:
+
+- `ValueError` – No dataset, a blank or repeated name, or a table that is not normalized.
+
+Examples:
+
+```
+words, fixations = sps.combine_datasets(
+    {
+        "Sample data": sps.load_sample_data(),
+        "Example study": sps.load_example_data(),
+    }
+)
+words.groupby("dataset")["total_fixation_duration_ms"].mean()
+```
 
 ## Plot
 
@@ -4751,7 +4812,10 @@ Recreate an **Overview**, **Cohort profile**, **Measure vs feature**, **Differen
 ```
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 scanpath-studio recipe profile.recipe.json --example -o profile.csv
+scanpath-studio recipe difference.recipe.json --sample --compare-example -o difference.csv
 ```
+
+A **Groups** table that compared two datasets also needs the other dataset: its files with `--compare-words` and `--compare-fixations`, or `--compare-sample` / `--compare-example` for a built-in one. The command reads it with the column mapping its recipe records. It takes one other dataset; a recipe that stacked several replays in Python with `run_analysis_recipe(compared_datasets=…)`.
 
 **Positional arguments**
 
@@ -4781,6 +4845,17 @@ scanpath-studio recipe profile.recipe.json --example -o profile.csv
 | `--annotations`          | `ANNOTATIONS`               | —        | Annotations JSON used for favorites or tag filters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `-o` `--output`          | `OUTPUT`                    | required | Where to write the reproduced CSV.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `--figure`               | `PATH`                      | —        | Also draw the recipe's figure from the reproduced CSV, as Corpus Analysis drew it: .html, .png, .svg or .pdf.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+**Compared dataset**
+
+| Option                  | Value             | Default | Description                                                                                                                          |
+| ----------------------- | ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `--compare-sample`      | switch            | —       | It is the sample data.                                                                                                               |
+| `--compare-example`     | switch            | —       | It is the example study.                                                                                                             |
+| `--compare-words`       | `FILE [FILE ...]` | —       | Its Words table(s).                                                                                                                  |
+| `--compare-fixations`   | `FILE [FILE ...]` | —       | Its Fixations table(s), with `--compare-words`.                                                                                      |
+| `--compare-word-schema` | `JSON`            | —       | Column mapping for the `--compare-words` table, replacing the one the recipe records (a JSON object or the path of a JSON file).     |
+| `--compare-fix-schema`  | `JSON`            | —       | Column mapping for the `--compare-fixations` table, replacing the one the recipe records (a JSON object or the path of a JSON file). |
 
 ## draft
 
@@ -5737,6 +5812,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Measure vs feature offers Word length (letters) on any dataset whose Words table has the words' text: each word's letters in any script, without punctuation or digits (a number is left out); its recipe replays the same counts.
 - Share links, `scanpath-studio open` and `app_link` now keep the trial summary's shown fields (`trial_summary_fields=`) and the Comparisons grid's columns (`match_columns=`), so a link reopens the page exactly as it was laid out.
 - Data Management's Texts table shows each text's mean word length and the mean of every numeric word feature the words bring, with a Screen picker that counts one screen (such as the passage alone); scanpath-studio texts and api.texts_table write the same table.
+- Corpus Analysis → Groups can compare datasets: add other datasets under Edit groups → Compare with datasets, and the groups split by the new Dataset field. Each added dataset can be filtered on its own (participants, texts, trial fields). Their recipes replay with `scanpath-studio recipe --compare-words/--compare-sample/--compare-example` or `run_analysis_recipe(compared_datasets=…)`, and `combine_datasets` stacks datasets in Python.
 
 ### Changed
 

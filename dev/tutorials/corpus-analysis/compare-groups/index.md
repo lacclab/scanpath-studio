@@ -7,6 +7,8 @@ To compare two reading conditions in the sample data, use the advanced (**Adv**)
 1. Read **Difference (A − B)**. For total fixation duration, a difference of 20 ms means that Group A spent 20 ms longer per word on average. The counts show how many participants contributed a value to each mean. For a rate, a change from 30% in B to 40% in A is a difference of 10 percentage points.
 1. [Download the table and recipe](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#keep-the-result).
 
+To compare two datasets instead, such as two studies' cohorts, add the other dataset under **Compare with datasets** in **Edit groups**. The groups then split by **Dataset**: this dataset is Group A and the added one Group B. See [Compare datasets](https://lacclab.github.io/scanpath-studio/dev/guides/corpus-workspace/#compare-datasets).
+
 For a different comparison, open **Chart settings** and choose a **View**. To explore Group A on its own, turn off **Compare two groups**.
 
 The word views (**Difference word profile**, **Overlaid word profiles** and **Two-group word heatmap**) compare both groups on the same words. **Overlaid word profiles** draws each group's line along the text with its spread band. If the word IDs or spellings differ across readings, even by one missing word, choose a **Word version** for both groups as in [Analyze one text](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/analyze-one-text/index.md).

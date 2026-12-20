@@ -6494,7 +6494,14 @@ The command identifies any missing metadata or annotation input and verifies
 the regenerated CSV against the checksum in the recipe when available.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
 <a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--example<span class="w"> </span>-o<span class="w"> </span>profile.csv
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>difference.recipe.json<span class="w"> </span>--sample<span class="w"> </span>--compare-example<span class="w"> </span>-o<span class="w"> </span>difference.csv
 </code></pre></div>
+<p>A <strong>Groups</strong> table that compared two datasets also needs the other dataset:
+its files with <code>--compare-words</code> and <code>--compare-fixations</code>, or
+<code>--compare-sample</code> / <code>--compare-example</code> for a built-in one. The command reads
+it with the column mapping its recipe records. It takes one other dataset; a
+recipe that stacked several replays in Python with
+<code>run_analysis_recipe(compared_datasets=…)</code>.</p>
 <p><strong>Positional arguments</strong></p>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -6635,6 +6642,57 @@ the regenerated CSV against the checksum in the recipe when available.</p>
 <td><code>PATH</code></td>
 <td>—</td>
 <td>Also draw the recipe's figure from the reproduced CSV, as Corpus Analysis drew it: .html, .png, .svg or .pdf.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Compared dataset</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--compare-sample</code></td>
+<td>switch</td>
+<td>—</td>
+<td>It is the sample data.</td>
+</tr>
+<tr>
+<td><code>--compare-example</code></td>
+<td>switch</td>
+<td>—</td>
+<td>It is the example study.</td>
+</tr>
+<tr>
+<td><code>--compare-words</code></td>
+<td><code>FILE [FILE ...]</code></td>
+<td>—</td>
+<td>Its Words table(s).</td>
+</tr>
+<tr>
+<td><code>--compare-fixations</code></td>
+<td><code>FILE [FILE ...]</code></td>
+<td>—</td>
+<td>Its Fixations table(s), with <code>--compare-words</code>.</td>
+</tr>
+<tr>
+<td><code>--compare-word-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--compare-words</code> table, replacing the one the recipe records (a JSON object or the path of a JSON file).</td>
+</tr>
+<tr>
+<td><code>--compare-fix-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--compare-fixations</code> table, replacing the one the recipe records (a JSON object or the path of a JSON file).</td>
 </tr>
 </tbody>
 </table>

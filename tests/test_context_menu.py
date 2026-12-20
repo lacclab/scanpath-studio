@@ -162,3 +162,20 @@ def test_fixation_facts_follow_reading_order_and_copy_one_decimal():
     durations, lines = data_panel._fixation_facts(fixations)
     assert durations == [None, 120.0]
     assert lines == ["1\t3\t\t", "2\t10.2\t5\t120"]
+
+
+def test_presets_whose_names_differ_only_in_punctuation_or_script_get_own_menus(state):
+    names = ["My preset", "My-preset", "מועדף", "שמור"]
+    data = _render([controls._design_menu(i, name) for i, name in enumerate(names)])
+    targets = data["targets"]
+    assert len(targets) == len(names)
+    assert [t["title"] for t in targets.values()] == names
+    assert set(targets) == {
+        context_menu.css_key(controls.design_row_key(i)) for i in range(len(names))
+    }
+    picked: list[str] = []
+    with patch.object(controls, "_apply_view_preset", picked.append):
+        menus = [controls._design_menu(i, name) for i, name in enumerate(names)]
+        _render(menus)
+        _pick(state, controls.design_row_key(1), "apply")
+    assert picked == ["My-preset"]

@@ -1372,10 +1372,10 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
                 f"click {ICONS['save']} to save them here. You can then apply them "
                 "to any trial in one click."
             )
-        for name in saved:
+        for index, name in enumerate(saved):
             # One bordered container per design, so a design reads as one object
             # rather than as three buttons that happen to be adjacent.
-            row = st.container(border=True, key=f"design_row_{name}")
+            row = st.container(border=True, key=design_row_key(index))
             if st.session_state.get(_DESIGN_EDIT_KEY) == name:
                 _render_design_rename(row, name)
                 continue
@@ -2182,7 +2182,7 @@ def _draw_view_grid(
                 _tile_menu(name, label, design, comparing=comparing, has_time=has_time)
                 for name, (label, _icon, _help) in _VIEW_TILES.items()
             ),
-            *(_design_menu(name) for name in design_presets()),
+            *(_design_menu(index, name) for index, name in enumerate(design_presets())),
         ],
     )
 
@@ -2260,10 +2260,21 @@ def duplicate_design_preset(name: str) -> str | None:
     return copy
 
 
-def _design_menu(name: str) -> context_menu.Menu:
-    """The right-click menu of one saved design in *My presets*."""
+def design_row_key(index: int) -> str:
+    """The widget key of the ``index``-th row in *My presets*.
+
+    By position, not by name: the browser finds a row by its ``st-key-`` class,
+    which keeps only ASCII letters, digits, ``_`` and ``-``. Two names that
+    differ only in other characters ("My preset" and "My-preset", or two Hebrew
+    names) would share a class, and a right click could act on the other one.
+    """
+    return f"design_row_{index}"
+
+
+def _design_menu(index: int, name: str) -> context_menu.Menu:
+    """The right-click menu of the ``index``-th saved design, ``name``."""
     return context_menu.Menu(
-        f"design_row_{name}",
+        design_row_key(index),
         name,
         [
             context_menu.Item("apply", "Apply", partial(_apply_view_preset, name)),

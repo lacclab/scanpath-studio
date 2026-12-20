@@ -223,6 +223,7 @@ from scanpath_studio.phrases import Phrase
 from scanpath_studio.phrases_ui import marked_words, render_phrase
 from scanpath_studio.plot_navigation import detail_section
 from scanpath_studio.plots import (
+    ARC_HEADROOM_META,
     COMPARE_FILTER_STYLE_KEYS,
     TEXT_STYLE_FIELDS,
     FigureSettings,
@@ -662,6 +663,9 @@ _TRUE_SCALE_TEMPLATE = """
 (function() {
   var W = __W__, H = __H__, ZMAX = __ZMAX__, ZOOMABLE = __ZOOMABLE__;
   var GROW = __GROW__, FIT = __FIT__, FIT_MIN = __FIT_MIN__;
+  // The px at the figure's top that fitting the window leaves out: room for
+  // Arc saccades above the screen, which grows the figure downward instead.
+  var FIT_H = H - __HEADROOM__;
   // The space between the figure's frame and the subtab bar under it.
   var BAR_GAP = 12;
   // A replay's toolbar (`plots.REPLAY_TOOLBAR_PX`) sits above the figure, at
@@ -705,12 +709,13 @@ _TRUE_SCALE_TEMPLATE = """
   // How tall the figure may grow above true size: most of the browser
   // window's height, so a figure scaled up to its column still fits on
   // screen. Never below 1 — the height only ever limits growing. A figure
-  // that `FIT`s the window takes `fitRoom()` instead.
+  // that `FIT`s the window takes `fitRoom()` instead, for all of it but its
+  // headroom (`FIT_H`).
   function growCap() {
     var vh = 0;
     try { vh = window.parent.innerHeight; } catch (e) { vh = 0; }
     var room = FIT ? fitRoom(vh) - BAR : 0;
-    if (room > 0) { return Math.max(room, Math.min(FIT_MIN, H)) / H; }
+    if (room > 0) { return Math.max(room, Math.min(FIT_MIN, FIT_H)) / FIT_H; }
     return Math.max(1, ((vh || H) * 0.85 - BAR) / H);
   }
   // The Scanpath view's figure (`fit_window`): the height left between its
@@ -1092,6 +1097,7 @@ def _true_scale_html(
     zoomable: bool,
     fit_window: bool = False,
     toolbar: int = 0,
+    headroom: int = 0,
 ) -> tuple[str, int]:
     """Wrap a fixed-size Plotly div in the fit-to-column (+ zoom) transform.
 
@@ -1100,6 +1106,10 @@ def _true_scale_html(
 
     ``fit_window`` (an uncapped figure only) sizes it to the window's height
     left under its top, keeping the subtab bar below it on screen (`fitRoom`).
+    The ``headroom`` px at the figure's top (room for Arc saccades above the
+    screen) are left out of that height, so the arcs grow the figure downward
+    rather than shrink it: it keeps the width and scale of the same screen
+    drawn without them.
 
     ``toolbar`` is the height in px of a replay's toolbar
     (`plots.replay_page_box`): a slot that tall goes above the figure, outside
@@ -1145,6 +1155,7 @@ def _true_scale_html(
         .replace("__GROW__", "true" if max_height is None else "false")
         .replace("__FIT__", "true" if fit_window and max_height is None else "false")
         .replace("__FIT_MIN__", str(_FIT_WINDOW_MIN_PX))
+        .replace("__HEADROOM__", str(max(0, int(headroom))))
         .replace("__ZMAX__", str(_ZOOM_MAX))
         .replace("__TOOLS__", f"st-key-{FIGURE_TOOLS_KEY}")
         .replace("__W__", str(int(width)))
@@ -1199,6 +1210,9 @@ def render_true_scale_chart(
     replay) — sizes it instead to the window's height left under its top once
     the subtab bar below it is kept on screen, so Export is a click away
     without scrolling; down to `_FIT_WINDOW_MIN_PX`, below which it scrolls.
+    Arc saccades' room above the screen (`plots.ARC_HEADROOM_META`) is left
+    out of that height: it grows the figure past the room, pushing the bar
+    down, rather than drawing the screen smaller.
 
     **Zoom** rides on the same transform: the fit scale is multiplied by a
     zoom factor (1×–8×) driven by the small toolbar, Ctrl/Cmd + wheel and
@@ -1240,7 +1254,16 @@ def render_true_scale_chart(
         alt=alt or figure_alt(fig, "Scanpath figure"),
         fit_window=fit_window,
         toolbar=toolbar,
+        headroom=_arc_headroom_px(fig) if fit_window else 0,
     )
+
+
+def _arc_headroom_px(fig: go.Figure) -> int:
+    """The px of ``fig``'s height its Arc saccades add above the screen
+    (`plots.ARC_HEADROOM_META`), 0 for any other figure."""
+    meta = fig.layout.meta
+    value = meta.get(ARC_HEADROOM_META) if isinstance(meta, dict) else None
+    return int(value) if isinstance(value, int | float) else 0
 
 
 def _true_scale_plot_html(
@@ -1324,11 +1347,13 @@ def _render_true_scale_plot(
     alt: str | None = None,
     fit_window: bool = False,
     toolbar: int = 0,
+    headroom: int = 0,
 ) -> None:
     """Embed `_true_scale_plot_html`'s markup in the true-scale iframe.
 
-    ``width`` / ``height`` are the figure's on the page and ``toolbar`` its
-    replay toolbar's height (`plots.replay_page_box`)."""
+    ``width`` / ``height`` are the figure's on the page, ``toolbar`` its
+    replay toolbar's height (`plots.replay_page_box`) and ``headroom`` the px
+    at its top that fitting the window leaves out (`_true_scale_html`)."""
     # The installed plotly's own plotly.min.js, served by this app's server —
     # not cdn.plot.ly, so the figure draws offline too.
     html, iframe_height = _true_scale_html(
@@ -1340,6 +1365,7 @@ def _render_true_scale_plot(
         zoomable=zoomable,
         fit_window=fit_window,
         toolbar=toolbar,
+        headroom=headroom,
     )
     # Iframe height = full true height (or the cap); the script trims the
     # visible block to the scaled height. A zoomable figure is a Tab stop; the

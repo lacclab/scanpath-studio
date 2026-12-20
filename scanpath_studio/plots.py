@@ -5394,6 +5394,13 @@ def _plot_frame(
     )
 
 
+#: The ``layout.meta`` key of a static figure's Arc saccade room above the
+#: screen, in px of its height. The app's figure fits the window by the rest
+#: of its height (`tabs.render_true_scale_chart`), so arcs grow the figure
+#: downward instead of shrinking it.
+ARC_HEADROOM_META = "arc_headroom_px"
+
+
 @dataclass(frozen=True)
 class _StaticView:
     """What the static figure's layers draw from besides its settings: the
@@ -5405,7 +5412,9 @@ class _StaticView:
     to line. ``raw_gaze`` is ``None`` when the samples are not drawn.
     ``data_extent`` is the data's own ``(x_min, x_max, y_min, y_max)``, each
     ``None`` where unknown (all of them on a chart); ``fitted`` is the plot's
-    display size and ``scale`` its screen px per data unit (1 on a chart)."""
+    display size and ``scale`` its screen px per data unit (1 on a chart).
+    ``headroom`` is how many of the fitted height's px the Arc saccades' room
+    above the screen adds (`_arc_headroom`)."""
 
     words: pd.DataFrame
     fixations: pd.DataFrame
@@ -5417,6 +5426,7 @@ class _StaticView:
     data_extent: tuple[float | None, ...]
     fitted: tuple[int, int]
     scale: float
+    headroom: int = 0
 
     @property
     def spatial(self) -> bool:
@@ -5578,18 +5588,29 @@ def _static_view(
     x_range, y_range, extent = _static_ranges(words, fixations, raw, settings)
     drawn = _snapped_fixations(fixations, words, settings)
     spatial = fields == ("x", "y")
+    size = (settings.canvas_width, settings.canvas_height)
+    headroom = 0
     if spatial and settings.show_saccades and settings.saccade_render_mode == "Arc":
+        plain = fit_display_size(*size, x_range, y_range, spatial_axes=True)
         y_range = _arc_headroom(drawn, fields, y_range)
-    fitted = fit_display_size(
-        settings.canvas_width,
-        settings.canvas_height,
-        x_range,
-        y_range,
-        spatial_axes=spatial,
-    )
+        roomy = fit_display_size(*size, x_range, y_range, spatial_axes=True)
+        # Only while the room grows the figure downward at the same width.
+        if roomy[0] == plain[0]:
+            headroom = roomy[1] - plain[1]
+    fitted = fit_display_size(*size, x_range, y_range, spatial_axes=spatial)
     scale = _display_scale(x_range, y_range, *fitted) if spatial else 1.0
     return _StaticView(
-        words, fixations, drawn, raw, fields, x_range, y_range, extent, fitted, scale
+        words,
+        fixations,
+        drawn,
+        raw,
+        fields,
+        x_range,
+        y_range,
+        extent,
+        fitted,
+        scale,
+        headroom,
     )
 
 
@@ -6214,6 +6235,10 @@ def _render_scanpath_figure(
     fig.layout.shapes = (*(fig.layout.shapes or ()), *shapes)
     if not view.spatial:
         _style_chart_axes(fig, settings)
+    if view.headroom:
+        fig.update_layout(
+            meta={**(fig.layout.meta or {}), ARC_HEADROOM_META: view.headroom}
+        )
     add_illustration_label(
         fig, settings.illustration_reasons, text=settings.illustration_text
     )

@@ -3207,7 +3207,8 @@ def _app_code_cli(
         argv.append("--animate")
     for name, value in named.items():
         if name == "trial_summary_fields":
-            argv += _hover_fields(field_flag(name))(value)
+            # One word, so a field that starts with a hyphen is no flag.
+            argv.append("=".join(_hover_fields(field_flag(name))(value)))
         else:
             argv += _id_argument(field_flag(name), str(value))
     argv += flags

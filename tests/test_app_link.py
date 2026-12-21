@@ -865,12 +865,12 @@ def test_the_note_names_a_changed_screen_and_the_code_the_chosen_summary():
         "Bundled demo",
         view,
         global_canvas_width=1000,
-        trial_chip_fields=["@fixation_count"],
+        trial_chip_fields=["-odd", "@fixation_count"],
         _trial_summary_seeded=["participant_id"],
         snippet_flavor=url_state._SNIPPET_FLAVORS[1],
     )
     assert "leaves out the screen setup" in notes
-    assert "--trial-summary-fields @fixation_count" in at.code[0].value
+    assert "--trial-summary-fields=-odd,@fixation_count" in at.code[0].value
 
 
 def test_the_command_opens_a_dataset_named_like_a_flag(capsys):

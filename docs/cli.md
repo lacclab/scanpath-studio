@@ -547,8 +547,8 @@ scanpath-studio open "Pilot 3" -p p07 -t t12 --heatmap --saccade-style dash --pr
 ```
 
 :material/share: **Share** → **Code** → **Open it in the app** writes this command
-for the view on screen. The link is the one **Share** → **Link** writes for the
-same view.
+for the view on screen, and names anything it leaves out. The link is the one
+**Share** → **Link** writes for the same reading and figure settings.
 Settings it leaves out keep the values the app has. It names the dataset, so a
 dataset you added opens only where it was added. A link carries no file: `render`'s
 input, output and `--stimulus-image` flags are refused, and

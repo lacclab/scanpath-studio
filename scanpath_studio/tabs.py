@@ -3363,6 +3363,51 @@ def _same_dataset(slot: int) -> bool:
     return bool(st.session_state.get(key, THIS_DATASET) == THIS_DATASET)
 
 
+#: The comparison figure's right-click menu.
+COMPARE_FIGURE_MENU_KEY = "context_menu_compare_figure"
+
+
+def compare_figure_menu(
+    *, drawn_b: bool, drawn_extras: Sequence[tuple[str, str]]
+) -> context_menu.Menu:
+    """The comparison figure's menu: over a compared scanpath's panel, what
+    its trial-picker menu offers (`compare_row_menu`); anywhere, copy the
+    figure as an image.
+
+    The figure letters its panels in drawing order: B when ``drawn_b``, then
+    C, D for ``drawn_extras`` (each a participant and trial). A panel is
+    given the slot whose picker holds that reading, and no items when none
+    does, so an item never acts on a reading the panel doesn't show.
+    """
+    panels: list[tuple[str, int]] = [("B", 1)] if drawn_b else []
+    extra_slots = {_compared_ids(slot): slot for slot in COMPARE_EXTRA_SLOTS}
+    for position, reading in enumerate(drawn_extras):
+        slot = extra_slots.get((str(reading[0]), str(reading[1])))
+        if slot is not None:
+            panels.append((COMPARE_SIDE_LETTERS[2 + position], slot))
+    items: list[context_menu.Item | None] = []
+    for letter, slot in panels:
+        row = compare_row_menu(slot, same_dataset=_same_dataset(slot))
+        items += [
+            None
+            if item is None
+            else item._replace(action=f"{letter}_{item.action}", panel=letter)
+            for item in row.items
+        ]
+        items.append(None)
+    items.append(
+        context_menu.Item(
+            "copy_image", "Copy figure as image", lambda: None, copy_chart="image"
+        )
+    )
+    return context_menu.Menu(
+        f"#{_true_scale_plot_id('compare')}",
+        "Comparison",
+        items,
+        panel_title="Scanpath {panel}",
+    )
+
+
 def compare_row_menu(slot: int, *, same_dataset: bool) -> context_menu.Menu:
     """Compared scanpath ``slot``'s trial-picker menu (1 is B): show it as A,
     swap it with A, give it A's filters, or remove it. The first three only
@@ -12530,6 +12575,20 @@ def _render_comparison_figure(
     )
     render_true_scale_chart(
         fig_compare, key="compare", download_name=download_name, fit_window=True
+    )
+    # In a container hidden like the menu (`context_menu_*`), so nothing under
+    # the figure gains a gap.
+    context_menu.render(
+        st.container(key=f"{COMPARE_FIGURE_MENU_KEY}_host"),
+        [
+            compare_figure_menu(
+                drawn_b=compare_meta is not None,
+                drawn_extras=[
+                    (meta["participant"], meta["trial"]) for meta in extra_metas
+                ],
+            )
+        ],
+        key=COMPARE_FIGURE_MENU_KEY,
     )
     _render_comparison_notes(inp, view, resolved)
     return fig_compare

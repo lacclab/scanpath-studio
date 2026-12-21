@@ -397,12 +397,50 @@ def keep_only(filter_name: str, value: str, prefix: str = "") -> None:
     """Set the trial filter ``filter_name`` (``filter_<column>``) to keep
     ``value`` alone; the other filters stay. The next read derives the filters
     again, so the same run applies it."""
+    _keep_values(filter_name, [value], prefix)
+
+
+def _keep_values(filter_name: str, values: list[str], prefix: str) -> None:
     key = f"{prefix}{filter_name}"
     state = st.session_state
-    state[key] = [value]
+    state[key] = list(values)
     raw_key = f"{prefix}_trial_filters_raw"
-    state[raw_key] = {**(state.get(raw_key) or {}), key: [value]}
+    state[raw_key] = {**(state.get(raw_key) or {}), key: list(values)}
     state[f"{prefix}_trial_filters"] = _DERIVE_AGAIN
+
+
+def narrow_options(
+    what: str, words: pd.DataFrame, fixations: pd.DataFrame
+) -> list[str]:
+    """The values the ``what`` Narrow-by filter offers over ``words`` and
+    ``fixations`` (the frames `analysis_pool.pool_filter_frames` gives), as
+    its multiselect lists them."""
+    if what == "participant":
+        return _participant_options(
+            words,
+            fixations,
+            cache_key=(frame_fingerprint(words), frame_fingerprint(fixations)),
+        )
+    text_field, text_frame = text_field_and_frame(words, fixations)
+    if text_field is None:
+        return []
+    return _column_unique_strs(
+        text_frame, text_field, cache_key=(frame_fingerprint(text_frame), text_field)
+    )
+
+
+def leave_out(what: str, value: str, options: list[str], prefix: str = "") -> bool:
+    """Narrow the trial pool to every participant or text (``what``) it keeps
+    but ``value``, as unpicking ``value`` in its **Narrow by** filter does; the
+    other filters stay. ``options`` are the filter's values (`narrow_options`),
+    which an unnarrowed filter keeps all of. Leaves the filter as it is, and
+    returns ``False``, when ``value`` is not in the pool or is all it keeps."""
+    kept = narrowed_to(what, prefix) or options
+    rest = [v for v in kept if v != value]
+    if not rest or len(rest) == len(kept):
+        return False
+    _keep_values(NARROW_FILTERS[what], rest, prefix)
+    return True
 
 
 def narrowed_to(what: str, prefix: str = "") -> list[Any]:

@@ -545,6 +545,35 @@ def test_a_compared_scanpath_can_swap_with_a_or_open_alone(state):
     assert [i.action for i in other.items if i is not None] == ["remove"]
 
 
+def test_the_comparison_figure_offers_each_panel_its_scanpaths_items(state):
+    from scanpath_studio import tabs
+    from scanpath_studio.compared_readings import compare_value
+
+    state[tabs.compare_extra_key(2, "trial")] = compare_value("p2", "t9")
+    state[tabs.compare_extra_key(3, "trial")] = compare_value("p3", "t1")
+    # D's reading is drawn first of the extras (C's could not be), so its
+    # panel is titled C; a drawn reading no picker holds gets no items.
+    menu = tabs.compare_figure_menu(
+        drawn_b=False, drawn_extras=[("p3", "t1"), ("p9", "t9")]
+    )
+    assert menu.key == "#truescale-compare"
+    assert menu.panel_title == "Scanpath {panel}"
+    items = [i for i in menu.items if i is not None]
+    assert [(i.action, i.panel) for i in items] == [
+        ("C_swap", "C"),
+        ("C_alone", "C"),
+        ("C_filters", "C"),
+        ("C_remove", "C"),
+        ("copy_image", None),
+    ]
+    assert next(i for i in items if i.action == "C_remove").label == "Remove scanpath D"
+    data = _render([menu])
+    target = data["targets"]["#truescale-compare"]
+    assert target["panel_title"] == "Scanpath {panel}"
+    specs = [i for i in target["items"] if i != "-"]
+    assert specs[0]["panel"] == "C" and specs[-1]["copy_chart"] == "image"
+
+
 def test_a_trials_tags_offer_a_filter_and_their_removal(state):
     store = {("p1", "t1"): {"star": True, "tags": ["odd", "check"], "note": "n"}}
     with patch("scanpath_studio.annotations.live_store", return_value=store):
@@ -604,6 +633,133 @@ def test_a_dot_of_the_overview_inspects_or_opens_its_readings(state):
     assert state["main_nav"] == "Scanpath Visualization"
 
 
+def test_leaving_a_dot_out_unpicks_it_from_the_pools_narrow_by_filter(state):
+    from scanpath_studio import corpus_overview, trial_filters_ui
+
+    assert (
+        corpus_overview._overview_menu("chart", "text", ["a", "b"]).items[2].action
+        == "copy"
+    )
+    options = ["a", "b", "c"]
+    menu = corpus_overview._overview_menu(
+        "chart", "participant", ["a", "b", "c"], lambda what: options
+    )
+    leave = next(i for i in menu.items if i is not None and i.action == "leave_out")
+    state[context_menu._POINT_KEY] = {"index": 1}
+    leave.run()
+    assert state["filter_participants"] == ["a", "c"]
+    assert state["_trial_filters_raw"] == {"filter_participants": ["a", "c"]}
+    assert state["_trial_filters"] == trial_filters_ui._DERIVE_AGAIN
+    # From an already narrowed filter, and never down to nothing.
+    state[context_menu._POINT_KEY] = {"index": 0}
+    leave.run()
+    assert state["filter_participants"] == ["c"]
+    state[context_menu._POINT_KEY] = {"index": 2}
+    leave.run()
+    assert state["filter_participants"] == ["c"]
+    assert trial_filters_ui.leave_out("participant", "zz", options) is False
+    # A filter that lists one value (or none) has nothing to leave out.
+    one = corpus_overview._overview_menu("c", "text", ["a"], lambda what: ["a"])
+    assert "leave_out" not in [i.action for i in one.items if i is not None]
+
+
+def test_the_overview_menu_keeps_the_pools_values_not_its_frames(state):
+    from scanpath_studio import corpus_overview
+
+    asked: list[str] = []
+
+    def options(what: str) -> list[str]:
+        asked.append(what)
+        return ["a", "b"]
+
+    menu = corpus_overview._overview_menu("chart", "text", ["a", "b"], options)
+    assert asked == ["text"]
+    leave = next(i for i in menu.items if i is not None and i.action == "leave_out")
+    state[context_menu._POINT_KEY] = {"index": 0}
+    leave.run()
+    assert asked == ["text"] and state["filter_text_id"] == ["b"]
+
+
+def test_chart_menus_keyed_by_what_they_show_do_not_pile_up(state):
+    for n in range(5):
+        _render_as(f"context_menu_chart_{n}")
+    _render_as("context_menu_chart_1")
+    _render_as("context_menu_chips")
+    context_menu.forget_instances("context_menu_chart_", keep=2)
+    assert list(state[context_menu._OFFERED_KEY]) == [
+        "context_menu_chart_4",
+        "context_menu_chart_1",
+        "context_menu_chips",
+    ]
+
+
+def _render_as(key: str) -> None:
+    with patch.object(context_menu, "_component", return_value=_Drawn()):
+        context_menu.render(
+            st.container(),
+            [context_menu.Menu("x", "X", [context_menu.Item("a", "A", lambda: None)])],
+            key=key,
+        )
+
+
+def test_the_pools_narrow_by_options_are_the_panels():
+    from scanpath_studio.analysis_pool import AnalysisPool
+
+    words = pd.DataFrame({"participant_id": ["p2", "p1"], "text_id": ["x", "y"]})
+    fixations = pd.DataFrame({"participant_id": ["p3"]})
+    pool = AnalysisPool(words, fixations, None, pd.DataFrame(), pd.DataFrame())
+    assert pool.narrow_options("participant") == ["p1", "p2", "p3"]
+    assert pool.narrow_options("text") == ["x", "y"]
+
+
+def test_a_corpus_chart_copies_a_value_only_where_a_point_has_one(state):
+    import plotly.graph_objects as go
+
+    from scanpath_studio import corpus_tab
+
+    def actions(fig: go.Figure) -> list[str]:
+        menu = corpus_tab._chart_menu(fig, "corpus_chart_x", "chart_x")
+        return [i.action for i in context_menu.tidy(menu.items) if i is not None]
+
+    dots = go.Figure(go.Scatter(x=[1, 2], y=[3, 4]))
+    assert actions(dots) == ["copy_value", "copy_csv", "copy_image", "prepare"]
+    assert (
+        corpus_tab._value_axis(go.Figure(go.Bar(x=[1], y=["a"], orientation="h")))
+        == "x"
+    )
+    from scanpath_studio.corpus_figures import make_corpus_overview_figure
+
+    assert corpus_tab._value_axis(_overview_figure(make_corpus_overview_figure)) == "x"
+    assert actions(go.Figure(go.Violin(y=[1, 2]))) == [
+        "copy_csv",
+        "copy_image",
+        "prepare",
+    ]
+    data = _render([corpus_tab._chart_menu(dots, "corpus_chart_x", "chart_x")])
+    specs = [i for i in data["targets"]["st-key-corpus_chart_x"]["items"] if i != "-"]
+    assert [s.get("copy_chart") for s in specs] == [None, "csv", "image", None]
+    next(
+        i
+        for i in corpus_tab._chart_menu(dots, "c", "chart_x").items
+        if i and i.action == "prepare"
+    ).run()
+    assert state["prepare_figure_chart_x"] is True
+
+
+def test_a_profiles_trial_table_counts_flagged_fixations_when_there_are_any(state):
+    from scanpath_studio import annotations, corpus_tab
+
+    trials = pd.DataFrame({"trial_id": ["t1", "t2"], "n": [1, 2]})
+    with patch.object(annotations, "flag_counts", return_value={}):
+        assert corpus_tab.FLAGGED_COLUMN not in corpus_tab._with_flag_counts(
+            trials, "p"
+        )
+    with patch.object(annotations, "flag_counts", return_value={("p", "t2"): 3}):
+        shown = corpus_tab._with_flag_counts(trials, "p")
+    assert shown[corpus_tab.FLAGGED_COLUMN].tolist() == [0, 3]
+    assert corpus_tab.FLAGGED_COLUMN not in trials
+
+
 def test_a_dataset_row_offers_remove_only_for_a_dataset_you_added(state):
     from scanpath_studio import app
     from scanpath_studio.dataset_table import DatasetRow
@@ -631,3 +787,17 @@ def test_copy_at_export_size_follows_the_print_width_and_dpi(state):
     size = data_panel._menu_export_size()
     assert size["px"] == 300
     assert size["label"] == "25.4 mm, 300 dpi"
+
+
+def _overview_figure(make: Any) -> Any:
+    table = pd.DataFrame(
+        {"text": ["a", "b"], "value": [3.0, 1.0], "lo": [2.0, 0.5], "hi": [4.0, 2.0]}
+    )
+    return make(
+        table,
+        group_col="text",
+        measure_label="TFD",
+        canvas_width=800,
+        base_font_size=12,
+        font_family="sans-serif",
+    )

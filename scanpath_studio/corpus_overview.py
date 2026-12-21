@@ -175,6 +175,8 @@ def _draw_overview_chart(
     group_by: str,
     page_ids: list[Any],
     alt: str,
+    *,
+    pool_options: Callable[[str], list[str]] | None = None,
 ) -> None:
     """The overview's dot chart: a click inspects a dot, a right-click opens
     its menu."""
@@ -196,7 +198,7 @@ def _draw_overview_chart(
     )
     context_menu.render(
         chart,
-        [_overview_menu(chart_key, group_by, page_ids)],
+        [_overview_menu(chart_key, group_by, page_ids, pool_options)],
         key=OVERVIEW_MENU_KEY,
     )
 
@@ -206,10 +208,22 @@ OVERVIEW_MENU_KEY = "context_menu_corpus_overview"
 
 
 def _overview_menu(
-    chart_key: str, group_by: str, plotted_ids: list[Any]
+    chart_key: str,
+    group_by: str,
+    plotted_ids: list[Any],
+    pool_options: Callable[[str], list[str]] | None = None,
 ) -> context_menu.Menu:
     """A dot's menu: inspect its text or participant, show its readings in
-    the Scanpath view, or copy its value."""
+    the Scanpath view, leave it out of the pool, or copy its value.
+
+    Leaving it out unpicks it in the pool's **Narrow by** filter, whose values
+    ``pool_options`` gives, so the trial filters, the recipes and the CLI
+    replaying them all carry it. It is offered while that filter lists more
+    than one value; without ``pool_options``, never. The values are read
+    now, so the menu, which session state keeps, holds a list of names and
+    not the pool's frames.
+    """
+    options = pool_options(group_by) if pool_options is not None else []
 
     def inspect(index: int) -> None:
         if 0 <= index < len(plotted_ids):
@@ -223,6 +237,17 @@ def _overview_menu(
             narrow_to(group_by, str(plotted_ids[index]))
             go_scanpath()
 
+    def omit(index: int) -> None:
+        from .trial_filters_ui import leave_out
+
+        if 0 <= index < len(plotted_ids) and not leave_out(
+            group_by, str(plotted_ids[index]), options
+        ):
+            st.toast(
+                f"Couldn't leave this {group_by} out: the trial filters don't "
+                "list it, or it is all they keep."
+            )
+
     return context_menu.Menu(
         chart_key,
         f"This {group_by}",
@@ -230,6 +255,15 @@ def _overview_menu(
             context_menu.point_item("inspect", f"Inspect this {group_by}", inspect),
             context_menu.point_item(
                 "readings", "Show its readings in Scanpath View", readings
+            ),
+            *(
+                [
+                    context_menu.point_item(
+                        "leave_out", "Leave it out of this analysis", omit
+                    )
+                ]
+                if len(options) > 1
+                else []
             ),
             context_menu.Item("copy", "Copy value", lambda: None, copy_point="x"),
         ],
@@ -407,6 +441,7 @@ def render_corpus_overview(
     font_family: str,
     colors: tuple[str, str],
     layout_host: DeltaGenerator | None = None,
+    pool_options: Callable[[str], list[str]] | None = None,
 ) -> None:
     key = _measure_choice(words, measure_host)
     measure = MEASURES[key]
@@ -496,6 +531,7 @@ def render_corpus_overview(
             group_by,
             page_ids,
             f"{measure.axis_label} by {group_by}. {explanation}",
+            pool_options=pool_options,
         )
     with st.expander(
         "Table and downloads", key="corpus_summary_table", on_change="rerun"

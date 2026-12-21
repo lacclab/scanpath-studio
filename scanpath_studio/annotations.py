@@ -1190,6 +1190,16 @@ def marked_trials() -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
     return starred, flagged
 
 
+def flag_counts() -> dict[tuple[str, str], int]:
+    """How many fixations each ``(participant, trial)`` has flagged for
+    review, counting a fixation flagged on the trial and a screen once."""
+    flags: dict[tuple[str, str], set[str]] = {}
+    for key, entry in live_store().items():
+        if entry.get("flags"):
+            flags.setdefault(_trial_of(key), set()).update(entry["flags"])
+    return {trial: len(fixations) for trial, fixations in flags.items()}
+
+
 def toggle_flag(participant_id: object, trial_id: object, fixation_id: object) -> bool:
     """Flag the trial's fixation ``fixation_id`` for review, or clear its flag
     (on the trial and any of its screens). Returns whether it is flagged now."""

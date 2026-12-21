@@ -394,8 +394,9 @@ export default function (component) {
     }
     return [null, null, null];
   };
-  // A chart's traces as CSV, one row a point: its series, x, y and z (a
-  // heatmap's cell). Plotly holds the drawn values, typed arrays included.
+  // A chart's traces as CSV, one row a value: its series, x, y and z (a
+  // heatmap's cell), as the trace holds them (a histogram's samples, not its
+  // bins). A trace the legend hid is left out.
   const chartCsv = (plot) => {
     const cell = (v) => {
       const text = v === null || v === undefined ? '' : String(v);
@@ -405,7 +406,7 @@ export default function (component) {
     // `_fullData`: Plotly's decoded copy (`data` can still hold the
     // base64-packed arrays the figure was sent with).
     (plot._fullData || plot.data || []).forEach((trace, i) => {
-      if (trace.visible === false) return;
+      if (trace.visible === false || trace.visible === 'legendonly') return;
       const name = trace.name || 'trace ' + (i + 1);
       const xs = trace.x || [];
       const ys = trace.y || [];
@@ -646,6 +647,18 @@ def tidy(items: Sequence[Item | None]) -> list[Item | None]:
     return out
 
 
+def forget_instances(prefix: str, *, keep: int) -> None:
+    """Keep the callables of only the ``keep`` instances whose key starts with
+    ``prefix`` that were drawn last; for menus keyed by what they show, which
+    would otherwise pile up over a session."""
+    state = st.session_state
+    offered = state.get(_OFFERED_KEY, {})
+    named = [k for k in offered if k.startswith(prefix)]
+    if len(named) > keep:
+        stale = set(named[: len(named) - keep])
+        state[_OFFERED_KEY] = {k: v for k, v in offered.items() if k not in stale}
+
+
 def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) -> None:
     """Draw the component into ``host`` with this run's ``menus``.
 
@@ -688,7 +701,9 @@ def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) 
             item.action: item.run for item in menu.items if item is not None
         }
     state = st.session_state
-    state[_OFFERED_KEY] = {**state.get(_OFFERED_KEY, {}), key: offered}
+    # Drawn last, listed last: `forget_instances` drops from the front.
+    kept = {k: v for k, v in state.get(_OFFERED_KEY, {}).items() if k != key}
+    state[_OFFERED_KEY] = {**kept, key: offered}
     main = key == MENU_KEY
     with host:
         _component(key)(

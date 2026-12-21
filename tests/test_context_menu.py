@@ -629,6 +629,48 @@ def test_leaving_a_dot_out_unpicks_it_from_the_pools_narrow_by_filter(state):
     leave.run()
     assert state["filter_participants"] == ["c"]
     assert trial_filters_ui.leave_out("participant", "zz", options) is False
+    # A filter that lists one value (or none) has nothing to leave out.
+    one = corpus_overview._overview_menu("c", "text", ["a"], lambda what: ["a"])
+    assert "leave_out" not in [i.action for i in one.items if i is not None]
+
+
+def test_the_overview_menu_keeps_the_pools_values_not_its_frames(state):
+    from scanpath_studio import corpus_overview
+
+    asked: list[str] = []
+
+    def options(what: str) -> list[str]:
+        asked.append(what)
+        return ["a", "b"]
+
+    menu = corpus_overview._overview_menu("chart", "text", ["a", "b"], options)
+    assert asked == ["text"]
+    leave = next(i for i in menu.items if i is not None and i.action == "leave_out")
+    state[context_menu._POINT_KEY] = {"index": 0}
+    leave.run()
+    assert asked == ["text"] and state["filter_text_id"] == ["b"]
+
+
+def test_chart_menus_keyed_by_what_they_show_do_not_pile_up(state):
+    for n in range(5):
+        _render_as(f"context_menu_chart_{n}")
+    _render_as("context_menu_chart_1")
+    _render_as("context_menu_chips")
+    context_menu.forget_instances("context_menu_chart_", keep=2)
+    assert list(state[context_menu._OFFERED_KEY]) == [
+        "context_menu_chart_4",
+        "context_menu_chart_1",
+        "context_menu_chips",
+    ]
+
+
+def _render_as(key: str) -> None:
+    with patch.object(context_menu, "_component", return_value=_Drawn()):
+        context_menu.render(
+            st.container(),
+            [context_menu.Menu("x", "X", [context_menu.Item("a", "A", lambda: None)])],
+            key=key,
+        )
 
 
 def test_the_pools_narrow_by_options_are_the_panels():
@@ -656,6 +698,9 @@ def test_a_corpus_chart_copies_a_value_only_where_a_point_has_one(state):
         corpus_tab._value_axis(go.Figure(go.Bar(x=[1], y=["a"], orientation="h")))
         == "x"
     )
+    from scanpath_studio.corpus_figures import make_corpus_overview_figure
+
+    assert corpus_tab._value_axis(_overview_figure(make_corpus_overview_figure)) == "x"
     assert actions(go.Figure(go.Violin(y=[1, 2]))) == [
         "copy_csv",
         "copy_image",
@@ -713,3 +758,17 @@ def test_copy_at_export_size_follows_the_print_width_and_dpi(state):
     size = data_panel._menu_export_size()
     assert size["px"] == 300
     assert size["label"] == "25.4 mm, 300 dpi"
+
+
+def _overview_figure(make: Any) -> Any:
+    table = pd.DataFrame(
+        {"text": ["a", "b"], "value": [3.0, 1.0], "lo": [2.0, 0.5], "hi": [4.0, 2.0]}
+    )
+    return make(
+        table,
+        group_col="text",
+        measure_label="TFD",
+        canvas_width=800,
+        base_font_size=12,
+        font_family="sans-serif",
+    )

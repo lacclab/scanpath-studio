@@ -218,8 +218,12 @@ def _overview_menu(
 
     Leaving it out unpicks it in the pool's **Narrow by** filter, whose values
     ``pool_options`` gives, so the trial filters, the recipes and the CLI
-    replaying them all carry it; without ``pool_options`` it is not offered.
+    replaying them all carry it. It is offered while that filter lists more
+    than one value; without ``pool_options``, never. The values are read
+    now, so the menu, which session state keeps, holds a list of names and
+    not the pool's frames.
     """
+    options = pool_options(group_by) if pool_options is not None else []
 
     def inspect(index: int) -> None:
         if 0 <= index < len(plotted_ids):
@@ -236,8 +240,13 @@ def _overview_menu(
     def omit(index: int) -> None:
         from .trial_filters_ui import leave_out
 
-        if pool_options is not None and 0 <= index < len(plotted_ids):
-            leave_out(group_by, str(plotted_ids[index]), pool_options(group_by))
+        if 0 <= index < len(plotted_ids) and not leave_out(
+            group_by, str(plotted_ids[index]), options
+        ):
+            st.toast(
+                f"Couldn't leave this {group_by} out: the trial filters don't "
+                "list it, or it is all they keep."
+            )
 
     return context_menu.Menu(
         chart_key,
@@ -253,7 +262,7 @@ def _overview_menu(
                         "leave_out", "Leave it out of this analysis", omit
                     )
                 ]
-                if pool_options is not None
+                if len(options) > 1
                 else []
             ),
             context_menu.Item("copy", "Copy value", lambda: None, copy_point="x"),

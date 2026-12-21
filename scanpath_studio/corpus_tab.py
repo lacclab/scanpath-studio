@@ -2243,6 +2243,7 @@ def _chart(fig: go.Figure, *, measure_label: str | None = None) -> None:
 
     key = publication_ui.chart_key(fig)
     host = st.container()
+    # A chart, no screen coordinates: not one for `render_true_scale_chart`.
     host.plotly_chart(
         fig,
         width="stretch",
@@ -2253,7 +2254,14 @@ def _chart(fig: go.Figure, *, measure_label: str | None = None) -> None:
     context_menu.render(
         host, [_chart_menu(fig, f"corpus_{key}", key)], key=f"context_menu_{key}"
     )
+    context_menu.forget_instances("context_menu_chart_", keep=_CHART_MENUS_KEPT)
     publication_ui.render(fig, title=title, kind="chart", key=key)
+
+
+#: How many Corpus charts' menus session state keeps: the charts a section
+#: draws at once, with room to spare. Each chart's menu is an instance of its
+#: own, keyed by what the chart shows, so stepping through readers adds one.
+_CHART_MENUS_KEPT = 24
 
 
 def _value_axis(fig: go.Figure) -> str | None:
@@ -2266,7 +2274,10 @@ def _value_axis(fig: go.Figure) -> str | None:
     horizontal = all(
         t.type == "bar" and getattr(t, "orientation", None) == "h" for t in traces
     )
-    return "x" if horizontal else "y"
+    # A dot-and-range chart lists its rows down y by position, named by y's
+    # tick labels, and puts the value on x.
+    rows_down_y = fig.layout.yaxis.ticktext is not None
+    return "x" if horizontal or rows_down_y else "y"
 
 
 def _chart_menu(fig: go.Figure, chart_key: str, workspace: str) -> context_menu.Menu:

@@ -3299,8 +3299,8 @@ class TestSetupWizard:
         # differing coverage reads as two different numbers side by side rather
         # than as a sentence about them in a banner.
         captions = [e.value for e in at.caption]
-        assert any("3 Trial IDs" in c for c in captions), captions
-        assert any("2 Trial IDs" in c for c in captions), captions
+        assert any("3 trials found" in c for c in captions), captions
+        assert any("2 trials found" in c for c in captions), captions
 
     def test_disjoint_trial_ids_warn(self, monkeypatch):
         """When the tables share no trial ids at all (a likely mapping

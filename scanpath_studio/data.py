@@ -4002,7 +4002,7 @@ def unnamed_participant_issues(
         "files are read as one participant, and files holding the same trial "
         "are read as one reading. If each file is a different participant, map "
         "Participant ID to `source_file` (each file's name), or to part of the "
-        "name (**Derive columns from text** when adding a dataset)."
+        "name (**Extract IDs from file names or columns** when adding a dataset)."
     ]
 
 

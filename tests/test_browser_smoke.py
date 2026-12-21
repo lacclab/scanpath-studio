@@ -1830,14 +1830,15 @@ def test_upload_blocker_focuses_its_field_and_a_time_shows_its_conversions(
         field.fill("reading")
         page.get_by_role("option", name="reading", exact=True).click()
         blocker.wait_for(state="detached")
-        # A time column in seconds reads in milliseconds, shown as it maps.
+        # A time column in seconds says so under the field, with a value read
+        # in milliseconds, as it maps.
         duration = page.locator(
             ".st-key-col_map_fix_duration_cell input:not([type=hidden])"
         )
         duration.click()
         duration.fill("looking")
         page.get_by_role("option", name="looking [s]", exact=True).click()
-        page.get_by_text("0.12 → 120 ms, 0.245 → 245 ms", exact=False).wait_for()
+        page.get_by_text("In seconds, detected: 0.12 → 120 ms", exact=False).wait_for()
     finally:
         page.context.close()
 

@@ -842,7 +842,7 @@ def load_scanpath_data(
             ``"Both"`` keeps every eye. The app's *Eye* trial filter; ``render --eye``.
         derive: Columns to make from each file's name (its ``source_file``) before
             the columns are mapped, for IDs that are only in the file names: the
-            import screen's *Derive columns from text*; ``render --derive``. A regex
+            import screen's *Extract IDs*; ``render --derive``. A regex
             whose named groups become columns,
             ``r"(?P<participant>[^_]+)_fixations"``, reads the fixations' and raw
             gaze's file names, and passes over one it matches none of (with a
@@ -874,7 +874,7 @@ def load_scanpath_data(
             its path, or its contents as a dict. It loads the tables as that import
             did: each table's column mapping (where ``word_schema`` /
             ``fix_schema`` is not given; fields it leaves out are auto-detected),
-            its *Derive columns from text* lines (before ``derive``'s rules), its
+            its *Extract IDs* lines (before ``derive``'s rules), its
             kept fields (with ``keep_columns``, kept from whichever table has
             them) and its character-box merge, which ``merge_character_boxes``
             cannot turn off. ``render --setup-file``.
@@ -1028,7 +1028,7 @@ class _LoadOptions:
 
 
 def _setup_derive(setup: ImportSetup | None) -> tuple[Derivation, ...]:
-    """The setup file's *Derive columns from text* lines, as rules."""
+    """The setup file's *Extract IDs* lines, as rules."""
     return () if setup is None else parse_derive(list(setup.derive))
 
 
@@ -1510,7 +1510,7 @@ def load_raw_gaze(
         setup_file: A setup saved with the import screen's *Download setup file*,
             as [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]
             takes it: its Raw gaze mapping (where ``raw_gaze_schema`` is not
-            given) and its *Derive columns from text* lines.
+            given) and its *Extract IDs* lines.
         names: ``"source"`` keeps the table's column names; ``"canonical"`` returns the
             internal ones.
 

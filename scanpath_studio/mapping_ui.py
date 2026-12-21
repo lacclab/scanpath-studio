@@ -12,7 +12,7 @@ too.
 from __future__ import annotations
 
 import html
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, Required, TypedDict, Unpack, cast
 
@@ -45,7 +45,7 @@ from .data_fields import (
     unit_key,
 )
 from .dataset_registry import dataset_display_name
-from .fields import LABEL_GAP, plain, row_label, tooltip
+from .fields import LABEL_GAP, plain, row_label, title_parts, tooltip
 from .icons import ICONS, icon_html, spoken
 from .keyword_check import check_keywords
 from .mapping_document import BOX_FORMAT_EDGES, BOX_FORMAT_ORIGIN
@@ -615,6 +615,64 @@ def _seed_unit_key(state_key: str, default: object) -> None:
     _seed_select_key(state_key, default, list(_UNIT_OPTIONS))
 
 
+def _stored_unit(state_key: str, default: object) -> str | None:
+    """A time field's declared unit as its session key holds it, seeded from
+    ``default`` (the proposal) the first time; ``None`` reads the header."""
+    _seed_unit_key(state_key, default)
+    unit = st.session_state.get(state_key)
+    return str(unit) if unit else None
+
+
+def time_unit_note(df: pd.DataFrame, column: str, declared: str | None) -> str:
+    """The line under a time field whose values are not in milliseconds:
+    the unit, where it comes from, and a value read as milliseconds. Empty for
+    a column in milliseconds, the common case, which needs no note."""
+    factor = time_unit_ms(column, declared)
+    if factor == 1.0:
+        return ""
+    name = _TIME_UNIT_NAMES.get(factor, "another unit")
+    source = "set under More fields" if declared else "detected"
+    sample = time_value_preview(df, column, declared, limit=1)
+    return f"In {name}, {source}" + (f": {sample}" if sample else "")
+
+
+def time_unit_picker(
+    host: DeltaGenerator,
+    *,
+    prefix: str,
+    field_key: str,
+    field_label: str,
+    column: str,
+    proposed: dict[str, Any],
+) -> None:
+    """The unit select of a time field drawn with ``unit_picker`` off: same
+    session key and choices as the one under the field, titled
+    "<field> unit" so it can sit apart from it (the add screen's
+    *More fields*)."""
+    state_key = f"{prefix}_{unit_key(field_key)}"
+    _seed_unit_key(state_key, proposed.get(unit_key(field_key)))
+    detected = _TIME_UNIT_NAMES.get(time_unit_ms(column), "milliseconds")
+    help_text = (
+        f"The unit of {field_label}'s values. By default it comes from the "
+        "header, such as `dur [s]`, or the tracker's documented unit; otherwise "
+        "milliseconds. Change it only when the header does not say."
+    )
+    field_head(host, state_key, f"{field_label} unit", help_text)
+    mapping_editor(prefix).draw(
+        host.selectbox,
+        f"{field_label} unit",
+        options=list(_UNIT_OPTIONS),
+        # "Auto": the header's unit, or milliseconds — short enough to read
+        # whole in a quarter-width cell.
+        format_func=lambda unit: (
+            f"Auto: {detected}" if unit is None else TIME_UNITS[unit].capitalize()
+        ),
+        key=state_key,
+        help=help_text,
+        label_visibility="collapsed",
+    )
+
+
 def _seed_select_key(state_key: str, default: object, options: list[Any]) -> None:
     """Settle one single-column field's key before it is read.
 
@@ -796,6 +854,11 @@ class MappingForm(TypedDict, total=False):
     #: Display names for the offered columns.
     option_labels: dict[str, Any] | None
     box_format_lock: str | None
+    #: Draw a time field's unit select under its column. Off, the unit is read
+    #: from session state and set with :func:`time_unit_picker` (a full form's
+    #: *More fields*, or the caller's), and the field says its unit only when
+    #: it is not milliseconds. Defaults to on only with ``only_keys``.
+    unit_picker: bool
 
 
 _MAPPING_FORM_REQUIRED = ("table_label", "state_key_prefix", "field_specs", "proposed")
@@ -872,11 +935,36 @@ def _required_mapping_keys(field_specs: list[dict[str, Any]]) -> set[str]:
     return required
 
 
-def _stacked_head(
-    cell: DeltaGenerator, field_label: str, help_text: str | None
+#: Fields few datasets have, with how *More fields* names them. A full form
+#: draws them in that fold unless the table already maps them.
+MORE_FIELD_NAMES = {
+    "event_type": "event type",
+    "landing_letter": "landing position",
+    "landing_offset": "landing position",
+}
+
+
+def more_fields_title(keys: Collection[str], *, time_fields: int) -> str:
+    """The *More fields* fold's title: the fields under it, then the time
+    units when the table has a time field."""
+    names = dict.fromkeys(MORE_FIELD_NAMES[key] for key in keys)
+    if time_fields:
+        names["time units" if time_fields > 1 else "time unit"] = None
+    return "More fields: " + ", ".join(names) if names else "More fields"
+
+
+#: Key prefix of a grid cell's title line. `styles.py` gives every such line
+#: one height, so a title with a ✨ button beside it, one with a plain ✨ and
+#: one with nothing all leave their selects on the same line.
+FIELD_HEAD_KEY = "sps_mhead_"
+
+
+def field_head(
+    cell: DeltaGenerator, key: str, field_label: str, help_text: str | None
 ) -> DeltaGenerator:
-    """A grid cell's title line; returns the flag slot beside the title."""
-    head = cell.container()
+    """A grid cell's title line, keyed ``FIELD_HEAD_KEY + key``; returns the
+    flag slot beside the title."""
+    head = cell.container(key=f"{FIELD_HEAD_KEY}{key}")
     label_col, flag_col = head.columns(
         GRID_LABEL_W, gap=None, vertical_alignment="center"
     )
@@ -957,13 +1045,28 @@ class _MappingFormRun:
         # skipped when the caller asks for a subset (`only_keys`) — that is the
         # wizard, which already groups these fields into its own ordered steps.
         self.group_advanced = form.get("only_keys") is None
+        # A full form puts the units under *More fields*; a subset (the add
+        # and edit grids) leaves them to its caller unless asked.
+        self.unit_picker = form.get("unit_picker", not self.group_advanced)
+        #: The full form's time fields, ``(field, label)``, for *More fields*.
+        self.time_fields = [
+            (str(spec["key"]), str(spec["label"]))
+            for spec in self.field_specs
+            if unit_key(str(spec["key"])) in ALL_UNIT_KEYS
+        ]
+        #: The rare fields *More fields* holds: those the table does not map.
+        self.folded = [
+            str(spec["key"])
+            for spec in self.field_specs
+            if self.group_advanced
+            and spec["key"] in MORE_FIELD_NAMES
+            and not self.baseline.get(spec["key"])
+        ]
         self.hosts: dict[str, DeltaGenerator] = {}
-        #: Grid cursor for `columns_per_row > 1`: the current row's columns and
-        #: how many of them are used. Reset whenever the host changes, so the
-        #: Advanced group never continues a row started by the main one.
-        self.grid_cols: Sequence[DeltaGenerator] = []
-        self.grid_used = 0
-        self.grid_host: DeltaGenerator | None = None
+        #: Grid cursor for `columns_per_row > 1`, one per host: the current
+        #: row's columns and how many are used. Per host, so a field drawn
+        #: under *More fields* between two main ones leaves the main row whole.
+        self.grids: dict[int, tuple[Sequence[DeltaGenerator], int]] = {}
         #: The word box's own row. Reserved by `box_format` and drained by the
         #: four sub-field picks that follow it — a separate cursor from the
         #: grid, because the box is *one* top-level spec that expands into
@@ -1019,6 +1122,7 @@ class _MappingFormRun:
                     lambda field_key: self.units.get(unit_key(field_key)),
                 ),
             )
+            self._more_units(mapping)
             _emit_field_tints(self.tint_cells)
         return mapping
 
@@ -1031,6 +1135,10 @@ class _MappingFormRun:
         `_assemble_mapping` interleaves them).
         """
         self.hosts["main"] = st.container()
+        if self.group_advanced and (self.folded or self.time_fields):
+            self.hosts["more"] = st.expander(
+                more_fields_title(self.folded, time_fields=len(self.time_fields))
+            )
         measures_slot = st.container()
         advanced_slot = st.container()
         keys = {spec["key"] for spec in self.field_specs}
@@ -1056,6 +1164,31 @@ class _MappingFormRun:
                 "numbered in blocks. Leave empty otherwise."
             )
 
+    def _more_units(self, mapping: Mapping[str, Any]) -> None:
+        """Each mapped time field's unit, under *More fields*."""
+        more = self.hosts.get("more")
+        if more is None or self.unit_picker:
+            return
+        timed = [
+            (key, label, mapping[key])
+            for key, label in self.time_fields
+            if isinstance(mapping.get(key), str)
+        ]
+        for key, label, column in timed:
+            cell = (
+                self._grid_cell(more) if self.columns_per_row > 1 else more.container()
+            )
+            time_unit_picker(
+                cell,
+                prefix=self.prefix,
+                field_key=key,
+                field_label=title_parts(label)[0],
+                column=column,
+                proposed=self.proposed,
+            )
+        if self.time_fields and not timed:
+            more.caption("Map a time column to set its unit here.")
+
     def _mapped(self, key: str) -> bool:
         """Whether an advanced field is proposed or already holds a column."""
         # `NONE_OPTION` is the literal string the selectbox holds for "not
@@ -1067,7 +1200,10 @@ class _MappingFormRun:
         return bool(self.proposed.get(key) or stored)
 
     def _host_for(self, field_key: str) -> DeltaGenerator:
-        """The container a field's row renders into (main, or Advanced)."""
+        """The container a field's row renders into (main, More fields,
+        or Advanced)."""
+        if field_key in self.folded:
+            return self.hosts["more"]
         if self.group_advanced and field_key in _ADVANCED_MAPPING_KEYS:
             return self.hosts.get("advanced") or self.hosts["main"]
         if self.group_advanced and field_key in _MEASURE_MAPPING_KEYS:
@@ -1076,13 +1212,11 @@ class _MappingFormRun:
 
     def _grid_cell(self, host: DeltaGenerator) -> DeltaGenerator:
         """The next free cell in a `columns_per_row`-wide grid."""
-        if self.grid_host is not host or self.grid_used >= self.columns_per_row:
-            self.grid_cols = host.columns(self.columns_per_row, gap=LABEL_GAP)
-            self.grid_used = 0
-            self.grid_host = host
-        cell = self.grid_cols[self.grid_used]
-        self.grid_used += 1
-        return cell
+        cols, used = self.grids.get(id(host), ((), self.columns_per_row))
+        if used >= self.columns_per_row:
+            cols, used = host.columns(self.columns_per_row, gap=LABEL_GAP), 0
+        self.grids[id(host)] = (cols, used + 1)
+        return cols[used]
 
     def _row(
         self, field_key: str, field_label: str, help_text: str | None
@@ -1101,12 +1235,13 @@ class _MappingFormRun:
         later elements are written, which is what makes the order work.
         """
         host = self._host_for(field_key)
+        head_key = f"{self.prefix}_{field_key}"
         if field_key in _ALL_BOX_KEYS and self.box_used < len(self.box_cells):
             # A box sub-field takes the next cell of the row the box reserved,
             # so the four sit side by side under one heading.
             cell = self.box_cells[self.box_used]
             self.box_used += 1
-            return cell, _stacked_head(cell, field_label, help_text)
+            return cell, field_head(cell, head_key, field_label, help_text)
         if self.stacked:
             # Label over field. Each cell writes its title first and
             # its select second, so across the row the titles line up on one
@@ -1120,7 +1255,7 @@ class _MappingFormRun:
             cell = (
                 self._grid_cell(host) if self.columns_per_row > 1 else host.container()
             )
-            return cell, _stacked_head(cell, field_label, help_text)
+            return cell, field_head(cell, head_key, field_label, help_text)
         label_col, field_col, note_col = host.columns(
             _MAPPING_ROW_W, gap=LABEL_GAP, vertical_alignment="center"
         )
@@ -1272,11 +1407,21 @@ class _MappingFormRun:
             field_col.caption(
                 f"Choose the {_BOX_COORDINATE[field_key]} column for the Words table."
             )
-        declared = None
-        if chosen and unit_key(field_key) in ALL_UNIT_KEYS:
-            declared = self._time_unit(field_col, field_key, chosen)
+        if not chosen or unit_key(field_key) not in ALL_UNIT_KEYS:
+            return None
+        if not self.unit_picker:
+            declared = _stored_unit(
+                f"{self.prefix}_{unit_key(field_key)}",
+                self.proposed.get(unit_key(field_key)),
+            )
             self.units[unit_key(field_key)] = declared
-        if field_key == "duration" and chosen:
+            note = time_unit_note(self.df, chosen, declared)
+            if note:
+                field_col.caption(note)
+            return declared
+        declared = self._time_unit(field_col, field_key, chosen)
+        self.units[unit_key(field_key)] = declared
+        if field_key == "duration":
             _duration_samples(field_col, self.df, chosen, declared)
         return declared
 
@@ -1293,6 +1438,9 @@ class _MappingFormRun:
         fmt_key = f"{self.prefix}_box_format"
         _seed_box_format_key(fmt_key, self.proposed)
         box_host = self.hosts["main"]
+        # The box's row ends the grid row before it: a field after the box
+        # starts a row below it, not in a gap above it.
+        self.grids.pop(id(box_host), None)
         # Title, format radio and the four coordinate selects on **one**
         # line: stacked, they would cost three lines for one field, and the
         # radio would look like a heading for the row beneath rather than
@@ -1522,14 +1670,14 @@ class _FieldFlag(NamedTuple):
 
 
 def _render_field_flag(host: DeltaGenerator, flag: _FieldFlag) -> None:
-    """A mapping row's ✨ flag and its value preview, in the slot beside it.
+    """A mapping row's ✨ flag, in the slot beside its title.
 
-    The ✨ is a **button** while the row is amber and an icon whose
-    tooltip says what detection found otherwise. The preview — a few of the
-    mapped column's values and what the app reads them as — is an icon of its
-    own with a hover tooltip, like every other note on this form; on an amber
-    row it rides on the confirm button's tooltip instead, which is where the
-    eye already is, and keeps the slot one line tall.
+    The ✨ is a **button** while the row is amber and an icon whose tooltip
+    says what detection found otherwise. A few of the mapped column's values —
+    and what the app reads them as — ride on the same tooltip, so the slot holds
+    one glyph and every title line stays one line tall. A field with no ✨ has
+    no value preview of its own: the upload's *Preview the first rows* shows
+    every column.
     """
     hover, preview = flag.hover, flag.preview
     cell_key = flag.cell_key
@@ -1544,23 +1692,16 @@ def _render_field_flag(host: DeltaGenerator, flag: _FieldFlag) -> None:
             args=(flag.state_key,),
         )
         return
-    # Icons only, on the rail's CSS hover (`.sps-fhelp`, 120 ms) rather than
-    # the browser's ~1 s native one.
-    spans = []
-    if hover:
-        spans.append(
-            f'<span class="sps-map-flag sps-fhelp" '
-            f'data-tip="{tooltip(hover)}">'
-            f"{icon_html('auto_detected')}</span>"
-        )
-    if preview:
-        tip = tooltip(preview)
-        spans.append(
-            f'<span class="sps-map-flag sps-map-preview sps-fhelp" tabindex="0" '
-            f'data-tip="{tip}" aria-label="{tip}">{icon_html("preview")}</span>'
-        )
-    if spans:
-        host.markdown("".join(spans), unsafe_allow_html=True)
+    if not hover:
+        return
+    # On the rail's CSS hover (`.sps-fhelp`, 120 ms) rather than the
+    # browser's ~1 s native one.
+    tip = tooltip(hover, preview)
+    host.markdown(
+        f'<span class="sps-map-flag sps-fhelp" tabindex="0" data-tip="{tip}" '
+        f'aria-label="{tip}">{icon_html("auto_detected")}</span>',
+        unsafe_allow_html=True,
+    )
 
 
 def mark_cells(cells_by_state: dict[str, Any]) -> None:

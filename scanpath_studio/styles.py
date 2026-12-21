@@ -2141,7 +2141,10 @@ def get_app_css() -> str:
         padding-right: 0.65rem;
         display: flex;
         flex-direction: column;
-        justify-content: center;
+        /* The table's name at the top, level with its first line of titles,
+           so it reads as the head of the block rather than floating beside
+           its middle. */
+        justify-content: flex-start;
         overflow: hidden;
     }
     /* The title's own `.sps-fhelp` tooltip (the row's `emphasis=True`
@@ -2344,6 +2347,29 @@ def get_app_css() -> str:
         transform: translateY(-1px);
     }
     [class*="st-key-"][class*="_cell_confirm"] button p { font-size: 0.95rem; }
+
+    /* A mapping field's title line (`mapping_ui.field_head`): one height
+       whether its flag slot holds the ✨ button, a plain ✨ or nothing, so
+       across a top-aligned line every select starts at the same height. */
+    [class*="st-key-sps_mhead_"] {
+        min-height: 1.6rem;
+        justify-content: center;
+    }
+    [class*="st-key-sps_mhead_"] [data-testid="stHorizontalBlock"] {
+        min-height: 1.6rem;
+        flex-wrap: nowrap;
+    }
+
+    /* A table name's parenthetical — "(interest areas)" under "Words" — on a
+       line of its own, smaller, so the name is never cut off in its narrow
+       column. */
+    .sps-flabel-sub {
+        display: block;
+        font-size: 0.78rem;
+        font-weight: 400;
+        opacity: 0.75;
+        white-space: normal;
+    }
 
     /* The hairline between the Fixations block and the AOI block, and
        every other block boundary in the mapping part (filename-derive vs.

@@ -1,4 +1,4 @@
-"""Column derivations: the import screen's *Derive columns from text*, as a
+"""Column derivations: the import screen's *Extract IDs*, as a
 script, the CLI and a dataset's recipe write it.
 
 A rule makes columns from the text of one column, the file name in

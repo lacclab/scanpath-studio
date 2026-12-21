@@ -107,9 +107,10 @@ then matches both IDs.
   `screen_size` in the column mapping); on the command line, `--screen-size
   1920x1080` (`render` also reads `--canvas`).
 - Times in milliseconds. A time column whose header names its unit, such as
-  `[s]`, `[μs]` or `[ns]`, is converted. For a column whose header doesn't,
-  pick its unit in the box under the column on the import screen, such as
-  **In seconds**. The unit is saved with the dataset.
+  `[s]`, `[μs]` or `[ns]`, is converted, and the field says so under the
+  column. For a column whose header doesn't, pick its unit under the table's
+  **More fields** on the import screen, such as **Seconds**. The unit is saved
+  with the dataset.
 - Choose the **Trial ID** columns that distinguish trials within a participant.
   For example, when trial numbers restart each session, map session and trial
   number together, in the same order in every table. Studio uses that choice
@@ -123,7 +124,8 @@ then matches both IDs.
   left empty, while counts, skips, regressions and landing positions are
   still computed.
 - A table that holds more than fixations, such as an export with one row per
-  gaze sample or one per eye event: map **Event type** to the column that
+  gaze sample or one per eye event: map **Event type** (under the table's
+  **More fields** unless it was detected) to the column that
   names each row's event (Tobii Pro Lab's `Eye movement type`, SMI BeGaze's
   `Category`). Only the rows that name a fixation (`Fixation`, or `0`) are
   read, and with **Fixation ID** mapped too, the rows that share one
@@ -142,7 +144,7 @@ then matches both IDs.
   fixation at the center of the word. Exports keep the recorded coordinates.
   To place each one where it landed in the word, map **Landing letter** (1 is
   the word's first letter) or **Landing offset (px)** (from the word box's
-  left edge). A blank or out-of-word value uses the center, and the import
+  left edge), under the table's **More fields**. A blank or out-of-word value uses the center, and the import
   says how many did.
 - Word boxes as `x/y/width/height` or EyeLink's `IA_LEFT/RIGHT/TOP/BOTTOM`
 - Raw gaze from a sample report with a column per eye and one for the
@@ -160,7 +162,7 @@ then matches both IDs.
   **Row order** counts the movement from 30 to 20 as forward.
 - Several files for one table, such as one file per trial, are stacked into
   one table, with each file's name in a `source_file` column. When an ID is
-  only in the file name, use **Derive columns from text** to extract it into a
+  only in the file name, use **Extract IDs from file names or columns** to extract it into a
   column you can map. When you click **Apply**, a derived column named like an
   ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it
   is empty. With no Participant ID mapped, Fixations or Raw gaze files that
@@ -205,7 +207,8 @@ For a walkthrough inside the import wizard, choose **Setup help → Show setup g
 3. Under **Recording setup**, enter the **Screen**, **Monitor width** and
    **Text size** if you know them.
 4. Optionally, in the desktop app or a local install, attach the stimulus
-   images from a folder.
+   images: type their path in **Image files**, with the part that changes as
+   a field name in braces, such as `/path/to/images/{text_id}.png`.
 5. Click :material/check: **Add dataset**, then :material/route: **Open in
    Scanpath View** to see its first trial. You can also open the figure from
    **Data Management → Current dataset**.
@@ -291,7 +294,7 @@ the app does.
 
 When a participant or trial ID is only in the file names, such as one export
 per participant named `User 1_fixations.csv` and `User 1_all_gaze.csv`, make
-it a column with `derive=`, as **Derive columns from text** does on the import
+it a column with `derive=`, as **Extract IDs from file names or columns** does on the import
 screen. A regex's named groups become columns, read from each file's name
 (`source_file`) in the fixations and raw gaze; a table whose file names it
 matches none of is passed over. A Words file is often one for every reader,
@@ -328,7 +331,7 @@ mapping leaves it empty, and any derived column can be named in a mapping.
     first takes its own rules: `derive=` in its own loads, and
     `--compare-derive` / `--compare-derive-split` beside `--compare-words`
     (`--compare-derive-c` for C's dataset, `-d` for D's). Share → Code writes
-    the rules of each dataset that used **Derive columns from text**.
+    the rules of each dataset that used **Extract IDs from file names or columns**.
 
 ### Add a dataset from a script
 

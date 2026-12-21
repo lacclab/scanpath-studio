@@ -565,11 +565,10 @@ class TestValuePreview:
         # Amber: on the ✨ confirm button's own tooltip.
         confirm = at.button(key="col_map_fix_duration_cell_confirm")
         assert "Values: 0.12 → 120 ms, 0.3 → 300 ms" in confirm.help
-        # Confirmed: an icon of its own beside the flag.
+        # Confirmed: on the plain ✨'s tooltip, the one icon in the slot.
         confirm.click()
         at.run(timeout=30)
         assert not at.exception, at.exception
-        previews = [
-            str(m.value) for m in at.markdown if "sps-map-preview" in str(m.value)
-        ]
-        assert any("0.12 → 120 ms" in p for p in previews), previews
+        flags = [str(m.value) for m in at.markdown if "sps-map-flag" in str(m.value)]
+        assert any("0.12 → 120 ms" in flag for flag in flags), flags
+        assert not any("sps-map-preview" in flag for flag in flags), flags

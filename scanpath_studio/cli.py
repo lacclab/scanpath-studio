@@ -631,7 +631,7 @@ def _add_setup_file_flags(group: argparse._ActionsContainer) -> None:
         "your --words, --fixations and --raw-gaze (not the --compare-* ones) "
         "as that import did, with its column mapping (where --word-schema, "
         "--fix-schema or --raw-gaze-schema is not given; fields it leaves out "
-        "are auto-detected), its Derive columns from text lines (before "
+        "are auto-detected), its Extract IDs from file names or columns lines (before "
         "--derive), its kept fields (with --keep-columns), its character-box "
         "merge and, where --canvas is not given, its screen. Same as "
         "setup_file= in api.load_scanpath_data.",

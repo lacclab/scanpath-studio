@@ -3536,7 +3536,7 @@ and manage saved work without opening the app:</p>
 </tr>
 <tr>
 <td><a href="#annotations"><code>annotations</code></a></td>
-<td>Read or write a dataset's favorites, tags and notes</td>
+<td>Read or write a dataset's favorites, tags, notes and fixations flagged for review</td>
 </tr>
 <tr>
 <td><a href="#open"><code>open</code></a></td>
@@ -5921,7 +5921,7 @@ and the command exits with an error that names it.</p>
 <td><code>--annotations</code></td>
 <td><code>FILE</code></td>
 <td>—</td>
-<td>An annotations.json (or CSV) of favorites, tags and notes to write into the bundle, for the exported trials.</td>
+<td>An annotations.json (or CSV) of favorites, tags, notes and flagged fixations to write into the bundle, for the exported trials.</td>
 </tr>
 </tbody>
 </table>
@@ -7230,7 +7230,7 @@ In Python, use
 </table>
 </div>
 <h2 id="annotations">annotations<a class="headerlink" href="#annotations" title="Permanent link">&para;</a></h2>
-<p><code>annotations</code> reads and writes the favorites, tags and notes on a dataset: one you
+<p><code>annotations</code> reads and writes the favorites, tags, notes and fixations flagged for review on a dataset: one you
 added, or a built-in or public one such as <code>"Sample data"</code>. <code>export</code> writes the same <code>annotations.json</code> as <strong>Data Management →
 Annotations → Export</strong>, or a CSV table with one row per annotated reading. <code>import</code> reads either: a CSV needs <code>participant_id</code> and
 <code>trial_id</code>, optionally <code>screen_id</code>, and any of <code>favorite</code>, <code>tags</code> (separated by

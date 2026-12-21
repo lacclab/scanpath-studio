@@ -910,7 +910,7 @@ To take a dataset off the list again, use remove_dataset or `scanpath-studio rem
 
 ### Annotations from a script
 
-A script can also read and write the favorites, tags and notes on a dataset you added. A quality-control script can tag the readings it flags, and reviewers find them in the app with the tag filter. An analysis can read back what the reviewers marked.
+A script can also read and write the favorites, tags, notes and fixations flagged for review on a dataset you added. A quality-control script can tag the readings it flags, and reviewers find them in the app with the tag filter. An analysis can read back what the reviewers marked.
 
 ```
 import pandas as pd
@@ -945,7 +945,7 @@ Without a text metadata file, **Texts** has one row per text: its readers, its w
 scanpath-studio texts --example --screen passage -o texts.csv
 ```
 
-**Annotations** lets you review, import and export the dataset’s favorites, tags and notes. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
+**Annotations** lets you review, import and export the dataset’s favorites, tags, notes and fixations flagged for review. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
 
 To switch datasets, open **Dataset library**. Search by name or filter by source, then click a dataset to open its overview. **Select dataset** lists the datasets on this computer; the library also lists the [public datasets](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md) not downloaded yet. **Saved work** shows what will reopen next time. On a local install, **Dataset downloads** lists the public datasets on disk and lets you choose where future downloads go.
 
@@ -1124,12 +1124,12 @@ The [gallery](https://lacclab.github.io/scanpath-studio/dev/gallery/index.md) sh
 
 You can save each of these to a file and load it again:
 
-| What                               | Where                                                                    |
-| ---------------------------------- | ------------------------------------------------------------------------ |
-| figure settings                    | **Share** → **Settings file**                                            |
-| favorites, tags and notes          | **Data Management** → **Current dataset** → **Annotations** → **Export** |
-| column mapping and recording setup | **Edit dataset** → **Download setup file**                               |
-| saved figure designs               | **My presets** → **Export**                                              |
+| What                                                    | Where                                                                    |
+| ------------------------------------------------------- | ------------------------------------------------------------------------ |
+| figure settings                                         | **Share** → **Settings file**                                            |
+| favorites, tags, notes and fixations flagged for review | **Data Management** → **Current dataset** → **Annotations** → **Export** |
+| column mapping and recording setup                      | **Edit dataset** → **Download setup file**                               |
+| saved figure designs                                    | **My presets** → **Export**                                              |
 
 Keep your source data alongside these files, and load the same dataset before restoring them. In the desktop app or a local install, the app also keeps your datasets, annotations and designs between sessions. See **Data Management** → **Saved work → Your session**.
 
@@ -1241,7 +1241,7 @@ Restyle the whole figure in one click, with a ready-made preset or one you saved
 | **Scanpath** / **Heatmap** / **Illustration** | Ready-made presets: fixations and saccades over the text, a word-box heatmap, or a clean schematic.                                                                                                                                                                                                                                                         |
 | **Gaze over time**                            | Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). The line stays flat for each fixation's duration, then jumps to the next fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation. |
 | **Custom**                                    | Restore your last hand-edited figure, including its axes and palette. Before you have edited any setting, or while Custom is already selected, it opens a dialog that points to **Customize** (**Show the settings**, or **Switch to Full** in Essentials) and, in Full with a hand-edited figure selected, offers **Save as a preset**.                    |
-| **My presets**                                | Your saved presets. Click one to apply it. renames it and deletes it.                                                                                                                                                                                                                                                                                       |
+| **My presets**                                | Your saved presets. Click one to apply it. Its menu (or a right-click) applies, updates, renames, duplicates, exports or deletes it.                                                                                                                                                                                                                        |
 | **My presets** →                              | Save the settings on screen as a named preset, to apply again later in one click.                                                                                                                                                                                                                                                                           |
 | **My presets** → **Export** / **Import**      | Download your presets as a file, or load a file of presets, to share a look with co-authors or move your presets to another computer. A preset in the file replaces yours of the same name.                                                                                                                                                                 |
 | **Palette**                                   | Choose **Colorblind-safe**, **Grayscale** for print, or **High contrast**. The swatches preview each palette’s colors. For a grayscale comparison, A has filled markers and solid lines, and B has hollow markers and dashed lines.                                                                                                                         |
@@ -1637,8 +1637,8 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | add_dataset                                                                                                   | Add a dataset to the app's dataset list from a script.                                                                                                                                                                                                                                                                                      |
 | app_link                                                                                                      | A link that opens the local app on a dataset, a reading and a figure.                                                                                                                                                                                                                                                                       |
 | remove_dataset                                                                                                | Remove a dataset from the app's dataset list from a script.                                                                                                                                                                                                                                                                                 |
-| read_annotations                                                                                              | Read the favorites, tags and notes saved on a dataset's readings.                                                                                                                                                                                                                                                                           |
-| write_annotations                                                                                             | Save favorites, tags and notes on a dataset's readings from a script.                                                                                                                                                                                                                                                                       |
+| read_annotations                                                                                              | Read the favorites, tags, notes and flagged fixations saved on a dataset's readings.                                                                                                                                                                                                                                                        |
+| write_annotations                                                                                             | Save favorites, tags, notes and flagged fixations on a dataset's readings from a script.                                                                                                                                                                                                                                                    |
 | AnnotationsWriteResult                                                                                        | What write_annotations did.                                                                                                                                                                                                                                                                                                                 |
 | cache_status                                                                                                  | Describe the recovery cache a local run keeps, without launching the app.                                                                                                                                                                                                                                                                   |
 | clear_cache                                                                                                   | Delete the recovery cache.                                                                                                                                                                                                                                                                                                                  |
@@ -3807,7 +3807,7 @@ Examples:
 sps.remove_dataset("Pilot 3")
 ```
 
-A dataset's favorites, tags and notes can be read and written too, on a dataset you added and on a built-in or public one such as `"Sample data"`: `write_annotations` tags the readings a script flags, so reviewers find them in the app, and `read_annotations` gives back what they marked.
+A dataset's favorites, tags, notes and fixations flagged for review can be read and written too, on a dataset you added and on a built-in or public one such as `"Sample data"`: `write_annotations` tags the readings a script flags, so reviewers find them in the app, and `read_annotations` gives back what they marked.
 
 ```
 flags = pd.DataFrame({"participant_id": ["p01"], "trial_id": ["3"], "tags": "Review"})
@@ -3821,7 +3821,7 @@ sps.read_annotations("Pilot 3")
 read_annotations(dataset)
 ```
 
-Read the favorites, tags and notes saved on a dataset's readings.
+Read the favorites, tags, notes and flagged fixations saved on a dataset's readings.
 
 What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from the app's saved work on this computer: what reviewers marked in the app, for an analysis to use. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Sample data"` or `"PoTeC"`. An app that is open saves an edit within moments of it being made.
 
@@ -3834,7 +3834,9 @@ Returns:
 - `DataFrame` – One row per annotated reading: participant_id, trial_id,
 - `DataFrame` – screen_id on a dataset recorded over several screens (blank on an
 - `DataFrame` – annotation of the whole trial), favorite (bool), tags (a list of
-- `DataFrame` – text) and note (text, "" when none). Ids are text, spelled as the
+- `DataFrame` – text), note (text, "" when none) and, once any reading has one,
+- `DataFrame` – flagged_for_review (the fixation_id of each fixation flagged for
+- `DataFrame` – review, as a list of text). Ids are text, spelled as the
 - `DataFrame` – app's trial picker lists them. The columns carry these names whatever the
 - `DataFrame` – dataset calls its own, as the app's annotations.json does. Empty, with
 - `DataFrame` – the same columns, when the dataset has no annotations.
@@ -3857,18 +3859,18 @@ excluded = marked[marked["tags"].map(lambda tags: "To exclude" in tags)]
 write_annotations(dataset, annotations, *, mode='merge')
 ```
 
-Save favorites, tags and notes on a dataset's readings from a script.
+Save favorites, tags, notes and flagged fixations on a dataset's readings from a script.
 
 A quality-control script can tag the readings it flags, and reviewers find them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial filters. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Sample data"`; the annotations are saved with it on this computer, as the 🗂️ **Data** page's **Annotations → Import** saves an imported file.
 
-In `"merge"` mode a reading's tags are added to the ones it has, and a favorite or note you give replaces its own; what a row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which adds new readings and keeps or swaps a reading's whole entry. `"replace"` makes the dataset's annotations exactly the ones given, and is refused when none of the given readings is in the dataset, so a file made for another dataset deletes nothing.
+In `"merge"` mode a reading's tags and flagged fixations are added to the ones it has, and a favorite or note you give replaces its own; what a row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which adds new readings and keeps or swaps a reading's whole entry. `"replace"` makes the dataset's annotations exactly the ones given, and is refused when none of the given readings is in the dataset, so a file made for another dataset deletes nothing.
 
 Each reading is looked up in the dataset's tables, as the trial picker lists it. One the dataset does not have is left out and listed in the result's `unknown`. A public corpus, and a hand-drawn sample you may have edited, are not loaded to check: every reading given is saved, and one the dataset lacks is never shown. A browser tab that has the app open shows the new annotations once reloaded. Edits made in it in the meantime are kept beside them, except an edit of the same reading, which the tab reports as a conflict.
 
 Parameters:
 
 - **`dataset`** (`str`) – The name the dataset list shows, ignoring case. The sample data is also found by its token, "Bundled demo".
-- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – A table with participant_id, trial_id (or unique_trial_id, which wins when there are both, as the trial picker lists it), optionally screen_id, and any of favorite (true/false), tags (a list, or text with tags separated by ;) and note — what read_annotations returns. Rows on the same reading add their tags together. Or the app's exported annotations.json: its records, the parsed file, or the path to it, where two records on one reading must agree. A path ending in .csv is read as a table.
+- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – A table with participant_id, trial_id (or unique_trial_id, which wins when there are both, as the trial picker lists it), optionally screen_id, and any of favorite (true/false), tags (a list, or text with tags separated by ;), note and flagged_for_review (fixation_id values, given as tags are) — what read_annotations returns. Rows on the same reading add their tags together. Or the app's exported annotations.json: its records, the parsed file, or the path to it, where two records on one reading must agree. A path ending in .csv is read as a table.
 - **`mode`** (`str`, default: `'merge'` ) – "merge" (the default) or "replace".
 
 Returns:
@@ -4039,21 +4041,21 @@ Raises:
 
 `scanpath-studio` launches the app. Use these commands to create figures and manage saved work without opening the app:
 
-| Command                                     | What it does                                                                 |
-| ------------------------------------------- | ---------------------------------------------------------------------------- |
-| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                                               |
-| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file                      |
-| [`export`](#export)                         | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
-| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor                 |
-| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have                      |
-| [`recipe`](#recipe)                         | Recreate a Corpus Analysis table and its chart from its saved recipe         |
-| [`add`](#add)                               | Add your tables to the app's dataset list                                    |
-| [`remove`](#remove)                         | Remove a dataset you added from that list                                    |
-| [`annotations`](#annotations)               | Read or write a dataset's favorites, tags and notes                          |
-| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure                 |
-| [`cache`](#cache)                           | Show or clear the recovery cache                                             |
-| [`version`](#version)                       | Show the build, and whether a newer release is out                           |
-| [`cite`](#cite)                             | Print how to cite Scanpath Studio                                            |
+| Command                                     | What it does                                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                                                    |
+| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file                           |
+| [`export`](#export)                         | Write many trials' figures and tables to one ZIP, as the app's Export bundle      |
+| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor                      |
+| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have                           |
+| [`recipe`](#recipe)                         | Recreate a Corpus Analysis table and its chart from its saved recipe              |
+| [`add`](#add)                               | Add your tables to the app's dataset list                                         |
+| [`remove`](#remove)                         | Remove a dataset you added from that list                                         |
+| [`annotations`](#annotations)               | Read or write a dataset's favorites, tags, notes and fixations flagged for review |
+| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure                      |
+| [`cache`](#cache)                           | Show or clear the recovery cache                                                  |
+| [`version`](#version)                       | Show the build, and whether a newer release is out                                |
+| [`cite`](#cite)                             | Print how to cite Scanpath Studio                                                 |
 
 Each command takes `--help`, and `scanpath-studio --version` prints the version. If you mistype a command, the CLI suggests the closest match.
 
@@ -4667,16 +4669,16 @@ Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one 
 
 **Options**
 
-| Option               | Value                    | Default   | Description                                                                                                  |
-| -------------------- | ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------ |
-| `-o` `--output`      | `PATH`                   | required  | The .zip to write.                                                                                           |
-| `--formats`          | `LIST`                   | `png,svg` | The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).                  |
-| `--tables`           | `LIST`                   | —         | The tables, comma-separated: fixations, raw-gaze, word-measures (default: none).                             |
-| `--table-format`     | `csv`, `parquet`, `both` | `csv`     | The tables' file format (default: csv).                                                                      |
-| `--combine-trials`   | switch                   | —         | Write each table once under aggregate/, every trial in it, instead of one file per trial.                    |
-| `--separable-layers` | switch                   | —         | Also write each figure's layers as separate files under layers/.                                             |
-| `--no-settings-file` | switch                   | —         | Leave out each figure's settings file, plot_config.json.                                                     |
-| `--annotations`      | `FILE`                   | —         | An annotations.json (or CSV) of favorites, tags and notes to write into the bundle, for the exported trials. |
+| Option               | Value                    | Default   | Description                                                                                                                     |
+| -------------------- | ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `-o` `--output`      | `PATH`                   | required  | The .zip to write.                                                                                                              |
+| `--formats`          | `LIST`                   | `png,svg` | The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).                                     |
+| `--tables`           | `LIST`                   | —         | The tables, comma-separated: fixations, raw-gaze, word-measures (default: none).                                                |
+| `--table-format`     | `csv`, `parquet`, `both` | `csv`     | The tables' file format (default: csv).                                                                                         |
+| `--combine-trials`   | switch                   | —         | Write each table once under aggregate/, every trial in it, instead of one file per trial.                                       |
+| `--separable-layers` | switch                   | —         | Also write each figure's layers as separate files under layers/.                                                                |
+| `--no-settings-file` | switch                   | —         | Leave out each figure's settings file, plot_config.json.                                                                        |
+| `--annotations`      | `FILE`                   | —         | An annotations.json (or CSV) of favorites, tags, notes and flagged fixations to write into the bundle, for the exported trials. |
 
 **Trials (every trial by default; the app's Trials to include)**
 
@@ -5006,7 +5008,7 @@ The link is the one **Share** → **Link** writes for the same view. Settings it
 
 ## annotations
 
-`annotations` reads and writes the favorites, tags and notes on a dataset: one you added, or a built-in or public one such as `"Sample data"`. `export` writes the same `annotations.json` as **Data Management → Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by `;`, so a tag can't contain one in a CSV) and `note`. Importing adds a reading's tags to the ones it has, and a favorite or note in the file replaces its own; a blank stays as it was. This differs from the app's **Import**, which keeps or swaps a reading's whole entry. `--replace` makes the dataset's annotations exactly the file's, and is refused when none of the file's readings is in the dataset. Readings the dataset does not have are listed and left out; on a public corpus or a hand-drawn sample, which are not loaded to check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.
+`annotations` reads and writes the favorites, tags, notes and fixations flagged for review on a dataset: one you added, or a built-in or public one such as `"Sample data"`. `export` writes the same `annotations.json` as **Data Management → Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by `;`, so a tag can't contain one in a CSV) and `note`. Importing adds a reading's tags to the ones it has, and a favorite or note in the file replaces its own; a blank stays as it was. This differs from the app's **Import**, which keeps or swaps a reading's whole entry. `--replace` makes the dataset's annotations exactly the file's, and is refused when none of the file's readings is in the dataset. Readings the dataset does not have are listed and left out; on a public corpus or a hand-drawn sample, which are not loaded to check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.
 
 ```
 scanpath-studio annotations import "Pilot 3" qc_flags.csv
@@ -5824,6 +5826,10 @@ Developed with AI assistance. Cross-check results before publishing.
 - Corpus Analysis → Groups can compare datasets: add other datasets under Edit groups → Compare with datasets, and the groups split by the new Dataset field. Each added dataset can be filtered on its own (participants, texts, trial fields). Their recipes replay with `scanpath-studio recipe --compare-words/--compare-sample/--compare-example` or `run_analysis_recipe(compared_datasets=…)`, and `combine_datasets` stacks datasets in Python.
 - Scanpaths C and D in Compare now have B's trial controls: a slider and ◀ ▶ to page through their trials, a sort menu and their own trial filters, and their trial ids read as B's do.
 - Scanpath B's row in Compare has a ✕: scanpath C takes B's place with its reading and settings, D takes C's, and with B alone Compare turns off.
+- Flag a fixation for review from its right-click menu: a dashed ring marks it on the figure on screen, the data panel ticks it in a ⚑ column, Data Management's Annotations table lists the flagged fixations, and the flags are saved with the trial's annotations (a `flagged_for_review` list in `annotations.json`, a column of `read_annotations` / `write_annotations` and `scanpath-studio annotations`). Earlier versions read such a file without its flags. "Replay from this fixation" opens the replay at that fixation.
+- Right-click for a menu of what you can do there: on the Scanpath figure (a fixation, saccade line, word box or empty space), the replay, the preset tiles, a saved preset (whose ⋯ now holds the same actions, plus Export), the rail's layer rows, Undo and Redo (jump several steps), the ◀ ▶ trial steps (first, last, nearest starred or flagged trial), the dataset and trial pickers, the trial summary chips, the Compare rows (swap with A, open alone, use A's filters), the Corpus overview dots and the Data Management dataset table. A word box selects its fixations, copies its measures or opens its text in Corpus Analysis; the figure can be copied at screen or export size.
+- A comparison drawn side by side or top and bottom has a right-click menu on each compared scanpath's panel: swap it with A, open it alone, give it A's trial filters or remove it; any panel copies the figure as an image.
+- Corpus Analysis charts have a right-click menu: copy a point's value, the chart's data as CSV or the chart as an image, or open its export workspace; an Overview dot can be left out of the analysis, which unpicks it in the trial filters; a participant profile's trial table counts each trial's fixations flagged for review.
 
 ### Changed
 

@@ -184,7 +184,7 @@ To take a dataset off the list again, use remove_dataset or `scanpath-studio rem
 
 ### Annotations from a script
 
-A script can also read and write the favorites, tags and notes on a dataset you added. A quality-control script can tag the readings it flags, and reviewers find them in the app with the tag filter. An analysis can read back what the reviewers marked.
+A script can also read and write the favorites, tags, notes and fixations flagged for review on a dataset you added. A quality-control script can tag the readings it flags, and reviewers find them in the app with the tag filter. An analysis can read back what the reviewers marked.
 
 ```
 import pandas as pd
@@ -219,7 +219,7 @@ Without a text metadata file, **Texts** has one row per text: its readers, its w
 scanpath-studio texts --example --screen passage -o texts.csv
 ```
 
-**Annotations** lets you review, import and export the dataset’s favorites, tags and notes. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
+**Annotations** lets you review, import and export the dataset’s favorites, tags, notes and fixations flagged for review. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
 
 To switch datasets, open **Dataset library**. Search by name or filter by source, then click a dataset to open its overview. **Select dataset** lists the datasets on this computer; the library also lists the [public datasets](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md) not downloaded yet. **Saved work** shows what will reopen next time. On a local install, **Dataset downloads** lists the public datasets on disk and lets you choose where future downloads go.
 

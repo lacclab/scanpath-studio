@@ -2,21 +2,21 @@
 
 `scanpath-studio` launches the app. Use these commands to create figures and manage saved work without opening the app:
 
-| Command                                     | What it does                                                                 |
-| ------------------------------------------- | ---------------------------------------------------------------------------- |
-| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                                               |
-| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file                      |
-| [`export`](#export)                         | Write many trials' figures and tables to one ZIP, as the app's Export bundle |
-| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor                 |
-| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have                      |
-| [`recipe`](#recipe)                         | Recreate a Corpus Analysis table and its chart from its saved recipe         |
-| [`add`](#add)                               | Add your tables to the app's dataset list                                    |
-| [`remove`](#remove)                         | Remove a dataset you added from that list                                    |
-| [`annotations`](#annotations)               | Read or write a dataset's favorites, tags and notes                          |
-| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure                 |
-| [`cache`](#cache)                           | Show or clear the recovery cache                                             |
-| [`version`](#version)                       | Show the build, and whether a newer release is out                           |
-| [`cite`](#cite)                             | Print how to cite Scanpath Studio                                            |
+| Command                                     | What it does                                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| [`scanpath-studio`](#launch-the-app), `run` | Launch the app                                                                    |
+| [`render`](#render)                         | Write one trial's scanpath, heatmap or replay to a file                           |
+| [`export`](#export)                         | Write many trials' figures and tables to one ZIP, as the app's Export bundle      |
+| [`publication`](#publication)               | Export a saved figure recipe or open it as an offline editor                      |
+| [`corpus`](#corpus)                         | Render a corpus figure from a tidy CSV you already have                           |
+| [`recipe`](#recipe)                         | Recreate a Corpus Analysis table and its chart from its saved recipe              |
+| [`add`](#add)                               | Add your tables to the app's dataset list                                         |
+| [`remove`](#remove)                         | Remove a dataset you added from that list                                         |
+| [`annotations`](#annotations)               | Read or write a dataset's favorites, tags, notes and fixations flagged for review |
+| [`open`](#open)                             | Open the app on a dataset you added, at a reading and figure                      |
+| [`cache`](#cache)                           | Show or clear the recovery cache                                                  |
+| [`version`](#version)                       | Show the build, and whether a newer release is out                                |
+| [`cite`](#cite)                             | Print how to cite Scanpath Studio                                                 |
 
 Each command takes `--help`, and `scanpath-studio --version` prints the version. If you mistype a command, the CLI suggests the closest match.
 
@@ -630,16 +630,16 @@ Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one 
 
 **Options**
 
-| Option               | Value                    | Default   | Description                                                                                                  |
-| -------------------- | ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------ |
-| `-o` `--output`      | `PATH`                   | required  | The .zip to write.                                                                                           |
-| `--formats`          | `LIST`                   | `png,svg` | The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).                  |
-| `--tables`           | `LIST`                   | —         | The tables, comma-separated: fixations, raw-gaze, word-measures (default: none).                             |
-| `--table-format`     | `csv`, `parquet`, `both` | `csv`     | The tables' file format (default: csv).                                                                      |
-| `--combine-trials`   | switch                   | —         | Write each table once under aggregate/, every trial in it, instead of one file per trial.                    |
-| `--separable-layers` | switch                   | —         | Also write each figure's layers as separate files under layers/.                                             |
-| `--no-settings-file` | switch                   | —         | Leave out each figure's settings file, plot_config.json.                                                     |
-| `--annotations`      | `FILE`                   | —         | An annotations.json (or CSV) of favorites, tags and notes to write into the bundle, for the exported trials. |
+| Option               | Value                    | Default   | Description                                                                                                                     |
+| -------------------- | ------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `-o` `--output`      | `PATH`                   | required  | The .zip to write.                                                                                                              |
+| `--formats`          | `LIST`                   | `png,svg` | The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).                                     |
+| `--tables`           | `LIST`                   | —         | The tables, comma-separated: fixations, raw-gaze, word-measures (default: none).                                                |
+| `--table-format`     | `csv`, `parquet`, `both` | `csv`     | The tables' file format (default: csv).                                                                                         |
+| `--combine-trials`   | switch                   | —         | Write each table once under aggregate/, every trial in it, instead of one file per trial.                                       |
+| `--separable-layers` | switch                   | —         | Also write each figure's layers as separate files under layers/.                                                                |
+| `--no-settings-file` | switch                   | —         | Leave out each figure's settings file, plot_config.json.                                                                        |
+| `--annotations`      | `FILE`                   | —         | An annotations.json (or CSV) of favorites, tags, notes and flagged fixations to write into the bundle, for the exported trials. |
 
 **Trials (every trial by default; the app's Trials to include)**
 
@@ -969,7 +969,7 @@ The link is the one **Share** → **Link** writes for the same view. Settings it
 
 ## annotations
 
-`annotations` reads and writes the favorites, tags and notes on a dataset: one you added, or a built-in or public one such as `"Sample data"`. `export` writes the same `annotations.json` as **Data Management → Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by `;`, so a tag can't contain one in a CSV) and `note`. Importing adds a reading's tags to the ones it has, and a favorite or note in the file replaces its own; a blank stays as it was. This differs from the app's **Import**, which keeps or swaps a reading's whole entry. `--replace` makes the dataset's annotations exactly the file's, and is refused when none of the file's readings is in the dataset. Readings the dataset does not have are listed and left out; on a public corpus or a hand-drawn sample, which are not loaded to check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.
+`annotations` reads and writes the favorites, tags, notes and fixations flagged for review on a dataset: one you added, or a built-in or public one such as `"Sample data"`. `export` writes the same `annotations.json` as **Data Management → Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by `;`, so a tag can't contain one in a CSV) and `note`. Importing adds a reading's tags to the ones it has, and a favorite or note in the file replaces its own; a blank stays as it was. This differs from the app's **Import**, which keeps or swaps a reading's whole entry. `--replace` makes the dataset's annotations exactly the file's, and is refused when none of the file's readings is in the dataset. Readings the dataset does not have are listed and left out; on a public corpus or a hand-drawn sample, which are not loaded to check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.
 
 ```
 scanpath-studio annotations import "Pilot 3" qc_flags.csv

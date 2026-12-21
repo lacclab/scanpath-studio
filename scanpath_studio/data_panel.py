@@ -922,6 +922,9 @@ export default function (component) {
         items.push('-', { header: 'Figure' });
         if (zoomed(gd)) items.push({ action: 'reset_zoom', label: 'Reset zoom' });
         items.push({ action: 'copy_image', label: 'Copy figure as image' });
+        if (d.menu_export) {
+          items.push({ action: 'copy_export', label: 'Copy at export size (' + d.menu_export.label + ')' });
+        }
         if (d.menu_trial) {
           items.push({ action: 'trial:export', label: 'Export figure…' });
           items.push({ action: 'trial:share', label: 'Share this view…' });
@@ -961,6 +964,21 @@ export default function (component) {
             const Plotly = gd.ownerDocument.defaultView.Plotly;
             const png = Plotly
               ? Plotly.toImage(gd, { format: 'png', scale: 2 }).then((url) => fetch(url)).then((r) => r.blob())
+              : Promise.reject(new Error('no figure'));
+            menu.copy(png, ...at);
+            return;
+          }
+          if (action === 'copy_export') {
+            // The PNG Export → Current figure writes: its print width at its
+            // dpi, else the figure's own size at the export scale.
+            const Plotly = gd.ownerDocument.defaultView.Plotly;
+            const size = d.menu_export;
+            const width = gd.layout.width || gd._fullLayout.width;
+            const height = gd.layout.height || gd._fullLayout.height;
+            const scale = size.px ? size.px / width : size.scale;
+            const png = Plotly
+              ? Plotly.toImage(gd, { format: 'png', width, height, scale })
+                .then((url) => fetch(url)).then((r) => r.blob())
               : Promise.reject(new Error('no figure'));
             menu.copy(png, ...at);
             return;
@@ -1727,11 +1745,41 @@ def _render_link(
             "menu_word_copy": menu.word_copy,
             "menu_corpus": figure.spatial and menu_trial is not None,
             "menu_compare": menu_trial is not None and _can_compare(),
+            "menu_export": _menu_export_size(),
         },
         on_pick_change=_on_pick,
         on_menu_change=_on_menu,
         height=0,
     )
+
+
+def _menu_export_size() -> dict[str, Any]:
+    """Export → Current figure's PNG size, for *Copy at export size*: its
+    print width in pixels (``px``, ``None`` for the screen size) and the scale
+    used without one, with a label naming it."""
+    from .export import DEFAULT_PRINT_DPI, print_width_px
+    from .session_keys import (
+        EXPORT_FIGURE_DPI,
+        EXPORT_FIGURE_WIDTH,
+        EXPORT_FIGURE_WIDTH_UNIT,
+    )
+    from .tabs import _PNG_EXPORT_SCALE
+
+    state = st.session_state
+    width = state.get(EXPORT_FIGURE_WIDTH)
+    if not width:
+        return {
+            "px": None,
+            "scale": _PNG_EXPORT_SCALE,
+            "label": f"{_PNG_EXPORT_SCALE}× screen",
+        }
+    unit = state.get(EXPORT_FIGURE_WIDTH_UNIT) or "mm"
+    dpi = int(state.get(EXPORT_FIGURE_DPI) or DEFAULT_PRINT_DPI)
+    return {
+        "px": print_width_px(float(width), unit, dpi),
+        "scale": _PNG_EXPORT_SCALE,
+        "label": f"{float(width):g} {unit}, {dpi} dpi",
+    }
 
 
 def render_closed_link(

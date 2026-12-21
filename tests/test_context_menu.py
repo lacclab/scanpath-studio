@@ -630,3 +630,13 @@ def test_a_dataset_row_offers_remove_only_for_a_dataset_you_added(state):
     demo = actions[context_menu.css_key(f"dsrow_{app._dataset_row_slug('demo')}")]
     assert mine[-1] == "remove"
     assert "remove" not in demo
+
+
+def test_copy_at_export_size_follows_the_print_width_and_dpi(state):
+    assert data_panel._menu_export_size()["px"] is None
+    state["export_figure_width"] = 25.4
+    state["export_figure_width_unit"] = "mm"
+    state["export_figure_dpi"] = 300
+    size = data_panel._menu_export_size()
+    assert size["px"] == 300
+    assert size["label"] == "25.4 mm, 300 dpi"

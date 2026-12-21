@@ -1256,12 +1256,13 @@ def _design_more_menu(
     digest = design_row_key(name).removeprefix(_DESIGN_ROW_PREFIX)
     # Material icons rather than emoji: emoji render at whatever size and
     # baseline the platform font decides, which sits them high and unaligned
-    # in their buttons. `spoken` names the icon for screen readers.
+    # in their buttons. The label names the icon for screen readers; the
+    # ``iconpop_`` key has `styles.py` clip it off screen.
     with (
         host.popover(
-            spoken(f"More for preset {name}"),
+            f"More for preset {name}",
             icon=ICONS["more"],
-            key=f"design_more_{digest}",
+            key=f"iconpop_design_more_{digest}",
             width="stretch",
             help="Apply, update, rename, duplicate, export or delete this preset.",
         ),

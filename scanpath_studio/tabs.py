@@ -1184,7 +1184,7 @@ _FIT_WINDOW_MIN_PX = 420
 #: The current figure's PNG — the Export subtab's and the plot camera's — is
 #: raster, so it renders at 3× to stay crisp; SVG and PDF are vector and stay at
 #: 1×. The bundles keep their own PNG-scale control.
-_PNG_EXPORT_SCALE = 3
+PNG_EXPORT_SCALE = 3
 
 
 def _true_scale_plot_id(key: str) -> str:
@@ -1239,7 +1239,7 @@ def render_true_scale_chart(
     Those panels stay zoom-free.
 
     The modebar's camera saves at the figure's own size and
-    `_PNG_EXPORT_SCALE` instead of Plotly's 1×, and as ``download_name``.png
+    `PNG_EXPORT_SCALE` instead of Plotly's 1×, and as ``download_name``.png
     when given — the Scanpath view's figures pass the Export subtab's file name,
     so the camera saves the same PNG. The others keep Plotly's ``newplot.png``.
 
@@ -1318,7 +1318,7 @@ def _true_scale_plot_html(
             "format": "png",
             "width": width,
             "height": height,
-            "scale": _PNG_EXPORT_SCALE,
+            "scale": PNG_EXPORT_SCALE,
         },
     }
     if download_name:
@@ -1595,10 +1595,10 @@ def _print_size_setting() -> dict[str, Any]:
 
 def _png_scale(figure_width: int) -> float:
     """The PNG's ``scale``: the print width at its dpi, else the screen size at
-    `_PNG_EXPORT_SCALE`."""
+    `PNG_EXPORT_SCALE`."""
     size = _print_size_setting()
     if not size["width"]:
-        return _PNG_EXPORT_SCALE
+        return PNG_EXPORT_SCALE
     return print_width_px(size["width"], size["unit"], size["dpi"]) / figure_width
 
 
@@ -1624,7 +1624,7 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
         min_value=1.0,
         max_value=2000.0,
         step=1.0,
-        placeholder=f"{_PNG_EXPORT_SCALE}× screen size",
+        placeholder=f"{PNG_EXPORT_SCALE}× screen size",
         key=EXPORT_FIGURE_WIDTH,
         help=width_help,
         label_visibility="collapsed",
@@ -1837,7 +1837,7 @@ def _figure_download_data(
         fmt=fmt.lower(),
         width=int(fig.layout.width or canvas_width),
         height=int(fig.layout.height or canvas_height),
-        scale=_PNG_EXPORT_SCALE if fmt == "PNG" else 1,
+        scale=PNG_EXPORT_SCALE if fmt == "PNG" else 1,
     )
 
 

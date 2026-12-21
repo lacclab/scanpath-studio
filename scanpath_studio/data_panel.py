@@ -918,6 +918,7 @@ export default function (component) {
         }
         if (stepButton('prev')) items.push({ action: 'step:prev', label: 'Previous trial' });
         if (stepButton('next')) items.push({ action: 'step:next', label: 'Next trial' });
+        if (d.menu_compare) items.push({ action: 'trial:compare', label: 'Compare with another trial…' });
         items.push('-', { header: 'Figure' });
         if (zoomed(gd)) items.push({ action: 'reset_zoom', label: 'Reset zoom' });
         items.push({ action: 'copy_image', label: 'Copy figure as image' });
@@ -926,6 +927,9 @@ export default function (component) {
           items.push({ action: 'trial:share', label: 'Share this view…' });
         }
         items.push('-', { header: 'Figure settings' });
+        const layerOn = (key) => (d.menu_layers || []).some((l) => l.key === key && l.on);
+        if (layerOn('global_show_heatmap')) settings('heatmap', 'Heatmap style…');
+        if (layerOn('global_show_raw_gaze')) settings('rawgaze', 'Raw gaze style…');
         settings('screen', 'Screen & framing…');
         settings('axis_text', 'Titles and ticks…');
         settings('labels', 'Title & labels…');
@@ -1472,6 +1476,8 @@ _MENU_SETTINGS = frozenset(
         "labels",
         "legends",
         "hover",
+        "heatmap",
+        "rawgaze",
     }
 )
 
@@ -1571,6 +1577,15 @@ def _replay_from() -> None:
     start_animation()
 
 
+def _can_compare() -> bool:
+    """Whether Compare can be switched on for the figure shown: an
+    illustration has no compared form."""
+    from .controls import static_plot_view
+
+    state = st.session_state
+    return not state.get(SINGLE_COMPARE_TOGGLE) and static_plot_view() != "illustration"
+
+
 def _menu_trial(scope: tuple[object, ...]) -> dict[str, object] | None:
     """The trial facts the figure's menu shows, and remember which trial it is.
 
@@ -1608,6 +1623,9 @@ def _on_trial_action(what: str) -> None:
     }
     if what == "star" and isinstance(trial, tuple) and len(trial) == 3:
         toggle_star(*trial)
+    elif what == "compare" and _can_compare():
+        # Compare's B row opens above the figure, its trial picker first.
+        st.session_state[SINGLE_COMPARE_TOGGLE] = True
     elif what in subtabs:
         context_menu.open_subtab(subtabs[what])
 
@@ -1708,6 +1726,7 @@ def _render_link(
             "menu_word_fix": menu.word_fix,
             "menu_word_copy": menu.word_copy,
             "menu_corpus": figure.spatial and menu_trial is not None,
+            "menu_compare": menu_trial is not None and _can_compare(),
         },
         on_pick_change=_on_pick,
         on_menu_change=_on_menu,

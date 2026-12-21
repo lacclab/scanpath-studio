@@ -399,3 +399,14 @@ def test_replay_from_a_fixation_starts_the_replay(state):
     with patch.object(controls, "on_animation_change"):
         _menu(state, action="replay")
     assert state[SINGLE_ANIMATE] is True
+
+
+def test_compare_from_the_figure_turns_compare_on_unless_it_cant(state):
+    from scanpath_studio.session_keys import SINGLE_COMPARE_TOGGLE
+
+    with patch.object(controls, "static_plot_view", return_value="illustration"):
+        _menu(state, action="trial", what="compare")
+    assert not state.get(SINGLE_COMPARE_TOGGLE)
+    with patch.object(controls, "static_plot_view", return_value="scanpath"):
+        _menu(state, action="trial", what="compare")
+    assert state[SINGLE_COMPARE_TOGGLE] is True

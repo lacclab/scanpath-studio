@@ -5533,7 +5533,10 @@ def _snapped_fixations(
 
 
 def _arc_headroom(
-    drawn: pd.DataFrame, fields: tuple[str, str], y_range: list[Any]
+    drawn: pd.DataFrame,
+    fields: tuple[str, str],
+    y_range: list[Any],
+    window: tuple[tuple[float, float] | None, tuple[float, float] | None] | None = None,
 ) -> list[Any]:
     """``y_range`` grown upward to hold the tallest saccade arch over
     ``drawn``, plus 2% of the view.
@@ -5545,7 +5548,13 @@ def _arc_headroom(
     endpoints (to a line's top edge, by default), so arcs over the recorded
     positions would under-reserve. The range only ever grows — past the
     screen's top edge, in the whole-monitor view, when an arc reaches it — so
-    the screen is always shown whole and a schematic arc is never cut off."""
+    without a set window the screen is always shown whole and a schematic arc
+    is never cut off.
+
+    ``window`` is an axis range the user set, ``(x_limits, y_limits)``: then
+    only the saccades with both ends inside it count, so a window on part of
+    the text is not stretched to hold arcs drawn outside it. The window acts
+    as a crop: an arc that crosses its edge is clipped there."""
     if len(drawn) <= 1:
         return y_range
     fo = in_fixation_order(drawn)
@@ -5556,6 +5565,13 @@ def _arc_headroom(
         x0, y0, x1, y1 = fxv[i], fyv[i], fxv[i + 1], fyv[i + 1]
         if not np.isfinite((x0, y0, x1, y1)).all():
             continue
+        if window is not None and not (
+            _in_limits(x0, window[0])
+            and _in_limits(x1, window[0])
+            and _in_limits(y0, window[1])
+            and _in_limits(y1, window[1])
+        ):
+            continue
         # The curve's true peak, not its t=0.5 point — for endpoints that
         # differ in y the parabola crests higher than the midpoint sample.
         apex = min(apex, _arch_apex_y(x0, y0, x1, y1, _ARCH_FRAC))
@@ -5563,6 +5579,14 @@ def _arc_headroom(
         return y_range
     margin = 0.02 * abs(y_range[0] - y_range[1])
     return [y_range[0], min(y_range[1], apex - margin)]
+
+
+def _in_limits(value: float, limits: tuple[float, float] | None) -> bool:
+    """Whether ``value`` lies within ``limits`` (``None`` = no limit set)."""
+    if limits is None:
+        return True
+    lo, hi = sorted(float(v) for v in limits)
+    return lo <= value <= hi
 
 
 def _static_view(
@@ -5588,7 +5612,12 @@ def _static_view(
     headroom = 0
     if spatial and settings.show_saccades and settings.saccade_render_mode == "Arc":
         plain = fit_display_size(*size, x_range, y_range, spatial_axes=True)
-        y_range = _arc_headroom(drawn, fields, y_range)
+        window = (
+            (settings.x_range, settings.y_range)
+            if settings.x_range is not None or settings.y_range is not None
+            else None
+        )
+        y_range = _arc_headroom(drawn, fields, y_range, window)
         roomy = fit_display_size(*size, x_range, y_range, spatial_axes=True)
         # Only while the room grows the figure downward at the same width.
         if roomy[0] == plain[0]:

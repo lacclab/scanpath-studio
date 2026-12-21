@@ -65,6 +65,11 @@ class Item(NamedTuple):
     copy: str | None = None
     #: A rail settings menu (`controls._plot_menu` slug) the browser opens.
     settings: str | None = None
+    #: Offered only over a chart's point (the one under the pointer), which
+    #: :func:`picked_point` hands to ``run``.
+    point: bool = False
+    #: Over a point, the browser copies its ``"x"`` or ``"y"`` itself.
+    copy_point: str | None = None
 
 
 def _nothing() -> None:
@@ -395,18 +400,37 @@ export default function (component) {
       const r = focusTarget.getBoundingClientRect();
       x = r.left + 8; y = r.bottom + 2;
     }
+    // A chart's point under the pointer, as Plotly last hovered it.
+    const plot = el.querySelector('.js-plotly-plot');
+    const hover = plot && plot._hoverdata && plot._hoverdata[0];
+    const point = hover ? {
+      index: hover.pointIndex ?? hover.pointNumber, curve: hover.curveNumber,
+      x: hover.x, y: hover.y,
+    } : null;
+    const items = [];
+    for (const it of spec.items) {
+      if (it !== '-' && it.point && !point) continue;
+      if (it === '-' && (!items.length || items[items.length - 1] === '-')) continue;
+      items.push(it);
+    }
+    while (items.length && items[items.length - 1] === '-') items.pop();
+    if (!items.length) return false;
     menu.show({
-      x, y, title: spec.title, items: spec.items, themeFrom: source.host,
+      x, y, title: spec.title, items, themeFrom: source.host,
       returnFocus: focusTarget,
       onPick: (action) => {
-        const item = spec.items.find((it) => it && it.action === action);
+        const item = items.find((it) => it && it.action === action);
         if (item && typeof item.copy === 'string') {
           menu.copy(item.copy, x, y);
           return;
         }
+        if (item && item.copy_point && point) {
+          menu.copy(String(point[item.copy_point]), x, y);
+          return;
+        }
         if (item && item.settings && menu.openSettings(item.settings)) return;
         state.nonce += 1;
-        source.send('pick', { target: spec.name, action, nonce: state.nonce });
+        source.send('pick', { target: spec.name, action, nonce: state.nonce, point });
       },
     });
     return true;
@@ -424,6 +448,19 @@ export default function (component) {
       }
     }, true);
     menu.longPress(document, (x, y, node) => !menu.editable(node) && open(x, y, node));
+    // Plotly takes a right button press on a chart for a click, which would
+    // select the point (and rerun the app) under the menu. A chart whose menu
+    // names points keeps the press to the menu.
+    const keepRightPress = (e) => {
+      if (e.button !== 2) return;
+      const [source, cls] = targetOf(e.target);
+      if (!source) return;
+      const spec = source.data.targets[cls];
+      if (spec.items.some((it) => it && it.point)) e.stopPropagation();
+    };
+    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'pointerup']) {
+      document.addEventListener(type, keepRightPress, true);
+    }
   }
 
   // A subtab picked on the last run: bring the subtab bar into view.
@@ -515,6 +552,29 @@ def open_subtab(label: str) -> None:
     st.session_state[PENDING_SUBTAB_KEY] = True
 
 
+#: The chart point the last pick was made over: ``{"index", "curve", "x", "y"}``.
+_POINT_KEY = "_context_menu_point"
+
+
+def picked_point() -> Mapping[str, Any] | None:
+    """The chart point a pick being run was made over, or ``None``."""
+    point = st.session_state.get(_POINT_KEY)
+    return point if isinstance(point, Mapping) else None
+
+
+def point_item(action: str, label: str, run: Callable[[int], object]) -> Item:
+    """An item offered over a chart's point, which runs ``run`` with the
+    point's index in its trace."""
+
+    def over_point() -> None:
+        point = picked_point()
+        index = point.get("index") if point is not None else None
+        if isinstance(index, int):
+            run(index)
+
+    return Item(action, label, over_point, point=True)
+
+
 def _on_pick(instance: str = MENU_KEY) -> None:
     """``on_pick_change``: run the picked item, if this run offered it."""
     state = st.session_state
@@ -524,6 +584,7 @@ def _on_pick(instance: str = MENU_KEY) -> None:
         pick = result.get("pick")
     if not isinstance(pick, Mapping):
         return
+    state[_POINT_KEY] = pick.get("point")
     every = cast(
         "Mapping[str, Mapping[str, Mapping[str, Callable[[], object]]]]",
         state.get(_OFFERED_KEY, {}),
@@ -569,6 +630,11 @@ def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) 
                 spec["copy"] = item.copy
             if item.settings is not None:
                 spec["settings"] = item.settings
+            if item.point:
+                spec["point"] = True
+            if item.copy_point is not None:
+                spec["copy_point"] = item.copy_point
+                spec["point"] = True
             items.append(spec)
         if not items:
             continue

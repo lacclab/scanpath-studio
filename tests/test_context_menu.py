@@ -566,3 +566,48 @@ def test_a_trials_tags_offer_a_filter_and_their_removal(state):
         assert state["filter_req_tags"] == ["odd"]
         items[1].run()
     assert store[("p1", "t1")] == {"star": True, "tags": ["check"], "note": "n"}
+
+
+def test_a_point_item_runs_with_the_point_the_pick_was_made_over(state):
+    seen: list[int] = []
+    data = _render(
+        [
+            context_menu.Menu(
+                "chart",
+                "Chart",
+                [
+                    context_menu.point_item("inspect", "Inspect", seen.append),
+                    context_menu.Item("copy", "Copy", lambda: None, copy_point="x"),
+                ],
+            )
+        ]
+    )
+    specs = data["targets"]["st-key-chart"]["items"]
+    assert specs[0]["point"] is True and specs[1]["copy_point"] == "x"
+    state[context_menu.MENU_KEY] = {
+        "pick": {"target": "chart", "action": "inspect", "nonce": 1, "point": None}
+    }
+    context_menu._on_pick()
+    state[context_menu.MENU_KEY] = {
+        "pick": {
+            "target": "chart",
+            "action": "inspect",
+            "nonce": 2,
+            "point": {"index": 3, "curve": 0, "x": 1.5, "y": 3},
+        }
+    }
+    context_menu._on_pick()
+    assert seen == [3]
+
+
+def test_a_dot_of_the_overview_inspects_or_opens_its_readings(state):
+    from scanpath_studio import corpus_overview
+
+    menu = corpus_overview._overview_menu("chart", "text", ["a", "b"])
+    inspect, readings = (i for i in menu.items if i is not None and i.point)
+    state[context_menu._POINT_KEY] = {"index": 1}
+    inspect.run()
+    assert state["corpus_inspect_text"] == "b"
+    readings.run()
+    assert state["filter_text_id"] == ["b"]
+    assert state["main_nav"] == "Scanpath Visualization"

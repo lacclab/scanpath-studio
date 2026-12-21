@@ -28,6 +28,8 @@ def sample():
         ("critical_span_style", None, "None"),
         ("saccade_color_mode", "by-type", "By type"),
         ("saccade_color_mode", "by-direction", "Forward / regression"),
+        ("raw_gaze_color_mode", "one-color", "One color"),
+        ("raw_gaze_color_mode", "TIME", "By time"),
         ("saccade_render_mode", "arc", "Arc"),
         ("saccade_style", "Dashed", "dash"),
         ("saccade_style", "DOT", "dot"),

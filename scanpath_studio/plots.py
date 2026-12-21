@@ -5089,42 +5089,37 @@ def _add_raw_gaze_layer(
     settings: FigureSettings,
     fixations: pd.DataFrame | None = None,
 ) -> bool:
-    """Add the raw-gaze sample-point scatter (time-coloured when available).
+    """Add the raw-gaze sample-point scatter, coloured by ``raw_gaze_color_mode``.
 
     Returns ``True`` if the trace was added with a legend entry
     (``show_raw_gaze_legend``), so the caller can mark the legend active (it
     reserves margin for the legend). ``raw_gaze`` is ``None`` when
-    the samples are not drawn. ``raw_gaze_color`` is the flat colour used when
-    the data carries no ``timestamp_ms`` — when it does, the samples stay
-    time-mapped (Viridis) since that is the more informative default and a
-    flat colour would throw it away. Samples imported without a clock carry
-    ``sample_index`` instead: coloured by that order, with the legend titled
-    *Sample order* and the hover saying ``sample n`` — never milliseconds.
+    the samples are not drawn. *One color* draws every sample in
+    ``raw_gaze_color``. *By time* maps ``timestamp_ms`` onto Viridis; samples
+    imported without a clock carry ``sample_index`` instead and are coloured by
+    that order, with the legend titled *Sample order*. Samples with neither take
+    ``raw_gaze_color``. The hover names the time or the sample number in either
+    mode, and never gives a sample number in milliseconds.
     """
     fields = (settings.x_field, settings.y_field)
     if raw_gaze is None or not chart_axes.drawable_raw_samples(
         fields, raw_gaze, fixations
     ):
         return False
-    legend_title = None
+    # What a sample is ordered by, which its hover says in either mode.
+    order: pd.Series | None = None
+    when = ""
     if "timestamp_ms" in raw_gaze.columns:
-        color_vals = raw_gaze["timestamp_ms"]
-        colorscale = "Viridis"
-        customdata = raw_gaze["timestamp_ms"]
+        order = raw_gaze["timestamp_ms"]
         when = "<br>Timestamp: %{customdata} ms"
     elif SAMPLE_INDEX in raw_gaze.columns:
-        # No clock (the import mapped none): coloured by the samples' order,
-        # and said so — a ramp with no title would read as time.
-        color_vals = raw_gaze[SAMPLE_INDEX]
-        colorscale = "Viridis"
-        customdata = raw_gaze[SAMPLE_INDEX]
+        order = raw_gaze[SAMPLE_INDEX]
         when = "<br>Sample #: %{customdata}"
-        legend_title = "Sample order"
-    else:
-        color_vals = settings.raw_gaze_color
-        colorscale = None
-        customdata = None
-        when = ""
+    on_scale = order is not None and settings.raw_gaze_color_mode != "One color"
+    # A scale over the samples' order is named: untitled it would read as time.
+    legend_title = (
+        "Sample order" if on_scale and "timestamp_ms" not in raw_gaze else None
+    )
     fig.add_trace(
         go.Scatter(
             x=raw_gaze[fields[0]],
@@ -5132,8 +5127,8 @@ def _add_raw_gaze_layer(
             mode="markers",
             marker=dict(
                 size=settings.raw_gaze_marker_size,
-                color=color_vals,
-                colorscale=colorscale,
+                color=order if on_scale else settings.raw_gaze_color,
+                colorscale="Viridis" if on_scale else None,
                 opacity=settings.raw_gaze_opacity,
                 showscale=False,
             ),
@@ -5143,7 +5138,7 @@ def _add_raw_gaze_layer(
                 + when
                 + "<extra></extra>"
             ),
-            customdata=customdata,
+            customdata=order,
             legendgroup="raw_gaze" if legend_title else None,
             legendgrouptitle_text=legend_title,
             name="Raw gaze",
@@ -5538,7 +5533,10 @@ def _snapped_fixations(
 
 
 def _arc_headroom(
-    drawn: pd.DataFrame, fields: tuple[str, str], y_range: list[Any]
+    drawn: pd.DataFrame,
+    fields: tuple[str, str],
+    y_range: list[Any],
+    window: tuple[tuple[float, float] | None, tuple[float, float] | None] | None = None,
 ) -> list[Any]:
     """``y_range`` grown upward to hold the tallest saccade arch over
     ``drawn``, plus 2% of the view.
@@ -5550,7 +5548,13 @@ def _arc_headroom(
     endpoints (to a line's top edge, by default), so arcs over the recorded
     positions would under-reserve. The range only ever grows — past the
     screen's top edge, in the whole-monitor view, when an arc reaches it — so
-    the screen is always shown whole and a schematic arc is never cut off."""
+    without a set window the screen is always shown whole and a schematic arc
+    is never cut off.
+
+    ``window`` is an axis range the user set, ``(x_limits, y_limits)``: then
+    only the saccades with both ends inside it count, so a window on part of
+    the text is not stretched to hold arcs drawn outside it. The window acts
+    as a crop: an arc that crosses its edge is clipped there."""
     if len(drawn) <= 1:
         return y_range
     fo = in_fixation_order(drawn)
@@ -5561,6 +5565,13 @@ def _arc_headroom(
         x0, y0, x1, y1 = fxv[i], fyv[i], fxv[i + 1], fyv[i + 1]
         if not np.isfinite((x0, y0, x1, y1)).all():
             continue
+        if window is not None and not (
+            _in_limits(x0, window[0])
+            and _in_limits(x1, window[0])
+            and _in_limits(y0, window[1])
+            and _in_limits(y1, window[1])
+        ):
+            continue
         # The curve's true peak, not its t=0.5 point — for endpoints that
         # differ in y the parabola crests higher than the midpoint sample.
         apex = min(apex, _arch_apex_y(x0, y0, x1, y1, _ARCH_FRAC))
@@ -5568,6 +5579,14 @@ def _arc_headroom(
         return y_range
     margin = 0.02 * abs(y_range[0] - y_range[1])
     return [y_range[0], min(y_range[1], apex - margin)]
+
+
+def _in_limits(value: float, limits: tuple[float, float] | None) -> bool:
+    """Whether ``value`` lies within ``limits`` (``None`` = no limit set)."""
+    if limits is None:
+        return True
+    lo, hi = sorted(float(v) for v in limits)
+    return lo <= value <= hi
 
 
 def _static_view(
@@ -5593,7 +5612,12 @@ def _static_view(
     headroom = 0
     if spatial and settings.show_saccades and settings.saccade_render_mode == "Arc":
         plain = fit_display_size(*size, x_range, y_range, spatial_axes=True)
-        y_range = _arc_headroom(drawn, fields, y_range)
+        window = (
+            (settings.x_range, settings.y_range)
+            if settings.x_range is not None or settings.y_range is not None
+            else None
+        )
+        y_range = _arc_headroom(drawn, fields, y_range, window)
         roomy = fit_display_size(*size, x_range, y_range, spatial_axes=True)
         # Only while the room grows the figure downward at the same width.
         if roomy[0] == plain[0]:
@@ -8535,6 +8559,8 @@ def _add_replay_legend_entries(
                 style.get("raw_gaze_color") or style["fix_color"]
                 if dual
                 else _RAW_GAZE_LEGEND_COLOR
+                if _samples_by_time(settings, dual=dual)
+                else settings.raw_gaze_color
             )
             fig.add_trace(_raw_gaze_legend_entry(trace, color, settings))
     if (
@@ -8620,7 +8646,7 @@ def _replay_readings(
         samples_for_side = cast("pd.DataFrame", scene.canvas.samples[clock["side"]])
         readings.append(_sample_reading(scene, clock))
         layers.traces.append(dict(x=[], y=[]))
-        if not dual and not samples_for_side.empty:
+        if _samples_by_time(settings, dual=dual) and not samples_for_side.empty:
             fig.data[idx].marker.update(
                 cmin=float(samples_for_side["timestamp_ms"].iloc[0]),
                 cmax=float(samples_for_side["timestamp_ms"].iloc[-1]),
@@ -8642,6 +8668,12 @@ def _replay_readings(
     return readings
 
 
+def _samples_by_time(settings: FigureSettings, *, dual: bool) -> bool:
+    """Whether a replay colours its samples by time: one reading's do in *By
+    time*; two readings' samples take their scanpath's colour."""
+    return not dual and settings.raw_gaze_color_mode != "One color"
+
+
 def _sample_reading(scene: _ReplayCast, clock: Mapping[str, Any]) -> dict[str, Any]:
     """The replay script of one scanpath's raw gaze samples."""
     settings, dual = scene.canvas.settings, scene.dual
@@ -8659,7 +8691,7 @@ def _sample_reading(scene: _ReplayCast, clock: Mapping[str, Any]) -> dict[str, A
         timestamps=samples_for_side["timestamp_ms"].tolist(),
         x=samples_for_side["x"].tolist(),
         y=samples_for_side["y"].tolist(),
-        time_color=not dual,
+        time_color=_samples_by_time(settings, dual=dual),
     )
     missing, missing_times = replay_frames.missing_steps(samples_for_side)
     if missing.size:
@@ -9130,8 +9162,7 @@ def _add_track_raw_gaze(
     )
 
 
-# A single reading's samples are coloured by time on Viridis; their legend
-# swatch takes the ramp's middle.
+# The legend swatch of samples coloured by time on Viridis: the ramp's middle.
 _RAW_GAZE_LEGEND_COLOR = "#21918c"
 
 

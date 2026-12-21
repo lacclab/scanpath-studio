@@ -1,8 +1,8 @@
 """A setup file saved with the import screen's ⬇️ Download setup file, read
 for a script or the command line.
 
-The file replays an import: each table's column mapping, the *Derive columns
-from text* lines, the kept fields, *Merge character boxes into word boxes* and
+The file replays an import: each table's column mapping, the *Extract IDs
+from file names or columns* lines, the kept fields, *Merge character boxes into word boxes* and
 the recording setup. ``api.load_scanpath_data(setup_file=…)``,
 ``load_raw_gaze``, ``add_dataset`` and the CLI's ``--setup-file`` read it here,
 as the import screen's *Start from → A setup file* does, so the same file
@@ -47,7 +47,7 @@ class ImportSetup:
 
     #: Each table's saved mapping, as the import screen's form holds it.
     schemas: Mapping[TableKind, Mapping[str, Any]] = field(default_factory=dict)
-    #: The applied *Derive columns from text* lines, as the screen records them.
+    #: The applied *Extract IDs* lines, as the screen records them.
     derive: tuple[dict[str, object], ...] = ()
     #: Every table's kept fields in one list, as ``keep_columns=`` takes them.
     keep_columns: tuple[str, ...] = ()
@@ -132,7 +132,7 @@ def _schemas(mapping: object) -> dict[TableKind, dict[str, Any]]:
 
 
 def _derive_lines(section: object) -> tuple[dict[str, object], ...]:
-    """The applied lines, unless the screen's *Derive columns from text*
+    """The applied lines, unless the screen's *Extract IDs*
     switch was saved off."""
     if not isinstance(section, Mapping):
         return ()

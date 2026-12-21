@@ -76,7 +76,7 @@ Schemas = Mapping[str, Schema | None]
 #: The ``source_recipe`` step :attr:`KeptUpload.aggregate_char_boxes` names.
 AGGREGATE_STEP = "aggregate_char_boxes"
 
-#: *Derive columns from text*'s two ways of making columns, as its lines name them.
+#: *Extract IDs*'s two ways of making columns, as its lines name them.
 SPLIT_MODE = "Split on a delimiter"
 REGEX_MODE = "Extract with a regex"
 
@@ -91,7 +91,7 @@ TABLE_TITLES = {
 
 
 class DeriveLine(NamedTuple):
-    """One applied line of *Derive columns from text*: the columns it made from
+    """One applied line of *Extract IDs*: the columns it made from
     ``column``'s text, split on ``delimiter`` or extracted by ``pattern``."""
 
     mode: str
@@ -229,7 +229,7 @@ class KeptTable:
     #: The columns kept beyond the mapping (with those normalization reads by
     #: name); ``None`` keeps every recognized optional field and nothing else.
     keep: frozenset[str] | None = None
-    #: The applied *Derive columns from text* lines that read this table.
+    #: The applied *Extract IDs* lines that read this table.
     derive: tuple[DeriveLine, ...] = ()
     #: The columns the add read as text, its ids and its word text, whatever
     #: the mapping: read as text again, so the mapping saved untouched reads

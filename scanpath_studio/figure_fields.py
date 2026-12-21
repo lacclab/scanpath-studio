@@ -60,6 +60,7 @@ from .figure_style import (
     HIGHLIGHTED_TEXT_COLOR,
     MARKER_SIZE_SCALES,
     ORDER_LABEL_POSITIONS,
+    RAW_GAZE_COLOR_MODES,
     SACCADE_ARROW_SIZE_BOUNDS,
     SACCADE_COLOR,
     SACCADE_COLOR_MODES,
@@ -189,6 +190,9 @@ class FigureSettings:
     fixation_colorscale: str = DEFAULT_FIXATION_COLORSCALE
     heatmap_colorscale: str = DEFAULT_HEATMAP_COLORSCALE
     show_raw_gaze: bool = False
+    #: "By time" falls back to ``raw_gaze_color`` for samples with neither a
+    #: clock nor an order.
+    raw_gaze_color_mode: str = "By time"
     raw_gaze_color: str = "#888888"
     raw_gaze_marker_size: float = 4.0
     raw_gaze_opacity: float = 0.6
@@ -831,11 +835,21 @@ FIELDS: tuple[Field, ...] = (
         metavar="NAME",
     ),
     Switch("show_raw_gaze"),
+    Choice(
+        "raw_gaze_color_mode",
+        values=RAW_GAZE_COLOR_MODES,
+        aliases={"time": "By time", "one": "One color"},
+        views=ONE_SCANPATH,
+        help="Color raw gaze samples by recorded time (sample order without "
+        "timestamps), or all in --raw-gaze-color (default: by-time). In a "
+        "comparison, each scanpath's samples are drawn in its color instead.",
+    ),
     Color(
         "raw_gaze_color",
-        views=STATIC_ONLY,
-        help="Raw gaze sample color (default: #888888). In a comparison, each "
-        "scanpath's samples are drawn in its color instead.",
+        views=ONE_SCANPATH,
+        help="Raw gaze sample color for --raw-gaze-color-mode one-color, and for "
+        "samples with neither timestamps nor an order (default: #888888). In a "
+        "comparison, each scanpath's samples are drawn in its color instead.",
         metavar="COLOR",
     ),
     Number(

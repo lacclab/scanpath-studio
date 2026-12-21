@@ -93,6 +93,7 @@ def row_label(
     *,
     emphasis: bool = False,
     muted: bool = False,
+    subtitle: str | None = None,
 ) -> None:
     """Render one row's title into its own (left) column.
 
@@ -112,23 +113,39 @@ def row_label(
     among plainer ones on the same screen (the upload wizard's own table
     titles among their neighbouring mapping fields). ``muted`` adds
     ``.sps-fsub`` — quieter, for a row's caption under its group's title, or a
-    unit beside a box.
+    unit beside a box. ``subtitle`` goes on a smaller line of its own under the
+    title (`.sps-flabel-sub`), for a name too long for its column in one line.
     """
     text = plain(label)
     emph = (" sps-flabel-emph" if emphasis else "") + (" sps-fsub" if muted else "")
+    sub = (
+        f'<span class="sps-flabel-sub">{html.escape(plain(subtitle))}</span>'
+        if subtitle
+        else ""
+    )
     if not help:
         host.markdown(
-            f'<span class="sps-flabel{emph}">{html.escape(text)}</span>',
+            f'<span class="sps-flabel{emph}">{html.escape(text)}</span>{sub}',
             unsafe_allow_html=True,
         )
         return
-    tip = tooltip(text, help)
+    tip = tooltip(f"{text} {subtitle}" if subtitle else text, help)
     host.markdown(
         f'<span class="sps-fhelp" data-tip="{tip}" aria-label="{tip}">'
         f'<span class="sps-flabel sps-flabel-help{emph}">{html.escape(text)}</span>'
-        "</span>",
+        f"{sub}</span>",
         unsafe_allow_html=True,
     )
+
+
+def title_parts(label: str) -> tuple[str, str | None]:
+    """A table name and its parenthetical, apart — ``"Words (interest
+    areas)"`` is ``("Words", "(interest areas)")`` — for `row_label`'s
+    ``subtitle``; a name with none is itself and ``None``."""
+    name, sep, rest = label.partition(" (")
+    if not sep or not rest.endswith(")"):
+        return label, None
+    return name, f"({rest}"
 
 
 #: Widget kinds that take a ``wrap=`` argument. Streamlit resolves ``wrap=None``

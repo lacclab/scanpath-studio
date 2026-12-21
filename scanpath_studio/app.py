@@ -4432,6 +4432,82 @@ def _stimulus_images_draft(token: str) -> dict[str, str] | None:
     return typed or {}
 
 
+def stimulus_path_key(folder_key: str) -> str:
+    """The session key of *Image files*, the one field that edits the folder
+    at ``folder_key`` and the file-name pattern beside it."""
+    return f"{folder_key}_path"
+
+
+def split_stimulus_path(path: str) -> tuple[str, str]:
+    """*Image files* as ``(folder, pattern)``: the folder is everything up to
+    the last separator before the first ``{field}``, the pattern the rest. A
+    path with no ``{field}`` is a folder, read with the default pattern."""
+    text = path.strip()
+    brace = text.find("{")
+    if brace < 0:
+        return _folder_part(text), DEFAULT_STIMULUS_IMAGE_PATTERN
+    cut = max(text.rfind("/", 0, brace), text.rfind("\\", 0, brace))
+    if cut < 0:
+        return "", text
+    return _folder_part(text[: cut + 1]), text[cut + 1 :]
+
+
+def _folder_part(text: str) -> str:
+    """A folder without the separators and spaces it ends in; the root
+    (a path of separators alone) keeps its first."""
+    return re.sub(r"[\s/\\]+$", "", text) or text.strip()[:1]
+
+
+def join_stimulus_path(folder: str, pattern: str) -> str:
+    """The folder and pattern as one *Image files* path; empty without a
+    folder."""
+    folder = folder.strip()
+    if not folder:
+        return ""
+    sep = "\\" if "\\" in folder and "/" not in folder else "/"
+    pattern = pattern.strip() or DEFAULT_STIMULUS_IMAGE_PATTERN
+    return re.sub(r"[\s/\\]+$", "", folder) + sep + pattern
+
+
+def _stimulus_pair(folder: object, pattern: object) -> tuple[str, str]:
+    """A folder and pattern as *Image files* would split them back: the
+    pattern is moot without a folder."""
+    folder_text = str(folder or "").strip()
+    pattern_text = str(pattern or "").strip() or DEFAULT_STIMULUS_IMAGE_PATTERN
+    return folder_text, pattern_text if folder_text else DEFAULT_STIMULUS_IMAGE_PATTERN
+
+
+def commit_stimulus_path(folder_key: str, pattern_key: str) -> None:
+    """Write *Image files* — typed text included, when a button is pressed
+    without leaving the field — into the folder and pattern keys it edits."""
+    path_key = stimulus_path_key(folder_key)
+    commit_deferred_edits(path_key)
+    if path_key in st.session_state:
+        _split_into(path_key, folder_key, pattern_key)
+
+
+def _split_into(path_key: str, folder_key: str, pattern_key: str) -> tuple[str, str]:
+    """Write *Image files* into the folder and pattern keys when its text
+    changed since it was last built or split, and note what it wrote, so a
+    later change to them from elsewhere can be told from this one.
+
+    An untouched field leaves them as they are: a stored pair need not split
+    back the way it was joined (a pattern under a subfolder, or one with no
+    ``{field}``), and opening the editor must not change it.
+    """
+    text = str(st.session_state.get(path_key) or "")
+    if text == st.session_state.get(f"{path_key}_text"):
+        return _stimulus_pair(
+            st.session_state.get(folder_key), st.session_state.get(pattern_key)
+        )
+    folder, pattern = split_stimulus_path(text)
+    st.session_state[folder_key] = folder
+    st.session_state[pattern_key] = pattern
+    st.session_state[f"{path_key}_from"] = _stimulus_pair(folder, pattern)
+    st.session_state[f"{path_key}_text"] = text
+    return folder, pattern
+
+
 def render_stimulus_images_fields(
     host: DeltaGenerator,
     folder_key: str,
@@ -4439,11 +4515,16 @@ def render_stimulus_images_fields(
     *,
     saved: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
-    """*Stimulus images*' two fields — the folder and the filename pattern —
-    seeded from ``saved`` (a dataset's stored source) the first time they draw.
+    """*Stimulus images*' one field, *Image files* — the folder and the
+    file-name pattern as one path — seeded from ``saved`` (a dataset's stored
+    source) the first time it draws.
 
-    The add screen and ✏️ Edit dataset ask the same question, so they draw it
-    the same way; returns what is typed now.
+    The folder and the pattern are still kept apart, under ``folder_key`` and
+    ``pattern_key``, as saved datasets and setup files hold them: the field is
+    rebuilt from them whenever something else set them (a setup file, a
+    reset), and split back into them as it is typed in. The add screen and
+    ✏️ Edit dataset ask the same question, so they draw it the same way;
+    returns the folder and pattern typed now.
     """
     if folder_key not in st.session_state:
         st.session_state[folder_key] = (saved or {}).get("folder", "")
@@ -4451,34 +4532,40 @@ def render_stimulus_images_fields(
         st.session_state[pattern_key] = (saved or {}).get(
             "pattern", DEFAULT_STIMULUS_IMAGE_PATTERN
         )
-    # Each title carries its help as the dotted underline, as every other
-    # field on these screens does, not a `?` icon.
-    folder_help = (
-        "A folder on this computer with one screenshot per text or trial, drawn "
-        "under the scanpath. Saved with the dataset. Share links don't include it."
+    path_key = stimulus_path_key(folder_key)
+    held = _stimulus_pair(
+        st.session_state.get(folder_key), st.session_state.get(pattern_key)
     )
-    row_label(host, "Image folder", folder_help)
+    # Rebuilt only when the folder or pattern changed since the field last
+    # wrote them: otherwise the field holds what was typed, which wins.
+    if (
+        path_key not in st.session_state
+        or st.session_state.get(f"{path_key}_from") != held
+    ):
+        joined = join_stimulus_path(*held)
+        st.session_state[path_key] = joined
+        st.session_state[f"{path_key}_from"] = held
+        st.session_state[f"{path_key}_text"] = joined
+    # The title carries its help as the dotted underline, as every other
+    # field on these screens does, not a `?` icon.
+    path_help = (
+        "Where the screenshot of each text or trial is: its folder, then its "
+        "file name with the app's field names in braces, {text_id}, {trial_id} "
+        "or {participant_id}. Subfolders work too, and a folder alone looks "
+        f"for {DEFAULT_STIMULUS_IMAGE_PATTERN}. The images are drawn under the "
+        "scanpath. Saved with the dataset; share links don't include it."
+    )
+    row_label(host, "Image files", path_help)
     ModelMenu(owner=_editor_owner).draw(
         host.text_input,
-        "Image folder",
-        key=folder_key,
-        placeholder="/path/to/stimulus-images",
-        help=folder_help,
+        "Image files",
+        key=path_key,
+        placeholder=f"/path/to/stimulus-images/{DEFAULT_STIMULUS_IMAGE_PATTERN}",
+        help=path_help,
         label_visibility="collapsed",
     )
-    pattern_help = (
-        "Use the app's field names in braces: {text_id}, {trial_id} or "
-        "{participant_id}. Subfolders work too."
-    )
-    row_label(host, "Filename pattern", pattern_help)
-    pattern = ModelMenu(owner=_editor_owner).draw(
-        host.text_input,
-        "Filename pattern",
-        key=pattern_key,
-        help=pattern_help,
-        label_visibility="collapsed",
-    )
-    return local_folder_setting(folder_key), str(pattern or "").strip()
+    _, pattern = _split_into(path_key, folder_key, pattern_key)
+    return local_folder_setting(folder_key), pattern
 
 
 def render_stimulus_images_preview(
@@ -5001,7 +5088,7 @@ def editor_staging_dirty() -> bool:
     if not isinstance(snapshot, dict):
         return False
     token = str(snapshot.get("token") or "")
-    commit_deferred_edits(*_stimulus_field_keys(token))
+    commit_stimulus_path(*_stimulus_field_keys(token))
     return bool(
         _description_draft(token) is not None
         or _credit_draft(token) is not None
@@ -5025,7 +5112,7 @@ def commit_editor_staging(token: str) -> None:
     Both the upload editor and the built-in dataset editor call this after
     validating the pending changes.
     """
-    commit_deferred_edits(*_stimulus_field_keys(token))
+    commit_stimulus_path(*_stimulus_field_keys(token))
     if (credit := _credit_draft(token)) is not None:
         dataset_credit.save_credit(st.session_state, token, credit)
     if (text := _description_draft(token)) is not None:

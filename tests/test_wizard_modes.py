@@ -3,7 +3,7 @@
 Each case boots the app with the wizard open on the 🗂️ Data page, attaches
 some tables (`uploads.read_uploaded_frame` stands in for the uploaders, which
 AppTest cannot drive), sets the session values a user's choices would, and
-runs it: the name, the tables and their mapping, *Derive columns from text*,
+runs it: the name, the tables and their mapping, *Extract IDs*,
 the kept fields, *Start from*, Recording setup and the footer are drawn by
 `wizard.render_data_setup`, or by its MultiplEYE branch, and none may raise.
 A few cases draw the collapsed *Data & mapping* panel instead
@@ -232,7 +232,7 @@ CASES: dict[str, Case] = {
         {"fix": "wide"},
         {"wizard_keep_col_map_fix": [f"extra_{i:02d}" for i in range(60)]},
     ),
-    # *Derive columns from text*: switched on, nothing applied yet…
+    # *Extract IDs*: switched on, nothing applied yet…
     "derive_on": Case(FIX_WORDS, {"wizard_filename_split": True}),
     # …one split applied…
     "derive_split": Case(

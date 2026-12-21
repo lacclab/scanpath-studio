@@ -445,6 +445,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
     ),
     "Raw gaze": (
         "show_raw_gaze",
+        "raw_gaze_color_mode",
         "raw_gaze_color",
         "raw_gaze_marker_size",
         "raw_gaze_opacity",

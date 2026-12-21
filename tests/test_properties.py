@@ -4695,3 +4695,29 @@ def test_a_menu_targets_the_class_streamlit_puts_on_a_keyed_element(key):
     assert len(body) == len(key.strip())
     assert all(c.isascii() and (c.isalnum() or c in "_-") for c in body)
     assert context_menu.css_key(body) == cls
+
+
+@given(st.text(alphabet="ab /\\{}._", max_size=30))
+def test_image_files_reads_back_what_it_wrote(path):
+    """*Image files* (`app.split_stimulus_path`) splits a path into a folder and
+    a file-name pattern; written back (`join_stimulus_path`) and split again,
+    it gives the same folder and pattern, so the field never drifts on rerun."""
+    from scanpath_studio import app
+
+    folder, pattern = app.split_stimulus_path(path)
+    again = app.split_stimulus_path(app.join_stimulus_path(folder, pattern))
+    assert app._stimulus_pair(*again) == app._stimulus_pair(folder, pattern)
+
+
+@example("/imgs/{text_id}.png")
+@example("C:\\imgs\\{trial_id}.png")
+@given(st.text(alphabet="ab/{}._", max_size=20))
+def test_a_folder_and_a_field_pattern_make_one_path(path):
+    """A path whose folder holds no ``{field}`` is the folder up to the last
+    separator before the first ``{``, and the rest is the pattern."""
+    from scanpath_studio import app
+
+    assume("{" in path)
+    folder, pattern = app.split_stimulus_path(path)
+    assert "{" in pattern
+    assert "{" not in folder

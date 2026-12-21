@@ -312,6 +312,9 @@ SACCADE_CLASS_EDITABLE = SACCADE_CLASS_ORDER[:-1]
 # classes are just folded into two buckets before the segments are built, so it
 # shares the colour pickers, the legend toggle and every surface.
 SACCADE_COLOR_MODES = ("One color", "Forward / regression", "By type")
+#: How one reading's raw gaze samples are coloured: along a scale by recorded
+#: time (sample order without a clock), or all alike.
+RAW_GAZE_COLOR_MODES = ("By time", "One color")
 #: Where the saccade lines come from: consecutive fixations, or the tracker's
 #: recorded saccade events (`constants.RECORDED_SACCADE_ENDS`).
 SACCADE_SOURCES = ("Derived", "Recorded")

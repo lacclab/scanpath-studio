@@ -12,6 +12,7 @@ off with it.
 
 from __future__ import annotations
 
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -19,7 +20,7 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio.api import SchemaError
-from scanpath_studio.data import read_table_sample
+from scanpath_studio.data import read_table, read_table_columns, read_table_sample
 
 EXPORTS = Path(__file__).parent / "fixtures" / "vendor_exports"
 
@@ -240,6 +241,78 @@ def test_ogama_fixation_export():
     assert fixations["duration_ms"].tolist() == [232, 192, 216]
     assert fixations["timestamp_ms"].tolist() == [0, 264, 568]
     assert fixations["fixation_id"].tolist() == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    ("member", "text"),
+    [
+        ("fixations.txt", OGAMA.read_bytes()),
+        ("fixations.txt", b"\xef\xbb\xbf" + OGAMA.read_bytes()),
+        # A header that starts with `#` is no preamble.
+        ("fixations.csv", b"#fix,x,y\n1,412,300\n2,530,302\n"),
+        # A `.tsv` member's preamble is judged by tabs, whatever it holds.
+        (
+            "fixations.tsv",
+            b"# Created: 4 March 2026, 10:21\nfix (a, b)\tx (px, py)\ty\n1\t412\t300\n",
+        ),
+        # A row too long is reported at its line in the file.
+        (
+            "fixations.txt",
+            OGAMA.read_bytes() + b"9\tP01\t1\t1\t4\t800\t1\t2\t3\t\t\t\tx\n",
+        ),
+        # Not UTF-8: read again in memory, past the preamble.
+        ("fixations.txt", OGAMA.read_bytes().replace(b"P01", b"P\xe9")),
+        (
+            "fixations.txt",
+            OGAMA.read_bytes().replace(b"P01", b"P\xe9")
+            + b"9\tP01\t1\t1\t4\t800\t1\t2\t3\t\t\t\tx\n",
+        ),
+    ],
+    ids=[
+        "ogama",
+        "ogama-bom",
+        "hash-header",
+        "tsv-commas",
+        "overlong",
+        "cp1252",
+        "cp1252-overlong",
+    ],
+)
+def test_a_zip_member_reads_as_the_file_does(tmp_path, member, text):
+    # A zip member is read by its header line and streamed, past any `#`
+    # preamble; it must read as the same file outside the zip.
+    plain = tmp_path / member
+    plain.write_bytes(text)
+    archive = tmp_path / "export.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.write(plain, member)
+    assert read_table_columns(archive) == read_table_columns(plain)
+    assert "Unnamed" not in " ".join(read_table_columns(archive))
+    assert read_table_sample(archive).equals(read_table_sample(plain))
+
+    def read(path: Path) -> pd.DataFrame | str:
+        try:
+            return read_table(path).drop(columns="source_file", errors="ignore")
+        except ValueError as exc:
+            return str(exc)
+
+    zipped, unzipped = read(archive), read(plain)
+    if isinstance(unzipped, str):
+        assert zipped == unzipped.replace(plain.name, member)
+    else:
+        assert isinstance(zipped, pd.DataFrame)
+        pd.testing.assert_frame_equal(zipped, unzipped)
+        head = read_table(archive, nrows=2).drop(columns="source_file", errors="ignore")
+        pd.testing.assert_frame_equal(head, unzipped.head(2))
+
+
+def test_ogama_fixation_export_in_a_zip(tmp_path):
+    archive = tmp_path / "ogama.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.write(OGAMA, "fixations.txt")
+    fixations = _fixations(archive)
+    assert _per_reading(fixations) == {("P01", "1"): 3}
+    assert fixations["x"].tolist() == pytest.approx([412.4, 530.2, 601.0])
 
 
 def test_varjo_gaze_has_no_screen_positions_to_draw():

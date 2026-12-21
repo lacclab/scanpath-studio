@@ -38,20 +38,21 @@ COLUMNS = {
     "LAUN": "saccade_length_chars",
     "TXFR": "text_frequency",
 }
+MAPPING = {
+    "col_map_fix_participant": "reader",
+    "col_map_fix_trial": "text",
+    "col_map_fix_text_id": "text",
+    "col_map_fix_screen_id": "screen",
+    "col_map_fix_duration": "duration_ms",
+    "col_map_fix_fixation_id": "fixation_index",
+    "col_map_fix_word_id": "word_index",
+    "col_map_fix_landing_letter": "word_landing_letter",
+}
+#: The release's other columns stay in the fixations table, as they are.
+KEPT = [c for c in COLUMNS.values() if c not in MAPPING.values()]
 SETUP = {
-    "column_mapping": {
-        "col_map_fix_participant": "reader",
-        "col_map_fix_trial": "text",
-        "col_map_fix_text_id": "text",
-        "col_map_fix_screen_id": "screen",
-        "col_map_fix_duration": "duration_ms",
-        "col_map_fix_fixation_id": "fixation_index",
-        "col_map_fix_word_id": "word_index",
-        "col_map_fix_landing_letter": "word_landing_letter",
-    },
-    "keep_and_filter": {
-        "wizard_keep_extra": [c for c in COLUMNS.values() if c != "duration_ms"]
-    },
+    "column_mapping": MAPPING,
+    "keep_and_filter": {"wizard_keep_by_table": {"col_map_fix": KEPT}},
 }
 
 
@@ -71,9 +72,10 @@ def read_reading(path: Path, encoding: str) -> pd.DataFrame:
 def convert(readings: Path, out: Path, *, french: bool = False) -> None:
     # The English files are in the IBM PC code page, the French ones in Latin-1.
     encoding = "latin-1" if french else "cp437"
-    fixations = pd.concat(
-        read_reading(path, encoding) for path in sorted(readings.glob("s*ma1p.dat"))
-    )
+    paths = sorted(readings.glob("s*ma1p.dat"))
+    if not paths:
+        raise SystemExit(f"No s??NNma1p.dat reading files in {readings}")
+    fixations = pd.concat(read_reading(path, encoding) for path in paths)
     fixations["fixation_index"] = fixations.groupby(["reader", "text"]).cumcount() + 1
     out.mkdir(parents=True, exist_ok=True)
     fixations.to_csv(out / "fixations.csv", index=False)

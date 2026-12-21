@@ -65,3 +65,31 @@ def test_french_readings_keep_their_accents(script, tmp_path):
     (readings / "sa01ma1p.dat").write_bytes("".join(events).encode("latin-1"))
     script.convert(readings, tmp_path / "out", french=True)
     assert list(pd.read_csv(tmp_path / "out" / "fixations.csv")["word"]) == ["année"]
+
+
+def _apply_dundee_setup_app():
+    """The import screen's *Start from → A setup file*, on the Dundee setup."""
+    import streamlit as st
+
+    from scanpath_studio import wizard
+
+    if not st.session_state.get("_applied"):
+        st.session_state["_applied"] = True
+        config = st.session_state["_config"]
+        wizard._apply_setup_config(config, source="setup.json", kind="file")
+
+
+def test_the_import_screen_reads_the_same_setup(script):
+    """The add screen takes the setup's mapping and kept fields, as the CLI and
+    the API do; a kept field is never one the mapping already uses."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_apply_dundee_setup_app)
+    at.session_state["_config"] = script.SETUP
+    at.run()
+    assert not at.exception, at.exception
+    assert at.session_state["col_map_fix_word_id"] == "word_index"
+    kept = at.session_state["wizard_keep_col_map_fix"]
+    assert kept == script.KEPT
+    assert "word" in kept
+    assert not set(kept) & set(script.MAPPING.values())

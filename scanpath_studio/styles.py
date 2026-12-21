@@ -574,6 +574,8 @@ def get_app_css() -> str:
         flex: 0 0 auto !important;
         width: auto !important;
     }
+    /* `data_panel_head` and `no_positions_notice` below make room for this
+       button by its size and inset: change them with it. */
     .st-key-figure_tools :is([data-testid="stPopoverButton"], [data-testid^="stBaseButton"]) {
         min-height: 0 !important;
         height: 1.68rem;
@@ -584,6 +586,9 @@ def get_app_css() -> str:
         background: var(--sps-page-bg);
     }
     .st-key-data_panel_head { padding-left: calc(2.3rem + 1.6rem); }
+    /* With no figure, the notice that takes its place starts under the
+       button, which would otherwise cover its first words. */
+    .st-key-no_positions_notice { padding-top: calc(1.68rem + 6px); }
     /* The panel's column is drawn while the panel is closed too, so the
        figure keeps its place in the page as it opens; closed, the column is
        hidden and the figure's takes the row. */

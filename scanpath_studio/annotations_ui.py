@@ -19,6 +19,7 @@ import pandas as pd
 import streamlit as st
 
 from .annotations import (
+    FLAGS_FIELD,
     OWNER_KEY,
     RECEIPT_KEY,
     WIDGET_PREFIX,
@@ -281,10 +282,16 @@ def remove_tag(participant_id: str, trial_id: str, tag: str) -> None:
 
 def _narrow_items(participant: str, text: object) -> list[Any]:
     """*Show only this participant's / this text's trials*, unless the pool
-    already keeps only that one."""
+    already keeps only that one, or the list holds one participant only."""
     from . import context_menu
+    from .readings import split_reading_key
     from .trial_filters_ui import narrow_to, narrowed_to
+    from .trial_picker import trial_options_snapshot_key
 
+    options = st.session_state.get(trial_options_snapshot_key("single")) or []
+    readers = {split_reading_key(option)[0] for option in options}
+    if len(readers) < 2 and not narrowed_to("participant"):
+        participant = ""
     items = []
     for what, value, label in (
         ("participant", participant, "Show only this participant’s trials"),
@@ -702,6 +709,9 @@ def _annotations_frame(
             "Favorite": [r["star"] for r in records],
             "Tags": [r["tags"] for r in records],
             "Note": [r["note"] for r in records],
+            "Flagged fixations": [
+                list(cast("list[str]", r.get(FLAGS_FIELD) or [])) for r in records
+            ],
             "In dataset": [
                 (str(r["participant_id"]), str(r["trial_id"])) in trials
                 for r in records
@@ -710,6 +720,8 @@ def _annotations_frame(
     )
     if not frame["Screen"].astype(bool).any():
         frame = frame.drop(columns="Screen")
+    if not frame["Flagged fixations"].astype(bool).any():
+        frame = frame.drop(columns="Flagged fixations")
     if frame["In dataset"].all():
         frame = frame.drop(columns="In dataset")
     return frame
@@ -858,6 +870,10 @@ def render_dataset_annotations(
             **column_config,
             "Favorite": st.column_config.CheckboxColumn("Favorite", width="small"),
             "Tags": st.column_config.ListColumn("Tags"),
+            "Flagged fixations": st.column_config.ListColumn(
+                "Flagged fixations",
+                help="Fixations flagged for review, by fixation ID.",
+            ),
             "Note": st.column_config.TextColumn("Note", width="large"),
             "In dataset": st.column_config.CheckboxColumn(
                 "In dataset",

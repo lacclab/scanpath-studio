@@ -1410,11 +1410,26 @@ def _menu_targets(
 
 def _fixation_words(words: pd.DataFrame, fixations: pd.DataFrame) -> list[int]:
     """Each fixation's word as its AOIs-table row, in reading order: the word
-    the data gives it, or the box it falls in."""
+    the data gives it, or the box it falls in. Keyed on the frames as given
+    (stamped by the view, so cheap to key), not on a sorted copy, since the
+    figure's menu asks for it on every run."""
     if fixations.empty or "order_in_trial" not in fixations.columns:
         return []
     if words.empty or "word_id" not in words.columns:
         return []
+    key = (frame_fingerprint(fixations), frame_fingerprint(words))
+    return _c_fixation_words(words, fixations, key)
+
+
+@st.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
+def _c_fixation_words(
+    _words: pd.DataFrame,
+    _fixations: pd.DataFrame,
+    cache_key: tuple[FrameKey, FrameKey],  # noqa: ARG001 — the cache key
+) -> list[int]:
+    """`_fixation_words` for one trial; ``cache_key`` is both frames'
+    `data.frame_fingerprint`."""
+    words, fixations = _words, _fixations
     placed = _placed_on_words(in_fixation_order(fixations), words)
     if "word_id" not in placed.columns:
         return []
@@ -1541,14 +1556,15 @@ def _trial_flags(scope: tuple[object, ...]) -> frozenset[str]:
     return frozenset(flagged_fixations(scope[1], scope[2]))
 
 
-def _menu_flags(ids: list[str]) -> list[int]:
-    """The menu rows flagged for review, and remember whose they are."""
+def _menu_flags(ids: list[str]) -> list[int] | None:
+    """The menu rows flagged for review, and remember whose they are;
+    ``None`` when nothing here can be flagged (no trial or no fixation ids)."""
     from .annotations import flagged_fixations
 
     trial = st.session_state.get(_MENU_TRIAL_KEY)
     if not (isinstance(trial, tuple) and len(trial) == 3 and ids):
         st.session_state.pop(_MENU_FLAG_KEY, None)
-        return []
+        return None
     participant, trial_id = str(trial[0]), str(trial[1])
     st.session_state[_MENU_FLAG_KEY] = (participant, trial_id, ids)
     flagged = set(flagged_fixations(participant, trial_id))

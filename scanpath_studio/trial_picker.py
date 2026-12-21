@@ -1338,15 +1338,36 @@ def _jump_trial(trial_id_key: str, option: str) -> None:
     st.session_state[trial_id_key] = option
 
 
-def _first_marked(options: Iterable[str], marked: set[tuple[str, str]]) -> str | None:
-    """The first of ``options`` whose reading is in ``marked``. A trial id
-    without its participant matches that id under any participant."""
-    trials = {trial for _participant, trial in marked}
-    for option in options:
-        participant, trial = split_reading_key(option)
-        if (participant, trial) in marked or (participant is None and trial in trials):
-            return option
-    return None
+def _option_positions(key_prefix: str, options: list[str]) -> dict[str, int]:
+    """``{option: place}`` of the trial list as last drawn, built once per
+    list published (`trial_options_snapshot_key`)."""
+    key = f"{trial_options_snapshot_key(key_prefix)}_positions"
+    stored = st.session_state.get(key)
+    if isinstance(stored, tuple) and stored[0] is options:
+        return cast("dict[str, int]", stored[1])
+    positions = {option: place for place, option in enumerate(options)}
+    st.session_state[key] = (options, positions)
+    return positions
+
+
+def _nearest_marked(
+    positions: Mapping[str, int],
+    marked: set[tuple[str, str]],
+    at: int,
+    step: int,
+) -> str | None:
+    """The option nearest ``at`` in direction ``step`` (``-1`` or ``1``) whose
+    reading is in ``marked``, looked up by reading rather than by scanning the
+    list. A trial id without its participant is looked up as such too."""
+    found: str | None = None
+    for participant, trial in marked:
+        for option in (reading_key(participant, trial), trial):
+            where = positions.get(option)
+            if where is None or (where - at) * step <= 0:
+                continue
+            if found is None or (where - positions[found]) * step < 0:
+                found = option
+    return found
 
 
 def step_menus(key_prefix: str) -> list[Any]:
@@ -1357,26 +1378,34 @@ def step_menus(key_prefix: str) -> list[Any]:
     from . import context_menu
     from .annotations import marked_trials
 
-    options = list(st.session_state.get(trial_options_snapshot_key(key_prefix)) or [])
+    options = st.session_state.get(trial_options_snapshot_key(key_prefix)) or []
     trial_id_key = picker_key(key_prefix)
     current = st.session_state.get(trial_id_key)
-    if len(options) < 2 or current not in options:
+    if len(options) < 2:
         return []
-    at = options.index(current)
+    positions = _option_positions(key_prefix, options)
+    at = positions.get(current) if isinstance(current, str) else None
+    if at is None:
+        return []
     starred, flagged = marked_trials()
     menus = []
-    for step, end_label, before in (
-        ("prev", "First trial", options[:at][::-1]),
-        ("next", "Last trial", options[at + 1 :]),
+    for step, end_label, end in (
+        ("prev", "First trial", options[0]),
+        ("next", "Last trial", options[-1]),
     ):
         word = "Previous" if step == "prev" else "Next"
+        direction = -1 if step == "prev" else 1
         targets = (
-            ("end", end_label, before[-1] if before else None),
-            ("starred", f"{word} starred trial", _first_marked(before, starred)),
+            ("end", end_label, end if end != current else None),
+            (
+                "starred",
+                f"{word} starred trial",
+                _nearest_marked(positions, starred, at, direction),
+            ),
             (
                 "flagged",
-                f"{word} trial with flagged fixations",
-                _first_marked(before, flagged),
+                f"{word} trial with a review flag",
+                _nearest_marked(positions, flagged, at, direction),
             ),
         )
         items = [

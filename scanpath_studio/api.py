@@ -7413,7 +7413,7 @@ def read_annotations(dataset: str) -> pd.DataFrame:
         ``screen_id`` on a dataset recorded over several screens (blank on an
         annotation of the whole trial), ``favorite`` (bool), ``tags`` (a list of
         text), ``note`` (text, ``""`` when none) and, once any reading has one,
-        ``flagged_fixations`` (the ``fixation_id`` of each fixation flagged for
+        ``flagged_for_review`` (the ``fixation_id`` of each fixation flagged for
         review, as a list of text). Ids are text, spelled as the
         app's trial picker lists them. The columns carry these names whatever the
         dataset calls its own, as the app's ``annotations.json`` does. Empty, with
@@ -7477,7 +7477,7 @@ def write_annotations(
             ``unique_trial_id``, which wins when there are both, as the trial
             picker lists it), optionally ``screen_id``, and any of ``favorite`` (true/false), ``tags`` (a list,
             or text with tags separated by ``;``), ``note`` and
-            ``flagged_fixations`` (``fixation_id`` values, given as tags are) — what
+            ``flagged_for_review`` (``fixation_id`` values, given as tags are) — what
             [`read_annotations`][scanpath_studio.api.read_annotations] returns.
             Rows on the same reading add their tags together. Or the app's
             exported ``annotations.json``: its records, the parsed file, or the

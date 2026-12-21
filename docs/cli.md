@@ -17,7 +17,7 @@ and manage saved work without opening the app:
 | [`recipe`](#recipe) | Recreate a Corpus Analysis table and its chart from its saved recipe |
 | [`add`](#add) | Add your tables to the app's dataset list |
 | [`remove`](#remove) | Remove a dataset you added from that list |
-| [`annotations`](#annotations) | Read or write a dataset's favorites, tags and notes |
+| [`annotations`](#annotations) | Read or write a dataset's favorites, tags, notes and fixations flagged for review |
 | [`open`](#open) | Open the app on a dataset you added, at a reading and figure |
 | [`cache`](#cache) | Show or clear the recovery cache |
 | [`version`](#version) | Show the build, and whether a newer release is out |
@@ -564,7 +564,7 @@ print(cli_reference("open"))
 
 ## annotations
 
-`annotations` reads and writes the favorites, tags and notes on a dataset: one you
+`annotations` reads and writes the favorites, tags, notes and fixations flagged for review on a dataset: one you
 added, or a built-in or public one such as `"Sample data"`. `export` writes the same `annotations.json` as **Data Management →
 Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and
 `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by

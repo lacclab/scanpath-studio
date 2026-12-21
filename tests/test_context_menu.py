@@ -412,26 +412,10 @@ def test_compare_from_the_figure_turns_compare_on_unless_it_cant(state):
     assert state[SINGLE_COMPARE_TOGGLE] is True
 
 
-def test_move_up_and_down_shift_a_preset_one_place_and_stop_at_the_ends(state):
-    state[controls.DESIGN_PRESETS_KEY] = {"A": {}, "B": {}, "C": {}}
-    controls.move_design_preset("C", -1)
-    assert list(state[controls.DESIGN_PRESETS_KEY]) == ["A", "C", "B"]
-    controls.move_design_preset("A", -1)
-    controls.move_design_preset("B", 1)
-    assert list(state[controls.DESIGN_PRESETS_KEY]) == ["A", "C", "B"]
-
-
-def test_a_presets_menu_offers_only_the_moves_it_can_make(state):
+def test_a_presets_menu_ends_with_delete(state):
     state[controls.DESIGN_PRESETS_KEY] = {"A": {}, "B": {}}
-
-    def actions(name: str) -> list[str]:
-        return [i.action for i in controls._design_items(name) if i is not None]
-
-    assert "up" not in actions("A")
-    assert "down" in actions("A")
-    assert "up" in actions("B")
-    assert "down" not in actions("B")
-    assert actions("A")[-1] == "delete"
+    actions = [i.action for i in controls._design_items("A") if i is not None]
+    assert actions == ["apply", "update", "rename", "duplicate", "delete"]
 
 
 def _edit(key: str, before: object, after: object) -> Any:
@@ -482,8 +466,11 @@ def test_the_step_menus_jump_to_the_ends_and_the_nearest_marked_trial(state):
 
 
 def test_narrowing_from_the_trial_menu_derives_the_filters_again(state):
-    from scanpath_studio import trial_filters_ui
+    from scanpath_studio import trial_filters_ui, trial_picker
+    from scanpath_studio.readings import reading_key
 
+    snapshot = trial_picker.trial_options_snapshot_key("single")
+    state[snapshot] = [reading_key("p1", "t"), reading_key("p2", "t")]
     state["_trial_filters_raw"] = {"filter_text_id": ["a"]}
     items = annotations_ui._narrow_items("p1", "text 2")
     assert [i.action for i in items] == ["only_participant", "only_text"]
@@ -494,6 +481,8 @@ def test_narrowing_from_the_trial_menu_derives_the_filters_again(state):
         "filter_participants": ["p1"],
     }
     assert state["_trial_filters"] == trial_filters_ui._DERIVE_AGAIN
+    state.pop("filter_participants")
+    state[snapshot] = [reading_key("p1", "t")]
     assert [i.action for i in annotations_ui._narrow_items("p1", None)] == []
 
 
@@ -518,6 +507,8 @@ def test_a_summary_chip_offers_its_value_as_a_filter_only_for_listed_values(stat
     state["trial_chip_fields"] = ["difficulty_level", "n"]
     tabs._hide_chip("n")
     assert state["trial_chip_fields"] == ["difficulty_level"]
+    # The ✏️ buckets remount on the new list, or a drag's order would win.
+    assert state[trial_filters_ui.CHIP_SORT_GENERATION] == 1
 
 
 def test_an_html_part_menu_keeps_its_at_name_as_the_target(state):

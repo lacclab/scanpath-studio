@@ -62,7 +62,7 @@ RECEIPT_KEY = "_annotation_edit_receipt"
 
 #: A record's (and a table's) list of the trial's fixations flagged for
 #: review, by their ``fixation_id``.
-FLAGS_FIELD = "flagged_fixations"
+FLAGS_FIELD = "flagged_for_review"
 
 # Always-available tag suggestions (users can add their own on top).
 PRESET_TAGS = ["To exclude", "Review", "Good example", "Check alignment"]
@@ -451,18 +451,24 @@ def _given_favorite(value: object, where: str) -> bool | None:
     )
 
 
+def _cell_parts(value: object) -> list[object]:
+    """A cell holding several values: a list or array, text split at
+    :data:`TAG_SEPARATOR`, or one value (a NumPy scalar from a numeric column
+    included)."""
+    if isinstance(value, str):
+        return list(value.split(TAG_SEPARATOR))
+    if hasattr(value, "tolist"):
+        listed = cast("_HasToList", value).tolist()
+        return list(listed) if isinstance(listed, list) else [listed]
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return list(value)
+    return [value]
+
+
 def _given_tags(value: object, where: str) -> list[str]:
     if _missing(value):
         return []
-    if isinstance(value, str):
-        parts = value.split(TAG_SEPARATOR)
-    elif hasattr(value, "tolist"):
-        parts = list(cast("_HasToList", value).tolist())
-    elif isinstance(value, (list, tuple, set, frozenset)):
-        parts = list(value)
-    else:
-        parts = [value]
-    parts = [t for t in parts if not _missing(t)]
+    parts = [t for t in _cell_parts(value) if not _missing(t)]
     if any(isinstance(t, bool) or not isinstance(t, (*_ID_TYPES, str)) for t in parts):
         raise AnnotationsFileError(f"{where}: tags must be text labels")
     return sorted({str(t).strip() for t in parts if str(t).strip()})
@@ -473,14 +479,7 @@ def _given_flags(value: object, where: str) -> list[str]:
     :data:`TAG_SEPARATOR`."""
     if _missing(value):
         return []
-    if isinstance(value, str):
-        parts: list[object] = list(value.split(TAG_SEPARATOR))
-    elif hasattr(value, "tolist"):
-        parts = list(cast("_HasToList", value).tolist())
-    elif isinstance(value, (list, tuple, set, frozenset)):
-        parts = list(value)
-    else:
-        parts = [value]
+    parts = _cell_parts(value)
     if any(isinstance(f, bool) or not isinstance(f, _ID_TYPES) for f in parts):
         raise AnnotationsFileError(f"{where}: {FLAGS_FIELD} must be fixation ids")
     return clean_flags(parts)

@@ -1263,7 +1263,7 @@ def _design_more_menu(
             icon=ICONS["more"],
             key=f"design_more_{digest}",
             width="stretch",
-            help="Apply, update, rename, move, export or delete this preset.",
+            help="Apply, update, rename, duplicate, export or delete this preset.",
         ),
         st.container(key=f"design_more_rows_{digest}"),
     ):
@@ -1296,19 +1296,6 @@ def _file_stem(name: str) -> str:
     """A preset's name as a file name: letters, digits, ``-`` and ``_``."""
     stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in name).strip("_")
     return f"scanpath_studio_preset_{stem or 'preset'}"
-
-
-def move_design_preset(name: str, step: int) -> None:
-    """Move the saved design ``name`` ``step`` places up (negative) or down
-    the *My presets* list."""
-    saved = design_presets()
-    names = list(saved)
-    if name not in names:
-        return
-    at = names.index(name)
-    to = min(max(at + step, 0), len(names) - 1)
-    names.insert(to, names.pop(at))
-    st.session_state[DESIGN_PRESETS_KEY] = {n: saved[n] for n in names}
 
 
 def _toggle_design_editor(name: str) -> None:
@@ -2300,7 +2287,12 @@ def _tile_menu(
         items.append(
             context_menu.Item("settings", "Show the settings", show_plot_settings)
         )
-        if _custom_figure_differs(current):
+        # Offered whenever a hand-set figure is kept: comparing it with the
+        # figure on screen takes a snapshot of every setting, too dear for
+        # every run.
+        if current != _CUSTOM_VIEW and isinstance(
+            st.session_state.get(_QUICK_VIEW_CUSTOM_STATE), dict
+        ):
             items.append(None)
             items.append(
                 context_menu.Item(
@@ -2379,8 +2371,6 @@ def design_row_key(name: str) -> str:
 def _design_items(name: str) -> list[context_menu.Item | None]:
     """What a saved design's right-click menu and its ⋯ offer, ``None`` a
     divider."""
-    names = list(design_presets())
-    at = names.index(name) if name in names else -1
     return [
         # The preset on screen has nothing to apply.
         None
@@ -2396,12 +2386,6 @@ def _design_items(name: str) -> list[context_menu.Item | None]:
         context_menu.Item(
             "duplicate", "Duplicate", partial(duplicate_design_preset, name)
         ),
-        context_menu.Item("up", "Move up", partial(move_design_preset, name, -1))
-        if at > 0
-        else None,
-        context_menu.Item("down", "Move down", partial(move_design_preset, name, 1))
-        if 0 <= at < len(names) - 1
-        else None,
         None,
         context_menu.Item("delete", "Delete…", partial(_ask_delete_design, name)),
     ]

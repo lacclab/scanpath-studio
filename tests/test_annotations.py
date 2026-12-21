@@ -1090,3 +1090,20 @@ class TestFlaggedFixations:
         assert annotations_mod.FLAGS_FIELD not in plain.columns
         flagged = annotations_mod.store_to_frame({("p", "t"): {**STAR, "flags": ["2"]}})
         assert flagged[annotations_mod.FLAGS_FIELD].tolist() == [["2"]]
+
+
+def test_a_script_may_give_one_fixation_id_per_cell():
+    """A numeric ``flagged_for_review`` column (one fixation per row) reads as
+    one flag each, as text or a list would."""
+    frame = pd.DataFrame(
+        {
+            "participant_id": ["p1", "p2", "p3"],
+            "trial_id": ["t1", "t1", "t1"],
+            annotations_mod.FLAGS_FIELD: [3, 5.0, None],
+        }
+    )
+    entries = annotations_mod.frame_entries(frame)
+    flags = {key: entry.get("flags", []) for key, entry in entries.items()}
+    assert flags[("p1", "t1")] == ["3"]
+    assert flags[("p2", "t1")] == ["5"]
+    assert flags.get(("p3", "t1"), []) == []

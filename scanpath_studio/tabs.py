@@ -328,6 +328,8 @@ from scanpath_studio.trial_filters_ui import (
     render_narrow_by,
     render_trial_chip_picker,
     render_trial_filters,
+    set_summary_fields,
+    text_field_and_frame,
 )
 from scanpath_studio.trial_picker import (
     COMPARE_OPTIONS_SNAPSHOT_KEY,
@@ -8765,7 +8767,7 @@ def _chip_menu(
 def _hide_chip(col: str) -> None:
     """Take ``col`` off the trial summary; ✏️ adds it back."""
     fields = st.session_state.get(TRIAL_SUMMARY_FIELDS) or []
-    st.session_state[TRIAL_SUMMARY_FIELDS] = [f for f in fields if f != col]
+    set_summary_fields([f for f in fields if f != col])
 
 
 def _extra_chip_reading(meta: dict[str, Any]) -> ChipReading:
@@ -10040,7 +10042,10 @@ def _render_selection(inputs: _TabInputs) -> _Selection:
             picker_key("single"),
             reading[0],
             reading[1],
-            text=reading[2],
+            # Only a dataset with texts has a Text filter to narrow by.
+            text=reading[2]
+            if text_field_and_frame(frames.words, frames.fixations)[0] is not None
+            else None,
             steps=step_menus("single"),
         )
         # Drawn every run (empty when nothing filters), so turning a filter on

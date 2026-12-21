@@ -452,6 +452,19 @@ def copy_trial_filters(source: str, target: str) -> None:
         state[f"{target}_trial_filters"] = _DERIVE_AGAIN
 
 
+#: Bumped when code (not a drag) changes the summary fields, so the sortable
+#: buckets remount on them: the component hands back the order of its last
+#: drag otherwise, which would put the field back.
+CHIP_SORT_GENERATION = "_trial_chip_sort_gen"
+
+
+def set_summary_fields(fields: list[str]) -> None:
+    """Show ``fields`` as the trial summary, and redraw the ✏️ buckets on them."""
+    state = st.session_state
+    state["trial_chip_fields"] = fields
+    state[CHIP_SORT_GENERATION] = int(state.get(CHIP_SORT_GENERATION, 0)) + 1
+
+
 #: Stable container for the trial funnel and its active-filter indicator.
 FILTER_POPOVER_KEY = "iconpop_filter_trials"
 
@@ -925,7 +938,8 @@ def render_trial_chip_picker(
             multi_containers=True,
             direction="vertical",
             key="trial_chip_sort_"
-            f"{abs(hash((signature, tuple(key_to_label.items()))))}",
+            f"{abs(hash((signature, tuple(key_to_label.items()))))}"
+            f"_{st.session_state.get(CHIP_SORT_GENERATION, 0)}",
         )
     shown_labels = result[0]["items"] if result else []
     st.session_state["trial_chip_fields"] = [

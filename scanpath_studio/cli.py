@@ -7356,7 +7356,7 @@ def _annotations_parser() -> argparse.ArgumentParser:
         description="Save annotations from a file on a dataset: the app's "
         "exported .json, or a .csv with participant_id, trial_id, optional "
         "screen_id, and any of favorite, tags (separated by ';'), note and "
-        "flagged_fixations (fixation ids, separated by ';'). Tags and flags are "
+        "flagged_for_review (fixation ids, separated by ';'). Tags and flags are "
         "added to a reading's own, and a favorite or note given "
         "replaces its own. Readings the dataset does not have are listed and "
         "left out. An app already open shows them once its tab is reloaded.",

@@ -524,3 +524,31 @@ def test_an_html_part_menu_keeps_its_at_name_as_the_target(state):
     item = context_menu.Item("a", "A", lambda: None)
     data = _render([context_menu.Menu("@chip:x", "X", [item])])
     assert set(data["targets"]) == {"@chip:x"}
+
+
+def test_a_compared_scanpath_can_swap_with_a_or_open_alone(state):
+    from scanpath_studio import tabs, trial_picker
+    from scanpath_studio.compared_readings import compare_value
+    from scanpath_studio.readings import reading_key
+
+    a, c = reading_key("p1", "t1"), reading_key("p2", "t9")
+    state[trial_picker.trial_options_snapshot_key("single")] = [a, c]
+    state[trial_picker.picker_key("single")] = a
+    slot = 2
+    state[tabs.compare_extra_key(slot, "trial")] = compare_value("p2", "t9")
+    menu = tabs.compare_row_menu(slot, same_dataset=True)
+    assert [i.action for i in menu.items if i is not None] == [
+        "swap",
+        "alone",
+        "filters",
+        "remove",
+    ]
+    tabs._show_as_a(slot, swap=True)
+    assert state[trial_picker.picker_key("single")] == c
+    assert state[tabs.compare_extra_key(slot, "trial")] == compare_value("p1", "t1")
+    state[tabs.SINGLE_COMPARE_TOGGLE] = True
+    tabs._show_as_a(slot, swap=False)
+    assert state[trial_picker.picker_key("single")] == a
+    assert state[tabs.SINGLE_COMPARE_TOGGLE] is False
+    other = tabs.compare_row_menu(1, same_dataset=False)
+    assert [i.action for i in other.items if i is not None] == ["remove"]

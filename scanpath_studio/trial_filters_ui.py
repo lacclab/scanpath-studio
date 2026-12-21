@@ -429,6 +429,29 @@ def filter_value_of(
     return str(values.iloc[0])
 
 
+def copy_trial_filters(source: str, target: str) -> None:
+    """Give prefix ``target`` the same trial filters as ``source``, whose own
+    stay; ``target``'s own are dropped. For a pool over the same columns (a
+    compared scanpath of the same dataset). The next read derives them again."""
+    clear_trial_filters(target)
+    state = st.session_state
+
+    def renamed(key: str) -> str:
+        return target + key[len(source) :]
+
+    copied = _own_filter_keys(source)
+    for key in copied:
+        state[renamed(str(key))] = state[key]
+    raw = state.get(f"{source}_trial_filters_raw")
+    if raw:
+        state[f"{target}_trial_filters_raw"] = {
+            renamed(key) if key.startswith(f"{source}filter_") else key: value
+            for key, value in raw.items()
+        }
+    if copied or raw:
+        state[f"{target}_trial_filters"] = _DERIVE_AGAIN
+
+
 #: Stable container for the trial funnel and its active-filter indicator.
 FILTER_POPOVER_KEY = "iconpop_filter_trials"
 

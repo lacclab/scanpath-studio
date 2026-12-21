@@ -278,6 +278,7 @@ from scanpath_studio.readings import (
     qualified_participant,
     qualify_for_compare,
     reading_key,
+    split_reading_key,
     trial_id_help,
     trial_id_layout,
     trial_id_shown,
@@ -315,6 +316,7 @@ from scanpath_studio.trial_filters_ui import (
     SUMMARY_CHIP_FIELDS,
     chip_field_label,
     clear_trial_filters,
+    copy_trial_filters,
     dataset_eyes,
     eye_chosen,
     field_help,
@@ -3298,6 +3300,108 @@ def _remove_compare_b() -> None:
     _remove_compare_extra(0)
 
 
+#: The right-click menus of the compared scanpaths' trial pickers.
+COMPARE_MENU_KEY = "context_menu_compare"
+
+
+def _compared_ids(slot: int) -> tuple[str, str] | None:
+    """The reading compared scanpath ``slot`` (1 is B) shows, as its picker
+    holds it now."""
+    from scanpath_studio.compared_readings import parse_compare_value
+
+    state = st.session_state
+    if slot != 1:
+        return parse_compare_value(state.get(compare_extra_key(slot, "trial")) or "")
+    current = state.get(COMPARE_TRIAL_KEY)
+    for label, participant, trial in state.get(COMPARE_OPTIONS_SNAPSHOT_KEY) or ():
+        if label == current:
+            return str(participant), str(trial)
+    identity = state.get(_COMPARE_IDENTITY_KEY)
+    if not identity or len(identity) != 2:
+        return None
+    return str(identity[0]), str(identity[1])
+
+
+def _show_as_a(slot: int, *, swap: bool) -> None:
+    """Show compared scanpath ``slot``'s reading as scanpath A. ``swap`` hands
+    A's reading to that slot; otherwise Compare turns off. A reading A's
+    filters leave out clears them, so A can show it."""
+    from scanpath_studio.compared_readings import compare_value
+
+    state = st.session_state
+    ids = _compared_ids(slot)
+    if ids is None:
+        return
+    pick = picker_key("single")
+    a_ids = split_reading_key(state.get(pick))
+    value = reading_key(*ids)
+    if value not in (state.get(trial_options_snapshot_key("single")) or []):
+        clear_trial_filters()
+    commit_trial_choices(pick)
+    state[pick] = value
+    if not swap:
+        state[SINGLE_COMPARE_TOGGLE] = False
+        return
+    if a_ids[0] is None or a_ids[1] is None:
+        return
+    if slot == 1:
+        state[PENDING_COMPARE_STATE_KEY] = {
+            "participant_id": a_ids[0],
+            "trial_id": a_ids[1],
+        }
+        state[_COMPARE_IDENTITY_KEY] = (a_ids[0], a_ids[1])
+        state.pop(COMPARE_TRIAL_KEY, None)
+    else:
+        state[compare_extra_key(slot, "trial")] = compare_value(*a_ids)
+
+
+def _same_dataset(slot: int) -> bool:
+    """Whether compared scanpath ``slot`` (1 is B) reads A's own dataset."""
+    key = COMPARE_SOURCE_KEY if slot == 1 else compare_extra_key(slot, "dataset")
+    return bool(st.session_state.get(key, THIS_DATASET) == THIS_DATASET)
+
+
+def compare_row_menu(slot: int, *, same_dataset: bool) -> context_menu.Menu:
+    """Compared scanpath ``slot``'s trial-picker menu (1 is B): show it as A,
+    swap it with A, give it A's filters, or remove it. The first three only
+    for a reading of A's own dataset."""
+    letter = COMPARE_SIDE_LETTERS[slot]
+    prefix = _COMPARE_FILTER_PREFIX if slot == 1 else compare_extra_filter_prefix(slot)
+    remove = (
+        _remove_compare_b
+        if slot == 1
+        else partial(_remove_compare_extra, COMPARE_EXTRA_SLOTS.index(slot))
+    )
+    key = COMPARE_TRIAL_KEY if slot == 1 else compare_extra_key(slot, "trial")
+    return context_menu.Menu(
+        key,
+        f"Scanpath {letter}",
+        [
+            *(
+                [
+                    context_menu.Item(
+                        "swap", "Swap with A", partial(_show_as_a, slot, swap=True)
+                    ),
+                    context_menu.Item(
+                        "alone",
+                        "Open it alone",
+                        partial(_show_as_a, slot, swap=False),
+                    ),
+                    context_menu.Item(
+                        "filters",
+                        "Use A’s trial filters",
+                        partial(copy_trial_filters, "", prefix),
+                    ),
+                ]
+                if same_dataset
+                else []
+            ),
+            None,
+            context_menu.Item("remove", f"Remove scanpath {letter}", remove),
+        ],
+    )
+
+
 def _extra_count() -> int:
     """How many slots after B Compare draws, 0 to 2, whatever the state holds."""
     try:
@@ -3495,6 +3599,11 @@ def _render_compare_extra(
         on_click=_remove_compare_extra,
         args=(position,),
         help=f"Remove scanpath {letter}.",
+    )
+    context_menu.render(
+        layout.cluster,
+        [compare_row_menu(slot, same_dataset=_same_dataset(slot))],
+        key=f"{COMPARE_MENU_KEY}{slot}",
     )
     sel = layout.cells.sel_col
     if full is None or pool is None:
@@ -3982,6 +4091,11 @@ def _render_compare_row(
         type="tertiary",
         on_click=_remove_compare_b,
         help="Remove scanpath B. C and D move up; with B alone, Compare turns off.",
+    )
+    context_menu.render(
+        layout.cluster,
+        [compare_row_menu(1, same_dataset=_same_dataset(1))],
+        key=COMPARE_MENU_KEY,
     )
     return layout.cells
 

@@ -857,6 +857,22 @@ def share_dataset_fingerprint(entry: dict[str, Any]) -> str:
     return _share_dataset_digest(keys, tables)
 
 
+#: The measures `measures.never_fixated` reads, so `total_skip_flag` follows
+#: from them wherever a table has one.
+_TOTAL_SKIP_BASIS = frozenset({"n_fixations", "total_fixation_duration_ms"})
+
+
+def _without_derived(table: pd.DataFrame) -> pd.DataFrame:
+    """``table`` without a `total_skip_flag` derived from its other columns.
+
+    A link's digest covers what the dataset holds. The derived column adds
+    nothing to that, and a table loaded by a version that did not derive it
+    has to match."""
+    if TOTAL_SKIP in table.columns and _TOTAL_SKIP_BASIS & set(table.columns):
+        return table.drop(columns=TOTAL_SKIP)
+    return table
+
+
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=128)
 def _share_dataset_digest(
     keys: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
@@ -865,7 +881,7 @@ def _share_dataset_digest(
     # A cache key may describe a local loader or path. Only table contents
     # belong on a link another installation must be able to verify.
     parts = [
-        _compute_frame_fingerprint(table.reset_index(drop=True))
+        _compute_frame_fingerprint(_without_derived(table).reset_index(drop=True))
         if table is not None and not table.empty
         else None
         for table in _tables
@@ -1645,14 +1661,18 @@ def _blank_unfixated_measures(df: pd.DataFrame) -> None:
 
 
 def _derive_total_skip(
-    df: pd.DataFrame, source: pd.DataFrame, names: dict[str, SourceName]
+    df: pd.DataFrame,
+    source: pd.DataFrame,
+    names: dict[str, SourceName],
+    *,
+    renormalizing: bool,
 ) -> None:
     """Write ``total_skip_flag`` onto ``df`` from the measures it carries
     (`measures.never_fixated`).
 
     Without a count or a total, a column of that name is the dataset's own and
-    stays, unless ``source`` holds the canonical measures it was derived from:
-    then the mapping no longer names them, and it goes with them."""
+    stays. A stored table being remapped (``renormalizing``) that holds either
+    measure derived it from them: the new mapping cleared them, so it goes."""
     from .measures import never_fixated
 
     never = never_fixated(df)
@@ -1660,7 +1680,7 @@ def _derive_total_skip(
         df[TOTAL_SKIP] = never
         names.pop(TOTAL_SKIP, None)
     elif TOTAL_SKIP in df.columns:
-        if {"n_fixations", "total_fixation_duration_ms"} & set(source.columns):
+        if renormalizing and _TOTAL_SKIP_BASIS & set(source.columns):
             del df[TOTAL_SKIP]
         else:
             df[TOTAL_SKIP] = coerce_measure_flag(df[TOTAL_SKIP])
@@ -9357,7 +9377,7 @@ def _normalize_words(
     # word on every measure it names.
     _apply_reading_measures(df, words, schema, names)
     _blank_unfixated_measures(df)
-    _derive_total_skip(df, words, names)
+    _derive_total_skip(df, words, names, renormalizing=renormalizing)
 
     df = _preserve_composite_columns(df, words, schema["trial"])
     return Normalized(df, ColumnNames(names))

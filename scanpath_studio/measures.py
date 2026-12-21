@@ -1297,7 +1297,7 @@ def compute_per_word_measures(
     if words.empty:
         return words.copy()
     if TOTAL_SKIP not in words and (never := never_fixated(words)) is not None:
-        # A supplied count decides this too, so the two cannot disagree.
+        # A supplied count or total duration decides this before the fixations.
         words = words.assign(**{TOTAL_SKIP: never})
 
     enriched = (

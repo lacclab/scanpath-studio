@@ -83,6 +83,7 @@
 - A Corpus Analysis recipe downloaded with no trial filters replays with `scanpath-studio recipe` instead of being refused as having no trial selection.
 - In Comparisons, grid panels cropped by an axis range no longer leave a band of empty space below each row, and the overlay is sized to its figure.
 - The Show controls button is no longer cut off at its left edge in browsers that draw scrollbars.
+- Arc saccades no longer stretch a figure with a set axis range upward to fit arcs drawn outside that range.
 
 ## Release v0.53.0
 

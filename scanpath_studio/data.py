@@ -857,8 +857,7 @@ def share_dataset_fingerprint(entry: dict[str, Any]) -> str:
     return _share_dataset_digest(keys, tables)
 
 
-#: The measures `measures.never_fixated` reads, so `total_skip_flag` follows
-#: from them wherever a table has one.
+#: The measures `measures.never_fixated` reads.
 _TOTAL_SKIP_BASIS = frozenset({"n_fixations", "total_fixation_duration_ms"})
 
 
@@ -868,9 +867,14 @@ def _without_derived(table: pd.DataFrame) -> pd.DataFrame:
     A link's digest covers what the dataset holds. The derived column adds
     nothing to that, and a table loaded by a version that did not derive it
     has to match."""
-    if TOTAL_SKIP in table.columns and _TOTAL_SKIP_BASIS & set(table.columns):
-        return table.drop(columns=TOTAL_SKIP)
-    return table
+    from .measures import never_fixated
+
+    if TOTAL_SKIP not in table.columns:
+        return table
+    derived = never_fixated(table)
+    if derived is None or not table[TOTAL_SKIP].equals(derived):
+        return table  # the dataset's own values
+    return table.drop(columns=TOTAL_SKIP)
 
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=128)

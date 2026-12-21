@@ -96,7 +96,7 @@ def css_key(key: str) -> str:
 MENU_JS = r"""
 const installMenu = () => {
   const w = window;
-  if (w.__spsMenu && w.__spsMenu.version === 2) return w.__spsMenu;
+  if (w.__spsMenu && w.__spsMenu.version === 3) return w.__spsMenu;
   const doc = document;
   if (!doc.getElementById('sps-context-menu-style')) {
     const style = doc.createElement('style');
@@ -309,14 +309,15 @@ const installMenu = () => {
   };
 
   // Copy `what` (text, or a promise of a PNG blob) and say whether it worked.
-  const copy = (what, x, y) => {
+  // `what` is text, or a promise of a blob of `type` (a PNG by default).
+  const copy = (what, x, y, type = 'image/png') => {
     const clip = navigator.clipboard;
     let done;
     if (typeof what === 'string') {
       done = clip && clip.writeText ? clip.writeText(what) : Promise.reject();
     } else {
       done = clip && clip.write && w.ClipboardItem
-        ? clip.write([new w.ClipboardItem({ 'image/png': what })])
+        ? clip.write([new w.ClipboardItem({ [type]: what })])
         : Promise.reject();
     }
     done.then(() => flash(x, y, 'Copied'), () => flash(x, y, 'Could not copy'));
@@ -340,7 +341,7 @@ const installMenu = () => {
   const justLongPressed = () => Date.now() - (api.lastLongPress || 0) < 1000;
 
   const api = {
-    version: 2, show, close, longPress, openSettings, flash, copy, editable,
+    version: 3, show, close, longPress, openSettings, flash, copy, editable,
     justLongPressed, lastLongPress: 0,
   };
   w.__spsMenu = api;

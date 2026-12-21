@@ -74,7 +74,9 @@ _ROW_PX = 35
 _COLUMN_WIDTHS = {
     "#": st.column_config.NumberColumn(width=44),
     "Flagged": st.column_config.CheckboxColumn(
-        "⚑", width=40, help="Flagged for review. Right-click its marker to clear the flag."
+        "⚑",
+        width=40,
+        help="Flagged for review. Right-click its marker to clear the flag.",
     ),
     "Word": st.column_config.TextColumn(width=96),
     "Onset (ms)": st.column_config.NumberColumn(
@@ -456,6 +458,12 @@ export default function (component) {
     gd: null, detach: null, retry: null, nonce: 0,
   });
   link.data = data;
+  // *Copy this word's measures* waits for this run's answer to its pick.
+  const answer = data.menu_word_copy;
+  if (link.wordCopy && answer && answer.nonce === link.wordCopy.nonce) {
+    link.wordCopy.resolve(answer.text);
+    link.wordCopy = null;
+  }
 
   const SVGNS = 'http://www.w3.org/2000/svg';
   const findPlot = () => {
@@ -882,6 +890,19 @@ export default function (component) {
         title = d.menu_words[wordRow] ? `Word “${d.menu_words[wordRow]}”` : 'Word box';
         items.push({ action: 'row', label: 'Show in the AOIs table' });
         picks.row = { table: 'AOIs', rows: [wordRow] };
+        const onWord = [];
+        (d.menu_word_fix || []).forEach((word, row) => { if (word === wordRow) onWord.push(row); });
+        if (onWord.length) {
+          items.push({
+            action: 'word_fixations',
+            label: onWord.length === 1 ? 'Select its fixation' : `Select its ${onWord.length} fixations`,
+          });
+          picks.wordFixations = { table: 'Fixations', rows: onWord };
+        }
+        items.push({ action: 'word_copy', label: 'Copy this word’s measures' });
+        picks.wordRow = wordRow;
+        if (d.menu_corpus) items.push({ action: 'word_corpus', label: 'Open this text in Corpus Analysis' });
+        items.push('-');
         settings('boxes', 'Word box style…');
         settings('stim', 'Text style…');
         layers(['global_show_words', 'global_show_stimulus', 'global_show_heatmap']);
@@ -921,8 +942,8 @@ export default function (component) {
         themeFrom: parentElement, returnFocus: null, docs: [gd.ownerDocument],
         onPick: (action) => {
           link.nonce += 1;
-          if (action === 'row') {
-            const pick = picks.row;
+          if (action === 'row' || action === 'word_fixations') {
+            const pick = action === 'row' ? picks.row : picks.wordFixations;
             link.data = { ...link.data, open: true, selected: pick.rows };
             setTriggerValue('pick', { ...pick, nonce: link.nonce });
             return;
@@ -952,6 +973,21 @@ export default function (component) {
             link.data = { ...link.data, menu_flagged: [...flagged] };
             draw();
             setTriggerValue('menu', { action: 'flag', row: picks.fixRow, nonce: link.nonce });
+            return;
+          }
+          if (action === 'word_copy') {
+            const nonce = link.nonce;
+            const text = new Promise((resolve, reject) => {
+              link.wordCopy = { nonce, resolve };
+              setTimeout(() => reject(new Error('no answer')), 20000);
+            });
+            const blob = text.then((t) => new Blob([t], { type: 'text/plain' }));
+            menu.copy(blob, ...at, 'text/plain');
+            setTriggerValue('menu', { action: 'word_measures', row: picks.wordRow, nonce });
+            return;
+          }
+          if (action === 'word_corpus') {
+            setTriggerValue('menu', { action: 'word_corpus', nonce: link.nonce });
             return;
           }
           if (action === 'replay') {
@@ -1225,6 +1261,11 @@ class _MenuTargets(NamedTuple):
     #: Each fixation's ``fixation_id`` as annotations key it, in ``orders``'
     #: order, for flagging it.
     ids: list[str]
+    #: Each fixation's word, as its row in the AOIs table (``-1`` for none),
+    #: in ``orders``' order.
+    word_fix: list[int]
+    #: The answer to *Copy this word's measures*: ``{"nonce", "text"}``.
+    word_copy: dict[str, object] | None
 
 
 #: The columns *Copy fixation values* writes, tab-separated.
@@ -1330,6 +1371,7 @@ def _menu_targets(
         if not fixations.empty and "order_in_trial" in fixations.columns
         else []
     )
+    word_fix = _fixation_words(words, fixations) if spatial else []
     return _MenuTargets(
         orders,
         boxes if spatial else [],
@@ -1339,7 +1381,80 @@ def _menu_targets(
         y,
         _menu_saccades(spatial=spatial),
         ids if len(ids) == len(orders) else [],
+        word_fix if len(word_fix) == len(orders) else [],
+        _word_copy(words, fixations) if spatial else None,
     )
+
+
+def _fixation_words(words: pd.DataFrame, fixations: pd.DataFrame) -> list[int]:
+    """Each fixation's word as its AOIs-table row, in reading order: the word
+    the data gives it, or the box it falls in."""
+    if fixations.empty or "order_in_trial" not in fixations.columns:
+        return []
+    if words.empty or "word_id" not in words.columns:
+        return []
+    placed = _placed_on_words(in_fixation_order(fixations), words)
+    if "word_id" not in placed.columns:
+        return []
+    rows = (
+        pd.Series(range(len(words)), index=words["word_id"].to_numpy())
+        .groupby(level=0)
+        .first()
+    )
+    found = pd.to_numeric(placed["word_id"], errors="coerce").map(rows)
+    return found.fillna(-1).astype(int).tolist()
+
+
+#: The measures *Copy this word's measures* writes, tab-separated, in order.
+WORD_COPY_MEASURES = (
+    "first_fixation_ms",
+    "first_pass_gaze_duration_ms",
+    "regression_path_duration_ms",
+    "total_fixation_duration_ms",
+    "n_fixations",
+    "skip_flag",
+)
+#: A *Copy this word's measures* pick waiting for this run: ``(row, nonce)``.
+_WORD_COPY_KEY = "_data_panel_word_copy"
+
+
+def _word_copy(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> dict[str, object] | None:
+    """The asked-for word's reading measures as a header line and a value
+    line, computed only once a word's copy is picked."""
+    from .data import compute_word_metrics
+
+    asked = st.session_state.pop(_WORD_COPY_KEY, None)
+    if not (isinstance(asked, tuple) and len(asked) == 2):
+        return None
+    row, nonce = asked
+    if not (isinstance(row, int) and 0 <= row < len(words)):
+        return None
+    measured = compute_word_metrics(words, fixations).reset_index(drop=True)
+    word = measured.iloc[row]
+    shown_id = word.get(WORD_KEY, word.get("word_id"))
+    header = ["word", "word_id", *WORD_COPY_MEASURES]
+    values = [word.get("text"), shown_id, *(word.get(m) for m in WORD_COPY_MEASURES)]
+    cells = ["" if _missing_cell(v) else _cell_text(v) for v in values]
+    return {"nonce": nonce, "text": "\t".join(header) + "\n" + "\t".join(cells) + "\n"}
+
+
+def _missing_cell(value: object) -> bool:
+    try:
+        return bool(pd.isna(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _cell_text(value: object) -> str:
+    """A copied cell: whole numbers without a decimal point, others to one."""
+    if isinstance(value, (bool, np.bool_)):
+        return str(int(value))
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        number = float(value)
+        return str(int(number)) if number.is_integer() else f"{number:.1f}"
+    return str(value)
 
 
 #: The figure's settings menus its right-click menu may open
@@ -1383,6 +1498,10 @@ def _saccade_filter(which: object) -> None:
 #: The reading the figure's menu is about: ``(participant, trial, screen)``,
 #: the screen ``None`` when its annotations are for the whole trial.
 _MENU_TRIAL_KEY = "_data_panel_menu_trial"
+#: The screen the figure shows, ``None`` on a single-screen reading.
+_MENU_SCREEN_KEY = "_data_panel_menu_screen"
+#: Corpus Analysis → Texts' Screen picker.
+CORPUS_TEXT_SCREEN = "ptext_screen"
 #: The fixations the figure's menu can flag: ``(participant, trial, ids)``,
 #: ``ids`` each fixation's ``fixation_id`` in the menu's row order.
 _MENU_FLAG_KEY = "_data_panel_menu_flags"
@@ -1425,6 +1544,26 @@ def _toggle_flag(row: object) -> None:
         toggle_flag(participant, trial, ids[row])
 
 
+def _ask_word_copy(pick: dict[str, Any]) -> None:
+    """Have this run answer *Copy this word's measures* for the word picked."""
+    row, nonce = pick.get("row"), pick.get("nonce")
+    if isinstance(row, int) and not isinstance(row, bool):
+        st.session_state[_WORD_COPY_KEY] = (row, nonce)
+
+
+def _open_text_in_corpus() -> None:
+    """Corpus Analysis → Texts, which opens on the text of the trial shown."""
+    from .constants import VIEW_CORPUS
+    from .corpus_navigation import open_profile
+
+    open_profile("text")
+    screen = st.session_state.get(_MENU_SCREEN_KEY)
+    if screen is not None:
+        # Its Screen picker opens on the screen shown, as its text does.
+        st.session_state[CORPUS_TEXT_SCREEN] = screen
+    st.session_state["main_nav"] = VIEW_CORPUS
+
+
 def _replay_from() -> None:
     """Start the replay, which the page then moves to the fixation picked."""
     from .controls import start_animation
@@ -1446,7 +1585,9 @@ def _menu_trial(scope: tuple[object, ...]) -> dict[str, object] | None:
         st.session_state.pop(_MENU_TRIAL_KEY, None)
         return None
     participant, trial = str(scope[1]), str(scope[2])
-    screen = annotation_screen(participant, trial, scope[3] if len(scope) > 3 else None)
+    shown = scope[3] if len(scope) > 3 else None
+    st.session_state[_MENU_SCREEN_KEY] = shown
+    screen = annotation_screen(participant, trial, shown)
     st.session_state[_MENU_TRIAL_KEY] = (participant, trial, screen)
     return {
         "starred": bool(get_entry(participant, trial, screen)["star"]),
@@ -1506,6 +1647,8 @@ _MENU_ACTIONS: dict[str, Callable[[dict[str, Any]], None]] = {
     "trial": lambda pick: _on_trial_action(str(pick.get("what"))),
     "flag": lambda pick: _toggle_flag(pick.get("row")),
     "replay": lambda _pick: _replay_from(),
+    "word_measures": lambda pick: _ask_word_copy(pick),
+    "word_corpus": lambda _pick: _open_text_in_corpus(),
     "layer": _menu_layer_pick,
 }
 
@@ -1562,6 +1705,9 @@ def _render_link(
             "menu_steps": {step: step_key(_PICKER, step) for step in ("prev", "next")},
             "menu_flagged": _menu_flags(menu.ids),
             "menu_replay": bool(menu.ids) and figure.spatial,
+            "menu_word_fix": menu.word_fix,
+            "menu_word_copy": menu.word_copy,
+            "menu_corpus": figure.spatial and menu_trial is not None,
         },
         on_pick_change=_on_pick,
         on_menu_change=_on_menu,

@@ -1,0 +1,1 @@
+A repository script, scripts/eyegenbench_local_corpora.py, turns the Provo, EMTeC, CoLAGaze and GGTG files that a local EyeGenBench checkout downloaded into one folder per corpus: fixations with screen positions, word boxes, and a setup file that the app's Add dataset, scanpath-studio add --setup-file or the script's own --add loads them with.

@@ -292,7 +292,9 @@ class TestBuiltinDatasets:
     def test_the_demo_reads_empty_before_anything_is_saved(self, cache_dir):
         frame = sps.read_annotations("bundled DEMO")
         assert frame.empty
-        assert list(frame.columns) == list(ann.FRAME_COLUMNS)
+        assert list(frame.columns) == [
+            c for c in ann.FRAME_COLUMNS if c != ann.FLAGS_FIELD
+        ]
         assert not (cache_dir / "manifest.json").exists()
 
     def test_the_demo_is_written_checked_against_its_readings(self, cache_dir):
@@ -508,7 +510,7 @@ def test_screens_are_checked_on_a_multipart_dataset(cache_dir):
         {"participant_id": "p1", "trial_id": "t2", "screen_id": "s2"}
     ]
     frame = sps.read_annotations("Pages")
-    assert list(frame.columns) == list(ann.FRAME_COLUMNS)
+    assert list(frame.columns) == [c for c in ann.FRAME_COLUMNS if c != ann.FLAGS_FIELD]
     assert _rows(frame[["trial_id", "screen_id"]]) == [
         {"trial_id": "t1", "screen_id": None},
         {"trial_id": "t1", "screen_id": "s2"},

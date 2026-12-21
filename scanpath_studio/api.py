@@ -7403,7 +7403,7 @@ def _builtin_readings(
 
 
 def read_annotations(dataset: str) -> pd.DataFrame:
-    """Read the favorites, tags and notes saved on a dataset's readings.
+    """Read the favorites, tags, notes and flagged fixations saved on a dataset's readings.
 
     What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from
     the app's saved work on this computer: what reviewers marked in the app,
@@ -7420,7 +7420,9 @@ def read_annotations(dataset: str) -> pd.DataFrame:
         One row per annotated reading: ``participant_id``, ``trial_id``,
         ``screen_id`` on a dataset recorded over several screens (blank on an
         annotation of the whole trial), ``favorite`` (bool), ``tags`` (a list of
-        text) and ``note`` (text, ``""`` when none). Ids are text, spelled as the
+        text), ``note`` (text, ``""`` when none) and, once any reading has one,
+        ``flagged_for_review`` (the ``fixation_id`` of each fixation flagged for
+        review, as a list of text). Ids are text, spelled as the
         app's trial picker lists them. The columns carry these names whatever the
         dataset calls its own, as the app's ``annotations.json`` does. Empty, with
         the same columns, when the dataset has no annotations.
@@ -7449,7 +7451,7 @@ def write_annotations(
     *,
     mode: str = "merge",
 ) -> AnnotationsWriteResult:
-    """Save favorites, tags and notes on a dataset's readings from a script.
+    """Save favorites, tags, notes and flagged fixations on a dataset's readings from a script.
 
     A quality-control script can tag the readings it flags, and reviewers find
     them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial
@@ -7459,7 +7461,8 @@ def write_annotations(
     computer, as the 🗂️ **Data** page's **Annotations → Import** saves an
     imported file.
 
-    In ``"merge"`` mode a reading's tags are added to the ones it has, and a
+    In ``"merge"`` mode a reading's tags and flagged fixations are added to the
+    ones it has, and a
     favorite or note you give replaces its own; what a row leaves blank, an empty
     note included, stays as it was. This differs from the app's **Import**, which
     adds new readings and keeps or swaps a reading's whole entry. ``"replace"``
@@ -7481,7 +7484,8 @@ def write_annotations(
         annotations: A table with ``participant_id``, ``trial_id`` (or
             ``unique_trial_id``, which wins when there are both, as the trial
             picker lists it), optionally ``screen_id``, and any of ``favorite`` (true/false), ``tags`` (a list,
-            or text with tags separated by ``;``) and ``note`` — what
+            or text with tags separated by ``;``), ``note`` and
+            ``flagged_for_review`` (``fixation_id`` values, given as tags are) — what
             [`read_annotations`][scanpath_studio.api.read_annotations] returns.
             Rows on the same reading add their tags together. Or the app's
             exported ``annotations.json``: its records, the parsed file, or the

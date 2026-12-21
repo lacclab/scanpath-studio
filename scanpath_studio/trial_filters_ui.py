@@ -382,6 +382,89 @@ def move_trial_filters(source: str, target: str) -> None:
     state.pop(f"{source}_trial_filters", None)
 
 
+#: The Narrow-by filters :func:`narrow_to` can set, by what they narrow to.
+NARROW_FILTERS = {"participant": "filter_participants", "text": "filter_text_id"}
+
+
+def narrow_to(what: str, value: str, prefix: str = "") -> None:
+    """Narrow the trial pool to one participant or one text (``what``), as
+    picking ``value`` alone in its **Narrow by** filter does; the other filters
+    stay. The next read derives the filters again, so the same run applies it."""
+    keep_only(NARROW_FILTERS[what], value, prefix)
+
+
+def keep_only(filter_name: str, value: str, prefix: str = "") -> None:
+    """Set the trial filter ``filter_name`` (``filter_<column>``) to keep
+    ``value`` alone; the other filters stay. The next read derives the filters
+    again, so the same run applies it."""
+    key = f"{prefix}{filter_name}"
+    state = st.session_state
+    state[key] = [value]
+    raw_key = f"{prefix}_trial_filters_raw"
+    state[raw_key] = {**(state.get(raw_key) or {}), key: [value]}
+    state[f"{prefix}_trial_filters"] = _DERIVE_AGAIN
+
+
+def narrowed_to(what: str, prefix: str = "") -> list[Any]:
+    """The values the ``what`` Narrow-by filter keeps (empty: all)."""
+    return list(st.session_state.get(f"{prefix}{NARROW_FILTERS[what]}") or [])
+
+
+def filter_value_of(
+    col: str, words: pd.DataFrame, fixations: pd.DataFrame
+) -> str | None:
+    """The trial's ``col`` as its trial filter's options spell it, for a
+    column that filter lists by value (not a number range or Yes / No);
+    ``None`` for any other column. ``words`` and ``fixations`` are the trial's."""
+    frame = words if col in words.columns else fixations
+    if col not in frame.columns or col not in _filter_fields_for(words, fixations):
+        return None
+    values = frame[col].dropna()
+    if (
+        values.empty
+        or pd.api.types.is_bool_dtype(values)
+        or pd.api.types.is_numeric_dtype(values)
+    ):
+        return None
+    return str(values.iloc[0])
+
+
+def copy_trial_filters(source: str, target: str) -> None:
+    """Give prefix ``target`` the same trial filters as ``source``, whose own
+    stay; ``target``'s own are dropped. For a pool over the same columns (a
+    compared scanpath of the same dataset). The next read derives them again."""
+    clear_trial_filters(target)
+    state = st.session_state
+
+    def renamed(key: str) -> str:
+        return target + key[len(source) :]
+
+    copied = _own_filter_keys(source)
+    for key in copied:
+        state[renamed(str(key))] = state[key]
+    raw = state.get(f"{source}_trial_filters_raw")
+    if raw:
+        state[f"{target}_trial_filters_raw"] = {
+            renamed(key) if key.startswith(f"{source}filter_") else key: value
+            for key, value in raw.items()
+        }
+    if copied or raw:
+        state[f"{target}_trial_filters"] = _DERIVE_AGAIN
+
+
+#: Bumped when code (not a drag) changes the summary fields, so the sortable
+#: buckets remount on them: the component hands back the order of its last
+#: drag otherwise, which would put the field back.
+CHIP_SORT_GENERATION = "_trial_chip_sort_gen"
+
+
+def set_summary_fields(fields: list[str]) -> None:
+    """Show ``fields`` as the trial summary, and redraw the ✏️ buckets on them."""
+    state = st.session_state
+    state["trial_chip_fields"] = fields
+    state[CHIP_SORT_GENERATION] = int(state.get(CHIP_SORT_GENERATION, 0)) + 1
+
+
 #: Stable container for the trial funnel and its active-filter indicator.
 FILTER_POPOVER_KEY = "iconpop_filter_trials"
 
@@ -855,7 +938,8 @@ def render_trial_chip_picker(
             multi_containers=True,
             direction="vertical",
             key="trial_chip_sort_"
-            f"{abs(hash((signature, tuple(key_to_label.items()))))}",
+            f"{abs(hash((signature, tuple(key_to_label.items()))))}"
+            f"_{st.session_state.get(CHIP_SORT_GENERATION, 0)}",
         )
     shown_labels = result[0]["items"] if result else []
     st.session_state["trial_chip_fields"] = [

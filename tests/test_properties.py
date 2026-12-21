@@ -32,6 +32,7 @@ from scanpath_studio import (
     api,
     authoring,
     cohort_audit,
+    context_menu,
     controls,
     corpus_style,
     data,
@@ -2162,6 +2163,10 @@ _ANNOTATION_ENTRY = st.fixed_dictionaries(
         "star": st.booleans(),
         "tags": st.lists(_TAG, max_size=4),
         "note": st.text(max_size=30),
+        "flags": st.lists(
+            st.one_of(st.integers(0, 999), st.text(min_size=1, max_size=6)),
+            max_size=4,
+        ),
     }
 )
 _ANNOTATION_STORE = st.dictionaries(
@@ -2192,8 +2197,9 @@ def _annotated_dataset(folder: str):
 @given(_ANNOTATION_STORE)
 def test_annotations_a_script_writes_read_back_as_written(raw):
     """Whatever a script writes as a table — favorites, any tags, any note,
-    on trials and screens — `read_annotations` gives back, normalized as the
-    app normalizes an entry (tags trimmed, sorted and deduplicated)."""
+    any flagged fixation ids, on trials and screens — `read_annotations` gives
+    back, normalized as the app normalizes an entry (tags trimmed, sorted and
+    deduplicated; flags as id text in id order)."""
     import os
     import tempfile
     from unittest import mock
@@ -4637,3 +4643,16 @@ def test_combined_datasets_keep_every_row_and_tell_their_readers_apart(datasets)
     for (a, ids_a), (b, ids_b) in itertools.combinations(readers_of.items(), 2):
         if datasets[0][0] not in (a, b):
             assert not ids_a & ids_b, (a, b)
+
+
+@given(st.text(max_size=40))
+def test_a_menu_targets_the_class_streamlit_puts_on_a_keyed_element(key):
+    """`context_menu.css_key` spells `st-key-<key>` as Streamlit does: every
+    character outside ``[A-Za-z0-9_-]`` becomes one ``-``, and applying it to
+    its own output's key part changes nothing."""
+    cls = context_menu.css_key(key)
+    assert cls.startswith("st-key-")
+    body = cls.removeprefix("st-key-")
+    assert len(body) == len(key.strip())
+    assert all(c.isascii() and (c.isalnum() or c in "_-") for c in body)
+    assert context_menu.css_key(body) == cls

@@ -6964,7 +6964,8 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--annotations",
         metavar="FILE",
-        help="An annotations.json (or CSV) of favorites, tags and notes to write "
+        help="An annotations.json (or CSV) of favorites, tags, notes and flagged "
+        "fixations to write "
         "into the bundle, for the exported trials.",
     )
     scope = parser.add_argument_group(
@@ -7380,7 +7381,8 @@ def _annotations_parser() -> argparse.ArgumentParser:
     """The `annotations` parser (see `_analyze_parser`)."""
     parser = _ShortErrorParser(
         prog="scanpath-studio annotations",
-        description="Read or write the favorites, tags and notes saved on a "
+        description="Read or write the favorites, tags, notes and flagged "
+        "fixations saved on a "
         "dataset, one you added or a built-in or public one such as 'Sample "
         "data', without opening the app. Same as "
         "api.read_annotations and api.write_annotations.",
@@ -7393,7 +7395,8 @@ def _annotations_parser() -> argparse.ArgumentParser:
         help="write a dataset's annotations to a file",
         description="Write a dataset's annotations to a file: .json is the "
         "file the app's Data Management → Annotations → Export saves, .csv a "
-        "table with one row per annotated reading (tags separated by ';').",
+        "table with one row per annotated reading (tags and flagged fixation "
+        "ids separated by ';').",
     )
     export.add_argument(
         "name", help="The name the dataset list shows (case does not matter)."
@@ -7412,8 +7415,9 @@ def _annotations_parser() -> argparse.ArgumentParser:
         help="save annotations from a file on a dataset",
         description="Save annotations from a file on a dataset: the app's "
         "exported .json, or a .csv with participant_id, trial_id, optional "
-        "screen_id, and any of favorite, tags (separated by ';') and note. "
-        "Tags are added to a reading's own, and a favorite or note given "
+        "screen_id, and any of favorite, tags (separated by ';'), note and "
+        "flagged_for_review (fixation ids, separated by ';'). Tags and flags are "
+        "added to a reading's own, and a favorite or note given "
         "replaces its own. Readings the dataset does not have are listed and "
         "left out. An app already open shows them once its tab is reloaded.",
     )
@@ -7441,6 +7445,21 @@ def _annotations_action_parser(action: str) -> argparse.ArgumentParser:
     return cast("argparse.ArgumentParser", commands.choices[action])
 
 
+def _annotations_csv(table: pd.DataFrame) -> str:
+    """An annotations table as CSV, each list cell joined at the separator
+    `annotations.frame_entries` splits it at."""
+    import scanpath_studio.annotations as annotations_mod
+
+    for column in ("tags", annotations_mod.FLAGS_FIELD):
+        if column in table.columns:
+            table[column] = table[column].map(
+                lambda values: f"{annotations_mod.TAG_SEPARATOR} ".join(
+                    cast("list[str]", values)
+                )
+            )
+    return table.to_csv(index=False, lineterminator="\n")
+
+
 def annotations(argv: list[str]) -> None:
     """Export or import a saved dataset's annotations (`api.read_annotations`,
     `api.write_annotations`)."""
@@ -7463,13 +7482,9 @@ def annotations(argv: list[str]) -> None:
             if suffix == ".json":
                 text = annotations_mod.serialize(store, dataset=shown)
             else:
-                table = annotations_mod.store_to_frame(store, screens=multipart)
-                table["tags"] = table["tags"].map(
-                    lambda tags: f"{annotations_mod.TAG_SEPARATOR} ".join(
-                        cast("list[str]", tags)
-                    )
+                text = _annotations_csv(
+                    annotations_mod.store_to_frame(store, screens=multipart)
                 )
-                text = table.to_csv(index=False, lineterminator="\n")
             args.output.write_text(text, encoding="utf-8")
         except (LookupError, ValueError, OSError) as exc:
             raise SystemExit(str(exc)) from exc

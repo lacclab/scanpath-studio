@@ -70,6 +70,7 @@ scanpath_studio/
 │  ├─ corpus_datasets.py Groups' *Compare with datasets*: the other datasets stacked into the groups' pool
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
 │  │                     linked both ways to the figure by a view-only overlay component
+│  ├─ context_menu.py    the shared right-click menu (preset tiles, My presets; the figure's comes via data_panel)
 │  ├─ controls.py        the Scanpath rail
 │  ├─ trial_filters_ui.py the trial-filter panel (`render_trial_filters`, `render_narrow_by`) and the
 │  │                     summary chips; read back by every view as a `TrialFilters`

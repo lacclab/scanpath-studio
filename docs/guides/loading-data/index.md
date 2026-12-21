@@ -395,7 +395,7 @@ Management page does.
 
 ### Annotations from a script { #annotations-from-a-script }
 
-A script can also read and write the favorites, tags and notes on a dataset
+A script can also read and write the favorites, tags, notes and fixations flagged for review on a dataset
 you added. A quality-control script can tag the readings it flags, and
 reviewers find them in the app with the tag filter. An analysis can read back
 what the reviewers marked.
@@ -464,7 +464,7 @@ scanpath-studio texts --example --screen passage -o texts.csv
 ```
 
 **Annotations** lets you review, import and export the
-dataset’s favorites, tags and notes. A script can read and write them too; see
+dataset’s favorites, tags, notes and fixations flagged for review. A script can read and write them too; see
 [Annotations from a script](#annotations-from-a-script).
 
 To switch datasets, open **Dataset library**. Search by name or filter by

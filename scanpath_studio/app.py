@@ -3910,6 +3910,48 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
         args=("Tables",),
         disabled=empty,
     )
+    _render_dataset_menu(host if host is not None else st.container(), empty=empty)
+
+
+#: The right-click menu of the dataset picker.
+DATASET_MENU_KEY = "context_menu_dataset"
+
+
+def _render_dataset_menu(host: DeltaGenerator, *, empty: bool) -> None:
+    """The dataset picker's right-click menu: the open dataset's pages on
+    Data Management. Drawn every run (empty with no dataset open)."""
+    from scanpath_studio import context_menu
+
+    menus = (
+        []
+        if empty
+        else [
+            context_menu.Menu(
+                "data_source_picker",
+                "Dataset",
+                [
+                    context_menu.Item(
+                        "overview",
+                        "Open in Data Management",
+                        partial(open_dataset_panel, "Overview"),
+                    ),
+                    context_menu.Item(
+                        "checks",
+                        "Data checks",
+                        partial(open_dataset_panel, "Data checks"),
+                    )
+                    if data_checks_enabled()
+                    else None,
+                    context_menu.Item(
+                        "annotations",
+                        "All annotations",
+                        partial(open_dataset_panel, "Annotations"),
+                    ),
+                ],
+            )
+        ]
+    )
+    context_menu.render(host, menus, key=DATASET_MENU_KEY)
 
 
 #: Each dataset kind's word in the table, keyed by the picker's glyph,
@@ -5902,6 +5944,48 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
     )
 
 
+#: The right-click menus of the dataset table's rows.
+DATASET_ROWS_MENU_KEY = "context_menu_dataset_rows"
+
+
+def _render_dataset_row_menus(
+    host: DeltaGenerator, rows: Sequence[DatasetRow], uploaded: set[str]
+) -> None:
+    """Each row's right-click menu: what its row and buttons do (open, edit,
+    remove one you added) and copying its name."""
+    from scanpath_studio import context_menu
+
+    menus = []
+    for row in rows:
+        slug = _dataset_row_slug(row.token)
+        menus.append(
+            context_menu.Menu(
+                f"dsrow_current_{slug}" if row.active else f"dsrow_{slug}",
+                row.name,
+                [
+                    None
+                    if row.active
+                    else context_menu.Item(
+                        "open", "Open", partial(_open_dataset_row, row.token)
+                    ),
+                    context_menu.Item(
+                        "edit", "Edit…", partial(_edit_dataset_row, row.token)
+                    ),
+                    context_menu.copy_item("copy", "Copy name", row.name),
+                    None,
+                    context_menu.Item(
+                        "remove",
+                        "Remove…",
+                        partial(dialogs.arm, dialogs.RemoveDataset(row.token)),
+                    )
+                    if row.token in uploaded
+                    else None,
+                ],
+            )
+        )
+    context_menu.render(host, menus, key=DATASET_ROWS_MENU_KEY)
+
+
 def _dataset_edit_help(row: DatasetRow, short: str) -> str:
     """The hover text of a row's ✏️."""
     if row.token in MANUAL_SAMPLE_CHOICES or _stored_authoring(row.token):
@@ -5998,6 +6082,7 @@ def render_dataset_table(
     )
     for row in ordered:
         _render_dataset_table_row(grid, row)
+    _render_dataset_row_menus(grid, ordered, uploaded)
     if not ordered:
         box.caption("No dataset matches the search and filters.")
     if any(row.kind == _DATASET_KIND_LABELS["🌐"] for row in ordered):

@@ -38,6 +38,7 @@ import streamlit as st
 from scanpath_studio import (
     alignment,
     chart_axes,
+    context_menu,
     data_panel,
     loading,
     overlay,
@@ -62,7 +63,7 @@ from scanpath_studio.animation_export import (
     export_animation,
     mime_for,
 )
-from scanpath_studio.annotations_ui import render_trial_annotations
+from scanpath_studio.annotations_ui import render_trial_annotations, render_trial_menu
 from scanpath_studio.code_snippet import (
     SNIPPET_STATE_KEY,
     UNPUBLISHED_SETTINGS,
@@ -277,6 +278,7 @@ from scanpath_studio.readings import (
     qualified_participant,
     qualify_for_compare,
     reading_key,
+    split_reading_key,
     trial_id_help,
     trial_id_layout,
     trial_id_shown,
@@ -301,6 +303,7 @@ from scanpath_studio.session_keys import (
     SINGLE_EYE,
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
+    TRIAL_SUMMARY_FIELDS,
     compare_extra_filter_prefix,
     compare_extra_key,
     compare_filter_state_keys,
@@ -313,15 +316,20 @@ from scanpath_studio.trial_filters_ui import (
     SUMMARY_CHIP_FIELDS,
     chip_field_label,
     clear_trial_filters,
+    copy_trial_filters,
     dataset_eyes,
     eye_chosen,
     field_help,
+    filter_value_of,
     has_active_trial_filters,
+    keep_only,
     move_trial_filters,
     read_trial_filters,
     render_narrow_by,
     render_trial_chip_picker,
     render_trial_filters,
+    set_summary_fields,
+    text_field_and_frame,
 )
 from scanpath_studio.trial_picker import (
     COMPARE_OPTIONS_SNAPSHOT_KEY,
@@ -335,6 +343,7 @@ from scanpath_studio.trial_picker import (
     combo_source,
     commit_trial_choices,
     compare_step_linked,
+    picker_key,
     reading_owner,
     remember_compare_identity,
     render_empty_trial_row,
@@ -342,6 +351,7 @@ from scanpath_studio.trial_picker import (
     select_trial,
     solo_row_columns,
     sort_trial_options,
+    step_menus,
     step_within,
     trial_options_snapshot_key,
     trial_slider_labels,
@@ -1174,7 +1184,7 @@ _FIT_WINDOW_MIN_PX = 420
 #: The current figure's PNG — the Export subtab's and the plot camera's — is
 #: raster, so it renders at 3× to stay crisp; SVG and PDF are vector and stay at
 #: 1×. The bundles keep their own PNG-scale control.
-_PNG_EXPORT_SCALE = 3
+PNG_EXPORT_SCALE = 3
 
 
 def _true_scale_plot_id(key: str) -> str:
@@ -1229,7 +1239,7 @@ def render_true_scale_chart(
     Those panels stay zoom-free.
 
     The modebar's camera saves at the figure's own size and
-    `_PNG_EXPORT_SCALE` instead of Plotly's 1×, and as ``download_name``.png
+    `PNG_EXPORT_SCALE` instead of Plotly's 1×, and as ``download_name``.png
     when given — the Scanpath view's figures pass the Export subtab's file name,
     so the camera saves the same PNG. The others keep Plotly's ``newplot.png``.
 
@@ -1308,7 +1318,7 @@ def _true_scale_plot_html(
             "format": "png",
             "width": width,
             "height": height,
-            "scale": _PNG_EXPORT_SCALE,
+            "scale": PNG_EXPORT_SCALE,
         },
     }
     if download_name:
@@ -1585,10 +1595,10 @@ def _print_size_setting() -> dict[str, Any]:
 
 def _png_scale(figure_width: int) -> float:
     """The PNG's ``scale``: the print width at its dpi, else the screen size at
-    `_PNG_EXPORT_SCALE`."""
+    `PNG_EXPORT_SCALE`."""
     size = _print_size_setting()
     if not size["width"]:
-        return _PNG_EXPORT_SCALE
+        return PNG_EXPORT_SCALE
     return print_width_px(size["width"], size["unit"], size["dpi"]) / figure_width
 
 
@@ -1614,7 +1624,7 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
         min_value=1.0,
         max_value=2000.0,
         step=1.0,
-        placeholder=f"{_PNG_EXPORT_SCALE}× screen size",
+        placeholder=f"{PNG_EXPORT_SCALE}× screen size",
         key=EXPORT_FIGURE_WIDTH,
         help=width_help,
         label_visibility="collapsed",
@@ -1827,7 +1837,7 @@ def _figure_download_data(
         fmt=fmt.lower(),
         width=int(fig.layout.width or canvas_width),
         height=int(fig.layout.height or canvas_height),
-        scale=_PNG_EXPORT_SCALE if fmt == "PNG" else 1,
+        scale=PNG_EXPORT_SCALE if fmt == "PNG" else 1,
     )
 
 
@@ -3292,6 +3302,108 @@ def _remove_compare_b() -> None:
     _remove_compare_extra(0)
 
 
+#: The right-click menus of the compared scanpaths' trial pickers.
+COMPARE_MENU_KEY = "context_menu_compare"
+
+
+def _compared_ids(slot: int) -> tuple[str, str] | None:
+    """The reading compared scanpath ``slot`` (1 is B) shows, as its picker
+    holds it now."""
+    from scanpath_studio.compared_readings import parse_compare_value
+
+    state = st.session_state
+    if slot != 1:
+        return parse_compare_value(state.get(compare_extra_key(slot, "trial")) or "")
+    current = state.get(COMPARE_TRIAL_KEY)
+    for label, participant, trial in state.get(COMPARE_OPTIONS_SNAPSHOT_KEY) or ():
+        if label == current:
+            return str(participant), str(trial)
+    identity = state.get(_COMPARE_IDENTITY_KEY)
+    if not identity or len(identity) != 2:
+        return None
+    return str(identity[0]), str(identity[1])
+
+
+def _show_as_a(slot: int, *, swap: bool) -> None:
+    """Show compared scanpath ``slot``'s reading as scanpath A. ``swap`` hands
+    A's reading to that slot; otherwise Compare turns off. A reading A's
+    filters leave out clears them, so A can show it."""
+    from scanpath_studio.compared_readings import compare_value
+
+    state = st.session_state
+    ids = _compared_ids(slot)
+    if ids is None:
+        return
+    pick = picker_key("single")
+    a_ids = split_reading_key(state.get(pick))
+    value = reading_key(*ids)
+    if value not in (state.get(trial_options_snapshot_key("single")) or []):
+        clear_trial_filters()
+    commit_trial_choices(pick)
+    state[pick] = value
+    if not swap:
+        state[SINGLE_COMPARE_TOGGLE] = False
+        return
+    if a_ids[0] is None or a_ids[1] is None:
+        return
+    if slot == 1:
+        state[PENDING_COMPARE_STATE_KEY] = {
+            "participant_id": a_ids[0],
+            "trial_id": a_ids[1],
+        }
+        state[_COMPARE_IDENTITY_KEY] = (a_ids[0], a_ids[1])
+        state.pop(COMPARE_TRIAL_KEY, None)
+    else:
+        state[compare_extra_key(slot, "trial")] = compare_value(*a_ids)
+
+
+def _same_dataset(slot: int) -> bool:
+    """Whether compared scanpath ``slot`` (1 is B) reads A's own dataset."""
+    key = COMPARE_SOURCE_KEY if slot == 1 else compare_extra_key(slot, "dataset")
+    return bool(st.session_state.get(key, THIS_DATASET) == THIS_DATASET)
+
+
+def compare_row_menu(slot: int, *, same_dataset: bool) -> context_menu.Menu:
+    """Compared scanpath ``slot``'s trial-picker menu (1 is B): show it as A,
+    swap it with A, give it A's filters, or remove it. The first three only
+    for a reading of A's own dataset."""
+    letter = COMPARE_SIDE_LETTERS[slot]
+    prefix = _COMPARE_FILTER_PREFIX if slot == 1 else compare_extra_filter_prefix(slot)
+    remove = (
+        _remove_compare_b
+        if slot == 1
+        else partial(_remove_compare_extra, COMPARE_EXTRA_SLOTS.index(slot))
+    )
+    key = COMPARE_TRIAL_KEY if slot == 1 else compare_extra_key(slot, "trial")
+    return context_menu.Menu(
+        key,
+        f"Scanpath {letter}",
+        [
+            *(
+                [
+                    context_menu.Item(
+                        "swap", "Swap with A", partial(_show_as_a, slot, swap=True)
+                    ),
+                    context_menu.Item(
+                        "alone",
+                        "Open it alone",
+                        partial(_show_as_a, slot, swap=False),
+                    ),
+                    context_menu.Item(
+                        "filters",
+                        "Use A’s trial filters",
+                        partial(copy_trial_filters, "", prefix),
+                    ),
+                ]
+                if same_dataset
+                else []
+            ),
+            None,
+            context_menu.Item("remove", f"Remove scanpath {letter}", remove),
+        ],
+    )
+
+
 def _extra_count() -> int:
     """How many slots after B Compare draws, 0 to 2, whatever the state holds."""
     try:
@@ -3489,6 +3601,11 @@ def _render_compare_extra(
         on_click=_remove_compare_extra,
         args=(position,),
         help=f"Remove scanpath {letter}.",
+    )
+    context_menu.render(
+        layout.cluster,
+        [compare_row_menu(slot, same_dataset=_same_dataset(slot))],
+        key=f"{COMPARE_MENU_KEY}{slot}",
     )
     sel = layout.cells.sel_col
     if full is None or pool is None:
@@ -3976,6 +4093,11 @@ def _render_compare_row(
         type="tertiary",
         on_click=_remove_compare_b,
         help="Remove scanpath B. C and D move up; with B alone, Compare turns off.",
+    )
+    context_menu.render(
+        layout.cluster,
+        [compare_row_menu(1, same_dataset=_same_dataset(1))],
+        key=COMPARE_MENU_KEY,
     )
     return layout.cells
 
@@ -7297,9 +7419,12 @@ def _is_number(value: str) -> bool:
     return True
 
 
-def _chip_cell(entry: ChipEntry | None, *, extra: str = "") -> str:
+def _chip_cell(
+    entry: ChipEntry | None, *, extra: str = "", menu: str | None = None
+) -> str:
     """One chip-table cell: the value in its chip's tint, ``–`` for a side that
-    lacks it; ``extra`` is the cell's own classes."""
+    lacks it; ``extra`` is the cell's own classes and ``menu`` the right-click
+    menu it opens (`context_menu.Menu` ``@<menu>``)."""
     classes = [extra] if extra else []
     if entry is None:
         classes.append("sps-ct-missing")
@@ -7317,7 +7442,14 @@ def _chip_cell(entry: ChipEntry | None, *, extra: str = "") -> str:
         if not entry.trial_level:
             body = f"{icon_html('warning')} {body}"
     class_attr = f' class="{" ".join(classes)}"' if classes else ""
+    if menu is not None:
+        class_attr += f' data-sps-menu="{html.escape(menu)}"'
     return f"<td{class_attr}>{body}</td>"
+
+
+def chip_menu_name(col: str) -> str:
+    """The right-click menu name of the single trial's ``col`` chip."""
+    return f"chip:{col}"
 
 
 def _chip_row_label(name: str | None, color: str | None) -> str:
@@ -7344,6 +7476,7 @@ def _label_mixed_durations(sides: list[dict[str, ChipEntry]]) -> None:
 def _chip_table_html(
     *sides: tuple[str | None, str | None, list[ChipEntry]],
     order: Sequence[str],
+    menus: bool = False,
 ) -> str:
     """The chips above the plot as a table: one column per field, one row per
     reading — Compare's table (A, B, then C and D) and, with one row, the
@@ -7397,7 +7530,13 @@ def _chip_table_html(
         for col in columns:
             num = "sps-ct-num" if numeric[col] else ""
             if not shared[col]:
-                cells.append(_chip_cell(side.get(col), extra=num))
+                cells.append(
+                    _chip_cell(
+                        side.get(col),
+                        extra=num,
+                        menu=chip_menu_name(col) if menus else None,
+                    )
+                )
             else:
                 # Any side's warning mark says the shared value varies somewhere.
                 entry = side[col]
@@ -7581,7 +7720,7 @@ def _render_trial_condition_chips(
     fields: Sequence[str] | None,
     *,
     trial_raw_gaze: pd.DataFrame | None = None,
-) -> None:
+) -> list[ChipEntry]:
     """Render the chips above the plot — the trial's identity and experiment
     conditions, so "what am I looking at" is answered at a glance. They are a
     one-row table, a column per field.
@@ -7593,10 +7732,10 @@ def _render_trial_condition_chips(
     **The computed summary stats are chips too** — reading time and the counts
     are picked, ordered and coloured in the ✏️ popover like every other field,
     so the two numbers most often wanted (total reading time, fixation count)
-    cost no extra click. This returns nothing.
+    cost no extra click.
 
     It is drawn as `_chip_table_html`'s one-row table — the format of Compare's
-    table, so the two modes read alike."""
+    table, so the two modes read alike. Returns the chips drawn."""
     entries = _trial_chip_entries(
         trial_words,
         trial_fixations,
@@ -7606,9 +7745,12 @@ def _render_trial_condition_chips(
     )
     if entries:
         st.markdown(
-            _chip_table_html((None, None, entries), order=list(fields or [])),
+            _chip_table_html(
+                (None, None, entries), order=list(fields or []), menus=True
+            ),
             unsafe_allow_html=True,
         )
+    return entries
 
 
 def _render_chip_menu(
@@ -8513,6 +8655,7 @@ def _render_reading_chips(chips: _ChipsInput) -> None:
     # trial row (`_render_chip_menu`), right above the table's top-right
     # corner, so the table has the plot's whole width.
     chip_fields = st.session_state.get("trial_chip_fields") or []
+    drawn: list[ChipEntry] = []
     if st.session_state.get(SINGLE_SHOW_CHIPS, True):
         if chips.comparing and chips.compare_meta:
             # B's gaze-sample count, only while that chip is shown. A
@@ -8577,13 +8720,54 @@ def _render_reading_chips(chips: _ChipsInput) -> None:
                 ],
             )
         else:
-            _render_trial_condition_chips(
+            drawn = _render_trial_condition_chips(
                 chips.words,
                 chips.fixations,
                 chips.participant,
                 chip_fields,
                 trial_raw_gaze=chips.trial_raw_gaze,
             )
+    context_menu.render(
+        st.container(),
+        [_chip_menu(entry, chips.words, chips.fixations) for entry in drawn],
+        key=CHIP_MENU_KEY,
+    )
+
+
+#: The right-click menus of the single trial's summary chips.
+CHIP_MENU_KEY = "context_menu_chips"
+
+
+def _chip_menu(
+    entry: ChipEntry, words: pd.DataFrame, fixations: pd.DataFrame
+) -> context_menu.Menu:
+    """One summary chip's right-click menu: keep only the trials with its
+    value, copy the value, or hide the field."""
+    value = filter_value_of(entry.col, words, fixations) if entry.trial_level else None
+    return context_menu.Menu(
+        f"@{chip_menu_name(entry.col)}",
+        entry.label,
+        [
+            context_menu.Item(
+                "only",
+                f"Show only trials with {entry.label} = {value}",
+                partial(keep_only, f"filter_{entry.col}", value),
+            )
+            if value is not None
+            else None,
+            context_menu.copy_item("copy", "Copy value", entry.value),
+            None,
+            context_menu.Item(
+                "hide", "Hide this field", partial(_hide_chip, entry.col)
+            ),
+        ],
+    )
+
+
+def _hide_chip(col: str) -> None:
+    """Take ``col`` off the trial summary; ✏️ adds it back."""
+    fields = st.session_state.get(TRIAL_SUMMARY_FIELDS) or []
+    set_summary_fields([f for f in fields if f != col])
 
 
 def _extra_chip_reading(meta: dict[str, Any]) -> ChipReading:
@@ -9849,6 +10033,18 @@ def _render_selection(inputs: _TabInputs) -> _Selection:
                 words=frames.words,
                 fixations=frames.fixations,
             )
+        # The picker's right-click menu: drawn every run, hidden.
+        render_trial_menu(
+            st.container(),
+            picker_key("single"),
+            reading[0],
+            reading[1],
+            # Only a dataset with texts has a Text filter to narrow by.
+            text=reading[2]
+            if text_field_and_frame(frames.words, frames.fixations)[0] is not None
+            else None,
+            steps=step_menus("single"),
+        )
         # Drawn every run (empty when nothing filters), so turning a filter on
         # or off keeps the elements below at the same place in the tree and the
         # figure is not redrawn.

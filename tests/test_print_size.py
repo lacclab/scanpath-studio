@@ -45,7 +45,7 @@ def test_the_app_png_and_the_code_write_the_same_pixel_width(monkeypatch):
     kwargs = url_state._snippet_save_kwargs()
     assert kwargs == {"width_mm": 180.0, "dpi": 600}
     monkeypatch.setattr(streamlit, "session_state", {})
-    assert tabs._png_scale(960) == tabs._PNG_EXPORT_SCALE == export.SCREEN_PNG_SCALE
+    assert tabs._png_scale(960) == tabs.PNG_EXPORT_SCALE == export.SCREEN_PNG_SCALE
     assert url_state._snippet_save_kwargs() == {"scale": 3}
 
 

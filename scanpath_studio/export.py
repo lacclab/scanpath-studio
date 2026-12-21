@@ -147,7 +147,7 @@ PRINT_UNITS = {"mm": 1.0, "in": 25.4}
 #: The resolution a print width is drawn at when none is named.
 DEFAULT_PRINT_DPI = 300
 #: What the app's Export → Current figure PNG is drawn at without a print width
-#: (`tabs._PNG_EXPORT_SCALE`): three pixels per figure pixel.
+#: (`tabs.PNG_EXPORT_SCALE`): three pixels per figure pixel.
 SCREEN_PNG_SCALE = 3
 
 

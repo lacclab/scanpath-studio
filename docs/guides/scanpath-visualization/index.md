@@ -199,7 +199,7 @@ You can save each of these to a file and load it again:
 | What | Where |
 | --- | --- |
 | figure settings | :material/share: **Share** → **Settings file** |
-| favorites, tags and notes | :material/database: **Data Management** → **Current dataset** → **Annotations** → **Export** |
+| favorites, tags, notes and fixations flagged for review | :material/database: **Data Management** → **Current dataset** → **Annotations** → **Export** |
 | column mapping and recording setup | :material/edit: **Edit dataset** → **Download setup file** |
 | saved figure designs | :material/palette: **My presets** → **Export** |
 

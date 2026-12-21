@@ -1952,8 +1952,8 @@ def test_prepare_figure_picks_a_file_format_in_one_press(app_url, browser):
 
 
 def test_the_draw_canvas_says_what_comes_first(app_url, browser):
-    """Before there is a passage the canvas asks for one, and the clicking
-    hint waits for words to click on. Zoom is a row of buttons."""
+    """A blank page supports free drawing. Words and fixations each change
+    the guidance, and an empty path returns to Draw mode."""
     page = _open(browser, f"{app_url}/?ui=full")
     try:
         page.locator(".st-key-add_dataset_menu button").first.click()
@@ -1961,15 +1961,21 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
             "button", name="Draw a scanpath", exact=True
         ).click()
         _settle(page)
-        empty = page.get_by_text(
-            "Type or paste a passage above, or start from an example study reading."
-        )
+        empty = page.get_by_text("Click anywhere to place your first fixation")
         empty.wait_for()
-        assert not page.get_by_text("Click each landing point", exact=False).count()
+        canvas = page.locator(".authoring-canvas")
+        canvas.click(position={"x": 100, "y": 100})
+        page.get_by_text("1 fixation · 220 ms").wait_for()
+        assert not empty.is_visible()
+        page.get_by_role("button", name="Select & move").click()
+        page.get_by_role("button", name="Delete selected").click()
+        empty.wait_for()
+        draw = page.get_by_role("button", name="Draw", exact=True)
+        assert draw.get_attribute("aria-pressed") == "true"
         page.get_by_label("Stimulus text").fill("The quick brown fox.")
         page.get_by_label("Stimulus text").press("Control+Enter")
         _settle(page)
-        page.get_by_text("Click each landing point", exact=False).wait_for()
+        page.get_by_text("Click a word to place your first fixation").wait_for()
         assert not empty.is_visible()
         zoom = page.get_by_role("group", name="Zoom")
         zoom.get_by_role("button", name="150%").click()
@@ -1985,11 +1991,48 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
         page.locator(".authoring-canvas .word-box").nth(2).click()
         _settle(page)
         page.locator(".authoring-canvas .fixation").first.wait_for()
+        target = page.get_by_role("combobox", name="Target word", exact=True)
+        assert target.input_value() == "3"
         page.get_by_label("Stimulus text").fill("")
         page.get_by_label("Stimulus text").press("Control+Enter")
         _settle(page)
         assert page.locator(".authoring-canvas .fixation").count()
         assert not empty.is_visible()
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_drawing_and_reassigning_a_fixation(app_url, browser):
+    """Place a visit by keyboard, edit its timing and change its target
+    independently of its position."""
+    page = _open(browser, f"{app_url}/?source=author")
+    try:
+        page.get_by_role("button", name="Try a sentence").click()
+        words = page.locator(".authoring-canvas .word-box")
+        words.first.press("ArrowRight")
+        sync_api.expect(words.nth(1)).to_be_focused()
+        page.keyboard.press("Enter")
+        marker = page.locator(".authoring-canvas .fixation.selected")
+        marker.wait_for()
+        sync_api.expect(words.nth(1)).to_be_focused()
+        x = marker.get_attribute("cx")
+        target = page.get_by_role("combobox", name="Target word", exact=True)
+        assert target.input_value() == "2"
+        target.select_option("1")
+        first_word = page.locator(".authoring-canvas .word-label").first.text_content()
+        sync_api.expect(marker).to_have_accessible_name(
+            f"1. {first_word} · 220 ms (ID 1)"
+        )
+        assert marker.get_attribute("cx") == x
+        duration = page.get_by_label("Duration (ms)", exact=True)
+        duration.fill("400")
+        duration.press("Tab")
+        page.get_by_text("1 fixation · 400 ms").wait_for()
+        page.get_by_role("button", name="Clear fixations").click()
+        page.get_by_text("0 fixations", exact=True).wait_for()
+        page.get_by_role("button", name="Undo", exact=True).click()
+        page.get_by_text("1 fixation · 400 ms").wait_for()
         assert not page.errors
     finally:
         page.context.close()

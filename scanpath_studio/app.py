@@ -3616,10 +3616,20 @@ def _upload_author_draft(source: str) -> None:
     _load_author_draft(source, (document.text, document.layout, document.events))
 
 
-def _reset_author_fixations(source: str, words: pd.DataFrame) -> None:
-    """Replace the fixations with one per word — the explicit regeneration.
+def _try_author_sentence() -> None:
+    """Leave room for a text edit sent with the click."""
+    if not st.session_state["author_text"].strip():
+        st.session_state["author_text"] = (
+            "ציפור קטנה נחתה על אדן החלון והציצה פנימה."
+            if st.session_state["author_right_to_left"]
+            else "A small bird landed on the windowsill and looked inside."
+        )
 
-    Undo restores the draft it replaces."""
+
+def _reset_author_fixations(source: str, words: pd.DataFrame) -> None:
+    """Start over with one fixation per word, or none for an empty frame.
+
+    The text stays in place. Undo restores the draft this replaces."""
     from scanpath_studio.authoring import default_events
 
     st.session_state["_authored_events_frame"] = default_events(words)
@@ -6900,8 +6910,7 @@ def _open_author_draft(source: str, drafts: dict[str, Any]) -> None:
 
 
 def _render_author_header(source: str, *, named: bool, display_name: str) -> None:
-    """Draw the authoring screen's title row, its Cancel / Close button and the
-    two ways to start from a file or an Example study reading."""
+    """Close keeps a new draft. Cancel discards edits to a saved drawing."""
     header = st.container(horizontal=True, vertical_alignment="center")
     title = "Draw a scanpath"
     if named or source in MANUAL_SAMPLE_CHOICES:
@@ -6917,7 +6926,17 @@ def _render_author_header(source: str, *, named: bool, display_name: str) -> Non
         if not named
         else "Discard edits to this drawing.",
     )
-    with st.expander("Load a saved draft"):
+
+
+def _render_author_starters(source: str) -> None:
+    """Open a complete drawing from the study or a file."""
+    with st.expander("Start from an Example study reading", icon=ICONS["demo"]):
+        st.caption(
+            "Load a passage with a fictional reader's fixations. "
+            "Undo brings back your drawing."
+        )
+        _render_example_reading_starter(source)
+    with st.expander("Load a saved draft", icon=ICONS["upload"]):
         st.file_uploader(
             "Draft file (JSON)",
             type=["json"],
@@ -6926,8 +6945,6 @@ def _render_author_header(source: str, *, named: bool, display_name: str) -> Non
             on_change=_upload_author_draft,
             args=(source,),
         )
-    with st.expander("Start from an Example study reading"):
-        _render_example_reading_starter(source)
     if error := st.session_state.get("_author_upload_error"):
         st.error(f"Couldn't restore this file: {error}")
 
@@ -6946,8 +6963,8 @@ def _render_author_text() -> tuple[str, dict[str, Any]]:
         st.text_area,
         "Stimulus text",
         key="author_text",
-        placeholder="Type or paste the passage you want to draw on.",
-        height=100,
+        placeholder="Type or paste a passage and press Tab, or leave this blank to draw without words.",
+        height=132,
     )
     layout = {**DEFAULT_LAYOUT, **st.session_state.get("_author_layout", {})}
     st.session_state.setdefault(
@@ -6980,6 +6997,7 @@ def _render_author_word_boxes(words: pd.DataFrame) -> None:
             )
             st.dataframe(
                 words[["text", "word_id", "line_idx", "x", "y", "width", "height"]],
+                alt="Word numbers and screen positions for the passage.",
                 hide_index=True,
                 width="stretch",
                 column_config={
@@ -7052,10 +7070,14 @@ def _render_author_fixation_table(
     """Draw the Fixation table over ``seed``; return the table as edited."""
     fixation_table = st.expander("Fixation table", expanded=False)
     fixation_table.caption(
-        "One row per fixation. **Fixation id** stays fixed, and **Order** sets "
-        "the reading sequence. X/Y place the marker in screen pixels. **Target "
-        f"word** (1–{last_word}) is optional and separate from X/Y. A row with "
-        "blank X/Y is placed at its target word's center."
+        "Each row is a fixation. **Order** sets the reading sequence. "
+        "The fixation ID stays the same when you change the order. "
+        + (
+            f"Choose a **Target word** (1–{last_word}) from **Word boxes**, "
+            "or leave it blank. Leave X and Y blank to center the marker on its word."
+            if last_word
+            else "Enter X and Y in pixels to place a marker. Add text to assign target words."
+        )
     )
     # The editor's own key holds the edits as a delta against `seed`, so
     # `seed` must stay the STABLE base — it is reseeded only when the stimulus
@@ -7065,6 +7087,7 @@ def _render_author_fixation_table(
     # wrong rows and rows disappear. Read the edits from the return value only.
     return fixation_table.data_editor(
         seed,
+        alt="Edit the order, target word, coordinates and duration of each fixation.",
         key=f"author_events_editor_{editor_revision}",
         num_rows="dynamic",
         hide_index=True,
@@ -7083,7 +7106,7 @@ def _render_author_fixation_table(
             "word_id": st.column_config.NumberColumn(
                 "Target word (optional)",
                 min_value=1,
-                max_value=last_word,
+                max_value=last_word or 1,
                 step=1,
                 help=(
                     "Optional: the word this fixation belongs to, counting from 1. "
@@ -7169,7 +7192,7 @@ def _render_stale_author_targets(
     if not stale:
         return
     listed = ", ".join(
-        f"fixation {fixation_id} → word {word_id}"
+        f"fixation ID {fixation_id} → word {word_id}"
         for fixation_id, word_id in sorted(stale.items())[:8]
     )
     more = f" (+{len(stale) - 8} more)" if len(stale) > 8 else ""
@@ -7177,7 +7200,7 @@ def _render_stale_author_targets(
         f"The text edit changed or removed the target word of "
         f"{len(stale)} {'fixation' if len(stale) == 1 else 'fixations'}: "
         f"{listed}{more}. Their position, timing and order are unchanged. "
-        "Set each **Target word** in the Fixation table, or clear them.",
+        "Choose a new **Target word** for each fixation, or clear them.",
         icon=ICONS["warning"],
     )
     if st.button("Clear those target words", key=f"author_clear_stale_{source}"):
@@ -7303,6 +7326,94 @@ def _save_author_draft(
     st.rerun()
 
 
+def _render_author_tools(
+    source: str,
+    words: pd.DataFrame,
+    *,
+    starter: DeltaGenerator,
+    has_events: bool,
+    events_valid: bool,
+    can_undo: bool,
+    can_redo: bool,
+) -> None:
+    """Keep history and the two ways to start over next to the canvas."""
+    if words.empty and not has_events:
+        starter.button(
+            "Try a sentence",
+            key=f"author_try_sentence_{source}",
+            on_click=_try_author_sentence,
+            help="Put a short sentence on the canvas to draw on.",
+            width="stretch",
+        )
+    tools = st.container(horizontal=True, vertical_alignment="center", gap="xsmall")
+    tools.button(
+        "Undo",
+        icon=ICONS["undo"],
+        disabled=not can_undo,
+        on_click=_step_author_history,
+        args=(source,),
+    )
+    tools.button(
+        "Redo",
+        icon=ICONS["redo"],
+        disabled=not can_redo,
+        on_click=_step_author_history,
+        args=(source,),
+        kwargs={"redo": True},
+    )
+    if not words.empty:
+        tools.button(
+            "Reset to one fixation per word"
+            if has_events
+            else "Add one fixation per word",
+            key=f"author_reset_fixations_{source}",
+            disabled=not events_valid,
+            on_click=_reset_author_fixations,
+            args=(source, words),
+            help="Replace the path with a 220 ms fixation at the center of each word. "
+            "Undo restores your drawing.",
+        )
+    if has_events:
+        tools.button(
+            "Clear fixations",
+            icon=ICONS["delete"],
+            key=f"author_clear_fixations_{source}",
+            disabled=not events_valid,
+            on_click=_reset_author_fixations,
+            args=(source, words.iloc[:0]),
+            help="Keep the text and start drawing again. Undo restores your fixations.",
+        )
+
+
+def _render_author_passage(
+    source: str,
+) -> tuple[str, dict[str, Any], pd.DataFrame, DeltaGenerator]:
+    """Lay out the passage and reserve a spot for the blank draft shortcut."""
+    from scanpath_studio.authoring import layout_problems, layout_text
+
+    with st.container(border=True):
+        text, layout = _render_author_text()
+        starter = st.container()
+    _render_author_starters(source)
+    words = layout_text(text, **layout)
+    for problem in layout_problems(
+        words, canvas_width=layout["canvas_width"], margin=layout["margin"]
+    ):
+        st.warning(problem)
+    return text, layout, words, starter
+
+
+def _author_save_hint(*, invalid: bool, empty: bool, named: bool) -> str:
+    """Explain the next step beside the save button, even when disabled."""
+    if invalid:
+        return "Correct the rows in the **Fixation table** below to save."
+    if empty:
+        return "Add at least one fixation to save. You can still download a draft."
+    if named:
+        return "Choose **Save as copy** to keep the original drawing."
+    return "Save to open your drawing in Scanpath View. Download a draft to edit it on another computer."
+
+
 def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Standalone editor whose result joins the ordinary plot/export pipeline."""
     from scanpath_studio.authoring import (
@@ -7311,53 +7422,42 @@ def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         canvas_size,
         default_events,
         draft_filename,
-        layout_problems,
-        layout_text,
     )
     from scanpath_studio.authoring_component import render_authoring_canvas
 
     source = st.session_state.get("data_source_choice", AUTHOR_CHOICE)
     drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
-    previous = st.session_state.get("_author_editor_source")
-    if previous != source:
+    if st.session_state.get("_author_editor_source") != source:
         _open_author_draft(source, drafts)
     named = bool(_stored_authoring(source))
     display_name = dataset_display_name(source)
     _render_author_header(source, named=named, display_name=display_name)
-    text, layout = _render_author_text()
-    words = layout_text(text, **layout)
-    tools = st.container(horizontal=True, vertical_alignment="center")
-    tools.button(
-        "Reset to one fixation per word",
-        key=f"author_reset_fixations_{source}",
-        disabled=words.empty,
-        on_click=_reset_author_fixations,
-        args=(source, words),
-        help="Place one 220 ms fixation at the center of each word.",
-    )
-    _render_author_word_boxes(words)
-    for problem in layout_problems(
-        words, canvas_width=layout["canvas_width"], margin=layout["margin"]
-    ):
-        st.warning(problem)
+    passage, drawing = st.columns([1, 3])
+    with passage:
+        text, layout, words, starter = _render_author_passage(source)
 
     _track_author_text_edit(source, drafts, text=text, words=words, layout=layout)
     seed = st.session_state.get("_authored_events_frame", default_events(words))
-    last_word = int(words["word_id"].max()) if not words.empty else 1
-    canvas_panel = st.container()
+    # Read the tables before drawing. Surface any problems above Save.
+    notices = st.container()
+    save_panel = st.container(border=True)
     editor_revision = int(st.session_state.get("_author_events_editor_revision", 0))
     events = _render_author_fixation_table(
-        seed, last_word=last_word, editor_revision=editor_revision
+        seed, last_word=len(words), editor_revision=editor_revision
     )
-    effective_events, selected, events_valid = _reconcile_author_events(events, seed)
-    dropped = _render_author_event_problems(words, events)
-    _render_stale_author_targets(
-        source, words, effective_events, editor_revision=editor_revision
-    )
+    _render_author_word_boxes(words)
+    with notices:
+        effective_events, selected, events_valid = _reconcile_author_events(
+            events, seed
+        )
+        dropped = _render_author_event_problems(words, events)
+        _render_stale_author_targets(
+            source, words, effective_events, editor_revision=editor_revision
+        )
 
     fixations = authored_fixations(words, effective_events)
     _, canvas_height = canvas_size(words, layout)
-    with canvas_panel:
+    with drawing:
         canvas_event = render_authoring_canvas(
             words,
             fixations,
@@ -7377,11 +7477,24 @@ def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             editor_revision=editor_revision,
         )
 
-    requested_name = _render_author_name(source, named=named, display_name=display_name)
     draft = (text, dict(layout), effective_events.copy())
     undo, redo = _record_author_draft(source, drafts, draft, events_valid=events_valid)
+    with drawing:
+        _render_author_tools(
+            source,
+            words,
+            starter=starter,
+            has_events=not events.empty,
+            events_valid=events_valid,
+            can_undo=bool(undo),
+            can_redo=bool(redo),
+        )
     can_save = events_valid and not fixations.empty and not dropped
-    actions = st.container(horizontal=True, vertical_alignment="center")
+    actions = save_panel.container(horizontal=True, vertical_alignment="bottom")
+    with actions:
+        requested_name = _render_author_name(
+            source, named=named, display_name=display_name
+        )
     save = actions.button(
         "Save changes" if named else "Save dataset",
         icon=ICONS["save"],
@@ -7419,19 +7532,10 @@ def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             "draft**, or in a script with `load_authored_scanpath`."
         ),
     )
-    tools.button(
-        "Undo",
-        icon=ICONS["undo"],
-        disabled=not undo,
-        on_click=_step_author_history,
-        args=(source,),
-    )
-    tools.button(
-        "Redo",
-        disabled=not redo,
-        on_click=_step_author_history,
-        args=(source,),
-        kwargs={"redo": True},
+    save_panel.caption(
+        _author_save_hint(
+            invalid=not events_valid or dropped, empty=fixations.empty, named=named
+        )
     )
     return words, fixations
 

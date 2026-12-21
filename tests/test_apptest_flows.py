@@ -51,6 +51,7 @@ from tests.conftest import (
     infer_raw_gaze_schema,
     open_dataset_editor,
     pin_view,
+    widget_named,
 )
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -1303,6 +1304,46 @@ class TestAddDatasetMenu:
         assert text.startswith("A small bakery")
         assert len(at.session_state["_authored_events_frame"]) > 10
 
+    def test_trying_a_sentence_and_clearing_its_fixations_are_undoable(self):
+        at = _boot(synthetic=True)
+        at.button(key="add_manual_dataset_btn").click().run(timeout=60)
+        _clean(at)
+
+        def passage():
+            return at.text_area(key=editor_key(at, "author_text")).value
+
+        def click(label):
+            widget_named(at.button, label).click().run(timeout=60)
+            _clean(at)
+
+        def check_without_fixations(text):
+            assert passage() == text
+            assert at.session_state["_authored_events_frame"].empty
+            assert widget_named(at.button, "Save dataset").disabled
+
+        check_without_fixations("")
+        click("Try a sentence")
+        sentence = passage()
+        assert sentence.strip()
+        assert all(b.disabled for b in at.button if b.label == "Try a sentence")
+        check_without_fixations(sentence)
+        click("Undo")
+        check_without_fixations("")
+        click("Redo")
+        check_without_fixations(sentence)
+
+        click("Add one fixation per word")
+        drawn = at.session_state["_authored_events_frame"].copy()
+        assert drawn["word_id"].tolist() == list(range(1, len(sentence.split()) + 1))
+        assert not widget_named(at.button, "Save dataset").disabled
+        click("Clear fixations")
+        check_without_fixations(sentence)
+        click("Undo")
+        pd.testing.assert_frame_equal(at.session_state["_authored_events_frame"], drawn)
+        assert not widget_named(at.button, "Save dataset").disabled
+        click("Redo")
+        check_without_fixations(sentence)
+
     def test_starting_from_an_example_reading_can_be_undone(self):
         at = _boot(synthetic=True)
         at.button(key="add_manual_dataset_btn").click().run(timeout=60)
@@ -1481,9 +1522,9 @@ class TestAuthoringEditorFlow:
             before[["fixation_id", "x", "y", "duration_ms"]]
         )
         assert any("target word" in str(w.value) for w in at.warning)
-        next(
-            b for b in at.button if b.label == "Reset to one fixation per word"
-        ).click().run(timeout=60)
+        widget_named(at.button, "Reset to one fixation per word").click().run(
+            timeout=60
+        )
         _clean(at, "after resetting the fixations:")
         after = at.session_state["_authored_events_frame"]
         assert len(after) == 3

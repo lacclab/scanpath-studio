@@ -49,21 +49,32 @@ sample data.
 
 ### Draw a scanpath
 
-Choose **+ → Draw a scanpath**, then type your passage. In **Draw** mode, click
-the words in reading order. Click a word twice for two visits, or click the
-space between words for a fixation without a target. For a regular sequence,
-**Reset to one fixation per word** places a 220 ms fixation on each word.
+Choose **+ → Draw a scanpath** and click **Try a sentence**. Click the first
+word, the third word, then the first again. Each click adds a fixation,
+a pause in the reader's gaze. **Play preview** shows the three visits in order.
+For your own drawing, type or paste a passage into **Stimulus text** and press
+Tab. You can also draw without text. Editing the passage keeps any fixations
+you've already placed.
 
-Use **Select & move** to drag a marker. The **Fixation** list lets you select
-visits that land on top of one another. Change **Duration (ms)** and use
-**Play preview** to check the timing. The **Fixation table** also accepts
-keyboard edits. Leaving both coordinates empty places the fixation at the
-center of its target word.
+- In **Draw** mode, click a word to add a fixation, or click between words
+  for a fixation without a target. With the keyboard, tab to the first word,
+  use the left and right arrow keys to move between words and press Enter to
+  add a fixation.
+- **Add one fixation per word** places a 220 ms fixation at the center of
+  every word. When you already have a path, **Reset to one fixation per word**
+  replaces it. **Clear fixations** removes the path and keeps the passage.
+  **Undo** restores the previous drawing after either action.
+- In **Select & move**, drag a marker to change its position. Its **Target
+  word** stays the same until you change it. Use the **Fixation** list to
+  select overlapping visits and **Duration (ms)** to adjust their timing.
+- To edit the reading order or enter exact coordinates, open the **Fixation
+  table**. Leave both coordinates blank to center a fixation on its target word.
 
 **Save dataset** opens the figure. To revise it, go to **Data Management** and
 click **Edit drawing** beside its name. **Save changes** updates the drawing, and **Save as
-copy** keeps a separate version. For another computer, download the editable
-draft from **Share** and open it with **Load a saved draft** in the drawing editor.
+copy** keeps a separate version. To continue on another computer, choose
+**Download draft (JSON)** in the editor or download the draft from **Share**.
+Open the file with **Load a saved draft** in the drawing editor.
 
 ## What your data needs
 

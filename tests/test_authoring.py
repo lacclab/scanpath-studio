@@ -126,6 +126,18 @@ def test_blank_xy_uses_the_optional_target_word_centre():
     assert fixation["y"] == words.iloc[0]["y"] + words.iloc[0]["height"] / 2
 
 
+def test_a_word_number_read_as_text_can_be_reassigned_and_cleared():
+    words = layout_text("alpha beta")
+    events = default_events(words)
+    events["word_id"] = events["word_id"].astype(str)
+    edit = {"type": "update", "fixation_id": 1}
+    changed, _ = apply_authoring_event(events, {**edit, "word_id": 2})
+    assert changed["word_id"].tolist() == [2, 2]
+    cleared, _ = apply_authoring_event(changed, {**edit, "word_id": None})
+    assert pd.isna(cleared.at[0, "word_id"])
+    assert cleared[["x", "y"]].equals(events[["x", "y"]])
+
+
 def test_only_a_row_without_xy_or_valid_target_is_unusable():
     words = layout_text("alpha beta")
     events = default_events(words)

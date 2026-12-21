@@ -482,7 +482,9 @@ def _edit_fixation(
     )
     for field in allowed:
         if field in event:
-            if field in {"x", "y", "duration_ms"}:
+            # Draft files can store numbers as strings. A numeric edit from
+            # the canvas needs a column that also accepts a cleared target.
+            if field in {"x", "y", "duration_ms", "word_id"}:
                 frame[field] = pd.to_numeric(frame[field], errors="coerce").astype(
                     float
                 )

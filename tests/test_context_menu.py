@@ -611,3 +611,22 @@ def test_a_dot_of_the_overview_inspects_or_opens_its_readings(state):
     readings.run()
     assert state["filter_text_id"] == ["b"]
     assert state["main_nav"] == "Scanpath Visualization"
+
+
+def test_a_dataset_row_offers_remove_only_for_a_dataset_you_added(state):
+    from scanpath_studio import app
+    from scanpath_studio.dataset_table import DatasetRow
+
+    rows = [DatasetRow(token="mine", name="Mine"), DatasetRow(token="demo", name="D")]
+    drawn = _Drawn()
+    with patch.object(context_menu, "_component", return_value=drawn):
+        app._render_dataset_row_menus(st.container(), rows, {"mine"})
+    data = drawn.data["targets"]
+    actions = {
+        name: [i["action"] for i in spec["items"] if i != "-"]
+        for name, spec in data.items()
+    }
+    mine = actions[context_menu.css_key(f"dsrow_{app._dataset_row_slug('mine')}")]
+    demo = actions[context_menu.css_key(f"dsrow_{app._dataset_row_slug('demo')}")]
+    assert mine[-1] == "remove"
+    assert "remove" not in demo

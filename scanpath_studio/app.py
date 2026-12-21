@@ -5944,6 +5944,48 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
     )
 
 
+#: The right-click menus of the dataset table's rows.
+DATASET_ROWS_MENU_KEY = "context_menu_dataset_rows"
+
+
+def _render_dataset_row_menus(
+    host: DeltaGenerator, rows: Sequence[DatasetRow], uploaded: set[str]
+) -> None:
+    """Each row's right-click menu: what its row and buttons do (open, edit,
+    remove one you added) and copying its name."""
+    from scanpath_studio import context_menu
+
+    menus = []
+    for row in rows:
+        slug = _dataset_row_slug(row.token)
+        menus.append(
+            context_menu.Menu(
+                f"dsrow_current_{slug}" if row.active else f"dsrow_{slug}",
+                row.name,
+                [
+                    None
+                    if row.active
+                    else context_menu.Item(
+                        "open", "Open", partial(_open_dataset_row, row.token)
+                    ),
+                    context_menu.Item(
+                        "edit", "Edit…", partial(_edit_dataset_row, row.token)
+                    ),
+                    context_menu.copy_item("copy", "Copy name", row.name),
+                    None,
+                    context_menu.Item(
+                        "remove",
+                        "Remove…",
+                        partial(dialogs.arm, dialogs.RemoveDataset(row.token)),
+                    )
+                    if row.token in uploaded
+                    else None,
+                ],
+            )
+        )
+    context_menu.render(host, menus, key=DATASET_ROWS_MENU_KEY)
+
+
 def _dataset_edit_help(row: DatasetRow, short: str) -> str:
     """The hover text of a row's ✏️."""
     if row.token in MANUAL_SAMPLE_CHOICES or _stored_authoring(row.token):
@@ -6040,6 +6082,7 @@ def render_dataset_table(
     )
     for row in ordered:
         _render_dataset_table_row(grid, row)
+    _render_dataset_row_menus(grid, ordered, uploaded)
     if not ordered:
         box.caption("No dataset matches the search and filters.")
     if any(row.kind == _DATASET_KIND_LABELS["🌐"] for row in ordered):

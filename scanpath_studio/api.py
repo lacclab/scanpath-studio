@@ -6423,8 +6423,9 @@ def _bundle_canvas(
     return int(canvas_size[0]), int(canvas_size[1])
 
 
-#: What ``figure_code``'s ``compare_source_options`` takes: B's table paths and
-#: their mappings, as ``source_options`` takes A's.
+#: What ``figure_code``'s ``compare_source_options`` takes: B's table paths,
+#: their mappings and the rules deriving columns from their file names, as
+#: ``source_options`` takes A's.
 _COMPARE_SOURCE_KEYS = (
     "words",
     "fixations",
@@ -6432,6 +6433,7 @@ _COMPARE_SOURCE_KEYS = (
     "word_schema",
     "fix_schema",
     "raw_gaze_schema",
+    "derive",
 )
 
 
@@ -6472,6 +6474,10 @@ def _snippet_compare_tables(
             if options.get(option)
         },
     }
+    if derive := options.get("derive"):
+        parse_derive(derive)  # a malformed rule is said here, not in the script
+        rules = [derive] if isinstance(derive, (str, Mapping)) else list(derive)
+        fields["derive"] = tuple(rules)
     if options.get("raw_gaze") or options.get("raw_gaze_schema"):
         fields["samples_only"] = not (fields["words"] or fields["fixations"])
         fields["raw_gaze"] = paths("raw_gaze")  # () keeps B's placeholder
@@ -6561,8 +6567,10 @@ def figure_code(
             ``source_options`` says it for A's files: ``"words"`` / ``"fixations"``
             / ``"raw_gaze"`` paths in place of the placeholders, and
             ``"word_schema"`` / ``"fix_schema"`` / ``"raw_gaze_schema"`` mappings
-            (``--compare-word-schema`` and its siblings). Without
-            ``compare_dataset``, B is named ``"Dataset B"``, as ``render`` names it.
+            (``--compare-word-schema`` and its siblings), and ``"derive"``, the
+            rules that make columns from B's file names (``derive=`` in its
+            loads, ``--compare-derive``). Without ``compare_dataset``, B is named
+            ``"Dataset B"``, as ``render`` names it.
         canvas_size: The monitor size. Defaults to the screen ``render`` assumes for the
             source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the
             same figure.

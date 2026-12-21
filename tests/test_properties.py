@@ -4462,6 +4462,52 @@ def test_a_recorded_derive_line_reads_back_as_the_rule_a_script_writes(
     assert not written.recorded
 
 
+@given(
+    rules=st.lists(
+        st.one_of(
+            st.from_regex(r"\(\?P<[a-z]{1,6}>\.\+\)[-_ ]?[a-z]{0,4}", fullmatch=True),
+            st.builds(
+                lambda delimiter: {"split": delimiter},
+                st.text(st.characters(codec="ascii"), min_size=1, max_size=3),
+            ),
+            st.builds(
+                lambda table, group, lower: {
+                    "table": table,
+                    "pattern": rf"(?P<{group}>.+)",
+                    "lower": lower,
+                },
+                st.sampled_from(["words", "fixations", "raw_gaze"]),
+                st.from_regex(r"[a-z][a-z_]{0,8}", fullmatch=True),
+                st.booleans(),
+            ),
+        ),
+        min_size=1,
+        max_size=3,
+    ),
+    flag=st.sampled_from(
+        [
+            ("--derive", ""),
+            ("--compare-derive", ""),
+            ("--compare-derive", "c"),
+            ("--compare-derive", "d"),
+        ]
+    ),
+)
+def test_derive_rules_read_back_from_the_flags_share_writes(rules, flag):
+    """Share → Code writes a dataset's ``derive=`` rules as ``--derive`` (B's
+    as ``--compare-derive``, C's as ``--compare-derive-c``); ``render`` reads
+    them back as the same rules, in the same order."""
+    from scanpath_studio import cli
+    from scanpath_studio.code_snippet import _derive_cli
+    from scanpath_studio.derive_rules import parse_derive
+
+    name, letter = flag
+    argv = _derive_cli({"derive": rules}, name, letter)
+    args = cli._render_parser().parse_args(["--sample", *argv])
+    dest = name.lstrip("-").replace("-", "_") + (f"_{letter}" if letter else "")
+    assert parse_derive(getattr(args, dest)) == parse_derive(rules)
+
+
 @given(st.integers(1, 20_000), st.integers(1, 20_000))
 def test_a_screen_size_reads_back_however_it_is_written(width, height):
     for written in ([width, height], (width, height), f"{width}x{height}"):

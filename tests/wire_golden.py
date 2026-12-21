@@ -810,6 +810,17 @@ def read_settings_view(config: dict) -> dict[str, Any]:
 #: The per-reading fields a recipe loads a reading with: never read from or
 #: written to a settings file, so the captures leave them out of C and D.
 _RECIPE_ONLY_FIELDS = frozenset({"files", "found_in_samples"})
+#: B's `ReadingFiles` fields as the captures froze them. A field added since
+#: is not in any capture, and no settings file fills one (`saved_view` never
+#: reads B's files), so a capture has nothing to pin it to.
+_CAPTURED_FILE_FIELDS = (
+    "words",
+    "fixations",
+    "raw_gaze",
+    "schemas",
+    "caveats",
+    "samples_only",
+)
 
 
 def _flat_comparison(compare: Any) -> dict[str, Any]:
@@ -834,7 +845,7 @@ def _flat_comparison(compare: Any) -> dict[str, Any]:
         "dataset": b.dataset or "",
         "canvas": b.canvas,
         "found_in_samples": b.found_in_samples,
-        **dataclasses.asdict(b.files),
+        **{name: getattr(b.files, name) for name in _CAPTURED_FILE_FIELDS},
         "extras": [reading(extra) for extra in compare.extras],
         "layout": compare.layout,
         "compare_stimulus": compare.compare_stimulus,

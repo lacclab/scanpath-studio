@@ -316,6 +316,7 @@ def _files_python(source: SnippetSource) -> list[str]:
         f"    {_py(_one_or_list(words) if words else None)},",
         f"    {_py(_one_or_list(fixations) if fixations else None)},",
         *_schema_python(source.options),
+        *_derive_python(source.options),
         *_keep_python(source),
         ")",
     ]
@@ -414,7 +415,7 @@ def _files_cli(source: SnippetSource) -> list[str]:
         argv += ["--fixations", *map(str, fixations)]
     if schema := source.options.get("fix_schema"):
         argv += ["--fix-schema", json.dumps(schema, separators=(",", ":"))]
-    return argv + _keep_cli(source)
+    return argv + _derive_cli(source.options) + _keep_cli(source)
 
 
 def _author_cli(source: SnippetSource) -> list[str]:
@@ -697,18 +698,23 @@ def _derive_python(options: Mapping[str, Any]) -> list[str]:
     return ["    derive=[", *(f"        {_py(rule)}," for rule in rules), "    ],"]
 
 
-def _derive_cli(options: Mapping[str, Any]) -> list[str]:
+def _derive_cli(
+    options: Mapping[str, Any], flag: str = "--derive", letter: str = ""
+) -> list[str]:
     """``render --derive`` for each rule: a bare pattern or delimiter when that
-    is all the rule says, else the rule as JSON."""
+    is all the rule says, else the rule as JSON. ``flag`` and ``letter`` name
+    another dataset's twin (``--compare-derive``, ``--compare-derive-c``)."""
+    suffix = f"-{letter}" if letter else ""
     argv: list[str] = []
-    for rule in options.get("derive") or ():
+    for given in options.get("derive") or ():
+        rule = {"pattern": given} if isinstance(given, str) else given
         # Joined with `=`, so a value starting with "-" is not read as a flag.
         if set(rule) == {"pattern"}:
-            argv.append(f"--derive={rule['pattern']}")
+            argv.append(f"{flag}{suffix}={rule['pattern']}")
         elif set(rule) == {"split"}:
-            argv.append(f"--derive-split={rule['split']}")
+            argv.append(f"{flag}-split{suffix}={rule['split']}")
         else:
-            argv += ["--derive", json.dumps(rule, separators=(",", ":"))]
+            argv += [f"{flag}{suffix}", json.dumps(rule, separators=(",", ":"))]
     return argv
 
 
@@ -1867,10 +1873,13 @@ B_RAW_GAZE_PLACEHOLDER = "B_RAW_GAZE"
 
 
 def _second_raw_gaze(state: ViewRequest) -> list[str] | None:
-    """B's raw-gaze paths when the comparison draws a second dataset's samples
-    its placeholder when they can't be named, else ``None``."""
+    """B's raw-gaze paths when the comparison draws a second dataset's samples,
+    or B has nothing else (as `_extra_sources` passes C's and D's), or its
+    placeholder when they can't be named, else ``None``."""
     other = second_dataset(state)
-    if other is None or other.files.raw_gaze is None or not draws_raw_gaze(state):
+    if other is None or other.files.raw_gaze is None:
+        return None
+    if not (other.files.samples_only or draws_raw_gaze(state)):
         return None
     return list(other.files.raw_gaze) or [B_RAW_GAZE_PLACEHOLDER]
 
@@ -2039,6 +2048,7 @@ def _tables_key(reading: ComparedReading) -> tuple[object, ...]:
         files.fixations,
         files.samples_only,
         json.dumps(dict(files.schemas), sort_keys=True, default=str),
+        json.dumps(list(files.derive), sort_keys=True, default=str),
     )
 
 
@@ -2102,6 +2112,8 @@ def _raw_gaze_load_python(name: str, paths: list[str], reading: ComparedReading)
     """``name = sps.load_raw_gaze(…)`` for a reading of another dataset."""
     schema = reading.files.schemas.get("raw_gaze_schema")
     extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
+    if derive := reading.files.derive:
+        extra += f", derive={_py(list(derive))}"
     return f"{name} = sps.load_raw_gaze({_py(_one_or_list(paths))}{extra})"
 
 
@@ -2136,6 +2148,7 @@ def _dataset_python(reading: ComparedReading, keep: list[str]) -> list[str]:
             f"    {_py(_one_or_list(words) if words else None)},",
             f"    {_py(_one_or_list(fixations) if fixations else None)},",
             *_schema_python(reading.files.schemas),
+            *_derive_python({"derive": reading.files.derive}),
             *([f"    keep_columns={_py(keep)},"] if keep else []),
             ")",
         ]
@@ -2183,6 +2196,8 @@ def _second_dataset_cli(reading: ComparedReading, *, explicit: bool) -> list[str
         argv += [flag, *paths]
         if schema := reading.files.schemas.get(option):
             argv += [schema_flag, json.dumps(schema, separators=(",", ":"))]
+    # One set of rules for every table of B's, its samples included.
+    argv += _derive_cli({"derive": reading.files.derive}, "--compare-derive")
     if explicit or reading.dataset != DEFAULT_DATASET_B:
         argv += ["--compare-dataset-name", str(reading.dataset)]
     if reading.canvas:
@@ -2565,6 +2580,7 @@ def _extra_dataset_cli(reading: ComparedReading, loaded: _ExtraSource) -> list[s
                 f"--compare-{option.replace('_', '-')}-{letter}",
                 json.dumps(schema, separators=(",", ":")),
             ]
+    argv += _derive_cli({"derive": reading.files.derive}, "--compare-derive", letter)
     if reading.dataset != f"Dataset {letter.upper()}":
         argv += [f"--compare-dataset-name-{letter}", str(reading.dataset)]
     if reading.canvas:

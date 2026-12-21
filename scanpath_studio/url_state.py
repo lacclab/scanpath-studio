@@ -55,6 +55,7 @@ from .column_names import (
 from .compared_readings import (
     COMPARED,
     ComparedReading,
+    ReadingFiles,
     chosen_window,
     compare_value,
     parse_compare_value,
@@ -3500,42 +3501,47 @@ def _stored_snippet_source(stored: object, shown: str) -> SnippetSource:
     )
 
 
-def second_dataset_load(
-    data_choice: str, *, letter: str = "B"
-) -> tuple[dict[str, dict[str, Any]], tuple[str, ...]]:
+def second_dataset_load(data_choice: str, *, letter: str = "B") -> ReadingFiles:
     """How Share → Code loads scanpath B (C, D for ``letter``) when it comes
-    from ``data_choice``.
+    from ``data_choice``: the `ReadingFiles` fields its dataset decides.
 
-    Returns ``(schemas, caveats)``. For an uploaded dataset, ``schemas`` holds
-    its column mappings exactly as A's would be written (``word_schema`` /
-    ``fix_schema`` / ``raw_gaze_schema``), and ``caveats`` holds what adding it
-    did that loading its files does not repeat (`upload_caveats`). Both are
-    empty for a built-in dataset. A session set gets one caveat: B's recipe
-    loads two tables, and a session set is not two tables."""
+    For an uploaded dataset, ``schemas`` holds its column mappings exactly as
+    A's would be written (``word_schema`` / ``fix_schema`` /
+    ``raw_gaze_schema``), ``derive`` the rules that make the columns they name
+    from its file names (`replayed_derive`), and ``caveats`` what adding it did
+    that loading its files does not repeat (`upload_caveats`). All are empty
+    for a built-in dataset. A session set gets one caveat: B's recipe loads
+    two tables, and a session set is not two tables."""
     stored = (st.session_state.get("_datasets") or {}).get(data_choice)
     if not isinstance(stored, dict):
-        return {}, ()
+        return ReadingFiles()
     from scanpath_studio.column_names import stored_source_recipe
 
     if is_multipleye_entry(stored):
-        return {}, (
-            "This dataset was added as a MultiplEYE session set, which "
-            "`load_scanpath_data` does not read. Load its Words and fixation "
-            "tables yourself and pass them as "
-            + (
-                "`words_b` / `fixations_b`."
-                if letter == "B"
-                else f"scanpath {letter}'s `words` / `fixations`."
-            ),
+        return ReadingFiles(
+            caveats=(
+                "This dataset was added as a MultiplEYE session set, which "
+                "`load_scanpath_data` does not read. Load its Words and fixation "
+                "tables yourself and pass them as "
+                + (
+                    "`words_b` / `fixations_b`."
+                    if letter == "B"
+                    else f"scanpath {letter}'s `words` / `fixations`."
+                ),
+            )
         )
     recipe = stored_source_recipe(stored)
     source = upload_source(data_choice, recipe, words=True, fixations=True)
-    schemas = {
-        option: source.options[option]
-        for option in ("word_schema", "fix_schema", "raw_gaze_schema")
-        if source.options.get(option)
-    }
-    return schemas, tuple(upload_caveats(recipe))
+    derive = tuple(source.options.get("derive") or ())
+    return ReadingFiles(
+        schemas={
+            option: source.options[option]
+            for option in ("word_schema", "fix_schema", "raw_gaze_schema")
+            if source.options.get(option)
+        },
+        derive=derive,
+        caveats=tuple(upload_caveats(recipe, derive_replayed=bool(derive))),
+    )
 
 
 def _has_rows(frame: object) -> bool:

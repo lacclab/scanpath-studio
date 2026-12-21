@@ -1033,12 +1033,19 @@ def _recipe_inputs(
     choices = (entry or {}).get("wizard_choices") or {}
     derivations = choices.get("filename_derive") or {}
     keep = (choices.get("keep_and_filter") or {}).get("wizard_keep_extra") or []
+    # A dataset added from a script has no import screen's choices: its
+    # recipe's own lines are the ones it was derived with.
+    derive = inputs.get("derive") or None
+    if derivations:
+        derive = (
+            derivations.get("applied")
+            if (derivations.get("widgets") or {}).get("wizard_filename_split", True)
+            else None
+        )
     return {
         "schemas": {t: schemas[t] for t in tables if schemas.get(t)},
         "steps": inputs.get("steps") or [],
-        "derive": derivations.get("applied")
-        if (derivations.get("widgets") or {}).get("wizard_filename_split", True)
-        else None,
+        "derive": derive,
         "keep_columns": keep,
     }
 

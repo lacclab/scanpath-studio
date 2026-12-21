@@ -2197,6 +2197,7 @@ def _add_compare_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
             help=f"Column mapping for the {table} table, replacing auto-detection. "
             f"Same form as {mirrors}.",
         )
+    _add_compare_derive_flags(cmp_group)
     cmp_group.add_argument(
         "--compare-dataset-name",
         metavar="NAME",
@@ -2218,6 +2219,37 @@ def _add_compare_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
     # figure would read them.
 
 
+def _add_compare_derive_flags(
+    cmp_group: argparse._ArgumentGroup, letter: str = ""
+) -> None:
+    """``--compare-derive`` and ``--compare-derive-split``: ``--derive`` for
+    the second dataset's tables (``letter`` ``"c"`` / ``"d"``: C's or D's own)."""
+    suffix = f"-{letter}" if letter else ""
+    dest = f"compare_derive{'_' + letter if letter else ''}"
+    which = (
+        f"scanpath {letter.upper()}'s own dataset" if letter else "the second dataset"
+    )
+    cmp_group.add_argument(
+        f"--compare-derive{suffix}",
+        dest=dest,
+        action="append",
+        type=_derive_flag,
+        metavar="REGEX",
+        default=None,
+        help=f"Like --derive, for {which}: made from the file names of its "
+        f"--compare-*{suffix} tables before their columns are mapped. Repeat it "
+        "to apply several, in order.",
+    )
+    cmp_group.add_argument(
+        f"--compare-derive-split{suffix}",
+        dest=dest,
+        action="append",
+        type=_derive_split_flag,
+        metavar="DELIMITER",
+        help=f"Like --derive-split, for {which}.",
+    )
+
+
 #: The flags that load scanpath C's own dataset (``-d`` for D), each the
 #: counterpart of B's flag without the letter.
 _EXTRA_DATASET_OPTIONS = (
@@ -2227,6 +2259,7 @@ _EXTRA_DATASET_OPTIONS = (
     "compare_word_schema",
     "compare_fix_schema",
     "compare_raw_gaze_schema",
+    "compare_derive",
     "compare_dataset_name",
     "compare_canvas",
 )
@@ -2251,6 +2284,7 @@ def _add_extra_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
                 metavar="JSON",
                 help=f"Like --compare-{table}-schema, for scanpath {which}'s tables.",
             )
+        _add_compare_derive_flags(cmp_group, letter)
         cmp_group.add_argument(
             f"--compare-dataset-name-{letter}",
             metavar="NAME",
@@ -2640,7 +2674,14 @@ def _with_extra_dataset(
         schemas[option] = mapping
     name = getattr(args, f"compare_dataset_name_{letter}", None)
     canvas = getattr(args, f"compare_canvas_{letter}", None)
+    derive = tuple(getattr(args, f"compare_derive_{letter}", None) or ())
     if not (words or fixations or samples):
+        if derive:
+            raise SystemExit(
+                f"--compare-derive-{letter} reads the file names of scanpath "
+                f"{reading.letter}'s own tables; pass --compare-words-{letter} / "
+                f"--compare-fixations-{letter} / --compare-raw-gaze-{letter} too."
+            )
         if (name or canvas) and not reading.dataset:
             raise SystemExit(
                 f"--compare-dataset-name-{letter} and --compare-canvas-{letter} "
@@ -2658,6 +2699,7 @@ def _with_extra_dataset(
             fixations=fixations,
             raw_gaze=samples or None,
             schemas=schemas,
+            derive=derive,
             samples_only=bool(samples and not (words or fixations)),
         ),
     )
@@ -2701,6 +2743,7 @@ def _with_own_tables(
                 word_schema=files.schemas.get("word_schema"),
                 fix_schema=files.schemas.get("fix_schema"),
                 keep_columns=args.keep_columns,
+                derive=list(files.derive) or None,
                 screen_size=reading.canvas or _screen_size(args),
                 names="canonical",
             )
@@ -2708,6 +2751,7 @@ def _with_own_tables(
             api.load_raw_gaze(
                 list(files.raw_gaze),
                 raw_gaze_schema=files.schemas.get("raw_gaze_schema"),
+                derive=list(files.derive) or None,
                 screen_size=reading.canvas or _screen_size(args),
                 names="canonical",
             )
@@ -2801,6 +2845,7 @@ def _compare_second_dataset(
                     word_schema=schemas.get("word_schema"),
                     fix_schema=schemas.get("fix_schema"),
                     keep_columns=args.keep_columns,
+                    derive=args.compare_derive,
                     screen_size=_compare_screen_size(args),
                     names="canonical",
                 ),
@@ -2910,6 +2955,7 @@ def _load_compare_samples(
                 api.load_raw_gaze(
                     args.compare_raw_gaze,
                     raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
+                    derive=args.compare_derive,
                     screen_size=_compare_screen_size(args),
                     names="canonical",
                 ),
@@ -3264,7 +3310,10 @@ def _snippet_data_source(args: argparse.Namespace) -> SnippetSource:
         return cs.SnippetSource(
             kind=cs.SOURCE_RAW_GAZE,
             label="raw gaze",
-            options={"raw_gaze": list(args.raw_gaze)},
+            options={
+                "raw_gaze": list(args.raw_gaze),
+                **({"derive": list(derive)} if (derive := args.derive) else {}),
+            },
         )
     return cs.SnippetSource(kind=cs.SOURCE_DEMO, label=SAMPLE_DATA_NAME)
 
@@ -3324,6 +3373,8 @@ def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
         schema = _parse_schema_arg(getattr(args, option, None), flag)
         if schema:
             options[option] = schema
+    if derive := getattr(args, "derive", None):
+        options["derive"] = list(derive)
     return cs.SnippetSource(kind=cs.SOURCE_FILES, label="files", options=options)
 
 
@@ -3474,8 +3525,9 @@ def _snippet_b_files(args: argparse.Namespace) -> ReadingFiles:
         samples_only=bool(
             args.compare_raw_gaze and not (args.compare_words or args.compare_fixations)
         ),
-        # The mappings this run read B's tables with.
+        # The mappings and derive rules this run read B's tables with.
         schemas=_compare_schemas(args),
+        derive=tuple(args.compare_derive or ()),
     )
 
 
@@ -4363,6 +4415,14 @@ def _check_compare_tables(args: argparse.Namespace, mode: Mode) -> None:
     if args.raw_gaze_schema is not None and not args.raw_gaze:
         raise SystemExit(
             "--raw-gaze-schema maps the --raw-gaze table; pass --raw-gaze too."
+        )
+    if args.compare_derive and not (
+        args.compare_words or args.compare_fixations or args.compare_raw_gaze
+    ):
+        raise SystemExit(
+            "--compare-derive reads the file names of the second dataset's "
+            "tables; pass --compare-words / --compare-fixations / "
+            "--compare-raw-gaze too."
         )
     for option, table, table_flag in (
         ("word_schema", args.compare_words, "--compare-words"),

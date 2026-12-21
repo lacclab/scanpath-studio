@@ -38,6 +38,7 @@ import streamlit as st
 from scanpath_studio import (
     alignment,
     chart_axes,
+    context_menu,
     data_panel,
     loading,
     overlay,
@@ -301,6 +302,7 @@ from scanpath_studio.session_keys import (
     SINGLE_EYE,
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
+    TRIAL_SUMMARY_FIELDS,
     compare_extra_filter_prefix,
     compare_extra_key,
     compare_filter_state_keys,
@@ -316,7 +318,9 @@ from scanpath_studio.trial_filters_ui import (
     dataset_eyes,
     eye_chosen,
     field_help,
+    filter_value_of,
     has_active_trial_filters,
+    keep_only,
     move_trial_filters,
     read_trial_filters,
     render_narrow_by,
@@ -7299,9 +7303,12 @@ def _is_number(value: str) -> bool:
     return True
 
 
-def _chip_cell(entry: ChipEntry | None, *, extra: str = "") -> str:
+def _chip_cell(
+    entry: ChipEntry | None, *, extra: str = "", menu: str | None = None
+) -> str:
     """One chip-table cell: the value in its chip's tint, ``–`` for a side that
-    lacks it; ``extra`` is the cell's own classes."""
+    lacks it; ``extra`` is the cell's own classes and ``menu`` the right-click
+    menu it opens (`context_menu.Menu` ``@<menu>``)."""
     classes = [extra] if extra else []
     if entry is None:
         classes.append("sps-ct-missing")
@@ -7319,7 +7326,14 @@ def _chip_cell(entry: ChipEntry | None, *, extra: str = "") -> str:
         if not entry.trial_level:
             body = f"{icon_html('warning')} {body}"
     class_attr = f' class="{" ".join(classes)}"' if classes else ""
+    if menu is not None:
+        class_attr += f' data-sps-menu="{html.escape(menu)}"'
     return f"<td{class_attr}>{body}</td>"
+
+
+def chip_menu_name(col: str) -> str:
+    """The right-click menu name of the single trial's ``col`` chip."""
+    return f"chip:{col}"
 
 
 def _chip_row_label(name: str | None, color: str | None) -> str:
@@ -7346,6 +7360,7 @@ def _label_mixed_durations(sides: list[dict[str, ChipEntry]]) -> None:
 def _chip_table_html(
     *sides: tuple[str | None, str | None, list[ChipEntry]],
     order: Sequence[str],
+    menus: bool = False,
 ) -> str:
     """The chips above the plot as a table: one column per field, one row per
     reading — Compare's table (A, B, then C and D) and, with one row, the
@@ -7399,7 +7414,13 @@ def _chip_table_html(
         for col in columns:
             num = "sps-ct-num" if numeric[col] else ""
             if not shared[col]:
-                cells.append(_chip_cell(side.get(col), extra=num))
+                cells.append(
+                    _chip_cell(
+                        side.get(col),
+                        extra=num,
+                        menu=chip_menu_name(col) if menus else None,
+                    )
+                )
             else:
                 # Any side's warning mark says the shared value varies somewhere.
                 entry = side[col]
@@ -7583,7 +7604,7 @@ def _render_trial_condition_chips(
     fields: Sequence[str] | None,
     *,
     trial_raw_gaze: pd.DataFrame | None = None,
-) -> None:
+) -> list[ChipEntry]:
     """Render the chips above the plot — the trial's identity and experiment
     conditions, so "what am I looking at" is answered at a glance. They are a
     one-row table, a column per field.
@@ -7595,10 +7616,10 @@ def _render_trial_condition_chips(
     **The computed summary stats are chips too** — reading time and the counts
     are picked, ordered and coloured in the ✏️ popover like every other field,
     so the two numbers most often wanted (total reading time, fixation count)
-    cost no extra click. This returns nothing.
+    cost no extra click.
 
     It is drawn as `_chip_table_html`'s one-row table — the format of Compare's
-    table, so the two modes read alike."""
+    table, so the two modes read alike. Returns the chips drawn."""
     entries = _trial_chip_entries(
         trial_words,
         trial_fixations,
@@ -7608,9 +7629,12 @@ def _render_trial_condition_chips(
     )
     if entries:
         st.markdown(
-            _chip_table_html((None, None, entries), order=list(fields or [])),
+            _chip_table_html(
+                (None, None, entries), order=list(fields or []), menus=True
+            ),
             unsafe_allow_html=True,
         )
+    return entries
 
 
 def _render_chip_menu(
@@ -8515,6 +8539,7 @@ def _render_reading_chips(chips: _ChipsInput) -> None:
     # trial row (`_render_chip_menu`), right above the table's top-right
     # corner, so the table has the plot's whole width.
     chip_fields = st.session_state.get("trial_chip_fields") or []
+    drawn: list[ChipEntry] = []
     if st.session_state.get(SINGLE_SHOW_CHIPS, True):
         if chips.comparing and chips.compare_meta:
             # B's gaze-sample count, only while that chip is shown. A
@@ -8579,13 +8604,54 @@ def _render_reading_chips(chips: _ChipsInput) -> None:
                 ],
             )
         else:
-            _render_trial_condition_chips(
+            drawn = _render_trial_condition_chips(
                 chips.words,
                 chips.fixations,
                 chips.participant,
                 chip_fields,
                 trial_raw_gaze=chips.trial_raw_gaze,
             )
+    context_menu.render(
+        st.container(),
+        [_chip_menu(entry, chips.words, chips.fixations) for entry in drawn],
+        key=CHIP_MENU_KEY,
+    )
+
+
+#: The right-click menus of the single trial's summary chips.
+CHIP_MENU_KEY = "context_menu_chips"
+
+
+def _chip_menu(
+    entry: ChipEntry, words: pd.DataFrame, fixations: pd.DataFrame
+) -> context_menu.Menu:
+    """One summary chip's right-click menu: keep only the trials with its
+    value, copy the value, or hide the field."""
+    value = filter_value_of(entry.col, words, fixations) if entry.trial_level else None
+    return context_menu.Menu(
+        f"@{chip_menu_name(entry.col)}",
+        entry.label,
+        [
+            context_menu.Item(
+                "only",
+                f"Show only trials with {entry.label} = {value}",
+                partial(keep_only, f"filter_{entry.col}", value),
+            )
+            if value is not None
+            else None,
+            context_menu.copy_item("copy", "Copy value", entry.value),
+            None,
+            context_menu.Item(
+                "hide", "Hide this field", partial(_hide_chip, entry.col)
+            ),
+        ],
+    )
+
+
+def _hide_chip(col: str) -> None:
+    """Take ``col`` off the trial summary; ✏️ adds it back."""
+    fields = st.session_state.get(TRIAL_SUMMARY_FIELDS) or []
+    st.session_state[TRIAL_SUMMARY_FIELDS] = [f for f in fields if f != col]
 
 
 def _extra_chip_reading(meta: dict[str, Any]) -> ChipReading:

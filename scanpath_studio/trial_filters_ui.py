@@ -390,7 +390,14 @@ def narrow_to(what: str, value: str, prefix: str = "") -> None:
     """Narrow the trial pool to one participant or one text (``what``), as
     picking ``value`` alone in its **Narrow by** filter does; the other filters
     stay. The next read derives the filters again, so the same run applies it."""
-    key = f"{prefix}{NARROW_FILTERS[what]}"
+    keep_only(NARROW_FILTERS[what], value, prefix)
+
+
+def keep_only(filter_name: str, value: str, prefix: str = "") -> None:
+    """Set the trial filter ``filter_name`` (``filter_<column>``) to keep
+    ``value`` alone; the other filters stay. The next read derives the filters
+    again, so the same run applies it."""
+    key = f"{prefix}{filter_name}"
     state = st.session_state
     state[key] = [value]
     raw_key = f"{prefix}_trial_filters_raw"
@@ -401,6 +408,25 @@ def narrow_to(what: str, value: str, prefix: str = "") -> None:
 def narrowed_to(what: str, prefix: str = "") -> list[Any]:
     """The values the ``what`` Narrow-by filter keeps (empty: all)."""
     return list(st.session_state.get(f"{prefix}{NARROW_FILTERS[what]}") or [])
+
+
+def filter_value_of(
+    col: str, words: pd.DataFrame, fixations: pd.DataFrame
+) -> str | None:
+    """The trial's ``col`` as its trial filter's options spell it, for a
+    column that filter lists by value (not a number range or Yes / No);
+    ``None`` for any other column. ``words`` and ``fixations`` are the trial's."""
+    frame = words if col in words.columns else fixations
+    if col not in frame.columns or col not in _filter_fields_for(words, fixations):
+        return None
+    values = frame[col].dropna()
+    if (
+        values.empty
+        or pd.api.types.is_bool_dtype(values)
+        or pd.api.types.is_numeric_dtype(values)
+    ):
+        return None
+    return str(values.iloc[0])
 
 
 #: Stable container for the trial funnel and its active-filter indicator.

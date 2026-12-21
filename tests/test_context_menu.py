@@ -495,3 +495,32 @@ def test_narrowing_from_the_trial_menu_derives_the_filters_again(state):
     }
     assert state["_trial_filters"] == trial_filters_ui._DERIVE_AGAIN
     assert [i.action for i in annotations_ui._narrow_items("p1", None)] == []
+
+
+def test_a_summary_chip_offers_its_value_as_a_filter_only_for_listed_values(state):
+    from scanpath_studio import tabs, trial_filters_ui
+
+    words = pd.DataFrame(
+        {"difficulty_level": ["Adv", "Adv"], "is_correct": [True, True], "n": [1, 1]}
+    )
+    fixations = pd.DataFrame({"x": [1.0]})
+    state["wizard_filter_fields"] = ["difficulty_level", "is_correct", "n"]
+    menu = tabs._chip_menu(
+        tabs.ChipEntry("difficulty_level", "Difficulty", "Adv"), words, fixations
+    )
+    assert menu.key == "@chip:difficulty_level"
+    only = next(i for i in menu.items if i is not None and i.action == "only")
+    only.run()
+    assert state["filter_difficulty_level"] == ["Adv"]
+    assert state["_trial_filters"] == trial_filters_ui._DERIVE_AGAIN
+    for col in ("is_correct", "n"):
+        assert trial_filters_ui.filter_value_of(col, words, fixations) is None
+    state["trial_chip_fields"] = ["difficulty_level", "n"]
+    tabs._hide_chip("n")
+    assert state["trial_chip_fields"] == ["difficulty_level"]
+
+
+def test_an_html_part_menu_keeps_its_at_name_as_the_target(state):
+    item = context_menu.Item("a", "A", lambda: None)
+    data = _render([context_menu.Menu("@chip:x", "X", [item])])
+    assert set(data["targets"]) == {"@chip:x"}

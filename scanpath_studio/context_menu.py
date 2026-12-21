@@ -369,6 +369,14 @@ export default function (component) {
   const targetOf = (node) => {
     for (let el = node; el && el !== document.body; el = el.parentElement) {
       if (!el.classList) continue;
+      // A part of an element drawn as HTML (a table cell) names its menu in
+      // `data-sps-menu`; its target is that name after "@".
+      const part = el.dataset && el.dataset.spsMenu;
+      if (part) {
+        for (const source of Object.values(state.sources)) {
+          if (source.data.targets['@' + part]) return [source, '@' + part, el];
+        }
+      }
       for (const cls of el.classList) {
         if (!cls.startsWith('st-key-')) continue;
         for (const source of Object.values(state.sources)) {
@@ -478,7 +486,8 @@ def _component(instance: str = MENU_KEY) -> ComponentRenderer:
 
 
 class Menu(NamedTuple):
-    """A menu for the element with widget key ``key``."""
+    """A menu for the element with widget key ``key``, or, for a ``key`` of
+    ``@name``, for the HTML element marked ``data-sps-menu="name"``."""
 
     key: str
     title: str
@@ -563,7 +572,7 @@ def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) 
             items.append(spec)
         if not items:
             continue
-        targets[css_key(menu.key)] = {
+        targets[menu.key if menu.key.startswith("@") else css_key(menu.key)] = {
             "name": menu.key,
             "title": menu.title,
             "items": items,

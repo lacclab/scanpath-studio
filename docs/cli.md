@@ -200,8 +200,9 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | leave out the A/B legend | `--no-compare-legend` |
 | give B a separate stimulus image (side by side or stacked) | `--stimulus-image-b PATH`, with `--stimulus-image-size-b WxH` / `--stimulus-image-origin-b X,Y` |
 | take B from another dataset | `--compare-words PATH… --compare-fixations PATH…`, plus `--compare-raw-gaze PATH…` and `--compare-dataset-name NAME` |
-| take C or D from another dataset | `--compare-words-c PATH… --compare-fixations-c PATH…`, plus `--compare-raw-gaze-c`, `--compare-word-schema-c` / `--compare-fix-schema-c` / `--compare-raw-gaze-schema-c`, `--compare-dataset-name-c` and `--compare-canvas-c`, read as B's are; the same with `-d` for D |
+| take C or D from another dataset | `--compare-words-c PATH… --compare-fixations-c PATH…`, plus `--compare-raw-gaze-c`, `--compare-word-schema-c` / `--compare-fix-schema-c` / `--compare-raw-gaze-schema-c`, `--compare-derive-c` / `--compare-derive-split-c`, `--compare-dataset-name-c` and `--compare-canvas-c`, read as B's are; the same with `-d` for D |
 | map B's columns yourself | `--compare-word-schema JSON`, `--compare-fix-schema JSON`, `--compare-raw-gaze-schema JSON`, as `--word-schema` and its siblings map A's |
+| read B's IDs from its file names | `--compare-derive REGEX` / `--compare-derive-split _`, as `--derive` reads A's |
 | set the two screen sizes | `--canvas WxH`, `--compare-canvas WxH` |
 | replay both on one clock | add `--animate` (an `.html`, `.gif` or `.mp4` output) |
 

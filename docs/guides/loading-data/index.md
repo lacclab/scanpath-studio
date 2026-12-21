@@ -324,8 +324,11 @@ mapping leaves it empty, and any derived column can be named in a mapping.
     `"fixations"` or `"raw_gaze"`), `"column"` and `"lower": True` set which
     table and column it reads and whether to lowercase the values. A list of
     rules applies them in order. On the CLI, `--derive-split _` splits, and
-    `--derive` takes a rule as JSON. Share → Code writes the rules of a
-    dataset that used **Derive columns from text**.
+    `--derive` takes a rule as JSON. A second dataset compared with the
+    first takes its own rules: `derive=` in its own loads, and
+    `--compare-derive` / `--compare-derive-split` beside `--compare-words`
+    (`--compare-derive-c` for C's dataset, `-d` for D's). Share → Code writes
+    the rules of each dataset that used **Derive columns from text**.
 
 ### Add a dataset from a script
 

@@ -9709,16 +9709,15 @@ def _second_dataset_files(
     compare_meta: dict[str, Any], view: _SnippetCompareView
 ) -> ReadingFiles:
     """How the snippet loads a B of a second dataset: an uploaded B's column
-    mapping, so the recipe reads B's files as the app did, and what its add
-    did that the recipe cannot repeat. Its files have no path the app can
-    name, so the snippet loads placeholders, samples included."""
+    mapping and ``derive=`` rules, so the recipe reads B's files as the app
+    did, and what its add did that the recipe cannot repeat. Its files have no
+    path the app can name, so the snippet loads placeholders, samples
+    included."""
     from scanpath_studio.url_state import second_dataset_load
 
-    schemas, caveats = second_dataset_load(compare_meta["dataset"])
-    return ReadingFiles(
+    return replace(
+        second_dataset_load(compare_meta["dataset"]),
         raw_gaze=() if not view.raw_gaze_b.empty else None,
-        schemas=schemas,
-        caveats=tuple(caveats),
         samples_only=bool(
             view.data_source is not None
             and view.data_source.fixations.empty
@@ -9732,12 +9731,10 @@ def _extra_dataset_files(meta: dict[str, Any]) -> ReadingFiles:
     `_second_dataset_files` loads B: placeholders read with its mapping."""
     from scanpath_studio.url_state import second_dataset_load
 
-    schemas, caveats = second_dataset_load(meta["dataset"], letter=meta["letter"])
     raw_gaze = meta.get("raw_gaze")
-    return ReadingFiles(
+    return replace(
+        second_dataset_load(meta["dataset"], letter=meta["letter"]),
         raw_gaze=() if raw_gaze is not None and not raw_gaze.empty else None,
-        schemas=schemas,
-        caveats=tuple(caveats),
         samples_only=bool(meta.get("samples_only")),
     )
 

@@ -2240,10 +2240,10 @@ def test_a_session_set_b_says_how_to_load_it(monkeypatch):
         "session_state",
         {"_datasets": {"Set": {"source_recipe": {"multipleye": {"root": None}}}}},
     )
-    schemas, caveats = url_state.second_dataset_load("Set")
-    assert schemas == {}
-    assert "MultiplEYE session set" in caveats[0]
-    assert url_state.second_dataset_load("PoTeC") == ({}, ())
+    files = url_state.second_dataset_load("Set")
+    assert files.schemas == {}
+    assert "MultiplEYE session set" in files.caveats[0]
+    assert url_state.second_dataset_load("PoTeC") == ReadingFiles()
 
 
 def test_bs_tables_need_a_comparison(demo_trial, tmp_path):

@@ -343,6 +343,7 @@ from scanpath_studio.trial_picker import (
     select_trial,
     solo_row_columns,
     sort_trial_options,
+    step_menus,
     step_within,
     trial_options_snapshot_key,
     trial_slider_labels,
@@ -9854,7 +9855,14 @@ def _render_selection(inputs: _TabInputs) -> _Selection:
                 fixations=frames.fixations,
             )
         # The picker's right-click menu: drawn every run, hidden.
-        render_trial_menu(st.container(), picker_key("single"), reading[0], reading[1])
+        render_trial_menu(
+            st.container(),
+            picker_key("single"),
+            reading[0],
+            reading[1],
+            text=reading[2],
+            steps=step_menus("single"),
+        )
         # Drawn every run (empty when nothing filters), so turning a filter on
         # or off keeps the elements below at the same place in the tree and the
         # figure is not redrawn.

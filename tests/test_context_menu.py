@@ -454,3 +454,44 @@ def test_the_undo_menu_lists_newest_first_and_jumps_that_many_steps(state):
         third.run()
     assert step.call_count == 3
     assert all(call.kwargs == {"redo": False} for call in step.call_args_list)
+
+
+def test_the_step_menus_jump_to_the_ends_and_the_nearest_marked_trial(state):
+    from scanpath_studio import trial_picker
+    from scanpath_studio.readings import reading_key
+
+    options = [reading_key("p", f"t{i}") for i in range(6)]
+    state[trial_picker.trial_options_snapshot_key("single")] = options
+    key = trial_picker.picker_key("single")
+    state[key] = options[3]
+    store = {
+        ("p", "t0"): {"star": True, "tags": [], "note": ""},
+        ("p", "t1"): {"star": True, "tags": [], "note": ""},
+        ("p", "t5", "s2"): {"star": False, "tags": [], "note": "", "flags": ["7"]},
+    }
+    with patch("scanpath_studio.annotations.live_store", return_value=store):
+        prev, nxt = trial_picker.step_menus("single")
+    labels = {i.action: i for i in prev.items if i is not None}
+    assert set(labels) == {"end", "starred"}
+    labels["starred"].run()
+    assert state[key] == options[1]
+    ahead = {i.action: i for i in nxt.items if i is not None}
+    assert set(ahead) == {"end", "flagged"}
+    ahead["end"].run()
+    assert state[key] == options[5]
+
+
+def test_narrowing_from_the_trial_menu_derives_the_filters_again(state):
+    from scanpath_studio import trial_filters_ui
+
+    state["_trial_filters_raw"] = {"filter_text_id": ["a"]}
+    items = annotations_ui._narrow_items("p1", "text 2")
+    assert [i.action for i in items] == ["only_participant", "only_text"]
+    items[0].run()
+    assert state["filter_participants"] == ["p1"]
+    assert state["_trial_filters_raw"] == {
+        "filter_text_id": ["a"],
+        "filter_participants": ["p1"],
+    }
+    assert state["_trial_filters"] == trial_filters_ui._DERIVE_AGAIN
+    assert [i.action for i in annotations_ui._narrow_items("p1", None)] == []

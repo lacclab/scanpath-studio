@@ -1332,6 +1332,62 @@ def _step_trial(trial_options: list[str], trial_id_key: str, delta: int) -> None
         step_linked_compare(delta)
 
 
+def _jump_trial(trial_id_key: str, option: str) -> None:
+    """Show the trial ``option`` of the picker keyed ``trial_id_key``."""
+    commit_trial_choices(trial_id_key)
+    st.session_state[trial_id_key] = option
+
+
+def _first_marked(options: Iterable[str], marked: set[tuple[str, str]]) -> str | None:
+    """The first of ``options`` whose reading is in ``marked``. A trial id
+    without its participant matches that id under any participant."""
+    trials = {trial for _participant, trial in marked}
+    for option in options:
+        participant, trial = split_reading_key(option)
+        if (participant, trial) in marked or (participant is None and trial in trials):
+            return option
+    return None
+
+
+def step_menus(key_prefix: str) -> list[Any]:
+    """The ◀ and ▶ right-click menus of the picker ``key_prefix``: the first
+    or last trial, and the nearest starred trial or trial with a flagged
+    fixation in that direction, over the list as last drawn (sorted, filtered).
+    Only the moves that land somewhere else are offered."""
+    from . import context_menu
+    from .annotations import marked_trials
+
+    options = list(st.session_state.get(trial_options_snapshot_key(key_prefix)) or [])
+    trial_id_key = picker_key(key_prefix)
+    current = st.session_state.get(trial_id_key)
+    if len(options) < 2 or current not in options:
+        return []
+    at = options.index(current)
+    starred, flagged = marked_trials()
+    menus = []
+    for step, end_label, before in (
+        ("prev", "First trial", options[:at][::-1]),
+        ("next", "Last trial", options[at + 1 :]),
+    ):
+        word = "Previous" if step == "prev" else "Next"
+        targets = (
+            ("end", end_label, before[-1] if before else None),
+            ("starred", f"{word} starred trial", _first_marked(before, starred)),
+            (
+                "flagged",
+                f"{word} trial with flagged fixations",
+                _first_marked(before, flagged),
+            ),
+        )
+        items = [
+            context_menu.Item(action, label, partial(_jump_trial, trial_id_key, to))
+            for action, label, to in targets
+            if to is not None
+        ]
+        menus.append(context_menu.Menu(step_key(key_prefix, step), word, items))
+    return menus
+
+
 def trial_slider_labels(
     options: list[str], current_idx: int, previews: Mapping[str, str]
 ) -> dict[str, str]:

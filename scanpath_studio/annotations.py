@@ -1178,6 +1178,19 @@ def flagged_fixations(participant_id: object, trial_id: object) -> list[str]:
     return clean_flags(found)
 
 
+def marked_trials() -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+    """The ``(participant, trial)`` of every starred trial, and of every trial
+    with a flagged fixation, from the trials' entries and their screens'."""
+    starred: set[tuple[str, str]] = set()
+    flagged: set[tuple[str, str]] = set()
+    for key, entry in live_store().items():
+        if entry.get("star"):
+            starred.add(_trial_of(key))
+        if entry.get("flags"):
+            flagged.add(_trial_of(key))
+    return starred, flagged
+
+
 def toggle_flag(participant_id: object, trial_id: object, fixation_id: object) -> bool:
     """Flag the trial's fixation ``fixation_id`` for review, or clear its flag
     (on the trial and any of its screens). Returns whether it is flagged now."""

@@ -3910,6 +3910,48 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
         args=("Tables",),
         disabled=empty,
     )
+    _render_dataset_menu(host if host is not None else st.container(), empty=empty)
+
+
+#: The right-click menu of the dataset picker.
+DATASET_MENU_KEY = "context_menu_dataset"
+
+
+def _render_dataset_menu(host: DeltaGenerator, *, empty: bool) -> None:
+    """The dataset picker's right-click menu: the open dataset's pages on
+    Data Management. Drawn every run (empty with no dataset open)."""
+    from scanpath_studio import context_menu
+
+    menus = (
+        []
+        if empty
+        else [
+            context_menu.Menu(
+                "data_source_picker",
+                "Dataset",
+                [
+                    context_menu.Item(
+                        "overview",
+                        "Open in Data Management",
+                        partial(open_dataset_panel, "Overview"),
+                    ),
+                    context_menu.Item(
+                        "checks",
+                        "Data checks",
+                        partial(open_dataset_panel, "Data checks"),
+                    )
+                    if data_checks_enabled()
+                    else None,
+                    context_menu.Item(
+                        "annotations",
+                        "All annotations",
+                        partial(open_dataset_panel, "Annotations"),
+                    ),
+                ],
+            )
+        ]
+    )
+    context_menu.render(host, menus, key=DATASET_MENU_KEY)
 
 
 #: Each dataset kind's word in the table, keyed by the picker's glyph,

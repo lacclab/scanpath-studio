@@ -382,6 +382,27 @@ def move_trial_filters(source: str, target: str) -> None:
     state.pop(f"{source}_trial_filters", None)
 
 
+#: The Narrow-by filters :func:`narrow_to` can set, by what they narrow to.
+NARROW_FILTERS = {"participant": "filter_participants", "text": "filter_text_id"}
+
+
+def narrow_to(what: str, value: str, prefix: str = "") -> None:
+    """Narrow the trial pool to one participant or one text (``what``), as
+    picking ``value`` alone in its **Narrow by** filter does; the other filters
+    stay. The next read derives the filters again, so the same run applies it."""
+    key = f"{prefix}{NARROW_FILTERS[what]}"
+    state = st.session_state
+    state[key] = [value]
+    raw_key = f"{prefix}_trial_filters_raw"
+    state[raw_key] = {**(state.get(raw_key) or {}), key: [value]}
+    state[f"{prefix}_trial_filters"] = _DERIVE_AGAIN
+
+
+def narrowed_to(what: str, prefix: str = "") -> list[Any]:
+    """The values the ``what`` Narrow-by filter keeps (empty: all)."""
+    return list(st.session_state.get(f"{prefix}{NARROW_FILTERS[what]}") or [])
+
+
 #: Stable container for the trial funnel and its active-filter indicator.
 FILTER_POPOVER_KEY = "iconpop_filter_trials"
 

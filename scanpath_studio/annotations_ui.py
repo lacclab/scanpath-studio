@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import html
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import streamlit as st
@@ -186,15 +186,22 @@ TRIAL_MENU_KEY = "context_menu_trial"
 
 
 def render_trial_menu(
-    host: DeltaGenerator, picker_key: str, participant: object, trial: object
+    host: DeltaGenerator,
+    picker_key: str,
+    participant: object,
+    trial: object,
+    *,
+    text: object = None,
+    steps: Sequence[Any] = (),
 ) -> None:
     """The right-click menu of the trial picker keyed ``picker_key``, for the
-    reading it shows: star it, tag it, copy its ids. Drawn every run (empty
-    with no reading), so it keeps its place on the page."""
+    reading it shows: star it, tag it, copy its ids. ``steps`` are its ◀ ▶
+    buttons' menus. Drawn every run (empty with no reading), so it keeps its
+    place on the page."""
     from . import context_menu
     from .constants import SUBTAB_ANNOTATIONS
 
-    menus: list[context_menu.Menu] = []
+    menus: list[context_menu.Menu] = list(steps)
     if participant not in (None, "") and trial not in (None, ""):
         pid, tid = str(participant), str(trial)
         starred = bool(get_entry(pid, tid)["star"])
@@ -214,6 +221,8 @@ def render_trial_menu(
                         partial(context_menu.open_subtab, SUBTAB_ANNOTATIONS),
                     ),
                     None,
+                    *_narrow_items(pid, text),
+                    None,
                     context_menu.copy_item("copy_trial", "Copy trial ID", tid),
                     context_menu.copy_item(
                         "copy_participant", "Copy participant ID", pid
@@ -222,6 +231,27 @@ def render_trial_menu(
             )
         )
     context_menu.render(host, menus, key=TRIAL_MENU_KEY)
+
+
+def _narrow_items(participant: str, text: object) -> list[Any]:
+    """*Show only this participant's / this text's trials*, unless the pool
+    already keeps only that one."""
+    from . import context_menu
+    from .trial_filters_ui import narrow_to, narrowed_to
+
+    items = []
+    for what, value, label in (
+        ("participant", participant, "Show only this participant’s trials"),
+        ("text", text, "Show only this text’s trials"),
+    ):
+        if value in (None, "") or narrowed_to(what) == [str(value)]:
+            continue
+        items.append(
+            context_menu.Item(
+                f"only_{what}", label, partial(narrow_to, what, str(value))
+            )
+        )
+    return items
 
 
 def render_trial_annotations(

@@ -2940,8 +2940,11 @@ mapping leaves it empty, and any derived column can be named in a mapping.</p>
 <code>"fixations"</code> or <code>"raw_gaze"</code>), <code>"column"</code> and <code>"lower": True</code> set which
 table and column it reads and whether to lowercase the values. A list of
 rules applies them in order. On the CLI, <code>--derive-split _</code> splits, and
-<code>--derive</code> takes a rule as JSON. Share → Code writes the rules of a
-dataset that used <strong>Derive columns from text</strong>.</p>
+<code>--derive</code> takes a rule as JSON. A second dataset compared with the
+first takes its own rules: <code>derive=</code> in its own loads, and
+<code>--compare-derive</code> / <code>--compare-derive-split</code> beside <code>--compare-words</code>
+(<code>--compare-derive-c</code> for C's dataset, <code>-d</code> for D's). Share → Code writes
+the rules of each dataset that used <strong>Derive columns from text</strong>.</p>
 </details>
 <h3 id="add-a-dataset-from-a-script">Add a dataset from a script<a class="headerlink" href="#add-a-dataset-from-a-script" title="Permanent link">&para;</a></h3>
 <p>On your own computer, a script can add a dataset to the app's list. Use it to

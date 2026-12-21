@@ -3804,11 +3804,15 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 </tr>
 <tr>
 <td>take C or D from another dataset</td>
-<td><code>--compare-words-c PATH… --compare-fixations-c PATH…</code>, plus <code>--compare-raw-gaze-c</code>, <code>--compare-word-schema-c</code> / <code>--compare-fix-schema-c</code> / <code>--compare-raw-gaze-schema-c</code>, <code>--compare-dataset-name-c</code> and <code>--compare-canvas-c</code>, read as B's are; the same with <code>-d</code> for D</td>
+<td><code>--compare-words-c PATH… --compare-fixations-c PATH…</code>, plus <code>--compare-raw-gaze-c</code>, <code>--compare-word-schema-c</code> / <code>--compare-fix-schema-c</code> / <code>--compare-raw-gaze-schema-c</code>, <code>--compare-derive-c</code> / <code>--compare-derive-split-c</code>, <code>--compare-dataset-name-c</code> and <code>--compare-canvas-c</code>, read as B's are; the same with <code>-d</code> for D</td>
 </tr>
 <tr>
 <td>map B's columns yourself</td>
 <td><code>--compare-word-schema JSON</code>, <code>--compare-fix-schema JSON</code>, <code>--compare-raw-gaze-schema JSON</code>, as <code>--word-schema</code> and its siblings map A's</td>
+</tr>
+<tr>
+<td>read B's IDs from its file names</td>
+<td><code>--compare-derive REGEX</code> / <code>--compare-derive-split _</code>, as <code>--derive</code> reads A's</td>
 </tr>
 <tr>
 <td>set the two screen sizes</td>
@@ -5694,6 +5698,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Column mapping for the <code>--compare-raw-gaze</code> table, replacing auto-detection. Same form as <code>--raw-gaze-schema</code>.</td>
 </tr>
 <tr>
+<td><code>--compare-derive</code></td>
+<td><code>REGEX</code></td>
+<td>—</td>
+<td>Like <code>--derive</code>, for the second dataset: made from the file names of its <code>--compare-</code>* tables before their columns are mapped. Repeat it to apply several, in order.</td>
+</tr>
+<tr>
+<td><code>--compare-derive-split</code></td>
+<td><code>DELIMITER</code></td>
+<td>—</td>
+<td>Like <code>--derive-split</code>, for the second dataset.</td>
+</tr>
+<tr>
 <td><code>--compare-dataset-name</code></td>
 <td><code>NAME</code></td>
 <td><code>Dataset B</code></td>
@@ -5742,6 +5758,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Like <code>--compare-raw-gaze-schema</code>, for scanpath C's tables.</td>
 </tr>
 <tr>
+<td><code>--compare-derive-c</code></td>
+<td><code>REGEX</code></td>
+<td>—</td>
+<td>Like <code>--derive</code>, for scanpath C's own dataset: made from the file names of its <code>--compare-</code>*-c tables before their columns are mapped. Repeat it to apply several, in order.</td>
+</tr>
+<tr>
+<td><code>--compare-derive-split-c</code></td>
+<td><code>DELIMITER</code></td>
+<td>—</td>
+<td>Like <code>--derive-split</code>, for scanpath C's own dataset.</td>
+</tr>
+<tr>
 <td><code>--compare-dataset-name-c</code></td>
 <td><code>NAME</code></td>
 <td>—</td>
@@ -5788,6 +5816,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>JSON</code></td>
 <td>—</td>
 <td>Like <code>--compare-raw-gaze-schema</code>, for scanpath D's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-derive-d</code></td>
+<td><code>REGEX</code></td>
+<td>—</td>
+<td>Like <code>--derive</code>, for scanpath D's own dataset: made from the file names of its <code>--compare-</code>*-d tables before their columns are mapped. Repeat it to apply several, in order.</td>
+</tr>
+<tr>
+<td><code>--compare-derive-split-d</code></td>
+<td><code>DELIMITER</code></td>
+<td>—</td>
+<td>Like <code>--derive-split</code>, for scanpath D's own dataset.</td>
 </tr>
 <tr>
 <td><code>--compare-dataset-name-d</code></td>

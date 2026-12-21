@@ -525,6 +525,18 @@ def _on_pick(instance: str = MENU_KEY) -> None:
         run()
 
 
+def tidy(items: Sequence[Item | None]) -> list[Item | None]:
+    """``items`` with their dividers (``None``) only between two items: none
+    first, last, or twice in a row."""
+    out: list[Item | None] = []
+    for item in items:
+        if item is not None or (out and out[-1] is not None):
+            out.append(item)
+    while out and out[-1] is None:
+        out.pop()
+    return out
+
+
 def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) -> None:
     """Draw the component into ``host`` with this run's ``menus``.
 
@@ -539,10 +551,9 @@ def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) 
     offered: dict[str, dict[str, Callable[[], object]]] = {}
     for menu in menus:
         items: list[object] = []
-        for item in menu.items:
+        for item in tidy(menu.items):
             if item is None:
-                if items and items[-1] != "-":
-                    items.append("-")
+                items.append("-")
                 continue
             spec: dict[str, object] = {"action": item.action, "label": item.label}
             if item.copy is not None:
@@ -550,8 +561,6 @@ def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) 
             if item.settings is not None:
                 spec["settings"] = item.settings
             items.append(spec)
-        while items and items[-1] == "-":
-            items.pop()
         if not items:
             continue
         targets[css_key(menu.key)] = {

@@ -4609,7 +4609,13 @@ class TestResetSettings:
         assert _open_dialog_titles(at) == ["Reset visualization?"]
 
     @pytest.mark.parametrize(
-        "button", ["reset_viz_settings_btn", "design_save", "design_delete_Mine"]
+        "button",
+        [
+            "reset_viz_settings_btn",
+            "design_save",
+            "design_more_delete_"
+            + controls.design_row_key("Mine").removeprefix("design_row_"),
+        ],
     )
     def test_a_rail_dialog_and_a_waiting_check_never_share_a_run(self, button):
         """A post-load check another dialog displaced waits for a run that

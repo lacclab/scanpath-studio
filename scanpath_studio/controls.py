@@ -215,7 +215,7 @@ from .ui_mode import (
     switch_to_full,
 )
 from .view_request import LINK_ALIASES
-from .viz_history import Design, PlotHistory
+from .viz_history import Design, Edit, PlotHistory
 from .widget_model import (
     ModelMenu,
     begin_widget_render,
@@ -1091,6 +1091,9 @@ _DESIGN_SAVE_MODE_KEY = "design_save_mode"
 #: `[name | ✏️ | 🗑️]` — the shared column split, so the rename field lands
 #: exactly where the name it replaces was.
 _DESIGN_ROW_W = (0.62, 0.19, 0.19)
+_DESIGN_ROW_PREFIX = "design_row_"
+#: A saved preset's row: its name, then its ⋯ menu.
+_DESIGN_ITEM_W = (0.78, 0.22)
 #: A selection of `design:<name>`, kept in the same slot as the built-ins so
 #: `_active_quick_view`'s drift detection applies to saved designs too —
 #: touch any control and the highlight drops, exactly as for a built-in.
@@ -1245,6 +1248,69 @@ def _render_design_file_row(
         )
 
 
+def _design_more_menu(
+    host: DeltaGenerator, name: str, saved: dict[str, dict[str, Any]]
+) -> None:
+    """A saved preset's ⋯: what its right-click menu offers, and *Export this
+    preset*, which downloads it as a designs file of its own."""
+    digest = design_row_key(name).removeprefix(_DESIGN_ROW_PREFIX)
+    # Material icons rather than emoji: emoji render at whatever size and
+    # baseline the platform font decides, which sits them high and unaligned
+    # in their buttons. `spoken` names the icon for screen readers.
+    with (
+        host.popover(
+            spoken(f"More for preset {name}"),
+            icon=ICONS["more"],
+            key=f"design_more_{digest}",
+            width="stretch",
+            help="Apply, update, rename, move, export or delete this preset.",
+        ),
+        st.container(key=f"design_more_rows_{digest}"),
+    ):
+        for item in context_menu.tidy(_design_items(name)):
+            if item is None:
+                st.divider()
+                continue
+            if item.action == "delete":
+                # Export sits with the other keep-it actions, above Delete.
+                st.download_button(
+                    "Export this preset",
+                    data=partial(presets.designs_to_json, {name: saved.get(name, {})}),
+                    file_name=f"{_file_stem(name)}.json",
+                    mime="application/json",
+                    key=f"design_more_export_{digest}",
+                    type="tertiary",
+                    width="stretch",
+                    on_click="ignore",
+                )
+            st.button(
+                item.label,
+                key=f"design_more_{item.action}_{digest}",
+                type="tertiary",
+                width="stretch",
+                on_click=cast("Callable[[], None]", item.run),
+            )
+
+
+def _file_stem(name: str) -> str:
+    """A preset's name as a file name: letters, digits, ``-`` and ``_``."""
+    stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in name).strip("_")
+    return f"scanpath_studio_preset_{stem or 'preset'}"
+
+
+def move_design_preset(name: str, step: int) -> None:
+    """Move the saved design ``name`` ``step`` places up (negative) or down
+    the *My presets* list."""
+    saved = design_presets()
+    names = list(saved)
+    if name not in names:
+        return
+    at = names.index(name)
+    to = min(max(at + step, 0), len(names) - 1)
+    names.insert(to, names.pop(at))
+    st.session_state[DESIGN_PRESETS_KEY] = {n: saved[n] for n in names}
+
+
 def _toggle_design_editor(name: str) -> None:
     """✏️ opens the inline editor for one design, and closes any other."""
     current = st.session_state.get(_DESIGN_EDIT_KEY)
@@ -1382,41 +1448,17 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
             if st.session_state.get(_DESIGN_EDIT_KEY) == name:
                 _render_design_rename(row, name)
                 continue
-            cells = row.columns(_DESIGN_ROW_W, vertical_alignment="center")
+            cells = row.columns(_DESIGN_ITEM_W, vertical_alignment="center")
             cells[0].button(
                 name,
                 key=f"design_apply_{name}",
                 type="primary" if active == name else "tertiary",
                 width="stretch",
-                help=f"Apply “{name}”.",
+                help=f"Apply “{name}”. Right-click, or ⋯, for more.",
                 on_click=_apply_view_preset,
                 args=(name,),
             )
-            # Material icons rather than emoji: emoji render at whatever size and
-            # baseline the platform font decides, which sits them high and unaligned
-            # in their buttons. `spoken` names each icon for screen readers.
-            cells[1].button(
-                spoken(f"Rename preset {name}"),
-                icon=ICONS["edit"],
-                wrap=True,
-                key=f"design_edit_{name}",
-                type="tertiary",
-                width="stretch",
-                help="Rename this preset.",
-                on_click=_toggle_design_editor,
-                args=(name,),
-            )
-            cells[2].button(
-                spoken(f"Delete preset {name}"),
-                icon=ICONS["delete"],
-                wrap=True,
-                key=f"design_delete_{name}",
-                type="tertiary",
-                width="stretch",
-                help="Delete this preset.",
-                on_click=_ask_delete_design,
-                args=(name,),
-            )
+            _design_more_menu(cells[1], name, saved)
         _render_design_file_row(st, saved)
     shell.button(
         spoken("Save the plot settings as a preset"),
@@ -2196,6 +2238,7 @@ def _draw_view_grid(
     context_menu.render(
         grid,
         [
+            _animation_tile_menu(),
             *(
                 _tile_menu(name, label, design, comparing=comparing, has_time=has_time)
                 for name, (label, _icon, _help) in _VIEW_TILES.items()
@@ -2257,7 +2300,41 @@ def _tile_menu(
         items.append(
             context_menu.Item("settings", "Show the settings", show_plot_settings)
         )
+        if _custom_figure_differs(current):
+            items.append(None)
+            items.append(
+                context_menu.Item(
+                    "forget", "Forget my custom figure", forget_custom_figure
+                )
+            )
     return context_menu.Menu(f"viz_view_{name}", f"{label} preset", items)
+
+
+def _animation_tile_menu() -> context_menu.Menu:
+    """The Animation tile's right-click menu: its Playback settings (speed,
+    trail), and the replay's video export."""
+    return context_menu.Menu(
+        "viz_view_animation",
+        "Animation",
+        [
+            context_menu.settings_item("settings", "Playback settings…", "animation"),
+            context_menu.Item("export", "Export video…", _export_video),
+        ],
+    )
+
+
+def _export_video() -> None:
+    """Start the replay and open Export, where its video is saved."""
+    from .constants import SUBTAB_EXPORT
+
+    start_animation()
+    context_menu.open_subtab(SUBTAB_EXPORT)
+
+
+def forget_custom_figure() -> None:
+    """Drop the hand-set figure 🛠️ Custom would bring back; the figure on
+    screen stays as it is."""
+    st.session_state.pop(_QUICK_VIEW_CUSTOM_STATE, None)
 
 
 def duplicate_design_preset(name: str) -> str | None:
@@ -2296,35 +2373,43 @@ def design_row_key(name: str) -> str:
     finds no menu instead of the wrong one.
     """
     digest = hashlib.sha256(name.encode()).hexdigest()[:16]
-    return f"design_row_{digest}"
+    return f"{_DESIGN_ROW_PREFIX}{digest}"
+
+
+def _design_items(name: str) -> list[context_menu.Item | None]:
+    """What a saved design's right-click menu and its ⋯ offer, ``None`` a
+    divider."""
+    names = list(design_presets())
+    at = names.index(name) if name in names else -1
+    return [
+        # The preset on screen has nothing to apply.
+        None
+        if selected_design_name() == name
+        else context_menu.Item("apply", "Apply", partial(_apply_view_preset, name)),
+        context_menu.Item(
+            "update",
+            "Update with current settings…",
+            partial(_ask_replace_design, name),
+        ),
+        None,
+        context_menu.Item("rename", "Rename…", partial(_toggle_design_editor, name)),
+        context_menu.Item(
+            "duplicate", "Duplicate", partial(duplicate_design_preset, name)
+        ),
+        context_menu.Item("up", "Move up", partial(move_design_preset, name, -1))
+        if at > 0
+        else None,
+        context_menu.Item("down", "Move down", partial(move_design_preset, name, 1))
+        if 0 <= at < len(names) - 1
+        else None,
+        None,
+        context_menu.Item("delete", "Delete…", partial(_ask_delete_design, name)),
+    ]
 
 
 def _design_menu(name: str) -> context_menu.Menu:
     """The right-click menu of the saved design ``name`` in *My presets*."""
-    return context_menu.Menu(
-        design_row_key(name),
-        name,
-        [
-            # The preset on screen has nothing to apply.
-            None
-            if selected_design_name() == name
-            else context_menu.Item("apply", "Apply", partial(_apply_view_preset, name)),
-            context_menu.Item(
-                "update",
-                "Update with current settings…",
-                partial(_ask_replace_design, name),
-            ),
-            None,
-            context_menu.Item(
-                "rename", "Rename…", partial(_toggle_design_editor, name)
-            ),
-            context_menu.Item(
-                "duplicate", "Duplicate", partial(duplicate_design_preset, name)
-            ),
-            None,
-            context_menu.Item("delete", "Delete…", partial(_ask_delete_design, name)),
-        ],
-    )
+    return context_menu.Menu(design_row_key(name), name, _design_items(name))
 
 
 #: The rail's foldable sections, top to bottom.
@@ -5357,10 +5442,38 @@ def _restore_history_design(design: Design) -> None:
             ss.pop(key, None)
 
 
+HISTORY_MENU_KEY = "context_menu_history"
+#: How many steps back (or forward) the Undo and Redo menus list.
+_HISTORY_MENU_STEPS = 10
+
+
+def _jump_plot_history(steps: int, *, redo: bool) -> None:
+    """Undo (or redo) ``steps`` plot changes at once."""
+    for _ in range(steps):
+        _step_plot_history(redo=redo)
+
+
+def _history_menu(action: str, stack: Sequence[Edit]) -> context_menu.Menu:
+    """The Undo or Redo button's right-click menu: its last steps, newest
+    first, each going back (or forward) to just before that change."""
+    redo = action == "Redo"
+    shown = list(reversed(stack))[:_HISTORY_MENU_STEPS]
+    items: list[context_menu.Item | None] = [
+        context_menu.Item(
+            f"{action.lower()}_{count}",
+            edit.action_label(redo=redo) + (f" · {count} steps" if count > 1 else ""),
+            partial(_jump_plot_history, count, redo=redo),
+        )
+        for count, edit in enumerate(shown, start=1)
+    ]
+    return context_menu.Menu(f"viz_{action.lower()}", f"{action} history", items)
+
+
 def render_viz_reset(host: DeltaGenerator) -> None:
     """Undo, redo, or reset the plot from the foot of the rail."""
     history = _record_plot_edit()
     row = host.container(horizontal=True, gap="xsmall", key="plot_history_actions")
+    menus: list[context_menu.Menu] = []
     for action, stack in (("Undo", history.past), ("Redo", history.future)):
         label = stack[-1].action_label(redo=action == "Redo") if stack else action
         row.button(
@@ -5373,6 +5486,9 @@ def render_viz_reset(host: DeltaGenerator) -> None:
             on_click=_step_plot_history,
             kwargs={"redo": action == "Redo"},
         )
+        if len(stack) > 1:
+            menus.append(_history_menu(action, stack))
+    context_menu.render(host, menus, key=HISTORY_MENU_KEY)
     row.button(
         f"{ICONS['reset']} Reset",
         key="reset_viz_settings_btn",

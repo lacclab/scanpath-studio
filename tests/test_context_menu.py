@@ -410,3 +410,47 @@ def test_compare_from_the_figure_turns_compare_on_unless_it_cant(state):
     with patch.object(controls, "static_plot_view", return_value="scanpath"):
         _menu(state, action="trial", what="compare")
     assert state[SINGLE_COMPARE_TOGGLE] is True
+
+
+def test_move_up_and_down_shift_a_preset_one_place_and_stop_at_the_ends(state):
+    state[controls.DESIGN_PRESETS_KEY] = {"A": {}, "B": {}, "C": {}}
+    controls.move_design_preset("C", -1)
+    assert list(state[controls.DESIGN_PRESETS_KEY]) == ["A", "C", "B"]
+    controls.move_design_preset("A", -1)
+    controls.move_design_preset("B", 1)
+    assert list(state[controls.DESIGN_PRESETS_KEY]) == ["A", "C", "B"]
+
+
+def test_a_presets_menu_offers_only_the_moves_it_can_make(state):
+    state[controls.DESIGN_PRESETS_KEY] = {"A": {}, "B": {}}
+
+    def actions(name: str) -> list[str]:
+        return [i.action for i in controls._design_items(name) if i is not None]
+
+    assert "up" not in actions("A")
+    assert "down" in actions("A")
+    assert "up" in actions("B")
+    assert "down" not in actions("B")
+    assert actions("A")[-1] == "delete"
+
+
+def _edit(key: str, before: object, after: object) -> Any:
+    from scanpath_studio.viz_history import Design, Edit
+
+    blank = Design(None, None, None)
+    return Edit({key: before}, {key: after}, (blank, blank), (False, False))
+
+
+def test_the_undo_menu_lists_newest_first_and_jumps_that_many_steps(state):
+    stack = [_edit(f"global_k{i}", i, i + 1) for i in range(12)]
+    menu = controls._history_menu("Undo", stack)
+    assert menu.key == "viz_undo"
+    assert len(menu.items) == controls._HISTORY_MENU_STEPS
+    first, third = menu.items[0], menu.items[2]
+    assert first is not None and third is not None
+    assert "steps" not in first.label
+    assert third.label.endswith("· 3 steps")
+    with patch.object(controls, "_step_plot_history") as step:
+        third.run()
+    assert step.call_count == 3
+    assert all(call.kwargs == {"redo": False} for call in step.call_args_list)

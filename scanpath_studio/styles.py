@@ -525,6 +525,30 @@ def get_app_css() -> str:
         background: var(--sps-hover-soft);
     }
     [class*="st-key-more_to_advanced_"] { margin-top: 0.35rem; }
+    /* A saved preset's ⋯: the same narrow menu of one-line rows as its
+       right-click menu. */
+    [data-testid="stPopoverBody"]:has([class*="st-key-design_more_rows_"]) {
+        width: 17rem !important;
+        min-width: 0 !important;
+    }
+    [class*="st-key-design_more_rows_"] { gap: 0.1rem; }
+    [class*="st-key-design_more_rows_"] button,
+    [class*="st-key-design_more_rows_"] button > div {
+        justify-content: flex-start;
+    }
+    [class*="st-key-design_more_rows_"] button {
+        padding: 0.3rem 0.5rem;
+        min-height: 0;
+        border-radius: 0.5rem;
+        text-align: left;
+    }
+    [class*="st-key-design_more_rows_"] [data-testid="stElementContainer"] {
+        margin: 0;
+    }
+    [class*="st-key-design_more_rows_"] button:hover {
+        background: var(--sps-hover-soft);
+    }
+    [class*="st-key-design_more_rows_"] hr { margin: 0.25rem 0; }
     /* The data panel's figure link draws over the figure from script and has
        no box of its own; without this its empty element would still take a
        block gap under the figure while the panel is closed. */

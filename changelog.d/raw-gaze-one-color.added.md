@@ -1,0 +1,1 @@
+Raw gaze can be drawn in one color: Raw gaze → Sample color → One color in the app, `--raw-gaze-color-mode one-color` or `raw_gaze_color_mode="One color"` in code. The replay follows it too; by time stays the default.

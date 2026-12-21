@@ -393,6 +393,7 @@ def test_deep_link_seeds_frozen_state_keys():
             "illustration_label": "Auto",
             "palette": "Print / grayscale",
             "preproc_short_policy": "Merge",
+            "raw_gaze_color_mode": "One color",
             "saccade_color_mode": "By type",
             "saccade_render_mode": "Arc",
             "saccade_source": "Recorded",
@@ -727,6 +728,7 @@ def _restore_config_app():
         },
         # Raw gaze's own style (`available`/`points` are read-only).
         "raw_gaze": {
+            "color_mode": "One color",
             "color": "#445566",
             "marker_size": 6.0,
             "opacity": 0.4,

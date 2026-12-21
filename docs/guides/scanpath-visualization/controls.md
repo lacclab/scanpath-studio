@@ -275,7 +275,7 @@ The **Raw gaze** switch draws the recorded gaze samples. Click **Raw gaze** to s
 
 | Control | What it does |
 | --- | --- |
-| **Sample color** | A single reading uses sample time, or sample order when timestamps are missing. Choose the fallback color here. In Compare, each reading has its own color. |
+| **Sample color** | **By time** (the default) colors one reading’s samples by recorded time, or by sample order when timestamps are missing. **One color** draws every sample in the color you pick, which samples with neither timestamps nor an order always use. In Compare, each reading has its own color. |
 | **Dot size** | Set the raw gaze sample marker size. |
 | **Opacity** | Set the raw gaze sample opacity. |
 | **Legend** → **Show** | Name the samples in the plot's legend. Off by default. In playback the entry stays through blinks and tracking loss. |

@@ -1539,7 +1539,7 @@ _PLAIN_SECTIONS = {
     "text": "scale_text_to_boxes line_spacing text_color font_color redact_text",
     "labels": "show_title show_caption title_pattern caption_pattern",
     "highlighting": "critical_span_style highlight_text_color span_border_color",
-    "raw_gaze": "color marker_size opacity",
+    "raw_gaze": "color_mode color marker_size opacity",
     "word_boxes": "color fill_color line_opacity fill_opacity",
     "compare_view": "legend",
 }
@@ -1598,6 +1598,7 @@ _PLAIN_FIELDS = {
 #: to check.
 _NULL_KEEPS = frozenset(
     {
+        "global_raw_gaze_color_mode",
         "global_saccade_color_mode",
         "global_fixation_symbol",
         "global_coordinate_grid_spacing",

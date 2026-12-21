@@ -51,6 +51,7 @@ GLOBAL_FIXATION_SNAP_TO_LINE = "global_fixation_snap_to_line"
 GLOBAL_GROW_START = "global_grow_start"
 GLOBAL_FADE_OPACITY = "global_fade_opacity"
 # Raw gaze's own style.
+GLOBAL_RAW_GAZE_COLOR_MODE = "global_raw_gaze_color_mode"
 GLOBAL_RAW_GAZE_COLOR = "global_raw_gaze_color"
 GLOBAL_RAW_GAZE_MARKER_SIZE = "global_raw_gaze_marker_size"
 GLOBAL_RAW_GAZE_OPACITY = "global_raw_gaze_opacity"

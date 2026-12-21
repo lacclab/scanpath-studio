@@ -101,6 +101,30 @@ def test_a_default_style_leaves_the_figure_as_built(profiles):
     assert styled.to_json() == built.to_json()
 
 
+def test_a_chart_is_drawn_in_the_app_font_not_the_stimulus_font(profiles):
+    from scanpath_studio import corpus_tab
+    from scanpath_studio.figure_style import CHART_FONT_FAMILY, FONT_FAMILY
+
+    fig = sps.plot_corpus_figure(profiles, kind="profile", series_col="group")
+    assert fig.layout.font.family == CHART_FONT_FAMILY
+    assert CHART_FONT_FAMILY.startswith("'Source Sans'")
+    # An unquoted name with a number in it voids the whole CSS list.
+    *names, generic = [name.strip() for name in CHART_FONT_FAMILY.split(",")]
+    assert generic == "sans-serif"
+    assert all(name[0] == name[-1] == "'" for name in names)
+    # The page's charts take the same font whatever the canvas draws the text
+    # in; the stimulus font stays on the context for the word panels.
+    ctx = corpus_tab.CorpusContext(
+        pd.DataFrame(), pd.DataFrame(), {}, 1000, 460, 16, FONT_FAMILY
+    )
+    assert ctx.fonts["font_family"] == CHART_FONT_FAMILY
+    assert ctx.font_family == FONT_FAMILY
+    named = sps.plot_corpus_figure(
+        profiles, kind="profile", series_col="group", font_family="Carlito"
+    )
+    assert named.layout.font.family == "Carlito"
+
+
 def test_the_style_reaches_titles_axes_marks_and_size(example):
     from scanpath_studio.aggregation import corpus_overview
 

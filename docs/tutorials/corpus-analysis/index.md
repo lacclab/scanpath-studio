@@ -44,7 +44,10 @@ The text and participant summaries, **Cohort profile**, **Difference word
 profile** and **Overlaid word profiles** also have :material/grid_on: **Chart
 layout** beside **Figure style**: the chart's height, font and text color, its
 title and axis titles (a y title can sit above the plot), ticks, axis ranges
-(on a word profile, the first and last word drawn), legend and dot sizes. Their
+(on a word profile, the first and last word drawn), legend and dot sizes. Charts
+are drawn in the app's own font, Source Sans (a saved file falls back to the
+system's sans-serif where Source Sans is not installed), unless **Font** names
+another; the stimulus font is kept for the plots that draw the text. Their
 recipe keeps the chart as drawn, so the figure can be redrawn from the CSV and
 recipe alone:
 

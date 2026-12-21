@@ -191,9 +191,10 @@ def _size_and_type(
         "Font",
         key=f"{key}_layout_font_family",
         max_chars=200,
-        placeholder=str(fonts["font_family"]),
+        # The list's first family, as a person would name it.
+        placeholder=str(fonts["font_family"]).split(",")[0].strip(" '\""),
         help="A CSS font list, such as Carlito, Calibri, sans-serif. Left "
-        "blank, the canvas's font.",
+        "blank, the app's font.",
     )
     custom = edit_model(
         st.toggle, "Text color", key=f"{key}_layout_font_color_on", value=False

@@ -139,6 +139,7 @@ from .figure_style import (
     ORDER_FONT_SIZE_BOUNDS,
     OUT_OF_TEXT_COLOR,
     PALETTES,
+    RAW_GAZE_COLOR_MODES,
     SACCADE_ARROW_SIZE_BOUNDS,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
@@ -752,6 +753,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_heatmap_sigma_px": DEFAULT_HEATMAP_SIGMA_PX,
     "global_show_raw_gaze": False,
     # Raw gaze's own style.
+    "global_raw_gaze_color_mode": "By time",
     "global_raw_gaze_color": "#888888",
     "global_raw_gaze_marker_size": 4.0,
     "global_raw_gaze_opacity": 0.6,
@@ -7727,23 +7729,44 @@ def _draw_raw_gaze_color_rows(
             )
     else:
         with sample_color:
-            st.caption(
-                "A single reading colors samples by recorded time or, when it has no timestamps, by sample order."
-            )
-            color_text = gated_help(
-                "The flat color for samples that have neither timestamps nor sample order.",
+            mode_text = gated_help(
+                "By time: samples run along a color scale by recorded time, or by "
+                "sample order when they have no timestamps. One color: every "
+                "sample alike.",
                 gate.reason,
             )
-            color_disabled, color_help = form.grey(gate.disabled, color_text)
-            edit_model(
-                form.row("Fallback color", color_text)[0].color_picker,
-                "Color",
-                key="global_raw_gaze_color",
-                disabled=color_disabled
-                or facts.trial_samples is None
+            mode_disabled, mode_help = form.grey(gate.disabled, mode_text)
+            mode_col, swatch_col = split_row(form.sub("Color", mode_text), 0.6, 0.4)
+            color_mode = edit_model(
+                mode_col.selectbox,
+                "Raw gaze color",
+                options=RAW_GAZE_COLOR_MODES,
+                key="global_raw_gaze_color_mode",
+                disabled=mode_disabled,
+                help=mode_help,
+                label_visibility="collapsed",
+            )
+            # Samples with neither a clock nor an order have no scale to run
+            # along, so they are drawn in this color in either mode.
+            on_scale = color_mode != "One color" and (
+                facts.trial_samples is None
                 or bool(
                     {"timestamp_ms", "sample_index"}.intersection(facts.trial_samples)
+                )
+            )
+            color_disabled, color_help = form.grey(
+                gate.disabled,
+                gated_help(
+                    "The color of every sample in One color, and of samples with "
+                    "neither timestamps nor a sample order.",
+                    gate.reason,
                 ),
+            )
+            edit_model(
+                swatch_col.color_picker,
+                "Color",
+                key="global_raw_gaze_color",
+                disabled=color_disabled or on_scale,
                 help=color_help,
                 label_visibility="collapsed",
             )

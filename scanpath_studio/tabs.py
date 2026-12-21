@@ -6714,6 +6714,8 @@ _DUAL_UNREAD_STYLE = {
         "hollow_fixations",
         "marker_size_range",
         "order_font_color",
+        "raw_gaze_color",
+        "raw_gaze_color_mode",
         "saccade_color",
         "saccade_style",
         "saccade_width",

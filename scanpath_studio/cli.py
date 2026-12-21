@@ -1787,6 +1787,7 @@ def _add_raw_gaze_flags(viz: argparse._ArgumentGroup) -> None:
         "word_box_line_opacity",
         "word_box_fill_color",
         "word_box_fill_opacity",
+        "raw_gaze_color_mode",
         "raw_gaze_color",
         "raw_gaze_marker_size",
         "raw_gaze_opacity",

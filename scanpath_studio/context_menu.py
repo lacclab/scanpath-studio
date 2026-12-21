@@ -441,17 +441,18 @@ export default function (component) {
   // its subplot title starts with ("B · reader 3"), in the panels' order.
   const panelAt = (gd, e) => {
     const fl = gd._fullLayout;
-    if (!fl || !fl._subplots || !fl.width) return null;
+    if (!fl || !fl.width) return null;
     const box = gd.getBoundingClientRect();
     const scale = box.width / fl.width;
     const px = (e.clientX - box.left) / scale;
     const py = (e.clientY - box.top) / scale;
+    // The k-th title's panel is drawn on the k-th axes pair (x, x2, …),
+    // whether or not anything is drawn on it.
     const titles = (fl.annotations || []).filter((a) => a.name === 'panel_name');
-    const subplots = fl._subplots.cartesian || [];
-    for (let k = 0; k < subplots.length && k < titles.length; k++) {
-      const ids = /^x(\d*)y(\d*)$/.exec(subplots[k]);
-      const xa = ids && fl['xaxis' + ids[1]];
-      const ya = ids && fl['yaxis' + ids[2]];
+    for (let k = 0; k < titles.length; k++) {
+      const suffix = k ? String(k + 1) : '';
+      const xa = fl['xaxis' + suffix];
+      const ya = fl['yaxis' + suffix];
       if (!xa || !ya) continue;
       if (px >= xa._offset && px <= xa._offset + xa._length
           && py >= ya._offset && py <= ya._offset + ya._length) {
@@ -490,6 +491,8 @@ export default function (component) {
       ? spec.panel_title.replace('{panel}', panel) : spec.title;
     menu.show({
       x, y, title, items, themeFrom: source.host,
+      // A press inside the figure's frame is outside the menu too.
+      docs: inner ? [inner.plot.ownerDocument] : undefined,
       returnFocus: focusTarget,
       onPick: (action) => {
         const item = items.find((it) => it && it.action === action);
@@ -545,13 +548,19 @@ export default function (component) {
       try { doc = frame.contentDocument; } catch (err) { return; }
       if (!doc || doc.__spsMenuBound) return;
       doc.__spsMenuBound = true;
-      doc.addEventListener('contextmenu', (e) => {
-        const gd = e.target && e.target.closest && e.target.closest('.js-plotly-plot');
-        if (!gd || !gd.id || !frameTarget('#' + gd.id, gd)[0]) return;
+      // `at`: the pointer in the frame's own coordinates.
+      const openIn = (at, node) => {
+        const gd = node && node.closest && node.closest('.js-plotly-plot');
+        if (!gd || !gd.id || !frameTarget('#' + gd.id, gd)[0]) return false;
         const r = frame.getBoundingClientRect();
-        const inner = { name: '#' + gd.id, plot: gd, panel: panelAt(gd, e) };
-        if (open(r.left + e.clientX, r.top + e.clientY, null, inner)) e.preventDefault();
+        const inner = { name: '#' + gd.id, plot: gd, panel: panelAt(gd, at) };
+        return open(r.left + at.clientX, r.top + at.clientY, null, inner);
+      };
+      doc.addEventListener('contextmenu', (e) => {
+        if (menu.justLongPressed()) { e.preventDefault(); return; }
+        if (openIn(e, e.target)) e.preventDefault();
       }, true);
+      menu.longPress(doc, (x, y, node) => openIn({ clientX: x, clientY: y }, node));
     };
     const watchFrames = () => {
       for (const frame of document.querySelectorAll('iframe')) {

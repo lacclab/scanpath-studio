@@ -3367,15 +3367,26 @@ def _same_dataset(slot: int) -> bool:
 COMPARE_FIGURE_MENU_KEY = "context_menu_compare_figure"
 
 
-def compare_figure_menu() -> context_menu.Menu:
+def compare_figure_menu(
+    *, drawn_b: bool, drawn_extras: Sequence[tuple[str, str]]
+) -> context_menu.Menu:
     """The comparison figure's menu: over a compared scanpath's panel, what
     its trial-picker menu offers (`compare_row_menu`); anywhere, copy the
-    figure as an image."""
+    figure as an image.
+
+    The figure letters its panels in drawing order: B when ``drawn_b``, then
+    C, D for ``drawn_extras`` (each a participant and trial). A panel is
+    given the slot whose picker holds that reading, and no items when none
+    does, so an item never acts on a reading the panel doesn't show.
+    """
+    panels: list[tuple[str, int]] = [("B", 1)] if drawn_b else []
+    extra_slots = {_compared_ids(slot): slot for slot in COMPARE_EXTRA_SLOTS}
+    for position, reading in enumerate(drawn_extras):
+        slot = extra_slots.get((str(reading[0]), str(reading[1])))
+        if slot is not None:
+            panels.append((COMPARE_SIDE_LETTERS[2 + position], slot))
     items: list[context_menu.Item | None] = []
-    for slot in (1, *COMPARE_EXTRA_SLOTS):
-        if _compared_ids(slot) is None:
-            continue
-        letter = COMPARE_SIDE_LETTERS[slot]
+    for letter, slot in panels:
         row = compare_row_menu(slot, same_dataset=_same_dataset(slot))
         items += [
             None
@@ -12569,7 +12580,14 @@ def _render_comparison_figure(
     # the figure gains a gap.
     context_menu.render(
         st.container(key=f"{COMPARE_FIGURE_MENU_KEY}_host"),
-        [compare_figure_menu()],
+        [
+            compare_figure_menu(
+                drawn_b=compare_meta is not None,
+                drawn_extras=[
+                    (meta["participant"], meta["trial"]) for meta in extra_metas
+                ],
+            )
+        ],
         key=COMPARE_FIGURE_MENU_KEY,
     )
     _render_comparison_notes(inp, view, resolved)

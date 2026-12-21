@@ -550,11 +550,15 @@ def test_the_comparison_figure_offers_each_panel_its_scanpaths_items(state):
     from scanpath_studio.compared_readings import compare_value
 
     state[tabs.compare_extra_key(2, "trial")] = compare_value("p2", "t9")
-    menu = tabs.compare_figure_menu()
+    state[tabs.compare_extra_key(3, "trial")] = compare_value("p3", "t1")
+    # D's reading is drawn first of the extras (C's could not be), so its
+    # panel is titled C; a drawn reading no picker holds gets no items.
+    menu = tabs.compare_figure_menu(
+        drawn_b=False, drawn_extras=[("p3", "t1"), ("p9", "t9")]
+    )
     assert menu.key == "#truescale-compare"
     assert menu.panel_title == "Scanpath {panel}"
     items = [i for i in menu.items if i is not None]
-    # B shows nothing (no reading picked), C its picker menu, every panel the copy.
     assert [(i.action, i.panel) for i in items] == [
         ("C_swap", "C"),
         ("C_alone", "C"),
@@ -562,6 +566,7 @@ def test_the_comparison_figure_offers_each_panel_its_scanpaths_items(state):
         ("C_remove", "C"),
         ("copy_image", None),
     ]
+    assert next(i for i in items if i.action == "C_remove").label == "Remove scanpath D"
     data = _render([menu])
     target = data["targets"]["#truescale-compare"]
     assert target["panel_title"] == "Scanpath {panel}"

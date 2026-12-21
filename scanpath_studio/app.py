@@ -150,6 +150,7 @@ from scanpath_studio.constants import (
 )
 from scanpath_studio.controls import (
     BG_CHOICES,
+    FIGURE_TEXT_DEFAULTS,
     render_plot_background,
     seed_default,
     shadow_key_missing,
@@ -309,10 +310,7 @@ from scanpath_studio.experimental_setup import (
 from scanpath_studio.feedback import feedback_dialog
 from scanpath_studio.fields import row_label
 from scanpath_studio.figure_style import (
-    DEFAULT_BACKGROUND_COLOR,
-    DEFAULT_LINE_SPACING,
     FONT_FAMILY,
-    WORD_LABEL_COLOR,
 )
 from scanpath_studio.html_embed import embed_html_iframe, scroll_to_section_script
 from scanpath_studio.icons import ICONS, icon_html, md_literal, spoken
@@ -6201,21 +6199,6 @@ def _open_table_dialog(tokens: list[str], uploaded: set[str]) -> None:
             dialogs.close()
 
 
-#: The figure's text and background defaults: constants, unlike the canvas
-#: size and the screen `seed_canvas_state` resolves from the dataset.
-_FIGURE_TEXT_DEFAULTS: dict[str, Any] = {
-    "global_scale_text_to_boxes": True,
-    "global_line_spacing": float(DEFAULT_LINE_SPACING),
-    "global_font_family": FONT_FAMILY,
-    "global_text_color": WORD_LABEL_COLOR,
-    "global_bg_choice": BG_CHOICES[0],
-    # No widget owns this key (the swatch is a shadow of it), so it is
-    # pinned here: without this a custom background is lost the first time
-    # the user opens Corpus Analysis and the choice falls back to a preset.
-    "global_bg_custom": DEFAULT_BACKGROUND_COLOR,
-}
-
-
 def _snap_font_to_source(
     words_filtered: pd.DataFrame,
     *,
@@ -6313,7 +6296,7 @@ def _pinned_canvas_settings(
         "global_canvas_width": canvas_width,
         "global_canvas_height": canvas_height,
         **SETUP_DEFAULTS,
-        **_FIGURE_TEXT_DEFAULTS,
+        **FIGURE_TEXT_DEFAULTS,
     }
 
     def _resolved(key: str) -> float | str | bool:
@@ -7922,7 +7905,7 @@ def _render_without_dataset(
             else:
                 # The rail's presets and palette compare these, which a
                 # dataset's canvas seeds (`seed_canvas_state`) once one opens.
-                for key, default in _FIGURE_TEXT_DEFAULTS.items():
+                for key, default in FIGURE_TEXT_DEFAULTS.items():
                     seed_default(key, default)
                 render_scanpath_view_without_data(
                     data_source_renderer=render_data_source_picker,

@@ -3121,3 +3121,140 @@ def reproduction_code(
         cli_unsupported=tuple(unsupported),
         caveats=tuple(state_caveats(source, state)) + tuple(extra_caveats),
     )
+
+
+# ---------------------------------------------------------------------------
+# The code that opens the app
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class AppCode:
+    """The code that opens the app on a view: `api.app_link` in Python, and
+    ``scanpath-studio open``, which also starts the app.
+
+    ``cli_unsupported`` names the settings the command has no flag for at the
+    values the Python code gives them."""
+
+    python: str
+    cli: str
+    cli_unsupported: tuple[str, ...] = ()
+
+
+def app_code(
+    dataset: str, view: ViewRequest, page: Mapping[str, object] | None = None
+) -> AppCode:
+    """The code that opens the app on ``view`` of the dataset it lists as
+    ``dataset``.
+
+    ``view.settings`` holds the keywords `api.app_link` takes
+    (`view_links.state_options`), not a figure's. ``page`` holds the ones for
+    the page around the figure: ``trial_summary_fields``, and ``match``,
+    ``match_view`` and ``match_columns`` for the Comparisons subtab."""
+    named: dict[str, object] = {
+        "screen": view.screen if view.trial else None,
+        "eye": view.eye,
+        **(page or {}),
+    }
+    named = {name: value for name, value in named.items() if value is not None}
+    flags, unsupported = _app_option_args(view.settings)
+    return AppCode(
+        python=_app_code_python(dataset, view, named),
+        cli=_app_code_cli(dataset, view, named, flags),
+        cli_unsupported=unsupported,
+    )
+
+
+def _app_code_python(
+    dataset: str, view: ViewRequest, named: Mapping[str, object]
+) -> str:
+    args = [_py(dataset)]
+    args += [
+        f"{name}={_py(value)}"
+        for name, value in (("participant", view.participant), ("trial", view.trial))
+        if value
+    ]
+    if view.mode.animates:
+        args.append("animate=True")
+    args += [
+        f"{name}={_py(value)}" for name, value in {**named, **view.settings}.items()
+    ]
+    return "\n".join(
+        [
+            "import webbrowser",
+            "",
+            "import scanpath_studio as sps",
+            "",
+            "# The app must be running on port 8501: start it with `scanpath-studio`.",
+            "url = sps.app_link(",
+            *(f"    {arg}," for arg in args),
+            ")",
+            "webbrowser.open(url)",
+        ]
+    )
+
+
+def _app_code_cli(
+    dataset: str, view: ViewRequest, named: Mapping[str, object], flags: list[str]
+) -> str:
+    # `--` keeps a name that starts with a hyphen from reading as a flag, and
+    # everything after it is positional, so the name then goes last.
+    dashed = dataset.startswith("-")
+    argv = ["scanpath-studio", "open", *([] if dashed else [dataset])]
+    if view.participant:
+        argv += _id_argument("-p", view.participant)
+    if view.trial:
+        argv += _id_argument("-t", view.trial)
+    if view.mode.animates:
+        argv.append("--animate")
+    for name, value in named.items():
+        if name == "trial_summary_fields":
+            # One word, so a field that starts with a hyphen is no flag.
+            argv.append("=".join(_hover_fields(field_flag(name))(value)))
+        else:
+            argv += _id_argument(field_flag(name), str(value))
+    argv += flags
+    return _wrap_command([*argv, "--", dataset] if dashed else argv)
+
+
+def _app_option_args(options: Mapping[str, Any]) -> tuple[list[str], tuple[str, ...]]:
+    """`open`'s flags for `api.app_link`'s figure keywords, and the keywords no
+    flag can give their value (an *Auto* box ticked again, say)."""
+    argv: list[str] = []
+    unsupported = []
+    for name, value in options.items():
+        if flags := _app_flags(name, value, options):
+            argv += flags
+        elif name != "legend_layout":  # empty, it sets nothing in Python either
+            unsupported.append(name)
+    return argv, tuple(unsupported)
+
+
+def _app_flags(name: str, value: Any, options: Mapping[str, Any]) -> list[str]:  # noqa: ANN401 — an option's value has the option's own type
+    """One keyword's flags."""
+    flag = field_flag(name)
+    flags: list[str]
+    match name:
+        case "palette":
+            from .plots import palette_slug
+
+            flags = [flag, palette_slug(value)]
+        case "fix_index_range":
+            flags = [flag, f"{value[0]}:{value[1]}"]
+        case "illustration_label":
+            flags = [flag, str(value)]
+        case "playback_speed":
+            flags = [flag, _num(value)]
+        case "autoplay" | "show_raw_gaze":
+            flags = [flag if value else f"--no-{flag[2:]}"]
+        case "fixation_flags" if not value:
+            # Naming one category switches the others off.
+            flags = [flag, "short=off"]
+        case "saccade_class_colors":
+            palette = options.get("palette")
+            stock = _palette_colors(palette).get(name) if palette else None
+            # The flag switches the colours by class on.
+            coloured = _classes_coloured(dict(options))
+            flags = _saccade_class_colors(value, stock) if coloured else []
+        case _:
+            emit: _Emit = _CLI_EMITTERS[name]
+            flags = emit(value)
+    return flags

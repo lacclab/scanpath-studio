@@ -68,6 +68,7 @@ from scanpath_studio.session_keys import (
     CORPUS_SUBTAB,
 )
 from scanpath_studio.trial_filters_ui import metadata_filter_key
+from scanpath_studio.url_state import SHARE_CODE, SNIPPET_APP
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: The data work a rerun must not redo outside a cache.
@@ -160,6 +161,14 @@ VIEWS = {
         f"scanpath · {name}": (VIEW_SCANPATH, {"single_subtab": _subtab(name)})
         for name in ("Stimulus & context", "Comparisons", "Export", "Share")
     },
+    "scanpath · Share · Code · Open it in the app": (
+        VIEW_SCANPATH,
+        {
+            "single_subtab": _subtab("Share"),
+            "share_section": SHARE_CODE,
+            "snippet_purpose": SNIPPET_APP,
+        },
+    ),
     "scanpath · filtered": (
         VIEW_SCANPATH,
         {"trial_annotations": {_READING: _STAR}},

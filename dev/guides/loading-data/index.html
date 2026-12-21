@@ -2735,9 +2735,10 @@ then matches both IDs.</p>
   <code>screen_size</code> in the column mapping); on the command line, <code>--screen-size
   1920x1080</code> (<code>render</code> also reads <code>--canvas</code>).</li>
 <li>Times in milliseconds. A time column whose header names its unit, such as
-  <code>[s]</code>, <code>[μs]</code> or <code>[ns]</code>, is converted. For a column whose header doesn't,
-  pick its unit in the box under the column on the import screen, such as
-  <strong>In seconds</strong>. The unit is saved with the dataset.</li>
+  <code>[s]</code>, <code>[μs]</code> or <code>[ns]</code>, is converted, and the field says so under the
+  column. For a column whose header doesn't, pick its unit under the table's
+  <strong>More fields</strong> on the import screen, such as <strong>Seconds</strong>. The unit is saved
+  with the dataset.</li>
 <li>Choose the <strong>Trial ID</strong> columns that distinguish trials within a participant.
   For example, when trial numbers restart each session, map session and trial
   number together, in the same order in every table. Studio uses that choice
@@ -2751,7 +2752,8 @@ then matches both IDs.</p>
   left empty, while counts, skips, regressions and landing positions are
   still computed.</li>
 <li>A table that holds more than fixations, such as an export with one row per
-  gaze sample or one per eye event: map <strong>Event type</strong> to the column that
+  gaze sample or one per eye event: map <strong>Event type</strong> (under the table's
+  <strong>More fields</strong> unless it was detected) to the column that
   names each row's event (Tobii Pro Lab's <code>Eye movement type</code>, SMI BeGaze's
   <code>Category</code>). Only the rows that name a fixation (<code>Fixation</code>, or <code>0</code>) are
   read, and with <strong>Fixation ID</strong> mapped too, the rows that share one
@@ -2770,7 +2772,7 @@ then matches both IDs.</p>
   fixation at the center of the word. Exports keep the recorded coordinates.
   To place each one where it landed in the word, map <strong>Landing letter</strong> (1 is
   the word's first letter) or <strong>Landing offset (px)</strong> (from the word box's
-  left edge). A blank or out-of-word value uses the center, and the import
+  left edge), under the table's <strong>More fields</strong>. A blank or out-of-word value uses the center, and the import
   says how many did.</li>
 <li>Word boxes as <code>x/y/width/height</code> or EyeLink's <code>IA_LEFT/RIGHT/TOP/BOTTOM</code></li>
 <li>Raw gaze from a sample report with a column per eye and one for the
@@ -2788,7 +2790,7 @@ then matches both IDs.</p>
   <strong>Row order</strong> counts the movement from 30 to 20 as forward.</li>
 <li>Several files for one table, such as one file per trial, are stacked into
   one table, with each file's name in a <code>source_file</code> column. When an ID is
-  only in the file name, use <strong>Derive columns from text</strong> to extract it into a
+  only in the file name, use <strong>Extract IDs from file names or columns</strong> to extract it into a
   column you can map. When you click <strong>Apply</strong>, a derived column named like an
   ID, such as <code>participant</code>, <code>trial</code> or <code>stimulus</code>, fills that ID field if it
   is empty. With no Participant ID mapped, Fixations or Raw gaze files that
@@ -2828,7 +2830,8 @@ EyeLink's <code>IA_*</code> columns are detected.</p>
 <li>Under <strong>Recording setup</strong>, enter the <strong>Screen</strong>, <strong>Monitor width</strong> and
    <strong>Text size</strong> if you know them.</li>
 <li>Optionally, in the desktop app or a local install, attach the stimulus
-   images from a folder.</li>
+   images: type their path in <strong>Image files</strong>, with the part that changes as
+   a field name in braces, such as <code>/path/to/images/{text_id}.png</code>.</li>
 <li>Click <span class="sps-icon" data-icon="check" aria-hidden="true"></span> <strong>Add dataset</strong>, then <span class="sps-icon" data-icon="route" aria-hidden="true"></span> <strong>Open in
    Scanpath View</strong> to see its first trial. You can also open the figure from
    <strong>Data Management → Current dataset</strong>.</li>
@@ -2908,7 +2911,7 @@ the app does.</p>
 <h3 id="ids-in-file-names">IDs in the file names<a class="headerlink" href="#ids-in-file-names" title="Permanent link">&para;</a></h3>
 <p>When a participant or trial ID is only in the file names, such as one export
 per participant named <code>User 1_fixations.csv</code> and <code>User 1_all_gaze.csv</code>, make
-it a column with <code>derive=</code>, as <strong>Derive columns from text</strong> does on the import
+it a column with <code>derive=</code>, as <strong>Extract IDs from file names or columns</strong> does on the import
 screen. A regex's named groups become columns, read from each file's name
 (<code>source_file</code>) in the fixations and raw gaze; a table whose file names it
 matches none of is passed over. A Words file is often one for every reader,
@@ -2944,7 +2947,7 @@ rules applies them in order. On the CLI, <code>--derive-split _</code> splits, a
 first takes its own rules: <code>derive=</code> in its own loads, and
 <code>--compare-derive</code> / <code>--compare-derive-split</code> beside <code>--compare-words</code>
 (<code>--compare-derive-c</code> for C's dataset, <code>-d</code> for D's). Share → Code writes
-the rules of each dataset that used <strong>Derive columns from text</strong>.</p>
+the rules of each dataset that used <strong>Extract IDs from file names or columns</strong>.</p>
 </details>
 <h3 id="add-a-dataset-from-a-script">Add a dataset from a script<a class="headerlink" href="#add-a-dataset-from-a-script" title="Permanent link">&para;</a></h3>
 <p>On your own computer, a script can add a dataset to the app's list. Use it to

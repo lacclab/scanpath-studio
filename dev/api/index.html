@@ -5127,7 +5127,7 @@ an <code>EYE_USED</code> column), numbered again 1, 2, … per reading. <code>No
           <div class="doc-md-description">
             <p>Columns to make from each file's name (its <code>source_file</code>) before
 the columns are mapped, for IDs that are only in the file names: the
-import screen's <em>Derive columns from text</em>; <code>render --derive</code>. A regex
+import screen's <em>Extract IDs</em>; <code>render --derive</code>. A regex
 whose named groups become columns,
 <code>r"(?P&lt;participant&gt;[^_]+)_fixations"</code>, reads the fixations' and raw
 gaze's file names, and passes over one it matches none of (with a
@@ -5186,7 +5186,7 @@ word boxes</em>; <code>render --merge-character-boxes</code>.</p>
 its path, or its contents as a dict. It loads the tables as that import
 did: each table's column mapping (where <code>word_schema</code> /
 <code>fix_schema</code> is not given; fields it leaves out are auto-detected),
-its <em>Derive columns from text</em> lines (before <code>derive</code>'s rules), its
+its <em>Extract IDs</em> lines (before <code>derive</code>'s rules), its
 kept fields (with <code>keep_columns</code>, kept from whichever table has
 them) and its character-box merge, which <code>merge_character_boxes</code>
 cannot turn off. <code>render --setup-file</code>.</p>
@@ -5663,7 +5663,7 @@ fractions of the screen are scaled to, as
             <p>A setup saved with the import screen's <em>Download setup file</em>,
 as <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_scanpath_data&lt;/span&gt;" href="#scanpath_studio.api.load_scanpath_data"><code>load_scanpath_data</code></a>
 takes it: its Raw gaze mapping (where <code>raw_gaze_schema</code> is not
-given) and its <em>Derive columns from text</em> lines.</p>
+given) and its <em>Extract IDs</em> lines.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">

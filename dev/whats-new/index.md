@@ -40,6 +40,7 @@
 - Clicking the Custom preset before changing any setting, or while it is already selected, now opens a dialog that shows where the plot settings are and offers to save a hand-edited figure as a preset, instead of only lighting the Custom tile over an unchanged figure.
 - The data panel button now sits at the top-left corner of the figure, where the panel opens, and the trial summary menu sits at the right end of the trial row, right above the summary table, where it stays while the table is hidden.
 - Notes that come and go with the trial or the settings (missing raw gaze or fixations, the fixation window, the settings Essentials hides) now appear under the figure, and the figure keeps its place, width and scale as you step through trials, switch presets (Illustration's arcs make it taller rather than narrower) or open the data panel.
+- Corpus Analysis charts and the Comparisons convergence chart now draw their text in the app's font (Source Sans, or the system's sans-serif in a saved file where it is not installed) instead of the stimulus font, which was monospace by default; Chart layout → Font still sets another, and a saved recipe redraws in the font it recorded.
 
 ### Removed
 

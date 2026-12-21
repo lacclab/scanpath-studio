@@ -2528,7 +2528,10 @@ counts. Keep the source data alongside the recipe so you can reproduce the resul
 profile</strong> and <strong>Overlaid word profiles</strong> also have <span class="sps-icon" data-icon="grid_on" aria-hidden="true"></span> <strong>Chart
 layout</strong> beside <strong>Figure style</strong>: the chart's height, font and text color, its
 title and axis titles (a y title can sit above the plot), ticks, axis ranges
-(on a word profile, the first and last word drawn), legend and dot sizes. Their
+(on a word profile, the first and last word drawn), legend and dot sizes. Charts
+are drawn in the app's own font, Source Sans (a saved file falls back to the
+system's sans-serif where Source Sans is not installed), unless <strong>Font</strong> names
+another; the stimulus font is kept for the plots that draw the text. Their
 recipe keeps the chart as drawn, so the figure can be redrawn from the CSV and
 recipe alone:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>profiles.csv<span class="w"> </span>--recipe<span class="w"> </span>profiles.recipe.json<span class="w"> </span>-o<span class="w"> </span>profiles.pdf

@@ -8947,7 +8947,7 @@ fixations to replay, or a replay of a trial no screen of which has any.</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">colors</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">canvas_width</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">base_font_size</span><span class="o">=</span><span class="mi">14</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">font_family</span><span class="o">=</span><span class="n">FONT_FAMILY</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">font_family</span><span class="o">=</span><span class="n">CHART_FONT_FAMILY</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">group_labels</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">feature_label</span><span class="o">=</span><span class="s2">"Feature"</span><span class="p">,</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">categorical</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
@@ -9102,11 +9102,13 @@ Leave SD blank for a single observation.</p>
         <li class="doc-section-item field-body">
             <b><code>font_family</code></b>
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
-                  <code><span title="scanpath_studio.figure_style.FONT_FAMILY">FONT_FAMILY</span></code>
+                  <code><span title="scanpath_studio.figure_style.CHART_FONT_FAMILY">CHART_FONT_FAMILY</span></code>
 )
           –
           <div class="doc-md-description">
-            <p>The font family.</p>
+            <p>The font family, as CSS names it. Left out, the app's
+own font, Source Sans (the system's sans-serif where it is not
+installed), not the stimulus font.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">

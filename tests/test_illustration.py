@@ -146,3 +146,36 @@ def test_the_api_illustration_preset_is_the_apps_illustration_view():
     assert raw_gaze_layer not in api_state
     assert set(app_view) - {raw_gaze_layer} <= set(api_state)
     assert {key: app_state[key] for key in api_state} == api_state
+
+
+def test_arc_room_above_the_screen_is_recorded_for_the_window_fit():
+    """The Arc saccades' room above the screen grows the figure's height and
+    is stamped on it, so the app fits the window by the rest of the height:
+    Illustration keeps the width and scale of the same screen without arcs."""
+    from scanpath_studio import api, tabs
+    from scanpath_studio.plots import ARC_HEADROOM_META
+
+    words, fixations = api.load_sample_data(names="canonical")
+    pid, tid = api.list_trials(words, fixations).iloc[0]
+    plain = api.plot_scanpath(words, fixations, pid, tid, screen="Paragraph")
+    arcs = api.plot_scanpath(
+        words, fixations, pid, tid, screen="Paragraph", illustration=True
+    )
+    headroom = arcs.layout.meta[ARC_HEADROOM_META]
+    assert headroom > 0
+    assert arcs.layout.width == plain.layout.width
+    assert arcs.layout.height - headroom == plain.layout.height
+    assert ARC_HEADROOM_META not in (plain.layout.meta or {})
+    assert tabs._arc_headroom_px(arcs) == headroom
+    assert tabs._arc_headroom_px(plain) == 0
+    html, _ = tabs._true_scale_html(
+        "<div></div>",
+        key="k",
+        width=arcs.layout.width,
+        height=arcs.layout.height,
+        max_height=None,
+        zoomable=True,
+        fit_window=True,
+        headroom=headroom,
+    )
+    assert f"var FIT_H = H - {headroom};" in html

@@ -112,12 +112,20 @@ def _run(fig, steps, tmp_path, *, reduce_motion: bool = False) -> dict:
 
 
 def _run_page(
-    fig, steps, tmp_path, *, slot: bool = False, parent=None, queue: bool = False
+    fig,
+    steps,
+    tmp_path,
+    *,
+    slot: bool = False,
+    parent=None,
+    queue: bool = False,
+    slot_width: int | None = None,
 ) -> dict:
     """`_run` on the layout `plots.replay_page` gives the page: the figure's
     own controls hidden, and the player's toolbar in their place. ``parent`` is
-    the page around the replay's frame, and ``queue`` gives Plotly a frame queue
-    whose newer draws interrupt older ones (see the harness)."""
+    the page around the replay's frame, ``queue`` gives Plotly a frame queue
+    whose newer draws interrupt older ones, and ``slot_width`` is the toolbar
+    row's width in px, at 10px a label character (see the harness)."""
     page, _script = replay_page(fig)
     layout = page["layout"]
     config = {
@@ -130,6 +138,7 @@ def _run_page(
         "slot": slot,
         "parent": parent,
         "queue": queue,
+        "slot_width": slot_width,
     }
     if fig.layout.meta.get("_scanpath_terminal_frame"):
         config["terminal"] = json.loads(to_json_plotly(fig.frames[0]))
@@ -435,6 +444,23 @@ class TestToolbar:
         log = _run_page(_replay(), [["run_until", 100]], tmp_path, slot=True)
         assert log["toolbar"]["in_slot"] and log["toolbar"]["inserted"] == 0
         assert log["toolbar"]["zoomLast"], "zoom should follow playback in tab order"
+
+    @pytest.mark.parametrize("narrow", [False, True])
+    def test_a_narrow_row_keeps_one_line_with_the_buttons_symbols(
+        self, tmp_path, narrow
+    ):
+        """Too narrow for the labels, the buttons show only their symbols
+        rather than wrap to a second row (which would push the figure down),
+        and keep their full names for screen readers."""
+        fig = _replay(autoplay=False)
+        labels = [b.label for b in fig.layout.updatemenus[0].buttons]
+        width = 100 if narrow else 100_000
+        log = _run_page(
+            fig, [["run_until", 100]], tmp_path, slot=True, slot_width=width
+        )
+        shown = [label.split(" ")[0] for label in labels] if narrow else labels
+        assert log["toolbar"]["buttons"] == [*shown, "‹", "›"]
+        assert log["toolbar"]["names"][: len(labels)] == labels
 
     def test_play_keeps_real_time_and_the_readout_follows(self, tmp_path):
         fig = _replay(autoplay=False)

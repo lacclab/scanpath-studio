@@ -17,6 +17,15 @@ from typing import Any
 # font name or stack if you want the exact experiment font.
 FONT_FAMILY = "monospace"
 
+# Default text font of the charts that summarize data (Corpus Analysis and the
+# Comparisons convergence chart), which draw no stimulus and so have no reason
+# to take the stimulus font. "Source Sans" is the font Streamlit draws the app
+# in, so in the app a chart reads as part of the page; a file opened elsewhere
+# falls back to Source Sans 3 where it is installed, else the system sans-serif.
+# Each name is quoted: an unquoted name with a number in it (Source Sans 3) is
+# invalid CSS, and the browser then drops the whole list for its serif default.
+CHART_FONT_FAMILY = "'Source Sans', 'Source Sans 3', 'Source Sans Pro', sans-serif"
+
 # The canvas a figure falls back to when its source declares no screen and none
 # is estimated from the data: an upload before its Recording-setup step, or data
 # with no extent. It is a common 1440p monitor, the same size as OneStop's

@@ -5879,7 +5879,13 @@ def _add_corpus_style_flags(parser: argparse.ArgumentParser) -> None:
         metavar="PX",
         help="Base font size in px (default: 14).",
     )
-    style.add_argument("--font-family", help="Font family, as CSS names it.")
+    style.add_argument(
+        "--font-family",
+        help=(
+            "Font family, as CSS names it (default: the app's font, Source Sans, "
+            "where installed, else sans-serif)."
+        ),
+    )
     style.add_argument(
         "--font-color",
         metavar="#RRGGBB",

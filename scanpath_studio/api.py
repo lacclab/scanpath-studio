@@ -167,6 +167,7 @@ from .figure_output import (  # noqa: E402
     figure_output,
 )
 from .figure_style import (  # noqa: E402
+    CHART_FONT_FAMILY,
     COMPARE_SIDE_LETTERS,
     FONT_FAMILY,
     MAX_COMPARE_SCANPATHS,
@@ -2292,7 +2293,7 @@ def plot_corpus_figure(
     colors: Sequence[str] | None = None,
     canvas_width: int = 1000,
     base_font_size: int = 14,
-    font_family: str = FONT_FAMILY,
+    font_family: str = CHART_FONT_FAMILY,
     group_labels: Sequence[str] | None = None,
     feature_label: str = "Feature",
     categorical: bool = False,
@@ -2353,7 +2354,9 @@ def plot_corpus_figure(
         colors: The series' colors, in order. Left out, the app's palette.
         canvas_width: The figure's width in px.
         base_font_size: The base font size in px, for tick labels, titles and legend.
-        font_family: The font family.
+        font_family: The font family, as CSS names it. Left out, the app's
+            own font, Source Sans (the system's sans-serif where it is not
+            installed), not the stimulus font.
         group_labels: A difference's two groups, A then B, as its color bar names them.
         feature_label: A measure vs feature chart's feature, as its x axis names it.
         categorical: Draw a measure vs feature chart's feature as categories

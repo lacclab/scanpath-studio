@@ -458,6 +458,38 @@
       // Keep keyboard navigation in the same order as the wrapped rows.
       var zoom = slot.querySelector('[data-toolbar]');
       if (zoom) slot.appendChild(zoom);
+      // Where the row is too narrow for it, the buttons drop their words for
+      // their symbols before the row wraps: a second row would push the
+      // figure down and shrink it, moving it on every switch between the
+      // replay and the still figure. Their names stay their accessible names.
+      // Only a label that starts with a symbol has one to fall back to; a
+      // worded one (the sampled preview, which also rewrites its own label)
+      // keeps its words.
+      var named = [].slice.call(slot.querySelectorAll('button[data-name]'));
+      named.forEach(function (b) {
+        var full = b.textContent, glyph = full.split(' ')[0];
+        if (glyph !== full && !/[A-Za-z]/.test(glyph)) {
+          b.setAttribute('data-full', full);
+          b.setAttribute('data-glyph', glyph);
+          if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', full);
+        }
+      });
+      var rowWidth = -1;
+      function fitRow() {
+        var cs = getComputedStyle(slot);
+        var width = slot.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (width === rowWidth) return;
+        rowWidth = width;
+        named.forEach(function (b) {
+          if (b.hasAttribute('data-full')) b.textContent = b.getAttribute('data-full');
+        });
+        if (slot.offsetHeight <= px + 1) return;
+        named.forEach(function (b) {
+          if (b.hasAttribute('data-glyph')) b.textContent = b.getAttribute('data-glyph');
+        });
+      }
+      fitRow();
+      if (window.ResizeObserver) new ResizeObserver(fitRow).observe(slot);
       function at(k, announcement) {
         var ms = exactTime === null ? times[k] : exactTime;
         var text = clockText(k, ms);

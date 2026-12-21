@@ -173,6 +173,7 @@ from scanpath_studio.figure_fields import (
 )
 from scanpath_studio.figure_fields import default as field_default
 from scanpath_studio.figure_style import (
+    CHART_FONT_FAMILY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_HEATMAP_COLORSCALE,
     DEFAULT_LINE_SPACING,
@@ -1924,11 +1925,16 @@ class CorpusContext:
 
     @property
     def fonts(self) -> dict[str, Any]:
-        """The canvas width and typography every corpus chart builder takes."""
+        """The canvas width and typography every corpus chart builder takes.
+
+        A chart is drawn in the app's font, `CHART_FONT_FAMILY`; the
+        context's own ``font_family`` field stays the stimulus font, for the
+        panels that draw the text itself.
+        """
         return {
             "canvas_width": self.canvas_width,
             "base_font_size": self.base_font_size,
-            "font_family": self.font_family,
+            "font_family": CHART_FONT_FAMILY,
         }
 
     @property

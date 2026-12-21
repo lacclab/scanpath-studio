@@ -1597,7 +1597,7 @@ Every option not listed here changes all four views.
 
 ## Reproduce a figure in code
 
-The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have.
+The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have. **Open it in the app**, on the same tab, shows the app_link call that opens the view in the app.
 
 ```
 print(

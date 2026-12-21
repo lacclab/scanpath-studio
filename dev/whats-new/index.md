@@ -33,6 +33,7 @@
 - Corpus Analysis charts have a right-click menu: copy a point's value, the chart's data as CSV or the chart as an image, or open its export workspace; an Overview dot can be left out of the analysis, which unpicks it in the trial filters; a participant profile's trial table counts each trial's fixations flagged for review.
 - Raw gaze can be drawn in one color: Raw gaze → Sample color → One color in the app, `--raw-gaze-color-mode one-color` or `raw_gaze_color_mode="One color"` in code. The replay follows it too; by time stays the default.
 - Highlight words can mark the words a reader never fixated: choose Never fixated (`total_skip_flag`), offered whenever the Words table has a fixation count or total fixation duration. It also works in links, `render --highlight-column total_skip_flag` and Python, and Corpus Analysis shows it as Total skip rate.
+- Share → Code can also write the code that opens the app on the view on screen, in Python (`app_link`) or as a `scanpath-studio open` command: choose **Open it in the app**.
 
 ### Changed
 

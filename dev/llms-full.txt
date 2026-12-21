@@ -663,6 +663,8 @@ Open **Share** → **Code** and copy the Python or CLI code. It includes the fig
 
 For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or `--width-mm` and `--dpi` to `render`. To edit the layers in a vector editor, save each layer to a separate file with `save_figure_layers` or `render --separable-layers`. In the app's export bundle, this is **Layers as separate files**.
 
+To open the app on the view instead, choose **Open it in the app** under **Code**. The command starts the app if it isn't running, and the Python code opens the view in an app that is. Change the participant and trial to go through readings from a script. The compact code lists the settings you changed, and **Show every option** sets the others too. The code opens a dataset by name, so an imported dataset has to be in the app's list. A comparison opens as scanpath A alone; share it as a **Link** instead. See app_link and [`open`](https://lacclab.github.io/scanpath-studio/dev/cli/#open).
+
 ## Batch export
 
 In the app, **Export bundle** → **Trials to include** picks the trials: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text** or **All trials, ignoring filters**. **All trials of one text** needs a Text ID mapped on the fixations or the Words table: without one, each reading's text ID is its own trial ID. Open **Preview bundle contents** to see the selected readings, their filenames and the columns in their tables. A word-measures CSV can contain the original stimulus words even when the figure masks them. When you select specific screens, the bundle includes notes on those screens and their parent trials.
@@ -3159,7 +3161,7 @@ Every option not listed here changes all four views.
 
 ## Reproduce a figure in code
 
-The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have.
+The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have. **Open it in the app**, on the same tab, shows the app_link call that opens the view in the app.
 
 ```
 print(
@@ -4987,7 +4989,7 @@ scanpath-studio open "Pilot 3" -p p07 -t t12
 scanpath-studio open "Pilot 3" -p p07 -t t12 --heatmap --saccade-style dash --print
 ```
 
-The link is the one **Share** → **Link** writes for the same view. Settings it leaves out keep the values the app has. It names the dataset, so a dataset you added opens only where it was added. A link carries no file: `render`'s input, output and `--stimulus-image` flags are refused, and `--show-stimulus-image` draws the dataset's own pages. `--match FIELD` opens the **Comparisons** tab on that match field, in Full: a column as the dataset names it, or `same_text` / `same_participant` (offered when the dataset maps a Text ID); `--match-view overlay` opens it with every match on one figure, and `--match-columns 3` lays the grid out three panels to a row. `--trial-summary-fields participant_id,@fixation_count` picks the trial summary's fields, in order (`--trial-summary-fields-json '[]'` hides it). In Python, use app_link.
+**Share** → **Code** → **Open it in the app** writes this command for the view on screen, and names anything it leaves out. The link is the one **Share** → **Link** writes for the same reading and figure settings. Settings it leaves out keep the values the app has. It names the dataset, so a dataset you added opens only where it was added. A link carries no file: `render`'s input, output and `--stimulus-image` flags are refused, and `--show-stimulus-image` draws the dataset's own pages. `--match FIELD` opens the **Comparisons** tab on that match field, in Full: a column as the dataset names it, or `same_text` / `same_participant` (offered when the dataset maps a Text ID); `--match-view overlay` opens it with every match on one figure, and `--match-columns 3` lays the grid out three panels to a row. `--trial-summary-fields participant_id,@fixation_count` picks the trial summary's fields, in order (`--trial-summary-fields-json '[]'` hides it). In Python, use app_link.
 
 **Positional arguments**
 
@@ -5838,6 +5840,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Corpus Analysis charts have a right-click menu: copy a point's value, the chart's data as CSV or the chart as an image, or open its export workspace; an Overview dot can be left out of the analysis, which unpicks it in the trial filters; a participant profile's trial table counts each trial's fixations flagged for review.
 - Raw gaze can be drawn in one color: Raw gaze → Sample color → One color in the app, `--raw-gaze-color-mode one-color` or `raw_gaze_color_mode="One color"` in code. The replay follows it too; by time stays the default.
 - Highlight words can mark the words a reader never fixated: choose Never fixated (`total_skip_flag`), offered whenever the Words table has a fixation count or total fixation duration. It also works in links, `render --highlight-column total_skip_flag` and Python, and Corpus Analysis shows it as Total skip rate.
+- Share → Code can also write the code that opens the app on the view on screen, in Python (`app_link`) or as a `scanpath-studio open` command: choose **Open it in the app**.
 
 ### Changed
 

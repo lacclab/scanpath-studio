@@ -70,7 +70,7 @@
 - Combining character boxes into a word no longer assigns fixations that fall in gaps between its rectangles.
 - Fixations tables that hold more than fixations load their fixations only: map **Event type** (found on its own for Tobii Pro Lab, SMI BeGaze and GazePlotter exports) and saccade, blink and sample rows are left out, and a fixation exported as one row per gaze sample is read once. A Fixations column named exactly `timestamp` is now proposed as the start time.
 - Gazepoint exports keep every fixation: the `USER` marker column is no longer read as the participant, which left out every row when it was empty, and gaze sample times under `TIME(…)` are read in seconds.
-- OGAMA's fixation export loads: the `#` lines above its header are skipped, and its participant, start time, duration and fixation number columns are found. A delimiter at the end of every line (Tobii Pro Lab, Gazepoint and OGAMA exports) no longer adds an empty column to the column lists (zipped files still list it).
+- OGAMA's fixation export loads, plain or in a ZIP: the `#` lines above its header are skipped, and its participant, start time, duration and fixation number columns are found. A delimiter at the end of every line (Tobii Pro Lab, Gazepoint and OGAMA exports) no longer adds an empty column to the column lists.
 - Pupil Cloud fixation exports find their trial in `section id`, so they load without mapping it by hand.
 - PDF exports keep the full figure, including the bottom and right edges of the plot frame.
 - A Corpus Analysis recipe downloaded with no trial filters replays with `scanpath-studio recipe` instead of being refused as having no trial selection.

@@ -8060,15 +8060,16 @@ def _render_corpus_view(view: _ViewInputs) -> None:
     render_data_source_picker(host=dataset_row.container(width=400))
     # The pool the analysis reads — and the filters behind it —
     # beside the dataset, where Scanpath keeps its own filter funnel.
+    analysis_pool = AnalysisPool(
+        words_all=view.words_all,
+        fixations_all=view.fixations_all,
+        raw_gaze_all=view.raw_gaze_all,
+        combos=view.combos,
+        combos_all=view.combos_all,
+    )
     pool = render_analysis_pool_bar(
         dataset_row,
-        AnalysisPool(
-            words_all=view.words_all,
-            fixations_all=view.fixations_all,
-            raw_gaze_all=view.raw_gaze_all,
-            combos=view.combos,
-            combos_all=view.combos_all,
-        ),
+        analysis_pool,
         show_inclusion=lambda: _render_inclusion_report(
             view.words_all,
             view.fixations_all,
@@ -8099,6 +8100,7 @@ def _render_corpus_view(view: _ViewInputs) -> None:
                 font_family=view.font_family,
                 line_spacing=view.line_spacing,
                 scale_text_to_boxes=view.scale_text_to_boxes,
+                pool_options=analysis_pool.narrow_options,
             ),
             CorpusPage(
                 dataset_words=view.words_all,

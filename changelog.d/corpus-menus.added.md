@@ -1,0 +1,1 @@
+Corpus Analysis charts have a right-click menu: copy a point's value, the chart's data as CSV or the chart as an image, or open its export workspace; an Overview dot can be left out of the analysis, which unpicks it in the trial filters; a participant profile's trial table counts each trial's fixations flagged for review.

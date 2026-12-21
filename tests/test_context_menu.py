@@ -604,6 +604,88 @@ def test_a_dot_of_the_overview_inspects_or_opens_its_readings(state):
     assert state["main_nav"] == "Scanpath Visualization"
 
 
+def test_leaving_a_dot_out_unpicks_it_from_the_pools_narrow_by_filter(state):
+    from scanpath_studio import corpus_overview, trial_filters_ui
+
+    assert (
+        corpus_overview._overview_menu("chart", "text", ["a", "b"]).items[2].action
+        == "copy"
+    )
+    options = ["a", "b", "c"]
+    menu = corpus_overview._overview_menu(
+        "chart", "participant", ["a", "b", "c"], lambda what: options
+    )
+    leave = next(i for i in menu.items if i is not None and i.action == "leave_out")
+    state[context_menu._POINT_KEY] = {"index": 1}
+    leave.run()
+    assert state["filter_participants"] == ["a", "c"]
+    assert state["_trial_filters_raw"] == {"filter_participants": ["a", "c"]}
+    assert state["_trial_filters"] == trial_filters_ui._DERIVE_AGAIN
+    # From an already narrowed filter, and never down to nothing.
+    state[context_menu._POINT_KEY] = {"index": 0}
+    leave.run()
+    assert state["filter_participants"] == ["c"]
+    state[context_menu._POINT_KEY] = {"index": 2}
+    leave.run()
+    assert state["filter_participants"] == ["c"]
+    assert trial_filters_ui.leave_out("participant", "zz", options) is False
+
+
+def test_the_pools_narrow_by_options_are_the_panels():
+    from scanpath_studio.analysis_pool import AnalysisPool
+
+    words = pd.DataFrame({"participant_id": ["p2", "p1"], "text_id": ["x", "y"]})
+    fixations = pd.DataFrame({"participant_id": ["p3"]})
+    pool = AnalysisPool(words, fixations, None, pd.DataFrame(), pd.DataFrame())
+    assert pool.narrow_options("participant") == ["p1", "p2", "p3"]
+    assert pool.narrow_options("text") == ["x", "y"]
+
+
+def test_a_corpus_chart_copies_a_value_only_where_a_point_has_one(state):
+    import plotly.graph_objects as go
+
+    from scanpath_studio import corpus_tab
+
+    def actions(fig: go.Figure) -> list[str]:
+        menu = corpus_tab._chart_menu(fig, "corpus_chart_x", "chart_x")
+        return [i.action for i in context_menu.tidy(menu.items) if i is not None]
+
+    dots = go.Figure(go.Scatter(x=[1, 2], y=[3, 4]))
+    assert actions(dots) == ["copy_value", "copy_csv", "copy_image", "prepare"]
+    assert (
+        corpus_tab._value_axis(go.Figure(go.Bar(x=[1], y=["a"], orientation="h")))
+        == "x"
+    )
+    assert actions(go.Figure(go.Violin(y=[1, 2]))) == [
+        "copy_csv",
+        "copy_image",
+        "prepare",
+    ]
+    data = _render([corpus_tab._chart_menu(dots, "corpus_chart_x", "chart_x")])
+    specs = [i for i in data["targets"]["st-key-corpus_chart_x"]["items"] if i != "-"]
+    assert [s.get("copy_chart") for s in specs] == [None, "csv", "image", None]
+    next(
+        i
+        for i in corpus_tab._chart_menu(dots, "c", "chart_x").items
+        if i and i.action == "prepare"
+    ).run()
+    assert state["prepare_figure_chart_x"] is True
+
+
+def test_a_profiles_trial_table_counts_flagged_fixations_when_there_are_any(state):
+    from scanpath_studio import annotations, corpus_tab
+
+    trials = pd.DataFrame({"trial_id": ["t1", "t2"], "n": [1, 2]})
+    with patch.object(annotations, "flag_counts", return_value={}):
+        assert corpus_tab.FLAGGED_COLUMN not in corpus_tab._with_flag_counts(
+            trials, "p"
+        )
+    with patch.object(annotations, "flag_counts", return_value={("p", "t2"): 3}):
+        shown = corpus_tab._with_flag_counts(trials, "p")
+    assert shown[corpus_tab.FLAGGED_COLUMN].tolist() == [0, 3]
+    assert corpus_tab.FLAGGED_COLUMN not in trials
+
+
 def test_a_dataset_row_offers_remove_only_for_a_dataset_you_added(state):
     from scanpath_studio import app
     from scanpath_studio.dataset_table import DatasetRow

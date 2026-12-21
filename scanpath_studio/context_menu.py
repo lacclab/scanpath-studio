@@ -70,6 +70,9 @@ class Item(NamedTuple):
     point: bool = False
     #: Over a point, the browser copies its ``"x"`` or ``"y"`` itself.
     copy_point: str | None = None
+    #: The browser copies the chart under the menu itself: its traces as
+    #: ``"csv"`` text, or an ``"image"`` (a PNG at twice its size).
+    copy_chart: str | None = None
 
 
 def _nothing() -> None:
@@ -391,6 +394,38 @@ export default function (component) {
     }
     return [null, null, null];
   };
+  // A chart's traces as CSV, one row a point: its series, x, y and z (a
+  // heatmap's cell). Plotly holds the drawn values, typed arrays included.
+  const chartCsv = (plot) => {
+    const cell = (v) => {
+      const text = v === null || v === undefined ? '' : String(v);
+      return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    };
+    const rows = [['series', 'x', 'y', 'z']];
+    // `_fullData`: Plotly's decoded copy (`data` can still hold the
+    // base64-packed arrays the figure was sent with).
+    (plot._fullData || plot.data || []).forEach((trace, i) => {
+      if (trace.visible === false) return;
+      const name = trace.name || 'trace ' + (i + 1);
+      const xs = trace.x || [];
+      const ys = trace.y || [];
+      if (trace.z) {
+        Array.from(trace.z).forEach((row, j) => Array.from(row || []).forEach(
+          (z, k) => rows.push([name, xs[k] ?? k, ys[j] ?? j, z])));
+        return;
+      }
+      for (let k = 0; k < Math.max(xs.length, ys.length); k++) {
+        rows.push([name, xs[k], ys[k], '']);
+      }
+    });
+    return rows.map((row) => row.map(cell).join(',')).join('\n');
+  };
+  const chartPng = (plot) => {
+    const Plotly = plot.ownerDocument.defaultView.Plotly;
+    return Plotly
+      ? Plotly.toImage(plot, { format: 'png', scale: 2 }).then((url) => fetch(url)).then((r) => r.blob())
+      : Promise.reject(new Error('no chart'));
+  };
   const open = (x, y, node) => {
     const [source, cls, el] = targetOf(node);
     if (!source) return false;
@@ -426,6 +461,10 @@ export default function (component) {
         }
         if (item && item.copy_point && point) {
           menu.copy(String(point[item.copy_point]), x, y);
+          return;
+        }
+        if (item && item.copy_chart && plot) {
+          menu.copy(item.copy_chart === 'csv' ? chartCsv(plot) : chartPng(plot), x, y);
           return;
         }
         if (item && item.settings && menu.openSettings(item.settings)) return;
@@ -635,6 +674,8 @@ def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) 
             if item.copy_point is not None:
                 spec["copy_point"] = item.copy_point
                 spec["point"] = True
+            if item.copy_chart is not None:
+                spec["copy_chart"] = item.copy_chart
             items.append(spec)
         if not items:
             continue

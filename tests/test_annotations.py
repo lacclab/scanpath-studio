@@ -1071,6 +1071,16 @@ class TestFlaggedFixations:
         assert annotations_mod.toggle_flag("p", "t", "4") is False
         assert store == {}
 
+    def test_flag_counts_count_each_fixation_once_per_trial(self, monkeypatch):
+        entry = {"star": False, "tags": [], "note": ""}
+        store = {
+            ("p", "t"): {**entry, "flags": ["1", "2"]},
+            ("p", "t", "s2"): {**entry, "flags": ["2", "9"]},
+            ("q", "t"): {**entry, "star": True},
+        }
+        monkeypatch.setattr(annotations_mod, "live_store", lambda: store)
+        assert annotations_mod.flag_counts() == {("p", "t"): 3}
+
     def test_a_table_gives_flags_as_text_or_lists_and_merges_them(self):
         frame = pd.DataFrame(
             {

@@ -34,6 +34,7 @@ from scanpath_studio.trial_filters_ui import (
     eye_filter_item,
     format_filter_item,
     has_active_trial_filters,
+    narrow_options,
     read_trial_filters,
     render_eye_choice,
     render_narrow_by,
@@ -223,6 +224,14 @@ class AnalysisPool:
     raw_gaze_all: pd.DataFrame | None
     combos: pd.DataFrame
     combos_all: pd.DataFrame
+
+    def narrow_options(self, what: str) -> list[str]:
+        """The values the pool's **Narrow by** filter offers for ``what``
+        (``"participant"`` or ``"text"``), as its panel lists them."""
+        words, fixations = pool_filter_frames(
+            self.words_all, self.fixations_all, self.raw_gaze_all
+        )
+        return narrow_options(what, words, fixations)
 
 
 def render_analysis_pool_bar(

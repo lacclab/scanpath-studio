@@ -7,6 +7,7 @@ for that view.
 
 from __future__ import annotations
 
+import re
 import shlex
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
@@ -730,6 +731,146 @@ def test_the_code_opens_the_same_link_in_python_and_on_the_cli(by_type, capsys):
     )  # fmt: skip
     assert _query(_python_url(code.python)) == _query(link)
     assert _query(_cli_url(code.cli, capsys)) == _query(link)
+
+
+def _plain(query: dict) -> dict:
+    """The settings of a link, with a whole number spelled one way."""
+    return {
+        key: re.sub(r"(\d)\.0\b", r"\1", value)
+        for key, value in query.items()
+        if key != "dataset"
+    }
+
+
+def _written(state: dict, monkeypatch, *, explicit: bool = False):
+    """The code for a session holding ``state``, and the link Share writes."""
+    import streamlit as st
+
+    monkeypatch.setattr(st, "session_state", state)
+    options = url_state._app_code_options(explicit=explicit)
+    code = code_snippet.app_code("D", ViewRequest(settings=options))
+    return code, dict(parse_qsl(url_state._build_share_query("not an upload")[0]))
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize("name", [None, *sorted(set(LINKED) - {"fix_index_range"})])
+def test_one_changed_setting_opens_alike_from_every_form(
+    name, explicit, monkeypatch, capsys
+):
+    """A session with one setting off its default: the Python code sets what
+    Share writes for it, and the command sets what the Python code does, but for
+    what the panel says it can't."""
+    from scanpath_studio import controls
+
+    changed = view_links.options_state({name: LINKED[name]}) if name else {}
+    state = {**controls.fresh_settings(), **changed}
+    code, shared = _written(state, monkeypatch, explicit=explicit)
+    python = _plain(_query(_python_url(code.python)))
+    command = _plain(_query(_cli_url(code.cli, capsys)))
+    shared = _plain(shared)
+    assert python.items() <= shared.items()
+    unsaid = _plain(
+        view_links.settings_params(
+            view_links.options_state(
+                {
+                    option: value
+                    for option, value in view_links.state_options(state).items()
+                    if option in code.cli_unsupported
+                }
+            )
+        )
+    )
+    # The grid's flag also ticks its Auto box, which Python leaves alone.
+    extra = {"coordinate_grid_auto": "1"}
+    assert command.items() <= (extra | python).items()
+    assert python.items() - command.items() <= unsaid.items()
+    if not explicit:
+        assert set(code.cli_unsupported) <= {"saccade_class_colors"}
+
+
+def test_a_value_left_under_a_switched_off_layer_does_not_switch_it_on(
+    monkeypatch, capsys
+):
+    from scanpath_studio import controls
+
+    state = {
+        **controls.fresh_settings(),
+        **view_links.options_state({"coordinate_grid_spacing": 50, "crop_margin": 20}),
+        "global_show_coordinate_grid": False,
+        "global_fit_to_monitor": True,
+    }
+    code, _ = _written(state, monkeypatch)
+    command = _plain(_query(_cli_url(code.cli, capsys)))
+    assert command == _plain(_query(_python_url(code.python)))
+    assert (command["show_coordinate_grid"], command["fit_to_monitor"]) == ("0", "1")
+
+
+def test_a_stimulus_switched_off_takes_its_layers_with_it(monkeypatch):
+    from scanpath_studio import controls
+
+    state = {
+        **controls.fresh_settings(),
+        "global_show_stimulus": False,
+        "global_critical_span_style": "Mark border",
+    }
+    code, _ = _written(state, monkeypatch)
+    assert "show_word_labels=False" in code.python
+    assert "critical_span_style" not in code.python
+
+
+def test_every_setting_of_a_link_is_written_named_or_page_chrome():
+    """A new link setting reaches the code that opens the app, or the note on
+    what the code leaves out."""
+    from scanpath_studio.settings_kinds import LINK_FIELDS
+
+    written = {
+        *view_links._SAME_VALUE.values(),
+        *(key for pair in view_links._AUTO_VALUE.values() for key in pair),
+        *view_links.options_state(
+            {k: v for k, v in LINKED.items() if k != "color_by_line"}
+        ),
+        "global_bg_custom",
+        "global_illustration_label",
+        "global_show_stimulus",
+        "global_x_axis_title",
+        "global_y_axis_title",
+        "single_fix_range",
+        "single_eye",
+        "trial_chip_fields",
+        "multi_n_cols",
+    }
+    noted = {key for keys in url_state.APP_CODE_LEFT_OUT.values() for key in keys}
+    chrome = {"single_show_chips", "single_data_panel"}
+    # A comparison's, which the note names whole.
+    comparison = {"global_show_legend"}
+    left = {
+        field.state_key
+        for field in LINK_FIELDS
+        if not field.state_key.startswith(("cmp", "single_compare"))
+    } - written - noted - chrome - comparison  # fmt: skip
+    # A category's own marker travels with it only while it is on.
+    assert {key for key in left if not key.startswith("global_fixclass_")} == set()
+
+
+def test_open_does_not_call_a_built_in_dataset_missing(capsys):
+    cli._warn_unsaved_dataset("sample data")
+    assert capsys.readouterr().err == ""
+    cli._warn_unsaved_dataset("Pilot 9")
+    assert "No dataset named" in capsys.readouterr().err
+
+
+def test_the_note_names_a_changed_screen_and_the_code_the_chosen_summary():
+    view = ViewRequest(participant="p1", trial="t1")
+    at, notes = _app_code_panel(
+        "Bundled demo",
+        view,
+        global_canvas_width=1000,
+        trial_chip_fields=["@fixation_count"],
+        _trial_summary_seeded=["participant_id"],
+        snippet_flavor=url_state._SNIPPET_FLAVORS[1],
+    )
+    assert "leaves out the screen setup" in notes
+    assert "--trial-summary-fields @fixation_count" in at.code[0].value
 
 
 def test_the_command_opens_a_dataset_named_like_a_flag(capsys):

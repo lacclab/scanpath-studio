@@ -3129,31 +3129,37 @@ def reproduction_code(
 @dataclass(frozen=True)
 class AppCode:
     """The code that opens the app on a view: `api.app_link` in Python, and
-    ``scanpath-studio open``, which also starts the app."""
+    ``scanpath-studio open``, which also starts the app.
+
+    ``cli_unsupported`` names the settings the command has no flag for at the
+    values the Python code gives them."""
 
     python: str
     cli: str
+    cli_unsupported: tuple[str, ...] = ()
 
 
 def app_code(
-    dataset: str, view: ViewRequest, match: Mapping[str, object] | None = None
+    dataset: str, view: ViewRequest, page: Mapping[str, object] | None = None
 ) -> AppCode:
     """The code that opens the app on ``view`` of the dataset it lists as
     ``dataset``.
 
     ``view.settings`` holds the keywords `api.app_link` takes
-    (`view_links.state_options`), not a figure's. ``match`` holds its
-    ``match``, ``match_view`` and ``match_columns``, for a view of the
-    Comparisons subtab."""
+    (`view_links.state_options`), not a figure's. ``page`` holds the ones for
+    the page around the figure: ``trial_summary_fields``, and ``match``,
+    ``match_view`` and ``match_columns`` for the Comparisons subtab."""
     named: dict[str, object] = {
         "screen": view.screen if view.trial else None,
         "eye": view.eye,
-        **(match or {}),
+        **(page or {}),
     }
     named = {name: value for name, value in named.items() if value is not None}
+    flags, unsupported = _app_option_args(view.settings)
     return AppCode(
         python=_app_code_python(dataset, view, named),
-        cli=_app_code_cli(dataset, view, named),
+        cli=_app_code_cli(dataset, view, named, flags),
+        cli_unsupported=unsupported,
     )
 
 
@@ -3177,7 +3183,7 @@ def _app_code_python(
             "",
             "import scanpath_studio as sps",
             "",
-            "# The app must be running: start it with `scanpath-studio` in a terminal.",
+            "# The app must be running on port 8501: start it with `scanpath-studio`.",
             "url = sps.app_link(",
             *(f"    {arg}," for arg in args),
             ")",
@@ -3186,7 +3192,9 @@ def _app_code_python(
     )
 
 
-def _app_code_cli(dataset: str, view: ViewRequest, named: Mapping[str, object]) -> str:
+def _app_code_cli(
+    dataset: str, view: ViewRequest, named: Mapping[str, object], flags: list[str]
+) -> str:
     # `--` keeps a name that starts with a hyphen from reading as a flag, and
     # everything after it is positional, so the name then goes last.
     dashed = dataset.startswith("-")
@@ -3198,36 +3206,54 @@ def _app_code_cli(dataset: str, view: ViewRequest, named: Mapping[str, object]) 
     if view.mode.animates:
         argv.append("--animate")
     for name, value in named.items():
-        argv += _id_argument(field_flag(name), str(value))
-    argv += _app_option_args(view.settings)
+        if name == "trial_summary_fields":
+            argv += _hover_fields(field_flag(name))(value)
+        else:
+            argv += _id_argument(field_flag(name), str(value))
+    argv += flags
     return _wrap_command([*argv, "--", dataset] if dashed else argv)
 
 
-def _app_option_args(options: Mapping[str, Any]) -> list[str]:
-    """`open`'s flags for `api.app_link`'s figure keywords."""
+def _app_option_args(options: Mapping[str, Any]) -> tuple[list[str], tuple[str, ...]]:
+    """`open`'s flags for `api.app_link`'s figure keywords, and the keywords no
+    flag can give their value (an *Auto* box ticked again, say)."""
     argv: list[str] = []
-    palette = options.get("palette")
-    colors = _palette_colors(palette) if palette else {}
+    unsupported = []
     for name, value in options.items():
-        match name:
-            case "palette":
-                from .plots import palette_slug
+        if flags := _app_flags(name, value, options):
+            argv += flags
+        elif name != "legend_layout":  # empty, it sets nothing in Python either
+            unsupported.append(name)
+    return argv, tuple(unsupported)
 
-                argv += ["--palette", palette_slug(value)]
-            case "fix_index_range":
-                argv += ["--fix-index-range", f"{value[0]}:{value[1]}"]
-            case "illustration_label":
-                argv += ["--illustration-label", str(value)]
-            case "playback_speed":
-                argv += ["--playback-speed", _num(value)]
-            case "autoplay" | "show_raw_gaze":
-                flag = field_flag(name)
-                argv.append(flag if value else f"--no-{flag[2:]}")
-            case "saccade_class_colors":
-                # The flag turns the colours by class on, so it is written
-                # only where they are.
-                if _classes_coloured(dict(options)):
-                    argv += _saccade_class_colors(value, colors.get(name))
-            case _:
-                argv += _CLI_EMITTERS[name](value)
-    return argv
+
+def _app_flags(name: str, value: Any, options: Mapping[str, Any]) -> list[str]:  # noqa: ANN401 — an option's value has the option's own type
+    """One keyword's flags."""
+    flag = field_flag(name)
+    flags: list[str]
+    match name:
+        case "palette":
+            from .plots import palette_slug
+
+            flags = [flag, palette_slug(value)]
+        case "fix_index_range":
+            flags = [flag, f"{value[0]}:{value[1]}"]
+        case "illustration_label":
+            flags = [flag, str(value)]
+        case "playback_speed":
+            flags = [flag, _num(value)]
+        case "autoplay" | "show_raw_gaze":
+            flags = [flag if value else f"--no-{flag[2:]}"]
+        case "fixation_flags" if not value:
+            # Naming one category switches the others off.
+            flags = [flag, "short=off"]
+        case "saccade_class_colors":
+            palette = options.get("palette")
+            stock = _palette_colors(palette).get(name) if palette else None
+            # The flag switches the colours by class on.
+            coloured = _classes_coloured(dict(options))
+            flags = _saccade_class_colors(value, stock) if coloured else []
+        case _:
+            emit: _Emit = _CLI_EMITTERS[name]
+            flags = emit(value)
+    return flags

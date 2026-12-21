@@ -422,6 +422,16 @@ def _state_axis_title(state: Mapping[Any, Any], axis: str) -> str | None:
     return str(title) if title else None
 
 
+def _state_stimulus(state: Mapping[Any, Any]) -> dict[str, Any]:
+    """What is drawn only under the 📄 Stimulus switch, which no keyword names."""
+    on = state.get("global_show_stimulus") is not False
+    out: dict[str, Any] = {} if on else {"critical_span_style": "None"}
+    for name in ("show_word_labels", "show_stimulus_image"):
+        if (shown := state.get(f"global_{name}")) is not None:
+            out[name] = bool(shown and on)
+    return out
+
+
 def _state_converted(state: Mapping[Any, Any]) -> dict[str, Any]:
     """The `_CONVERTED` keywords the rail's ``state`` stands for, but for the
     fixation window, which belongs to one reading."""
@@ -450,10 +460,7 @@ def _state_converted(state: Mapping[Any, Any]) -> dict[str, Any]:
         for cls in SACCADE_CLASS_EDITABLE
         if (key := f"global_saccade_color_{cls}") in state
     }
-    # Both are drawn only under the 📄 Stimulus switch, which no keyword names.
-    for name in ("show_word_labels", "show_stimulus_image"):
-        if (shown := state.get(f"global_{name}")) is not None:
-            out[name] = bool(shown and state.get("global_show_stimulus", True))
+    out.update(_state_stimulus(state))
     return out
 
 

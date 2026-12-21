@@ -1932,7 +1932,7 @@ FIGURE_TEXT_DEFAULTS: dict[str, Any] = {
 def fresh_settings(palette: str | None = None) -> dict[str, object]:
     """What a session that has changed nothing holds for the figure settings, as
     ``{session key: value}``: the rail's defaults under ``palette``'s colours, and
-    the column the app itself chose to highlight in this dataset."""
+    what the app itself chose for this dataset."""
     fresh: dict[str, object] = {
         **_VIZ_WIDGET_DEFAULTS,
         **FIGURE_TEXT_DEFAULTS,
@@ -1945,6 +1945,9 @@ def fresh_settings(palette: str | None = None) -> dict[str, object]:
         fresh["global_palette"] = DEFAULT_PALETTE
     if seeded := st.session_state.get(_HIGHLIGHT_SEEDED_KEY):
         fresh["global_highlight_column"] = seeded
+    # A dataset of gaze samples alone opens with them shown.
+    if isinstance(st.session_state.get(RAW_GAZE_SNAP_RESTORE_KEY), dict):
+        fresh[_RAW_GAZE_LAYER] = True
     return fresh
 
 

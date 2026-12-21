@@ -39,6 +39,7 @@ from .readings import single_valued_columns
 from .session_keys import (
     COMPARE_EXTRA_SLOTS,
     SINGLE_EYE,
+    TRIAL_SUMMARY_SEEDED,
     compare_extra_filter_prefix,
 )
 from .widget_model import ModelMenu, edit_model
@@ -948,9 +949,9 @@ def render_trial_chip_picker(
         st.session_state["trial_chip_fields"] = [
             f for f in st.session_state["trial_chip_fields"] if f in available
         ]
-    st.session_state.setdefault(
-        "trial_chip_fields", _default_chip_fields(available, text_column(words))
-    )
+    seeded = _default_chip_fields(available, text_column(words))
+    st.session_state[TRIAL_SUMMARY_SEEDED] = seeded
+    st.session_state.setdefault("trial_chip_fields", list(seeded))
     selected = list(st.session_state["trial_chip_fields"])
     hidden = [k for k in available if k not in selected]
 

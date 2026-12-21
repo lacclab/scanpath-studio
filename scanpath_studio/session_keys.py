@@ -183,6 +183,8 @@ SINGLE_DATA_PANEL = "single_data_panel"
 #: The fields the trial summary above the plot shows, in order: the ✏️
 #: menu's *Shown* list (`trial_filters_ui.render_trial_chip_picker`).
 TRIAL_SUMMARY_FIELDS = "trial_chip_fields"
+#: The fields the open dataset starts with, to tell a chosen list from it.
+TRIAL_SUMMARY_SEEDED = "_trial_summary_seeded"
 #: Panels per row in the Comparisons grid, and the link param that sets it.
 MULTI_N_COLS = "multi_n_cols"
 MATCH_COLUMNS_PARAM = "match_columns"

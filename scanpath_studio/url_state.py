@@ -182,6 +182,8 @@ from .session_keys import (
     SINGLE_COMPARE_TOGGLE,
     SINGLE_FIX_RANGE,
     SINGLE_FIX_RANGE_ALL_TRIALS,
+    TRIAL_SUMMARY_FIELDS,
+    TRIAL_SUMMARY_SEEDED,
     compare_extra_key,
 )
 from .settings_document import (
@@ -3716,7 +3718,7 @@ def _app_code_options(*, explicit: bool) -> dict[str, Any]:
     """The figure settings as `api.app_link` keywords, read where the Share link
     reads them: those a fresh session would not have, or all of them."""
     state = st.session_state
-    options = state_options(state)
+    options = everything = state_options(state)
     window = chosen_window(state, SINGLE_FIX_RANGE, "full_fix_range")
     if not explicit:
         fresh = fresh_settings(options.get("palette"))
@@ -3728,36 +3730,105 @@ def _app_code_options(*, explicit: bool) -> dict[str, Any]:
                 for key, setting in options_state({name: value}).items()
             )
         }
+        # On the command line these two switch their layer or crop on.
+        for name, switch in (
+            ("coordinate_grid_spacing", "show_coordinate_grid"),
+            ("crop_margin", "fit_to_monitor"),
+        ):
+            if name in options:
+                options[switch] = everything[switch]
     if window is not None:
         options["fix_index_range"] = window
     return options
 
 
-def _app_code_match() -> dict[str, object]:
-    """The Comparisons subtab's Match, when that is the view shared: what
-    `_link_notes` writes on the link, as `api.app_link` keywords."""
+def _app_code_page(*, explicit: bool) -> dict[str, object]:
+    """The page around the figure, as `api.app_link` keywords: the trial
+    summary's fields, and the Comparisons subtab's Match when that is the view
+    shared (what `_link_notes` writes on the link)."""
     state = st.session_state
-    if not state.get(MATCH_SHARE_STATE_KEY):
-        return {}
-    match: dict[str, object] = {"match": str(state[MATCH_SHARE_STATE_KEY])}
-    if state.get(MULTI_VIEW) == MULTI_VIEW_OVERLAY:
-        match["match_view"] = "overlay"
-    elif columns := state.get(MULTI_N_COLS):
-        match["match_columns"] = int(columns)
-    return match
+    page: dict[str, object] = {}
+    fields = state.get(TRIAL_SUMMARY_FIELDS)
+    if fields is not None and (
+        explicit or list(fields) != state.get(TRIAL_SUMMARY_SEEDED, list(fields))
+    ):
+        page["trial_summary_fields"] = list(fields)
+    if state.get(MATCH_SHARE_STATE_KEY):
+        page["match"] = str(state[MATCH_SHARE_STATE_KEY])
+        if state.get(MULTI_VIEW) == MULTI_VIEW_OVERLAY:
+            page["match_view"] = "overlay"
+        if columns := state.get(MULTI_N_COLS):
+            page["match_columns"] = int(columns)
+    return page
 
 
-def _stimulus_image_moved() -> bool:
-    """Whether the stimulus image was aligned by hand."""
-    fresh = fresh_settings()
-    return any(
-        not _same_setting(st.session_state.get(key, fresh[key]), fresh[key])
-        for key in (
-            "global_stimulus_image_offset_x",
-            "global_stimulus_image_offset_y",
-            "global_stimulus_image_scale",
+#: What a Share link carries and the code that opens the app can't: how the
+#: note names it, and the settings it stands for. `tests/test_app_link.py` holds
+#: every link setting to be here, a keyword of the code, or page chrome.
+APP_CODE_LEFT_OUT: dict[str, tuple[str, ...]] = {
+    "the title": ("global_show_title", "global_title_pattern"),
+    "the caption": ("global_show_caption", "global_caption_pattern"),
+    "the font": (
+        "global_font_family",
+        "global_base_font_size",
+        "global_use_stimulus_font_pt",
+        "global_stimulus_font_pt",
+    ),
+    "the screen setup": (
+        "global_canvas_width",
+        "global_canvas_height",
+        "global_monitor_width_mm",
+        "global_viewing_distance_mm",
+        "global_display_dpi",
+    ),
+    "the stimulus image's alignment": (
+        "global_stimulus_image_offset_x",
+        "global_stimulus_image_offset_y",
+        "global_stimulus_image_scale",
+    ),
+    "the drift correction": ("global_drift_correction", "global_drift_connectors"),
+    "the preprocessing": (
+        "global_preproc_enabled",
+        "global_preproc_blink_adjacent",
+        "global_preproc_short_policy",
+        "global_preproc_short_threshold_ms",
+        "global_preproc_merge_distance_chars",
+    ),
+    "the fixation range kept across trials": (SINGLE_FIX_RANGE_ALL_TRIALS,),
+    "the export size": tuple(EXPORT_PARAMS.values()),
+}
+
+
+def _app_code_left_out(data_choice: str, state: ViewRequest) -> list[str]:
+    """The names of what this view has and the code leaves out."""
+    ss = st.session_state
+    defaults = {**fresh_settings(), **_link_defaults(data_choice)}
+
+    def changed(what: str) -> bool:
+        return any(
+            key in ss and key in defaults and not _same_setting(ss[key], defaults[key])
+            for key in APP_CODE_LEFT_OUT[what]
         )
-    )
+
+    used = {
+        "the title": bool(state.title),
+        "the caption": bool(state.caption),
+        "the font": bool(state.font_family and state.non_default_font)
+        or state.base_font_size != 16,
+        # A dataset the user added keeps its own setup, which opens with it.
+        "the screen setup": data_choice not in (ss.get("_datasets") or {})
+        and changed("the screen setup"),
+        "the stimulus image's alignment": changed("the stimulus image's alignment"),
+        "the drift correction": bool(state.drift_correction),
+        "the preprocessing": preprocessing_enabled()
+        and bool(ss.get("global_preproc_enabled")),
+        "the fixation range kept across trials": bool(
+            ss.get(SINGLE_FIX_RANGE_ALL_TRIALS)
+        ),
+        "the export size": bool(ss.get(EXPORT_PARAMS["export_width"])),
+    }
+    left_out = ["the compared scanpaths"] if state.mode.compares else []
+    return left_out + [what for what in APP_CODE_LEFT_OUT if used[what]]
 
 
 def _app_code_caveats(data_choice: str, name: str, state: ViewRequest) -> list[str]:
@@ -3765,26 +3836,10 @@ def _app_code_caveats(data_choice: str, name: str, state: ViewRequest) -> list[s
     notes = []
     if data_choice in (st.session_state.get("_datasets") or {}):
         notes.append(
-            f"The code opens **{md_literal(name)}** by name. On another computer, "
-            "add the dataset under that name first."
+            f"The code opens **{md_literal(name)}** by name, so the app it opens "
+            "needs a dataset of that name in its list."
         )
-    left_out = [
-        what
-        for what, used in (
-            ("the compared scanpaths", state.mode.compares),
-            ("the title", state.title),
-            ("the caption", state.caption),
-            (
-                "the font",
-                (state.font_family and state.non_default_font)
-                or state.base_font_size != 16,
-            ),
-            ("the stimulus image's alignment", _stimulus_image_moved()),
-            ("the drift correction", state.drift_correction),
-        )
-        if used
-    ]
-    if left_out:
+    if left_out := _app_code_left_out(data_choice, state):
         *others, last = left_out
         listed = f"{', '.join(others)} and {last}" if others else last
         notes.append(
@@ -3807,12 +3862,12 @@ def _render_app_code(data_choice: str, state: ViewRequest) -> None:
         return
     python, explicit = _snippet_controls(
         "The compact code lists the settings you changed. The app keeps its last "
-        "value for any other. Select this to set them all."
+        "value for any other. Select this to set the others too."
     )
     code = app_code(
         name,
         replace(state, settings=_app_code_options(explicit=explicit)),
-        _app_code_match(),
+        _app_code_page(explicit=explicit),
     )
     st.session_state["_app_code_current"] = code
     for note in _app_code_caveats(data_choice, name, state):
@@ -3820,6 +3875,13 @@ def _render_app_code(data_choice: str, state: ViewRequest) -> None:
     if python:
         st.code(f"# {INSTALL_COMMAND}\n{code.python}", language="python")
     else:
+        if code.cli_unsupported:
+            st.caption(
+                f"{ICONS['warning']} `open` has no flag for the current value of "
+                + ", ".join(f"`{name}`" for name in code.cli_unsupported)
+                + f". The {ICONS['python']} Python code sets "
+                + ("them." if len(code.cli_unsupported) > 1 else "it.")
+            )
         st.caption("The command starts the app if it isn't running.")
         st.code(f"{INSTALL_COMMAND}\n\n{code.cli}", language="bash")
 

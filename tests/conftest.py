@@ -649,3 +649,12 @@ def answer_setup_step(at, *, screen=None, geometry=None, text=None):
     at.session_state[_SETUP_MODE_KEYS["geometry"]] = geometry or _GEOM_DEFAULT
     at.session_state[_SETUP_MODE_KEYS["text"]] = text or _TEXT_DEFAULT
     return at
+
+
+def page_shows(text: str, html: str) -> bool:
+    """``text`` is in the page, raw or as Plotly's JSON escapes it.
+
+    Plotly writes non-ASCII as ``\\u00d7`` unless ``orjson`` is installed,
+    and nothing in ``[test]`` installs it.
+    """
+    return text in html or json.dumps(text)[1:-1] in html

@@ -9616,7 +9616,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single plot, Single replay</td>
-<td><code>fixation_color</code>, <code>fixation_opacity</code>, <code>hollow_fixations</code>, <code>order_font_color</code>, <code>saccade_color</code>, <code>saccade_style</code>, <code>saccade_width</code>, <code>show_raw_gaze_legend</code></td>
+<td><code>fixation_color</code>, <code>fixation_opacity</code>, <code>hollow_fixations</code>, <code>order_font_color</code>, <code>saccade_color</code>, <code>saccade_style</code>, <code>saccade_width</code>, <code>raw_gaze_color_mode</code>, <code>raw_gaze_color</code>, <code>show_raw_gaze_legend</code></td>
 </tr>
 <tr>
 <td>Single plot, Compare</td>
@@ -9632,7 +9632,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single plot</td>
-<td><code>fixation_snap_to_line</code>, <code>fixation_snap_position</code>, <code>saccade_render_mode</code>, <code>saccade_color_mode</code>, <code>saccade_class_colors</code>, <code>heatmap_style</code>, <code>heatmap_sigma_px</code>, <code>word_heatmap_col</code>, <code>word_heatmap_title</code>, <code>raw_gaze_color</code>, <code>saccade_type_legend</code></td>
+<td><code>fixation_snap_to_line</code>, <code>fixation_snap_position</code>, <code>saccade_render_mode</code>, <code>saccade_color_mode</code>, <code>saccade_class_colors</code>, <code>heatmap_style</code>, <code>heatmap_sigma_px</code>, <code>word_heatmap_col</code>, <code>word_heatmap_title</code>, <code>saccade_type_legend</code></td>
 </tr>
 <tr>
 <td>Compare</td>
@@ -10093,9 +10093,14 @@ subset), or <code>"comparison"</code> for
 <td>Draw the raw gaze samples supplied with <code>--raw-gaze</code>, <code>--sample-raw-gaze</code> or <code>--example-raw-gaze</code>.</td>
 </tr>
 <tr>
+<td><code>raw_gaze_color_mode</code><br><code>--raw-gaze-color-mode</code></td>
+<td><code>'By time'</code></td>
+<td>Color raw gaze samples by recorded time (sample order without timestamps), or all in <code>--raw-gaze-color</code>. In a comparison, each scanpath's samples are drawn in its color instead. One of <code>'By time'</code>, <code>'One color'</code>.<br><em>Single plot, Single replay.</em></td>
+</tr>
+<tr>
 <td><code>raw_gaze_color</code><br><code>--raw-gaze-color</code></td>
 <td><code>'#888888'</code></td>
-<td>Raw gaze sample color. In a comparison, each scanpath's samples are drawn in its color instead. In Compare, set <code>raw_gaze_color</code> in <code>style_a</code> or <code>style_b</code>.<br><em>Single plot.</em></td>
+<td>Raw gaze sample color for <code>--raw-gaze-color-mode</code> one-color, and for samples with neither timestamps nor an order. In a comparison, each scanpath's samples are drawn in its color instead. In Compare, set <code>raw_gaze_color</code> in <code>style_a</code> or <code>style_b</code>.<br><em>Single plot, Single replay.</em></td>
 </tr>
 <tr>
 <td><code>raw_gaze_marker_size</code><br><code>--raw-gaze-marker-size</code></td>

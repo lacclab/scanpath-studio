@@ -3934,6 +3934,8 @@ generated 500 Hz samples. Add <code>--animate</code> to replay timestamped scree
 The current point disappears during tracking loss unless you pass <code>--gaze-hold</code>.
 <code>--show-raw-gaze-legend</code> names the samples in the legend, which they leave out by default. For a trail, use <code>--gaze-history trail --gaze-trail-ms 250</code>. For every position
 reached so far, use <code>--gaze-history all</code>. Either history can use <code>--gaze-fade</code>.</p>
+<p>One reading's samples are colored by time. <code>--raw-gaze-color-mode one-color</code> draws
+them all in <code>--raw-gaze-color</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_2_2_Adv<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--sample-raw-gaze<span class="w"> </span>--raw-gaze-opacity<span class="w"> </span><span class="m">0</span>.4<span class="w"> </span>-o<span class="w"> </span>raw_gaze.html
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--example<span class="w"> </span>-p<span class="w"> </span>p01<span class="w"> </span>-t<span class="w"> </span>ferry<span class="w"> </span>--screen<span class="w"> </span>passage<span class="w"> </span><span class="se">\</span>
@@ -4879,10 +4881,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Column mapping for the <code>--raw-gaze</code> table, replacing auto-detection, in the form <code>--fix-schema</code> takes. Needed only when a column isn't recognized.</td>
 </tr>
 <tr>
+<td><code>--raw-gaze-color-mode</code></td>
+<td><code>by-time</code>, <code>one-color</code></td>
+<td>—</td>
+<td>Color raw gaze samples by recorded time (sample order without timestamps), or all in <code>--raw-gaze-color</code> (default: by-time). In a comparison, each scanpath's samples are drawn in its color instead.</td>
+</tr>
+<tr>
 <td><code>--raw-gaze-color</code></td>
 <td><code>COLOR</code></td>
 <td>—</td>
-<td>Raw gaze sample color (default: #888888). In a comparison, each scanpath's samples are drawn in its color instead.</td>
+<td>Raw gaze sample color for <code>--raw-gaze-color-mode</code> one-color, and for samples with neither timestamps nor an order (default: #888888). In a comparison, each scanpath's samples are drawn in its color instead.</td>
 </tr>
 <tr>
 <td><code>--raw-gaze-marker-size</code></td>

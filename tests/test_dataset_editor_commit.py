@@ -1045,7 +1045,9 @@ class TestTheSavedMappingDrawsPlain:
         assert not at.exception, at.exception
         changed = [flag for flag in self._flags(at) if "· changed" in flag]
         assert len(changed) == 1, self._flags(at)
-        assert 'data-tip="currently mapped fx · changed"' in changed[0], changed
+        assert 'data-tip="currently mapped fx · changed — Values:' in changed[0], (
+            changed
+        )
 
 
 def _added_words_app() -> None:

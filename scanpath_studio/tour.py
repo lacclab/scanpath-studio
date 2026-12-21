@@ -414,9 +414,9 @@ SETUP_GUIDE = Guide(
         # The add screen's optional fourth part, drawn only on a local install.
         GuideStep(
             "4 · Stimulus images",
-            "Optionally, choose a folder of stimulus screenshots to display "
-            "behind the scanpath. Use a filename pattern such as `{text_id}.png` "
-            "to match each image to a text or trial.",
+            "Optionally, give the path of your stimulus screenshots to display "
+            "behind the scanpath, with a field name in braces such as "
+            "`/images/{text_id}.png` to match each image to a text or trial.",
             ".st-key-wiz_part_images",
             part="images",
             gate=Gate.LOCAL_FILES,

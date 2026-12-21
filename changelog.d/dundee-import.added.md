@@ -1,1 +1,1 @@
-A repository script, scripts/dundee_to_studio.py, adds your own copy of the Dundee eye-tracking corpus (English and French) as two datasets the app lists: word boxes rebuilt from the release's character columns, and fixations drawn at the character they landed on, screen by screen.
+A repository script, scripts/dundee_to_studio.py, turns the reading files of your own copy of the Dundee eye-tracking corpus into a fixations table and a setup file, which the import screen's Start from → A setup file loads as a dataset drawn on reading charts.

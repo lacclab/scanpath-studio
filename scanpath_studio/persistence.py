@@ -1568,6 +1568,7 @@ def _read_dataset(root: Path, entry: object) -> dict[str, Any]:
         assign_fingerprint,
         note_reading_texts,
         read_eye,
+        with_total_skip,
     )
 
     entry = _as_mapping(entry)
@@ -1604,6 +1605,8 @@ def _read_dataset(root: Path, entry: object) -> dict[str, Any]:
             eyes = read_eye(frame["eye"])
             if eyes is not frame["eye"]:
                 payload[frame_key] = frame.assign(eye=eyes)
+    # A Words table saved before the app derived which words were never fixated.
+    payload["words"] = with_total_skip(payload["words"])
     for frame_key, version in versions.items():
         assign_fingerprint(payload[frame_key], version)
     return payload

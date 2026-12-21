@@ -293,6 +293,25 @@ class TestComputePerWordMeasures:
         assert skipped[3] is False or skipped[3] == False  # noqa: E712
         assert skipped[4] is True or skipped[4] == True  # noqa: E712
 
+    def test_total_skip_is_never_fixated_not_first_pass(self, four_word_layout):
+        # Word 2 is passed over and reached by a regression; word 4 never is.
+        fix = _make_fixations(
+            [(140, 70, 200, 0), (340, 70, 250, 200), (240, 70, 180, 450)]
+        )
+        out = compute_per_word_measures(fix, four_word_layout).sort_values("word_id")
+        assert out["skip_flag"].tolist() == [False, True, False, True]
+        assert out["total_skip_flag"].tolist() == [False, False, False, True]
+        assert out["total_skip_flag"].dtype == bool
+
+    def test_a_supplied_count_decides_total_skip(self, four_word_layout):
+        fix = _make_fixations([(140, 70, 200, 0)])
+        words = four_word_layout.sort_values("word_id").assign(
+            n_fixations=[0, 2, np.nan, np.nan]
+        )
+        out = compute_per_word_measures(fix, words).sort_values("word_id")
+        assert out["n_fixations"].tolist() == [0, 2, 0, 0]
+        assert out["total_skip_flag"].tolist() == [True, False, True, True]
+
     def test_gaze_duration_multiple_fixations(self, four_word_layout):
         # Two fixations on word 1, then move to word 2 — gaze duration on
         # word 1 should be sum of those two.

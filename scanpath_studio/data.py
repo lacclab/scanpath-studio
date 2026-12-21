@@ -78,6 +78,7 @@ from .data_fields import (
     SCREEN_SIZE_KEY,
     SCREEN_SIZE_TABLES,
     TIME_UNITS,
+    TOTAL_SKIP,
     UNFIXATED_BLANK_MEASURES,
     UNIT_KEYS,
     UNIT_SUFFIX,
@@ -856,6 +857,26 @@ def share_dataset_fingerprint(entry: dict[str, Any]) -> str:
     return _share_dataset_digest(keys, tables)
 
 
+#: The measures `measures.never_fixated` reads.
+_TOTAL_SKIP_BASIS = frozenset({"n_fixations", "total_fixation_duration_ms"})
+
+
+def _without_derived(table: pd.DataFrame) -> pd.DataFrame:
+    """``table`` without a `total_skip_flag` derived from its other columns.
+
+    A link's digest covers what the dataset holds. The derived column adds
+    nothing to that, and a table loaded by a version that did not derive it
+    has to match."""
+    from .measures import never_fixated
+
+    if TOTAL_SKIP not in table.columns:
+        return table
+    derived = never_fixated(table)
+    if derived is None or not table[TOTAL_SKIP].equals(derived):
+        return table  # the dataset's own values
+    return table.drop(columns=TOTAL_SKIP)
+
+
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=128)
 def _share_dataset_digest(
     keys: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
@@ -864,7 +885,7 @@ def _share_dataset_digest(
     # A cache key may describe a local loader or path. Only table contents
     # belong on a link another installation must be able to verify.
     parts = [
-        _compute_frame_fingerprint(table.reset_index(drop=True))
+        _compute_frame_fingerprint(_without_derived(table).reset_index(drop=True))
         if table is not None and not table.empty
         else None
         for table in _tables
@@ -1630,23 +1651,54 @@ def _blank_unfixated_measures(df: pd.DataFrame) -> None:
         known = pd.to_numeric(df["n_fixations"], errors="coerce").notna()
         second = pd.to_numeric(df["second_pass_duration_ms"], errors="coerce")
         df["second_pass_duration_ms"] = second.mask(known & second.isna(), 0.0)
+    from .measures import never_fixated
+
     present = [column for column in UNFIXATED_BLANK_MEASURES if column in df.columns]
-    if not present:
+    never = never_fixated(df) if present else None
+    if never is None:
         return
-    unfixated = pd.Series(False, index=df.index)
-    count = (
-        pd.to_numeric(df["n_fixations"], errors="coerce")
-        if "n_fixations" in df.columns
-        else pd.Series(np.nan, index=df.index)
-    )
-    unfixated |= count.eq(0)
-    if "total_fixation_duration_ms" in df.columns:
-        total = pd.to_numeric(df["total_fixation_duration_ms"], errors="coerce")
-        unfixated |= count.isna() & total.eq(0)
+    unfixated = never.fillna(value=False).astype(bool)
     if not unfixated.any():
         return
     for column in present:
         df[column] = pd.to_numeric(df[column], errors="coerce").mask(unfixated)
+
+
+def _derive_total_skip(
+    df: pd.DataFrame,
+    source: pd.DataFrame,
+    names: dict[str, SourceName],
+    *,
+    renormalizing: bool,
+) -> None:
+    """Write ``total_skip_flag`` onto ``df`` from the measures it carries
+    (`measures.never_fixated`).
+
+    Without a count or a total, a column of that name is the dataset's own and
+    stays. A stored table being remapped (``renormalizing``) that holds either
+    measure derived it from them: the new mapping cleared them, so it goes."""
+    from .measures import never_fixated
+
+    never = never_fixated(df)
+    if never is not None:
+        df[TOTAL_SKIP] = never
+        names.pop(TOTAL_SKIP, None)
+    elif TOTAL_SKIP in df.columns:
+        if renormalizing and _TOTAL_SKIP_BASIS & set(source.columns):
+            del df[TOTAL_SKIP]
+        else:
+            df[TOTAL_SKIP] = coerce_measure_flag(df[TOTAL_SKIP])
+            names[TOTAL_SKIP] = SourceName((TOTAL_SKIP,))
+
+
+def with_total_skip(words: pd.DataFrame) -> pd.DataFrame:
+    """``words`` with ``total_skip_flag``, for a normalized table saved without
+    it; the same object when it has the column or nothing to derive it from."""
+    from .measures import never_fixated
+
+    if TOTAL_SKIP in words.columns or (never := never_fixated(words)) is None:
+        return words
+    return words.assign(**{TOTAL_SKIP: never})
 
 
 def propose_word_schema(words: pd.DataFrame) -> dict[str, str | None]:
@@ -9329,6 +9381,7 @@ def _normalize_words(
     # word on every measure it names.
     _apply_reading_measures(df, words, schema, names)
     _blank_unfixated_measures(df)
+    _derive_total_skip(df, words, names, renormalizing=renormalizing)
 
     df = _preserve_composite_columns(df, words, schema["trial"])
     return Normalized(df, ColumnNames(names))
@@ -11408,6 +11461,7 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
         "last_run_dwell_time_ms",
         "n_fixations",
         "skip_flag",
+        TOTAL_SKIP,
         "regression_in_count",
         "regression_out_count",
         "regression_in_flag",
@@ -11491,7 +11545,7 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
             .fillna(0)
             .astype("Int64")
         )
-    for col in ["skip_flag", "regression_in_flag", "regression_out_flag"]:
+    for col in ["skip_flag", TOTAL_SKIP, "regression_in_flag", "regression_out_flag"]:
         if col in metrics.columns:
             # Same sentinel-aware coercion as normalization — a frame can
             # reach here carrying raw `'0'` / `'.'` strings (a pre-computed IA

@@ -1459,7 +1459,8 @@ def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
         dest="highlight_column",
         metavar="COLUMN",
         help="Boolean Words table column that marks the words to highlight "
-        "(e.g. is_in_aspan, OneStop's answer span; default: none). "
+        "(e.g. is_in_aspan, OneStop's answer span, or total_skip_flag, the "
+        "words never fixated; default: none). "
         "--critical-span-style sets how they are drawn.",
     )
     _add_field_flag(viz, "critical_span_style")

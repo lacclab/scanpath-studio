@@ -2637,7 +2637,8 @@ _COLUMN_OPTIONS = {
         "words",
         "--highlight-column",
         (),
-        "It names the boolean words column marking the text to highlight; pass "
+        "It names the boolean words column marking the text to highlight "
+        "(total_skip_flag marks the words never fixated); pass "
         "None ('' on the CLI) to highlight nothing.",
     ),
 }

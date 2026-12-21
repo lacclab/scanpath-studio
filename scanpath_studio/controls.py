@@ -86,6 +86,7 @@ from .figure_style import (
     COMPARE_SIDE_LETTERS,
     CROP_MARGIN_BOUNDS,
     CUSTOM_PALETTE,
+    DEFAULT_BACKGROUND_COLOR,
     DEFAULT_CAPTION_COLOR,
     DEFAULT_CAPTION_FONT_SIZE,
     DEFAULT_COLORBAR_LENGTH,
@@ -106,6 +107,7 @@ from .figure_style import (
     DEFAULT_HEATMAP_COLORSCALE,
     DEFAULT_HEATMAP_OPACITY,
     DEFAULT_HEATMAP_SIGMA_PX,
+    DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_MARKER_SIZE_SCALE,
@@ -124,6 +126,7 @@ from .figure_style import (
     FIXATION_FLAG_THRESHOLD_BOUNDS,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
+    FONT_FAMILY,
     GRID_FONT_SIZE_BOUNDS,
     HEATMAP_OPACITY_BOUNDS,
     HEATMAP_SIGMA_BOUNDS,
@@ -160,6 +163,7 @@ from .figure_style import (
     WORD_BOX_FILL_COLOR,
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
+    WORD_LABEL_COLOR,
     Y_TITLE_POSITIONS,
     compare_palette_color,
     default_word_hover_fields,
@@ -1908,6 +1912,40 @@ def forget_design_selection(state: MutableMapping[Any, Any]) -> None:
         _QUICK_VIEW_DRIFTED_FROM,
     ):
         state.pop(key, None)
+
+
+#: The figure's text and background defaults: constants, unlike the canvas
+#: size and the screen `app.seed_canvas_state` resolves from the dataset.
+FIGURE_TEXT_DEFAULTS: dict[str, Any] = {
+    "global_scale_text_to_boxes": True,
+    "global_line_spacing": float(DEFAULT_LINE_SPACING),
+    "global_font_family": FONT_FAMILY,
+    "global_text_color": WORD_LABEL_COLOR,
+    "global_bg_choice": BG_CHOICES[0],
+    # No widget owns this key (the swatch is a shadow of it), so it is
+    # pinned here: without this a custom background is lost the first time
+    # the user opens Corpus Analysis and the choice falls back to a preset.
+    "global_bg_custom": DEFAULT_BACKGROUND_COLOR,
+}
+
+
+def fresh_settings(palette: str | None = None) -> dict[str, object]:
+    """What a session that has changed nothing holds for the figure settings, as
+    ``{session key: value}``: the rail's defaults under ``palette``'s colours, and
+    the column the app itself chose to highlight in this dataset."""
+    fresh: dict[str, object] = {
+        **_VIZ_WIDGET_DEFAULTS,
+        **FIGURE_TEXT_DEFAULTS,
+        "single_playback_speed": 1.0,
+        "global_word_hover_fields": default_word_hover_fields(),
+        "global_fixation_hover_fields": list(DEFAULT_FIXATION_HOVER_FIELDS),
+    }
+    if palette in PALETTES:
+        fresh.update(presets.palette_state(palette))
+        fresh["global_palette"] = DEFAULT_PALETTE
+    if seeded := st.session_state.get(_HIGHLIGHT_SEEDED_KEY):
+        fresh["global_highlight_column"] = seeded
+    return fresh
 
 
 def _initial_plot_design(current: dict[str, Any]) -> str:

@@ -17,6 +17,7 @@ import scanpath_studio.api as sps
 from scanpath_studio import cli, code_snippet, persistence, url_state, view_links
 from scanpath_studio.code_snippet import _comparable
 from scanpath_studio.figure_mode import Mode
+from scanpath_studio.view_request import ViewRequest
 from tests.conftest import APP_SCRIPT
 from tests.test_render_every_option import NON_DEFAULT
 
@@ -667,3 +668,211 @@ def test_the_link_names_the_trial_summary(fields, flag, param, value, capsys):
     assert _query(url)[param] == value
     cli.main(["open", "Pilot 3", f"--{param.replace('_', '-')}", flag, "--print"])
     assert capsys.readouterr().out.strip() == url
+
+
+# ---------------------------------------------------------------------------
+# Share → Code → Open it in the app
+# ---------------------------------------------------------------------------
+def _python_url(python: str) -> str:
+    """The link the Python code opens."""
+    import webbrowser
+    from unittest.mock import patch
+
+    with patch.object(webbrowser, "open") as opened:
+        exec(compile(python, "<share>", "exec"), {})  # noqa: S102
+    (url,) = opened.call_args.args
+    return url
+
+
+def _cli_url(command: str, capsys) -> str:
+    """The link the command opens."""
+    argv = shlex.split(command.replace("\\\n", " "))
+    assert argv[:2] == ["scanpath-studio", "open"]
+    end = argv.index("--") if "--" in argv else len(argv)
+    capsys.readouterr()
+    cli.main([*argv[1:end], "--print", *argv[end:]])
+    return capsys.readouterr().out.strip()
+
+
+@pytest.mark.parametrize("name", sorted(LINKED))
+def test_the_rail_s_keywords_come_back_from_its_session_keys(name):
+    """`state_options` is the way back from `options_state`: the keywords it
+    names set the keys they were read from."""
+    if name == "fix_index_range":
+        pytest.skip("the caller's: it belongs to one reading")
+    state = view_links.options_state({name: LINKED[name]})
+    again = view_links.options_state(view_links.state_options(state))
+    assert {key: _comparable(again[key]) for key in state} == {
+        key: _comparable(value) for key, value in state.items()
+    }
+
+
+@pytest.mark.parametrize("by_type", [False, True])
+def test_the_code_opens_the_same_link_in_python_and_on_the_cli(by_type, capsys):
+    options = {k: v for k, v in LINKED.items() if k != "color_by_line"}
+    options["saccade_color_mode"] = "By type" if by_type else "One color"
+    if not by_type:
+        # The flag switches the colours by type on, so the command omits it.
+        options.pop("saccade_class_colors")
+    view = ViewRequest(
+        mode=Mode.REPLAY,
+        settings=options,
+        participant="-p 1",
+        trial="it's",
+        screen="intro",
+        eye="L",
+    )
+    match = {"match": "same_text", "match_view": "grid", "match_columns": 3}
+    code = code_snippet.app_code("Pilot 3", view, match)
+    link = sps.app_link(
+        "Pilot 3", "-p 1", "it's", screen="intro", animate=True, eye="L",
+        **match, **options,
+    )  # fmt: skip
+    assert _query(_python_url(code.python)) == _query(link)
+    assert _query(_cli_url(code.cli, capsys)) == _query(link)
+
+
+def test_the_command_opens_a_dataset_named_like_a_flag(capsys):
+    code = code_snippet.app_code("--pilot", ViewRequest(participant="p1"))
+    assert _query(_cli_url(code.cli, capsys)) == _query(sps.app_link("--pilot", "p1"))
+
+
+def test_every_built_in_dataset_has_a_name_the_code_can_open(monkeypatch):
+    """The name the code gives a source is one `app_link` reads as that source."""
+    import streamlit as st
+
+    from scanpath_studio.constants import AUTHOR_CHOICE
+    from scanpath_studio.dataset_registry import public_dataset_registry
+
+    monkeypatch.setattr(st, "session_state", {})
+    for choice in {*view_links.SHAREABLE_SOURCES, *public_dataset_registry()}:
+        name = url_state._app_code_name(choice)
+        if choice == AUTHOR_CHOICE:
+            assert name is None
+            continue
+        query = _query(sps.app_link(name))
+        query.pop("v")
+        shared = dict(parse_qsl(url_state._build_share_query(choice)[0]))
+        assert query == {k: v for k, v in shared.items() if k in ("source", "corpus")}
+
+
+@pytest.fixture
+def share_app(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "0")
+    at = AppTest.from_file(str(APP_SCRIPT), default_timeout=120)
+    at.query_params["source"] = "demo"
+    at.session_state["share_section"] = url_state.SHARE_CODE
+    at.session_state["snippet_purpose"] = url_state.SNIPPET_APP
+    return at
+
+
+@pytest.mark.timeout(300)
+def test_the_share_subtab_writes_the_code_for_the_open_view(share_app, capsys):
+    """An untouched session names the reading alone; a changed setting joins it,
+    and every option together is the Share link's figure."""
+    at = share_app.run()
+    assert not at.exception, at.exception
+    reading = at.session_state["_share_selection"]
+    ids = (reading["participant_id"], reading["trial_id"])
+    options = {"screen": reading.get("screen_id")}
+    code = at.session_state["_app_code_current"]
+    assert _query(_python_url(code.python)) == _query(
+        sps.app_link("Sample data", *ids, **options)
+    )
+
+    at.session_state["global_show_heatmap"] = True
+    at.session_state["global_saccade_color"] = "#123456"
+    at.run()
+    code = at.session_state["_app_code_current"]
+    link = sps.app_link(
+        "Sample data", *ids, **options, show_heatmap=True, saccade_color="#123456"
+    )
+    assert _query(_python_url(code.python)) == _query(link)
+    assert _query(_cli_url(code.cli, capsys)) == _query(link)
+
+    at.session_state["snippet_explicit"] = True
+    at.run()
+    assert not at.exception, at.exception
+    code = at.session_state["_app_code_current"]
+    opened = _query(_python_url(code.python))
+    at.session_state["share_section"] = url_state.SHARE_LINK
+    at.run()
+    shared = dict(parse_qsl(at.session_state["_share_query_current"][0]))
+    assert opened.items() <= shared.items()
+    assert opened["show_heatmap"] == "1"
+
+
+def _share_panel():
+    import streamlit as st
+
+    from scanpath_studio.url_state import _render_code_snippet_body
+
+    _render_code_snippet_body(st.session_state["choice"])
+
+
+def _app_code_panel(choice: str, view: ViewRequest, **session):
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_share_panel)
+    at.session_state["choice"] = choice
+    at.session_state[code_snippet.SNIPPET_STATE_KEY] = view
+    at.session_state["snippet_purpose"] = url_state.SNIPPET_APP
+    for key, value in session.items():
+        at.session_state[key] = value
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+    return at, " ".join(element.value for element in at.caption)
+
+
+def test_the_code_says_what_it_needs_and_leaves_out():
+    view = ViewRequest(mode=Mode.COMPARISON, participant="p1", trial="t1", title="T")
+    at, notes = _app_code_panel(
+        "Pilot 3",
+        view,
+        _datasets={"Pilot 3": {}},
+        global_stimulus_image_scale=1.5,
+    )
+    assert "**Pilot 3** by name" in notes
+    assert (
+        "leaves out the compared scanpaths, the title and "
+        "the stimulus image's alignment" in notes
+    )
+    # Scanpath A alone is what an app_link can name.
+    assert "participant='p1'" in at.code[0].value
+    _, notes = _app_code_panel(
+        "Bundled demo", ViewRequest(participant="p1", trial="t1")
+    )
+    assert "leaves out" not in notes and "by name" not in notes
+
+
+def test_the_window_is_named_only_once_it_was_cut():
+    chosen = {
+        "single_fix_range": (3, 9),
+        "_share_selection": {"full_fix_range": (1, 20)},
+    }
+    view = ViewRequest(participant="p1", trial="t1")
+    at, _ = _app_code_panel("Bundled demo", view, **chosen)
+    assert "fix_index_range" not in at.code[0].value
+    at, _ = _app_code_panel(
+        "Bundled demo", view, **chosen, single_fix_range_user_set=True
+    )
+    assert "fix_index_range=(3, 9)" in at.code[0].value
+
+
+def test_a_comparisons_view_is_named_by_its_match():
+    view = ViewRequest(participant="p1", trial="t1")
+    at, _ = _app_code_panel(
+        "Bundled demo", view, _match_share="same_text", multi_n_cols=3
+    )
+    assert "match='same_text'" in at.code[0].value
+    assert "match_columns=3" in at.code[0].value
+
+
+def test_an_unsaved_drawing_has_no_name_to_open():
+    from scanpath_studio.constants import AUTHOR_CHOICE
+
+    at, notes = _app_code_panel(AUTHOR_CHOICE, ViewRequest(participant="p", trial="t"))
+    assert "Save this drawing" in notes
+    assert not at.code

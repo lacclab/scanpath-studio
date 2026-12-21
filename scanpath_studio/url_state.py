@@ -44,6 +44,7 @@ from .code_snippet import (
     SOURCE_UNKNOWN,
     UNKNOWN_SOURCE_NOTE,
     SnippetSource,
+    app_code,
     cite_comment,
     reproduction_code,
     upload_caveats,
@@ -89,6 +90,7 @@ from .controls import (
     color_field_options,
     forget_color_range,
     forget_design_selection,
+    fresh_settings,
     numeric_field_options,
 )
 from .data import share_dataset_fingerprint
@@ -156,6 +158,7 @@ from .session_keys import (
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
     MATCH_VIEW_LINK_VALUES,
+    MULTI_N_COLS,
     MULTI_VIEW,
     MULTI_VIEW_OVERLAY,
     PARAM_CORPUS,
@@ -217,9 +220,11 @@ from .view_links import (
     SHAREABLE_SOURCES,
     corpus_slugs,
     legend_state,
+    options_state,
     settings_params,
     shown_link_value,
     slugify_corpus,
+    state_options,
 )
 from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
 from .widget_model import edit_model
@@ -3337,6 +3342,11 @@ def _render_share_link_widget(query: str) -> None:
 #: These controls choose the recipe's language and verbosity for this session.
 SNIPPET_FLAVOR_KEY = "snippet_flavor"
 SNIPPET_EXPLICIT_KEY = "snippet_explicit"
+SNIPPET_PURPOSE_KEY = "snippet_purpose"
+
+#: What the code does with the view on screen.
+SNIPPET_FIGURE = "Recreate the figure"
+SNIPPET_APP = "Open it in the app"
 
 _SNIPPET_FLAVORS = (f"{ICONS['python']} Python", f"{ICONS['cli']} CLI")
 
@@ -3575,12 +3585,12 @@ def _snippet_save_kwargs() -> dict[str, Any]:
 
 
 def _render_code_snippet_body(data_choice: str) -> None:
-    """Render the **reproduce this figure in code** block of the Share subtab.
+    """Render Share → Code: the code that rebuilds the figure on screen, or the
+    code that opens the app on it.
 
-    The figure state comes from `tabs._publish_snippet_state`, written on the
-    run that drew the figure — so what is quoted here is the plot's own input,
-    not a second reading of the widgets. Nothing is rendered when no scanpath
-    has been drawn this session (the Corpus view can reach this panel).
+    Which reading is on screen comes from `tabs._publish_snippet_state`, written
+    on the run that drew the figure. Nothing is rendered when no scanpath has
+    been drawn this session (the Corpus view can reach this panel).
     """
     state = st.session_state.get(SNIPPET_STATE_KEY)
     if not isinstance(state, ViewRequest):
@@ -3590,10 +3600,23 @@ def _render_code_snippet_body(data_choice: str) -> None:
         )
         return
 
-    st.markdown(
-        "**Reproduce this figure in code.** Paste it into a notebook or a "
-        "terminal to rebuild this plot without the app."
+    purpose = edit_model(
+        st.segmented_control,
+        "What the code does",
+        options=(SNIPPET_FIGURE, SNIPPET_APP),
+        default=SNIPPET_FIGURE,
+        key=SNIPPET_PURPOSE_KEY,
+        label_visibility="collapsed",
     )
+    if purpose == SNIPPET_APP:
+        _render_app_code(data_choice, state)
+    else:
+        _render_figure_code(data_choice, state)
+
+
+def _snippet_controls(explicit_help: str) -> tuple[bool, bool]:
+    """The language and **Show every option**, which both kinds of code share:
+    ``(python, explicit)``."""
     flavor_col, explicit_col = st.columns([2, 3], vertical_alignment="center")
     flavor = edit_model(
         flavor_col.segmented_control,
@@ -3607,8 +3630,23 @@ def _render_code_snippet_body(data_choice: str) -> None:
         explicit_col.checkbox,
         "Show every option",
         key=SNIPPET_EXPLICIT_KEY,
-        help="The compact code lists changes that apply to this view. "
-        "Select this to include the other figure options at their current values.",
+        help=explicit_help,
+    )
+    return flavor != _SNIPPET_FLAVORS[1], bool(explicit)
+
+
+def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
+    """The code that rebuilds the figure without the app.
+
+    It is written from ``state``, the plot's own input, not a second reading
+    of the widgets."""
+    st.markdown(
+        "**Reproduce this figure in code.** Paste it into a notebook or a "
+        "terminal to rebuild this plot without the app."
+    )
+    python, explicit = _snippet_controls(
+        "The compact code lists changes that apply to this view. "
+        "Select this to include the other figure options at their current values."
     )
     output = DEFAULT_OUTPUT[state.mode.builder]
     save_kwargs = _snippet_save_kwargs() if output.endswith(".png") else None
@@ -3626,7 +3664,7 @@ def _render_code_snippet_body(data_choice: str) -> None:
     code = reproduction_code(
         _with_stimulus_folder(_snippet_source(data_choice)),
         state,
-        explicit=bool(explicit),
+        explicit=explicit,
         output=output,
         save_kwargs=save_kwargs,
     )
@@ -3635,7 +3673,7 @@ def _render_code_snippet_body(data_choice: str) -> None:
     st.session_state["_snippet_code_current"] = code
     for note in code.caveats:
         st.caption(f"{ICONS['warning']} " + note)
-    if flavor == _SNIPPET_FLAVORS[1]:
+    if not python:
         if code.cli_unsupported:
             st.caption(
                 f"{ICONS['warning']} `render` has no flag for "
@@ -3655,6 +3693,135 @@ def _render_code_snippet_body(data_choice: str) -> None:
             language="python",
         )
     render_cite_button(st, key="share_code", what="the figure this code draws")
+
+
+def _app_code_name(data_choice: str) -> str | None:
+    """The name `api.app_link` finds ``data_choice`` by, or ``None`` for a
+    drawing that is not saved as a dataset, which has none.
+
+    A built-in or public dataset goes by its own name, not one the user gave it
+    here, so the code opens it on another computer too."""
+    from scanpath_studio.dataset_registry import dataset_display_name, picker_name_for
+
+    if data_choice in (st.session_state.get("_datasets") or {}):
+        return dataset_display_name(data_choice)
+    if data_choice == AUTHOR_CHOICE or data_choice in st.session_state.get(
+        "_manual_scanpath_drafts", {}
+    ):
+        return None
+    return picker_name_for(_selected_corpus(data_choice)[0] or data_choice)
+
+
+def _app_code_options(*, explicit: bool) -> dict[str, Any]:
+    """The figure settings as `api.app_link` keywords, read where the Share link
+    reads them: those a fresh session would not have, or all of them."""
+    state = st.session_state
+    options = state_options(state)
+    window = chosen_window(state, SINGLE_FIX_RANGE, "full_fix_range")
+    if not explicit:
+        fresh = fresh_settings(options.get("palette"))
+        options = {
+            name: value
+            for name, value in options.items()
+            if any(
+                not _same_setting(setting, fresh.get(key))
+                for key, setting in options_state({name: value}).items()
+            )
+        }
+    if window is not None:
+        options["fix_index_range"] = window
+    return options
+
+
+def _app_code_match() -> dict[str, object]:
+    """The Comparisons subtab's Match, when that is the view shared: what
+    `_link_notes` writes on the link, as `api.app_link` keywords."""
+    state = st.session_state
+    if not state.get(MATCH_SHARE_STATE_KEY):
+        return {}
+    match: dict[str, object] = {"match": str(state[MATCH_SHARE_STATE_KEY])}
+    if state.get(MULTI_VIEW) == MULTI_VIEW_OVERLAY:
+        match["match_view"] = "overlay"
+    elif columns := state.get(MULTI_N_COLS):
+        match["match_columns"] = int(columns)
+    return match
+
+
+def _stimulus_image_moved() -> bool:
+    """Whether the stimulus image was aligned by hand."""
+    fresh = fresh_settings()
+    return any(
+        not _same_setting(st.session_state.get(key, fresh[key]), fresh[key])
+        for key in (
+            "global_stimulus_image_offset_x",
+            "global_stimulus_image_offset_y",
+            "global_stimulus_image_scale",
+        )
+    )
+
+
+def _app_code_caveats(data_choice: str, name: str, state: ViewRequest) -> list[str]:
+    """What the code that opens the app needs or leaves out."""
+    notes = []
+    if data_choice in (st.session_state.get("_datasets") or {}):
+        notes.append(
+            f"The code opens **{md_literal(name)}** by name. On another computer, "
+            "add the dataset under that name first."
+        )
+    left_out = [
+        what
+        for what, used in (
+            ("the compared scanpaths", state.mode.compares),
+            ("the title", state.title),
+            ("the caption", state.caption),
+            (
+                "the font",
+                (state.font_family and state.non_default_font)
+                or state.base_font_size != 16,
+            ),
+            ("the stimulus image's alignment", _stimulus_image_moved()),
+            ("the drift correction", state.drift_correction),
+        )
+        if used
+    ]
+    if left_out:
+        *others, last = left_out
+        listed = f"{', '.join(others)} and {last}" if others else last
+        notes.append(
+            f"The code leaves out {listed}. To open the view with "
+            "everything, share it as a **Link**."
+        )
+    return notes
+
+
+def _render_app_code(data_choice: str, state: ViewRequest) -> None:
+    """The code that opens the app on this reading with these settings."""
+    st.markdown(
+        "**Open this view from code.** Run it in a notebook, a script or a "
+        "terminal to open Scanpath Studio on this trial with your visualization "
+        "settings."
+    )
+    name = _app_code_name(data_choice)
+    if name is None:
+        st.caption("Save this drawing as a dataset to open it from code.")
+        return
+    python, explicit = _snippet_controls(
+        "The compact code lists the settings you changed. The app keeps its last "
+        "value for any other. Select this to set them all."
+    )
+    code = app_code(
+        name,
+        replace(state, settings=_app_code_options(explicit=explicit)),
+        _app_code_match(),
+    )
+    st.session_state["_app_code_current"] = code
+    for note in _app_code_caveats(data_choice, name, state):
+        st.caption(f"{ICONS['warning']} " + note)
+    if python:
+        st.code(f"# {INSTALL_COMMAND}\n{code.python}", language="python")
+    else:
+        st.caption("The command starts the app if it isn't running.")
+        st.code(f"{INSTALL_COMMAND}\n\n{code.cli}", language="bash")
 
 
 #: The Share subtab's three ways to pass a figure on, as the options of
@@ -3679,7 +3846,8 @@ def render_share_body(
       visualization settings). Streamlit reruns after every relevant control
       change, so the query handed to the embedded **Refresh & Copy** button
       already reflects the current view when the user clicks it.
-    - **Code** — the API / CLI snippet that reproduces the figure.
+    - **Code** — the API / CLI snippet that reproduces the figure, or the one
+      that opens the app on it.
     - **Settings file** — a settings file to download or restore, drawn by
       ``settings_file``: a zero-argument callable from ``app.main``, which holds
       the resolved figure settings it writes. ``None`` where there is no figure
@@ -3695,7 +3863,7 @@ def render_share_body(
             options=SHARE_SECTIONS,
             format_func={
                 SHARE_LINK: "Link · open this view",
-                SHARE_CODE: "Code · recreate the figure",
+                SHARE_CODE: "Code · recreate or open it",
                 SHARE_FILE: "Settings file · restore settings",
             }.__getitem__,
             default=SHARE_LINK,

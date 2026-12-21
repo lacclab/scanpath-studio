@@ -3121,3 +3121,113 @@ def reproduction_code(
         cli_unsupported=tuple(unsupported),
         caveats=tuple(state_caveats(source, state)) + tuple(extra_caveats),
     )
+
+
+# ---------------------------------------------------------------------------
+# The code that opens the app
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class AppCode:
+    """The code that opens the app on a view: `api.app_link` in Python, and
+    ``scanpath-studio open``, which also starts the app."""
+
+    python: str
+    cli: str
+
+
+def app_code(
+    dataset: str, view: ViewRequest, match: Mapping[str, object] | None = None
+) -> AppCode:
+    """The code that opens the app on ``view`` of the dataset it lists as
+    ``dataset``.
+
+    ``view.settings`` holds the keywords `api.app_link` takes
+    (`view_links.state_options`), not a figure's. ``match`` holds its
+    ``match``, ``match_view`` and ``match_columns``, for a view of the
+    Comparisons subtab."""
+    named: dict[str, object] = {
+        "screen": view.screen if view.trial else None,
+        "eye": view.eye,
+        **(match or {}),
+    }
+    named = {name: value for name, value in named.items() if value is not None}
+    return AppCode(
+        python=_app_code_python(dataset, view, named),
+        cli=_app_code_cli(dataset, view, named),
+    )
+
+
+def _app_code_python(
+    dataset: str, view: ViewRequest, named: Mapping[str, object]
+) -> str:
+    args = [_py(dataset)]
+    args += [
+        f"{name}={_py(value)}"
+        for name, value in (("participant", view.participant), ("trial", view.trial))
+        if value
+    ]
+    if view.mode.animates:
+        args.append("animate=True")
+    args += [
+        f"{name}={_py(value)}" for name, value in {**named, **view.settings}.items()
+    ]
+    return "\n".join(
+        [
+            "import webbrowser",
+            "",
+            "import scanpath_studio as sps",
+            "",
+            "# The app must be running: start it with `scanpath-studio` in a terminal.",
+            "url = sps.app_link(",
+            *(f"    {arg}," for arg in args),
+            ")",
+            "webbrowser.open(url)",
+        ]
+    )
+
+
+def _app_code_cli(dataset: str, view: ViewRequest, named: Mapping[str, object]) -> str:
+    # `--` keeps a name that starts with a hyphen from reading as a flag, and
+    # everything after it is positional, so the name then goes last.
+    dashed = dataset.startswith("-")
+    argv = ["scanpath-studio", "open", *([] if dashed else [dataset])]
+    if view.participant:
+        argv += _id_argument("-p", view.participant)
+    if view.trial:
+        argv += _id_argument("-t", view.trial)
+    if view.mode.animates:
+        argv.append("--animate")
+    for name, value in named.items():
+        argv += _id_argument(field_flag(name), str(value))
+    argv += _app_option_args(view.settings)
+    return _wrap_command([*argv, "--", dataset] if dashed else argv)
+
+
+def _app_option_args(options: Mapping[str, Any]) -> list[str]:
+    """`open`'s flags for `api.app_link`'s figure keywords."""
+    argv: list[str] = []
+    palette = options.get("palette")
+    colors = _palette_colors(palette) if palette else {}
+    for name, value in options.items():
+        match name:
+            case "palette":
+                from .plots import palette_slug
+
+                argv += ["--palette", palette_slug(value)]
+            case "fix_index_range":
+                argv += ["--fix-index-range", f"{value[0]}:{value[1]}"]
+            case "illustration_label":
+                argv += ["--illustration-label", str(value)]
+            case "playback_speed":
+                argv += ["--playback-speed", _num(value)]
+            case "autoplay" | "show_raw_gaze":
+                flag = field_flag(name)
+                argv.append(flag if value else f"--no-{flag[2:]}")
+            case "saccade_class_colors":
+                # The flag turns the colours by class on, so it is written
+                # only where they are.
+                if _classes_coloured(dict(options)):
+                    argv += _saccade_class_colors(value, colors.get(name))
+            case _:
+                argv += _CLI_EMITTERS[name](value)
+    return argv

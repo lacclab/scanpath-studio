@@ -552,3 +552,17 @@ def test_a_compared_scanpath_can_swap_with_a_or_open_alone(state):
     assert state[tabs.SINGLE_COMPARE_TOGGLE] is False
     other = tabs.compare_row_menu(1, same_dataset=False)
     assert [i.action for i in other.items if i is not None] == ["remove"]
+
+
+def test_a_trials_tags_offer_a_filter_and_their_removal(state):
+    store = {("p1", "t1"): {"star": True, "tags": ["odd", "check"], "note": "n"}}
+    with patch("scanpath_studio.annotations.live_store", return_value=store):
+        items = [i for i in annotations_ui._tag_items("p1", "t1") if i is not None]
+        assert [i.label for i in items][:2] == [
+            "Show only trials tagged “odd”",
+            "Remove “odd” from this trial",
+        ]
+        items[0].run()
+        assert state["filter_req_tags"] == ["odd"]
+        items[1].run()
+    assert store[("p1", "t1")] == {"star": True, "tags": ["check"], "note": "n"}

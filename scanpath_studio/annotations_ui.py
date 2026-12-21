@@ -220,6 +220,7 @@ def render_trial_menu(
                         "Add a tag or note…",
                         partial(context_menu.open_subtab, SUBTAB_ANNOTATIONS),
                     ),
+                    *_tag_items(pid, tid),
                     None,
                     *_narrow_items(pid, text),
                     None,
@@ -231,6 +232,51 @@ def render_trial_menu(
             )
         )
     context_menu.render(host, menus, key=TRIAL_MENU_KEY)
+
+
+#: How many of a trial's tags its menu lists.
+_MENU_TAGS = 4
+
+
+def _tag_items(participant: str, trial: str) -> list[Any]:
+    """Per tag of the trial (its first few): show only the trials with that
+    tag, or take it off this trial."""
+    from . import context_menu
+    from .trial_filters_ui import keep_only
+
+    items: list[Any] = []
+    for tag in get_entry(participant, trial)["tags"][:_MENU_TAGS]:
+        items.append(None)
+        items.append(
+            context_menu.Item(
+                f"only_tag_{tag}",
+                f"Show only trials tagged “{tag}”",
+                partial(keep_only, "filter_req_tags", tag),
+            )
+        )
+        items.append(
+            context_menu.Item(
+                f"untag_{tag}",
+                f"Remove “{tag}” from this trial",
+                partial(remove_tag, participant, trial, tag),
+            )
+        )
+    return items
+
+
+def remove_tag(participant_id: str, trial_id: str, tag: str) -> None:
+    """Take ``tag`` off the trial, keeping its star, other tags and note. The
+    editor's tag picker is re-seeded from the store on its next run."""
+    entry = get_entry(participant_id, trial_id)
+    set_entry(
+        participant_id,
+        trial_id,
+        star=entry["star"],
+        tags=[t for t in entry["tags"] if t != tag],
+        note=entry["note"],
+    )
+    slug = widget_slug(participant_id, trial_id, None)
+    st.session_state.pop(f"{WIDGET_PREFIX}tags_{slug}", None)
 
 
 def _narrow_items(participant: str, text: object) -> list[Any]:

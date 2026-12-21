@@ -73,6 +73,9 @@ class Item(NamedTuple):
     #: The browser copies the chart under the menu itself: its traces as
     #: ``"csv"`` text, or an ``"image"`` (a PNG at twice its size).
     copy_chart: str | None = None
+    #: Offered only over a panel of a figure drawn in panels (a comparison
+    #: split side by side or stacked), the one whose title starts ``panel``.
+    panel: str | None = None
 
 
 def _nothing() -> None:
@@ -427,17 +430,48 @@ export default function (component) {
       ? Plotly.toImage(plot, { format: 'png', scale: 2 }).then((url) => fetch(url)).then((r) => r.blob())
       : Promise.reject(new Error('no chart'));
   };
-  const open = (x, y, node) => {
-    const [source, cls, el] = targetOf(node);
+  // A figure drawn in a page iframe names its menu `#<graph div id>`.
+  const frameTarget = (name, plot) => {
+    for (const source of Object.values(state.sources)) {
+      if (source.data.targets[name]) return [source, name, plot];
+    }
+    return [null, null, null];
+  };
+  // The panel under a pointer event in a figure drawn in panels: the letter
+  // its subplot title starts with ("B · reader 3"), in the panels' order.
+  const panelAt = (gd, e) => {
+    const fl = gd._fullLayout;
+    if (!fl || !fl._subplots || !fl.width) return null;
+    const box = gd.getBoundingClientRect();
+    const scale = box.width / fl.width;
+    const px = (e.clientX - box.left) / scale;
+    const py = (e.clientY - box.top) / scale;
+    const titles = (fl.annotations || []).filter((a) => a.name === 'panel_name');
+    const subplots = fl._subplots.cartesian || [];
+    for (let k = 0; k < subplots.length && k < titles.length; k++) {
+      const ids = /^x(\d*)y(\d*)$/.exec(subplots[k]);
+      const xa = ids && fl['xaxis' + ids[1]];
+      const ya = ids && fl['yaxis' + ids[2]];
+      if (!xa || !ya) continue;
+      if (px >= xa._offset && px <= xa._offset + xa._length
+          && py >= ya._offset && py <= ya._offset + ya._length) {
+        return String(titles[k].text || '').replace(/<[^>]*>/g, '').split(' · ')[0].trim();
+      }
+    }
+    return null;
+  };
+  const open = (x, y, node, inner) => {
+    const [source, cls, el] = inner ? frameTarget(inner.name, inner.plot) : targetOf(node);
     if (!source) return false;
     const spec = source.data.targets[cls];
-    const focusTarget = el.querySelector('button, input') || el;
+    const panel = inner ? inner.panel : null;
+    const focusTarget = inner ? el : el.querySelector('button, input') || el;
     if (x === null) {
       const r = focusTarget.getBoundingClientRect();
       x = r.left + 8; y = r.bottom + 2;
     }
     // A chart's point under the pointer, as Plotly last hovered it.
-    const plot = el.querySelector('.js-plotly-plot');
+    const plot = inner ? inner.plot : el.querySelector('.js-plotly-plot');
     const hover = plot && plot._hoverdata && plot._hoverdata[0];
     const point = hover ? {
       index: hover.pointIndex ?? hover.pointNumber, curve: hover.curveNumber,
@@ -446,13 +480,16 @@ export default function (component) {
     const items = [];
     for (const it of spec.items) {
       if (it !== '-' && it.point && !point) continue;
+      if (it !== '-' && it.panel && it.panel !== panel) continue;
       if (it === '-' && (!items.length || items[items.length - 1] === '-')) continue;
       items.push(it);
     }
     while (items.length && items[items.length - 1] === '-') items.pop();
     if (!items.length) return false;
+    const title = panel && spec.panel_title
+      ? spec.panel_title.replace('{panel}', panel) : spec.title;
     menu.show({
-      x, y, title: spec.title, items, themeFrom: source.host,
+      x, y, title, items, themeFrom: source.host,
       returnFocus: focusTarget,
       onPick: (action) => {
         const item = items.find((it) => it && it.action === action);
@@ -501,6 +538,36 @@ export default function (component) {
     for (const type of ['pointerdown', 'mousedown', 'mouseup', 'pointerup']) {
       document.addEventListener(type, keepRightPress, true);
     }
+    // A figure drawn in a page iframe (same origin) gets its menu from a
+    // listener in that frame's document, bound as each frame loads.
+    const bindFrame = (frame) => {
+      let doc = null;
+      try { doc = frame.contentDocument; } catch (err) { return; }
+      if (!doc || doc.__spsMenuBound) return;
+      doc.__spsMenuBound = true;
+      doc.addEventListener('contextmenu', (e) => {
+        const gd = e.target && e.target.closest && e.target.closest('.js-plotly-plot');
+        if (!gd || !gd.id || !frameTarget('#' + gd.id, gd)[0]) return;
+        const r = frame.getBoundingClientRect();
+        const inner = { name: '#' + gd.id, plot: gd, panel: panelAt(gd, e) };
+        if (open(r.left + e.clientX, r.top + e.clientY, null, inner)) e.preventDefault();
+      }, true);
+    };
+    const watchFrames = () => {
+      for (const frame of document.querySelectorAll('iframe')) {
+        if (frame.__spsMenuWatched) continue;
+        frame.__spsMenuWatched = true;
+        frame.addEventListener('load', () => bindFrame(frame));
+        bindFrame(frame);
+      }
+    };
+    let scanQueued = false;
+    new MutationObserver(() => {
+      if (scanQueued) return;
+      scanQueued = true;
+      requestAnimationFrame(() => { scanQueued = false; watchFrames(); });
+    }).observe(document.body, { childList: true, subtree: true });
+    watchFrames();
   }
 
   // A subtab picked on the last run: bring the subtab bar into view.
@@ -563,12 +630,19 @@ def _component(instance: str = MENU_KEY) -> ComponentRenderer:
 
 
 class Menu(NamedTuple):
-    """A menu for the element with widget key ``key``, or, for a ``key`` of
-    ``@name``, for the HTML element marked ``data-sps-menu="name"``."""
+    """A menu for the element with widget key ``key``; for a ``key`` of
+    ``@name``, for the HTML element marked ``data-sps-menu="name"``; for a
+    ``key`` of ``#id``, for the Plotly graph div ``id`` drawn in a page iframe
+    (a true-scale figure).
+
+    Over a panel of a figure drawn in panels, the title is ``panel_title`` with
+    ``{panel}`` read as that panel's letter.
+    """
 
     key: str
     title: str
     items: Sequence[Item | None]  # None draws a divider
+    panel_title: str | None = None
 
 
 def open_settings(slug: str) -> None:
@@ -647,6 +721,25 @@ def tidy(items: Sequence[Item | None]) -> list[Item | None]:
     return out
 
 
+def _item_spec(item: Item) -> dict[str, object]:
+    """What the browser is told of ``item``."""
+    spec: dict[str, object] = {"action": item.action, "label": item.label}
+    if item.copy is not None:
+        spec["copy"] = item.copy
+    if item.settings is not None:
+        spec["settings"] = item.settings
+    if item.point:
+        spec["point"] = True
+    if item.copy_point is not None:
+        spec["copy_point"] = item.copy_point
+        spec["point"] = True
+    if item.copy_chart is not None:
+        spec["copy_chart"] = item.copy_chart
+    if item.panel is not None:
+        spec["panel"] = item.panel
+    return spec
+
+
 def forget_instances(prefix: str, *, keep: int) -> None:
     """Keep the callables of only the ``keep`` instances whose key starts with
     ``prefix`` that were drawn last; for menus keyed by what they show, which
@@ -677,24 +770,13 @@ def render(host: DeltaGenerator, menus: Sequence[Menu], *, key: str = MENU_KEY) 
             if item is None:
                 items.append("-")
                 continue
-            spec: dict[str, object] = {"action": item.action, "label": item.label}
-            if item.copy is not None:
-                spec["copy"] = item.copy
-            if item.settings is not None:
-                spec["settings"] = item.settings
-            if item.point:
-                spec["point"] = True
-            if item.copy_point is not None:
-                spec["copy_point"] = item.copy_point
-                spec["point"] = True
-            if item.copy_chart is not None:
-                spec["copy_chart"] = item.copy_chart
-            items.append(spec)
+            items.append(_item_spec(item))
         if not items:
             continue
-        targets[menu.key if menu.key.startswith("@") else css_key(menu.key)] = {
+        targets[menu.key if menu.key.startswith(("@", "#")) else css_key(menu.key)] = {
             "name": menu.key,
             "title": menu.title,
+            "panel_title": menu.panel_title,
             "items": items,
         }
         offered[menu.key] = {

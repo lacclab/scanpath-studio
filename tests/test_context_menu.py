@@ -545,6 +545,30 @@ def test_a_compared_scanpath_can_swap_with_a_or_open_alone(state):
     assert [i.action for i in other.items if i is not None] == ["remove"]
 
 
+def test_the_comparison_figure_offers_each_panel_its_scanpaths_items(state):
+    from scanpath_studio import tabs
+    from scanpath_studio.compared_readings import compare_value
+
+    state[tabs.compare_extra_key(2, "trial")] = compare_value("p2", "t9")
+    menu = tabs.compare_figure_menu()
+    assert menu.key == "#truescale-compare"
+    assert menu.panel_title == "Scanpath {panel}"
+    items = [i for i in menu.items if i is not None]
+    # B shows nothing (no reading picked), C its picker menu, every panel the copy.
+    assert [(i.action, i.panel) for i in items] == [
+        ("C_swap", "C"),
+        ("C_alone", "C"),
+        ("C_filters", "C"),
+        ("C_remove", "C"),
+        ("copy_image", None),
+    ]
+    data = _render([menu])
+    target = data["targets"]["#truescale-compare"]
+    assert target["panel_title"] == "Scanpath {panel}"
+    specs = [i for i in target["items"] if i != "-"]
+    assert specs[0]["panel"] == "C" and specs[-1]["copy_chart"] == "image"
+
+
 def test_a_trials_tags_offer_a_filter_and_their_removal(state):
     store = {("p1", "t1"): {"star": True, "tags": ["odd", "check"], "note": "n"}}
     with patch("scanpath_studio.annotations.live_store", return_value=store):

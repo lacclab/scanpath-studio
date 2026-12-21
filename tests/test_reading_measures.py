@@ -13,7 +13,7 @@ import pytest
 
 from scanpath_studio import data, uploads
 from scanpath_studio.data import READING_MEASURE_KEYS, normalize, propose_word_schema
-from scanpath_studio.data_fields import BROUGHT_MEASURES, TableKind
+from scanpath_studio.data_fields import BROUGHT_MEASURES, TOTAL_SKIP, TableKind
 from tests.conftest import editor_key, pin_view, rendered_keys
 
 
@@ -75,7 +75,7 @@ class TestTheMapping:
         from scanpath_studio.aggregation import MEASURES
 
         columns = {m.column for m in MEASURES.values() if m.per_word}
-        assert {m.column for m in BROUGHT_MEASURES} == columns
+        assert {m.column for m in BROUGHT_MEASURES} | {TOTAL_SKIP} == columns
 
     def test_the_editor_seeds_stored_measures(self):
         from scanpath_studio.dataset_editor import (
@@ -93,6 +93,89 @@ class TestTheMapping:
         )
         assert proposed["measure_tfd"] == "total_fixation_duration_ms"
         assert proposed["measure_ffd"] is None
+
+
+def _normalized(raw: pd.DataFrame, **changes: str | None) -> pd.DataFrame:
+    schema = {**propose_word_schema(raw), **changes}
+    return normalize(TableKind.WORDS, raw, schema, keep_columns=set(raw)).frame
+
+
+class TestTotalSkip:
+    """`total_skip_flag`: the words never fixated, by the measures a dataset
+    brought."""
+
+    def test_the_fixation_count_decides(self):
+        # The count wins over a total that says otherwise.
+        out = _normalized(_ia().assign(IA_FIXATION_COUNT=[0, 1]))
+        assert out[TOTAL_SKIP].tolist() == [True, False]
+
+    def test_the_total_duration_fills_a_missing_count(self):
+        assert _normalized(_ia())[TOTAL_SKIP].tolist() == [False, True]
+        out = _normalized(_ia().assign(IA_FIXATION_COUNT=[None, 0]))
+        assert out[TOTAL_SKIP].tolist() == [False, True]
+
+    def test_a_word_neither_measures_is_missing(self):
+        out = _normalized(_ia().assign(IA_DWELL_TIME=[250, None]))
+        assert out[TOTAL_SKIP].tolist() == [False, pd.NA]
+
+    def test_first_pass_skips_alone_do_not_give_it(self):
+        out = _normalized(_ia().drop(columns="IA_DWELL_TIME"))
+        assert "skip_flag" in out
+        assert TOTAL_SKIP not in out
+
+    def test_it_is_offered_to_highlight_words(self):
+        from scanpath_studio.controls import highlight_column_options
+
+        assert TOTAL_SKIP in highlight_column_options(_normalized(_ia()))
+
+    def test_clearing_its_measure_removes_it_on_an_edit(self):
+        stored = _normalized(_ia())
+        edited = _normalized(stored, measure_tfd=None)
+        assert TOTAL_SKIP not in edited
+
+    def test_an_edit_reads_it_from_the_new_measure(self):
+        stored = _normalized(_ia().assign(count=[0, 1]))
+        edited = _normalized(stored, measure_nfix="count")
+        assert edited[TOTAL_SKIP].tolist() == [True, False]
+
+    def test_a_dataset_s_own_column_stays_when_nothing_derives_it(self):
+        raw = _ia().drop(columns="IA_DWELL_TIME").assign(**{TOTAL_SKIP: [1, 0]})
+        read = normalize(
+            TableKind.WORDS, raw, propose_word_schema(raw), keep_columns=set(raw)
+        )
+        assert read.frame[TOTAL_SKIP].tolist() == [True, False]
+        assert read.names.label(TOTAL_SKIP) == TOTAL_SKIP
+        assert _normalized(read.frame)[TOTAL_SKIP].tolist() == [True, False]
+
+    def test_a_dataset_saved_without_it_gets_it_on_restore(self, tmp_path):
+        from scanpath_studio.persistence import restore_state, save_state
+
+        stored = _normalized(_ia()).drop(columns=TOTAL_SKIP)
+        entry = {"words": stored, "fixations": pd.DataFrame(), "schemas": {}}
+        assert save_state({"_datasets": {"study": entry}}, tmp_path)
+        session: dict = {}
+        restore_state(session, tmp_path)
+        words = session["_datasets"]["study"]["words"]
+        assert words[TOTAL_SKIP].tolist() == [False, True]
+
+    @pytest.mark.parametrize("style", ["Mark text", "Underline", "Mark border"])
+    def test_the_figure_marks_only_the_words_never_fixated(self, style):
+        from scanpath_studio import api
+
+        words, fixations = api.load_sample_data()[:2]
+        trial = api.list_trials(fixations).iloc[0]
+        fig = api.plot_scanpath(
+            words,
+            fixations,
+            participant=trial["participant_id"],
+            trial=trial["unique_trial_id"],
+            screen="Paragraph",
+            highlight_column=TOTAL_SKIP,
+            critical_span_style=style,
+        )
+        notes = [a.text for a in fig.layout.annotations if "Highlighted" in a.text]
+        assert len(notes) == 1
+        assert "total_skip_flag (never fixated)" in notes[0]
 
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")

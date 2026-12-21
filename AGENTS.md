@@ -297,7 +297,8 @@ After `data.normalize`:
 `measures.py` computes, per (participant, trial, word): `first_fixation_ms`
 (FFD), `first_pass_gaze_duration_ms` (FPRT), `regression_path_duration_ms`
 (RPD / go-past), `total_fixation_duration_ms` (TFD), `n_fixations`,
-`skip_flag`, `regression_in_flag`, `regression_out_flag`, `first_fix_x/y`, plus
+`skip_flag` (first pass), `total_skip_flag` (never fixated),
+`regression_in_flag`, `regression_out_flag`, `first_fix_x/y`, plus
 landing position/distance, regression-in count, second-pass duration and
 single-fixation duration. Every definition follows EyeLink's `IA_*` meaning;
 pre-computed IA values on the words table win column by column over computed
@@ -308,7 +309,9 @@ ones. Fixations are enriched with `saccade_amplitude`, `progression`,
 optional Words-table fields (`data_fields.BROUGHT_MEASURES`, schema keys
 `measure_*`, auto-detected from EyeLink `IA_*` names). Without one it shows a
 notice and greys its sections. The measures the app computes itself are off by
-default — see *Experimental features*.
+default — see *Experimental features*. `total_skip_flag` is not a field of its
+own: `data.normalize` derives it from the fixation count the dataset brought,
+or else its total fixation duration (`measures.never_fixated`).
 
 ### Areas of interest (AOIs)
 

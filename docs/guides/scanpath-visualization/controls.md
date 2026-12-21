@@ -224,7 +224,7 @@ Recording setup. Click **Stimulus** to adjust the text or image for this figure.
 | **Text appearance** → **Font** | Choose the stimulus text font (typeface). *Other font…* takes any font name. |
 | **Text appearance** → **Color** → text color | Choose the stimulus text color. |
 | **Word highlights** → **Highlight words** | Highlight words in the stimulus text, such as the answer span. |
-| **Word highlights** → word column | Choose which words to highlight: a true/false word column, such as the critical span. |
+| **Word highlights** → word column | Choose which words to highlight: a true/false word column, such as the critical span. **Never fixated** (`total_skip_flag`) marks the words the reader never fixated. It is listed when the Words table has a fixation count or a total fixation duration. A first-pass skip column, such as `IA_SKIP`, also marks words the reader came back to later. |
 | **Word highlights** → **Style** | **Mark text** changes the color of the selected words. **Mark border** outlines the span. Both have a color picker. **Underline** draws a line beneath each selected word in the current text color. A border can stay visible with text and ordinary word boxes hidden. Each split panel outlines its own stimulus. |
 | **Word highlights** → **Select highlighted AOIs** | Open the AOI table with the words flagged by the selected column. To give a continuous span a name, choose **Mark as phrase** below the table. |
 | **Word highlights** → **Passage phrases** | Select a saved phrase to underline it, choose **No phrase** to hide it or use **Select in AOIs** to see its rows. You can also open the AOI table and select the words yourself. |

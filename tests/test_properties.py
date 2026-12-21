@@ -76,6 +76,7 @@ from scanpath_studio.data_fields import (
     BROUGHT_MEASURES,
     FIELD,
     FIELDS,
+    TOTAL_SKIP,
     Place,
     TableKind,
 )
@@ -2936,6 +2937,44 @@ def test_a_brought_measure_keeps_its_values_under_its_own_column(pick):
                 assert out[measure.column].dtype == "boolean", measure.key
         else:
             assert measure.column not in out.columns, measure.key
+
+
+_MAYBE_COUNTS = st.none() | st.lists(
+    st.none() | st.integers(0, 3), min_size=3, max_size=3
+)
+
+
+@given(counts=_MAYBE_COUNTS, totals=_MAYBE_COUNTS)
+def test_total_skip_says_what_the_brought_measures_say(counts, totals):
+    """A word is a total skip exactly when its fixation count is 0, or its
+    total fixation duration where it has no count; missing where it has
+    neither, and no column for a table with neither measure."""
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 3,
+            "trial_id": ["t1"] * 3,
+            "IA_ID": [1, 2, 3],
+            "IA_LABEL": ["a", "b", "c"],
+            "IA_LEFT": [0, 10, 20],
+            "IA_RIGHT": [10, 20, 30],
+            "IA_TOP": [0, 0, 0],
+            "IA_BOTTOM": [10, 10, 10],
+        }
+    )
+    brought = {"IA_FIXATION_COUNT": counts, "IA_DWELL_TIME": totals}
+    for column, values in brought.items():
+        if values is not None:
+            words[column] = pd.Series(values, dtype="float64")
+    out = data.normalize(TableKind.WORDS, words, data.propose_word_schema(words)).frame
+    if counts is None and totals is None:
+        assert TOTAL_SKIP not in out.columns
+        return
+    blank = [None] * 3
+    for flag, count, total in zip(
+        out[TOTAL_SKIP], counts or blank, totals or blank, strict=True
+    ):
+        value = total if count is None else count
+        assert (pd.isna(flag)) if value is None else (flag == (value == 0))
 
 
 # ---------------------------------------------------------------------------

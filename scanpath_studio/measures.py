@@ -13,6 +13,7 @@ Canonical output columns added to words:
 - total_fixation_duration_ms  — TFD / dwell
 - n_fixations                 — fixation count
 - skip_flag                   — True if no first-pass fixation
+- total_skip_flag             — True if never fixated, in any pass
 - regression_in_flag          — True if any later fixation returned here
 - regression_out_flag         — True if a first-pass regression left this word
 - first_fix_x, first_fix_y    — landing position of the first fixation on the word
@@ -38,7 +39,7 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
-from .data_fields import UNFIXATED_BLANK_MEASURES
+from .data_fields import TOTAL_SKIP, UNFIXATED_BLANK_MEASURES
 from .multipart import grouping_columns
 
 
@@ -884,6 +885,7 @@ _UNFIXATED_DEFAULTS: dict[str, Any] = {
     "_total_fixation_ms": 0.0,
     "_n_fixations": 0,
     "_skip_flag": True,
+    "_total_skip_flag": True,
     "_regression_in_flag": False,
     "_regression_out_flag": False,
     "_first_fix_x": np.nan,
@@ -903,6 +905,7 @@ _CANONICAL_NAMES = {
     "_total_fixation_ms": "total_fixation_duration_ms",
     "_n_fixations": "n_fixations",
     "_skip_flag": "skip_flag",
+    "_total_skip_flag": TOTAL_SKIP,
     "_regression_in_flag": "regression_in_flag",
     "_regression_out_flag": "regression_out_flag",
     "_first_fix_x": "first_fix_x",
@@ -1117,6 +1120,7 @@ def _trial_word_measures(
                 _total_fixation_ms=float(tot.loc[w]),
                 _n_fixations=int(n.loc[w]),
                 _skip_flag=w not in walk.first_pass,
+                _total_skip_flag=False,
                 _regression_in_flag=w in walk.regression_in,
                 _regression_out_flag=w in walk.regression_out,
                 _first_fix_x=float(ffx.loc[w]),
@@ -1220,6 +1224,23 @@ def _adopt_computed(out: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def never_fixated(words: pd.DataFrame) -> pd.Series | None:
+    """Whether each word was never fixated, by the counts ``words`` carries: a
+    fixation count of 0, or where the count is missing a total fixation
+    duration of 0. Missing where neither says, ``None`` without either column."""
+    known = [
+        pd.to_numeric(words[column], errors="coerce").astype("Float64")
+        for column in ("n_fixations", "total_fixation_duration_ms")
+        if column in words.columns
+    ]
+    if not known:
+        return None
+    flags = known[0].eq(0)
+    for values in known[1:]:
+        flags = flags.fillna(values.eq(0))
+    return flags
+
+
 def _blank_unfixated(out: pd.DataFrame) -> None:
     """Set the measures an unfixated word has none of to missing, and second
     pass to 0 wherever it is known to be, in place."""
@@ -1258,7 +1279,7 @@ def _settle_dtypes(out: pd.DataFrame) -> None:
         out["n_fixations"] = (
             pd.to_numeric(out["n_fixations"], errors="coerce").fillna(0).astype("Int64")
         )
-    for col in ["skip_flag", "regression_in_flag", "regression_out_flag"]:
+    for col in ["skip_flag", TOTAL_SKIP, "regression_in_flag", "regression_out_flag"]:
         if col in out.columns:
             out[col] = (
                 out[col].astype(object).where(out[col].notna(), False).astype(bool)
@@ -1275,6 +1296,9 @@ def compute_per_word_measures(
     """
     if words.empty:
         return words.copy()
+    if TOTAL_SKIP not in words and (never := never_fixated(words)) is not None:
+        # A supplied count decides this too, so the two cannot disagree.
+        words = words.assign(**{TOTAL_SKIP: never})
 
     enriched = (
         enrich_fixations(assign_fixations_to_words(fixations, words))

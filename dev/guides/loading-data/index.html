@@ -2822,6 +2822,12 @@ screen at a time.</p>
 <p>Corpus Analysis uses the per-word reading measures in your Words table, such as
 first fixation duration or total fixation duration. Map them when you import.
 EyeLink's <code>IA_*</code> columns are detected.</p>
+<p><strong>Skip rate</strong> counts the words your skip column flags. In EyeLink's <code>IA_SKIP</code>,
+that is every word not fixated on the first pass, including one the reader came
+back to later. <strong>Total skip rate</strong> counts only the words never fixated. The app
+takes it from the fixation count, or from the total fixation duration where a
+count is missing. When you map either one, it replaces a column of your own
+named <code>total_skip_flag</code>.</p>
 <h2 id="add-your-own-data">Add your own data<a class="headerlink" href="#add-your-own-data" title="Permanent link">&para;</a></h2>
 <p>For a walkthrough inside the import wizard, choose <strong>Setup help → Show setup guide</strong>.</p>
 <ol>

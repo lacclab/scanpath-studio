@@ -2728,6 +2728,7 @@
 <li>A comparison drawn side by side or top and bottom has a right-click menu on each compared scanpath's panel: swap it with A, open it alone, give it A's trial filters or remove it; any panel copies the figure as an image.</li>
 <li>Corpus Analysis charts have a right-click menu: copy a point's value, the chart's data as CSV or the chart as an image, or open its export workspace; an Overview dot can be left out of the analysis, which unpicks it in the trial filters; a participant profile's trial table counts each trial's fixations flagged for review.</li>
 <li>Raw gaze can be drawn in one color: Raw gaze → Sample color → One color in the app, <code>--raw-gaze-color-mode one-color</code> or <code>raw_gaze_color_mode="One color"</code> in code. The replay follows it too; by time stays the default.</li>
+<li>Highlight words can mark the words a reader never fixated: choose Never fixated (<code>total_skip_flag</code>), offered whenever the Words table has a fixation count or total fixation duration. It also works in links, <code>render --highlight-column total_skip_flag</code> and Python, and Corpus Analysis shows it as Total skip rate.</li>
 </ul>
 <h3 id="exec-20--changed">Changed<a class="headerlink" href="#exec-20--changed" title="Permanent link">&para;</a></h3>
 <ul>

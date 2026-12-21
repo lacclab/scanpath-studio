@@ -374,3 +374,28 @@ def test_each_saved_preset_row_carries_its_menu_key():
         return own + [key for child in kids for key in keys(child)]
 
     assert keys(at._tree) == [controls._design_menu(n).key for n in _CLASHING_NAMES]
+
+
+def test_flagging_from_the_figure_names_the_fixation_by_its_id(state):
+    store: dict = {}
+    state[data_panel._MENU_TRIAL_KEY] = ("p1", "t1", None)
+    with patch("scanpath_studio.annotations.live_store", return_value=store):
+        assert data_panel._menu_flags(["5", "9"]) == []
+        _menu(state, action="flag", row=1)
+        assert store == {
+            ("p1", "t1"): {"star": False, "tags": [], "note": "", "flags": ["9"]}
+        }
+        assert data_panel._menu_flags(["5", "9"]) == [1]
+        # A row past the menu's list, or not a row, flags nothing.
+        _menu(state, action="flag", row=2)
+        _menu(state, action="flag", row=True)
+        _menu(state, action="flag", row=1)
+    assert store == {}
+
+
+def test_replay_from_a_fixation_starts_the_replay(state):
+    from scanpath_studio.session_keys import SINGLE_ANIMATE
+
+    with patch.object(controls, "on_animation_change"):
+        _menu(state, action="replay")
+    assert state[SINGLE_ANIMATE] is True

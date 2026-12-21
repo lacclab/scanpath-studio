@@ -251,3 +251,13 @@ def test_frames_that_cannot_be_matched_up_leave_the_word_blank(fixation_ids, wor
     table = data_panel.fixation_table(fix, _words().assign(**word_ids))
     assert len(table) == 3
     assert table["Word"].isna().all()
+
+
+def test_a_flagged_fixation_is_ticked_in_a_column_after_its_number():
+    fixations = _fixations().assign(fixation_id=[20.0, 10.0, 30.0])
+    plain = data_panel.fixation_table(fixations, _words())
+    assert "Flagged" not in plain.columns
+    table = data_panel.fixation_table(fixations, _words(), flagged={"20"})
+    assert list(table.columns[:2]) == ["#", "Flagged"]
+    # Reading order: fixation 10 first, then 20.
+    assert list(table["Flagged"]) == [False, True, False]

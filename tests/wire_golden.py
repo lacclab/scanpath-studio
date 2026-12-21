@@ -737,13 +737,19 @@ def format_dir(name: str, version: int) -> Path:
 
 
 def write_annotations_file() -> str:
-    """The annotations file 🗂️ Data → Annotations exports: favorites, tags
-    and notes on two demo readings, one of them on a screen of its own."""
+    """The annotations file 🗂️ Data → Annotations exports: favorites, tags,
+    notes and flagged fixations on two demo readings, one of them on a screen
+    of its own."""
     import scanpath_studio.annotations as annotations_mod
     from scanpath_studio.constants import DEMO_CHOICE
 
     store = {
-        TRIAL: {"star": True, "tags": ["Review", "skim"], "note": "regression?"},
+        TRIAL: {
+            "star": True,
+            "tags": ["Review", "skim"],
+            "note": "regression?",
+            "flags": ["3", "12"],
+        },
         (*TRIAL, SCREEN): {"star": False, "tags": ["Paragraph"], "note": ""},
         OTHER: {"star": True, "tags": [], "note": "clean reading"},
     }

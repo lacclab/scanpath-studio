@@ -2099,6 +2099,13 @@ def _choose_animation(design: str | None) -> None:
     on_animation_change()
 
 
+def start_animation() -> None:
+    """Replay the figure on screen, as the Animation tile does; a replay
+    already on stays on."""
+    if not st.session_state.get(SINGLE_ANIMATE):
+        _choose_animation(static_plot_view())
+
+
 def _choose_plot_view(name: str, current: str | None) -> None:
     """A static view ends the replay. Custom brings back its own palette too,
     and opens its dialog when it has no other figure to bring back."""

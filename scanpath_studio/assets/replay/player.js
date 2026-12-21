@@ -273,9 +273,32 @@
     // the replay with ▶ or Space.
     var reduceMotion = typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var from = askedFrame();
     Promise.resolve(Plotly.relayout(gd, edit)).then(function () {
+      if (from !== null) { seek(from); }
       if (meta.scanpath_autoplay && !reduceMotion) { play(); }
     });
+
+    // The app's figure menu (*Replay from this fixation*) leaves the
+    // fixation's order label on the page that holds this replay's frame, for
+    // the replay it starts to open at. Older asks, or one for a fixation this
+    // replay doesn't draw, start from the beginning.
+    function askedFrame() {
+      var host = null, ask = null;
+      try {
+        host = window.parent;
+        if (!host || host === window) { return null; }
+        ask = host.__spsReplayFrom;
+        host.__spsReplayFrom = null;
+      } catch (e) { return null; }
+      if (!ask || !(Date.now() - ask.at < 120000)) { return null; }
+      var run = readings[0];
+      if (!run || !run.ids) { return null; }
+      for (var i = 0; i < run.ids.length; i++) {
+        if (String(run.ids[i]) === String(ask.order)) { return frameAt(run.times[i]); }
+      }
+      return null;
+    }
 
     // The colour scheme of the page showing the replay. Inside the app the
     // replay is a same-origin iframe, and Streamlit sets `color-scheme` on

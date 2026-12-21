@@ -2163,6 +2163,10 @@ _ANNOTATION_ENTRY = st.fixed_dictionaries(
         "star": st.booleans(),
         "tags": st.lists(_TAG, max_size=4),
         "note": st.text(max_size=30),
+        "flags": st.lists(
+            st.one_of(st.integers(0, 999), st.text(min_size=1, max_size=6)),
+            max_size=4,
+        ),
     }
 )
 _ANNOTATION_STORE = st.dictionaries(
@@ -2193,8 +2197,9 @@ def _annotated_dataset(folder: str):
 @given(_ANNOTATION_STORE)
 def test_annotations_a_script_writes_read_back_as_written(raw):
     """Whatever a script writes as a table — favorites, any tags, any note,
-    on trials and screens — `read_annotations` gives back, normalized as the
-    app normalizes an entry (tags trimmed, sorted and deduplicated)."""
+    any flagged fixation ids, on trials and screens — `read_annotations` gives
+    back, normalized as the app normalizes an entry (tags trimmed, sorted and
+    deduplicated; flags as id text in id order)."""
     import os
     import tempfile
     from unittest import mock

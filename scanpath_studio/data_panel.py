@@ -19,7 +19,7 @@ drift-corrected positions included; word boxes by the data's own rectangles
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
+from collections.abc import Callable, Collection, MutableMapping
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import numpy as np
@@ -27,6 +27,7 @@ import pandas as pd
 import streamlit as st
 
 from . import chart_axes, context_menu, ui_mode
+from .annotations import fixation_key
 from .constants import WORD_KEY
 from .data import (
     PER_TRIAL_CACHE_ENTRIES,
@@ -72,6 +73,9 @@ _ROW_PX = 35
 #: Narrow numeric columns, so the panel shows most of a row without scrolling.
 _COLUMN_WIDTHS = {
     "#": st.column_config.NumberColumn(width=44),
+    "Flagged": st.column_config.CheckboxColumn(
+        "⚑", width=40, help="Flagged for review. Right-click its marker to clear the flag."
+    ),
     "Word": st.column_config.TextColumn(width=96),
     "Onset (ms)": st.column_config.NumberColumn(
         "Onset", width=64, help="ms from the first fixation"
@@ -175,13 +179,20 @@ def _placed_on_words(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFra
     return fixations.assign(word_id=_c_placed_word_ids(fixations, words, key))
 
 
-def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
+def fixation_table(
+    fixations: pd.DataFrame,
+    words: pd.DataFrame,
+    *,
+    flagged: Collection[str] = (),
+) -> pd.DataFrame:
     """The fixations in reading order, one row each.
 
     ``#`` is the displayed ``order_in_trial``;
     ``Onset (ms)`` is from the reading's first fixation (`measures.fixation_clock`).
     A fixation the data gives no word is placed in the word box it falls in,
     as the reading measures place it (`measures.assign_fixations_to_words`).
+    ``flagged`` names the ``fixation_id`` of each fixation flagged for review;
+    while any is, a ``Flagged`` column after ``#`` ticks them.
     """
     columns = ["#", "Word", "Onset (ms)", "Duration (ms)", "X", "Y", "Word ID"]
     if fixations.empty or "order_in_trial" not in fixations.columns:
@@ -222,7 +233,21 @@ def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame
     else:
         table["Word ID"] = pd.NA
         table["Word"] = pd.NA
+    if flagged:
+        table["Flagged"] = [fid in flagged for fid in _fixation_ids(ordered)]
+        columns.insert(1, "Flagged")
     return table[columns]
+
+
+def _fixation_ids(ordered: pd.DataFrame) -> list[str]:
+    """Each fixation's ``fixation_id`` as annotations key it, in the order
+    given; ``""`` where it has none."""
+    if "fixation_id" not in ordered.columns:
+        return [""] * len(ordered)
+    return [
+        "" if pd.isna(value) else fixation_key(value)
+        for value in ordered["fixation_id"].tolist()
+    ]
 
 
 def aoi_table(words: pd.DataFrame) -> pd.DataFrame:
@@ -549,6 +574,21 @@ export default function (component) {
       make('line', { class: 'sps-phrase', x1, x2, y1: line, y2: line,
                      stroke: '#0072B2', 'stroke-width': 3 });
     }
+    // Fixations flagged for review keep a dashed ring, panel open or not.
+    if ((d.menu_flagged || []).length) {
+      const flagOrders = d.menu_orders || d.orders;
+      const shown = markers(gd);
+      for (const row of d.menu_flagged) {
+        const m = shown.get(flagOrders[row]);
+        if (!m) continue;
+        const [cx, cy] = toPx(gd, m.x, m.y);
+        const r = m.r + 4;
+        make('circle', { class: 'sps-flag', cx, cy, r, fill: 'none', stroke: '#fff',
+                         'stroke-width': 5, 'stroke-opacity': 0.85 });
+        make('circle', { class: 'sps-flag', cx, cy, r, fill: 'none', stroke: '#D55E00',
+                         'stroke-width': 2.5, 'stroke-dasharray': '4 3' });
+      }
+    }
     if (!d.open) return;
     const ring = { fill: 'none', 'stroke-linejoin': 'round' };
     const drawn = d.table === 'Fixations' ? markers(gd) : null;
@@ -803,6 +843,15 @@ export default function (component) {
           items.push({ action: 'copy', label: 'Copy fixation values' });
           picks.copy = `${d.menu_copy_header}\n${[number, ...values.map(cell)].join('\t')}\n`;
         }
+        if (d.menu_flagged) {
+          items.push({
+            action: 'flag', label: 'Flagged for review',
+            checked: d.menu_flagged.includes(fixRow),
+          });
+        }
+        if (d.menu_replay) items.push({ action: 'replay', label: 'Replay from this fixation' });
+        picks.fixRow = fixRow;
+        picks.number = number;
         items.push('-');
         settings('fix', 'Fixation style…');
         settings('filter', 'Filters & highlights…');
@@ -893,6 +942,22 @@ export default function (component) {
           }
           if (action === 'reset_zoom') {
             resetZoom(gd);
+            return;
+          }
+          if (action === 'flag') {
+            // Ring it (or not) now; the rerun keeps the store's answer.
+            const flagged = new Set(link.data.menu_flagged || []);
+            if (flagged.has(picks.fixRow)) flagged.delete(picks.fixRow);
+            else flagged.add(picks.fixRow);
+            link.data = { ...link.data, menu_flagged: [...flagged] };
+            draw();
+            setTriggerValue('menu', { action: 'flag', row: picks.fixRow, nonce: link.nonce });
+            return;
+          }
+          if (action === 'replay') {
+            // The replay's player reads this when it starts (`player.js`).
+            window.__spsReplayFrom = { order: picks.number, at: Date.now() };
+            setTriggerValue('menu', { action: 'replay', nonce: link.nonce });
             return;
           }
           if (action.startsWith('step:')) {
@@ -1071,7 +1136,7 @@ def render_panel(
     with host:
         table = panel_table() or PANEL_FIXATIONS
         frame = (
-            fixation_table(fixations, words)
+            fixation_table(fixations, words, flagged=_trial_flags(scope))
             if table == PANEL_FIXATIONS
             else aoi_table(words)
         )
@@ -1157,6 +1222,9 @@ class _MenuTargets(NamedTuple):
     y: list[float | None]
     #: The figure's saccades, for the menu of a line between two fixations.
     saccades: dict[str, object]
+    #: Each fixation's ``fixation_id`` as annotations key it, in ``orders``'
+    #: order, for flagging it.
+    ids: list[str]
 
 
 #: The columns *Copy fixation values* writes, tab-separated.
@@ -1257,6 +1325,11 @@ def _menu_targets(
     durations, x, y = _fixation_facts(fixations)
     if len(durations) != len(orders):
         durations, x, y = [], [], []
+    ids = (
+        _fixation_ids(in_fixation_order(fixations))
+        if not fixations.empty and "order_in_trial" in fixations.columns
+        else []
+    )
     return _MenuTargets(
         orders,
         boxes if spatial else [],
@@ -1265,6 +1338,7 @@ def _menu_targets(
         x,
         y,
         _menu_saccades(spatial=spatial),
+        ids if len(ids) == len(orders) else [],
     )
 
 
@@ -1309,6 +1383,53 @@ def _saccade_filter(which: object) -> None:
 #: The reading the figure's menu is about: ``(participant, trial, screen)``,
 #: the screen ``None`` when its annotations are for the whole trial.
 _MENU_TRIAL_KEY = "_data_panel_menu_trial"
+#: The fixations the figure's menu can flag: ``(participant, trial, ids)``,
+#: ``ids`` each fixation's ``fixation_id`` in the menu's row order.
+_MENU_FLAG_KEY = "_data_panel_menu_flags"
+
+
+def _trial_flags(scope: tuple[object, ...]) -> frozenset[str]:
+    """The ``fixation_id`` of each fixation of ``scope``'s trial flagged for
+    review."""
+    from .annotations import flagged_fixations
+
+    if len(scope) < 3 or not scope[1] or not scope[2]:
+        return frozenset()
+    return frozenset(flagged_fixations(scope[1], scope[2]))
+
+
+def _menu_flags(ids: list[str]) -> list[int]:
+    """The menu rows flagged for review, and remember whose they are."""
+    from .annotations import flagged_fixations
+
+    trial = st.session_state.get(_MENU_TRIAL_KEY)
+    if not (isinstance(trial, tuple) and len(trial) == 3 and ids):
+        st.session_state.pop(_MENU_FLAG_KEY, None)
+        return []
+    participant, trial_id = str(trial[0]), str(trial[1])
+    st.session_state[_MENU_FLAG_KEY] = (participant, trial_id, ids)
+    flagged = set(flagged_fixations(participant, trial_id))
+    return [row for row, fid in enumerate(ids) if fid and fid in flagged]
+
+
+def _toggle_flag(row: object) -> None:
+    """Flag the menu's fixation ``row`` for review, or clear its flag."""
+    from .annotations import toggle_flag
+
+    target = st.session_state.get(_MENU_FLAG_KEY)
+    if not (isinstance(target, tuple) and len(target) == 3):
+        return
+    participant, trial, ids = target
+    valid = isinstance(row, int) and not isinstance(row, bool) and 0 <= row < len(ids)
+    if valid and ids[row]:
+        toggle_flag(participant, trial, ids[row])
+
+
+def _replay_from() -> None:
+    """Start the replay, which the page then moves to the fixation picked."""
+    from .controls import start_animation
+
+    start_animation()
 
 
 def _menu_trial(scope: tuple[object, ...]) -> dict[str, object] | None:
@@ -1359,19 +1480,34 @@ def _on_menu() -> None:
         pick = result.get("menu")
     if not isinstance(pick, dict):
         return
-    if pick.get("action") == "saccades":
-        if st.session_state.get(_SACCADE_MENU_LIVE_KEY):
-            _saccade_filter(pick.get("which"))
-    elif pick.get("action") == "trial":
-        _on_trial_action(str(pick.get("what")))
-    elif pick.get("action") == "layer" and pick.get("key") in MENU_LAYERS:
-        from .controls import layer_live
-
-        key = str(pick["key"])
-        if layer_live(key):
-            st.session_state[key] = not st.session_state.get(key, False)
+    handler = _MENU_ACTIONS.get(str(pick.get("action")))
+    if handler is not None:
+        handler(pick)
     elif pick.get("slug") in _MENU_SETTINGS:
         context_menu.open_settings(str(pick["slug"]))
+
+
+def _menu_saccade_pick(pick: dict[str, Any]) -> None:
+    if st.session_state.get(_SACCADE_MENU_LIVE_KEY):
+        _saccade_filter(pick.get("which"))
+
+
+def _menu_layer_pick(pick: dict[str, Any]) -> None:
+    from .controls import layer_live
+
+    key = pick.get("key")
+    if key in MENU_LAYERS and layer_live(str(key)):
+        st.session_state[str(key)] = not st.session_state.get(str(key), False)
+
+
+#: What each kind of pick from the figure's menu does.
+_MENU_ACTIONS: dict[str, Callable[[dict[str, Any]], None]] = {
+    "saccades": _menu_saccade_pick,
+    "trial": lambda pick: _on_trial_action(str(pick.get("what"))),
+    "flag": lambda pick: _toggle_flag(pick.get("row")),
+    "replay": lambda _pick: _replay_from(),
+    "layer": _menu_layer_pick,
+}
 
 
 #: The Scanpath view's trial picker (its ``key_prefix``), whose ◀ ▶ the
@@ -1424,6 +1560,8 @@ def _render_link(
             "menu_saccades": menu.saccades,
             "menu_trial": menu_trial,
             "menu_steps": {step: step_key(_PICKER, step) for step in ("prev", "next")},
+            "menu_flagged": _menu_flags(menu.ids),
+            "menu_replay": bool(menu.ids) and figure.spatial,
         },
         on_pick_change=_on_pick,
         on_menu_change=_on_menu,

@@ -24,8 +24,8 @@ What the release holds, and what the tables make of it:
   no vertical position, so a fixation is drawn at the centre of the character it
   landed on, on its line's centre, over a grid of ``--char-width`` by
   ``--line-height`` pixels. Blinks and off-screen fixations have no position and
-  are left out, as are rows with no word and only zeros; their counts are
-  printed.
+  are left out, as are rows with no word and no position (most hold only
+  zeros, some a duration); their counts are printed.
 
 The word a fixation landed on is the release's own, except where that word is
 not on the fixation's screen and line: the release then names a word from an
@@ -109,9 +109,6 @@ READING_NUMBERS = (
 BLINK, OFF_SCREEN = "*Blink", "*Off-screen"
 EMPTY = "empty row"
 NO_POSITION = "no position"
-_EMPTY_ROW_ZEROS = tuple(
-    n for n in READING_NUMBERS if n not in ("screen", "saccade_length_chars")
-)
 
 WORD_SCHEMA = dict(
     participant=None,
@@ -337,12 +334,9 @@ def fixation_table(
         kind = events["fixated_word"].where(
             events["fixated_word"].isin([BLINK, OFF_SCREEN]), "fixation"
         )
-        # Some rows hold no word and, past their screen, only zeros (the saccade
-        # length can be -99): no event.
-        blank = events["fixated_word"] == ""
-        if (events.loc[blank, list(_EMPTY_ROW_ZEROS)] != 0).any(axis=None):
-            raise ValueError(f"{reader}{text:02}: a row with no word holds numbers")
-        kind[blank] = EMPTY
+        # Some rows hold no word and no position, a few of them a duration:
+        # nothing to draw.
+        kind[events["fixated_word"] == ""] = EMPTY
         kind[(kind == "fixation") & ((events["line"] < 1) | (events["column"] < 0))] = (
             NO_POSITION
         )

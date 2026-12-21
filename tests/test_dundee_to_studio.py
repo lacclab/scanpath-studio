@@ -75,8 +75,11 @@ def _english_reading() -> str:
             _event("The", 1, 1, 3, 3, 1, 1, 200, 1, 1, 0, 9),
             _event("*Blink", 1, -99, 3, 3, -99, -99, 90, -99, -99, -99, -99),
             _event("cat", 1, 1, 3, 3, 6, 2, 180, 2, 2, -5, 1),
-            # A row with no word: NUL bytes and zeros.
+            # Rows with no word: NUL bytes and zeros, or a duration and no position.
             "\x00" * 20 + "".join(f"{0:>6}" for _ in range(11)) + "\r\n",
+            " " * 20
+            + "".join(f"{n:>6}" for n in [1] + [0] * 5 + [96] + [0] * 4)
+            + "\r\n",
             _event("None", 1, 2, 4, 4, 2, 4, 210, 2, 2, 9, 1),
             _event("*Off-screen", 1, -99, 4, 4, -99, -99, 150, -99, -99, -99, -99),
             _event("Dogs", 2, 1, 4, 4, 1, 6, 220, 1, 1, 0, 1),
@@ -157,7 +160,7 @@ def test_fixations_keep_their_screen_and_the_word_only_where_it_is(
     _, fixations = _tables(tmp_path / "out", "english")
     assert list(fixations["fixated_word"]) == ["The", "cat", "None", "Dogs", "sat."]
     assert list(fixations["fixation_index"]) == [1, 2, 3, 4, 5]
-    assert list(fixations["event_index"]) == [1, 3, 5, 7, 8]
+    assert list(fixations["event_index"]) == [1, 3, 6, 8, 9]
     # The centre of the character column, on the centre of the line.
     assert (fixations.loc[0, "x"], fixations.loc[0, "y"]) == (42.0, 44.0)
     assert list(fixations["screen"]) == [1, 1, 1, 2, 2]
@@ -167,7 +170,7 @@ def test_fixations_keep_their_screen_and_the_word_only_where_it_is(
     assert report["english"]["left out"] == {
         "blinks": 1,
         "off-screen fixations": 1,
-        "empty rows": 1,
+        "empty rows": 2,
         "other rows with no position": 0,
     }
     assert report["english"]["fixations with no word given"] == 0

@@ -604,7 +604,9 @@ def link_query(
 ) -> str:
     """The query string of a link to ``dataset``'s reading, URL-encoded, no ``?``.
 
-    The params are the ones 🔗 Share → Link writes for the same view: the
+    The params are the ones 🔗 Share → Link writes for the same view, but only
+    for the settings given (Share also names the version of the defaults behind
+    the rest, `link_defaults`): the
     dataset by name (with its share ID and the digest of its tables, when
     given; a dataset the app has itself by its ``?source=``, see
     `builtin_source_params`), the reading, the Comparisons subtab's *Match

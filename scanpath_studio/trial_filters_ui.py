@@ -20,6 +20,7 @@ import streamlit as st
 from streamlit_sortables import sort_items
 
 from . import column_names as cn
+from . import link_defaults
 from . import trial_filters as tf
 from .annotations import has_screen_annotations, known_tags
 from .constants import BOTH_EYES, DEMO_CHOICE
@@ -797,6 +798,10 @@ _CHIP_DEFAULT_SUMMARY = (
     "@fixation_count",
     "@gaze_sample_count",
 )
+#: The fields the trial summary shows after the reading's own. A Share link
+#: that leaves the fields out stands for these as they were when it was made
+#: (`link_defaults`).
+DEFAULT_SUMMARY_FIELDS = (*_CHIP_DEFAULT_CONDITIONS, *_CHIP_DEFAULT_SUMMARY)
 
 
 def _trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set[Any]:
@@ -909,15 +914,16 @@ def field_help(col: str, names: cn.ColumnNames | None = None) -> str:
     return " ".join(part for part in (note, source) if part)
 
 
-def _default_chip_fields(available: list[str], text_col: str | None) -> list[str]:
+def _default_chip_fields(
+    available: list[str], text_col: str | None, fields: Sequence[str] | None = None
+) -> list[str]:
     """The chips a reading opens with: its participant, its text when the
     dataset names texts (``text_col``, `data.text_column`), the common
     conditions and the summary fields."""
     wanted = (
         ["participant_id"]
         + ([text_col] if text_col else [])
-        + _CHIP_DEFAULT_CONDITIONS
-        + list(_CHIP_DEFAULT_SUMMARY)
+        + list(DEFAULT_SUMMARY_FIELDS if fields is None else fields)
     )
     return [f for f in wanted if f in available]
 
@@ -971,7 +977,11 @@ def render_trial_chip_picker(
         ]
     seeded = _default_chip_fields(available, text_column(words))
     st.session_state[TRIAL_SUMMARY_SEEDED] = seeded
-    st.session_state.setdefault("trial_chip_fields", list(seeded))
+    if "trial_chip_fields" not in st.session_state:
+        linked = link_defaults.summary_fields(st.query_params)
+        st.session_state["trial_chip_fields"] = _default_chip_fields(
+            available, text_column(words), linked
+        )
     selected = list(st.session_state["trial_chip_fields"])
     hidden = [k for k in available if k not in selected]
 

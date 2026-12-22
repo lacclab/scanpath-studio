@@ -158,6 +158,7 @@ include = ["scanpath_studio", "scanpath_studio.*"]
     # because only this list ships — a logo outside it would leave every
     # pip-installed copy with an empty header.
     "assets/*.png",
+    "link_defaults.json",
     "publication_assets/*.html",
     "publication_assets/*.css",
     "publication_assets/*.js",

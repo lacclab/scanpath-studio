@@ -202,6 +202,7 @@ from .session_keys import (
     GLOBAL_ORDER_LABEL_POSITION,
     GLOBAL_SACCADE_OPACITY,
     LEGEND_PARAMS,
+    PARAM_LINK_DEFAULTS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_FIX_RANGE,
@@ -1326,7 +1327,12 @@ def _forget_raw_gaze_default(ss: MutableMapping[Any, Any]) -> None:
     ss.pop(RAW_GAZE_LINK_FOR_KEY, None)
 
 
-_PLOT_LINK_PARAMS = URL_PRESET_PARAMS | set(LEGEND_PARAMS) | set(LINK_ALIASES.values())
+_PLOT_LINK_PARAMS = (
+    URL_PRESET_PARAMS
+    | set(LEGEND_PARAMS)
+    | set(LINK_ALIASES.values())
+    | {PARAM_LINK_DEFAULTS}
+)
 
 
 def _drop_linked_view_params() -> None:

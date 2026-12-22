@@ -200,8 +200,57 @@ def write_link(state: Mapping[str, Any], data_choice: str | None = None) -> str:
             "participant_id": TRIAL[0],
             "trial_id": TRIAL[1],
         }
-        query, _ = url_state._build_share_query(data_choice or DEMO_CHOICE)
+        query, _ = url_state.share_link_query(data_choice or DEMO_CHOICE)
     return query
+
+
+def current_link_defaults() -> dict[str, Any]:
+    """Today's defaults, as `link_defaults.json` holds a version: what an
+    unchanged session writes and Share leaves out, what a complete link leaves
+    out as well, each palette's own, and the trial summary's fields.
+
+    Not in it: what a gated feature owns, and the screen a dataset declares."""
+    from urllib.parse import parse_qsl
+
+    from scanpath_studio import controls, presets
+    from scanpath_studio.dataset_setup import SETUP_DEFAULTS
+    from scanpath_studio.figure_style import PALETTES
+    from scanpath_studio.trial_filters_ui import DEFAULT_SUMMARY_FIELDS
+    from scanpath_studio.view_links import GATED_URL_PARAMS, settings_params
+    from scanpath_studio.view_request import encode_link
+
+    implied_params = {*sk.SETUP_PARAMS, *sk.COMPARE_STYLE_PARAMS}
+    never = {*sk.URL_OPTIONAL_PARAMS, *GATED_URL_PARAMS} - implied_params
+
+    def written(state: Mapping[str, Any]) -> dict[str, str]:
+        params = {k: v for k, v in settings_params(state).items() if k not in never}
+        wire = dict(parse_qsl(encode_link(params), keep_blank_values=True))
+        del wire["v"]
+        return wire
+
+    with fake_streamlit():
+        settings = {
+            name: text
+            for name, text in written(controls.fresh_settings()).items()
+            if name not in implied_params
+        }
+        implied = written({**SETUP_DEFAULTS, **controls.compare_style_defaults()})
+        palettes = {
+            name: {
+                param: text
+                for param, text in written(
+                    presets.palette_state(name, include_compare=True)
+                ).items()
+                if {**settings, **implied}.get(param) != text
+            }
+            for name in PALETTES
+        }
+    return {
+        "settings": settings,
+        "implied": implied,
+        "palettes": {name: own for name, own in palettes.items() if own},
+        "summary_fields": list(DEFAULT_SUMMARY_FIELDS),
+    }
 
 
 def open_link_in_app(query: str) -> dict[str, Any]:
@@ -730,6 +779,20 @@ def format_versions() -> dict[str, int]:
         "designs": presets.DESIGNS_FILE_SCHEMA,
         "recipe": analysis_recipe.RECIPE_VERSION,
     }
+
+
+def released_link_defaults() -> int:
+    """The last version of the link defaults that a release wrote into links."""
+    from urllib.parse import parse_qsl
+
+    from scanpath_studio.link_defaults import link_version
+
+    links = (
+        case["query"]
+        for path in GOLDEN.glob("v*/links.json")
+        for case in json.loads(path.read_text(encoding="utf-8")).values()
+    )
+    return max((link_version(dict(parse_qsl(q))) or 0 for q in links), default=0)
 
 
 def format_dir(name: str, version: int) -> Path:

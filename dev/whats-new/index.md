@@ -96,6 +96,7 @@
 - The Share link box no longer sits on a band of another shade in the dark theme.
 - A Share link no longer picks up the recipient's own saved settings, such as a color range, an axis limit or a comparison, for what the sender left alone. Those settings stay saved for the recipient's next visit.
 - With a large public dataset open, changing trial or any setting no longer copies the whole dataset: on OneStop a trial change takes about half the time. Started from the repository folder, the app no longer reads the files again on every click.
+- The Data page lists the right number of screens, words and fixations for the four OneStop datasets before they are opened. The earlier figures also counted a report that repeats the question and answer screens.
 
 ## Release v0.53.0
 

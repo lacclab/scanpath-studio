@@ -35,6 +35,8 @@
 - Highlight words can mark the words a reader never fixated: choose Never fixated (`total_skip_flag`), offered whenever the Words table has a fixation count or total fixation duration. It also works in links, `render --highlight-column total_skip_flag` and Python, and Corpus Analysis shows it as Total skip rate.
 - Share → Code can also write the code that opens the app on the view on screen, in Python (`app_link`) or as a `scanpath-studio open` command: choose **Open it in the app**.
 - Share → Link has a **Show full link** button that wraps a long link so you can read all of it; **Show less** puts it back on one line.
+- In Draw a scanpath, hold and drag to set a fixation’s duration as you place it or adjust an existing fixation without moving it.
+- Draw a scanpath links the Fixations and Words tables to the canvas. You can draw several trials, add participant IDs, trial names and conditions, and save them together as one editable dataset.
 
 ### Changed
 
@@ -54,6 +56,7 @@
 - The button beside the dataset picker that opens the data tables shows a single table, so it no longer looks like a copy button.
 - The trial summary's right-click menu offers **Show only trials with …** for True/False fields too, and leaves it out for a field with the same value in every trial.
 - Share links are much shorter: they name only the settings you changed, and which version of the defaults the rest are at, so they keep opening the same figure after an update changes a default. Links you already shared still work. An installed copy older than this release opens a new link with its own defaults.
+- Draw a scanpath offers a practice sentence, shows the fixation count and total duration, and lets you right-click fixations, words and empty space without changing your selection. Resume a draft or edit a saved drawing directly from Scanpath View.
 
 ### Removed
 

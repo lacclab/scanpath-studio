@@ -4681,7 +4681,7 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_authored_scanpath&lt;/span&gt;" href="#scanpath_studio.api.load_authored_scanpath"><code>load_authored_scanpath</code></a></td>
-<td>Load a draft file as normalized Words and Fixations frames.</td>
+<td>Load every trial in a drawing draft as normalized Words and Fixations.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;example_reading_draft&lt;/span&gt;" href="#scanpath_studio.api.example_reading_draft"><code>example_reading_draft</code></a></td>
@@ -6702,7 +6702,9 @@ center.</p>
 
     <div class="doc doc-contents first">
 
-        <p>Load a draft file as normalized Words and Fixations frames.</p>
+        <p>Load every trial in a drawing draft as normalized Words and Fixations.</p>
+<p>Use <code>list_trials(words, fixations)</code> to see the participant and trial IDs.
+Pass <code>participant=</code> and <code>trial=</code> to <code>plot_scanpath</code> to draw one reading.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -6722,10 +6724,17 @@ scanpath</em>: its path, or its text.</p>
 <p><span class="doc-section-title">Returns:</span></p>
     <ul>
         <li class="doc-section-item field-body">
-              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a>]</code>
+              <code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a></code>
           –
           <div class="doc-md-description">
-            <p>The <code>(words, fixations)</code> frames, ready to plot.</p>
+            <p>The <code>(words, fixations)</code> frames. Each trial's timestamps start at zero.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a></code>
+          –
+          <div class="doc-md-description">
+            <p>The optional <code>trial_name</code> and <code>condition</code> columns appear when supplied.</p>
           </div>
         </li>
     </ul>

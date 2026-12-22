@@ -40,7 +40,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | load_onestop                                                                                                  | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                      |
 | **Draw a scanpath**                                                                                           |                                                                                                                                                                                                                                                                                                                                             |
 | build_authored_scanpath                                                                                       | Build normalized Words and Fixations frames from a hand-drawn scanpath.                                                                                                                                                                                                                                                                     |
-| load_authored_scanpath                                                                                        | Load a draft file as normalized Words and Fixations frames.                                                                                                                                                                                                                                                                                 |
+| load_authored_scanpath                                                                                        | Load every trial in a drawing draft as normalized Words and Fixations.                                                                                                                                                                                                                                                                      |
 | example_reading_draft                                                                                         | One Example study reading's passage as a drawing draft.                                                                                                                                                                                                                                                                                     |
 | **Inspect**                                                                                                   |                                                                                                                                                                                                                                                                                                                                             |
 | list_trials                                                                                                   | List every plottable trial: one row per participant and trial.                                                                                                                                                                                                                                                                              |
@@ -661,7 +661,9 @@ Returns:
 load_authored_scanpath(source)
 ```
 
-Load a draft file as normalized Words and Fixations frames.
+Load every trial in a drawing draft as normalized Words and Fixations.
+
+Use `list_trials(words, fixations)` to see the participant and trial IDs. Pass `participant=` and `trial=` to `plot_scanpath` to draw one reading.
 
 Parameters:
 
@@ -669,7 +671,8 @@ Parameters:
 
 Returns:
 
-- `tuple[DataFrame, DataFrame]` – The (words, fixations) frames, ready to plot.
+- `DataFrame` – The (words, fixations) frames. Each trial's timestamps start at zero.
+- `DataFrame` – The optional trial_name and condition columns appear when supplied.
 
 ### example_reading_draft
 

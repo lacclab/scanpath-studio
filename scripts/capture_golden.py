@@ -227,17 +227,15 @@ def capture_link_defaults() -> None:
     entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     now, before = g.current_link_defaults(), link_defaults.merged(tuple(entries))
     changed = {
-        "settings": {
-            name: now["settings"].get(name)
-            for name in {**before["settings"], **now["settings"]}
-            if now["settings"].get(name) != before["settings"].get(name)
-        },
-        "palettes": {
-            name: now["palettes"].get(name, {})
-            for name in {**before["palettes"], **now["palettes"]}
-            if now["palettes"].get(name, {}) != before["palettes"].get(name, {})
-        },
+        part: {
+            name: now[part].get(name)
+            for name in {**before[part], **now[part]}
+            if now[part].get(name) != before[part].get(name)
+        }
+        for part in ("settings", "implied", "palettes")
     }
+    if now["summary_fields"] != before["summary_fields"]:
+        changed["summary_fields"] = now["summary_fields"]
     if entry := {part: values for part, values in changed.items() if values}:
         entries.append(entry)
     _write(path, entries)

@@ -40,7 +40,6 @@ def _states() -> dict[str, dict]:
 def test_the_latest_version_holds_todays_defaults():
     stored = link_defaults.merged(link_defaults.versions())
     today = g.current_link_defaults()
-    stored["palettes"] = {k: v for k, v in stored["palettes"].items() if v}
     assert stored == today, (
         "A default changed. Run `uv run --extra test python "
         "scripts/capture_golden.py --link-defaults`."
@@ -69,30 +68,85 @@ def test_an_unchanged_view_names_no_setting():
     assert set(_params(short)) - gated <= {"source", "setup_prov", "v", "defaults"}
 
 
-def test_an_older_link_keeps_the_defaults_it_was_made_with(monkeypatch):
-    first = link_defaults.versions()[0]
+@pytest.fixture
+def two_versions(monkeypatch):
+    """Today's defaults as version 1, and a version 2 that changed some."""
     later = {
         "settings": {"fixation_opacity": "0.4", "show_order": None},
-        "palettes": {"High contrast": {"fixation_color": "#123456"}},
+        "implied": {
+            "cmp_a_opacity": "0.2",
+            "cmp_c_opacity": "0.3",
+            "viewing_distance_mm": "650.0",
+        },
+        "palettes": {
+            "High contrast": {"fixation_color": "#123456", "cmp_b_opacity": "0.1"}
+        },
+        "summary_fields": ["is_correct"],
     }
-    link_defaults.defaults_at.cache_clear()
-    monkeypatch.setattr(link_defaults, "versions", lambda: (first, later))
-    try:
-        old = link_defaults.expand({"v": "2", "defaults": "1"})
-        new = link_defaults.expand({"v": "2", "defaults": "2"})
-        contrast = link_defaults.expand(
-            {"v": "2", "defaults": "2", "palette": "High contrast"}
-        )
-        assert old["fixation_opacity"] == "0.7"
-        assert old["show_order"] == "0"
-        assert new["fixation_opacity"] == "0.4"
-        assert "show_order" not in new
-        assert contrast["fixation_color"] == "#123456"
-        assert link_defaults.shorten("fixation_opacity=0.7&v=2") == (
-            "fixation_opacity=0.7&v=2&defaults=2"
-        )
-    finally:
-        link_defaults.defaults_at.cache_clear()
+    entries = (link_defaults.merged(link_defaults.versions()), later)
+    link_defaults._defaults.cache_clear()
+    monkeypatch.setattr(link_defaults, "versions", lambda: entries)
+    yield
+    link_defaults._defaults.cache_clear()
+
+
+def _expand(**params: str) -> dict[str, str]:
+    return link_defaults.expand({"v": "2", **params})
+
+
+def test_an_older_link_keeps_the_defaults_it_was_made_with(two_versions):
+    old, new = _expand(defaults="1"), _expand(defaults="2")
+    assert (old["fixation_opacity"], old["show_order"]) == ("0.7", "0")
+    assert new["fixation_opacity"] == "0.4"
+    assert "show_order" not in new
+    contrast = _expand(defaults="2", palette="High contrast")
+    assert contrast["fixation_color"] == "#123456"
+    assert link_defaults.shorten("fixation_opacity=0.7&v=2") == (
+        "fixation_opacity=0.7&v=2&defaults=2"
+    )
+
+
+def test_an_older_comparison_keeps_its_styles(two_versions):
+    """A comparison's styles are left out of a complete link too, so only the
+    ones changed since are filled in, and only for the readings it names."""
+    one = _expand(defaults="1")
+    two = _expand(defaults="1", compare="p:t")
+    three = _expand(defaults="1", compare="p:t", compare2="p:u")
+    assert "cmp_a_opacity" not in one
+    assert two["cmp_a_opacity"] == "0.7"
+    assert "cmp_c_opacity" not in two
+    assert three["cmp_c_opacity"] == "0.7"
+    assert "cmp_b_opacity" not in two
+    contrast = _expand(defaults="1", compare="p:t", palette="High contrast")
+    assert contrast["cmp_b_opacity"] != "0.1"
+    assert "cmp_a_opacity" not in _expand(defaults="2", compare="p:t")
+    assert _expand(defaults="1", compare="p:t", cmp_a_opacity="0.9")[
+        "cmp_a_opacity"
+    ] == ("0.9")
+
+
+def test_an_older_link_keeps_the_assumed_setup_of_the_dataset_it_names(two_versions):
+    assert _expand(defaults="1", source="demo")["viewing_distance_mm"] == "800.0"
+    assert "viewing_distance_mm" not in _expand(defaults="1", dataset="Mine")
+
+
+def test_an_older_link_keeps_the_summary_fields_it_was_made_with(two_versions):
+    from scanpath_studio.trial_filters_ui import DEFAULT_SUMMARY_FIELDS
+
+    old = link_defaults.summary_fields({"defaults": "1"})
+    assert old == list(DEFAULT_SUMMARY_FIELDS)
+    assert link_defaults.summary_fields({"defaults": "2"}) == ["is_correct"]
+    assert link_defaults.summary_fields({"v": "2"}) is None
+
+
+def test_the_app_shows_an_older_links_summary_fields(monkeypatch):
+    from scanpath_studio import trial_filters_ui
+
+    monkeypatch.setattr(trial_filters_ui, "DEFAULT_SUMMARY_FIELDS", ("is_correct",))
+    linked = g._app("source=demo&v=2&defaults=1")
+    assert "difficulty_level" in linked.session_state[TRIAL_SUMMARY_FIELDS]
+    plain = g._app("source=demo&v=2")
+    assert "difficulty_level" not in plain.session_state[TRIAL_SUMMARY_FIELDS]
 
 
 def test_a_link_without_defaults_is_read_as_written():

@@ -205,41 +205,51 @@ def write_link(state: Mapping[str, Any], data_choice: str | None = None) -> str:
 
 
 def current_link_defaults() -> dict[str, Any]:
-    """What a Share link may leave out today, as `link_defaults.json` holds a
-    version: each setting an unchanged session writes, and each palette's own.
+    """Today's defaults, as `link_defaults.json` holds a version: what an
+    unchanged session writes and Share leaves out, what a complete link leaves
+    out as well, each palette's own, and the trial summary's fields.
 
-    Left out: what a link carries only sometimes (a comparison's styles, the
-    recording setup, …), and what a gated feature owns."""
+    Not in it: what a gated feature owns, and the screen a dataset declares."""
     from urllib.parse import parse_qsl
 
     from scanpath_studio import controls, presets
+    from scanpath_studio.dataset_setup import SETUP_DEFAULTS
     from scanpath_studio.figure_style import PALETTES
+    from scanpath_studio.trial_filters_ui import DEFAULT_SUMMARY_FIELDS
     from scanpath_studio.view_links import GATED_URL_PARAMS, settings_params
     from scanpath_studio.view_request import encode_link
 
+    implied_params = {*sk.SETUP_PARAMS, *sk.COMPARE_STYLE_PARAMS}
+    never = {*sk.URL_OPTIONAL_PARAMS, *GATED_URL_PARAMS} - implied_params
+
     def written(state: Mapping[str, Any]) -> dict[str, str]:
-        params = {
-            name: text
-            for name, text in settings_params(state).items()
-            if name not in sk.URL_OPTIONAL_PARAMS and name not in GATED_URL_PARAMS
-        }
+        params = {k: v for k, v in settings_params(state).items() if k not in never}
         wire = dict(parse_qsl(encode_link(params), keep_blank_values=True))
         del wire["v"]
         return wire
 
     with fake_streamlit():
-        settings = written(controls.fresh_settings())
+        settings = {
+            name: text
+            for name, text in written(controls.fresh_settings()).items()
+            if name not in implied_params
+        }
+        implied = written({**SETUP_DEFAULTS, **controls.compare_style_defaults()})
         palettes = {
             name: {
                 param: text
-                for param, text in written(presets.palette_state(name)).items()
-                if settings.get(param) != text
+                for param, text in written(
+                    presets.palette_state(name, include_compare=True)
+                ).items()
+                if {**settings, **implied}.get(param) != text
             }
             for name in PALETTES
         }
     return {
         "settings": settings,
+        "implied": implied,
         "palettes": {name: own for name, own in palettes.items() if own},
+        "summary_fields": list(DEFAULT_SUMMARY_FIELDS),
     }
 
 

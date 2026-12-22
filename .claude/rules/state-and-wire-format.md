@@ -66,7 +66,8 @@ paths:
   and registers a migration in `settings_document.MIGRATIONS`.
 - **Changing a default setting adds a version of the link defaults.** Share
   leaves out settings at their default and writes `defaults=N`; the reader fills
-  them in from version N in `link_defaults.json`. Run
+  them in from version N in `link_defaults.json`. That covers the palettes, a
+  comparison's styles, the assumed setup and the trial summary's fields. Run
   `scripts/capture_golden.py --link-defaults` after changing one, and never edit
   a version that is on main (`tests/test_link_defaults.py`).
 - A plain model key survives while its control is unmounted. Seed the control

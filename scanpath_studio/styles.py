@@ -128,6 +128,14 @@ def get_app_css() -> str:
         position: absolute !important; width: 1px; height: 1px;
         overflow: hidden; clip-path: inset(50%); margin: 0 !important;
     }
+    /* Share link: its frame grows to show the whole link
+       (`url_state._render_share_link_widget`), and Streamlit holds the
+       frame's container at the embedded height. */
+    [data-testid="stElementContainer"]:has(> iframe[title="Shareable link with a copy button"]) {
+        height: auto !important;
+    }
+    /* Closed, the frame keeps the height it was embedded at. */
+    iframe[title="Shareable link with a copy button"] {height: 76px;}
     .stPlotlyChart {margin: 0 !important; padding: 0 !important;}
     /* Target parent containers */
     div[data-testid="stVerticalBlock"] > div:has(> div[data-testid="stPlotlyChart"]) {padding: 0 !important; margin: 0 !important; gap: 0 !important;}

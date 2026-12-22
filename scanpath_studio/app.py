@@ -60,10 +60,13 @@ if __package__ is None or __package__ == "":
         sys.path.insert(0, str(root))
 
 from scanpath_studio import (
+    authored_trials,
+    authoring_panel,
     data_source,
     dataset_credit,
     dataset_table,
     dialogs,
+    drawing_trials,
     loading,
     page_scripts,
     progress,
@@ -429,6 +432,7 @@ from scanpath_studio.url_state import (
     link_sets,
     link_setup_keys_for,
     render_share_body,
+    request_trial,
     resolve_link_compare_source,
     resolve_link_dataset,
     scope_link_setup,
@@ -3502,7 +3506,7 @@ def _on_data_source_pick() -> None:
 
 def _remember_authoring_return() -> None:
     source = st.session_state.get("data_source_choice") or fallback_source()
-    if source not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
+    if source != AUTHOR_CHOICE:
         st.session_state["_author_return_source"] = source
 
 
@@ -3517,7 +3521,7 @@ def _authoring_editor_open(data_choice: str) -> bool:
     """Whether ``data_choice`` renders the authoring editor instead of a view."""
     return data_choice == AUTHOR_CHOICE or bool(
         st.session_state.get(_AUTHOR_EDITING_KEY) == data_choice
-        and (data_choice in MANUAL_SAMPLE_CHOICES or _stored_authoring(data_choice))
+        and _is_drawing(data_choice)
     )
 
 
@@ -3526,6 +3530,11 @@ def _stored_authoring(name: str | None) -> str | None:
         "str | None",
         st.session_state.get("_datasets", {}).get(name, {}).get("authoring"),
     )
+
+
+def _is_drawing(token: str) -> bool:
+    """A dataset whose Edit action opens the canvas."""
+    return token in MANUAL_SAMPLE_CHOICES or bool(_stored_authoring(token))
 
 
 def _edit_authored_scanpath(token: str) -> None:
@@ -3557,9 +3566,15 @@ AUTHORING_FILE_NAME = "scanpath.json"
 
 
 def _forget_author_draft(source: str | None) -> None:
+    pending = st.session_state.get("_author_pending_upload")
+    if pending and pending[0] == source:
+        st.session_state.pop("_author_pending_upload")
+    if st.session_state.get("_author_editor_source") == source:
+        st.session_state.pop("_author_editor_source", None)
     discard_editor_value(f"author_dataset_name_{source}")
     for key in (
         "_manual_scanpath_drafts",
+        drawing_trials.BOOKS,
         "_author_history",
         "_author_draft_flags",
         _AUTHOR_STALE_TARGETS_KEY,
@@ -3569,7 +3584,11 @@ def _forget_author_draft(source: str | None) -> None:
 
 
 def _load_author_draft(
-    source: str, draft: tuple[Any, ...], stale: dict[str, Any] | None = None
+    source: str,
+    draft: tuple[Any, ...],
+    stale: dict[str, Any] | None = None,
+    *,
+    keep_canvas: bool = False,
 ) -> None:
     """Put ``draft`` — ``(text, layout, events)`` — on the authoring screen.
 
@@ -3585,6 +3604,13 @@ def _load_author_draft(
     st.session_state["_author_events_editor_revision"] = (
         int(st.session_state.get("_author_events_editor_revision", 0)) + 1
     )
+    # Each new document gets its own canvas mode, zoom and edit queue.
+    # Undo and redo stay on the same canvas.
+    if not keep_canvas:
+        st.session_state["_author_canvas_revision"] = st.session_state[
+            "_author_events_editor_revision"
+        ]
+        authoring_panel.reset(has_path=not events.empty)
     st.session_state.setdefault(_AUTHOR_STALE_TARGETS_KEY, {})[source] = dict(
         stale or {}
     )
@@ -3598,22 +3624,39 @@ def _step_author_history(source: str, *, redo: bool = False) -> None:
         flags = st.session_state.setdefault("_author_draft_flags", {})
         after.append((drafts[source], flags.get(source, {})))
         drafts[source], flags[source] = before.pop()
-        _load_author_draft(source, drafts[source], flags[source])
+        _load_author_draft(source, drafts[source], flags[source], keep_canvas=True)
 
 
 def _upload_author_draft(source: str) -> None:
-    from scanpath_studio.authoring import parse_authoring_document
+    from scanpath_studio.authored_trials import parse_trials
 
     uploaded = st.session_state.get(f"author_restore_upload_{source}")
     st.session_state.pop("_author_upload_error", None)
+    st.session_state.pop("_author_pending_upload", None)
     if uploaded is None:
         return
     try:
-        document = parse_authoring_document(uploaded.getvalue().decode("utf-8"))
+        trials = parse_trials(uploaded.getvalue().decode("utf-8"))
     except (ValueError, OverflowError) as exc:
         st.session_state["_author_upload_error"] = str(exc)
         return
-    _load_author_draft(source, (document.text, document.layout, document.events))
+    active = st.session_state[drawing_trials.BOOKS][source]
+    if authored_trials.simple(active.trials) and authored_trials.simple(trials):
+        trial = trials[0]
+        _load_author_draft(source, (trial.text, trial.layout, trial.events))
+    elif (
+        not authored_trials.simple(active.trials)
+        or active.current.text
+        or not active.current.events.empty
+    ):
+        st.session_state["_author_pending_upload"] = (source, trials)
+    else:
+        drawing_trials.Drawing.open(source, trials).activate(source, 0)
+
+
+def _replace_drawing() -> None:
+    source, trials = st.session_state.pop("_author_pending_upload")
+    drawing_trials.Drawing.open(source, trials).activate(source, 0)
 
 
 def _try_author_sentence() -> None:
@@ -3643,7 +3686,7 @@ def _reset_author_fixations(source: str, words: pd.DataFrame) -> None:
 def _save_authored_dataset(
     requested: str, payload: dict[str, Any], *, as_copy: bool = False
 ) -> None:
-    from scanpath_studio.authoring import canvas_size, parse_authoring_document
+    from scanpath_studio.authored_trials import parse_trials, trial_canvas
     from scanpath_studio.wizard import new_dataset_token, safe_dataset_name
 
     requested = (requested or "My saved scanpath").strip()
@@ -3660,16 +3703,23 @@ def _save_authored_dataset(
         name = cast("str", source)
         previous = stored[name]
         changes = {k: payload[k] for k in ("words", "fixations", "authoring")}
+        if "filter_fields" in payload and previous.get("filter_fields", ()) is not None:
+            fields = [
+                k
+                for k in previous.get("filter_fields", ())
+                if k not in ("condition", "trial_name")
+            ]
+            changes["filter_fields"] = [*fields, *payload["filter_fields"]]
         # Follow the new drawing's dimensions if the screen still matches the
         # old drawing. Keep any independently configured screen or other table.
         if not previous.get("setup"):
             changes["setup"] = payload["setup"]
         else:
             screen = SetupSnapshot.from_dict(previous["setup"]).canvas
-            if screen != SetupSnapshot.from_dict(payload["setup"]).canvas:
-                original = parse_authoring_document(previous["authoring"])
-                if screen == canvas_size(previous["words"], original.layout):
-                    changes["setup"] = payload["setup"]
+            if screen != SetupSnapshot.from_dict(
+                payload["setup"]
+            ).canvas and screen == trial_canvas(parse_trials(previous["authoring"])):
+                changes["setup"] = payload["setup"]
         stored[name] = {**previous, **changes}
     else:
         name = new_dataset_token(safe_dataset_name(requested))
@@ -3753,6 +3803,49 @@ def enter_manual_dataset() -> None:
     st.session_state["main_nav"] = VIEW_SCANPATH
 
 
+def render_draw_button(key: str, *, stretch: bool = True) -> None:
+    """Both Add dataset menus and Open your recordings share one draft."""
+    draft = st.session_state.get("_manual_scanpath_drafts", {}).get(AUTHOR_CHOICE)
+    drawing = st.session_state.get(drawing_trials.BOOKS, {}).get(AUTHOR_CHOICE)
+    resume = draft is not None and (
+        draft[0].strip()
+        or not draft[2].empty
+        or (drawing is not None and not authored_trials.simple(drawing.trials))
+    )
+    st.button(
+        "Resume drawing" if resume else "Draw a scanpath",
+        icon=ICONS["author"],
+        key=key,
+        help="Continue the unsaved drawing you started in this session."
+        if resume
+        else "Write a passage and place fixations, or draw on a blank canvas.",
+        on_click=enter_manual_dataset,
+        width="stretch" if stretch else "content",
+    )
+
+
+def _show_draw_this_reading(current: str | None) -> bool:
+    """Only Scanpath View's dataset picker has a trial beside it."""
+    return bool(
+        current == EXAMPLE_CHOICE and st.session_state.get("main_nav") == VIEW_SCANPATH
+    )
+
+
+def _draw_example_button(actions: DeltaGenerator | None = None) -> None:
+    """Draw the selected Example study reading from + or Current dataset."""
+    (actions if actions is not None else st).button(
+        "Draw this reading",
+        icon=ICONS["author"],
+        key="data_draw_example_reading"
+        if actions is not None
+        else "draw_example_reading",
+        on_click=_draw_example_reading,
+        help="Edit this passage and its fixations. Undo brings back your previous "
+        "draft. Saving creates a new dataset and leaves the Example study unchanged.",
+        width="content" if actions is not None else "stretch",
+    )
+
+
 def leave_add_data_wizard() -> None:
     """Abandon the add-dataset wizard and go back to the previous source.
 
@@ -3807,7 +3900,7 @@ def discard_and_leave_wizard(destination: str) -> None:
 
 
 def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
-    """Render the dataset picker, its + creation menu and the Tables button.
+    """Render the dataset picker, its + menu, Tables and, for drawings, Edit.
 
     The menu sits between the dataset and trial selectors; the button opens
     the Data Management page on the dataset's tables. Creation goes
@@ -3870,19 +3963,32 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
     )
     # The menu opens as wide as the longest dataset name.
     widen_menu("data_source_picker", [_entry_label(entry) for entry in entries])
-    # The help icon sits in the label row, right-aligned over +, not beside the
-    # label: the bottom-aligned row keeps + level with the picker, so the icon
-    # lands on the label's line.
+    # Use the label row for Edit drawing so the dataset name keeps its
+    # width even in the narrow trial picker. Other datasets have help over +.
     add_col = box.container(width="content", horizontal_alignment="right", gap=None)
-    add_col.markdown(
-        "",
-        width="content",
-        help=(
-            "The dataset the app is showing. Use + to draw a scanpath, import "
-            "files or open a public dataset. Rename datasets, or remove ones you "
-            f"added, on the {ICONS['view_data']} Data Management page."
-        ),
-    )
+    tables = box
+    if current and _is_drawing(current):
+        add_col.button(
+            "Edit drawing",
+            icon=ICONS["author"],
+            type="tertiary",
+            key="edit_drawing_btn",
+            on_click=_edit_authored_scanpath,
+            args=(current,),
+        )
+        add_col = tables = add_col.container(
+            horizontal=True, gap="xsmall", width="content", wrap=False
+        )
+    else:
+        add_col.markdown(
+            "",
+            width="content",
+            help=(
+                "The dataset the app is showing. Use + to draw a scanpath, import "
+                "files or open a public dataset. Rename datasets, or remove ones you "
+                f"added, on the {ICONS['view_data']} Data Management page."
+            ),
+        )
     # Named for screen readers; `styles.py` clips the name, so + is
     # still all that is drawn.
     with add_col.popover(
@@ -3892,14 +3998,9 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
         wrap=True,
         key="add_dataset_menu",
     ):
-        st.button(
-            "Draw a scanpath",
-            icon=ICONS["author"],
-            key="add_manual_dataset_btn",
-            help="Write a text and place its fixations, or resume your manual scanpath.",
-            on_click=enter_manual_dataset,
-            width="stretch",
-        )
+        render_draw_button("add_manual_dataset_btn")
+        if _show_draw_this_reading(current):
+            _draw_example_button()
         st.button(
             "Import files",
             icon=ICONS["upload"],
@@ -3910,7 +4011,7 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
         )
         _public_dataset_button("open_public_dataset_btn")
     # Icon-only: `spoken` names it for screen readers and is clipped from view.
-    box.button(
+    tables.button(
         spoken("Open the data tables"),
         icon=ICONS["data_tables"],
         key="open_data_tables_btn",
@@ -3920,26 +4021,34 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
         args=("Tables",),
         disabled=empty,
     )
-    _render_dataset_menu(host if host is not None else st.container(), empty=empty)
+    _render_dataset_menu(host if host is not None else st.container(), current=current)
 
 
 #: The right-click menu of the dataset picker.
 DATASET_MENU_KEY = "context_menu_dataset"
 
 
-def _render_dataset_menu(host: DeltaGenerator, *, empty: bool) -> None:
-    """The dataset picker's right-click menu: the open dataset's pages on
-    Data Management. Drawn every run (empty with no dataset open)."""
+def _render_dataset_menu(host: DeltaGenerator, *, current: str | None) -> None:
+    """The open dataset's drawing actions and Data Management pages."""
     from scanpath_studio import context_menu
 
+    drawing = None
+    if _show_draw_this_reading(current):
+        drawing = context_menu.Item("draw", "Draw this reading", _draw_example_reading)
+    elif current and _is_drawing(current):
+        drawing = context_menu.Item(
+            "edit", "Edit drawing", partial(_edit_authored_scanpath, current)
+        )
     menus = (
         []
-        if empty
+        if current in (None, NO_DATASET_CHOICE)
         else [
             context_menu.Menu(
                 "data_source_picker",
                 "Dataset",
                 [
+                    drawing,
+                    None,
                     context_menu.Item(
                         "overview",
                         "Open in Data Management",
@@ -4700,24 +4809,17 @@ def render_dataset_inspection_head(token: str) -> None:
         row = st.container(horizontal=True, vertical_alignment="center")
         row.subheader(md_literal(name), anchor=False, width="stretch")
         actions = row.container(horizontal=True, width="content", gap="xsmall")
-        drawing = token in MANUAL_SAMPLE_CHOICES or _stored_authoring(token)
-        actions.button(
-            "Edit drawing" if drawing else "Edit dataset",
-            icon=ICONS["edit"],
-            key="data_edit_current",
-            on_click=_edit_open_dataset,
-            args=(token,),
-        )
-        if token == EXAMPLE_CHOICE:
+        # An unsaved draft already has its canvas above the tables.
+        if token != AUTHOR_CHOICE:
             actions.button(
-                "Draw this reading",
-                icon=ICONS["author"],
-                key="data_draw_example_reading",
-                on_click=_draw_example_reading,
-                help="Open the selected reading's passage in the drawing editor, "
-                "to change its text or move its fixations. Saving makes a "
-                "dataset of your own; the Example study stays as it is.",
+                "Edit drawing" if _is_drawing(token) else "Edit dataset",
+                icon=ICONS["edit"],
+                key="data_edit_current",
+                on_click=_edit_open_dataset,
+                args=(token,),
             )
+        if token == EXAMPLE_CHOICE:
+            _draw_example_button(actions)
         if _stored_authoring(token):
             actions.button(
                 "Dataset settings",
@@ -5711,9 +5813,7 @@ def _edit_open_dataset(token: str, *, settings_only: bool = False) -> None:
     for the mapping editor's "editing <name>". The manual sample has no mapping
     to edit: its editor is the authoring canvas.
     """
-    if not settings_only and (
-        token in MANUAL_SAMPLE_CHOICES or _stored_authoring(token)
-    ):
+    if not settings_only and _is_drawing(token):
         _edit_authored_scanpath(token)
         return
     if not st.session_state.get(DATASET_EDITOR_OPEN_KEY):
@@ -6066,7 +6166,9 @@ def _render_dataset_row_menus(
                         "open", "Open", partial(_open_dataset_row, row.token)
                     ),
                     context_menu.Item(
-                        "edit", "Edit…", partial(_edit_dataset_row, row.token)
+                        "edit",
+                        "Edit drawing" if _is_drawing(row.token) else "Edit…",
+                        partial(_edit_dataset_row, row.token),
                     ),
                     context_menu.copy_item("copy", "Copy name", row.name),
                     None,
@@ -6085,7 +6187,7 @@ def _render_dataset_row_menus(
 
 def _dataset_edit_help(row: DatasetRow, short: str) -> str:
     """The hover text of a row's ✏️."""
-    if row.token in MANUAL_SAMPLE_CHOICES or _stored_authoring(row.token):
+    if _is_drawing(row.token):
         return (
             "Open the editor to change the text, drag fixations, or edit their timing."
         )
@@ -6878,33 +6980,47 @@ def _open_author_draft(source: str, drafts: dict[str, Any]) -> None:
     """Put ``source``'s draft on the authoring screen when the editor switches
     to it: its saved drawing when that changed, else the draft kept in the
     session, else a bundled sample or an empty canvas."""
+    from scanpath_studio.authored_trials import AuthoredTrial, parse_trials
     from scanpath_studio.authoring import (
         DEFAULT_LAYOUT,
         default_events,
-        parse_authoring_document,
         sample_draft,
     )
 
     saved = _stored_authoring(source)
     draft = drafts.get(source)
     saved_base = st.session_state.setdefault("_author_saved_base", {})
+    drawing = st.session_state.get(drawing_trials.BOOKS, {}).get(source)
     reload_saved = saved and (draft is None or saved_base.get(source) != saved)
     if reload_saved:
         saved_base[source] = saved
-        restored = parse_authoring_document(saved)
-        draft = (restored.text, restored.layout, restored.events)
-        drafts[source] = draft
-        st.session_state.setdefault("_author_history", {}).pop(source, None)
+        drawing = drawing_trials.Drawing.open(source, parse_trials(saved), saved=True)
+        reading = split_reading_key(st.session_state.get(SINGLE_TRIAL_ID))
+        index = next(
+            (
+                i
+                for i, t in enumerate(drawing.trials)
+                if (t.participant_id, t.trial_id) == reading
+            ),
+            0,
+        )
+        drawing.activate(source, index)
+        draft = drafts[source]
     elif draft is None and source in MANUAL_SAMPLE_CHOICES:
         draft = sample_draft(source)
     elif draft is None:
         draft = ("", dict(DEFAULT_LAYOUT), default_events(pd.DataFrame()))
+    if drawing is None:
+        drawing = drawing_trials.Drawing.open(source, [AuthoredTrial(*draft)])
     flags = (
         {}
         if reload_saved
         else st.session_state.get("_author_draft_flags", {}).get(source)
     )
     _load_author_draft(source, draft, flags)
+    st.session_state["_author_selected_fixation"] = drawing.pages[
+        drawing.index
+    ].selected
     st.session_state.pop("_author_upload_error", None)
     st.session_state["_author_editor_source"] = source
 
@@ -6945,6 +7061,15 @@ def _render_author_starters(source: str) -> None:
             on_change=_upload_author_draft,
             args=(source,),
         )
+        pending = st.session_state.get("_author_pending_upload")
+        if pending and pending[0] == source:
+            st.warning("Loading this file replaces all trials and their undo history.")
+            st.button("Replace drawing", on_click=_replace_drawing)
+            st.button(
+                "Keep current drawing",
+                on_click=st.session_state.pop,
+                args=("_author_pending_upload", None),
+            )
     if error := st.session_state.get("_author_upload_error"):
         st.error(f"Couldn't restore this file: {error}")
 
@@ -6982,98 +7107,56 @@ def _render_author_text() -> tuple[str, dict[str, Any]]:
     return text, layout
 
 
-def _render_author_word_boxes(words: pd.DataFrame) -> None:
-    """Show the word boxes the stimulus text lays out, in an expander."""
-    with st.expander("Word boxes", expanded=False):
-        if words.empty:
-            st.info(
-                "Enter stimulus text to create word boxes. An empty canvas also works."
-            )
-        else:
-            line_count = int(words["line_idx"].max()) + 1
-            st.caption(
-                f"{plural(len(words), 'word')} across {plural(line_count, 'line')}. "
-                "Words are numbered from 1, lines from 0. Blank lines are kept."
-            )
-            st.dataframe(
-                words[["text", "word_id", "line_idx", "x", "y", "width", "height"]],
-                alt="Word numbers and screen positions for the passage.",
-                hide_index=True,
-                width="stretch",
-                column_config={
-                    "text": "Word",
-                    "word_id": "Word number",
-                    "line_idx": "Line",
-                    "x": "X (px)",
-                    "y": "Y (px)",
-                    "width": "Width (px)",
-                    "height": "Height (px)",
-                },
-            )
-
-
 def _track_author_text_edit(
     source: str,
-    drafts: dict[str, Any],
+    current: pd.DataFrame,
     *,
     text: str,
     words: pd.DataFrame,
     layout: dict[str, Any],
-) -> None:
-    """Seed the fixations on a fresh editor, or flag the fixations whose target
-    word a text edit changed."""
+) -> pd.DataFrame:
+    """Follow unambiguous word moves only after reading the full grid delta."""
     from scanpath_studio.authoring import (
-        default_events,
         follow_target_words,
         layout_text,
         stale_target_words,
     )
 
-    events_text = st.session_state.get("_author_text_for_events")
-    if events_text is None:
-        # A fresh editor: one fixation per word to start from.
-        st.session_state.setdefault("_authored_events_frame", default_events(words))
-        st.session_state.setdefault("_author_events_editor_revision", 0)
-        st.session_state["_author_text_for_events"] = text
-    elif events_text != text:
-        # Editing the text keeps every authored fixation — id, X/Y, order and
-        # duration. Only a target word can go out of date, and that is flagged
-        # below rather than regenerated. The current table is the base for the
-        # flag: `_authored_events_frame` lags behind the table's own edits.
-        previous_draft = drafts.get(source)
-        current = previous_draft[2] if previous_draft else None
-        stale = st.session_state.setdefault(_AUTHOR_STALE_TARGETS_KEY, {}).setdefault(
-            source, {}
-        )
-        before = layout_text(events_text, **layout)
-        found = stale_target_words(before, words, current)
-        if current is not None:
-            updated = follow_target_words(before, words, current, stale)
-            if updated is not current:
-                st.session_state["_authored_events_frame"] = updated.reset_index(
-                    drop=True
-                )
-                st.session_state["_author_events_editor_revision"] += 1
-                moved = updated["word_id"].ne(current["word_id"]).fillna(False)
-                for fixation_id in updated.loc[moved, "fixation_id"]:
-                    found.pop(int(fixation_id), None)
-        # An entry already flagged keeps the word it named first, so undoing
-        # the edit (or fixing it in two steps) resolves it.
-        for fixation_id, entry in found.items():
-            stale.setdefault(fixation_id, entry)
-        st.session_state["_author_text_for_events"] = text
+    events_text = st.session_state["_author_text_for_events"]
+    if events_text == text:
+        return current
+
+    stale = st.session_state.setdefault(_AUTHOR_STALE_TARGETS_KEY, {}).setdefault(
+        source, {}
+    )
+    before = layout_text(events_text, **layout)
+    found = stale_target_words(before, words, current)
+    updated = follow_target_words(before, words, current, stale)
+    if updated is not current:
+        st.session_state["_authored_events_frame"] = updated.reset_index(drop=True)
+        st.session_state["_author_events_editor_revision"] += 1
+        moved = updated["word_id"].ne(current["word_id"]).fillna(False)
+        for fixation_id in updated.loc[moved, "fixation_id"]:
+            found.pop(int(fixation_id), None)
+    # Keep the original word so putting the passage back resolves the flag.
+    for fixation_id, entry in found.items():
+        stale.setdefault(fixation_id, entry)
+    st.session_state["_author_text_for_events"] = text
+    return updated
 
 
 def _render_author_fixation_table(
     seed: pd.DataFrame, *, last_word: int, editor_revision: int
 ) -> pd.DataFrame:
     """Draw the Fixation table over ``seed``; return the table as edited."""
-    fixation_table = st.expander("Fixation table", expanded=False)
+    fixation_table = st.expander(
+        "Edit fixation rows", key="author_full_table", on_change="rerun"
+    )
     fixation_table.caption(
         "Each row is a fixation. **Order** sets the reading sequence. "
         "The fixation ID stays the same when you change the order. "
         + (
-            f"Choose a **Target word** (1–{last_word}) from **Word boxes**, "
+            f"Enter the **Target word** ID (1–{last_word}) shown under **Words**, "
             "or leave it blank. Leave X and Y blank to center the marker on its word."
             if last_word
             else "Enter X and Y in pixels to place a marker. Add text to assign target words."
@@ -7093,7 +7176,7 @@ def _render_author_fixation_table(
         hide_index=True,
         column_config={
             "fixation_id": st.column_config.NumberColumn(
-                "Fixation id",
+                "Fixation ID",
                 disabled=True,
                 help="The fixation's fixed number, shared by the canvas and this table.",
             ),
@@ -7103,22 +7186,23 @@ def _render_author_fixation_table(
                 step=1,
                 help="Reading order. Each fixation needs a unique whole number.",
             ),
+            # Changing a dynamic grid's column limits discards the pending
+            # edits whenever the passage gains or loses a word.
             "word_id": st.column_config.NumberColumn(
                 "Target word (optional)",
                 min_value=1,
-                max_value=last_word or 1,
                 step=1,
                 help=(
-                    "Optional: the word this fixation belongs to, counting from 1. "
-                    "It does not move the marker."
+                    "Use the ID shown in Words. Changing the target keeps the marker in place."
                 ),
             ),
             "x": st.column_config.NumberColumn(
                 "X (px)",
-                help="Horizontal screen coordinate; independent of target word.",
+                help="Horizontal position in pixels. Moving the marker keeps its target word.",
             ),
             "y": st.column_config.NumberColumn(
-                "Y (px)", help="Vertical screen coordinate; independent of target word."
+                "Y (px)",
+                help="Vertical position in pixels. Moving the marker keeps its target word.",
             ),
             "duration_ms": st.column_config.NumberColumn(
                 "Duration (ms)",
@@ -7144,7 +7228,7 @@ def _reconcile_author_events(
         effective_events, selected = reconcile_event_table(events, selected)
     except ValueError as exc:
         st.error(
-            f"Fix the Fixation table before these edits can be drawn or saved: {exc}"
+            f"Correct the entries under **Edit fixation rows** to draw or save. {exc}"
         )
         effective_events, selected = reconcile_event_table(seed, selected)
         events_valid = False
@@ -7162,6 +7246,11 @@ def _render_author_event_problems(words: pd.DataFrame, events: pd.DataFrame) -> 
     for problem in event_problems(words, events):
         if not problem.startswith(("Fixation id", "Order")):
             st.warning(problem)
+    if pd.to_numeric(events["word_id"], errors="coerce").gt(len(words)).any():
+        st.warning(
+            "A target ID is outside this passage. Choose an ID from Words or leave "
+            "the cell blank. A marker with no matching word is saved without a target."
+        )
     dropped = unusable_event_rows(words, events)
     if dropped:
         st.caption(
@@ -7224,6 +7313,15 @@ def _apply_author_canvas_event(
     """Apply an edit made on the canvas and rerun, or say why it can't apply."""
     from scanpath_studio.authoring import apply_authoring_event
 
+    action = canvas_event.get("type")
+    if action == "inspect_word":
+        word = canvas_event.get("word_id")
+        authoring_panel.canvas_selection(
+            "inspect_word", word if isinstance(word, int) else None
+        )
+        st.session_state["_authored_events_frame"] = effective_events
+        st.session_state["_author_events_editor_revision"] = editor_revision + 1
+        st.rerun()
     try:
         updated, selected = apply_authoring_event(
             effective_events,
@@ -7233,6 +7331,7 @@ def _apply_author_canvas_event(
     except ValueError as exc:
         st.error(f"That canvas edit couldn't be applied: {exc}")
     else:
+        authoring_panel.canvas_selection(str(action))
         st.session_state["_authored_events_frame"] = updated
         st.session_state["_author_selected_fixation"] = selected
         # A data editor's browser delta is keyed against the frame it first
@@ -7319,6 +7418,9 @@ def _save_author_draft(
             "fixations": fixations,
             "raw_gaze": pd.DataFrame(),
             "authoring": document,
+            "filter_fields": [
+                name for name in ("condition", "trial_name") if name in fixations
+            ],
             "setup": setup.to_dict(),
         },
         as_copy=as_copy,
@@ -7406,7 +7508,7 @@ def _render_author_passage(
 def _author_save_hint(*, invalid: bool, empty: bool, named: bool) -> str:
     """Explain the next step beside the save button, even when disabled."""
     if invalid:
-        return "Correct the rows in the **Fixation table** below to save."
+        return "Correct the rows under **Edit fixation rows** to save."
     if empty:
         return "Add at least one fixation to save. You can still download a draft."
     if named:
@@ -7414,107 +7516,60 @@ def _author_save_hint(*, invalid: bool, empty: bool, named: bool) -> str:
     return "Save to open your drawing in Scanpath View. Download a draft to edit it on another computer."
 
 
-def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Standalone editor whose result joins the ordinary plot/export pipeline."""
-    from scanpath_studio.authoring import (
-        authored_fixations,
-        authoring_json,
-        canvas_size,
-        default_events,
-        draft_filename,
-    )
-    from scanpath_studio.authoring_component import render_authoring_canvas
+def _author_save_panel(
+    source: str,
+    book: drawing_trials.Drawing,
+    *,
+    valid: bool,
+    dropped: bool,
+    editor_revision: int,
+) -> None:
+    """Keep unfinished trials downloadable, but never silently omit one on save."""
+    from scanpath_studio.authored_trials import trial_canvas, trial_frames, trials_json
+    from scanpath_studio.authoring import draft_filename
 
-    source = st.session_state.get("data_source_choice", AUTHOR_CHOICE)
-    drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
-    if st.session_state.get("_author_editor_source") != source:
-        _open_author_draft(source, drafts)
+    trials = book.trials
     named = bool(_stored_authoring(source))
     display_name = dataset_display_name(source)
-    _render_author_header(source, named=named, display_name=display_name)
-    passage, drawing = st.columns([1, 3])
-    with passage:
-        text, layout, words, starter = _render_author_passage(source)
-
-    _track_author_text_edit(source, drafts, text=text, words=words, layout=layout)
-    seed = st.session_state.get("_authored_events_frame", default_events(words))
-    # Read the tables before drawing. Surface any problems above Save.
-    notices = st.container()
-    save_panel = st.container(border=True)
-    editor_revision = int(st.session_state.get("_author_events_editor_revision", 0))
-    events = _render_author_fixation_table(
-        seed, last_word=len(words), editor_revision=editor_revision
+    incomplete = book.incomplete() if len(trials) > 1 else []
+    can_save = (
+        valid and not dropped and not incomplete and not book.current.events.empty
     )
-    _render_author_word_boxes(words)
-    with notices:
-        effective_events, selected, events_valid = _reconcile_author_events(
-            events, seed
+    # Notes, metadata and raw gaze on an existing dataset are keyed by the
+    # original participant and trial. Keep that dataset intact if a key goes.
+    copy_only = named and book.changed_identity()
+    if flagged := book.review_assignments():
+        st.warning(
+            f"Review assignments in {', '.join(flagged)} before saving. "
+            "Editing the passage changed which words those fixations point to."
         )
-        dropped = _render_author_event_problems(words, events)
-        _render_stale_author_targets(
-            source, words, effective_events, editor_revision=editor_revision
-        )
-
-    fixations = authored_fixations(words, effective_events)
-    _, canvas_height = canvas_size(words, layout)
-    with drawing:
-        canvas_event = render_authoring_canvas(
-            words,
-            fixations,
-            canvas_width=layout["canvas_width"],
-            canvas_height=canvas_height,
-            selected_fixation_id=selected,
-            revision=editor_revision,
-            editable=events_valid,
-            source=source,
-            right_to_left=bool(layout["right_to_left"]),
-        )
-    if canvas_event:
-        _apply_author_canvas_event(
-            canvas_event,
-            effective_events,
-            selected=selected,
-            editor_revision=editor_revision,
-        )
-
-    draft = (text, dict(layout), effective_events.copy())
-    undo, redo = _record_author_draft(source, drafts, draft, events_valid=events_valid)
-    with drawing:
-        _render_author_tools(
-            source,
-            words,
-            starter=starter,
-            has_events=not events.empty,
-            events_valid=events_valid,
-            can_undo=bool(undo),
-            can_redo=bool(redo),
-        )
-    can_save = events_valid and not fixations.empty and not dropped
-    actions = save_panel.container(horizontal=True, vertical_alignment="bottom")
+    actions = st.container(horizontal=True, vertical_alignment="bottom")
     with actions:
         requested_name = _render_author_name(
             source, named=named, display_name=display_name
         )
+    drawing_trials.review_trials(actions, book)
     save = actions.button(
         "Save changes" if named else "Save dataset",
         icon=ICONS["save"],
         key=f"save_authored_dataset_{source}_{editor_revision}",
         type="primary",
-        disabled=not can_save,
+        disabled=not can_save or copy_only,
     )
     as_copy = named and actions.button(
         "Save as copy",
         key=f"copy_authored_dataset_{source}_{editor_revision}",
         disabled=not can_save,
     )
-    document = authoring_json(text, effective_events, layout=layout)
-    if can_save and (save or as_copy):
+    document = trials_json(trials)
+    if can_save and (as_copy or (save and not copy_only)):
+        request_trial(book.current.participant_id, book.current.trial_id)
         _save_author_draft(
             source,
             requested_name,
-            tables=(words, fixations),
+            tables=trial_frames(trials),
             document=document,
-            canvas=(layout["canvas_width"], canvas_height),
+            canvas=trial_canvas(trials),
             as_copy=as_copy,
         )
     actions.download_button(
@@ -7525,18 +7580,135 @@ def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         icon=ICONS["download"],
         key=f"author_download_{source}",
         on_click="ignore",
-        disabled=not events_valid,
+        disabled=not valid,
         help=(
-            "The editable draft: text, layout, and every fixation with its id, "
-            "position, order and duration. Load it again with **Load a saved "
-            "draft**, or in a script with `load_authored_scanpath`."
+            "Keep every trial, including unfinished drawings. Reopen the file under "
+            "**Text → Load a saved draft** or with Python’s `load_authored_scanpath`."
         ),
     )
-    save_panel.caption(
-        _author_save_hint(
-            invalid=not events_valid or dropped, empty=fixations.empty, named=named
+    if incomplete:
+        st.caption(
+            f"Finish {', '.join(incomplete)} to save the dataset. Each trial needs at "
+            "least one fixation and a position for every marker. You can still download a draft."
         )
+    elif copy_only:
+        st.caption(
+            "A saved reading was removed or changed participant. Use **Save as copy** to keep the original dataset and its annotations intact."
+        )
+    else:
+        st.caption(
+            _author_save_hint(
+                invalid=not valid or dropped,
+                empty=book.current.events.empty,
+                named=named,
+            )
+        )
+
+
+def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The drawing editor. Only the active reading owns the canvas and row editor."""
+    from scanpath_studio.authored_trials import trial_frames
+    from scanpath_studio.authoring import authored_fixations, canvas_size
+    from scanpath_studio.authoring_component import render_authoring_canvas
+
+    source = st.session_state.get("data_source_choice", AUTHOR_CHOICE)
+    drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
+    if st.session_state.get("_author_editor_source") != source:
+        _open_author_draft(source, drafts)
+    book = cast(
+        "drawing_trials.Drawing", st.session_state[drawing_trials.BOOKS][source]
     )
+    _render_author_header(
+        source,
+        named=bool(_stored_authoring(source)),
+        display_name=dataset_display_name(source),
+    )
+    trial_bar = st.container(horizontal=True, vertical_alignment="center", gap="xsmall")
+    passage, drawing = st.columns([3, 7])
+    with passage:
+        text_tab, fixation_tab, word_tab = authoring_panel.tabs()
+        with text_tab:
+            text, layout, words, starter = _render_author_passage(source)
+
+    seed = st.session_state["_authored_events_frame"]
+    notices = st.container()
+    editor_revision = int(st.session_state["_author_events_editor_revision"])
+    events = _render_author_fixation_table(
+        seed, last_word=len(words), editor_revision=editor_revision
+    )
+    with notices:
+        effective_events, selected, events_valid = _reconcile_author_events(
+            events, seed
+        )
+        if events_valid:
+            effective_events = _track_author_text_edit(
+                source, effective_events, text=text, words=words, layout=layout
+            )
+            _render_stale_author_targets(
+                source, words, effective_events, editor_revision=editor_revision
+            )
+        dropped = _render_author_event_problems(
+            words, effective_events if events_valid else events
+        )
+    fixations = authored_fixations(words, effective_events)
+    with fixation_tab:
+        authoring_panel.fixation_table(words, fixations)
+    with word_tab:
+        side_event = authoring_panel.word_table(words, fixations, editable=events_valid)
+    _, canvas_height = canvas_size(words, layout)
+    with drawing:
+        canvas_event = render_authoring_canvas(
+            words,
+            fixations,
+            canvas_width=layout["canvas_width"],
+            canvas_height=canvas_height,
+            selected_fixation_id=selected,
+            revision=editor_revision,
+            editable=events_valid,
+            canvas_id=f"{source}_{st.session_state.get('_author_canvas_revision', 0)}",
+            right_to_left=bool(layout["right_to_left"]),
+            inspected_word_id=authoring_panel.inspected_word(),
+            reveal_selection=authoring_panel.reveal_selection(),
+        )
+    event = canvas_event or side_event
+    if event and events_valid:
+        _apply_author_canvas_event(
+            event,
+            effective_events,
+            selected=selected,
+            editor_revision=editor_revision,
+        )
+
+    draft = (text, dict(layout), effective_events.copy())
+    undo, redo = _record_author_draft(source, drafts, draft, events_valid=events_valid)
+    if events_valid:
+        book.update(source, dropped=dropped)
+    drawing_trials.trial_bar(trial_bar, source, book, valid=events_valid)
+    with drawing:
+        _render_author_tools(
+            source,
+            words,
+            starter=starter,
+            has_events=not events.empty,
+            events_valid=events_valid,
+            can_undo=bool(undo),
+            can_redo=bool(redo),
+        )
+    with st.container(border=True):
+        _author_save_panel(
+            source,
+            book,
+            valid=events_valid,
+            dropped=dropped,
+            editor_revision=editor_revision,
+        )
+    if editor_revision != st.session_state["_author_events_editor_revision"]:
+        # Remount the grid with any target IDs renumbered by the passage edit.
+        st.rerun()
+    if st.session_state.get("main_nav") != VIEW_SCANPATH and not authored_trials.simple(
+        book.trials
+    ):
+        return trial_frames(book.trials)
     return words, fixations
 
 
@@ -8859,15 +9031,7 @@ def _draw_add_dataset_menu(slot: DeltaGenerator) -> None:
     with slot.popover(
         "Add dataset", icon=ICONS["add"], type="primary", key="data_add_menu"
     ):
-        st.button(
-            "Draw a scanpath",
-            icon=ICONS["author"],
-            key="create_manual_scanpath_btn",
-            on_click=enter_manual_dataset,
-            help="Write a text and place its fixations by hand. Saved "
-            "scanpaths join the list of datasets.",
-            width="stretch",
-        )
+        render_draw_button("create_manual_scanpath_btn")
         st.button(
             "Import files",
             icon=ICONS["upload"],

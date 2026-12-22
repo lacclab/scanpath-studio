@@ -1,6 +1,6 @@
 """Right-click menus: one shared menu, drawn by the browser, for the rail's
-preset tiles, saved presets and layer rows, the trial picker and the Scanpath
-figure.
+preset tiles, saved presets and layer rows, the trial picker, the Scanpath
+figure and the drawing editor.
 
 Streamlit has no right-click event, so a small v2 component installs the menu
 on the page once (:data:`MENU_JS`, kept on ``window.__spsMenu``) and listens,
@@ -39,6 +39,9 @@ if TYPE_CHECKING:
 #: The component's widget key. Its slot is hidden by its own ``:host`` rule.
 #: Other parts of the page draw more instances, keyed ``context_menu_<part>``.
 MENU_KEY = "context_menu"
+
+#: The columns *Copy fixation values* writes in the figure and the drawing editor.
+MENU_COPY_HEADER = "fixation\tx\ty\tduration_ms"
 
 #: A rail settings menu (`controls._plot_menu` slug) to open on the next run,
 #: once the rail shows it. Set by :func:`open_settings`.
@@ -107,7 +110,7 @@ def css_key(key: str) -> str:
 MENU_JS = r"""
 const installMenu = () => {
   const w = window;
-  if (w.__spsMenu && w.__spsMenu.version === 3) return w.__spsMenu;
+  if (w.__spsMenu && w.__spsMenu.version === 4) return w.__spsMenu;
   const doc = document;
   if (!doc.getElementById('sps-context-menu-style')) {
     const style = doc.createElement('style');
@@ -136,6 +139,9 @@ const installMenu = () => {
     doc.head.appendChild(style);
   }
   let current = null;
+  // A canvas can ignore the press that closed a menu. Mark the event in
+  // document capture, before it reaches the canvas inside its shadow root.
+  const dismissals = new WeakSet();
 
   const close = (refocus = true) => {
     if (!current) return;
@@ -148,9 +154,10 @@ const installMenu = () => {
 
   // `x`, `y`: page (top document) pixels. `docs`: other documents (the
   // figure's iframe) whose clicks should also close the menu.
-  const show = ({ x, y, title, items, onPick, themeFrom, returnFocus, docs }) => {
+  const show = ({ x, y, title, items, onPick, themeFrom, returnFocus, docs, trigger }) => {
     close(false);
     if (!items || !items.length) return;
+    trigger?.setAttribute('aria-expanded', 'true');
     const el = doc.createElement('div');
     el.className = 'sps-context-menu';
     el.setAttribute('role', 'menu');
@@ -231,7 +238,12 @@ const installMenu = () => {
       e.preventDefault();
       e.stopPropagation();
     };
-    const onOutside = (e) => { if (!el.contains(e.target)) close(false); };
+    const onOutside = (e) => {
+      if (!el.contains(e.target) && !(trigger && e.composedPath().includes(trigger))) {
+        dismissals.add(e);
+        close(false);
+      }
+    };
     const onAway = () => close(false);
     // The press that opened the menu can focus a control and scroll it into
     // view: a scroll that soon is that, not the reader moving away.
@@ -249,6 +261,7 @@ const installMenu = () => {
     current = {
       el, returnFocus,
       cleanup: () => {
+        trigger?.setAttribute('aria-expanded', 'false');
         clearTimeout(timer);
         for (const d of all) d.removeEventListener('pointerdown', onOutside, true);
         w.removeEventListener('blur', onAway);
@@ -256,6 +269,9 @@ const installMenu = () => {
         doc.removeEventListener('scroll', onScroll, true);
       },
     };
+    // A component replacing its content can discard its own stale menu
+    // without closing a different component's menu.
+    return () => { if (current?.el === el) close(false); };
   };
 
   // A touch screen has no right click: a still press of half a second on
@@ -265,11 +281,14 @@ const installMenu = () => {
     const cancel = () => { clearTimeout(timer); timer = null; };
     const down = (e) => {
       if (e.pointerType !== 'touch') return;
-      start = [e.clientX, e.clientY];
+      // Across a shadow boundary e.target becomes the host after dispatch.
+      // Keep the actual element pressed inside the component.
+      const { clientX, clientY, target } = e;
+      start = [clientX, clientY];
       cancel();
       timer = setTimeout(() => {
         timer = null;
-        if (open(e.clientX, e.clientY, e.target)) api.lastLongPress = Date.now();
+        if (open(clientX, clientY, target)) api.lastLongPress = Date.now();
       }, 550);
     };
     const move = (e) => {
@@ -352,7 +371,8 @@ const installMenu = () => {
   const justLongPressed = () => Date.now() - (api.lastLongPress || 0) < 1000;
 
   const api = {
-    version: 3, show, close, longPress, openSettings, flash, copy, editable,
+    version: 4, show, close, longPress, openSettings, flash, copy, editable,
+    dismissedBy: e => dismissals.has(e),
     justLongPressed, lastLongPress: 0,
   };
   w.__spsMenu = api;

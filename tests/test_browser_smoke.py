@@ -2038,6 +2038,373 @@ def test_drawing_and_reassigning_a_fixation(app_url, browser):
         page.context.close()
 
 
+@pytest.fixture
+def drawing_page(app_url, browser):
+    """Start directly in Draw, with the second of two fixations selected."""
+    page = _open(browser, f"{app_url}/?source=author")
+    try:
+        page.get_by_role("button", name="Try a sentence").click()
+        canvas = page.locator(".authoring-canvas")
+        for index in range(2):
+            canvas.locator(".word-box").nth(index).click()
+            canvas.locator(f'.selected[data-fixation-id="{index + 1}"]').wait_for()
+        yield page
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_draw_canvas_fixation_menu_preserves_selection_until_a_pick(drawing_page):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    first = canvas.locator('.fixation[data-fixation-id="1"]')
+    menu = page.get_by_role("menu", name="Fixation 1 · 220 ms", exact=True)
+    for mode in ("Draw", "Select & move"):
+        page.get_by_role("button", name=mode, exact=True).click()
+        first.click(button="right")
+        menu.wait_for()
+        canvas.click(position={"x": 20, "y": 20})
+        menu.wait_for(state="hidden")
+        _settle(page)
+        assert canvas.locator(".fixation").count() == 2
+        assert canvas.locator(".selected").get_attribute("data-fixation-id") == "2"
+
+    first.press("Shift+F10")
+    menu.wait_for()
+    page.keyboard.press("Escape")
+    sync_api.expect(first).to_be_focused()
+    first.click(button="right")
+    menu.get_by_role("menuitem", name="Delete fixation", exact=True).click()
+    first.wait_for(state="detached")
+    page.get_by_role("button", name="Undo", exact=True).click()
+    first.wait_for()
+
+
+def test_draw_canvas_word_and_empty_space_menus(drawing_page):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    marker = canvas.locator('.fixation[data-fixation-id="2"]')
+    position = marker.get_attribute("cx"), marker.get_attribute("cy")
+    word = canvas.locator(".word-label").nth(2).text_content()
+    canvas.locator(".word-box").nth(2).click(button="right")
+    menu = page.get_by_role("menu", name=f"Word “{word}”", exact=True)
+    menu.get_by_role("menuitem", name="Set as target of fixation 2").click()
+    target = page.get_by_role("combobox", name="Target word", exact=True)
+    sync_api.expect(target).to_have_value("3")
+    assert (marker.get_attribute("cx"), marker.get_attribute("cy")) == position
+    assert canvas.locator(".assigned").get_attribute("data-word-id") == "3"
+
+    page.get_by_role("button", name="Select & move").click()
+    canvas.click(button="right", position={"x": 20, "y": 20})
+    menu = page.get_by_role("menu", name="Drawing area", exact=True)
+    menu.get_by_role("menuitem", name="Add fixation here").click()
+    canvas.locator('.selected[data-fixation-id="3"]').wait_for()
+    assert target.input_value() == ""
+
+
+def _marker_center(marker):
+    box = marker.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+@pytest.mark.parametrize("with_words", [False, True], ids=["blank", "word"])
+def test_draw_canvas_hold_and_drag_places_one_fixation_at_press(
+    app_url, browser, with_words
+):
+    page = _open(browser, f"{app_url}/?source=author")
+    try:
+        canvas = page.locator(".authoring-canvas")
+        words = canvas.locator(".word-box")
+        if with_words:
+            page.get_by_role("button", name="Try a sentence").click()
+            words.nth(2).wait_for()
+            x, y = _marker_center(words.first)
+            end_x, _ = _marker_center(words.nth(2))
+        else:
+            assert page.get_by_label("Stimulus text").input_value() == ""
+            box = canvas.bounding_box()
+            x, y = box["x"] + 140, box["y"] + 100
+            end_x = x + 60
+        x, y = round(x), round(y)
+        box = canvas.bounding_box()
+        pressed = x - box["x"], y - box["y"]
+        page.mouse.move(x, y)
+        page.mouse.down()
+        # Small hand movements during the hold should neither cancel nor move it.
+        page.mouse.move(x + 5, y)
+        preview = page.locator(".duration-popover strong")
+        sync_api.expect(preview).to_have_text("220 ms")
+        page.mouse.move(end_x, y, steps=6)
+        sync_api.expect(preview).not_to_have_text("220 ms")
+        adjusted = preview.inner_text().removesuffix(" ms")
+        assert float(adjusted) > 220
+        page.mouse.up()
+
+        sync_api.expect(page.locator(".duration")).to_have_value(adjusted)
+        marker = canvas.locator(".fixation")
+        sync_api.expect(marker).to_have_count(1)
+        box = canvas.bounding_box()
+        cx, cy = _marker_center(marker)
+        assert (cx - box["x"], cy - box["y"]) == pytest.approx(pressed, abs=1)
+        assert page.locator(".target").input_value() == ("1" if with_words else "")
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_draw_canvas_hold_on_existing_fixation_tolerates_drift(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=author")
+    try:
+        canvas = page.locator(".authoring-canvas")
+        canvas.click(position={"x": 160, "y": 100})
+        marker = canvas.locator('.fixation[data-fixation-id="1"]')
+        x, y = _marker_center(marker)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        # A little vertical drift before a horizontal drag should neither
+        # cancel the hold nor turn it into a vertical duration adjustment.
+        page.mouse.move(x, y + 5)
+        page.locator(".duration-popover").wait_for()
+        page.mouse.move(x + 50, y + 5, steps=25)
+        sync_api.expect(page.locator(".duration-popover strong")).to_have_text("320 ms")
+        page.mouse.up()
+        sync_api.expect(marker).to_have_accessible_name(
+            "1. No target word · 320 ms (ID 1)"
+        )
+        sync_api.expect(canvas.locator(".fixation")).to_have_count(1)
+        assert _marker_center(marker) == pytest.approx((x, y), abs=1)
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def _hold_by_touch(page, marker):
+    # Playwright's tap releases immediately. Send the press and release separately.
+    x, y = _marker_center(marker)
+    touch = page.context.new_cdp_session(page)
+    touch.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    touch.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
+    )
+    page.locator(".duration-popover").wait_for()
+    return touch
+
+
+def test_draw_canvas_touch_times_a_new_fixation_then_taps_again(drawing_page):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    x, y = _marker_center(canvas)
+    touch = _hold_by_touch(page, canvas)
+    touch.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchMove", "touchPoints": [{"x": x, "y": y + 50}]},
+    )
+    sync_api.expect(page.locator(".duration-popover strong")).to_have_text("120 ms")
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    sync_api.expect(page.locator(".duration")).to_have_value("120")
+    sync_api.expect(canvas.locator(".fixation")).to_have_count(3)
+    assert page.locator(".target").input_value() == ""
+    assert not page.get_by_role("menu").is_visible()
+    # A listener left over from the drag would swallow this ordinary tap.
+    touch.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchStart", "touchPoints": [{"x": x + 80, "y": y}]},
+    )
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    sync_api.expect(canvas.locator(".fixation")).to_have_count(4)
+    sync_api.expect(page.locator(".duration")).to_have_value("220")
+
+
+def test_draw_canvas_holding_a_marker_opens_its_menu_above_the_word(drawing_page):
+    page = drawing_page
+    page.get_by_role("button", name="Select & move").click()
+    first = page.locator('.fixation[data-fixation-id="1"]')
+    touch = _hold_by_touch(page, first)
+    menu = page.get_by_role("menu", name="Fixation 1 · 220 ms", exact=True)
+    assert not menu.is_visible()
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    menu.wait_for()
+    page.keyboard.press("Escape")
+    sync_api.expect(first).to_be_focused()
+    assert page.locator(".visits").input_value() == "2"
+
+
+@pytest.mark.parametrize("device", ["mouse", "touch", "touch-draw"])
+def test_draw_canvas_hold_and_drag_changes_only_duration(drawing_page, device):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    first = canvas.locator('.fixation[data-fixation-id="1"]')
+    position = first.get_attribute("cx"), first.get_attribute("cy")
+    indicator = page.locator(".duration-popover")
+    if device == "mouse":
+        # In Draw mode a hold on a marker must not add another visit.
+        x, y = _marker_center(first)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        indicator.wait_for()
+        sync_api.expect(indicator).to_contain_text("220 ms")
+        page.mouse.move(x + 60, y, steps=6)
+        sync_api.expect(indicator).not_to_contain_text("220 ms")
+        page.mouse.up()
+    else:
+        if device == "touch":
+            page.get_by_role("button", name="Select & move").click()
+        x, y = _marker_center(first)
+        touch = _hold_by_touch(page, first)
+        touch.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchMove", "touchPoints": [{"x": x, "y": y + 40}]},
+        )
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    sync_api.expect(page.locator(".visits")).to_have_value("1")
+    duration = float(page.locator(".duration").input_value())
+    if device == "mouse":
+        assert duration > 220
+    else:
+        assert 0 < duration < 220
+    assert not indicator.is_visible()
+    assert not page.get_by_role("menu").is_visible()
+    assert canvas.locator(".fixation").count() == 2
+    assert page.locator(".target").input_value() == "1"
+    assert (first.get_attribute("cx"), first.get_attribute("cy")) == position
+    # One Undo must reverse the whole drag, including every intermediate step.
+    page.get_by_role("button", name="Undo", exact=True).click()
+    sync_api.expect(first).to_have_accessible_name(re.compile(r"220 ms \(ID 1\)"))
+    assert canvas.locator(".fixation").count() == 2
+
+
+def test_draw_canvas_escape_cancels_a_hold_and_immediate_drag_moves(drawing_page):
+    page = drawing_page
+    page.get_by_role("button", name="Select & move").click()
+    first = page.locator('.fixation[data-fixation-id="1"]')
+    x, y = _marker_center(first)
+    original_y = first.get_attribute("cy")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    indicator = page.locator(".duration-popover")
+    indicator.wait_for()
+    page.mouse.move(x + 60, y)
+    page.keyboard.press("Escape")
+    sync_api.expect(indicator).to_be_hidden()
+    page.mouse.up()
+    assert page.locator(".visits").input_value() == "2"
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + 48)
+    page.mouse.up()
+    sync_api.expect(page.locator(".visits")).to_have_value("1")
+    assert float(first.get_attribute("cy")) > float(original_y)
+    assert page.locator(".duration").input_value() == "220"
+    assert page.locator(".target").input_value() == "1"
+
+
+def test_draw_canvas_download_immediately_after_a_duration_drag(drawing_page):
+    import json
+
+    page = drawing_page
+    second = page.locator('.fixation[data-fixation-id="2"]')
+    x, y = _marker_center(second)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.locator(".duration-popover").wait_for()
+    page.mouse.move(x - 50, y)
+    sync_api.expect(page.locator(".duration")).to_have_value("120")
+    page.mouse.up()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download draft (JSON)").click()
+    events = json.loads(download.value.path().read_text())["fixations"]
+    assert [e["duration_ms"] for e in events] == [220, 120]
+
+
+def test_draw_canvas_quick_swipe_in_draw_pans_from_a_marker(drawing_page):
+    page = drawing_page
+    page.get_by_role("button", name="200%", exact=True).click()
+    second = page.locator('.fixation[data-fixation-id="2"]')
+    x, y = _marker_center(second)
+    touch = page.context.new_cdp_session(page)
+    touch.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    for kind, delta in [("touchStart", 0), ("touchMove", 65), ("touchMove", 100)]:
+        touch.send(
+            "Input.dispatchTouchEvent",
+            {"type": kind, "touchPoints": [{"x": x - delta, "y": y}]},
+        )
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    view = page.get_by_role("region", name="Drawing area")
+    page.wait_for_function("el => el.scrollLeft > 0", arg=view.element_handle())
+    assert page.locator(".authoring-canvas .fixation").count() == 2
+    assert page.locator(".duration").input_value() == "220"
+
+
+def test_draw_tables_inspect_before_assigning_and_link_back_to_the_marker(drawing_page):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    selected = canvas.locator(".fixation.selected")
+    target = page.get_by_role("combobox", name="Target word", exact=True)
+    fixations = page.get_by_role("tab", name="Fixations", exact=True)
+    fixations.click()
+    grid = page.locator(".st-key-author_fixations_table")
+    grid.wait_for()
+    # The grid draws its cells on a canvas. Click the first target word,
+    # one row below the header, away from the selection checkbox.
+    grid.click(position={"x": 120, "y": 52})
+    sync_api.expect(selected).to_have_attribute("data-fixation-id", "1")
+    position = selected.get_attribute("cx"), selected.get_attribute("cy")
+    word = canvas.locator(".word-box").nth(1)
+    word.press("Enter")
+    assign = page.get_by_role("button", name="Assign to fixation 1", exact=True)
+    assign.wait_for()
+    sync_api.expect(canvas.locator(".fixation.inspected")).to_have_count(1)
+    assert selected.get_attribute("data-fixation-id") == "1"
+    assert target.input_value() == "1"
+    assign.click()
+    sync_api.expect(target).to_have_value("2")
+    assert (selected.get_attribute("cx"), selected.get_attribute("cy")) == position
+    word.press("Enter")
+    sync_api.expect(canvas.locator(".fixation.inspected")).to_have_count(2)
+    page.get_by_role("tabpanel", name="Words").get_by_role(
+        "button", name="2", exact=True
+    ).click()
+    sync_api.expect(selected).to_have_attribute("data-fixation-id", "2")
+    sync_api.expect(fixations).to_have_attribute("aria-selected", "true")
+
+
+def test_draw_canvas_loading_a_reading_starts_in_select_mode(drawing_page):
+    page = drawing_page
+    page.get_by_text("Start from an Example study reading", exact=True).click()
+    page.get_by_role("button", name="Use this reading").click()
+    edit = page.get_by_role("button", name="Select & move")
+    sync_api.expect(edit).to_have_attribute("aria-pressed", "true")
+    canvas = page.locator(".authoring-canvas")
+    count = canvas.locator(".fixation").count()
+    assert count > 2
+    # A late fixation should bring its row into view in the adjacent table.
+    canvas.locator(".fixation").last.press("Enter")
+    grid = page.locator(".st-key-author_fixations_table .dvn-scroller")
+    grid.wait_for()
+    page.wait_for_function(
+        "grid => grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 35",
+        arg=grid.element_handle(),
+    )
+    first = canvas.locator(".fixation").first
+    first_id = first.get_attribute("data-fixation-id")
+    first.click()
+    sync_api.expect(canvas.locator(".selected")).to_have_attribute(
+        "data-fixation-id", first_id
+    )
+    page.wait_for_function("grid => grid.scrollTop === 0", arg=grid.element_handle())
+    assert canvas.locator(".fixation").count() == count
+    layers = page.get_by_role("button", name="Layers", exact=True)
+    layers.click()
+    page.get_by_role("menuitemcheckbox", name="Saccades").click()
+    assert not canvas.locator(".path").is_visible()
+    layers.click()
+    sync_api.expect(layers).to_have_attribute("aria-expanded", "true")
+    layers.click()
+    sync_api.expect(layers).to_have_attribute("aria-expanded", "false")
+
+
 def test_a_subtab_switch_keeps_the_tab_bar_in_place(app_url, browser):
     """Scrolled to the bottom of a tall subtab, a switch to a shorter one
     leaves the tab bar where it was on screen. Only the selected subtab is

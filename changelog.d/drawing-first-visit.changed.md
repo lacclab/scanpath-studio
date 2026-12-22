@@ -1,1 +1,1 @@
-Draw a scanpath offers a practice sentence, shows the fixation count and total duration, and lets you change target words or clear the path while keeping the text.
+Draw a scanpath offers a practice sentence, shows the fixation count and total duration, and lets you right-click fixations, words and empty space without changing your selection. Resume a draft or edit a saved drawing directly from Scanpath View.

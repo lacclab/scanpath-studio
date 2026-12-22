@@ -147,6 +147,16 @@ def test_only_a_row_without_xy_or_valid_target_is_unusable():
     assert len(authored_fixations(words, events)) == 1
 
 
+def test_placing_a_timed_fixation_keeps_its_duration_and_advances_the_clock():
+    words = layout_text("")
+    events = default_events(words)
+    for visit in ({"x": 230, "y": 140, "duration_ms": 410}, {"x": 500, "y": 300}):
+        events, _ = apply_authoring_event(events, {"type": "add", **visit})
+    path = authored_fixations(words, events)
+    assert path["duration_ms"].tolist() == [410, 220]
+    assert path["timestamp_ms"].tolist() == [0, 410]
+
+
 def test_canvas_add_move_reorder_and_delete_use_stable_identity():
     words = layout_text("alpha beta")
     events = default_events(words)

@@ -270,6 +270,7 @@ STREAMLIT_FREE = frozenset(
         "annotations",
         "api",
         "atomic_write",
+        "authored_trials",
         "authoring",
         "axis_style",
         "build_info",

@@ -1222,13 +1222,39 @@ class TestAddDatasetMenu:
                     if source == HEBREW_SAMPLE_CHOICE
                     else line.x.is_monotonic_increasing
                 )
-        _rerun(at, view=VIEW_DATA)
-        assert "My example" in _dataset_names(at)
-        # Editing the saved drawing, the header button discards: ✕ Cancel.
-        at.session_state["_author_editing"] = "My example"
-        at.run(timeout=60)
+        # The figure's Edit drawing action opens the saved dataset itself.
+        at.button(key="edit_drawing_btn").click().run(timeout=60)
         _clean(at)
         assert at.button(key="cancel_authoring").label == "✕ Cancel"
+        assert widget_named(at.button, "Save changes")
+        at.button(key="cancel_authoring").click().run(timeout=60)
+        _rerun(at, view=VIEW_DATA)
+        assert "My example" in _dataset_names(at)
+        assert at.button(key="data_edit_current").label == "Edit drawing"
+
+    def test_closing_a_draft_returns_to_the_sample_and_both_menus_resume_it(self):
+        at = _boot(synthetic=True)
+        assert not any(b.key == "edit_drawing_btn" for b in at.button)
+        _open_hand_drawn_sample(at, HEBREW_SAMPLE_CHOICE)
+        assert at.button(key="add_manual_dataset_btn").label == "Draw a scanpath"
+        at.button(key="add_manual_dataset_btn").click().run(timeout=60)
+        at.text_area(key=editor_key(at, "author_text")).set_value("First draft").run(
+            timeout=60
+        )
+        at.button(key="cancel_authoring").click().run(timeout=60)
+        _clean(at)
+        assert at.selectbox(key="data_source_picker").value == HEBREW_SAMPLE_CHOICE
+        assert at.button(key="add_manual_dataset_btn").label == "Resume drawing"
+        _rerun(at, view=VIEW_DATA)
+        resume = at.button(key="create_manual_scanpath_btn")
+        assert resume.label == "Resume drawing"
+        resume.click().run(timeout=60)
+        _clean(at)
+        assert at.text_area(key=editor_key(at, "author_text")).value == "First draft"
+        _rerun(at, view=VIEW_DATA)
+        _clean(at)
+        assert at.button(key="data_open_in_scanpath")
+        assert not any(b.key == "data_edit_current" for b in at.button)
 
     def test_editable_sample_and_manual_draft_are_independent(self):
         from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE
@@ -1243,8 +1269,7 @@ class TestAddDatasetMenu:
         assert not any(t.key == "author_text" for t in at.text_area)
         assert not any(b.key == "cancel_authoring" for b in at.button)
         assert any(s.label.startswith("Select trial") for s in at.selectbox)
-        at.session_state["_author_editing"] = MANUAL_SAMPLE_CHOICE
-        at.run(timeout=60)
+        at.button(key="edit_drawing_btn").click().run(timeout=60)
         _clean(at)
         assert (
             at.text_area(key=editor_key(at, "author_text")).value
@@ -1286,7 +1311,8 @@ class TestAddDatasetMenu:
             == "An edited example."
         )
 
-    def test_draw_this_reading_opens_the_selected_example_reading(self):
+    @pytest.mark.parametrize("view", [VIEW_SCANPATH, VIEW_DATA])
+    def test_draw_this_reading_opens_the_selected_example_reading(self, view):
         from scanpath_studio.constants import EXAMPLE_CHOICE
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
@@ -1296,8 +1322,9 @@ class TestAddDatasetMenu:
         at.run(timeout=60)
         _clean(at)
         assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
-        _rerun(at, view=VIEW_DATA)
-        at.button(key="data_draw_example_reading").click().run(timeout=60)
+        if view == VIEW_DATA:
+            _rerun(at, view=VIEW_DATA)
+        widget_named(at.button, "Draw this reading").click().run(timeout=60)
         _clean(at)
         assert at.session_state["data_source_choice"] == AUTHOR_CHOICE
         text = at.text_area(key=editor_key(at, "author_text")).value

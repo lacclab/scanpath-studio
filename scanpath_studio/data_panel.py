@@ -1290,10 +1290,6 @@ class _MenuTargets(NamedTuple):
     word_copy: dict[str, object] | None
 
 
-#: The columns *Copy fixation values* writes, tab-separated.
-MENU_COPY_HEADER = "fixation\tx\ty\tduration_ms"
-
-
 def _recorded(frame: pd.DataFrame, column: str) -> list[float | None]:
     """``column`` as numbers to one decimal, ``None`` where missing."""
     if column not in frame.columns:
@@ -1750,7 +1746,7 @@ def _render_link(
             "menu_durations": menu.durations,
             "menu_x": menu.x,
             "menu_y": menu.y,
-            "menu_copy_header": MENU_COPY_HEADER,
+            "menu_copy_header": context_menu.MENU_COPY_HEADER,
             "menu_layers": _menu_layers(),
             "menu_saccades": menu.saccades,
             "menu_trial": menu_trial,

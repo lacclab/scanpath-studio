@@ -30,6 +30,7 @@ from scanpath_studio import (
     aggregation,
     analysis_recipe,
     api,
+    authored_trials,
     authoring,
     cohort_audit,
     context_menu,
@@ -737,12 +738,43 @@ def test_settings_migration_is_pure_and_idempotent(config):
     json.dumps(migrated)
 
 
+@given(
+    st.lists(
+        st.tuples(
+            _ID_TEXT,
+            st.text(max_size=30),
+            st.booleans(),
+            st.lists(st.integers(1, 1000), max_size=5),
+        ),
+        min_size=1,
+        max_size=4,
+    )
+)
+def test_authored_trials_round_trip_including_unfinished_readings(readings):
+    """Equal local fixation IDs survive a round trip across several passages."""
+    trials = [
+        authored_trials.AuthoredTrial(
+            text,
+            {**authoring.DEFAULT_LAYOUT, "right_to_left": int(rtl)},
+            pd.DataFrame({"duration_ms": durations, "x": 210, "y": 40}),
+            trial_id=f"trial-{i}",
+            text_id=f"text-{i}",
+            trial_name=name,
+        )
+        for i, (name, text, rtl, durations) in enumerate(readings)
+    ]
+    payload = authored_trials.trials_json(trials)
+    restored = authored_trials.parse_trials(payload)
+    assert json.loads(authored_trials.trials_json(restored)) == json.loads(payload)
+
+
 # Every versioned JSON file a user holds, as `documents.decode` reads it.
 _DOCUMENT_FORMATS = st.sampled_from(
     [
         settings_document.SETTINGS_FILE,
         presets.DESIGNS_FILE,
         authoring.AUTHORING_FILE,
+        authored_trials.TRIALS_FILE,
         analysis_recipe.ANALYSIS_RECIPE,
         cohort_audit.COHORT_SNAPSHOT,
         persistence.RECOVERY_CACHE,

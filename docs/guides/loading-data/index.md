@@ -30,13 +30,12 @@ sample data.
 
 - **Example study** is generated data by six fictional readers. No real person's eye movements are in it; the app makes it up, the same way every time, so you can try every page on a small complete study. Three readers have English as their first language (L1) and three as their second (L2). Each reads four short texts, three in English and one in Hebrew that reads right to left, either for comprehension or skimming. Each reading is a passage screen followed by a question screen on a 1920×1080 screen, with 500 Hz gaze samples. One reading has a blink and another drifts slowly down the screen. The columns `reader_group`, `condition`, `text_title` and `text_language` carry the design, and the Words table brings its own reading measures. A link opens it with `?source=example`, the CLI with `--example` and Python with [`load_example_data`][scanpath_studio.api.load_example_data].
 - **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](public-datasets.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 7 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
-- Any **Example study** reading also opens as a drawing you can edit. With
-  Example study open, go to **Data Management** and click **Draw this reading**
-  beside its name: the drawing editor opens on the reading selected in the
-  Scanpath View, its passage laid out as the reader saw it, with their
-  fixations. You can change the text, move a fixation or add a visit, and
-  **Save dataset** saves your version as a dataset of its own. In the drawing
-  editor, **Start from an Example study reading** loads any other reading;
+- To edit an **Example study** reading, select it in Scanpath View and choose
+  **+ → Draw this reading**. The same action appears beside the dataset name in
+  **Data Management**. The editor opens the passage with the reader's fixations.
+  You can change the text, move a fixation or add a visit. **Save dataset**
+  creates a dataset of your own. In the drawing editor, **Start from an
+  Example study reading** lets you load another reading.
   **Undo** brings back the draft it replaced. In Python,
   [`example_reading_draft`][scanpath_studio.api.example_reading_draft] gives
   the same draft as JSON, which the CLI's `--authoring` renders.
@@ -52,7 +51,7 @@ sample data.
 Choose **+ → Draw a scanpath** and click **Try a sentence**. Click the first
 word, the third word, then the first again. Each click adds a fixation,
 a pause in the reader's gaze. **Play preview** shows the three visits in order.
-For your own drawing, type or paste a passage into **Stimulus text** and press
+For your own drawing, open **Text**, paste a passage into **Stimulus text** and press
 Tab. You can also draw without text. Editing the passage keeps any fixations
 you've already placed.
 
@@ -64,17 +63,62 @@ you've already placed.
   every word. When you already have a path, **Reset to one fixation per word**
   replaces it. **Clear fixations** removes the path and keeps the passage.
   **Undo** restores the previous drawing after either action.
-- In **Select & move**, drag a marker to change its position. Its **Target
-  word** stays the same until you change it. Use the **Fixation** list to
-  select overlapping visits and **Duration (ms)** to adjust their timing.
-- To edit the reading order or enter exact coordinates, open the **Fixation
-  table**. Leave both coordinates blank to center a fixation on its target word.
+- An existing path opens in **Select & move**. Click a marker to select it.
+  The orange outline shows its **Target word**, even if you drag the marker
+  elsewhere. Use the **Fixation** list to select overlapping visits and
+  **Duration (ms)** to adjust their timing. Choose **Draw** to add more visits.
+- To set the duration as you draw, hold on a word or an empty spot until
+  **220 ms** appears. Drag right or up to lengthen the fixation, left or down
+  to shorten it. Release to place the marker where you first pressed.
+- To adjust an existing fixation in either mode, hold the marker until its
+  duration appears, then drag the same way. The marker stays in place.
+  Press Escape to cancel a drag or **Undo** to reverse it after release.
+- Under **Fixations**, select a row to find its marker. Selecting a marker
+  on the canvas also selects its row. For exact coordinates or changes to
+  reading order, choose **Edit rows**. Leave both coordinates blank to center
+  a fixation on its target word.
+- **Words** shows how often you visited each word and the total time in
+  milliseconds. Select a word to see its box, line and assigned fixations.
+  In **Select & move**, you can also click the word on the
+  canvas. Choose a fixation number to jump to that visit. **Assign to
+  fixation** changes the selected marker's target and keeps its position.
 
-**Save dataset** opens the figure. To revise it, go to **Data Management** and
-click **Edit drawing** beside its name. **Save changes** updates the drawing, and **Save as
-copy** keeps a separate version. To continue on another computer, choose
+Right-click a fixation to edit its duration, copy its values, replay from
+that visit or delete it. Right-click a word to add a visit or assign it to
+the selected fixation without moving the marker. Right-click empty space to
+add a fixation without a target or move the selected one there. You can also
+touch and hold, then release without dragging, or press ++shift+f10++ on a
+focused word or marker. Press
+Escape to close the menu without changing the selection.
+
+**Layers** shows or hides the lines between fixations (saccades), fixation
+numbers and word boxes. These choices affect only the editor.
+
+#### Draw several trials
+
+Use **Trial details** to name a reading, set its participant ID or record a
+condition. **Add trial** lets you reuse the passage with an empty path, copy
+the passage and fixations, or start with a new passage. For example, to draw
+another reader's path over the same text, choose **Same passage, empty path**
+and enter the second participant's ID.
+
+Switch trials above the canvas. Each has its own undo history. If you edit a
+shared passage, only the current trial's text changes. **Review** lists the
+trials and their fixation counts. To save the dataset, give every trial at
+least one fixation and every fixation a position or a valid target word.
+
+**Close** keeps a new draft in the current session. Choose **+ → Resume
+drawing** to continue. **Save dataset** opens the current trial in Scanpath
+View. To revise the dataset, click **Edit drawing** beside its name in
+Scanpath View or Data Management. **Save changes** updates the dataset.
+If you remove a saved trial or change its participant ID, use **Save as copy**
+to keep the original readings and their annotations together.
+
+To continue on another computer, choose
 **Download draft (JSON)** in the editor or download the draft from **Share**.
-Open the file with **Load a saved draft** in the drawing editor.
+Open the file under **Text → Load a saved draft**. The file keeps all trials,
+including unfinished ones. Studio still opens older drawings. Drafts with
+multiple trials or custom trial details need a version that supports them.
 
 ## What your data needs
 

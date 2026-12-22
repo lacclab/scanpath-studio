@@ -1,17 +1,18 @@
 """Runtime and memory measurements for the manuscript's benchmark table.
 
 In each run, a fresh app server is started and a headless Chromium does what a
-reader does in it; the output gives means and sample SDs over the runs. A time in the interface runs until the new figure is
-on screen, so it covers the server's work, the transfer and the drawing. It
-starts at the click, or at the page load for opening a dataset:
+reader does in it; the output gives means and sample SDs over the runs. A time
+in the interface runs until the new figure is on screen, so it covers the
+server's work, the transfer and the drawing. It starts at the click, or at the
+page load for opening a dataset:
 
 - open the dataset (its files are on disk; the server is already running);
 - go to the next trial, the mean of consecutive trials nobody has opened yet.
 
 The figure export runs through the Python API, which writes the bundle the
 app's Export button does. Its runs share one process, after an untimed export
-that starts what draws the figures. Memory is the server process's resident memory: the
-highest value sampled while the dataset opens.
+that starts what draws the figures. Memory is the server process's resident
+memory: the highest value sampled while the dataset opens.
 
 Run from the repository root, with nothing else running on the machine::
 

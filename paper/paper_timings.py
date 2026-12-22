@@ -1,7 +1,7 @@
 """Runtime and memory measurements for the manuscript's benchmark table.
 
-For each dataset, a fresh app server is started and a headless Chromium does
-what a reader does in it. A time in the interface runs until the new figure is
+In each run, a fresh app server is started and a headless Chromium does what a
+reader does in it; the output gives means and sample SDs over the runs. A time in the interface runs until the new figure is
 on screen, so it covers the server's work, the transfer and the drawing. It
 starts at the click, or at the page load for opening a dataset:
 
@@ -9,7 +9,8 @@ starts at the click, or at the page load for opening a dataset:
 - go to the next trial, the mean of consecutive trials nobody has opened yet.
 
 The figure export runs through the Python API, which writes the bundle the
-app's Export button does. Memory is the server process's resident memory: the
+app's Export button does. Its runs share one process, after an untimed export
+that starts what draws the figures. Memory is the server process's resident memory: the
 highest value sampled while the dataset opens.
 
 Run from the repository root, with nothing else running on the machine::
@@ -304,7 +305,8 @@ def measure_export(
     trials: int,
     repeats: int,
 ) -> list[float]:
-    """Seconds to export a PDF figure of each of the first ``trials`` trials."""
+    """Seconds to export a PDF figure of each of the first ``trials`` trials,
+    ``repeats`` times after an untimed first export."""
     import scanpath_studio as sps
 
     keys = ["participant_id", "trial_id"]
@@ -322,7 +324,7 @@ def measure_export(
     seconds = []
     with tempfile.TemporaryDirectory() as folder:
         bundle = Path(folder) / "b.zip"
-        for _ in range(repeats):
+        for run in range(repeats + 1):
             start = time.perf_counter()
             sps.export_bundle(
                 some_words,
@@ -331,7 +333,8 @@ def measure_export(
                 options=options,
                 canvas_size=monitor,
             )
-            seconds.append(time.perf_counter() - start)
+            if run > 0:
+                seconds.append(time.perf_counter() - start)
             # A figure that fails to draw is left out of the bundle.
             with zipfile.ZipFile(bundle) as archive:
                 figures = [n for n in archive.namelist() if n.endswith(".pdf")]

@@ -7525,6 +7525,7 @@ def _chip_table_html(
     *sides: tuple[str | None, str | None, list[ChipEntry]],
     order: Sequence[str],
     menus: bool = False,
+    names_title: str | None = None,
 ) -> str:
     """The chips above the plot as a table: one column per field, one row per
     reading — Compare's table (A, B, then C and D) and, with one row, the
@@ -7543,6 +7544,8 @@ def _chip_table_html(
     side lacks reads ``–``. Each value keeps its chip's tint, as a pill — the
     built-in condition colours and the ones picked in ✏️ — and a column
     whose values are all numbers is right-aligned so they line up.
+
+    ``names_title`` heads the row labels, when they need saying what they are.
 
     Built as one line of HTML: `st.markdown` would read an indented line as code.
     """
@@ -7597,7 +7600,13 @@ def _chip_table_html(
                 )
         label = _chip_row_label(name, color) if labelled else ""
         rows.append(f"<tr>{label}{''.join(cells)}</tr>")
-    corner = '<td class="sps-ct-corner"></td>' if labelled else ""
+    corner = ""
+    if labelled:
+        corner = (
+            f'<th scope="col" class="sps-ct-corner">{html.escape(names_title)}</th>'
+            if names_title
+            else '<td class="sps-ct-corner"></td>'
+        )
     return (
         '<div class="sps-chip-table-wrap"><table class="sps-chip-table">'
         f"<thead><tr>{corner}{head}</tr></thead>"
@@ -7725,6 +7734,7 @@ def render_matches_chip_table(
     fields: Sequence[str] | None,
     rows: list[tuple[str, ChipReading]],
     colors: list[str] | None = None,
+    names_title: str | None = None,
 ) -> None:
     """The Comparisons subtab's chip table: the selected trial and each
     match on the page, one row each, named as their panels are, under the
@@ -7732,7 +7742,8 @@ def render_matches_chip_table(
     reading, so the matches compare down each column and a value they all
     share is written quieter.
 
-    ``colors`` names each row in its reading's colour, as the overlay draws it."""
+    ``colors`` names each row in its reading's colour, as the overlay draws it.
+    ``names_title`` heads the names."""
     row_colors: Sequence[str | None] = colors or [None] * len(rows)
     sides = [
         (label, color, reading.entries(fields))
@@ -7740,7 +7751,7 @@ def render_matches_chip_table(
     ]
     if any(entries for _label, _color, entries in sides):
         st.markdown(
-            _chip_table_html(*sides, order=list(fields or [])),
+            _chip_table_html(*sides, order=list(fields or []), names_title=names_title),
             unsafe_allow_html=True,
         )
 

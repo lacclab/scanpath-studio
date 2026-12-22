@@ -2536,6 +2536,51 @@ def test_a_match_field_a_link_writes_reads_back_as_itself(
     assert match_from_link(value, options, names) in (None, *options)
 
 
+#: Ids that join into one another: few characters, the labels' separator too.
+_READING_ID = st.lists(st.sampled_from(["p", "1", " · ", "2"]), max_size=3).map(
+    lambda parts: "x" + "".join(parts)
+)
+
+
+@settings(max_examples=150)
+@given(
+    choice=st.sampled_from(["@same_text", "@same_participant", "condition"]),
+    readings=st.lists(
+        st.tuples(_READING_ID, _READING_ID, st.sampled_from("AB")),
+        min_size=2,
+        max_size=6,
+        unique_by=lambda reading: reading[:2],
+    ),
+)
+def test_every_reading_on_a_comparisons_page_has_its_own_name(choice, readings):
+    """The selected trial and its matches are never named alike, whichever of
+    them share a participant, a trial id or a text."""
+    from scanpath_studio.comparisons_tab import (
+        SelectedReading,
+        _panel_captions,
+        _reading_labels,
+    )
+
+    frames = {
+        (pid, trial): pd.DataFrame(
+            {"participant_id": [pid], "trial_id": [trial], "text_id": [text]}
+        )
+        for pid, trial, text in readings
+    }
+    (key, own), *matches = frames.items()
+    captions = _panel_captions(
+        choice,
+        dict(matches),
+        "text_id",
+        _reading_labels(frames),
+        SelectedReading(*key, pd.DataFrame(), own),
+    )
+    assert set(captions) == set(frames)
+    assert len(set(captions.values())) == len(frames)
+    marked = [name for name in captions.values() if name.endswith(" (selected)")]
+    assert marked == [captions[key]]
+
+
 @settings(max_examples=60)
 @given(match=_LINK_TEXT)
 def test_a_script_link_s_match_waits_for_the_comparisons_subtab(match):

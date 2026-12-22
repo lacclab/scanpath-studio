@@ -320,6 +320,7 @@ from scanpath_studio.trial_filters_ui import (
     dataset_eyes,
     eye_chosen,
     field_help,
+    filter_has_a_choice,
     filter_value_of,
     has_active_trial_filters,
     keep_only,
@@ -8684,6 +8685,8 @@ class _ChipsInput:
     #: The dataset's samples after A's filters, and before them.
     raw_gaze: pd.DataFrame | None
     raw_gaze_all: pd.DataFrame | None
+    #: The words and fixations the trial filters are offered from.
+    filter_frames: tuple[pd.DataFrame, pd.DataFrame]
     comparing: bool
     compare_meta: dict[str, Any] | None
     #: Scanpaths C and D, as `_render_compare_extra` builds them.
@@ -8776,7 +8779,10 @@ def _render_reading_chips(chips: _ChipsInput) -> None:
             )
     context_menu.render(
         st.container(),
-        [_chip_menu(entry, chips.words, chips.fixations) for entry in drawn],
+        [
+            _chip_menu(entry, chips.words, chips.fixations, chips.filter_frames)
+            for entry in drawn
+        ],
         key=CHIP_MENU_KEY,
     )
 
@@ -8786,18 +8792,25 @@ CHIP_MENU_KEY = "context_menu_chips"
 
 
 def _chip_menu(
-    entry: ChipEntry, words: pd.DataFrame, fixations: pd.DataFrame
+    entry: ChipEntry,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    filter_frames: tuple[pd.DataFrame, pd.DataFrame],
 ) -> context_menu.Menu:
     """One summary chip's right-click menu: keep only the trials with its
-    value, copy the value, or hide the field."""
+    value (while the dataset has another one), copy the value, or hide the
+    field. ``words`` and ``fixations`` are the trial's."""
     value = filter_value_of(entry.col, words, fixations) if entry.trial_level else None
+    # Reads the whole dataset's column, so only for a field the filter lists.
+    if value is not None and not filter_has_a_choice(entry.col, *filter_frames):
+        value = None
     return context_menu.Menu(
         f"@{chip_menu_name(entry.col)}",
         entry.label,
         [
             context_menu.Item(
                 "only",
-                f"Show only trials with {entry.label} = {value}",
+                f"Show only trials with {entry.label} = {entry.value}",
                 partial(keep_only, f"filter_{entry.col}", value),
             )
             if value is not None
@@ -11069,6 +11082,9 @@ def _render_view_chips(ctx: _ViewContext) -> None:
                 trial_raw_gaze=reading.raw_gaze,
                 raw_gaze=frames.raw_gaze,
                 raw_gaze_all=frames.raw_gaze_all,
+                filter_frames=pool_filter_frames(
+                    frames.words_all, frames.fixations_all, frames.raw_gaze_all
+                ),
                 comparing=cmp.comparing,
                 compare_meta=cmp.meta,
                 extra_metas=cmp.selection.extra_metas if cmp.comparing else (),

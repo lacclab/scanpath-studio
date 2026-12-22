@@ -256,6 +256,12 @@ _FILTER_FIELD_LABELS = {
 }
 
 
+def _bool_labels(col: str) -> tuple[str, str]:
+    """What a boolean column's filter calls its true and its false value."""
+    spec = _FILTER_FIELD_LABELS.get(col, {})
+    return spec.get("true", "Yes"), spec.get("false", "No")
+
+
 # Built-in sources (no wizard) auto-offer these known trial-level conditions when
 # present; the Upload source uses the fields the user chose in the wizard.
 DEFAULT_FILTER_FIELDS = [
@@ -452,20 +458,34 @@ def narrowed_to(what: str, prefix: str = "") -> list[Any]:
 def filter_value_of(
     col: str, words: pd.DataFrame, fixations: pd.DataFrame
 ) -> str | None:
-    """The trial's ``col`` as its trial filter's options spell it, for a
-    column that filter lists by value (not a number range or Yes / No);
-    ``None`` for any other column. ``words`` and ``fixations`` are the trial's."""
+    """The trial's ``col`` as its trial filter's options spell it (a boolean
+    one by its label, *Correct* or *Yes*); ``None`` for a column with no
+    filter or a number range. ``words`` and ``fixations`` are the trial's."""
     frame = words if col in words.columns else fixations
     if col not in frame.columns or col not in _filter_fields_for(words, fixations):
         return None
     values = frame[col].dropna()
-    if (
-        values.empty
-        or pd.api.types.is_bool_dtype(values)
-        or pd.api.types.is_numeric_dtype(values)
-    ):
+    if values.empty:
+        return None
+    if pd.api.types.is_bool_dtype(values):
+        true_label, false_label = _bool_labels(col)
+        return true_label if bool(values.iloc[0]) else false_label
+    if pd.api.types.is_numeric_dtype(values):
         return None
     return str(values.iloc[0])
+
+
+def filter_has_a_choice(col: str, words: pd.DataFrame, fixations: pd.DataFrame) -> bool:
+    """Whether ``col``'s by-value trial filter is drawn over ``words`` and
+    ``fixations`` (the frames `analysis_pool.pool_filter_frames` gives): one
+    with a single value to pick would keep every trial."""
+    frame = words if col in words.columns else fixations
+    if col not in frame.columns:
+        return False
+    cache_key = (frame_fingerprint(frame), col)
+    if pd.api.types.is_bool_dtype(frame[col]):
+        return len(_column_present_bools(frame, col, cache_key=cache_key)) > 1
+    return len(_column_unique_strs(frame, col, cache_key=cache_key)) > 1
 
 
 def copy_trial_filters(source: str, target: str) -> None:
@@ -1735,10 +1755,8 @@ def _condition_filters(
             continue
         key = f"{prefix}filter_{col}"
         if pd.api.types.is_bool_dtype(frame[col]):
-            spec = _FILTER_FIELD_LABELS.get(col, {})
             allowed = _bool_filter_narrowing(
-                _BoolChoice(col, spec.get("true", "Yes"), spec.get("false", "No"), key),
-                frame,
+                _BoolChoice(col, *_bool_labels(col), key), frame
             )
         else:
             values = _column_unique_strs(
@@ -2096,16 +2114,10 @@ def _draw_column_filters(
         frame = words if col in words.columns else fixations
         if col not in frame.columns:
             continue
-        spec = _FILTER_FIELD_LABELS.get(col, {})
         if pd.api.types.is_bool_dtype(frame[col]):
             _bool_metadata_filter(
                 panel,
-                _BoolChoice(
-                    col,
-                    spec.get("true", "Yes"),
-                    spec.get("false", "No"),
-                    f"{prefix}filter_{col}",
-                ),
+                _BoolChoice(col, *_bool_labels(col), f"{prefix}filter_{col}"),
                 frame,
                 label,
                 help=field_help(col, names),

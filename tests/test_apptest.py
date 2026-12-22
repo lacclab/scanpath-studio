@@ -4000,7 +4000,7 @@ class TestNavRegressions:
         assert switch, "the Link · Code · File switch is missing"
         assert list(switch[0].options) == [
             "Link · open this view",
-            "Code · recreate the figure",
+            "Code · recreate or open it",
             "Settings file · restore settings",
         ]
         assert switch[0].value == SHARE_LINK

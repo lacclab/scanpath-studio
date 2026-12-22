@@ -157,6 +157,8 @@ The app's :material/share: **Share** tab → **Code** shows the Python or CLI
 code that rebuilds the figure on screen. Paste it into a notebook or a terminal
 to get the same figure. `figure_code` writes the same code without the app, and
 `render --print-code` prints it for a `render` command you already have.
+**Open it in the app**, on the same tab, shows the
+[`app_link`][scanpath_studio.api.app_link] call that opens the view in the app.
 
 ```python exec="true" source="above" result="python" session="api"
 print(

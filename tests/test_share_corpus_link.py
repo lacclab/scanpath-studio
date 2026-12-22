@@ -330,16 +330,11 @@ class TestTheCurrentLinkFollowsTheView:
         assert not at.exception, at.exception
         before, _ = at.session_state["_share_query_current"]
 
-        at.session_state["global_show_words"] = not st_value_of(at, "global_show_words")
+        at.session_state["global_show_words"] = True
         at.run(timeout=30)
         assert not at.exception, at.exception
         after, _ = at.session_state["_share_query_current"]
         assert after != before, "Refresh & Copy received stale settings"
-
-
-def st_value_of(at, key: str, default=True):
-    """A session value an AppTest may or may not have set yet."""
-    return at.session_state[key] if key in at.session_state else default
 
 
 @pytest.mark.timeout(180)

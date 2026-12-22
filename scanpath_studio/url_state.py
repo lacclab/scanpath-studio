@@ -13,6 +13,7 @@ import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, SupportsFloat, TypeGuard, cast
+from urllib.parse import parse_qsl, urlencode
 
 import pandas as pd
 import streamlit as st
@@ -44,6 +45,7 @@ from .code_snippet import (
     SOURCE_UNKNOWN,
     UNKNOWN_SOURCE_NOTE,
     SnippetSource,
+    app_code,
     cite_comment,
     reproduction_code,
     upload_caveats,
@@ -89,6 +91,7 @@ from .controls import (
     color_field_options,
     forget_color_range,
     forget_design_selection,
+    fresh_settings,
     numeric_field_options,
 )
 from .data import share_dataset_fingerprint
@@ -121,6 +124,7 @@ from .figure_style import (
     default_word_hover_fields,
 )
 from .icons import ICONS, md_literal
+from .link_defaults import latest_version, link_version, shorten
 from .mapping_document import MappingDocument
 from .mapping_ui import claim_mapping
 from .presets import palette_state
@@ -136,6 +140,7 @@ from .session_keys import (
     COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_PARAMS,
     COMPARE_EXTRA_SLOTS,
+    COMPARE_EXTRA_STATE_KEYS,
     COMPARE_EXTRA_STYLE_PARAMS,
     COMPARE_FIX_RANGE_PARAM,
     COMPARE_IDENTITY_STATE_KEY,
@@ -152,16 +157,19 @@ from .session_keys import (
     GLOBAL_SHOW_FIXATIONS,
     LEGEND_PARAMS,
     LINK_SETUP_STATE_KEY,
+    LINK_STATE_KEYS,
     MATCH_COLUMNS_PARAM,
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
     MATCH_VIEW_LINK_VALUES,
+    MULTI_N_COLS,
     MULTI_VIEW,
     MULTI_VIEW_OVERLAY,
     PARAM_CORPUS,
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
     PARAM_DATASET_ID,
+    PARAM_LINK_DEFAULTS,
     PARAM_MATCH,
     PARAM_MATCH_VIEW,
     PARAM_PREPARE,
@@ -177,8 +185,11 @@ from .session_keys import (
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_SCREEN_ID,
     SINGLE_COMPARE_TOGGLE,
+    SINGLE_DATA_PANEL,
     SINGLE_FIX_RANGE,
     SINGLE_FIX_RANGE_ALL_TRIALS,
+    TRIAL_SUMMARY_FIELDS,
+    TRIAL_SUMMARY_SEEDED,
     compare_extra_key,
 )
 from .settings_document import (
@@ -217,9 +228,11 @@ from .view_links import (
     SHAREABLE_SOURCES,
     corpus_slugs,
     legend_state,
+    options_state,
     settings_params,
     shown_link_value,
     slugify_corpus,
+    state_options,
 )
 from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
 from .widget_model import edit_model
@@ -567,6 +580,8 @@ def apply_url_preset() -> str | None:
         &show_saccades=1
         &show_heatmap=1
         ...etc — see settings_kinds.LINK_PARAMS
+        &defaults=1              → every setting the link doesn't name is at
+                                   this version of the defaults (link_defaults)
 
     External tools can deep-link into this app via the URL schema above to
     land on a specific trial with the reviewer's preferred viz settings.
@@ -575,6 +590,7 @@ def apply_url_preset() -> str | None:
     if not qp:
         return None
 
+    _warn_unknown_link_defaults(qp)
     _seed_link_participant(qp)
     _apply_url_palette(qp)
     _apply_url_legends(qp)
@@ -2752,6 +2768,67 @@ def _build_share_query(
     return encode_link(params), caveats
 
 
+def share_link_query(data_choice: str, **options: bool) -> tuple[str, list[Any]]:
+    """The link Share → Link offers: `_build_share_query`'s, without what the
+    recipient's app fills in itself.
+
+    A setting at its default is left out (`link_defaults`), and so are the
+    trial summary's fields while they are the ones the app chose for the
+    dataset, which it chooses again from the recipient's copy
+    (`link_protected_keys` keeps their own saved fields out of it)."""
+    query, caveats = _build_share_query(data_choice, **options)
+    state = st.session_state
+    fields = state.get(TRIAL_SUMMARY_FIELDS)
+    if fields and list(fields) == state.get(TRIAL_SUMMARY_SEEDED):
+        params = parse_qsl(query, keep_blank_values=True)
+        query = urlencode(
+            [(k, v) for k, v in params if LINK_PARAMS.get(k) != TRIAL_SUMMARY_FIELDS]
+        )
+    return shorten(query), caveats
+
+
+#: What a restart brings back of the replay and the compared scanpaths.
+_SAVED_MODE_KEYS = COMPARE_EXTRA_STATE_KEYS | {
+    SINGLE_ANIMATE,
+    SINGLE_COMPARE_TOGGLE,
+    SINGLE_COMPARE_SCREEN_ID,
+    COMPARE_SOURCE_STATE_KEY,
+    COMPARE_IDENTITY_STATE_KEY,
+}
+
+
+def link_protected_keys() -> frozenset[str]:
+    """The settings this computer's saved ones must not fill in for the open
+    link. A link that names its defaults describes the whole figure, so what
+    it doesn't mention is a default, not the recipient's last choice.
+
+    They stay saved (`persistence.restore_local_state`). What the linked view
+    can't show is not held back at all: the page around the figure, the print
+    size, and a comparison's styles without one. Nor is the recording setup,
+    which is the dataset's."""
+    params = st.query_params
+    if link_version(params) is None:
+        return frozenset()
+    shown = LINK_STATE_KEYS - frozenset(SETUP_PARAMS.values())
+    shown -= {*EXPORT_PARAMS.values(), MULTI_N_COLS, SINGLE_DATA_PANEL}
+    if COMPARE_PARAM not in params:
+        shown -= {key for key in shown if str(key).startswith("cmp")}
+    return shown | _SAVED_MODE_KEYS
+
+
+def _warn_unknown_link_defaults(qp: Mapping[str, str]) -> None:
+    """Say so when the link leaves out defaults this app doesn't have."""
+    version = link_version(qp)
+    if version == 0:
+        warn_invalid_link_param(PARAM_LINK_DEFAULTS, qp[PARAM_LINK_DEFAULTS])
+    elif version is not None and version > latest_version():
+        st.warning(
+            "This link was made with a newer version of Scanpath Studio, so some "
+            "settings may look different here. Update the app to see the view as "
+            "it was shared."
+        )
+
+
 def _source_link_params(
     data_choice: str,
     params: dict[str, str],
@@ -3175,9 +3252,10 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
     * **Everything else** — the factory values a fresh session pins
       (`dataset_setup.SETUP_DEFAULTS`, `controls.compare_style_defaults`).
 
-    The elision assumes a *fresh* recipient session. On a machine with the
-    recovery cache, the cache restores after the link's presets, so a setting
-    left off takes the recipient's cached value rather than the default.
+    The elision assumes a *fresh* recipient session. The recovery cache
+    restores after the link's presets, so a recording setup left off takes the
+    recipient's cached value rather than the default (`link_protected_keys`
+    holds back the rest).
     """
     from scanpath_studio.controls import compare_style_defaults
     from scanpath_studio.dataset_setup import (
@@ -3237,7 +3315,7 @@ def _same_setting(value: object, default: object) -> bool:
 
 
 def _render_share_link_widget(query: str) -> None:
-    """Render the current share link and its single Refresh & Copy action.
+    """Render the current share link with its **Copy link** button.
 
     A same-origin ``st.iframe`` embed (same trick as the tour — see
     ``tour.render_spotlight_tour``) composes the full URL from the *live* address:
@@ -3246,14 +3324,20 @@ def _render_share_link_widget(query: str) -> None:
     wherever the app is served (localhost, Streamlit Cloud, a reverse proxy)
     without the server having to know its own public URL. Copy uses the async
     Clipboard API with a ``document.execCommand`` fallback for insecure contexts.
+
+    A link too long for its one-line box gets a **Show full link** button, which
+    wraps it and grows the frame to fit. The choice is kept in the browser tab's
+    ``sessionStorage``: every setting change redraws the frame with a new link.
     """
     payload = json.dumps(query)
     embed_html_iframe(
         f"""
         <div class="sps-share">
           <div class="sps-share-row">
-            <input id="sps-share-url" type="text" readonly
-                   aria-label="Shareable link" />
+            <textarea id="sps-share-url" rows="1" readonly spellcheck="false"
+                      aria-label="Shareable link"></textarea>
+            <button id="sps-share-expand" type="button" aria-expanded="false"
+                    aria-controls="sps-share-url" hidden>Show full link</button>
             <button id="sps-share-action" type="button">Copy link</button>
           </div>
           <div id="sps-share-status" class="sps-share-status"></div>
@@ -3263,20 +3347,32 @@ def _render_share_link_widget(query: str) -> None:
             font-family: "Source Sans Pro", system-ui, sans-serif;
             color-scheme: light dark; color: inherit;
           }}
-          .sps-share-row {{ display: flex; gap: 0.4rem; align-items: stretch; }}
+          .sps-share-row {{ display: flex; gap: 0.4rem; align-items: flex-start; }}
           #sps-share-url {{
-            flex: 1 1 auto; min-width: 0; padding: 0.45rem 0.6rem;
+            box-sizing: border-box; flex: 1 1 auto; min-width: 0;
+            padding: 0.45rem 0.6rem;
             border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px;
             background: rgba(128, 128, 128, 0.08); color: inherit;
             font-size: 0.85rem; font-family: ui-monospace, monospace;
+            line-height: 1.25rem; resize: none; white-space: pre; overflow: hidden;
           }}
-          #sps-share-action {{
+          /* Open, the link takes the full width below the buttons, which stay
+             where they were clicked. */
+          .sps-share.expanded .sps-share-row {{
+            flex-wrap: wrap; justify-content: flex-end;
+          }}
+          .sps-share.expanded #sps-share-url {{
+            order: 1; flex-basis: 100%; white-space: pre-wrap; word-break: break-all;
+            max-height: 20rem; overflow-y: auto;
+          }}
+          .sps-share-row button {{
             flex: 0 0 auto; padding: 0.45rem 0.9rem; cursor: pointer;
             border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 8px;
             white-space: nowrap; background: transparent; color: inherit;
-            font: inherit; font-size: 0.9rem;
+            font: inherit; font-size: 0.9rem; line-height: 1.25rem;
           }}
-          #sps-share-action:hover {{ border-color: currentColor; }}
+          .sps-share-row button[hidden] {{ display: none; }}
+          .sps-share-row button:hover {{ border-color: currentColor; }}
           .sps-share-status {{
             min-height: 1.1rem; margin-top: 0.35rem; font-size: 0.8rem;
             color: #2e7d32; font-weight: 600;
@@ -3297,6 +3393,10 @@ def _render_share_link_widget(query: str) -> None:
               const root = document.documentElement.style;
               if (root.color !== cs.color) root.color = cs.color;
               if (root.colorScheme !== cs.colorScheme) root.colorScheme = cs.colorScheme;
+              // A frame whose scheme differs from its document's is painted
+              // opaque: a band of another shade behind the box.
+              const own = window.frameElement.style;
+              if (own.colorScheme !== cs.colorScheme) own.colorScheme = cs.colorScheme;
             }} catch (e) {{ /* cross-origin: keep the media-query fallback */ }}
           }}
           syncTheme();
@@ -3309,6 +3409,50 @@ def _render_share_link_widget(query: str) -> None:
           const btn = document.getElementById("sps-share-action");
           input.value = url;
           input.addEventListener("focus", function () {{ input.select(); }});
+          const box = document.querySelector(".sps-share");
+          const toggle = document.getElementById("sps-share-expand");
+          const frame = window.frameElement;
+          const KEY = "sps-share-expanded";
+          let expanded = false;
+          try {{ expanded = sessionStorage.getItem(KEY) === "1"; }} catch (e) {{}}
+          // Measured on one line first: whether the link needs the button at
+          // all depends on the width, which a resize changes.
+          function fit() {{
+            if (!box.clientWidth) return;  // a hidden tab has no width to fit
+            box.classList.remove("expanded");
+            input.style.height = "";
+            // Hiding a focused button drops the keyboard's place: give it back.
+            const focused = document.activeElement === toggle;
+            toggle.hidden = true;
+            const cut = input.scrollWidth > input.clientWidth;
+            toggle.hidden = !cut;
+            if (focused && cut) toggle.focus({{ preventScroll: true }});
+            const open = expanded && cut;
+            toggle.textContent = open ? "Show less" : "Show full link";
+            toggle.setAttribute("aria-expanded", String(open));
+            box.classList.toggle("expanded", open);
+            if (open) {{
+              const borders = input.offsetHeight - input.clientHeight;
+              input.style.height = input.scrollHeight + borders + "px";
+            }}
+            if (!frame) return;
+            // `styles` holds the closed height and lets the container follow.
+            const margins = 2 * box.getBoundingClientRect().top;
+            frame.style.height = open
+              ? Math.ceil(box.offsetHeight + margins) + "px" : "";
+          }}
+          toggle.addEventListener("click", function () {{
+            expanded = !expanded;
+            try {{ sessionStorage.setItem(KEY, expanded ? "1" : "0"); }} catch (e) {{}}
+            fit();
+          }});
+          let width = 0;
+          new ResizeObserver(function () {{
+            // Only a new width rewraps the link; fit() itself changes the height.
+            if (box.clientWidth === width) return;
+            width = box.clientWidth;
+            fit();
+          }}).observe(box);
           function flash(msg) {{
             status.textContent = msg;
             setTimeout(function () {{ status.textContent = ""; }}, 2500);
@@ -3347,6 +3491,11 @@ def _render_share_link_widget(query: str) -> None:
 #: These controls choose the recipe's language and verbosity for this session.
 SNIPPET_FLAVOR_KEY = "snippet_flavor"
 SNIPPET_EXPLICIT_KEY = "snippet_explicit"
+SNIPPET_PURPOSE_KEY = "snippet_purpose"
+
+#: What the code does with the view on screen.
+SNIPPET_FIGURE = "Recreate the figure"
+SNIPPET_APP = "Open it in the app"
 
 _SNIPPET_FLAVORS = (f"{ICONS['python']} Python", f"{ICONS['cli']} CLI")
 
@@ -3585,12 +3734,12 @@ def _snippet_save_kwargs() -> dict[str, Any]:
 
 
 def _render_code_snippet_body(data_choice: str) -> None:
-    """Render the **reproduce this figure in code** block of the Share subtab.
+    """Render Share → Code: the code that rebuilds the figure on screen, or the
+    code that opens the app on it.
 
-    The figure state comes from `tabs._publish_snippet_state`, written on the
-    run that drew the figure — so what is quoted here is the plot's own input,
-    not a second reading of the widgets. Nothing is rendered when no scanpath
-    has been drawn this session (the Corpus view can reach this panel).
+    Which reading is on screen comes from `tabs._publish_snippet_state`, written
+    on the run that drew the figure. Nothing is rendered when no scanpath has
+    been drawn this session (the Corpus view can reach this panel).
     """
     state = st.session_state.get(SNIPPET_STATE_KEY)
     if not isinstance(state, ViewRequest):
@@ -3600,10 +3749,23 @@ def _render_code_snippet_body(data_choice: str) -> None:
         )
         return
 
-    st.markdown(
-        "**Reproduce this figure in code.** Paste it into a notebook or a "
-        "terminal to rebuild this plot without the app."
+    purpose = edit_model(
+        st.segmented_control,
+        "What the code does",
+        options=(SNIPPET_FIGURE, SNIPPET_APP),
+        default=SNIPPET_FIGURE,
+        key=SNIPPET_PURPOSE_KEY,
+        label_visibility="collapsed",
     )
+    if purpose == SNIPPET_APP:
+        _render_app_code(data_choice, state)
+    else:
+        _render_figure_code(data_choice, state)
+
+
+def _snippet_controls(explicit_help: str) -> tuple[bool, bool]:
+    """The language and **Show every option**, which both kinds of code share:
+    ``(python, explicit)``."""
     flavor_col, explicit_col = st.columns([2, 3], vertical_alignment="center")
     flavor = edit_model(
         flavor_col.segmented_control,
@@ -3617,8 +3779,23 @@ def _render_code_snippet_body(data_choice: str) -> None:
         explicit_col.checkbox,
         "Show every option",
         key=SNIPPET_EXPLICIT_KEY,
-        help="The compact code lists changes that apply to this view. "
-        "Select this to include the other figure options at their current values.",
+        help=explicit_help,
+    )
+    return flavor != _SNIPPET_FLAVORS[1], bool(explicit)
+
+
+def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
+    """The code that rebuilds the figure without the app.
+
+    It is written from ``state``, the plot's own input, not a second reading
+    of the widgets."""
+    st.markdown(
+        "**Reproduce this figure in code.** Paste it into a notebook or a "
+        "terminal to rebuild this plot without the app."
+    )
+    python, explicit = _snippet_controls(
+        "The compact code lists changes that apply to this view. "
+        "Select this to include the other figure options at their current values."
     )
     output = DEFAULT_OUTPUT[state.mode.builder]
     save_kwargs = _snippet_save_kwargs() if output.endswith(".png") else None
@@ -3636,7 +3813,7 @@ def _render_code_snippet_body(data_choice: str) -> None:
     code = reproduction_code(
         _with_stimulus_folder(_snippet_source(data_choice)),
         state,
-        explicit=bool(explicit),
+        explicit=explicit,
         output=output,
         save_kwargs=save_kwargs,
     )
@@ -3645,7 +3822,7 @@ def _render_code_snippet_body(data_choice: str) -> None:
     st.session_state["_snippet_code_current"] = code
     for note in code.caveats:
         st.caption(f"{ICONS['warning']} " + note)
-    if flavor == _SNIPPET_FLAVORS[1]:
+    if not python:
         if code.cli_unsupported:
             st.caption(
                 f"{ICONS['warning']} `render` has no flag for "
@@ -3665,6 +3842,195 @@ def _render_code_snippet_body(data_choice: str) -> None:
             language="python",
         )
     render_cite_button(st, key="share_code", what="the figure this code draws")
+
+
+def _app_code_name(data_choice: str) -> str | None:
+    """The name `api.app_link` finds ``data_choice`` by, or ``None`` for a
+    drawing that is not saved as a dataset, which has none.
+
+    A built-in or public dataset goes by its own name, not one the user gave it
+    here, so the code opens it on another computer too."""
+    from scanpath_studio.dataset_registry import dataset_display_name, picker_name_for
+
+    if data_choice in (st.session_state.get("_datasets") or {}):
+        return dataset_display_name(data_choice)
+    if data_choice == AUTHOR_CHOICE or data_choice in st.session_state.get(
+        "_manual_scanpath_drafts", {}
+    ):
+        return None
+    return picker_name_for(_selected_corpus(data_choice)[0] or data_choice)
+
+
+def _app_code_options(*, explicit: bool) -> dict[str, Any]:
+    """The figure settings as `api.app_link` keywords, read where the Share link
+    reads them: those a fresh session would not have, or all of them."""
+    state = st.session_state
+    options = everything = state_options(state)
+    window = chosen_window(state, SINGLE_FIX_RANGE, "full_fix_range")
+    if not explicit:
+        fresh = fresh_settings(options.get("palette"))
+        options = {
+            name: value
+            for name, value in options.items()
+            if any(
+                not _same_setting(setting, fresh.get(key))
+                for key, setting in options_state({name: value}).items()
+            )
+        }
+        # On the command line these two switch their layer or crop on.
+        for name, switch in (
+            ("coordinate_grid_spacing", "show_coordinate_grid"),
+            ("crop_margin", "fit_to_monitor"),
+        ):
+            if name in options:
+                options[switch] = everything[switch]
+    if window is not None:
+        options["fix_index_range"] = window
+    return options
+
+
+def _app_code_page(*, explicit: bool) -> dict[str, object]:
+    """The page around the figure, as `api.app_link` keywords: the trial
+    summary's fields, and the Comparisons subtab's Match when that is the view
+    shared (what `_link_notes` writes on the link)."""
+    state = st.session_state
+    page: dict[str, object] = {}
+    fields = state.get(TRIAL_SUMMARY_FIELDS)
+    if fields is not None and (
+        explicit or list(fields) != state.get(TRIAL_SUMMARY_SEEDED, list(fields))
+    ):
+        page["trial_summary_fields"] = list(fields)
+    if state.get(MATCH_SHARE_STATE_KEY):
+        page["match"] = str(state[MATCH_SHARE_STATE_KEY])
+        if state.get(MULTI_VIEW) == MULTI_VIEW_OVERLAY:
+            page["match_view"] = "overlay"
+        if columns := state.get(MULTI_N_COLS):
+            page["match_columns"] = int(columns)
+    return page
+
+
+#: What a Share link carries and the code that opens the app can't: how the
+#: note names it, and the settings it stands for. `tests/test_app_link.py` holds
+#: every link setting to be here, a keyword of the code, or page chrome.
+APP_CODE_LEFT_OUT: dict[str, tuple[str, ...]] = {
+    "the title": ("global_show_title", "global_title_pattern"),
+    "the caption": ("global_show_caption", "global_caption_pattern"),
+    "the font": (
+        "global_font_family",
+        "global_base_font_size",
+        "global_use_stimulus_font_pt",
+        "global_stimulus_font_pt",
+    ),
+    "the screen setup": (
+        "global_canvas_width",
+        "global_canvas_height",
+        "global_monitor_width_mm",
+        "global_viewing_distance_mm",
+        "global_display_dpi",
+    ),
+    "the stimulus image's alignment": (
+        "global_stimulus_image_offset_x",
+        "global_stimulus_image_offset_y",
+        "global_stimulus_image_scale",
+    ),
+    "the drift correction": ("global_drift_correction", "global_drift_connectors"),
+    "the preprocessing": (
+        "global_preproc_enabled",
+        "global_preproc_blink_adjacent",
+        "global_preproc_short_policy",
+        "global_preproc_short_threshold_ms",
+        "global_preproc_merge_distance_chars",
+    ),
+    "the fixation range kept across trials": (SINGLE_FIX_RANGE_ALL_TRIALS,),
+    "the export size": tuple(EXPORT_PARAMS.values()),
+}
+
+
+def _app_code_left_out(data_choice: str, state: ViewRequest) -> list[str]:
+    """The names of what this view has and the code leaves out."""
+    ss = st.session_state
+    defaults = {**fresh_settings(), **_link_defaults(data_choice)}
+
+    def changed(what: str) -> bool:
+        return any(
+            key in ss and key in defaults and not _same_setting(ss[key], defaults[key])
+            for key in APP_CODE_LEFT_OUT[what]
+        )
+
+    used = {
+        "the title": bool(state.title),
+        "the caption": bool(state.caption),
+        "the font": bool(state.font_family and state.non_default_font)
+        or state.base_font_size != 16,
+        # A dataset the user added keeps its own setup, which opens with it.
+        "the screen setup": data_choice not in (ss.get("_datasets") or {})
+        and changed("the screen setup"),
+        "the stimulus image's alignment": changed("the stimulus image's alignment"),
+        "the drift correction": bool(state.drift_correction),
+        "the preprocessing": preprocessing_enabled()
+        and bool(ss.get("global_preproc_enabled")),
+        "the fixation range kept across trials": bool(
+            ss.get(SINGLE_FIX_RANGE_ALL_TRIALS)
+        ),
+        "the export size": bool(ss.get(EXPORT_PARAMS["export_width"])),
+    }
+    left_out = ["the compared scanpaths"] if state.mode.compares else []
+    return left_out + [what for what in APP_CODE_LEFT_OUT if used[what]]
+
+
+def _app_code_caveats(data_choice: str, name: str, state: ViewRequest) -> list[str]:
+    """What the code that opens the app needs or leaves out."""
+    notes = []
+    if data_choice in (st.session_state.get("_datasets") or {}):
+        notes.append(
+            f"The code opens **{md_literal(name)}** by name, so the app it opens "
+            "needs a dataset of that name in its list."
+        )
+    if left_out := _app_code_left_out(data_choice, state):
+        *others, last = left_out
+        listed = f"{', '.join(others)} and {last}" if others else last
+        notes.append(
+            f"The code leaves out {listed}. To open the view with "
+            "everything, share it as a **Link**."
+        )
+    return notes
+
+
+def _render_app_code(data_choice: str, state: ViewRequest) -> None:
+    """The code that opens the app on this reading with these settings."""
+    st.markdown(
+        "**Open this view from code.** Run it in a notebook, a script or a "
+        "terminal to open Scanpath Studio on this trial with your visualization "
+        "settings."
+    )
+    name = _app_code_name(data_choice)
+    if name is None:
+        st.caption("Save this drawing as a dataset to open it from code.")
+        return
+    python, explicit = _snippet_controls(
+        "The compact code lists the settings you changed. The app keeps its last "
+        "value for any other. Select this to set the others too."
+    )
+    code = app_code(
+        name,
+        replace(state, settings=_app_code_options(explicit=explicit)),
+        _app_code_page(explicit=explicit),
+    )
+    st.session_state["_app_code_current"] = code
+    for note in _app_code_caveats(data_choice, name, state):
+        st.caption(f"{ICONS['warning']} " + note)
+    if python:
+        st.code(f"# {INSTALL_COMMAND}\n{code.python}", language="python")
+    else:
+        if code.cli_unsupported:
+            st.caption(
+                f"{ICONS['warning']} `open` has no flag for the current value of "
+                + ", ".join(f"`{name}`" for name in code.cli_unsupported)
+                + f". The {ICONS['python']} Python code sets "
+                + ("them." if len(code.cli_unsupported) > 1 else "it.")
+            )
+        st.caption("The command starts the app if it isn't running.")
+        st.code(f"{INSTALL_COMMAND}\n\n{code.cli}", language="bash")
 
 
 #: The Share subtab's three ways to pass a figure on, as the options of
@@ -3689,7 +4055,8 @@ def render_share_body(
       visualization settings). Streamlit reruns after every relevant control
       change, so the query handed to the embedded **Refresh & Copy** button
       already reflects the current view when the user clicks it.
-    - **Code** — the API / CLI snippet that reproduces the figure.
+    - **Code** — the API / CLI snippet that reproduces the figure, or the one
+      that opens the app on it.
     - **Settings file** — a settings file to download or restore, drawn by
       ``settings_file``: a zero-argument callable from ``app.main``, which holds
       the resolved figure settings it writes. ``None`` where there is no figure
@@ -3705,7 +4072,7 @@ def render_share_body(
             options=SHARE_SECTIONS,
             format_func={
                 SHARE_LINK: "Link · open this view",
-                SHARE_CODE: "Code · recreate the figure",
+                SHARE_CODE: "Code · recreate or open it",
                 SHARE_FILE: "Settings file · restore settings",
             }.__getitem__,
             default=SHARE_LINK,
@@ -3791,7 +4158,7 @@ def _render_share_link(data_choice: str, *, visible: bool) -> None:
             "Open Prepare figure for export with this link",
             key="share_prepare_figure",
         )
-    query, caveats = _build_share_query(data_choice, with_digest=visible)
+    query, caveats = share_link_query(data_choice, with_digest=visible)
     # Keep the rendered value inspectable in AppTest without duplicating the
     # browser-only URL composition logic.
     st.session_state["_share_query_current"] = (query, caveats)

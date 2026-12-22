@@ -165,6 +165,10 @@ STATE_DIR_ENV_VAR = "SCANPATH_STUDIO_STATE_DIR"
 _RESTORED_KEY = "_local_persistence_restored"
 _RESTORED_PAYLOAD_KEY = "_local_persistence_restored_payload"
 _PAUSED_KEY = "_local_persistence_paused"
+#: The saved settings an open link kept out of this session, which its saves
+#: write back: ``{"saved": {key: value}, "opened": {key: value} | None}``, where
+#: ``opened`` is what the session held for each once the link had opened.
+_HELD_SETTINGS_KEY = "_local_persistence_held_settings"
 _ANNOTATION_BASE_KEY = "_local_annotation_base"
 _MANIFEST_BASE_KEY = "_local_persistence_manifest_base"
 _MANIFEST_REVISION_KEY = "_local_persistence_manifest_revision"
@@ -540,9 +544,28 @@ def _durable_settings(session: MutableMapping[str, Any]) -> dict[str, Any]:
     for key, original in session.get(GUIDE_RETURN_KEY, {}).items():
         if key in _SESSION_KEYS:
             values[key] = _json_safe(original)
+    values.update(session.get(_HELD_SETTINGS_KEY, {}).get("saved", {}))
     if values.get("data_source_choice") == NO_DATASET_CHOICE:
         del values["data_source_choice"]
     return values
+
+
+def _release_changed_settings(session: _Session) -> None:
+    """Stop writing back the held settings the user has changed since the link
+    opened: from then on their new value is the one to save."""
+    held = session.get(_HELD_SETTINGS_KEY)
+    if not held:
+        return
+    now = {
+        key: _json_safe(session[key]) if key in session else None
+        for key in held["saved"]
+    }
+    opened = held["opened"]
+    if opened is None:
+        session[_HELD_SETTINGS_KEY] = {**held, "opened": now}
+        return
+    kept = {key: v for key, v in held["saved"].items() if now[key] == opened[key]}
+    session[_HELD_SETTINGS_KEY] = {"saved": kept, "opened": opened}
 
 
 def _state_fingerprint(
@@ -1350,8 +1373,12 @@ def restore_state(
     root: Path,
     *,
     skip_session_keys: Iterable[str] | Callable[[], Iterable[str]] = (),
+    held_session_keys: frozenset[str] = frozenset(),
 ) -> bool:
     """Restore a manifest once, without overwriting already-seeded values.
+
+    A skipped key that is also in ``held_session_keys`` stays saved: the
+    session's own saves write its stored value back until the user changes it.
 
     Returns whether a manifest was found and applied — the *mechanism*. Whether
     that is worth telling the user about is a different question, answered by
@@ -1385,7 +1412,12 @@ def restore_state(
             _LOGGER.warning("Could not read the recovery cache at %s: %s", root, exc)
             return False
         return _restore_manifest(
-            session, root, skip_session_keys, manifest, stored_datasets
+            session,
+            root,
+            skip_session_keys,
+            manifest,
+            stored_datasets,
+            held_session_keys=held_session_keys,
         )
 
 
@@ -1395,6 +1427,8 @@ def _restore_manifest(
     skip_session_keys: Iterable[str] | Callable[[], Iterable[str]],
     manifest: dict[str, Any],
     stored_datasets: dict[str, Any],
+    *,
+    held_session_keys: frozenset[str] = frozenset(),
 ) -> bool:
     """Apply the validated manifest while its referenced sidecars remain locked."""
     _remember_saved_copy(session, manifest)
@@ -1428,6 +1462,13 @@ def _restore_manifest(
         if DESIGN_PRESETS not in skip and DESIGN_PRESETS not in session
         else 0
     )
+    held = {
+        key: _json_safe(value)
+        for key, value in stored_session.items()
+        if key in skip and key in held_session_keys and key not in session
+    }
+    if held:
+        session[_HELD_SETTINGS_KEY] = {"saved": held, "opened": None}
     for key, value in stored_session.items():
         if key not in skip:
             session.setdefault(key, value)
@@ -2927,6 +2968,7 @@ def restore_local_state(
     *,
     protect_data_source: bool = False,
     protect_view: bool | Callable[[], bool] = False,
+    protect_settings: frozenset[str] = frozenset(),
 ) -> bool:
     """Restore this machine's cached session, once, and say whether to announce it.
 
@@ -2934,7 +2976,9 @@ def restore_local_state(
     its own), and ``protect_view`` the stored view (a link opens on the view it
     was made for, not on whichever one this machine used last). A callable
     decides that after this machine’s datasets have been recovered and before
-    its saved view settings are applied.
+    its saved view settings are applied. ``protect_settings`` are the saved
+    settings kept out along with the view; they stay saved
+    (`_release_changed_settings`).
 
     The return value is **not** "a manifest was applied" — that is
     :func:`restore_state`'s answer. Every rerun writes the cache, so a session
@@ -2977,9 +3021,15 @@ def restore_local_state(
         view_claimed = protect_view() if callable(protect_view) else protect_view
         if view_claimed:
             protected.add("main_nav")
+            protected |= protect_settings
         return protected
 
-    if not restore_state(session, root, skip_session_keys=protected_keys):
+    if not restore_state(
+        session,
+        root,
+        skip_session_keys=protected_keys,
+        held_session_keys=protect_settings,
+    ):
         finish_restore(session)
         return False
     return restored_from_cache(session)
@@ -3290,6 +3340,7 @@ def clear_local_state(
             _FAILED_METADATA_KEY,
             _CACHE_FAILURE_KEY,
             _PAUSED_KEY,
+            _HELD_SETTINGS_KEY,
         ):
             session.pop(key, None)
     return removed
@@ -3482,6 +3533,7 @@ def save_local_state(session: _Session, url: str) -> bool:
     # applied is not the kind that breaks the app — before any early return, since
     # a paused save still ran to here.
     finish_restore(session)
+    _release_changed_settings(session)
     if not persistence_enabled(url) or persistence_paused(session):
         return False
     try:

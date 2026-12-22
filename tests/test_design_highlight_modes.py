@@ -71,7 +71,7 @@ def test_a_link_from_a_custom_view_opens_on_custom():
 
 def test_a_link_from_a_stock_view_opens_on_its_design():
     query = _share_query(_app())
-    assert len(query) > 20  # the link carries the whole design
+    assert "defaults" in query  # the design's settings are all at theirs
     received = _app(query)
     assert _highlight(received) == "scanpath"
 

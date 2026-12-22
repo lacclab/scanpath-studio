@@ -324,6 +324,7 @@ STREAMLIT_FREE = frozenset(
         "js_assets",
         "keyword_check",
         "lazy_streamlit",
+        "link_defaults",
         "link_names",
         "mapping_document",
         "measures",

@@ -6612,7 +6612,10 @@ def _open_parser() -> argparse.ArgumentParser:
             figure._add_action(action)
     taken = {flag for action in parser._actions for flag in action.option_strings}
     parser.set_defaults(
+        # `None` is a flag not given, which leaves the app its own value.
         autoplay=None,
+        illustration_label=None,
+        playback_speed=None,
         _render_only=sorted(
             flag
             for action in render._actions
@@ -6741,20 +6744,20 @@ def _open_link_options(
     options.update(_animation_only(args))
     if args.fix_index_range:
         options["fix_index_range"] = _parse_fix_index_range(args.fix_index_range)
-    if args.illustration_label != "auto":
-        options["illustration_label"] = args.illustration_label
-    if args.playback_speed != 1.0:
-        options["playback_speed"] = args.playback_speed
-    if args.autoplay is not None:
-        options["autoplay"] = args.autoplay
+    for name in ("illustration_label", "playback_speed", "autoplay"):
+        if (value := getattr(args, name)) is not None:
+            options[name] = value
     return options
 
 
 def _warn_unsaved_dataset(name: str) -> None:
-    """Say so when no dataset saved on this computer is called ``name``: the
-    app would open on a missing one."""
-    from . import api
+    """Say so when no dataset saved on this computer is called ``name`` and the
+    app has none itself: it would open on a missing one."""
+    from . import api, persistence
+    from .view_links import builtin_source_params
 
+    if builtin_source_params(name.strip(), persistence.stored_dataset_aliases()):
+        return
     wanted = name.strip().casefold()
     try:
         saved = {str(row["name"]).casefold() for row in api.cache_status()["datasets"]}

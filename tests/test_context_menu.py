@@ -493,22 +493,60 @@ def test_a_summary_chip_offers_its_value_as_a_filter_only_for_listed_values(stat
         {"difficulty_level": ["Adv", "Adv"], "is_correct": [True, True], "n": [1, 1]}
     )
     fixations = pd.DataFrame({"x": [1.0]})
+    pool = pd.DataFrame(
+        {"difficulty_level": ["Adv", "Ele"], "is_correct": [True, False], "n": [1, 2]}
+    )
     state["wizard_filter_fields"] = ["difficulty_level", "is_correct", "n"]
     menu = tabs._chip_menu(
-        tabs.ChipEntry("difficulty_level", "Difficulty", "Adv"), words, fixations
+        tabs.ChipEntry("difficulty_level", "Difficulty", "Adv"),
+        words,
+        fixations,
+        (pool, fixations),
     )
     assert menu.key == "@chip:difficulty_level"
     only = next(i for i in menu.items if i is not None and i.action == "only")
     only.run()
     assert state["filter_difficulty_level"] == ["Adv"]
     assert state["_trial_filters"] == trial_filters_ui._DERIVE_AGAIN
-    for col in ("is_correct", "n"):
-        assert trial_filters_ui.filter_value_of(col, words, fixations) is None
+    assert trial_filters_ui.filter_value_of("n", words, fixations) is None
     state["trial_chip_fields"] = ["difficulty_level", "n"]
     tabs._hide_chip("n")
     assert state["trial_chip_fields"] == ["difficulty_level"]
     # The ✏️ buckets remount on the new list, or a drag's order would win.
     assert state[trial_filters_ui.CHIP_SORT_GENERATION] == 1
+
+
+@pytest.mark.parametrize("correct", [True, False])
+def test_a_true_false_summary_chip_keeps_the_trials_with_its_value(state, correct):
+    from scanpath_studio import tabs, trial_filters_ui
+
+    words = pd.DataFrame({"is_correct": [correct, correct]})
+    fixations = pd.DataFrame({"x": [1.0]})
+    pool = pd.DataFrame({"is_correct": [True, False]})
+    state["wizard_filter_fields"] = ["is_correct"]
+    entry = tabs.ChipEntry("is_correct", "is_correct", str(correct))
+    menu = tabs._chip_menu(entry, words, fixations, (pool, fixations))
+    only = next(i for i in menu.items if i is not None and i.action == "only")
+    assert only.label == f"Show only trials with is_correct = {correct}"
+    only.run()
+    # What the filter panel's own widget holds, read back as the raw value.
+    choice = trial_filters_ui._BoolChoice(
+        "is_correct", *trial_filters_ui._bool_labels("is_correct"), "filter_is_correct"
+    )
+    assert trial_filters_ui._bool_filter_narrowing(choice, pool) == {correct}
+
+
+def test_a_summary_chip_offers_no_filter_that_would_keep_every_trial(state):
+    from scanpath_studio import tabs
+
+    pool = pd.DataFrame({"is_correct": [True, True], "difficulty_level": ["Adv"] * 2})
+    fixations = pd.DataFrame({"x": [1.0]})
+    state["wizard_filter_fields"] = ["is_correct", "difficulty_level"]
+    for col, value in (("is_correct", "True"), ("difficulty_level", "Adv")):
+        menu = tabs._chip_menu(
+            tabs.ChipEntry(col, col, value), pool, fixations, (pool, fixations)
+        )
+        assert "only" not in [i.action for i in menu.items if i is not None]
 
 
 def test_an_html_part_menu_keeps_its_at_name_as_the_target(state):

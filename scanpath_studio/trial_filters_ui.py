@@ -20,6 +20,7 @@ import streamlit as st
 from streamlit_sortables import sort_items
 
 from . import column_names as cn
+from . import link_defaults
 from . import trial_filters as tf
 from .annotations import has_screen_annotations, known_tags
 from .constants import BOTH_EYES, DEMO_CHOICE
@@ -39,6 +40,7 @@ from .readings import single_valued_columns
 from .session_keys import (
     COMPARE_EXTRA_SLOTS,
     SINGLE_EYE,
+    TRIAL_SUMMARY_SEEDED,
     compare_extra_filter_prefix,
 )
 from .widget_model import ModelMenu, edit_model
@@ -255,6 +257,12 @@ _FILTER_FIELD_LABELS = {
 }
 
 
+def _bool_labels(col: str) -> tuple[str, str]:
+    """What a boolean column's filter calls its true and its false value."""
+    spec = _FILTER_FIELD_LABELS.get(col, {})
+    return spec.get("true", "Yes"), spec.get("false", "No")
+
+
 # Built-in sources (no wizard) auto-offer these known trial-level conditions when
 # present; the Upload source uses the fields the user chose in the wizard.
 DEFAULT_FILTER_FIELDS = [
@@ -451,20 +459,34 @@ def narrowed_to(what: str, prefix: str = "") -> list[Any]:
 def filter_value_of(
     col: str, words: pd.DataFrame, fixations: pd.DataFrame
 ) -> str | None:
-    """The trial's ``col`` as its trial filter's options spell it, for a
-    column that filter lists by value (not a number range or Yes / No);
-    ``None`` for any other column. ``words`` and ``fixations`` are the trial's."""
+    """The trial's ``col`` as its trial filter's options spell it (a boolean
+    one by its label, *Correct* or *Yes*); ``None`` for a column with no
+    filter or a number range. ``words`` and ``fixations`` are the trial's."""
     frame = words if col in words.columns else fixations
     if col not in frame.columns or col not in _filter_fields_for(words, fixations):
         return None
     values = frame[col].dropna()
-    if (
-        values.empty
-        or pd.api.types.is_bool_dtype(values)
-        or pd.api.types.is_numeric_dtype(values)
-    ):
+    if values.empty:
+        return None
+    if pd.api.types.is_bool_dtype(values):
+        true_label, false_label = _bool_labels(col)
+        return true_label if bool(values.iloc[0]) else false_label
+    if pd.api.types.is_numeric_dtype(values):
         return None
     return str(values.iloc[0])
+
+
+def filter_has_a_choice(col: str, words: pd.DataFrame, fixations: pd.DataFrame) -> bool:
+    """Whether ``col``'s by-value trial filter is drawn over ``words`` and
+    ``fixations`` (the frames `analysis_pool.pool_filter_frames` gives): one
+    with a single value to pick would keep every trial."""
+    frame = words if col in words.columns else fixations
+    if col not in frame.columns:
+        return False
+    cache_key = (frame_fingerprint(frame), col)
+    if pd.api.types.is_bool_dtype(frame[col]):
+        return len(_column_present_bools(frame, col, cache_key=cache_key)) > 1
+    return len(_column_unique_strs(frame, col, cache_key=cache_key)) > 1
 
 
 def copy_trial_filters(source: str, target: str) -> None:
@@ -776,6 +798,10 @@ _CHIP_DEFAULT_SUMMARY = (
     "@fixation_count",
     "@gaze_sample_count",
 )
+#: The fields the trial summary shows after the reading's own. A Share link
+#: that leaves the fields out stands for these as they were when it was made
+#: (`link_defaults`).
+DEFAULT_SUMMARY_FIELDS = (*_CHIP_DEFAULT_CONDITIONS, *_CHIP_DEFAULT_SUMMARY)
 
 
 def _trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set[Any]:
@@ -888,15 +914,16 @@ def field_help(col: str, names: cn.ColumnNames | None = None) -> str:
     return " ".join(part for part in (note, source) if part)
 
 
-def _default_chip_fields(available: list[str], text_col: str | None) -> list[str]:
+def _default_chip_fields(
+    available: list[str], text_col: str | None, fields: Sequence[str] | None = None
+) -> list[str]:
     """The chips a reading opens with: its participant, its text when the
     dataset names texts (``text_col``, `data.text_column`), the common
     conditions and the summary fields."""
     wanted = (
         ["participant_id"]
         + ([text_col] if text_col else [])
-        + _CHIP_DEFAULT_CONDITIONS
-        + list(_CHIP_DEFAULT_SUMMARY)
+        + list(DEFAULT_SUMMARY_FIELDS if fields is None else fields)
     )
     return [f for f in wanted if f in available]
 
@@ -948,9 +975,13 @@ def render_trial_chip_picker(
         st.session_state["trial_chip_fields"] = [
             f for f in st.session_state["trial_chip_fields"] if f in available
         ]
-    st.session_state.setdefault(
-        "trial_chip_fields", _default_chip_fields(available, text_column(words))
-    )
+    seeded = _default_chip_fields(available, text_column(words))
+    st.session_state[TRIAL_SUMMARY_SEEDED] = seeded
+    if "trial_chip_fields" not in st.session_state:
+        linked = link_defaults.summary_fields(st.query_params)
+        st.session_state["trial_chip_fields"] = _default_chip_fields(
+            available, text_column(words), linked
+        )
     selected = list(st.session_state["trial_chip_fields"])
     hidden = [k for k in available if k not in selected]
 
@@ -1734,10 +1765,8 @@ def _condition_filters(
             continue
         key = f"{prefix}filter_{col}"
         if pd.api.types.is_bool_dtype(frame[col]):
-            spec = _FILTER_FIELD_LABELS.get(col, {})
             allowed = _bool_filter_narrowing(
-                _BoolChoice(col, spec.get("true", "Yes"), spec.get("false", "No"), key),
-                frame,
+                _BoolChoice(col, *_bool_labels(col), key), frame
             )
         else:
             values = _column_unique_strs(
@@ -2095,16 +2124,10 @@ def _draw_column_filters(
         frame = words if col in words.columns else fixations
         if col not in frame.columns:
             continue
-        spec = _FILTER_FIELD_LABELS.get(col, {})
         if pd.api.types.is_bool_dtype(frame[col]):
             _bool_metadata_filter(
                 panel,
-                _BoolChoice(
-                    col,
-                    spec.get("true", "Yes"),
-                    spec.get("false", "No"),
-                    f"{prefix}filter_{col}",
-                ),
+                _BoolChoice(col, *_bool_labels(col), f"{prefix}filter_{col}"),
                 frame,
                 label,
                 help=field_help(col, names),

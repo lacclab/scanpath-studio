@@ -183,6 +183,8 @@ SINGLE_DATA_PANEL = "single_data_panel"
 #: The fields the trial summary above the plot shows, in order: the ✏️
 #: menu's *Shown* list (`trial_filters_ui.render_trial_chip_picker`).
 TRIAL_SUMMARY_FIELDS = "trial_chip_fields"
+#: The fields the open dataset starts with, to tell a chosen list from it.
+TRIAL_SUMMARY_SEEDED = "_trial_summary_seeded"
 #: Panels per row in the Comparisons grid, and the link param that sets it.
 MULTI_N_COLS = "multi_n_cols"
 MATCH_COLUMNS_PARAM = "match_columns"
@@ -303,6 +305,9 @@ PARAM_TAB = "tab"
 # preference, so it is read from a link but never written by Share.
 PARAM_UI = "ui"
 PARAM_PREPARE = "prepare"
+# Which version of the default settings a Share link leaves out
+# (`link_defaults`).
+PARAM_LINK_DEFAULTS = "defaults"
 # Opens the Comparisons subtab on this *Match field*: a column as the dataset
 # names it, or `same_text` / `same_participant`
 # (`comparisons_tab.match_from_link`). Where to look, not a figure setting, so
@@ -666,6 +671,7 @@ LEGEND_PARAMS: Mapping[str, str] = MappingProxyType(
 URL_OPTIONAL_PARAMS = frozenset(
     {
         PARAM_PREPARE,
+        PARAM_LINK_DEFAULTS,
         PARAM_MATCH,
         PARAM_MATCH_VIEW,
         "word_hover_fields_json",

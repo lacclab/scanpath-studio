@@ -308,28 +308,32 @@ def example_reading_draft(participant_id: str, trial_id: str) -> str:
 def load_authored_scanpath(
     source: str | Path,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Load a draft file as normalized Words and Fixations frames.
+    """Load every trial in a drawing draft as normalized Words and Fixations.
+
+    Use `list_trials(words, fixations)` to see the participant and trial IDs.
+    Pass `participant=` and `trial=` to `plot_scanpath` to draw one reading.
 
     Args:
         source: The JSON the app's **Download draft (JSON)** saves on *Draw a
             scanpath*: its path, or its text.
 
     Returns:
-        The ``(words, fixations)`` frames, ready to plot.
+        The ``(words, fixations)`` frames. Each trial's timestamps start at zero.
+        The optional ``trial_name`` and ``condition`` columns appear when supplied.
     """
-    from .authoring import parse_authoring_document
+    from .authored_trials import parse_trials, trial_canvas, trial_frames
 
     raw = str(source)
     if raw.lstrip().startswith("{"):
         payload = raw
     else:
         payload = Path(source).read_text(encoding="utf-8")
-    document = parse_authoring_document(payload)
-    return build_authored_scanpath(
-        document.text,
-        document.events,
-        **document.layout,
-    )
+    trials = parse_trials(payload)
+    frames = trial_frames(trials)
+    screen = trial_canvas(trials)
+    for frame in frames:
+        frame.attrs[RECORDED_SCREEN_ATTR] = screen
+    return frames
 
 
 # ---------------------------------------------------------------------------

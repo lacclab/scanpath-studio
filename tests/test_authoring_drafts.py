@@ -40,7 +40,7 @@ def authoring_app():
 def _custom_draft() -> AppTest:
     at = AppTest.from_function(authoring_app, default_timeout=30).run()
     at.text_area(key=editor_key(at, "author_text")).set_value("Read it twice.").run()
-    _button(at, "Reset to one fixation per word").click().run()
+    _button(at, "Add one fixation per word").click().run()
     events = at.session_state["_authored_events_frame"].head(2).copy()
     events.loc[0, ["x", "duration_ms"]] = [777.0, 987.0]
     at.session_state["_authored_events_frame"] = events
@@ -80,7 +80,7 @@ def test_a_reflow_flags_stale_targets_instead_of_moving_anything():
     ).run()
     assert _fixations(at) == before
     warning = next(w.value for w in at.warning if "target word" in w.value)
-    assert "fixation 1 → word 1" in warning and "fixation 2 → word 2" in warning
+    assert "fixation ID 1 → word 1" in warning and "fixation ID 2 → word 2" in warning
     _button(at, "Clear those target words").click().run()
     assert at.session_state["_authored_events_frame"]["word_id"].isna().all()
     assert not any("target word" in w.value for w in at.warning)
@@ -178,7 +178,7 @@ def test_the_downloaded_file_round_trips(tmp_path, monkeypatch):
         for element in at.download_button
         if "Download draft (JSON)" in str(element.proto.label)
     )
-    payload = downloads["Download draft (JSON)"]
+    payload = downloads["Download draft (JSON)"]()
     assert download.proto.label == "Download draft (JSON)"
     document = parse_authoring_document(payload)
     assert document.text == at.text_area(key=editor_key(at, "author_text")).value

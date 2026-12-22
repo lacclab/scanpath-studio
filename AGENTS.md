@@ -220,8 +220,11 @@ scanpath_studio/
 │  ├─ export_formats.py  the table formats a bundle writes (csv / parquet / both), for panel, CLI and API
 │  ├─ export_png.py      lossless compression of the browser-drawn PNGs for bulk export
 │  ├─ export_retry.py    retries a bundle's failed figure files within the session
-│  └─ authoring.py, authoring_component.py
-│                        the manually authored scanpath ("Create manually") and its canvas
+│  ├─ authoring.py, authoring_component.py
+│  │                     the editable path in one trial and its drawing canvas
+│  ├─ authoring_panel.py the drawing editor's linked Fixations and Words tables
+│  └─ authored_trials.py, drawing_trials.py
+│                        multi-trial drafts and the editor's per-trial history and navigation
 └─ Headless & distribution
    ├─ api.py             the public Python API (`load_scanpath_data`, `plot_scanpath`, `animate_scanpath`,
    │                     `compare_scanpaths`, `save_figure`, `figure_code`, …)

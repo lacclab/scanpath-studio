@@ -2726,7 +2726,7 @@ def _build_share_query(
     params: dict[str, str] = {}
     caveats: list[Any] = []
     _source_link_params(data_choice, params, caveats, with_digest=with_digest)
-    _authored_link_params(data_choice, params)
+    _authored_link_params(data_choice, params, caveats)
     selection = st.session_state.get("_share_selection") or {}
     _reading_link_params(
         selection,
@@ -2931,11 +2931,21 @@ def _added_dataset_link_params(
         )
 
 
-def _authored_link_params(data_choice: str, params: dict[str, str]) -> None:
-    """A drawn scanpath's text, fixations and layout, which the link carries
-    in full."""
+def _authored_link_params(
+    data_choice: str, params: dict[str, str], caveats: list[Any]
+) -> None:
+    """A drawing link carries one canvas. Keep other trials and details private."""
     if data_choice not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
         return
+    from .authored_trials import simple
+    from .drawing_trials import BOOKS
+
+    book = st.session_state.get(BOOKS, {}).get(data_choice)
+    if book and not simple(book.trials):
+        caveats.append(
+            "This link includes only the current drawing, without trial details. "
+            "Download the editable draft to share all trials and their details."
+        )
     draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
     if draft is not None:
         text, layout, events = draft
@@ -3800,6 +3810,16 @@ def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
                 "anim_export_limit", True
             ):
                 save_kwargs["frame_cap"] = EXPORT_FRAME_CAP
+    if data_choice in MANUAL_SAMPLE_CHOICES:
+        # The sample view uses one fixed reading ID. Its downloaded draft
+        # keeps the participant and trial the user gave the active drawing.
+        from .drawing_trials import BOOKS
+
+        if book := st.session_state.get(BOOKS, {}).get(data_choice):
+            trial = book.current
+            state = replace(
+                state, participant=trial.participant_id, trial=trial.trial_id
+            )
     code = reproduction_code(
         _with_stimulus_folder(_snippet_source(data_choice)),
         state,
@@ -4107,10 +4127,16 @@ def _render_draft_download(data_choice: str, stored: Mapping[str, Any]) -> None:
     a sample's), to send beside the link or the code."""
     payload = stored.get("authoring")
     if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
+        from .authored_trials import trials_json
+        from .drawing_trials import BOOKS
+
+        book = st.session_state.get(BOOKS, {}).get(data_choice)
         draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
         if draft is None and data_choice in MANUAL_SAMPLE_CHOICES:
             draft = sample_draft(data_choice)
-        if draft is not None:
+        if book is not None:
+            payload = trials_json(book.trials)
+        elif draft is not None:
             text, layout, events = draft
             payload = authoring_json(text, events, layout=layout)
     if not payload:

@@ -1315,6 +1315,12 @@ def get_app_css() -> str:
     .st-key-tour_grp_data_source [data-testid="stVerticalBlock"] > div:last-child {
         margin-bottom: 0 !important;
     }
+    /* Edit drawing sits on the dataset label line, above + and Tables. */
+    .st-key-edit_drawing_btn button {
+        color: var(--sps-accent);
+        min-height: 1.5rem;
+        padding: 0 .125rem;
+    }
     /* The picker and rail-switch names are bold here, not as `**`
        in the label string: Streamlit reads a label verbatim as the widget's
        accessible name, so the markdown would be announced. */

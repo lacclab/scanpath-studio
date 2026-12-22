@@ -3970,7 +3970,6 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
         add_col.button(
             "Edit drawing",
             icon=ICONS["author"],
-            type="tertiary",
             key="edit_drawing_btn",
             on_click=_edit_authored_scanpath,
             args=(current,),

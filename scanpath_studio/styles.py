@@ -1319,7 +1319,7 @@ def get_app_css() -> str:
     .st-key-edit_drawing_btn button {
         color: var(--sps-accent);
         min-height: 1.5rem;
-        padding-block: 0;
+        padding: 0 .125rem;
     }
     /* The picker and rail-switch names are bold here, not as `**`
        in the label string: Streamlit reads a label verbatim as the widget's

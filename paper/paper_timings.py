@@ -1,19 +1,18 @@
 """Runtime and memory measurements for the manuscript's benchmark table.
 
-For each dataset, a fresh app server is started and a headless Chromium does
-what a reader does in it. A time in the interface runs until the new figure is
-on screen, so it covers the server's work, the transfer and the drawing. It
-starts at the click, or at the page load for opening a dataset:
+In each run, a fresh app server is started and a headless Chromium does what a
+reader does in it; the output gives means and sample SDs over the runs. A time
+in the interface runs until the new figure is on screen, so it covers the
+server's work, the transfer and the drawing. It starts at the click, or at the
+page load for opening a dataset:
 
 - open the dataset (its files are on disk; the server is already running);
-- go to the next trial, over consecutive trials nobody has opened yet;
-- switch the trial to a heatmap;
-- open Corpus Analysis for the first time, where the dataset brings reading
-  measures.
+- go to the next trial, the mean of consecutive trials nobody has opened yet.
 
 The figure export runs through the Python API, which writes the bundle the
-app's Export button does. Memory is the server process's resident memory: the
-highest value sampled while the dataset opens, and the value once it is idle.
+app's Export button does. Its runs share one process, after an untimed export
+that starts what draws the figures. Memory is the server process's resident
+memory: the highest value sampled while the dataset opens.
 
 Run from the repository root, with nothing else running on the machine::
 
@@ -31,6 +30,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import os
 import platform
 import socket
@@ -61,6 +61,7 @@ TIMEOUT_S = 600
 #: How long the app must stay idle to count as finished.
 QUIET_S = 1.5
 MEMORY_SAMPLE_S = 0.05
+EXPORT_TRIALS = 100
 
 
 @dataclass(frozen=True)
@@ -68,21 +69,17 @@ class Dataset:
     name: str
     token: str
     """Its ``?source=`` (or ``&corpus=``) value in a link."""
-    folder: str = ""
-    """Its folder in ``--data-dir``; empty for the sample data."""
-    has_measures: bool = True
-    """Whether it brings reading measures. Corpus Analysis draws nothing without."""
-    monitor: tuple[int, int] | None = None
-    """The recording's screen in pixels, where its tables don't carry it."""
+    folder: str
+    """Its folder in ``--data-dir``."""
+    monitor: tuple[int, int]
+    """The recording's screen in pixels, which its tables don't carry."""
 
 
 DATASETS = (
-    Dataset("Sample data", "source=demo"),
     Dataset(
         "PoTeC",
         "source=corpus&corpus=potec",
         "PoTeC",
-        has_measures=False,
         monitor=(1680, 1050),
     ),
     Dataset(
@@ -111,25 +108,23 @@ window.__trial = () =>
   document.querySelector('.st-key-single_trial_id input')?.value;
 """
 
-#: Click `selector` and time until another figure stands: another trial's when
-#: `newTrial`, else any new one.
-CLICK_JS = """async ([selector, newTrial, timeout]) => {
+#: Go to the next trial and time until its figure stands.
+NEXT_TRIAL_JS = """async timeout => {
   const before = window.__figure(), trial = window.__trial();
-  const control = [...document.querySelectorAll(selector)]
+  const button = [...document.querySelectorAll('.st-key-single_next_trial button')]
     .find(el => el.getBoundingClientRect().width > 0);
-  if (!before || !control || control.disabled) throw Error(`cannot click ${selector}`);
+  if (!before || !button || button.disabled) throw Error('no next trial to go to');
   const frame = () => new Promise(done => requestAnimationFrame(done));
   const start = performance.now();
-  control.click();
+  button.click();
   while (performance.now() - start < timeout) {
     await frame();
     const now = window.__figure();
-    if (!now || now === before) continue;
-    if (newTrial && window.__trial() === trial) continue;
+    if (!now || now === before || window.__trial() === trial) continue;
     await frame();
     return (performance.now() - start) / 1000;
   }
-  throw Error(`no new figure after ${selector}`);
+  throw Error('the next trial never appeared');
 }"""
 
 
@@ -137,11 +132,8 @@ CLICK_JS = """async ([selector, newTrial, timeout]) => {
 class Timings:
     open: list[float] = field(default_factory=list)
     next_trial: list[float] = field(default_factory=list)
-    heatmap: list[float] = field(default_factory=list)
-    corpus: list[float] = field(default_factory=list)
     export: list[float] = field(default_factory=list)
     peak_gb: list[float] = field(default_factory=list)
-    idle_gb: list[float] = field(default_factory=list)
 
 
 class PeakMemory:
@@ -233,15 +225,10 @@ def open_dataset(browser: Browser, url: str, token: str) -> tuple[Page, float]:
     return page, time.perf_counter() - start
 
 
-def click(page: Page, selector: str, *, new_trial: bool) -> float:
-    return page.evaluate(CLICK_JS, [selector, new_trial, TIMEOUT_S * 1000])
-
-
 def measure_interface(
     browser: Browser, dataset: Dataset, data_dir: Path, trials: int, into: Timings
 ) -> None:
-    """One fresh server: open ``dataset``, then ``trials`` trial changes, each
-    with a switch to a heatmap and back, then Corpus Analysis where it draws."""
+    """One run on a fresh server: open ``dataset``, then ``trials`` trial changes."""
     with app_server(data_dir) as (url, process):
         # A first visit to another dataset imports the app's modules.
         warm, _ = open_dataset(browser, url, "source=example")
@@ -252,32 +239,16 @@ def measure_interface(
             settle(page)
         into.open.append(seconds)
         into.peak_gb.append(memory.peak / GB)
-        into.idle_gb.append(process.memory_info().rss / GB)
+        seconds_each = []
         for _ in range(trials):
-            into.next_trial.append(
-                click(page, ".st-key-single_next_trial button", new_trial=True)
-            )
+            seconds_each.append(page.evaluate(NEXT_TRIAL_JS, TIMEOUT_S * 1000))
             settle(page)
-            tile = page.locator(".st-key-tour_grp_views").get_by_role("button")
-            tile.filter(has_text="Heatmap").first.evaluate("e => e.id = 'bench-heat'")
-            into.heatmap.append(click(page, "#bench-heat", new_trial=False))
-            settle(page)
-            tile.filter(has_text="Scanpath").first.click()
-            settle(page)
-        if dataset.has_measures:
-            start = time.perf_counter()
-            page.get_by_role("link", name="Corpus Analysis").first.click()
-            page.locator(".js-plotly-plot .main-svg:visible").first.wait_for(
-                timeout=TIMEOUT_S * 1000
-            )
-            into.corpus.append(time.perf_counter() - start)
-            settle(page)
+        into.next_trial.append(statistics.mean(seconds_each))
         page.context.close()
 
 
 def load_tables(dataset: Dataset, data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The words and fixations the app opens, normalized: every screen."""
-    import scanpath_studio as sps
     from scanpath_studio import datasets
 
     if dataset.folder == "OneStop":
@@ -286,9 +257,7 @@ def load_tables(dataset: Dataset, data_dir: Path) -> tuple[pd.DataFrame, pd.Data
             parts=datasets.onestop_regime_parts("ordinary"),
             names="canonical",
         )[:2]
-    if dataset.folder == "PoTeC":
-        return datasets.load_potec(data_dir / "PoTeC", names="canonical")[:2]
-    return sps.load_sample_data(names="canonical")[:2]
+    return datasets.load_potec(data_dir / "PoTeC", names="canonical")[:2]
 
 
 def is_downloaded(dataset: Dataset, data_dir: Path) -> bool:
@@ -299,25 +268,20 @@ def is_downloaded(dataset: Dataset, data_dir: Path) -> bool:
     if dataset.folder == "OneStop":
         parts = datasets.onestop_regime_parts("ordinary")
         return datasets.onestop_present(root, parts=parts)
-    return dataset.folder != "PoTeC" or datasets.potec_present(root)
+    return datasets.potec_present(root)
 
 
 def source_files(dataset: Dataset, data_dir: Path) -> list[Path]:
     """The files the app reads the words and fixations from."""
-    from scanpath_studio import datasets, sample_store
+    from scanpath_studio import datasets
 
     if dataset.folder == "OneStop":
         parts = datasets.onestop_regime_parts("ordinary")
         return datasets.onestop_files(data_dir / "OneStop", parts=parts)
-    if dataset.folder == "PoTeC":
-        # Of the release's eye-tracking tables, the app reads the scan paths.
-        others = {"fixations", "reading_measures"}
-        files = datasets.potec_files(data_dir / "PoTeC")
-        return [path for path in files if path.parent.name not in others]
-    folder = sample_store.sample_folder()
-    if folder is None:
-        raise FileNotFoundError("the sample data is not downloaded")
-    return [folder / "ia.parquet", folder / "fixations.parquet"]
+    # Of the release's eye-tracking tables, the app reads the scan paths.
+    others = {"fixations", "reading_measures"}
+    files = datasets.potec_files(data_dir / "PoTeC")
+    return [path for path in files if path.parent.name not in others]
 
 
 def unpacked_size(path: Path) -> int:
@@ -338,11 +302,12 @@ def passages(table: pd.DataFrame) -> pd.DataFrame:
 def measure_export(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    monitor: tuple[int, int] | None,
+    monitor: tuple[int, int],
     trials: int,
     repeats: int,
 ) -> list[float]:
-    """Seconds to export a PDF figure of each of the first ``trials`` trials."""
+    """Seconds to export a PDF figure of each of the first ``trials`` trials,
+    ``repeats`` times after an untimed first export."""
     import scanpath_studio as sps
 
     keys = ["participant_id", "trial_id"]
@@ -359,16 +324,23 @@ def measure_export(
     )
     seconds = []
     with tempfile.TemporaryDirectory() as folder:
-        for _ in range(repeats):
+        bundle = Path(folder) / "b.zip"
+        for run in range(repeats + 1):
             start = time.perf_counter()
             sps.export_bundle(
                 some_words,
                 some_fixations,
-                Path(folder) / "b.zip",
+                bundle,
                 options=options,
                 canvas_size=monitor,
             )
-            seconds.append(time.perf_counter() - start)
+            if run > 0:
+                seconds.append(time.perf_counter() - start)
+            # A figure that fails to draw is left out of the bundle.
+            with zipfile.ZipFile(bundle) as archive:
+                figures = [n for n in archive.namelist() if n.endswith(".pdf")]
+            if len(figures) != trials:
+                raise RuntimeError(f"{len(figures)} of {trials} figures exported")
     return seconds
 
 
@@ -407,8 +379,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--json", type=Path, help="Write the results here.")
-    parser.add_argument("--loads", type=int, default=5, help="Fresh servers each.")
-    parser.add_argument("--trials", type=int, default=20, help="Trial changes.")
+    parser.add_argument("--runs", type=int, default=10, help="Runs of everything.")
+    parser.add_argument("--trials", type=int, default=10, help="Trial changes a run.")
     parser.add_argument("--only", help="Measure the datasets whose name holds this.")
     args = parser.parse_args()
     data_dir = args.data_dir.resolve()
@@ -423,22 +395,24 @@ def main() -> None:
                 print(f"{dataset.name}: not complete in {data_dir}, skipped")
                 continue
             timings = Timings()
-            for load in range(args.loads):
-                # The trial changes run once; every load opens the dataset.
-                trials = args.trials if load == 0 else 0
-                measure_interface(browser, dataset, data_dir, trials, timings)
+            for _ in range(args.runs):
+                measure_interface(browser, dataset, data_dir, args.trials, timings)
             words, fixations = load_tables(dataset, data_dir)
             facts = dataset_facts(source_files(dataset, data_dir), words, fixations)
             timings.export = measure_export(
-                passages(words), passages(fixations), dataset.monitor, 20, args.loads
+                passages(words),
+                passages(fixations),
+                dataset.monitor,
+                EXPORT_TRIALS,
+                args.runs,
             )
             del words, fixations
             report["datasets"][dataset.name] = {**facts, **vars(timings)}
             print(f"\n{dataset.name}: {facts}")
-            measured = {name: times for name, times in vars(timings).items() if times}
-            for name, values in measured.items():
+            for name, values in vars(timings).items():
+                spread = statistics.stdev(values) if len(values) > 1 else math.nan
                 print(
-                    f"  {name:11s} median {statistics.median(values):7.2f}"
+                    f"  {name:11s} mean {statistics.mean(values):6.2f}   SD {spread:.2f}"
                     f"   range {min(values):.2f} to {max(values):.2f} (n={len(values)})"
                 )
             if args.json:

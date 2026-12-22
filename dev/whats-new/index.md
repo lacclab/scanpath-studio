@@ -34,6 +34,7 @@
 - Raw gaze can be drawn in one color: Raw gaze → Sample color → One color in the app, `--raw-gaze-color-mode one-color` or `raw_gaze_color_mode="One color"` in code. The replay follows it too; by time stays the default.
 - Highlight words can mark the words a reader never fixated: choose Never fixated (`total_skip_flag`), offered whenever the Words table has a fixation count or total fixation duration. It also works in links, `render --highlight-column total_skip_flag` and Python, and Corpus Analysis shows it as Total skip rate.
 - Share → Code can also write the code that opens the app on the view on screen, in Python (`app_link`) or as a `scanpath-studio open` command: choose **Open it in the app**.
+- Share → Link has a **Show full link** button that wraps a long link so you can read all of it; **Show less** puts it back on one line.
 
 ### Changed
 
@@ -86,6 +87,7 @@
 - In Comparisons, grid panels cropped by an axis range no longer leave a band of empty space below each row, and the overlay is sized to its figure.
 - The Show controls button is no longer cut off at its left edge in browsers that draw scrollbars.
 - Arc saccades no longer stretch a figure with a set axis range upward to fit arcs drawn outside that range.
+- The Share link box no longer sits on a band of another shade in the dark theme.
 
 ## Release v0.53.0
 

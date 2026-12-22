@@ -53,6 +53,7 @@
 - The column mapping on Add dataset and Edit dataset is shorter: Event type, the landing position and the time units moved under each table's More fields (a field detection fills stays on the main grid), a time column names its unit only when it is not in milliseconds, the fields line up, the per-field value icon is gone (the ✨ hover shows the values), the ID counts read "24 trials found", the image folder and file name pattern are one Image files path, and Derive columns from text is now Extract IDs from file names or columns.
 - The button beside the dataset picker that opens the data tables shows a single table, so it no longer looks like a copy button.
 - The trial summary's right-click menu offers **Show only trials with …** for True/False fields too, and leaves it out for a field with the same value in every trial.
+- Share links are much shorter: they name only the settings you changed, and which version of the defaults the rest are at, so they keep opening the same figure after an update changes a default. Links you already shared still work. An installed copy older than this release opens a new link with its own defaults.
 
 ### Removed
 
@@ -90,6 +91,7 @@
 - The Show controls button is no longer cut off at its left edge in browsers that draw scrollbars.
 - Arc saccades no longer stretch a figure with a set axis range upward to fit arcs drawn outside that range.
 - The Share link box no longer sits on a band of another shade in the dark theme.
+- A Share link no longer picks up the recipient's own saved settings, such as a color range, an axis limit or a comparison, for what the sender left alone. Those settings stay saved for the recipient's next visit.
 
 ## Release v0.53.0
 

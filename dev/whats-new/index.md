@@ -51,6 +51,8 @@
 - Notes that come and go with the trial or the settings (missing raw gaze or fixations, the fixation window, the settings Essentials hides) now appear under the figure, and the figure keeps its place, width and scale as you step through trials, switch presets (Illustration's arcs make it taller rather than narrower) or open the data panel.
 - Corpus Analysis charts and the Comparisons convergence chart now draw their text in the app's font (Source Sans, or the system's sans-serif in a saved file where it is not installed) instead of the stimulus font, which was monospace by default; Chart layout → Font still sets another, and a saved recipe redraws in the font it recorded.
 - The column mapping on Add dataset and Edit dataset is shorter: Event type, the landing position and the time units moved under each table's More fields (a field detection fills stays on the main grid), a time column names its unit only when it is not in milliseconds, the fields line up, the per-field value icon is gone (the ✨ hover shows the values), the ID counts read "24 trials found", the image folder and file name pattern are one Image files path, and Derive columns from text is now Extract IDs from file names or columns.
+- The button beside the dataset picker that opens the data tables shows a single table, so it no longer looks like a copy button.
+- The trial summary's right-click menu offers **Show only trials with …** for True/False fields too, and leaves it out for a field with the same value in every trial.
 
 ### Removed
 

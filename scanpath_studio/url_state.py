@@ -3234,7 +3234,7 @@ def _same_setting(value: object, default: object) -> bool:
 
 
 def _render_share_link_widget(query: str) -> None:
-    """Render the current share link and its single Refresh & Copy action.
+    """Render the current share link with its **Copy link** button.
 
     A same-origin ``st.iframe`` embed (same trick as the tour — see
     ``tour.render_spotlight_tour``) composes the full URL from the *live* address:
@@ -3243,14 +3243,20 @@ def _render_share_link_widget(query: str) -> None:
     wherever the app is served (localhost, Streamlit Cloud, a reverse proxy)
     without the server having to know its own public URL. Copy uses the async
     Clipboard API with a ``document.execCommand`` fallback for insecure contexts.
+
+    A link too long for its one-line box gets a **Show full link** button, which
+    wraps it and grows the frame to fit. The choice is kept in the browser tab's
+    ``sessionStorage``: every setting change redraws the frame with a new link.
     """
     payload = json.dumps(query)
     embed_html_iframe(
         f"""
         <div class="sps-share">
           <div class="sps-share-row">
-            <input id="sps-share-url" type="text" readonly
-                   aria-label="Shareable link" />
+            <textarea id="sps-share-url" rows="1" readonly spellcheck="false"
+                      aria-label="Shareable link"></textarea>
+            <button id="sps-share-expand" type="button" aria-expanded="false"
+                    aria-controls="sps-share-url" hidden>Show full link</button>
             <button id="sps-share-action" type="button">Copy link</button>
           </div>
           <div id="sps-share-status" class="sps-share-status"></div>
@@ -3260,20 +3266,32 @@ def _render_share_link_widget(query: str) -> None:
             font-family: "Source Sans Pro", system-ui, sans-serif;
             color-scheme: light dark; color: inherit;
           }}
-          .sps-share-row {{ display: flex; gap: 0.4rem; align-items: stretch; }}
+          .sps-share-row {{ display: flex; gap: 0.4rem; align-items: flex-start; }}
           #sps-share-url {{
-            flex: 1 1 auto; min-width: 0; padding: 0.45rem 0.6rem;
+            box-sizing: border-box; flex: 1 1 auto; min-width: 0;
+            padding: 0.45rem 0.6rem;
             border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px;
             background: rgba(128, 128, 128, 0.08); color: inherit;
             font-size: 0.85rem; font-family: ui-monospace, monospace;
+            line-height: 1.25rem; resize: none; white-space: pre; overflow: hidden;
           }}
-          #sps-share-action {{
+          /* Open, the link takes the full width below the buttons, which stay
+             where they were clicked. */
+          .sps-share.expanded .sps-share-row {{
+            flex-wrap: wrap; justify-content: flex-end;
+          }}
+          .sps-share.expanded #sps-share-url {{
+            order: 1; flex-basis: 100%; white-space: pre-wrap; word-break: break-all;
+            max-height: 20rem; overflow-y: auto;
+          }}
+          .sps-share-row button {{
             flex: 0 0 auto; padding: 0.45rem 0.9rem; cursor: pointer;
             border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 8px;
             white-space: nowrap; background: transparent; color: inherit;
-            font: inherit; font-size: 0.9rem;
+            font: inherit; font-size: 0.9rem; line-height: 1.25rem;
           }}
-          #sps-share-action:hover {{ border-color: currentColor; }}
+          .sps-share-row button[hidden] {{ display: none; }}
+          .sps-share-row button:hover {{ border-color: currentColor; }}
           .sps-share-status {{
             min-height: 1.1rem; margin-top: 0.35rem; font-size: 0.8rem;
             color: #2e7d32; font-weight: 600;
@@ -3294,6 +3312,10 @@ def _render_share_link_widget(query: str) -> None:
               const root = document.documentElement.style;
               if (root.color !== cs.color) root.color = cs.color;
               if (root.colorScheme !== cs.colorScheme) root.colorScheme = cs.colorScheme;
+              // A frame whose scheme differs from its document's is painted
+              // opaque: a band of another shade behind the box.
+              const own = window.frameElement.style;
+              if (own.colorScheme !== cs.colorScheme) own.colorScheme = cs.colorScheme;
             }} catch (e) {{ /* cross-origin: keep the media-query fallback */ }}
           }}
           syncTheme();
@@ -3306,6 +3328,50 @@ def _render_share_link_widget(query: str) -> None:
           const btn = document.getElementById("sps-share-action");
           input.value = url;
           input.addEventListener("focus", function () {{ input.select(); }});
+          const box = document.querySelector(".sps-share");
+          const toggle = document.getElementById("sps-share-expand");
+          const frame = window.frameElement;
+          const KEY = "sps-share-expanded";
+          let expanded = false;
+          try {{ expanded = sessionStorage.getItem(KEY) === "1"; }} catch (e) {{}}
+          // Measured on one line first: whether the link needs the button at
+          // all depends on the width, which a resize changes.
+          function fit() {{
+            if (!box.clientWidth) return;  // a hidden tab has no width to fit
+            box.classList.remove("expanded");
+            input.style.height = "";
+            // Hiding a focused button drops the keyboard's place: give it back.
+            const focused = document.activeElement === toggle;
+            toggle.hidden = true;
+            const cut = input.scrollWidth > input.clientWidth;
+            toggle.hidden = !cut;
+            if (focused && cut) toggle.focus({{ preventScroll: true }});
+            const open = expanded && cut;
+            toggle.textContent = open ? "Show less" : "Show full link";
+            toggle.setAttribute("aria-expanded", String(open));
+            box.classList.toggle("expanded", open);
+            if (open) {{
+              const borders = input.offsetHeight - input.clientHeight;
+              input.style.height = input.scrollHeight + borders + "px";
+            }}
+            if (!frame) return;
+            // `styles` holds the closed height and lets the container follow.
+            const margins = 2 * box.getBoundingClientRect().top;
+            frame.style.height = open
+              ? Math.ceil(box.offsetHeight + margins) + "px" : "";
+          }}
+          toggle.addEventListener("click", function () {{
+            expanded = !expanded;
+            try {{ sessionStorage.setItem(KEY, expanded ? "1" : "0"); }} catch (e) {{}}
+            fit();
+          }});
+          let width = 0;
+          new ResizeObserver(function () {{
+            // Only a new width rewraps the link; fit() itself changes the height.
+            if (box.clientWidth === width) return;
+            width = box.clientWidth;
+            fit();
+          }}).observe(box);
           function flash(msg) {{
             status.textContent = msg;
             setTimeout(function () {{ status.textContent = ""; }}, 2500);

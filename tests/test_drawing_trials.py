@@ -142,6 +142,30 @@ def test_the_draft_download_keeps_both_trials_but_the_link_shares_only_one(monke
     assert any("only the current drawing" in note for note in notes)
 
 
+def test_hand_drawn_sample_code_selects_the_active_trial_in_the_full_draft():
+    from scanpath_studio.url_state import SHARE_CODE, SHARE_SECTION_KEY
+    from tests.conftest import APP_SCRIPT, SUBTAB_KEY, SUBTAB_SHARE
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    at.query_params["source"] = "manual_sample"
+    at.run()
+    at.button(key="edit_drawing_btn").click().run()
+    _add(at, "Copy passage and fixations")
+    first, active = parse_trials(trials_json(_drawing(at).trials))
+    assert active.trial_id != first.trial_id
+    at.button(key="cancel_authoring").click().run()
+
+    at.session_state[SUBTAB_KEY] = SUBTAB_SHARE
+    at.session_state[SHARE_SECTION_KEY] = SHARE_CODE
+    at.run()
+    assert not at.exception
+    code = at.session_state["_snippet_code_current"]
+    assert f"participant={active.participant_id!r}" in code.python
+    assert f"trial={active.trial_id!r}" in code.python
+    assert f"-p {active.participant_id}" in code.cli
+    assert f"-t {active.trial_id}" in code.cli
+
+
 def test_invalid_order_cannot_be_lost_by_switching_trials():
     at = _custom_draft()
     _add(at, "Copy passage and fixations")

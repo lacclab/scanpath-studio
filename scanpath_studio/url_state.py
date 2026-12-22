@@ -3810,6 +3810,16 @@ def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
                 "anim_export_limit", True
             ):
                 save_kwargs["frame_cap"] = EXPORT_FRAME_CAP
+    if data_choice in MANUAL_SAMPLE_CHOICES:
+        # The sample view uses one fixed reading ID. Its downloaded draft
+        # keeps the participant and trial the user gave the active drawing.
+        from .drawing_trials import BOOKS
+
+        if book := st.session_state.get(BOOKS, {}).get(data_choice):
+            trial = book.current
+            state = replace(
+                state, participant=trial.participant_id, trial=trial.trial_id
+            )
     code = reproduction_code(
         _with_stimulus_folder(_snippet_source(data_choice)),
         state,

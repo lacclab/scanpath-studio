@@ -178,7 +178,7 @@ def test_the_downloaded_file_round_trips(tmp_path, monkeypatch):
         for element in at.download_button
         if "Download draft (JSON)" in str(element.proto.label)
     )
-    payload = downloads["Download draft (JSON)"]
+    payload = downloads["Download draft (JSON)"]()
     assert download.proto.label == "Download draft (JSON)"
     document = parse_authoring_document(payload)
     assert document.text == at.text_area(key=editor_key(at, "author_text")).value

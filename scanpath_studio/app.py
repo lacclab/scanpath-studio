@@ -7545,20 +7545,19 @@ def _author_save_panel(
         key=f"copy_authored_dataset_{source}_{editor_revision}",
         disabled=not can_save,
     )
-    document = trials_json(trials)
     if can_save and (as_copy or (save and not copy_only)):
         request_trial(book.current.participant_id, book.current.trial_id)
         _save_author_draft(
             source,
             requested_name,
             tables=trial_frames(trials),
-            document=document,
+            document=trials_json(trials),
             canvas=trial_canvas(trials),
             as_copy=as_copy,
         )
     actions.download_button(
         "Download draft (JSON)",
-        data=document,
+        data=partial(trials_json, trials),
         file_name=draft_filename(display_name) if named else AUTHORING_FILE_NAME,
         mime="application/json",
         icon=ICONS["download"],

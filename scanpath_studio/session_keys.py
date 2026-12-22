@@ -461,6 +461,9 @@ AUTO_REPLAY_FIXATIONS = "_auto_replay_fixations"
 #: The picker's own key holds a *label* built at render time, so a link can't
 #: seed it directly — the same problem `PENDING_TRIAL_KEY` solves for A.
 PENDING_COMPARE_STATE_KEY = "_pending_compare"
+#: ``{part of a link: what the link said there}`` for the parts a link hands
+#: over once per session (`url_state._link_handed_over`).
+LINK_HANDED_OVER_STATE_KEY = "_link_handed_over"
 #: A link's ``match=``, read once: ``{"value": …}`` until the Comparisons subtab
 #: checks it against the dataset's *Match* options, which marks it ``done`` (and
 #: ``rejected`` when it names none of them).
@@ -732,6 +735,8 @@ URL_SEEDED_STATE_KEYS = frozenset(
         # its candidate labels exist. Pinned because a deep link writes it, so a
         # rename here silently breaks `?compare=`.
         PENDING_COMPARE_STATE_KEY,
+        # Which of the link's one-time parts this session has taken.
+        LINK_HANDED_OVER_STATE_KEY,
         DEEPLINK_PARTICIPANT,
         # The one-shot "leave these alone" handoff to the source snap.
         LINK_SETUP_STATE_KEY,

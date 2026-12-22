@@ -156,6 +156,7 @@ from .session_keys import (
     FIX_RANGE_PARAM,
     GLOBAL_SHOW_FIXATIONS,
     LEGEND_PARAMS,
+    LINK_HANDED_OVER_STATE_KEY,
     LINK_SETUP_STATE_KEY,
     LINK_STATE_KEYS,
     MATCH_COLUMNS_PARAM,
@@ -188,9 +189,12 @@ from .session_keys import (
     SINGLE_DATA_PANEL,
     SINGLE_FIX_RANGE,
     SINGLE_FIX_RANGE_ALL_TRIALS,
+    SINGLE_SCREEN_ID,
     TRIAL_SUMMARY_FIELDS,
     TRIAL_SUMMARY_SEEDED,
     compare_extra_key,
+    compare_filter_state_keys,
+    compare_state_keys,
 )
 from .settings_document import (
     LAYER_STATE_KEYS,
@@ -298,6 +302,23 @@ def _current_link_params() -> Mapping[str, str]:
     return link_params(query.to_dict() if hasattr(query, "to_dict") else query)
 
 
+def _link_handed_over(part: str, signature: object) -> bool:
+    """Whether this session already took ``part`` from a link that said
+    ``signature`` there. Another link, or a new session, hands it over again.
+
+    For a key the app removes again: `setdefault` on every rerun would refill
+    it from the address bar, over what the user has done since."""
+    seen = st.session_state.get(LINK_HANDED_OVER_STATE_KEY) or {}
+    return bool(part in seen and seen[part] == signature)
+
+
+def _mark_link_handed_over(part: str, signature: object) -> None:
+    """Record ``part`` as taken. Call it after the keys are written: a run
+    stopped in between then writes them again."""
+    seen = st.session_state.get(LINK_HANDED_OVER_STATE_KEY) or {}
+    st.session_state[LINK_HANDED_OVER_STATE_KEY] = {**seen, part: signature}
+
+
 def _incoming_param(param: str) -> str:
     """The spelling the reader saw in the URL, for its notices."""
     current = LINK_ALIASES.get(param)
@@ -394,11 +415,11 @@ def _renumber_extra_params(params: dict[str, Any], kept: Mapping[int, int]) -> N
 
 
 def _seed_linked_extras(qp: Mapping[str, str]) -> None:
-    """Seed Compare's slots after B from ``compare2`` / ``compare3`` and
+    """Fill Compare's slots after B from ``compare2`` / ``compare3`` and
     their screen and source params, stopping at the first slot a link does
     not name.
 
-    Every slot key is seeded, a slot the link leaves out with nothing, so the
+    Every slot key is written, a slot the link leaves out with nothing, so the
     recovery cache cannot put back the recipient's own C and D into a link's
     comparison."""
     state = st.session_state
@@ -408,20 +429,18 @@ def _seed_linked_extras(qp: Mapping[str, str]) -> None:
         ids = parse_compare_value(qp.get(names["trial"])) if count + 2 == slot else None
         if ids is None:
             for part in ("dataset", "trial", "screen_id"):
-                state.setdefault(compare_extra_key(slot, part), None)
+                state[compare_extra_key(slot, part)] = None
             continue
-        state.setdefault(compare_extra_key(slot, "trial"), compare_value(*ids))
-        state.setdefault(
-            compare_extra_key(slot, "dataset"),
-            _source_choice_for_param(qp.get(names["source"])) or SAME_DATASET,
+        state[compare_extra_key(slot, "trial")] = compare_value(*ids)
+        state[compare_extra_key(slot, "dataset")] = (
+            _source_choice_for_param(qp.get(names["source"])) or SAME_DATASET
         )
         screen = qp.get(names["screen"])
-        state.setdefault(
-            compare_extra_key(slot, "screen_id"),
-            str(screen) if screen not in (None, "") else None,
+        state[compare_extra_key(slot, "screen_id")] = (
+            str(screen) if screen not in (None, "") else None
         )
         count += 1
-    state.setdefault(COMPARE_EXTRA_COUNT, count)
+    state[COMPARE_EXTRA_COUNT] = count
 
 
 def _source_choice_for_param(value: object) -> str | None:
@@ -626,10 +645,30 @@ def _seed_link_participant(qp: Mapping[str, str]) -> None:
         st.session_state.setdefault(f"{prefix}_participant", str(qp["participant"]))
 
 
+#: The compared scanpaths' own styles, fixation filters and windows. The app
+#: removes one to say "as the figure's" (a word-box opacity set back to it), and
+#: moves them with their scanpath when another is removed, so a link hands them
+#: over once.
+_COMPARED_SETTING_KEYS = frozenset(
+    {SINGLE_COMPARE_FIX_RANGE, *COMPARE_EXTRA_FIX_RANGES.values()}
+).union(
+    *(
+        compare_state_keys(slot) | compare_filter_state_keys(slot)
+        for slot in range(MAX_COMPARE_SCANPATHS)
+    )
+)
+
+
 def _seed_link_settings(qp: Mapping[str, str]) -> None:
     """Every setting the link carries (`LINK_PARAMS`), each read and held to
     its control's range."""
     snapped_from_link: set[str] = set()
+    compared = tuple(
+        (url_key, str(qp[url_key]))
+        for url_key, state_key in LINK_PARAMS.items()
+        if state_key in _COMPARED_SETTING_KEYS and url_key in qp
+    )
+    compared_handed_over = _link_handed_over("compared settings", compared)
     for url_key in LINK_PARAMS:
         if url_key not in qp:
             continue
@@ -643,9 +682,15 @@ def _seed_link_settings(qp: Mapping[str, str]) -> None:
         if read is None:
             continue
         state_key, value = read
+        if compared_handed_over and state_key in _COMPARED_SETTING_KEYS:
+            continue
         if state_key in _SOURCE_SNAPPED_KEYS and state_key not in st.session_state:
             snapped_from_link.add(state_key)
         st.session_state.setdefault(state_key, value)
+    # A design or Reset takes these off the URL and Undo puts them back: the
+    # link without them is no new link.
+    if compared and not compared_handed_over:
+        _mark_link_handed_over("compared settings", compared)
 
     # A source that declares its own monitor or typeface snaps the canvas
     # and font controls to it the first time it is seeded — on a recipient's
@@ -716,8 +761,11 @@ def _seed_link_view(qp: Mapping[str, str], *, fixations_unseeded: bool) -> None:
             # static figure without them, as the switch's own replay does.
             st.session_state[GLOBAL_SHOW_FIXATIONS] = True
             st.session_state[AUTO_REPLAY_FIXATIONS] = True
-    if qp.get("screen") not in (None, ""):
-        st.session_state.setdefault("single_screen_id", str(qp["screen"]))
+    # Once: the screen picker removes its key on a trial without screens.
+    screen = qp.get("screen")
+    if screen not in (None, "") and not _link_handed_over("screen", str(screen)):
+        st.session_state.setdefault(SINGLE_SCREEN_ID, str(screen))
+        _mark_link_handed_over("screen", str(screen))
     # `?match=` waits for the Comparisons subtab, the only place that knows the
     # dataset's Match options; `setdefault` reads it once, as the link stays in
     # the address bar for the whole session.
@@ -734,33 +782,74 @@ def _seed_link_view(qp: Mapping[str, str], *, fixations_unseeded: bool) -> None:
             st.session_state.setdefault(MULTI_VIEW, view)
 
 
+#: Everything in a link that says which readings it compares with A.
+_COMPARED_READING_PARAMS = (
+    COMPARE_PARAM,
+    COMPARE_SCREEN_PARAM,
+    COMPARE_SOURCE_PARAM,
+    COMPARE_CORPUS_PARAM,
+    COMPARE_DATASET_PARAM,
+    COMPARE_DATASET_ID_PARAM,
+    COMPARE_DATASET_DIGEST_PARAM,
+    *(name for names in COMPARE_EXTRA_PARAMS.values() for name in names.values()),
+)
+
+
+def _compared_readings_signature(qp: Mapping[str, str]) -> tuple[str | None, ...]:
+    return tuple(qp.get(name) for name in _COMPARED_READING_PARAMS)
+
+
+def _open_linked_compare(ids: tuple[str, str], source: str, screen: str | None) -> None:
+    """Turn Compare on with a link's scanpath B: its dataset ``source``, and
+    its ids parked for B's picker, whose own key holds a *label* that only
+    exists once the picker's list does. B's previous reading is dropped."""
+    state = st.session_state
+    _forget_compared_reading()
+    state[SINGLE_COMPARE_TOGGLE] = True
+    state[COMPARE_SOURCE_STATE_KEY] = source
+    # B's own screen, for B's navigator — which keeps it only when B's
+    # trial has that screen, as A's does with `screen=`.
+    if screen:
+        state[SINGLE_COMPARE_SCREEN_ID] = str(screen)
+    participant, trial = ids
+    state[PENDING_COMPARE_STATE_KEY] = {
+        "participant_id": participant,
+        "trial_id": trial,
+    }
+
+
+def _forget_compared_reading() -> None:
+    """Drop scanpath B's reading, its picker's label and its screen."""
+    for key in (
+        PENDING_COMPARE_STATE_KEY,
+        COMPARE_IDENTITY_STATE_KEY,
+        "single_compare_trial",
+        SINGLE_COMPARE_SCREEN_ID,
+    ):
+        st.session_state.pop(key, None)
+
+
 def _seed_link_compare(qp: Mapping[str, str]) -> None:
-    """`?compare=<participant>:<trial>` turns Compare on and parks B's ids for
-    the picker to consume once its candidate list exists (the picker's own
-    key holds a render-time *label*, so a link can't seed it directly — the
-    same reason `request_trial` parks a request). `cmp_source` names
-    B's built-in corpus. Uploads and public corpora resolve after the
-    recovery cache restores the local data and download-folder choice."""
+    """`?compare=<participant>:<trial>` opens Compare on B (and C and D), once
+    per distinct comparison: the link stays in the address bar while the user
+    picks another B. `cmp_source` names B's built-in corpus; a link without it
+    compares within A's dataset, and says so before the recovery cache can
+    substitute the recipient's last B. Uploads and public corpora resolve after
+    the cache restores the local data and download-folder choice
+    (`resolve_link_compare_source`)."""
     compare_ids = parse_compare_value(qp.get(COMPARE_PARAM))
     if compare_ids is None or _linked_compare_source_kind(qp) is not None:
         return
-    participant_b, trial_b = compare_ids
-    st.session_state.setdefault(SINGLE_COMPARE_TOGGLE, True)
-    st.session_state.setdefault(
-        PENDING_COMPARE_STATE_KEY,
-        {"participant_id": participant_b, "trial_id": trial_b},
+    signature = _compared_readings_signature(qp)
+    if _link_handed_over("compare", signature):
+        return
+    _open_linked_compare(
+        compare_ids,
+        _source_choice_for_param(qp.get(COMPARE_SOURCE_PARAM)) or SAME_DATASET,
+        qp.get(COMPARE_SCREEN_PARAM),
     )
-    source_b = _source_choice_for_param(qp.get(COMPARE_SOURCE_PARAM))
-    # A same-dataset link carries no cmp_source. Seed that choice too,
-    # before the recovery cache can substitute the recipient's last B.
-    st.session_state.setdefault(COMPARE_SOURCE_STATE_KEY, source_b or SAME_DATASET)
-    # B's own screen, for B's navigator — which keeps it only when B's
-    # trial has that screen, as A's does with `screen=`.
-    if qp.get(COMPARE_SCREEN_PARAM) not in (None, ""):
-        st.session_state.setdefault(
-            SINGLE_COMPARE_SCREEN_ID, str(qp[COMPARE_SCREEN_PARAM])
-        )
     _seed_linked_extras(qp)
+    _mark_link_handed_over("compare", signature)
 
 
 def _seed_link_drawing(qp: Mapping[str, str]) -> None:
@@ -778,9 +867,8 @@ def _seed_link_drawing(qp: Mapping[str, str]) -> None:
         qp.get("author_layout"),
         qp.get("author_events"),
     )
-    if signature == st.session_state.get("_author_link_seen"):
+    if _link_handed_over("drawing", signature):
         return
-    st.session_state["_author_link_seen"] = signature
     source_key = AUTHORING_LINK_SOURCES[author_source]
     drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
     try:
@@ -801,6 +889,7 @@ def _seed_link_drawing(qp: Mapping[str, str]) -> None:
                 source_key,
                 (text, dict(DEFAULT_LAYOUT), default_events(layout_text(text))),
             )
+        _mark_link_handed_over("drawing", signature)
         return
     events = (
         document.events
@@ -810,6 +899,7 @@ def _seed_link_drawing(qp: Mapping[str, str]) -> None:
         )
     )
     drafts.setdefault(source_key, (text, document.layout, events))
+    _mark_link_handed_over("drawing", signature)
 
 
 def link_sets(state_key: str) -> bool:
@@ -1010,15 +1100,14 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
     name = str(params.get(COMPARE_DATASET_PARAM) or "")
     share_id = params.get(COMPARE_DATASET_ID_PARAM)
     digest = params.get(COMPARE_DATASET_DIGEST_PARAM)
-    screen = params.get(COMPARE_SCREEN_PARAM)
     source = str(params.get(COMPARE_SOURCE_PARAM) or "").lower()
     slug = params.get(COMPARE_CORPUS_PARAM)
-    reference = (kind, name, share_id, digest, source, slug, ids, screen)
     state = st.session_state
     # A link opens a comparison once. A later rerun may reflect a manual
     # change to either picker, which the original URL must not undo.
+    signature = _compared_readings_signature(params)
     previous = state.get("_linked_compare_source")
-    if previous and previous["reference"] == reference:
+    if previous and _link_handed_over("compare", signature):
         chosen = state.get("_pending_source_choice") or state.get("data_source_choice")
         if previous["notice"] and (
             previous["primary"] != chosen or state.get(SINGLE_COMPARE_TOGGLE)
@@ -1031,29 +1120,18 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
         token, notice = _linked_public_comparison(source, slug)
     else:
         token, notice = _linked_upload_comparison(name, share_id, digest, primary)
-    available = token is not None
-    state[SINGLE_COMPARE_TOGGLE] = available
-    state[COMPARE_SOURCE_STATE_KEY] = (
-        token if token and token != primary else SAME_DATASET
-    )
-    state.pop(COMPARE_IDENTITY_STATE_KEY, None)
-    state.pop("single_compare_trial", None)
-    state.pop(SINGLE_COMPARE_SCREEN_ID, None)
-    if available:
-        participant, trial = ids
-        state[PENDING_COMPARE_STATE_KEY] = {
-            "participant_id": participant,
-            "trial_id": trial,
-        }
-        if screen:
-            state[SINGLE_COMPARE_SCREEN_ID] = str(screen)
+    if token is None:
+        _forget_compared_reading()
+        state[SINGLE_COMPARE_TOGGLE] = False
+        state[COMPARE_SOURCE_STATE_KEY] = SAME_DATASET
     else:
-        state.pop(PENDING_COMPARE_STATE_KEY, None)
-    state["_linked_compare_source"] = {
-        "reference": reference,
-        "primary": primary,
-        "notice": notice,
-    }
+        _open_linked_compare(
+            ids,
+            SAME_DATASET if token == primary else token,
+            params.get(COMPARE_SCREEN_PARAM),
+        )
+    state["_linked_compare_source"] = {"primary": primary, "notice": notice}
+    _mark_link_handed_over("compare", signature)
     return notice
 
 

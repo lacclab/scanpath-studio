@@ -232,9 +232,15 @@ def displayed_source(requested: str, session: Mapping[Any, Any]) -> str:
     Its placeholder, including the controls and outputs for those rows,
     belongs to the sample data.
     """
+    return DEMO_CHOICE if sample_data_stands_in(session) else requested
+
+
+def sample_data_stands_in(session: Mapping[Any, Any]) -> bool:
+    """Whether the rows on screen are the sample data's, shown in place of a
+    selected corpus that isn't here."""
     from .dataset_registry import PLACEHOLDER_SHOWN_KEY
 
-    return DEMO_CHOICE if session.get(PLACEHOLDER_SHOWN_KEY) else requested
+    return bool(session.get(PLACEHOLDER_SHOWN_KEY))
 
 
 def current_dataset_token(session: Mapping[Any, Any] | None = None) -> str | None:

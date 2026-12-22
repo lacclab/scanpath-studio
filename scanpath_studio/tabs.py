@@ -153,6 +153,7 @@ from scanpath_studio.data_source import (
     current_dataset_name,
     current_dataset_token,
     load_secondary_dataset,
+    sample_data_stands_in,
     secondary_dataset_options,
     snapshot_for,
 )
@@ -452,7 +453,9 @@ def _render_screen_navigator(
     host = st if host is None else host
     id_key = f"{key_prefix}_screen_id"
     if catalog.empty:
-        st.session_state.pop(id_key, None)
+        # A linked B still waiting for its dataset keeps the screen it names.
+        if id_key != SINGLE_COMPARE_SCREEN_ID or not _compared_reading_waits():
+            st.session_state.pop(id_key, None)
         return None
     options = tuple(catalog[SCREEN_ID].astype(str))
     current = st.session_state.get(id_key)
@@ -2883,6 +2886,7 @@ def _cancel_compare_source(task_key: tuple[Any, ...]) -> None:
     """Cancel on B's dataset card — compare within A's dataset again."""
     progress.cancel(task_key)
     st.session_state[COMPARE_SOURCE_KEY] = THIS_DATASET
+    _forget_waiting_reading()
 
 
 #: The task Compare's B card was last opened for, held while B's
@@ -3033,6 +3037,17 @@ def _offer_demo_download(
     sample_data_download_button(host, key=key)
 
 
+def _compared_reading_waits() -> bool:
+    """Whether a reading asked for as scanpath B is not on screen yet."""
+    return PENDING_COMPARE_STATE_KEY in st.session_state
+
+
+def _forget_waiting_reading() -> None:
+    """Another dataset picked for B: the reading waiting for the last one is
+    no longer wanted."""
+    st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
+
+
 def _render_compare_dataset_cell(
     host: DeltaGenerator, names: list[str], ready_by_name: dict[str, bool]
 ) -> None:
@@ -3063,6 +3078,7 @@ def _render_compare_dataset_cell(
         options=names,
         vocabulary=tuple(labels.items()),
         key=COMPARE_SOURCE_KEY,
+        on_change=_forget_waiting_reading,
         # Streamlit has no per-option disabling, so an unready corpus is marked
         # in the label and explains itself below once picked — offered but
         # honest, rather than absent and mysterious.
@@ -4405,29 +4421,36 @@ def _compare_labels(
 
 
 def _apply_pending_compare(
-    identity_to_label: dict[tuple[str, ...], str], sel_key: str
+    identity_to_label: dict[tuple[str, ...], str], sel_key: str, *, wait: bool = False
 ) -> None:
-    """Point B's picker at the reading a link or settings file names."""
+    """Point B's picker at the reading a link or settings file names.
+
+    ``wait``: the listed trials stand in for a dataset that isn't here yet, so
+    a reading they don't have waits for it."""
     # A `?compare=<pid>:<trial>` deep link parks its ids in
     # `apply_url_preset`; the labels only exist here, so this is where it lands.
     # Consumed once, and only when the pool can actually answer it — a request
     # for a trial the current filters exclude is dropped rather than left to
     # re-point the picker after some later filter change.
-    pending = st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
-    if isinstance(pending, dict):
-        wanted = (str(pending.get("participant_id")), str(pending.get("trial_id")))
-        if wanted in identity_to_label:
-            st.session_state[_COMPARE_IDENTITY_KEY] = wanted
-            st.session_state[sel_key] = identity_to_label[wanted]
-        else:
-            # A link or settings file named a B this pool cannot answer — say
-            # so, rather than let the default candidate pass for the pair.
-            st.warning(
-                f"Couldn't restore scanpath B: participant {wanted[0]}'s trial "
-                f"{wanted[1]} is not among B's trials. Showing another trial "
-                "instead.",
-                icon=ICONS["warning"],
-            )
+    pending = st.session_state.get(PENDING_COMPARE_STATE_KEY)
+    if not isinstance(pending, dict):
+        return
+    wanted = (str(pending.get("participant_id")), str(pending.get("trial_id")))
+    if wait and wanted not in identity_to_label:
+        return
+    st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
+    if wanted in identity_to_label:
+        st.session_state[_COMPARE_IDENTITY_KEY] = wanted
+        st.session_state[sel_key] = identity_to_label[wanted]
+    else:
+        # A link or settings file named a B this pool cannot answer — say
+        # so, rather than let the default candidate pass for the pair.
+        st.warning(
+            f"Couldn't restore scanpath B: participant {wanted[0]}'s trial "
+            f"{wanted[1]} is not among B's trials. Showing another trial "
+            "instead.",
+            icon=ICONS["warning"],
+        )
 
 
 def _remembered_compare_identity(
@@ -4703,7 +4726,11 @@ def _render_compare_selector(
     options, editor = _sort_compare_options(cands, cells.sort_col)
     lab = _compare_labels(options, cands)
     sel_key = "single_compare_trial"
-    _apply_pending_compare(lab.identity_to_label, sel_key)
+    _apply_pending_compare(
+        lab.identity_to_label,
+        sel_key,
+        wait=cands.source is None and sample_data_stands_in(st.session_state),
+    )
     current = _settle_compare_choice(
         lab,
         options,

@@ -784,7 +784,7 @@ def _load_onestop_regime_source(
 
     Each reading regime is its own entry in the dataset table, so there are no
     source options to pick: the regime is the dataset, and it holds all of that
-    regime's parts (`datasets.onestop_regime_parts`), each part its own trial.
+    regime's parts (`datasets.onestop_regime_parts`), each part a screen of its trial.
     The reports are the public OSF release, downloaded once into one folder the
     four regimes share (the parts other than Paragraph are the same files for
     all of them). They share the bundled demo's schema, so the raw frames go
@@ -901,33 +901,33 @@ _ONESTOP_REGIME_COUNTS: dict[str, dict[str, int]] = {
         "Participants": 180,
         "Texts": 330,
         "Trials": 10078,
-        "Screens": 52369,
-        "Words": 2096092,
-        "Fixations": 2085412,
+        "Screens": 42291,
+        "Words": 1631395,
+        "Fixations": 1667158,
     },
     "information_seeking": {
         "Participants": 180,
         "Texts": 330,
         "Trials": 10080,
-        "Screens": 62459,
-        "Words": 2191989,
-        "Fixations": 1944158,
+        "Screens": 52379,
+        "Words": 1733477,
+        "Fixations": 1568057,
     },
     "repeated": {
         "Participants": 180,
         "Texts": 324,
         "Trials": 1944,
-        "Screens": 10080,
-        "Words": 399394,
-        "Fixations": 296202,
+        "Screens": 8136,
+        "Words": 311363,
+        "Fixations": 226189,
     },
     "information_seeking_repeated": {
         "Participants": 180,
         "Texts": 324,
         "Trials": 1944,
-        "Screens": 12023,
-        "Words": 416956,
-        "Fixations": 260190,
+        "Screens": 10079,
+        "Words": 330519,
+        "Fixations": 198015,
     },
 }
 

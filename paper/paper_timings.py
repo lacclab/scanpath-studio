@@ -6,8 +6,7 @@ on screen, so it covers the server's work, the transfer and the drawing. It
 starts at the click, or at the page load for opening a dataset:
 
 - open the dataset (its files are on disk; the server is already running);
-- go to the next trial, over consecutive trials nobody has opened yet;
-- switch the trial to a heatmap.
+- go to the next trial, the mean of consecutive trials nobody has opened yet.
 
 The figure export runs through the Python API, which writes the bundle the
 app's Export button does. Memory is the server process's resident memory: the
@@ -29,6 +28,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import os
 import platform
 import socket
@@ -106,25 +106,23 @@ window.__trial = () =>
   document.querySelector('.st-key-single_trial_id input')?.value;
 """
 
-#: Click `selector` and time until another figure stands: another trial's when
-#: `newTrial`, else any new one.
-CLICK_JS = """async ([selector, newTrial, timeout]) => {
+#: Go to the next trial and time until its figure stands.
+NEXT_TRIAL_JS = """async timeout => {
   const before = window.__figure(), trial = window.__trial();
-  const control = [...document.querySelectorAll(selector)]
+  const button = [...document.querySelectorAll('.st-key-single_next_trial button')]
     .find(el => el.getBoundingClientRect().width > 0);
-  if (!before || !control || control.disabled) throw Error(`cannot click ${selector}`);
+  if (!before || !button || button.disabled) throw Error('no next trial to go to');
   const frame = () => new Promise(done => requestAnimationFrame(done));
   const start = performance.now();
-  control.click();
+  button.click();
   while (performance.now() - start < timeout) {
     await frame();
     const now = window.__figure();
-    if (!now || now === before) continue;
-    if (newTrial && window.__trial() === trial) continue;
+    if (!now || now === before || window.__trial() === trial) continue;
     await frame();
     return (performance.now() - start) / 1000;
   }
-  throw Error(`no new figure after ${selector}`);
+  throw Error('the next trial never appeared');
 }"""
 
 
@@ -132,7 +130,6 @@ CLICK_JS = """async ([selector, newTrial, timeout]) => {
 class Timings:
     open: list[float] = field(default_factory=list)
     next_trial: list[float] = field(default_factory=list)
-    heatmap: list[float] = field(default_factory=list)
     export: list[float] = field(default_factory=list)
     peak_gb: list[float] = field(default_factory=list)
 
@@ -226,15 +223,10 @@ def open_dataset(browser: Browser, url: str, token: str) -> tuple[Page, float]:
     return page, time.perf_counter() - start
 
 
-def click(page: Page, selector: str, *, new_trial: bool) -> float:
-    return page.evaluate(CLICK_JS, [selector, new_trial, TIMEOUT_S * 1000])
-
-
 def measure_interface(
     browser: Browser, dataset: Dataset, data_dir: Path, trials: int, into: Timings
 ) -> None:
-    """One fresh server: open ``dataset``, then ``trials`` trial changes, each
-    with a switch to a heatmap and back."""
+    """One run on a fresh server: open ``dataset``, then ``trials`` trial changes."""
     with app_server(data_dir) as (url, process):
         # A first visit to another dataset imports the app's modules.
         warm, _ = open_dataset(browser, url, "source=example")
@@ -245,17 +237,11 @@ def measure_interface(
             settle(page)
         into.open.append(seconds)
         into.peak_gb.append(memory.peak / GB)
+        seconds_each = []
         for _ in range(trials):
-            into.next_trial.append(
-                click(page, ".st-key-single_next_trial button", new_trial=True)
-            )
+            seconds_each.append(page.evaluate(NEXT_TRIAL_JS, TIMEOUT_S * 1000))
             settle(page)
-            tile = page.locator(".st-key-tour_grp_views").get_by_role("button")
-            tile.filter(has_text="Heatmap").first.evaluate("e => e.id = 'bench-heat'")
-            into.heatmap.append(click(page, "#bench-heat", new_trial=False))
-            settle(page)
-            tile.filter(has_text="Scanpath").first.click()
-            settle(page)
+        into.next_trial.append(statistics.mean(seconds_each))
         page.context.close()
 
 
@@ -389,8 +375,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--json", type=Path, help="Write the results here.")
-    parser.add_argument("--loads", type=int, default=5, help="Fresh servers each.")
-    parser.add_argument("--trials", type=int, default=20, help="Trial changes.")
+    parser.add_argument("--runs", type=int, default=10, help="Runs of everything.")
+    parser.add_argument("--trials", type=int, default=10, help="Trial changes a run.")
     parser.add_argument("--only", help="Measure the datasets whose name holds this.")
     args = parser.parse_args()
     data_dir = args.data_dir.resolve()
@@ -405,10 +391,8 @@ def main() -> None:
                 print(f"{dataset.name}: not complete in {data_dir}, skipped")
                 continue
             timings = Timings()
-            for load in range(args.loads):
-                # The trial changes run once; every load opens the dataset.
-                trials = args.trials if load == 0 else 0
-                measure_interface(browser, dataset, data_dir, trials, timings)
+            for _ in range(args.runs):
+                measure_interface(browser, dataset, data_dir, args.trials, timings)
             words, fixations = load_tables(dataset, data_dir)
             facts = dataset_facts(source_files(dataset, data_dir), words, fixations)
             timings.export = measure_export(
@@ -416,15 +400,15 @@ def main() -> None:
                 passages(fixations),
                 dataset.monitor,
                 EXPORT_TRIALS,
-                args.loads,
+                args.runs,
             )
             del words, fixations
             report["datasets"][dataset.name] = {**facts, **vars(timings)}
             print(f"\n{dataset.name}: {facts}")
-            measured = {name: times for name, times in vars(timings).items() if times}
-            for name, values in measured.items():
+            for name, values in vars(timings).items():
+                spread = statistics.stdev(values) if len(values) > 1 else math.nan
                 print(
-                    f"  {name:11s} median {statistics.median(values):7.2f}"
+                    f"  {name:11s} mean {statistics.mean(values):6.2f}   SD {spread:.2f}"
                     f"   range {min(values):.2f} to {max(values):.2f} (n={len(values)})"
                 )
             if args.json:

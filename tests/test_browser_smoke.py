@@ -2564,6 +2564,9 @@ def test_fixation_click_selects_the_matching_table_row(app_url, browser):
         page.locator(".st-key-data_panel_grid").wait_for()
         for index in (6, 2):
             frame = _plot_frame(page, "single")
+            # The table's link looks for a newly drawn figure on a timer, and
+            # draws its layer once it listens there: a click before is lost.
+            frame.locator("g.sps-data-link").wait_for(state="attached", timeout=30000)
             uid = frame.evaluate(
                 """document.getElementById('truescale-single')._fullData.find(t => t.name === 'Fixations').uid"""
             )

@@ -2633,7 +2633,8 @@ def load_bundled_demo() -> None:
 
 
 def clear_computation_cache() -> None:
-    """``on_click``: drop every ``@st.cache_data`` entry for this process.
+    """``on_click``: drop every ``@st.cache_data`` entry for this process, and
+    the built-in datasets' tables its sessions share.
 
     Used after deleting a dataset so derived values cannot retain its frames.
     It does not touch the recovery cache or live session state, except for
@@ -2644,6 +2645,8 @@ def clear_computation_cache() -> None:
     # so clearing only the latter would leave the deleted dataset's frames
     # behind — which is exactly what this function exists to prevent.
     clear_frame_cache()
+    # As are the corpora every session shares.
+    data_source.clear_shared_frames()
     forget_dataset_counts()
 
 

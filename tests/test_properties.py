@@ -66,11 +66,11 @@ from scanpath_studio.column_names import (
 )
 from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
 from scanpath_studio.constants import (
-    RESERVED_SOURCE_NAMES,
     SWITCH_OFF,
     SWITCH_ON,
     WORD_KEY,
 )
+from scanpath_studio.corpora import RESERVED_SOURCE_NAMES
 from scanpath_studio.data_fields import (
     BOX_ROW,
     BROUGHT_MEASURES,

@@ -450,7 +450,8 @@ def _bulk(combos, words, fixations, settings, **options):
 def test_the_bundle_cites_the_software_and_its_corpus(
     minimal_combos, minimal_words, minimal_fixations, base_settings, dataset, corpus
 ):
-    from scanpath_studio.citation import CORPORA, cite, software_apa
+    from scanpath_studio.citation import cite, software_apa
+    from scanpath_studio.corpora import CITATIONS
 
     zf = _bulk(
         minimal_combos,
@@ -465,7 +466,7 @@ def test_the_bundle_cites_the_software_and_its_corpus(
     assert software_apa() in cited
     assert ("OneStop" in cited) == (corpus == "onestop")
     if corpus:
-        assert CORPORA[corpus].apa() in cited
+        assert CITATIONS[corpus].apa() in cited
     assert zf.read("CITATION.bib").decode() == cite("bibtex", corpus) + "\n"
     assert "CITATION.bib,citation" in zf.read("index.csv").decode()
 

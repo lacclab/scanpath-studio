@@ -77,18 +77,15 @@ from .constants import (
     MANUAL_SAMPLE_CHOICE,
     NO_DATASET_CHOICE,
     ONESTOP_CHOICE,
-    ONESTOP_REGIME_CHOICES,
-    ONESTOP_REGIME_LABELS,
-    POTEC_CHOICE,
     RAW_GAZE_SEEDED_FOR_KEY,
     RAW_GAZE_SNAP_RESTORE_KEY,
-    RESERVED_SOURCE_NAMES,
     SETUP_OVERRIDE_FOR_KEY,
     SETUP_OVERRIDE_RESTORE_KEY,
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
     env_switch,
 )
+from .corpora import CORPORA, PUBLIC_DATASET_NAMES, RESERVED_SOURCE_NAMES
 from .data_fields import TableKind
 from .dataset_identity import DATASET_IDS_KEY, dataset_share_id, forget_dataset_identity
 from .documents import (
@@ -2672,18 +2669,15 @@ BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
     SYNTHETIC_CHOICE: SYNTHETIC_CHOICE,
     MANUAL_SAMPLE_CHOICE: BUILTIN_SHOWN_NAMES[MANUAL_SAMPLE_CHOICE],
     HEBREW_SAMPLE_CHOICE: BUILTIN_SHOWN_NAMES[HEBREW_SAMPLE_CHOICE],
-    POTEC_CHOICE: "PoTeC",
     ONESTOP_CHOICE: ONESTOP_CHOICE,
-    **{
-        ONESTOP_REGIME_CHOICES[regime]: f"OneStop · {label}"
-        for regime, label in ONESTOP_REGIME_LABELS.items()
-    },
+    **PUBLIC_DATASET_NAMES,
 }
 
 #: The built-in datasets recorded over several screens, whose annotations
 #: list a ``screen_id`` even before any is on a screen.
 _MULTIPART_BUILTINS = frozenset(
-    {DEMO_CHOICE, EXAMPLE_CHOICE, ONESTOP_CHOICE, *ONESTOP_REGIME_CHOICES.values()}
+    {DEMO_CHOICE, EXAMPLE_CHOICE, ONESTOP_CHOICE}
+    | {d.choice for corpus in CORPORA if corpus.multipart for d in corpus.datasets}
 )
 
 

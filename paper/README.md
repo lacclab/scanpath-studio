@@ -30,7 +30,7 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_fig_corpus_features.py` | `fig_corpus_features.pdf` | The same four passages in `figure1/texts/` |
 | `paper_fig_potec.py` | `fig_potec` | a local PoTeC copy under `data/PoTeC` |
 | `paper_fig_drift.py` | `fig_drift` | PoTeC under `data/PoTeC` |
-| `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`datasets.download_onestop`) |
+| `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`onestop.download_onestop`) |
 | `paper_stats.py` | case-study descriptives + the measure validation | sample data (none) |
 | `paper_timings.py` | the runtime table | sample data, plus PoTeC for the long-trial row |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |

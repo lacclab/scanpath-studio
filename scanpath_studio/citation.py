@@ -99,6 +99,10 @@ def _apa_names(authors: Sequence[tuple[str, str]]) -> str:
     names = [f"{family}, {_initials(given)}" for given, family in authors]
     if len(names) == 1:
         return names[0]
+    # APA 7 names up to 20 authors; past that, the first 19, an ellipsis and
+    # the last.
+    if len(names) > 20:
+        return ", ".join(names[:19]) + f", . . . {names[-1]}"
     return ", ".join(names[:-1]) + f", & {names[-1]}"
 
 
@@ -182,6 +186,11 @@ class CorpusCitation:
     pages: str
     doi: str
 
+    @property
+    def page_range(self) -> str:
+        """The pages as printed outside BibTeX, with an en dash."""
+        return self.pages.replace("--", "\u2013")
+
     def bibtex(self) -> str:
         authors = " and\n             ".join(
             f"{bibtex_text(family)}, {bibtex_text(given)}"
@@ -210,7 +219,7 @@ class CorpusCitation:
         """APA 7, in Markdown (journal and volume in italics)."""
         return (
             f"{_apa_names(self.authors)} ({self.year}). {self.title}. "
-            f"*{self.journal}*, *{self.volume}*({self.number}), {self.pages}. "
+            f"*{self.journal}*, *{self.volume}*({self.number}), {self.page_range}. "
             f"https://doi.org/{self.doi}"
         )
 
@@ -223,7 +232,7 @@ class CorpusCitation:
             f"PY  - {self.year}",
             f"VL  - {self.volume}",
             f"IS  - {self.number}",
-            f"SP  - {self.pages}",
+            f"SP  - {self.page_range}",
             f"DO  - {self.doi}",
             "ER  - ",
         ]
@@ -241,80 +250,12 @@ class CorpusCitation:
             "container-title": self.journal,
             "volume": str(self.volume),
             "issue": str(self.number),
-            "page": self.pages,
+            "page": self.page_range,
             "DOI": self.doi,
         }
 
     def credit(self) -> str:
         return f"Data: {self.name} ({_short_authors(self.authors, self.year)})."
-
-
-#: Every corpus the app can load by name, keyed by ``corpus_for`` below.
-CORPORA = {
-    "onestop": CorpusCitation(
-        key="berzak2025onestop",
-        name="OneStop Eye Movements",
-        authors=(
-            ("Yevgeni", "Berzak"),
-            ("Jonathan", "Malmaud"),
-            ("Omer", "Shubi"),
-            ("Yoav", "Meiri"),
-            ("Ella", "Lion"),
-            ("Roger P.", "Levy"),
-        ),
-        title=(
-            "OneStop: A 360-participant English eye-tracking dataset with "
-            "different reading regimes"
-        ),
-        year=2025,
-        journal="Scientific Data",
-        volume=12,
-        number=1,
-        pages="1995",
-        doi="10.1038/s41597-025-06272-2",
-    ),
-    "potec": CorpusCitation(
-        key="jakobi2025potec",
-        name="PoTeC",
-        authors=(
-            ("Deborah N.", "Jakobi"),
-            ("Thomas", "Kern"),
-            ("David R.", "Reich"),
-            ("Patrick", "Haller"),
-            ("Lena A.", "Jäger"),
-        ),
-        title="PoTeC: A German naturalistic eye-tracking-while-reading corpus",
-        year=2025,
-        journal="Behavior Research Methods",
-        volume=57,
-        number=8,
-        pages="211",
-        doi="10.3758/s13428-024-02536-8",
-    ),
-}
-
-
-def corpus_for(source: str | None) -> str | None:
-    """The `CORPORA` key of the public corpus a data source is, else ``None``.
-
-    ``source`` is the dataset picker's token (``data_source_choice``), matched
-    exactly: the sample data and every OneStop dataset are OneStop's, PoTeC is
-    PoTeC's. A dataset the user added is their own, so it has none, even one
-    named as a built-in source is shown. A name read from a file goes through
-    `constants.builtin_token` first.
-    """
-    from .constants import (
-        DEMO_CHOICE,
-        ONESTOP_CHOICE,
-        ONESTOP_REGIME_CHOICES,
-        POTEC_CHOICE,
-    )
-
-    if source in (DEMO_CHOICE, ONESTOP_CHOICE, *ONESTOP_REGIME_CHOICES.values()):
-        return "onestop"
-    if source == POTEC_CHOICE:
-        return "potec"
-    return None
 
 
 #: The ``format`` values ``cite`` takes, in the order the app offers them.
@@ -324,19 +265,21 @@ FORMATS = ("bibtex", "apa", "ris", "csl-json", "credit")
 def cite(format: str = "bibtex", corpus: str | None = None) -> str:
     """The software's citation in ``format``, followed by ``corpus``'s.
 
-    ``format`` is one of `FORMATS`; ``corpus`` a key of `CORPORA` (``onestop``,
-    ``potec``) or ``None``. APA comes as plain text here, without the Markdown
-    italics the app draws.
+    ``format`` is one of `FORMATS`; ``corpus`` a key of `corpora.CITATIONS`
+    (``onestop``) or ``None``. APA comes as plain text here, without the
+    Markdown italics the app draws.
     """
+    from .corpora import CITATIONS
+
     if format not in FORMATS:
         raise ValueError(f"format must be one of {', '.join(FORMATS)}; got {format!r}")
     data = None
     if corpus is not None:
-        if corpus not in CORPORA:
+        if corpus not in CITATIONS:
             raise ValueError(
-                f"corpus must be one of {', '.join(CORPORA)}; got {corpus!r}"
+                f"corpus must be one of {', '.join(CITATIONS)}; got {corpus!r}"
             )
-        data = CORPORA[corpus]
+        data = CITATIONS[corpus]
     if format == "csl-json":
         import json
 

@@ -247,7 +247,7 @@
    "picker_name": "Hand-drawn sample (Hebrew)"
   }
  },
- "regime_tokens": {
+ "link_tokens": {
   "onestop_information_seeking": "OneStop — Information seeking",
   "onestop_information_seeking_repeated": "OneStop — Information seeking (repeated)",
   "onestop_ordinary": "OneStop — Ordinary reading",
@@ -270,7 +270,6 @@
     2560,
     1440
    ],
-   "onestop_regime": "information_seeking",
    "published_counts": {
     "Fixations": 1944158,
     "Participants": 180,
@@ -300,7 +299,6 @@
     2560,
     1440
    ],
-   "onestop_regime": "information_seeking_repeated",
    "published_counts": {
     "Fixations": 260190,
     "Participants": 180,
@@ -330,7 +328,6 @@
     2560,
     1440
    ],
-   "onestop_regime": "ordinary",
    "published_counts": {
     "Fixations": 2085412,
     "Participants": 180,
@@ -360,7 +357,6 @@
     2560,
     1440
    ],
-   "onestop_regime": "repeated",
    "published_counts": {
     "Fixations": 296202,
     "Participants": 180,

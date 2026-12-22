@@ -28,7 +28,7 @@ keys annotation stores, saved sessions and `?source=demo` links. A name read
 back from a user's file goes through `constants.builtin_token`, which takes
 either, unless one of the user's own datasets is listed under it (saved before
 the name was reserved): then the name means theirs. The app's own token is
-compared exactly (`citation.corpus_for`), never through it.
+compared exactly (`corpora.citation_key`), never through it.
 
 ## Architecture
 
@@ -142,8 +142,12 @@ scanpath_studio/
 │  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
 │  ├─ phrases.py, phrases_ui.py  session-local phrase underlines for matching passages
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
-│  ├─ datasets.py        public-corpus loaders: PoTeC, OneStop; the experimental MultiplEYE reader;
-│  │                     the sample data's download
+│  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
+│  │                     names, link tokens, citations. A new corpus is one module and one line here
+│  ├─ corpus_spec.py     what a corpus says about itself (`PublicCorpus`), and how its loader is found
+│  ├─ potec.py, onestop.py  one public corpus each: its loader and its `PublicCorpus`
+│  ├─ datasets.py        checked downloads, the sample data's among them; the experimental MultiplEYE
+│  │                     reader
 │  ├─ sample_store.py    where the sample data is (the package folder, else the per-user download),
 │  │                     the archive it downloads from (URL, SHA-256) and its reproducible build
 │  ├─ eyelink.py         the experimental EyeLink EDF import: the `edf2asc` wrapper (found, never
@@ -233,7 +237,7 @@ scanpath_studio/
    ├─ __main__.py, streamlit_entry.py
    │                     `python -m scanpath_studio` → the CLI; the script `run` hands to `streamlit run`
    ├─ citation.py        the citation in every format (BibTeX, APA, RIS, CSL-JSON, a figure credit),
-   │                     the public corpora's own, and `corpus_for` (the dataset → its corpus)
+   │                     and what a public corpus' citation holds (each is in its module)
    ├─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place
    ├─ cite_button.py     the Cite popover under every figure, replay and bundle download
    ├─ build_info.py      which build this is (release, git checkout, desktop stamp, VCS install)

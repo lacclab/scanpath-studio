@@ -26,8 +26,9 @@ from .constants import (
     PUBLIC_DATASETS_CHOICE,
     SYNTHETIC_CHOICE,
     UPLOAD_CHOICE,
-    onestop_regime_for_choice,
 )
+from .corpora import find_dataset
+from .corpus_spec import PublicCorpus, PublicDataset
 from .data import (
     adopt_source,
     assign_derived,
@@ -97,16 +98,14 @@ class Public:
 
     def load(self, root: str) -> Frames:
         """Read the corpus without rendering or downloading."""
-        from . import datasets
+        corpus, dataset = self.found()
+        return corpus.raw_frames(root, dataset)
 
-        if regime := onestop_regime_for_choice(self.label):
-            return datasets.onestop_raw_frames(
-                root,
-                regime=regime,
-                parts=datasets.onestop_regime_parts(regime),
-                variant="public",
-            )
-        return datasets.potec_raw_frames(root)
+    def found(self) -> tuple[PublicCorpus, PublicDataset]:
+        """The corpus and its dataset the label names."""
+        if (found := find_dataset(self.label)) is None:
+            raise ValueError(f"{self.label!r} is not a public dataset.")
+        return found
 
 
 @st.cache_data(show_spinner=False)
@@ -324,13 +323,6 @@ def forget_compare_dataset(session: MutableMapping[Any, Any], token: str) -> Non
         }
 
 
-#: Label substrings that route a registry entry to its loader. The locations
-#: come from the `<key_prefix>_dir` session keys `dataset_registry._dataset_dir_input` writes,
-#: plus the default each loader passes it. Read-only here: this module never
-#: writes a location, it only reports whether one is usable.
-_POTEC_LABEL_HINT = "PoTeC"
-
-
 @dataclass(frozen=True, eq=False)
 class SecondaryDataset:
     """One loaded comparison source: normalized frames plus what they were shown on.
@@ -360,10 +352,9 @@ class SecondaryDataset:
 def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool, str]:
     """Whether a public corpus can be loaded *silently*, and why not if it can't.
 
-    Uses the existing readiness helpers — `datasets.potec_present` /
-    `onestop_present` — so a corpus is never offered as B unless the very same
-    check the main source picker runs says its files are there. A download is
-    deliberately never triggered from here.
+    Uses the corpus' own ``<key>_present`` check, so a corpus is never offered
+    as B unless the very same check the main source picker runs says its files
+    are there. A download is deliberately never triggered from here.
 
     Cached on the resolved location + source options: this runs for *every*
     registry entry on every rerun that Compare is on. Location changes bust the
@@ -403,25 +394,16 @@ def _short_name(label: str) -> str:
 
 @st.cache_data(show_spinner=False)
 def _public_ready_cached(label: str, root: str, short: str) -> tuple[bool, str]:
-    from scanpath_studio import datasets
-
     if not root:
         return False, (
             f"{short} has no data folder yet. Open it as the main dataset once first."
         )
     hint = f"Open {short} as the main dataset once to download or locate it."
+    if (found := find_dataset(label)) is None:
+        return False, f"{short} can't be used as a comparison dataset."
+    corpus, dataset = found
     try:
-        if regime := onestop_regime_for_choice(label):
-            present = datasets.onestop_present(
-                root,
-                regime=regime,
-                parts=datasets.onestop_regime_parts(regime),
-                variant="public",
-            )
-        elif _POTEC_LABEL_HINT in label:
-            present = datasets.potec_present(root)
-        else:
-            return False, f"{short} can't be used as a comparison dataset."
+        present = corpus.present(root, dataset)
     except (OSError, ValueError, KeyError):
         # `KeyError` too: no one probe may take the whole app down through the
         # compare-B enumeration, which runs over *every* registry entry on every
@@ -487,15 +469,13 @@ def _comparison_frames(
     source: Demo | Example | Synthetic | Public, root: str = ""
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Normalize a comparison's tables once per source and location."""
-    from . import api, datasets
+    from . import api
 
     progress.report()
     if isinstance(source, Public):
         words, fixations = source.load(root)
-        if not onestop_regime_for_choice(source.label):
-            loaded = datasets.normalize_potec(words, fixations, names="canonical")
-        else:
-            loaded = api.load_scanpath_data(words, fixations, names="canonical")
+        corpus, _ = source.found()
+        loaded = corpus.normalize(words, fixations, names="canonical")
     else:
         # The example study's own loader raises, where `Example.load` would
         # draw its message here, in a cached function.
@@ -544,7 +524,9 @@ def snapshot_for(
         canvas_width=int(width),
         canvas_height=int(height),
         screen_provenance=(
-            Provenance.MEASURED if authoritative else Provenance.ESTIMATED
+            dataset_setup.declared_screen_provenance(name)
+            if authoritative
+            else Provenance.ESTIMATED
         ),
         geometry_provenance=Provenance.ASSUMED,
         text_provenance=Provenance.ASSUMED,

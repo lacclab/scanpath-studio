@@ -52,7 +52,7 @@ from .aggregation import (
     derived_tables,
     reader_summary_table,
 )
-from .citation import CORPORA, CREDIT_LINE, cite, corpus_for, software_apa
+from .citation import CREDIT_LINE, cite, software_apa
 from .column_names import (
     ColumnNames,
     across_tables,
@@ -63,6 +63,7 @@ from .column_names import (
     written_columns,
 )
 from .constants import CITATION, builtin_token
+from .corpora import CITATIONS, citation_key
 from .data import (
     brought_reading_measures,
     compute_word_metrics,
@@ -2257,7 +2258,7 @@ def describe_plan(plan: ExportPlan, *, total_trials: int | None = None) -> str:
 
 
 def _bundle_corpus(settings: Mapping[str, Any], dataset_name: str) -> str | None:
-    """The public corpus a bundle's trials come from (`citation.corpus_for`).
+    """The public corpus a bundle's trials come from (`corpora.citation_key`).
 
     The app's export names its dataset by its token, ``data_source``. A
     script's names it only by ``ExportOptions.dataset_name``, as the app lists
@@ -2266,25 +2267,25 @@ def _bundle_corpus(settings: Mapping[str, Any], dataset_name: str) -> str | None
     """
     source = settings.get("data_source")
     if source:
-        return corpus_for(source)
+        return citation_key(source)
     if not dataset_name:
         return None
     from .persistence import stored_dataset_names
 
-    return corpus_for(builtin_token(dataset_name, stored_dataset_names))
+    return citation_key(builtin_token(dataset_name, stored_dataset_names))
 
 
 def _cite_lines(corpus: str | None) -> list[str]:
     """The README's *Cite* section: the software, and the corpus the trials
-    come from when it is a public one (`citation.corpus_for`)."""
+    come from when it is a public one (`corpora.citation_key`)."""
     lines = [
         "If you use these files in a publication, please cite Scanpath Studio"
-        + (f" and {CORPORA[corpus].name}:" if corpus else ":"),
+        + (f" and {CITATIONS[corpus].name}:" if corpus else ":"),
         "",
         f"- {software_apa()}",
     ]
     if corpus:
-        lines.append(f"- {CORPORA[corpus].apa()}")
+        lines.append(f"- {CITATIONS[corpus].apa()}")
     lines += ["", "`CITATION.bib` has the same as BibTeX."]
     return lines
 

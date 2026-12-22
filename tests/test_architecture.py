@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from scanpath_studio.corpora import CORPORA
+
 PACKAGE = Path(__file__).resolve().parents[1] / "scanpath_studio"
 MODULES = frozenset(path.stem for path in PACKAGE.glob("*.py"))
 
@@ -46,10 +48,11 @@ def _lazy_package_names() -> dict[str, frozenset[str]]:
     served = {"__version__": frozenset({"build_info"})}
     for names, modules in (
         (package._API_EXPORTS, {"api"}),
-        (package._DATASET_EXPORTS, {"datasets"}),
         (package._BUNDLE_EXPORTS, {"api", "export"}),
     ):
         served.update(dict.fromkeys(names, frozenset(modules)))
+    for name, module in package._DATASET_EXPORTS.items():
+        served[name] = frozenset({module})
     return served
 
 
@@ -160,11 +163,11 @@ def _path(start: str, goal: str) -> list[str] | None:
 @pytest.mark.parametrize(
     "source",
     [
-        "from .datasets import load_potec",
+        "from .datasets import load_multipleye",
         "from . import datasets as ds",
         "from scanpath_studio import datasets",
         "import scanpath_studio.datasets as ds",
-        "from scanpath_studio.datasets import load_potec",
+        "from scanpath_studio.datasets import load_multipleye",
     ],
 )
 def test_package_import_spellings(source):
@@ -285,7 +288,9 @@ STREAMLIT_FREE = frozenset(
         "comprehension",
         "computations",
         "constants",
+        "corpora",
         "corpus_figures",
+        "corpus_spec",
         "corpus_style",
         "data",
         "data_fields",
@@ -364,7 +369,7 @@ STREAMLIT_FREE = frozenset(
         "viz_history",
         "wizard_shell",
     }
-)
+) | {corpus.key for corpus in CORPORA}
 
 
 def test_streamlit_free_modules_import_no_streamlit():

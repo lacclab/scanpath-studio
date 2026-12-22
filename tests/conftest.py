@@ -658,3 +658,13 @@ def page_shows(text: str, html: str) -> bool:
     and nothing in ``[test]`` installs it.
     """
     return text in html or json.dumps(text)[1:-1] in html
+
+
+def empty_corpus_folders(monkeypatch, tmp_path) -> None:
+    """Point every public corpus' default folder at one that isn't there, so
+    no test reads what this machine has downloaded."""
+    from scanpath_studio import dataset_registry
+
+    monkeypatch.setattr(
+        dataset_registry, "download_target", lambda folder: str(tmp_path / folder)
+    )

@@ -12,8 +12,9 @@ import pytest
 from PIL import Image
 
 from scanpath_studio import __release__
-from scanpath_studio.citation import CORPORA, FORMATS, cite, file_metadata
+from scanpath_studio.citation import FORMATS, cite, file_metadata
 from scanpath_studio.constants import CITATION
+from scanpath_studio.corpora import CITATIONS
 from scanpath_studio.file_citation import stamp
 
 DOI = CITATION["doi"]
@@ -27,7 +28,7 @@ def test_every_format_names_the_doi_and_adds_the_corpus(fmt):
     if fmt != "csl-json":
         assert with_corpus.startswith(alone)
     if fmt != "credit":
-        assert CORPORA["onestop"].doi in with_corpus
+        assert CITATIONS["onestop"].doi in with_corpus
     assert "OneStop" in with_corpus
 
 
@@ -55,7 +56,7 @@ def test_apa_is_plain_text_and_credit_is_one_line():
 
 
 def test_corpus_bibtex_compiles_its_accents():
-    assert r"J{\"a}ger, Lena A." in CORPORA["potec"].bibtex()
+    assert r"J{\"a}ger, Lena A." in CITATIONS["potec"].bibtex()
 
 
 # --- Stamped files -----------------------------------------------------------
@@ -314,10 +315,10 @@ def test_save_figure_stamps_every_format(tmp_path, figure):
         (None, None),
     ],
 )
-def test_corpus_for_names_the_public_corpus(source, corpus):
-    from scanpath_studio.citation import corpus_for
+def test_citation_key_names_the_public_corpus(source, corpus):
+    from scanpath_studio.corpora import citation_key
 
-    assert corpus_for(source) == corpus
+    assert citation_key(source) == corpus
 
 
 @pytest.mark.parametrize("name", ["Sample data", "sample data"])

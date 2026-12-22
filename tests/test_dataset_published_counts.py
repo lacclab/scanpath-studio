@@ -38,6 +38,7 @@ from scanpath_studio.data import (
     text_ids,
 )
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.onestop import ONESTOP
 from scanpath_studio.synthetic import load_synthetic_data
 
 
@@ -420,14 +421,14 @@ def test_the_public_corpora_publish_figures():
     assert _published("PoTeC — Potsdam Textbook Corpus")
 
 
-@pytest.mark.parametrize("regime", list(dataset_registry.ONESTOP_REGIME_CHOICES))
-def test_a_onestop_regime_publishes_only_its_own_measured_figures(regime):
+@pytest.mark.parametrize("dataset", ONESTOP.datasets, ids=lambda d: d.variant)
+def test_a_onestop_regime_publishes_only_its_own_measured_figures(dataset):
     """The corpus publishes whole-release figures, not per regime, so a regime
     never quotes them. The reports are pinned to one OSF version, which makes a
     regime's own count stable enough to publish: a counted regime shows exactly what was
     measured, and one not yet counted says *Not counted* until it is opened."""
-    published = _published(dataset_registry.ONESTOP_REGIME_CHOICES[regime])
-    assert published == dataset_registry._ONESTOP_REGIME_COUNTS.get(regime, {})
+    published = _published(dataset.choice)
+    assert published == dataset.published_counts
     if published:
         assert set(published) <= set(app.DATASET_COUNT_FIELDS)
         # Never the whole release's 360 readers: each regime holds half.

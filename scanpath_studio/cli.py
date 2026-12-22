@@ -44,8 +44,6 @@ from .code_snippet import (
     SOURCE_DEMO,
     SOURCE_EXAMPLE,
     SOURCE_MULTIPLEYE,
-    SOURCE_ONESTOP,
-    SOURCE_POTEC,
     SnippetSource,
     field_flag,
     option_flags,
@@ -61,6 +59,8 @@ from .constants import (
     multipleye_format_enabled,
     parse_switch,
 )
+from .corpora import CORPORA
+from .corpus_spec import NamedReadings, PublicCorpus
 from .data_fields import column_fields
 from .export_formats import TABLE_FORMATS
 from .figure_defaults import expand_palette, figure_options, resolve_palette
@@ -1186,59 +1186,24 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
     )
     _add_schema_flags(src)
     _add_eye_flag(src)
-    src.add_argument(
-        "--potec",
-        metavar="DIR",
-        help="Load the PoTeC corpus (DiLi-Lab/PoTeC) from DIR, downloading "
-        "the files it needs (~45 MB) on first use. It has 75 participants, "
-        "with IDs between 0 and 105 (--list-trials shows them). A trial is one "
-        "participant reading one text, named <participant>_<text> (e.g. 0_b0). "
-        "The texts are b0–b5 and p0–p5.",
-    )
-    src.add_argument(
-        "--onestop",
-        metavar="DIR",
-        help="Load the OneStop corpus from DIR. The public variant downloads the "
-        "reports for the chosen regime and parts from OSF on first use, tens "
-        "to hundreds of MB each. The lacclab variant reads a local export. "
-        "Choose with --onestop-regime, --onestop-part and --onestop-variant.",
-    )
-    src.add_argument(
-        "--onestop-regime",
-        metavar="REGIME",
-        choices=[
-            "ordinary",
-            "information_seeking",
-            "repeated",
-            "information_seeking_repeated",
-        ],
-        default="ordinary",
-        help="OneStop reading regime for --onestop (default: ordinary).",
-    )
-    src.add_argument(
-        "--onestop-part",
-        metavar="PART",
-        action="append",
-        choices=[
-            "Title",
-            "Question_Preview",
-            "Paragraph",
-            "Questions",
-            "Answers",
-            "QA",
-            "Feedback",
-        ],
-        help="OneStop trial part for --onestop. Repeatable (default: "
-        "Paragraph). With several, each part is a separate trial.",
-    )
-    src.add_argument(
-        "--onestop-variant",
-        metavar="VARIANT",
-        choices=["public", "lacclab"],
-        default="public",
-        help="OneStop source for --onestop: public, downloaded from OSF, or "
-        "lacclab, a local lab-processed export with no download.",
-    )
+    for corpus in CORPORA:
+        _add_corpus_flags(src, corpus)
+
+
+def _add_corpus_flags(src: argparse._ArgumentGroup, corpus: PublicCorpus) -> None:
+    """A public corpus' ``--<key> DIR`` and its loader's options."""
+    src.add_argument(f"--{corpus.key}", metavar="DIR", help=corpus.cli_help)
+    for option in corpus.options:
+        kind: dict[str, Any] = (
+            {"action": "append"} if option.repeatable else {"default": option.default}
+        )
+        src.add_argument(
+            f"--{corpus.key}-{option.flag}",
+            metavar=option.flag.upper(),
+            choices=option.choices or None,
+            help=option.help,
+            **kind,
+        )
 
 
 def _add_experimental_input_flags(src: argparse._ArgumentGroup) -> None:
@@ -1614,7 +1579,8 @@ def _add_screen_flags(viz: argparse._ArgumentGroup) -> None:
         "--canvas",
         metavar="WxH",
         help="Screen size in px, e.g. 2560x1440 (default: the dataset's own "
-        "screen size for --sample, --example, --potec, --onestop and --authoring, "
+        "screen size for --sample, --example, --authoring and the public "
+        "datasets, "
         + (
             "the session set's own monitor for --multipleye, "
             if multipleye_format_enabled()
@@ -3320,6 +3286,15 @@ def _snippet_data_source(args: argparse.Namespace) -> SnippetSource:
     return cs.SnippetSource(kind=cs.SOURCE_DEMO, label=SAMPLE_DATA_NAME)
 
 
+def _corpus_flags(args: argparse.Namespace, corpus: PublicCorpus) -> dict[str, Any]:
+    """The loader options ``corpus``' flags give, by the loader's keyword."""
+    given = {
+        option.keyword: getattr(args, f"{corpus.key}_{option.flag}".replace("-", "_"))
+        for option in corpus.options
+    }
+    return {keyword: value for keyword, value in given.items() if value}
+
+
 def _corpus_snippet_source(args: argparse.Namespace) -> SnippetSource | None:
     """The snippet source for a draft or a public corpus, or ``None`` for the
     other inputs. ``--eyelink-study`` has no loader a snippet reads."""
@@ -3329,21 +3304,13 @@ def _corpus_snippet_source(args: argparse.Namespace) -> SnippetSource | None:
         return cs.SnippetSource(
             kind=cs.SOURCE_AUTHOR, label="authored", options={"path": args.authoring}
         )
-    if args.potec:
-        return cs.SnippetSource(
-            kind=cs.SOURCE_POTEC, label="PoTeC", options={"root": args.potec}
-        )
-    if args.onestop:
-        return cs.SnippetSource(
-            kind=cs.SOURCE_ONESTOP,
-            label="OneStop",
-            options={
-                "root": args.onestop,
-                "regime": args.onestop_regime,
-                "variant": args.onestop_variant,
-                "parts": list(args.onestop_part or ["Paragraph"]),
-            },
-        )
+    for corpus in CORPORA:
+        if root := getattr(args, corpus.key):
+            return cs.SnippetSource(
+                kind=corpus.key,
+                label=corpus.short,
+                options={"root": root, **_corpus_flags(args, corpus)},
+            )
     if getattr(args, "eyelink_study", None):
         raise SystemExit(
             "--print-code does not cover --eyelink-study: its tables are read "
@@ -4001,8 +3968,7 @@ def _saved_builtin_defaults(
         args.fixations,
         args.raw_gaze,
         args.authoring,
-        args.potec,
-        args.onestop,
+        *_corpus_folders(args),
         args.multipleye,
         args.eyelink_study,
         args.sample,
@@ -4064,46 +4030,37 @@ def _render_authoring(args: argparse.Namespace) -> _RenderTables:
     return words, fixations, {}, api._recorded_screen(words, fixations)
 
 
-def _render_potec(args: argparse.Namespace) -> _RenderTables:
-    from .data import split_composite_id
-    from .datasets import load_potec
+def _named_readings(args: argparse.Namespace) -> NamedReadings:
+    """The readings the run draws from its main input: A's, and the compared
+    ones (B, C, D) that have no tables of their own. Participants are left out
+    without ``-p``, and trials without ``-t``: A's could then be any."""
+    own_b = args.compare_words or args.compare_fixations or args.compare_raw_gaze
+    others = [args.compare_ids] if args.compare_ids and not own_b else []
+    others += [reading.ids for reading in args.compare_extras if not reading.dataset]
 
+    def named(first: str | None, rest: Iterable[str]) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(map(str, (first, *rest)))) if first else ()
+
+    return NamedReadings(
+        participants=named(args.participant, (pid for pid, _ in others)),
+        trials=named(args.trial, (trial for _, trial in others)),
+    )
+
+
+def _render_corpus(args: argparse.Namespace, *, corpus: PublicCorpus) -> _RenderTables:
+    options = _corpus_flags(args, corpus)
+    narrowed = corpus.narrow(_named_readings(args)) if corpus.narrow else {}
     try:
-        data = load_potec(
-            args.potec,
-            names="canonical",
-            # Narrow the 900-file load when the trial is known — its
-            # text is the part after the reader (`0_b0` → `b0`); reader
-            # ids always need the full reader list for --list-trials so
-            # only narrow with an explicit -p.
-            readers=[args.participant] if args.participant else None,
-            texts=[split_composite_id(args.trial)[-1]] if args.trial else None,
-            download=True,
-        )
-    except (ValueError, FileNotFoundError, OSError) as exc:
-        raise SystemExit(str(exc))
-    words, fixations = data
-    return words, fixations, dict(data.column_names), source_canvas(SOURCE_POTEC)
-
-
-def _render_onestop(args: argparse.Namespace) -> _RenderTables:
-    from .datasets import load_onestop
-
-    try:
-        data = load_onestop(
-            args.onestop,
-            regime=args.onestop_regime,
-            parts=args.onestop_part,  # None → Paragraph default
-            variant=args.onestop_variant,
-            # The lacclab variant is local (no download); the public one
-            # fetches the chosen regime + parts from OSF on first use.
-            download=args.onestop_variant == "public",
+        data = corpus.load(
+            getattr(args, corpus.key),
+            **{**narrowed, **options},
+            download=corpus.downloads(options),
             names="canonical",
         )
     except (ValueError, FileNotFoundError, OSError) as exc:
-        raise SystemExit(str(exc))
+        raise SystemExit(str(exc)) from exc
     words, fixations = data
-    return words, fixations, dict(data.column_names), source_canvas(SOURCE_ONESTOP)
+    return words, fixations, dict(data.column_names), corpus.screen
 
 
 def _render_multipleye(args: argparse.Namespace) -> _RenderTables:
@@ -4182,8 +4139,10 @@ _RENDER_SOURCES = (
     ("sample", _render_sample),
     ("example", _render_example),
     ("authoring", _render_authoring),
-    ("potec", _render_potec),
-    ("onestop", _render_onestop),
+    *(
+        (corpus.key, functools.partial(_render_corpus, corpus=corpus))
+        for corpus in CORPORA
+    ),
     ("multipleye", _render_multipleye),
     ("eyelink_study", _render_eyelink),
 )
@@ -4315,6 +4274,11 @@ def _check_render_flags(
     return word_schema, fix_schema, raw_gaze_schema
 
 
+def _corpus_folders(args: argparse.Namespace) -> list[str | None]:
+    """What each public corpus' flag was given, in `CORPORA`'s order."""
+    return [getattr(args, corpus.key) for corpus in CORPORA]
+
+
 def _check_render_input_choice(args: argparse.Namespace) -> None:
     """Exactly one input, an output unless only listing, and each mapping and
     manifest beside the table it describes."""
@@ -4322,8 +4286,7 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
         args.sample,
         args.example,
         bool(args.authoring),
-        bool(args.potec),
-        bool(args.onestop),
+        *map(bool, _corpus_folders(args)),
         bool(args.multipleye),
         bool(args.eyelink_study),
     ]
@@ -4338,8 +4301,7 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
             "--sample",
             "--example",
             "--authoring PATH",
-            "--potec DIR",
-            "--onestop DIR",
+            *(f"--{corpus.key} DIR" for corpus in CORPORA),
             *(["--multipleye DIR"] if multipleye_format_enabled() else []),
             *(["--eyelink-study DIR"] if eyelink_import_enabled() else []),
         ]
@@ -7689,7 +7651,8 @@ def version(argv: list[str]) -> None:
 
 def _cite_parser() -> argparse.ArgumentParser:
     """The `cite` parser (see `_analyze_parser`)."""
-    from .citation import CORPORA, FORMATS
+    from .citation import FORMATS
+    from .corpora import CITATIONS
 
     parser = _ShortErrorParser(
         prog="scanpath-studio cite",
@@ -7706,7 +7669,7 @@ def _cite_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--corpus",
-        choices=tuple(CORPORA),
+        choices=tuple(CITATIONS),
         help="Add this public corpus's citation after the software's.",
     )
     return parser

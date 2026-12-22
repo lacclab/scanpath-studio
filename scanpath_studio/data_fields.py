@@ -600,7 +600,7 @@ _WORD_FIELDS = (
     # `screen_index` is not on the form, and the form does not carry it from the
     # proposal into the schema it returns. The *column* is still load-bearing:
     # `multipart.normalize_screen_identity` derives it from first appearance,
-    # and the public corpora in `datasets.py` stamp it straight onto the frames
+    # and the public corpora's loaders stamp it straight onto the frames
     # — neither goes through a mapping.
     Field(
         TableKind.WORDS,

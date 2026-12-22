@@ -762,6 +762,26 @@ def test_number_ids_are_headed_participant_once(monkeypatch, letters):
     assert not any("Participant" in name for name in names)
 
 
+def test_one_number_id_on_the_page_is_enough_for_the_heading():
+    from scanpath_studio.comparisons_tab import _participant_title
+
+    assert _participant_title(["Human", "101"]) == "Participant"
+    assert _participant_title(["Human", "p1"]) is None
+
+
+@pytest.mark.parametrize("chips", [[], ["@fixation_count"]])
+def test_a_grid_of_number_ids_says_what_they_are_once(chips):
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_numbered_participants_app)
+    at.session_state["trial_chip_fields"] = chips
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+    said = [c.value for c in at.caption].count("Named by participant.")
+    headed = sum(table.count("Participant") for table in _chip_tables(at))
+    assert (said, headed) == ((0, 1) if chips else (1, 0))
+
+
 def test_a_moved_legend_takes_its_title_with_it():
     from scanpath_studio.plots import make_readings_overlay_figure
 

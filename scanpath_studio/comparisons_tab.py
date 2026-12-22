@@ -1107,10 +1107,11 @@ def _named_by_participant(
     return len(trials) == 1 and (len(readings) > 1 or selected[1] in trials)
 
 
-def _participant_title(participant: object) -> str | None:
-    """What heads names that are bare participant ids: *Participant* when the
-    ids are numbers, which say nothing on their own, else nothing."""
-    return None if any(map(str.isalpha, str(participant))) else "Participant"
+def _participant_title(participants: Iterable[object]) -> str | None:
+    """What heads names that are bare participant ids: *Participant* when any
+    of them is a number, which says nothing on its own, else nothing."""
+    named = all(any(map(str.isalpha, str(pid))) for pid in participants)
+    return None if named else "Participant"
 
 
 def _panel_captions(
@@ -1515,6 +1516,11 @@ def _render_match_grid(
     # an axis range that crops them to the text leaves no band of the full
     # screen's height below the row.
     col_px = max(360, _GRID_WIDTH_PX // max(1, n_cols))
+    # With no chip table above to head them, numbers would read as panel numbers.
+    if page.names_title and not (
+        page.overlay or st.session_state.get("trial_chip_fields")
+    ):
+        st.caption("Named by participant.")
 
     for start in range(0, 0 if page.overlay else len(page.names), n_cols):
         row_names = page.names[start : start + n_cols]
@@ -1750,7 +1756,7 @@ def render_multiple_comparison_tab(
             grid_names,
             candidates,
             captions,
-            _participant_title(reading.participant)
+            _participant_title([reading.participant, *(pid for pid, _ in grid_names)])
             if _named_by_participant(row.choice, grid_names, reading.key)
             else None,
             page_words,

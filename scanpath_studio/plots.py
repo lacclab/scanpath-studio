@@ -2595,7 +2595,8 @@ def _content_top_inset(fig: go.Figure) -> float:
         if not paper.empty:
             highest = float(paper.max())
             top = highest if top is None else max(top, highest)
-    if top is None:
+    # Limits that leave everything below the plot give no line to sit on.
+    if top is None or top < 0:
         return 0.0
     return float((1.0 - min(1.0, top)) * plot_h)
 

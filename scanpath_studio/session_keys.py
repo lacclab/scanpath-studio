@@ -305,6 +305,9 @@ PARAM_TAB = "tab"
 # preference, so it is read from a link but never written by Share.
 PARAM_UI = "ui"
 PARAM_PREPARE = "prepare"
+# Which version of the default settings a Share link leaves out
+# (`link_defaults`).
+PARAM_LINK_DEFAULTS = "defaults"
 # Opens the Comparisons subtab on this *Match field*: a column as the dataset
 # names it, or `same_text` / `same_participant`
 # (`comparisons_tab.match_from_link`). Where to look, not a figure setting, so
@@ -668,6 +671,7 @@ LEGEND_PARAMS: Mapping[str, str] = MappingProxyType(
 URL_OPTIONAL_PARAMS = frozenset(
     {
         PARAM_PREPARE,
+        PARAM_LINK_DEFAULTS,
         PARAM_MATCH,
         PARAM_MATCH_VIEW,
         "word_hover_fields_json",

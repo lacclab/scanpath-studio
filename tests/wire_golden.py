@@ -200,8 +200,47 @@ def write_link(state: Mapping[str, Any], data_choice: str | None = None) -> str:
             "participant_id": TRIAL[0],
             "trial_id": TRIAL[1],
         }
-        query, _ = url_state._build_share_query(data_choice or DEMO_CHOICE)
+        query, _ = url_state.share_link_query(data_choice or DEMO_CHOICE)
     return query
+
+
+def current_link_defaults() -> dict[str, Any]:
+    """What a Share link may leave out today, as `link_defaults.json` holds a
+    version: each setting an unchanged session writes, and each palette's own.
+
+    Left out: what a link carries only sometimes (a comparison's styles, the
+    recording setup, …), and what a gated feature owns."""
+    from urllib.parse import parse_qsl
+
+    from scanpath_studio import controls, presets
+    from scanpath_studio.figure_style import PALETTES
+    from scanpath_studio.view_links import GATED_URL_PARAMS, settings_params
+    from scanpath_studio.view_request import encode_link
+
+    def written(state: Mapping[str, Any]) -> dict[str, str]:
+        params = {
+            name: text
+            for name, text in settings_params(state).items()
+            if name not in sk.URL_OPTIONAL_PARAMS and name not in GATED_URL_PARAMS
+        }
+        wire = dict(parse_qsl(encode_link(params), keep_blank_values=True))
+        del wire["v"]
+        return wire
+
+    with fake_streamlit():
+        settings = written(controls.fresh_settings())
+        palettes = {
+            name: {
+                param: text
+                for param, text in written(presets.palette_state(name)).items()
+                if settings.get(param) != text
+            }
+            for name in PALETTES
+        }
+    return {
+        "settings": settings,
+        "palettes": {name: own for name, own in palettes.items() if own},
+    }
 
 
 def open_link_in_app(query: str) -> dict[str, Any]:
@@ -730,6 +769,20 @@ def format_versions() -> dict[str, int]:
         "designs": presets.DESIGNS_FILE_SCHEMA,
         "recipe": analysis_recipe.RECIPE_VERSION,
     }
+
+
+def released_link_defaults() -> int:
+    """The last version of the link defaults that a release wrote into links."""
+    from urllib.parse import parse_qsl
+
+    from scanpath_studio.link_defaults import link_version
+
+    links = (
+        case["query"]
+        for path in GOLDEN.glob("v*/links.json")
+        for case in json.loads(path.read_text(encoding="utf-8")).values()
+    )
+    return max((link_version(dict(parse_qsl(q))) or 0 for q in links), default=0)
 
 
 def format_dir(name: str, version: int) -> Path:

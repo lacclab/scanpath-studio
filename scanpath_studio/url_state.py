@@ -13,6 +13,7 @@ import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, SupportsFloat, TypeGuard, cast
+from urllib.parse import parse_qsl, urlencode
 
 import pandas as pd
 import streamlit as st
@@ -123,6 +124,7 @@ from .figure_style import (
     default_word_hover_fields,
 )
 from .icons import ICONS, md_literal
+from .link_defaults import latest_version, link_version, shorten
 from .mapping_document import MappingDocument
 from .mapping_ui import claim_mapping
 from .presets import palette_state
@@ -138,6 +140,7 @@ from .session_keys import (
     COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_PARAMS,
     COMPARE_EXTRA_SLOTS,
+    COMPARE_EXTRA_STATE_KEYS,
     COMPARE_EXTRA_STYLE_PARAMS,
     COMPARE_FIX_RANGE_PARAM,
     COMPARE_IDENTITY_STATE_KEY,
@@ -154,6 +157,7 @@ from .session_keys import (
     GLOBAL_SHOW_FIXATIONS,
     LEGEND_PARAMS,
     LINK_SETUP_STATE_KEY,
+    LINK_STATE_KEYS,
     MATCH_COLUMNS_PARAM,
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
@@ -165,6 +169,7 @@ from .session_keys import (
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
     PARAM_DATASET_ID,
+    PARAM_LINK_DEFAULTS,
     PARAM_MATCH,
     PARAM_MATCH_VIEW,
     PARAM_PREPARE,
@@ -180,6 +185,7 @@ from .session_keys import (
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_SCREEN_ID,
     SINGLE_COMPARE_TOGGLE,
+    SINGLE_DATA_PANEL,
     SINGLE_FIX_RANGE,
     SINGLE_FIX_RANGE_ALL_TRIALS,
     TRIAL_SUMMARY_FIELDS,
@@ -574,6 +580,8 @@ def apply_url_preset() -> str | None:
         &show_saccades=1
         &show_heatmap=1
         ...etc — see settings_kinds.LINK_PARAMS
+        &defaults=1              → every setting the link doesn't name is at
+                                   this version of the defaults (link_defaults)
 
     External tools can deep-link into this app via the URL schema above to
     land on a specific trial with the reviewer's preferred viz settings.
@@ -582,6 +590,7 @@ def apply_url_preset() -> str | None:
     if not qp:
         return None
 
+    _warn_unknown_link_defaults(qp)
     _seed_link_participant(qp)
     _apply_url_palette(qp)
     _apply_url_legends(qp)
@@ -2759,6 +2768,67 @@ def _build_share_query(
     return encode_link(params), caveats
 
 
+def share_link_query(data_choice: str, **options: bool) -> tuple[str, list[Any]]:
+    """The link Share → Link offers: `_build_share_query`'s, without what the
+    recipient's app fills in itself.
+
+    A setting at its default is left out (`link_defaults`), and so are the
+    trial summary's fields while they are the ones the app chose for the
+    dataset, which it chooses again from the recipient's copy
+    (`link_protected_keys` keeps their own saved fields out of it)."""
+    query, caveats = _build_share_query(data_choice, **options)
+    state = st.session_state
+    fields = state.get(TRIAL_SUMMARY_FIELDS)
+    if fields and list(fields) == state.get(TRIAL_SUMMARY_SEEDED):
+        params = parse_qsl(query, keep_blank_values=True)
+        query = urlencode(
+            [(k, v) for k, v in params if LINK_PARAMS.get(k) != TRIAL_SUMMARY_FIELDS]
+        )
+    return shorten(query), caveats
+
+
+#: What a restart brings back of the replay and the compared scanpaths.
+_SAVED_MODE_KEYS = COMPARE_EXTRA_STATE_KEYS | {
+    SINGLE_ANIMATE,
+    SINGLE_COMPARE_TOGGLE,
+    SINGLE_COMPARE_SCREEN_ID,
+    COMPARE_SOURCE_STATE_KEY,
+    COMPARE_IDENTITY_STATE_KEY,
+}
+
+
+def link_protected_keys() -> frozenset[str]:
+    """The settings this computer's saved ones must not fill in for the open
+    link. A link that names its defaults describes the whole figure, so what
+    it doesn't mention is a default, not the recipient's last choice.
+
+    They stay saved (`persistence.restore_local_state`). What the linked view
+    can't show is not held back at all: the page around the figure, the print
+    size, and a comparison's styles without one. Nor is the recording setup,
+    which is the dataset's."""
+    params = st.query_params
+    if link_version(params) is None:
+        return frozenset()
+    shown = LINK_STATE_KEYS - frozenset(SETUP_PARAMS.values())
+    shown -= {*EXPORT_PARAMS.values(), MULTI_N_COLS, SINGLE_DATA_PANEL}
+    if COMPARE_PARAM not in params:
+        shown -= {key for key in shown if str(key).startswith("cmp")}
+    return shown | _SAVED_MODE_KEYS
+
+
+def _warn_unknown_link_defaults(qp: Mapping[str, str]) -> None:
+    """Say so when the link leaves out defaults this app doesn't have."""
+    version = link_version(qp)
+    if version == 0:
+        warn_invalid_link_param(PARAM_LINK_DEFAULTS, qp[PARAM_LINK_DEFAULTS])
+    elif version is not None and version > latest_version():
+        st.warning(
+            "This link was made with a newer version of Scanpath Studio, so some "
+            "settings may look different here. Update the app to see the view as "
+            "it was shared."
+        )
+
+
 def _source_link_params(
     data_choice: str,
     params: dict[str, str],
@@ -3172,9 +3242,10 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
     * **Everything else** — the factory values a fresh session pins
       (`dataset_setup.SETUP_DEFAULTS`, `controls.compare_style_defaults`).
 
-    The elision assumes a *fresh* recipient session. On a machine with the
-    recovery cache, the cache restores after the link's presets, so a setting
-    left off takes the recipient's cached value rather than the default.
+    The elision assumes a *fresh* recipient session. The recovery cache
+    restores after the link's presets, so a recording setup left off takes the
+    recipient's cached value rather than the default (`link_protected_keys`
+    holds back the rest).
     """
     from scanpath_studio.controls import compare_style_defaults
     from scanpath_studio.dataset_setup import (
@@ -4071,7 +4142,7 @@ def _render_share_link(data_choice: str, *, visible: bool) -> None:
             "Open Prepare figure for export with this link",
             key="share_prepare_figure",
         )
-    query, caveats = _build_share_query(data_choice, with_digest=visible)
+    query, caveats = share_link_query(data_choice, with_digest=visible)
     # Keep the rendered value inspectable in AppTest without duplicating the
     # browser-only URL composition logic.
     st.session_state["_share_query_current"] = (query, caveats)

@@ -90,6 +90,7 @@ scanpath_studio/
 │  ├─ dataset_table.py   the pure row model behind 📂 Available datasets
 │  ├─ empty_start.py     the desktop's first visit with no dataset open: `opens_empty()` and the "Open your recordings" panel
 │  ├─ url_state.py       deep links, 🔗 Share (Link · Code · File), settings-file save/restore + migrations
+│  ├─ link_defaults.py   the settings a Share link leaves out, by version (link_defaults.json), and how a link is shortened and filled in
 │  ├─ link_names.py      released link param spellings and the session key each option's control is held under
 │  ├─ settings_kinds.py  what each saved setting is (toggle, colour, choice, bounded number…): its link encoding, link reading, clamping, stored-value checks
 │  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords, dataset slugs and reading IDs → link params

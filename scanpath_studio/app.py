@@ -424,6 +424,7 @@ from scanpath_studio.url_state import (
     go_data,
     go_scanpath,
     link_dataset_notice,
+    link_protected_keys,
     link_sets,
     link_setup_keys_for,
     render_share_body,
@@ -9200,6 +9201,7 @@ class _AppRun:
                 protect_view=open_private_link
                 if private_link
                 else ui_mode.has_link_params(st.query_params),
+                protect_settings=link_protected_keys(),
             )
         if private_link:
             open_private_link()  # Also handles a session without a recovery cache.

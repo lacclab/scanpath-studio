@@ -30,6 +30,11 @@ re-captures them:
 
     uv run --extra test python scripts/capture_golden.py --figures
     uv run --extra test python scripts/capture_golden.py --outputs
+
+A change to a default setting adds a version to
+`scanpath_studio/link_defaults.json`, which says what a Share link leaves out:
+
+    uv run --extra test python scripts/capture_golden.py --link-defaults
 """
 
 from __future__ import annotations
@@ -212,6 +217,32 @@ def capture_outputs() -> None:
     _write(g.OUTPUTS, {"export_bundle": bundle})
 
 
+def capture_link_defaults() -> None:
+    """Bring `link_defaults.json` up to today's defaults: a new version holding
+    what changed. A stored version is never rewritten: the online app writes it
+    into links as soon as it is on main."""
+    from scanpath_studio import link_defaults
+
+    path = ROOT / "scanpath_studio" / link_defaults.FILE_NAME
+    entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    now, before = g.current_link_defaults(), link_defaults.merged(tuple(entries))
+    changed = {
+        "settings": {
+            name: now["settings"].get(name)
+            for name in {**before["settings"], **now["settings"]}
+            if now["settings"].get(name) != before["settings"].get(name)
+        },
+        "palettes": {
+            name: now["palettes"].get(name, {})
+            for name in {**before["palettes"], **now["palettes"]}
+            if now["palettes"].get(name, {}) != before["palettes"].get(name, {})
+        },
+    }
+    if entry := {part: values for part, values in changed.items() if values}:
+        entries.append(entry)
+    _write(path, entries)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     which = parser.add_mutually_exclusive_group()
@@ -226,7 +257,15 @@ def main() -> None:
     which.add_argument(
         "--outputs", action="store_true", help="re-capture only the CLI's output"
     )
+    which.add_argument(
+        "--link-defaults",
+        action="store_true",
+        help="only update the defaults a Share link leaves out",
+    )
     args = parser.parse_args()
+    if args.link_defaults:
+        capture_link_defaults()
+        return
     if args.figures:
         capture_figures()
         return

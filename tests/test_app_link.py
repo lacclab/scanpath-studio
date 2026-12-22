@@ -18,6 +18,7 @@ import scanpath_studio.api as sps
 from scanpath_studio import cli, code_snippet, persistence, url_state, view_links
 from scanpath_studio.code_snippet import _comparable
 from scanpath_studio.figure_mode import Mode
+from scanpath_studio.link_defaults import expand
 from scanpath_studio.view_request import ViewRequest
 from tests.conftest import APP_SCRIPT
 from tests.test_render_every_option import NON_DEFAULT
@@ -940,7 +941,9 @@ def test_the_share_subtab_writes_the_code_for_the_open_view(share_app, capsys):
     opened = _query(_python_url(code.python))
     at.session_state["share_section"] = url_state.SHARE_LINK
     at.run()
-    shared = dict(parse_qsl(at.session_state["_share_query_current"][0]))
+    shared = expand(dict(parse_qsl(at.session_state["_share_query_current"][0])))
+    # Left out of the link while they are the ones the app chose itself.
+    assert opened.pop("trial_summary_fields")
     assert opened.items() <= shared.items()
     assert opened["show_heatmap"] == "1"
 

@@ -5929,6 +5929,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Arc saccades no longer stretch a figure with a set axis range upward to fit arcs drawn outside that range.
 - The Share link box no longer sits on a band of another shade in the dark theme.
 - A Share link no longer picks up the recipient's own saved settings, such as a color range, an axis limit or a comparison, for what the sender left alone. Those settings stay saved for the recipient's next visit.
+- With a large public dataset open, changing trial or any setting no longer copies the whole dataset: on OneStop a trial change takes about half the time. Started from the repository folder, the app no longer reads the files again on every click.
 
 ## Release v0.53.0
 

@@ -7,13 +7,11 @@ starts at the click, or at the page load for opening a dataset:
 
 - open the dataset (its files are on disk; the server is already running);
 - go to the next trial, over consecutive trials nobody has opened yet;
-- switch the trial to a heatmap;
-- open Corpus Analysis for the first time, where the dataset brings reading
-  measures.
+- switch the trial to a heatmap.
 
 The figure export runs through the Python API, which writes the bundle the
 app's Export button does. Memory is the server process's resident memory: the
-highest value sampled while the dataset opens, and the value once it is idle.
+highest value sampled while the dataset opens.
 
 Run from the repository root, with nothing else running on the machine::
 
@@ -61,6 +59,7 @@ TIMEOUT_S = 600
 #: How long the app must stay idle to count as finished.
 QUIET_S = 1.5
 MEMORY_SAMPLE_S = 0.05
+EXPORT_TRIALS = 100
 
 
 @dataclass(frozen=True)
@@ -68,21 +67,17 @@ class Dataset:
     name: str
     token: str
     """Its ``?source=`` (or ``&corpus=``) value in a link."""
-    folder: str = ""
-    """Its folder in ``--data-dir``; empty for the sample data."""
-    has_measures: bool = True
-    """Whether it brings reading measures. Corpus Analysis draws nothing without."""
-    monitor: tuple[int, int] | None = None
-    """The recording's screen in pixels, where its tables don't carry it."""
+    folder: str
+    """Its folder in ``--data-dir``."""
+    monitor: tuple[int, int]
+    """The recording's screen in pixels, which its tables don't carry."""
 
 
 DATASETS = (
-    Dataset("Sample data", "source=demo"),
     Dataset(
         "PoTeC",
         "source=corpus&corpus=potec",
         "PoTeC",
-        has_measures=False,
         monitor=(1680, 1050),
     ),
     Dataset(
@@ -138,10 +133,8 @@ class Timings:
     open: list[float] = field(default_factory=list)
     next_trial: list[float] = field(default_factory=list)
     heatmap: list[float] = field(default_factory=list)
-    corpus: list[float] = field(default_factory=list)
     export: list[float] = field(default_factory=list)
     peak_gb: list[float] = field(default_factory=list)
-    idle_gb: list[float] = field(default_factory=list)
 
 
 class PeakMemory:
@@ -241,7 +234,7 @@ def measure_interface(
     browser: Browser, dataset: Dataset, data_dir: Path, trials: int, into: Timings
 ) -> None:
     """One fresh server: open ``dataset``, then ``trials`` trial changes, each
-    with a switch to a heatmap and back, then Corpus Analysis where it draws."""
+    with a switch to a heatmap and back."""
     with app_server(data_dir) as (url, process):
         # A first visit to another dataset imports the app's modules.
         warm, _ = open_dataset(browser, url, "source=example")
@@ -252,7 +245,6 @@ def measure_interface(
             settle(page)
         into.open.append(seconds)
         into.peak_gb.append(memory.peak / GB)
-        into.idle_gb.append(process.memory_info().rss / GB)
         for _ in range(trials):
             into.next_trial.append(
                 click(page, ".st-key-single_next_trial button", new_trial=True)
@@ -264,20 +256,11 @@ def measure_interface(
             settle(page)
             tile.filter(has_text="Scanpath").first.click()
             settle(page)
-        if dataset.has_measures:
-            start = time.perf_counter()
-            page.get_by_role("link", name="Corpus Analysis").first.click()
-            page.locator(".js-plotly-plot .main-svg:visible").first.wait_for(
-                timeout=TIMEOUT_S * 1000
-            )
-            into.corpus.append(time.perf_counter() - start)
-            settle(page)
         page.context.close()
 
 
 def load_tables(dataset: Dataset, data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The words and fixations the app opens, normalized: every screen."""
-    import scanpath_studio as sps
     from scanpath_studio import datasets
 
     if dataset.folder == "OneStop":
@@ -286,9 +269,7 @@ def load_tables(dataset: Dataset, data_dir: Path) -> tuple[pd.DataFrame, pd.Data
             parts=datasets.onestop_regime_parts("ordinary"),
             names="canonical",
         )[:2]
-    if dataset.folder == "PoTeC":
-        return datasets.load_potec(data_dir / "PoTeC", names="canonical")[:2]
-    return sps.load_sample_data(names="canonical")[:2]
+    return datasets.load_potec(data_dir / "PoTeC", names="canonical")[:2]
 
 
 def is_downloaded(dataset: Dataset, data_dir: Path) -> bool:
@@ -299,25 +280,20 @@ def is_downloaded(dataset: Dataset, data_dir: Path) -> bool:
     if dataset.folder == "OneStop":
         parts = datasets.onestop_regime_parts("ordinary")
         return datasets.onestop_present(root, parts=parts)
-    return dataset.folder != "PoTeC" or datasets.potec_present(root)
+    return datasets.potec_present(root)
 
 
 def source_files(dataset: Dataset, data_dir: Path) -> list[Path]:
     """The files the app reads the words and fixations from."""
-    from scanpath_studio import datasets, sample_store
+    from scanpath_studio import datasets
 
     if dataset.folder == "OneStop":
         parts = datasets.onestop_regime_parts("ordinary")
         return datasets.onestop_files(data_dir / "OneStop", parts=parts)
-    if dataset.folder == "PoTeC":
-        # Of the release's eye-tracking tables, the app reads the scan paths.
-        others = {"fixations", "reading_measures"}
-        files = datasets.potec_files(data_dir / "PoTeC")
-        return [path for path in files if path.parent.name not in others]
-    folder = sample_store.sample_folder()
-    if folder is None:
-        raise FileNotFoundError("the sample data is not downloaded")
-    return [folder / "ia.parquet", folder / "fixations.parquet"]
+    # Of the release's eye-tracking tables, the app reads the scan paths.
+    others = {"fixations", "reading_measures"}
+    files = datasets.potec_files(data_dir / "PoTeC")
+    return [path for path in files if path.parent.name not in others]
 
 
 def unpacked_size(path: Path) -> int:
@@ -338,7 +314,7 @@ def passages(table: pd.DataFrame) -> pd.DataFrame:
 def measure_export(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    monitor: tuple[int, int] | None,
+    monitor: tuple[int, int],
     trials: int,
     repeats: int,
 ) -> list[float]:
@@ -359,16 +335,22 @@ def measure_export(
     )
     seconds = []
     with tempfile.TemporaryDirectory() as folder:
+        bundle = Path(folder) / "b.zip"
         for _ in range(repeats):
             start = time.perf_counter()
             sps.export_bundle(
                 some_words,
                 some_fixations,
-                Path(folder) / "b.zip",
+                bundle,
                 options=options,
                 canvas_size=monitor,
             )
             seconds.append(time.perf_counter() - start)
+            # A figure that fails to draw is left out of the bundle.
+            with zipfile.ZipFile(bundle) as archive:
+                figures = [n for n in archive.namelist() if n.endswith(".pdf")]
+            if len(figures) != trials:
+                raise RuntimeError(f"{len(figures)} of {trials} figures exported")
     return seconds
 
 
@@ -430,7 +412,11 @@ def main() -> None:
             words, fixations = load_tables(dataset, data_dir)
             facts = dataset_facts(source_files(dataset, data_dir), words, fixations)
             timings.export = measure_export(
-                passages(words), passages(fixations), dataset.monitor, 20, args.loads
+                passages(words),
+                passages(fixations),
+                dataset.monitor,
+                EXPORT_TRIALS,
+                args.loads,
             )
             del words, fixations
             report["datasets"][dataset.name] = {**facts, **vars(timings)}

@@ -2530,12 +2530,14 @@ class _LegendSlots:
 
 
 def _default_legend_entries(fig: go.Figure) -> list[Any]:
-    """The names still listed in the figure's default legend."""
-    return [
+    """The names still listed in the figure's default legend, after its title."""
+    names = [
         t.name
         for t in fig.data
         if t.legend in (None, "legend") and t.showlegend is not False and t.name
     ]
+    title = fig.layout.legend.title.text
+    return [title, *names] if title and names else names
 
 
 def _default_legend_height(fig: go.Figure) -> float:
@@ -2593,7 +2595,8 @@ def _content_top_inset(fig: go.Figure) -> float:
         if not paper.empty:
             highest = float(paper.max())
             top = highest if top is None else max(top, highest)
-    if top is None:
+    # Limits that leave everything below the plot give no line to sit on.
+    if top is None or top < 0:
         return 0.0
     return float((1.0 - min(1.0, top)) * plot_h)
 
@@ -2674,6 +2677,11 @@ def apply_legend_layout(
         if legend_is_moved(specs[kind])
     }
     names = _moved_legend_names(fig, moved, comparing=comparing)
+    # The legend's title heads the readings, wherever they are listed.
+    title = fig.layout.legend.title.text if names.get("compare") else None
+    if title:
+        names["compare"].insert(0, title)
+        fig.layout.legend.title.text = None
     inset, default_h = _settle_default_legend(fig)
     slots = _LegendSlots(fig, top_start=default_h, inset=inset)
     fig._sps_legend_slots = slots
@@ -2687,6 +2695,11 @@ def apply_legend_layout(
         cfg = _moved_legend_config(
             fig, specs[kind], names[kind], slots=slots, base_font=base_font
         )
+        if title and kind == "compare":
+            cfg["title"] = {
+                "text": title,
+                "font": {"size": specs[kind]["size"] or base_font},
+            }
         fig.update_layout({_LEGEND_IDS[kind]: cfg})
     return fig
 
@@ -10935,10 +10948,27 @@ def overlay_reading_color(idx: int) -> str:
     return OVERLAY_SELECTED_COLOR if idx == 0 else _CATEGORY_PALETTE[idx - 1]
 
 
+def _fit_overlay_axes(fig: go.Figure, settings: FigureSettings) -> None:
+    """Limit an overlay chart's axes to the readings on it, or to the limits
+    the settings give, each running the way it does on a single trial's chart."""
+    for coordinate, field, typed, update in (
+        ("x", settings.x_field, settings.chart_x_range, fig.update_xaxes),
+        ("y", settings.y_field, settings.chart_y_range, fig.update_yaxes),
+    ):
+        reverse = _chart_axis_reversed(settings, coordinate, field)
+        if typed is None:
+            limits = _chart_axis_range(fig.data, coordinate, reverse=reverse)
+        else:
+            low, high = sorted(float(v) for v in typed)
+            limits = (high, low) if reverse else (low, high)
+        update(range=limits)
+
+
 def make_readings_overlay_figure(
     words: pd.DataFrame,
     readings: Sequence[tuple[str, pd.DataFrame]],
     *,
+    legend_title: str | None = None,
     settings: FigureSettings | Mapping[str, Any] | None = None,
     **overrides: object,
 ) -> go.Figure:
@@ -10952,6 +10982,7 @@ def make_readings_overlay_figure(
     duration scale, so a size means one duration across the figure. The figure's
     own layers that belong to one reading (heatmap, raw gaze, colour by line or
     by a category) are left off: here colour says which reading a fixation is.
+    ``legend_title`` heads the legend, for names that don't say what they are.
 
     Raises ``ValueError`` for more than :data:`OVERLAY_MAX_READINGS` readings.
     """
@@ -11039,7 +11070,12 @@ def make_readings_overlay_figure(
             added = fig.data[first_trace:]
             if added and not any(trace.showlegend for trace in added):
                 added[0].update(name=track.name, showlegend=True)
-    fig.update_layout(showlegend=True)
+    if fields != ("x", "y"):
+        _fit_overlay_axes(fig, resolved)
+    fig.update_layout(
+        showlegend=True,
+        legend_title=dict(text=legend_title, font=dict(size=resolved.base_font_size)),
+    )
     if scales.colorbar_track is not None and fields == ("x", "y"):
         # Room for the bar beside or below the plot, as the static figure
         # keeps it, so the plot and its true-to-scale text keep their size.

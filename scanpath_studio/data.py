@@ -62,6 +62,7 @@ from .constants import (
     ONESTOP_FONT_PX,
     RECORDED_SACCADE_COLUMNS,
     SAMPLE_INDEX,
+    SOURCE_FILE_COLUMN,
     UPLOAD_FILE_TYPES,
     WORD_KEY,
     plural,
@@ -105,6 +106,15 @@ from .multipart import (
     part_catalog,
     validate_matching_parts,
 )
+from .r_files import (
+    R_SUFFIXES,
+    TableFile,
+    is_r_file,
+    table_columns,
+    table_kinds,
+    table_source,
+)
+from .rda import RDataError
 from .text_files import (
     AUTOMATIC,
     FALLBACK_ENCODINGS,
@@ -1918,13 +1928,6 @@ def validate_raw_gaze_schema(schema: dict[str, str | None]) -> list[str]:
     """Return blockers for raw gaze, which can belong to one anonymous reader."""
     return [issue.message for issue in mapping_blockers("raw_gaze", schema)]
 
-
-# Column added when concatenating several files (multi-file upload, glob, or a
-# multi-member zip): the source file's stem. Lets datasets that key metadata in
-# the *filename* (one file per participant and/or per text, e.g. PoTeC's
-# `reader0_b0_scanpath.tsv`) recover it after concatenation — map it as (part
-# of) the Trial/Participant ID.
-SOURCE_FILE_COLUMN = "source_file"
 
 # Prefix for the positional columns split out of `source_file` by
 # `split_source_file` (file_part_1, file_part_2, …).
@@ -4701,6 +4704,29 @@ def _schema_identity_columns(schema: dict[str, Any]) -> list[str]:
     return columns
 
 
+def _unpacked_limit(size: int) -> int:
+    """The most bytes a compressed file of ``size`` bytes may unpack to: the
+    limits a zip's member is held to."""
+    by_ratio = max(ZIP_RATIO_CHECK_MIN_BYTES, int(size * ZIP_MAX_COMPRESSION_RATIO))
+    return min(by_ratio, ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES)
+
+
+def _readable_source(
+    source: _TableSource,
+    kind: TableName | None,
+    text_format: TextFormat,
+    *,
+    limit: int | None = None,
+) -> _TableSource:
+    """``source`` as the readers below take it: the ``kind`` table of an R file
+    as a Feather file (:mod:`r_files`), a text table written in a way they would
+    misread as one they read (:func:`text_files.standard_source`, which rewrites
+    about ``limit`` bytes), and any other file as it is."""
+    if not is_r_file(str(getattr(source, "name", source))):
+        return standard_source(source, text_format, limit=limit)
+    return table_source(source, kind, table_kind_of_columns, _unpacked_limit)
+
+
 def read_table_columns(
     file_like_or_path: _TableSource,
     *,
@@ -4713,10 +4739,15 @@ def read_table_columns(
     and workbooks read zero rows; a text table's ``#`` preamble is skipped
     (`_without_preamble`) and the blank column a trailing delimiter adds is
     left out (`_delimited_columns`). Parquet and Feather V2 expose their schema
-    directly. ``kind`` picks a mixed zip's members as :func:`zip_member_split` does.
+    directly; an R file is read whole. ``kind`` picks a mixed zip's members as
+    :func:`zip_member_split` does, and the table of an R file that holds several.
     ``text_format`` is how a text table is written, where the file alone does
     not say (:mod:`text_files`).
     """
+    if is_r_file(str(getattr(file_like_or_path, "name", file_like_or_path))):
+        return table_columns(
+            file_like_or_path, kind, table_kind_of_columns, _unpacked_limit
+        )
     file_like_or_path = standard_source(
         file_like_or_path, text_format, limit=_HEADER_MAX_BYTES
     )
@@ -4725,12 +4756,8 @@ def read_table_columns(
     try:
         if name.endswith(".zip"):
             return _zipped_table_columns(file_like_or_path, kind=kind)
-        if name.endswith(".parquet"):
-            import pyarrow.parquet as pq
-
-            return list(pq.read_schema(file_like_or_path).names)
-        if name.endswith(".feather"):
-            return _feather_columns(file_like_or_path)
+        if name.endswith((".parquet", ".feather")):
+            return _columnar_columns(file_like_or_path, name)
         if name.endswith((".xlsx", ".xls")) and _is_workbook(file_like_or_path):
             return list(
                 pd.read_excel(file_like_or_path, nrows=0, engine=EXCEL_ENGINE).columns
@@ -4749,9 +4776,13 @@ def read_table_columns(
         _rewind(file_like_or_path)
 
 
-def _feather_columns(file_like_or_path: _TableSource) -> list[str]:
-    """A Feather file's column names, from its schema."""
+def _columnar_columns(file_like_or_path: _TableSource, name: str) -> list[str]:
+    """A Parquet or Feather file's column names, from its schema."""
     import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    if name.endswith(".parquet"):
+        return list(pq.read_schema(file_like_or_path).names)
 
     try:
         return list(pa.ipc.open_file(file_like_or_path).schema.names)
@@ -4842,7 +4873,7 @@ _FILE_SIGNATURES = (
     (b"PAR1", "a Parquet file"),
     (b"ARROW1", "a Feather file"),
 )
-_TABLE_FORMATS = "CSV, TSV, Excel, Parquet or Feather"
+_TABLE_FORMATS = "CSV, TSV, Excel, Parquet, Feather or R data"
 
 
 def _not_text_error(name: str, head: bytes) -> TableReadError:
@@ -4877,9 +4908,9 @@ def explain_read_error(name: str, exc: BaseException) -> TableReadError:
         explained = _format_read_error(name, detail)
     if explained is not None:
         return explained
-    if type(exc) is ValueError and detail:
+    if type(exc) in (ValueError, RDataError) and detail:
         # The package's own refusals (an empty zip, a zip over its size
-        # limits) are already written for the user.
+        # limits, an R file without a table) are already written for the user.
         return TableReadError(name, f"couldn't be read: {detail.rstrip('.')}")
     return TableReadError(
         name,
@@ -5055,8 +5086,8 @@ def _zipped_table_columns(
         infos = _zip_table_members(zf)
         if not infos:
             raise ValueError(
-                "the zip holds no table file (CSV, TSV, TXT, DAT, Excel, Parquet or "
-                "Feather)"
+                "the zip holds no table file (CSV, TSV, TXT, DAT, Excel, Parquet, "
+                "Feather or R data)"
             )
         # The same declared-size guard the full read applies. A
         # cheaper way to learn an archive's columns must not also be a way
@@ -5065,13 +5096,13 @@ def _zipped_table_columns(
         infos = _zip_split(zf, infos, kind).used_infos
         for info in infos:
             name = info.filename.lower()
-            if not name.endswith(TEXT_SUFFIXES):
+            if not name.endswith((*TEXT_SUFFIXES, *R_SUFFIXES)):
                 # Columnar/workbook members seek, so there is no header-only
                 # read: defer to `_read_zipped_table`, which reads every member
                 # under a running byte budget (declared sizes are forgeable, so
                 # the check above is not sufficient on its own).
                 return list(_read_zipped_table(file_like_or_path, kind=kind).columns)
-            names = _zip_member_columns(zf, info)
+            names = _zip_member_columns(zf, info, kind)
             columns.extend(c for c in names if c not in columns)
     return columns
 
@@ -5182,6 +5213,11 @@ def source_file_name(label: str) -> str:
     return stem if Path(name).suffix.lower().lstrip(".") in UPLOAD_FILE_TYPES else name
 
 
+#: The `DataFrame.attrs` entry of a read that made one table of several in an R
+#: file, whose rows name theirs in ``source_file``.
+_STACKED_ATTR = "_sps_stacked"
+
+
 def _tag_and_concat(
     frames: list[pd.DataFrame],
     labels: list[str],
@@ -5204,6 +5240,9 @@ def _tag_and_concat(
         for df, label in zip(frames, labels):
             if source_column not in df.columns:
                 df[source_column] = label
+            elif df.attrs.pop(_STACKED_ATTR, False) and len(frames) > 1:
+                # Two files can both hold a table of this name.
+                df[source_column] = f"{label}/" + df[source_column].astype(str)
     # Store per-file record counts once, without adding a column to every raw
     # words/sample table. Nested archives already know their member names.
     spans = []
@@ -5227,7 +5266,7 @@ def _tag_and_concat(
     # Each part's read notes, named by the file they are about (``names``,
     # where ``labels`` are the shortened source labels).
     notes = [
-        f"{Path(str(name)).name}: {note}"
+        type(note)(f"{Path(str(name)).name}: {note}")
         for df, name in zip(frames, names or labels)
         for note in pop_read_notes(df)
     ]
@@ -5347,9 +5386,9 @@ def _check_zip_limits(infos: list[zipfile.ZipInfo]) -> None:
             )
 
 
-#: Formats whose pandas reader seeks (columnar footers, zip-container
-#: workbooks), so their member can't be streamed and is read into memory whole.
-_SEEKABLE_ONLY_SUFFIXES = (".parquet", ".feather", ".xlsx", ".xls")
+#: Formats whose reader seeks or takes the file whole (columnar footers,
+#: zip-container workbooks, R data), so their member can't be streamed and is read into memory whole.
+_SEEKABLE_ONLY_SUFFIXES = (".parquet", ".feather", ".xlsx", ".xls", *R_SUFFIXES)
 #: What a zip member must be called to be read as a table.
 _TABLE_MEMBER_SUFFIXES = (*TEXT_SUFFIXES, *_SEEKABLE_ONLY_SUFFIXES)
 
@@ -5369,6 +5408,15 @@ def _zip_table_members(zf: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
         and not Path(info.filename).name.startswith((".", "__"))
         and info.filename.lower().endswith(_TABLE_MEMBER_SUFFIXES)
     ]
+
+
+@contextlib.contextmanager
+def _naming_member(name: str) -> Generator[None, None, None]:
+    """Say which R file of a zip can't be read."""
+    try:
+        yield
+    except RDataError as exc:
+        raise RDataError(f"{Path(name).name} in it: {exc}") from exc
 
 
 def zip_table_members(zf: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
@@ -5486,12 +5534,14 @@ def table_kind_of_columns(columns: Iterable[str]) -> str | None:
     Reuses the mapping's own detection: a fixation table has a duration column
     — or, without durations (a predicted scanpath), a fixation number — and no
     word box; a word table has a word box and no fixation duration. An EyeLink
-    Fixation Report and Interest Area Report land on opposite sides.
+    Fixation Report and Interest Area Report land on opposite sides. A column
+    named ``dur`` says nothing here: word tables hold one too.
     """
     frame = pd.DataFrame(columns=list(dict.fromkeys(map(str, columns))))
     has_box = _WORD_BOX.met_by(propose_word_schema(frame))
     proposed = propose_fix_schema(frame)
-    has_duration = bool(proposed.get("duration"))
+    duration = str(proposed.get("duration") or "")
+    has_duration = duration.strip().lower() not in ("", "dur")
     if (has_duration or proposed.get("fixation_id")) and not has_box:
         return "fixations"
     if has_box and not has_duration:
@@ -5540,7 +5590,9 @@ class ZipMemberSplit:
         )
 
 
-def _zip_member_columns(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> list[str]:
+def _zip_member_columns(
+    zf: zipfile.ZipFile, info: zipfile.ZipInfo, kind: TableName | None = None
+) -> list[str]:
     """One member's column names — the header line for delimited text, else
     the member read (under the per-file budget) and its schema taken."""
     name = info.filename.lower()
@@ -5553,13 +5605,62 @@ def _zip_member_columns(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> list[str]
         )
         buf = io.BytesIO(stream.read())
     buf.name = info.filename
-    return read_table_columns(buf)
+    with _naming_member(info.filename):
+        return read_table_columns(buf, kind=kind)
 
 
 def _zip_split(
     zf: zipfile.ZipFile, infos: list[zipfile.ZipInfo], kind: TableName | None
 ) -> ZipMemberSplit:
     """Split ``infos`` into the members ``kind`` reads and those it leaves out."""
+    kept = _without_unused_r_members(zf, infos, kind)
+    split = _split_by_kind(zf, kept, kind)
+    if len(kept) == len(infos):
+        return split
+    dropped = {i.filename for i in infos} - {i.filename for i in kept}
+    left_out = {*split.left_out, *dropped}
+    return replace(
+        split,
+        left_out=tuple(i.filename for i in infos if i.filename in left_out),
+        left_out_kind=None,
+    )
+
+
+def _without_unused_r_members(
+    zf: zipfile.ZipFile, infos: list[zipfile.ZipInfo], kind: TableName | None
+) -> list[zipfile.ZipInfo]:
+    """``infos`` without the R files, or without the rest.
+
+    An R file beside other tables commonly holds an analysis of them or a second
+    copy, so it is read only when none of them is a ``kind`` table and it holds
+    one: a README or a codebook can be the only other file."""
+    r_files = [i for i in infos if is_r_file(i.filename)]
+    if not r_files:
+        return infos
+    others = [i for i in infos if not is_r_file(i.filename)]
+    if kind in _ZIP_KIND_NOUNS:
+        for info in others:
+            if table_kind_of_columns(_zip_member_columns(zf, info)) == kind:
+                return others
+        if fitting := [i for i in r_files if kind in _r_member_kinds(zf, i)]:
+            return fitting
+    return others or r_files
+
+
+def _r_member_kinds(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> set[str | None]:
+    """The kinds of the tables a zip's R file holds; none for one that can't be
+    read, which is an error only if it is needed."""
+    buf = _named_bytes(read_zip_text(zf, info, None), info.filename)
+    try:
+        return table_kinds(buf, table_kind_of_columns, _unpacked_limit)
+    except RDataError:
+        return set()
+
+
+def _split_by_kind(
+    zf: zipfile.ZipFile, infos: list[zipfile.ZipInfo], kind: TableName | None
+) -> ZipMemberSplit:
+    """:func:`_zip_split` by each member's columns."""
     every = ZipMemberSplit(
         used=tuple(i.filename for i in infos), kind=kind, used_infos=tuple(infos)
     )
@@ -5568,7 +5669,7 @@ def _zip_split(
     by_columns: dict[tuple[Any, ...], str | None] = {}
     kinds = []
     for info in infos:
-        columns = tuple(_zip_member_columns(zf, info))
+        columns = tuple(_zip_member_columns(zf, info, kind))
         if columns not in by_columns:
             by_columns[columns] = table_kind_of_columns(columns)
         kinds.append(by_columns[columns])
@@ -5709,8 +5810,8 @@ def _read_zipped_table(
         infos = _zip_table_members(zf)
         if not infos:
             raise ValueError(
-                "the zip holds no table file (CSV, TSV, TXT, DAT, Excel, Parquet or "
-                "Feather)"
+                "the zip holds no table file (CSV, TSV, TXT, DAT, Excel, Parquet, "
+                "Feather or R data)"
             )
         _check_zip_limits(infos)
         infos = _zip_split(zf, infos, kind).used_infos
@@ -5741,12 +5842,15 @@ def _read_zipped_table(
                     # buffer would read its binary member as CSV.
                     buf = _named_bytes(stream.read(), member)
                     member_plan = plan
-                    if plan is not None and plan.columns:
-                        member_plan = plan.narrowed_to(read_table_columns(buf))
-                        buf.seek(0)
-                    frames.append(
-                        _read_by_extension(buf, name, member_plan, nrows=nrows)
-                    )
+                    with _naming_member(member):
+                        if plan is not None and plan.columns:
+                            member_plan = plan.narrowed_to(
+                                read_table_columns(buf, kind=kind)
+                            )
+                            buf.seek(0)
+                        frames.append(
+                            read_table(buf, plan=member_plan, kind=kind, nrows=nrows)
+                        )
                 else:
                     # One archive can hold members with different
                     # columns, and the plan is built from their union — narrow
@@ -5850,24 +5954,29 @@ def read_table(
     nrows: int | None = None,
     text_format: TextFormat = AUTOMATIC,
 ) -> pd.DataFrame:
-    """Read a tabular file by extension: csv, tsv, parquet, feather, or a
-    ``.zip`` wrapping one or more of those (e.g. ``data.csv.zip``). A
+    """Read a tabular file by extension: csv, tsv, parquet, feather, an R data
+    file (rda, RData, rds), or a ``.zip`` wrapping one or more of those (e.g. ``data.csv.zip``). A
     multi-member zip is concatenated like a multi-file upload.
 
     ``plan`` is a :class:`ReadPlan` from :func:`plan_table_read`,
     narrowing the read to the columns normalization keeps. ``kind``
     (``"words"`` / ``"fixations"``) is the table being read: a zip that mixes
-    the two keeps only the members that fit it (:func:`zip_member_split`).
+    the two keeps only the members that fit it (:func:`zip_member_split`), and
+    of an R file's data frames the one that fits is read (:mod:`r_files`).
     ``nrows`` stops the read after that many records: a zip's members are read
     until their rows reach it, and a Parquet or Feather file reads the row
     groups or record batches that hold them (a version-1 Feather file, which
     has none, is read whole). ``text_format`` is how a text table is written,
     where the file alone does not say (:mod:`text_files`)."""
     few = nrows is not None and nrows <= _SAMPLE_ROWS
-    source = standard_source(
-        file_like_or_path, text_format, limit=_SAMPLE_BYTES if few else None
+    source = _readable_source(
+        file_like_or_path, kind, text_format, limit=_SAMPLE_BYTES if few else None
     )
     name = getattr(source, "name", str(source)).lower()
+    stacked = isinstance(source, TableFile) and source.stacked
+    if stacked and plan is not None and plan.columns:
+        columns = dict.fromkeys((*plan.columns, SOURCE_FILE_COLUMN))
+        plan = replace(plan, columns=tuple(columns))
     try:
         if name.endswith(".zip"):
             frame = _read_zipped_table(source, plan=plan, kind=kind, nrows=nrows)
@@ -5877,6 +5986,8 @@ def read_table(
         raise _empty_file_error(name) from exc
     for note in getattr(source, "read_notes", ()):
         _add_read_note(frame, note)
+    if stacked:
+        frame.attrs[_STACKED_ATTR] = True
     return frame
 
 

@@ -142,6 +142,7 @@ from scanpath_studio.constants import (
     SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_CHOICE,
+    UPLOAD_FILE_TYPES,
     VIEW_CORPUS,
     VIEW_DATA,
     VIEW_SCANPATH,
@@ -3130,7 +3131,7 @@ def load_raw_gaze_data(
     else:
         uploaded_raw_gaze = cfg.file_uploader(
             "Raw gaze table (optional)",
-            type=["csv", "parquet", "feather", "zip"],
+            type=list(UPLOAD_FILE_TYPES),
             help=(
                 "One row per gaze sample: participant, trial, x, y and, if "
                 "recorded, a timestamp."

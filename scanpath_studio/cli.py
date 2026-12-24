@@ -1223,10 +1223,10 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
         "--words",
         metavar="PATH",
         nargs="+",
-        help="The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX or XLS, "
-        "or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, "
-        "Tobii, SMI, Pupil Labs and snake_case names. Several paths, or a "
-        "quoted glob, are stacked into one table.",
+        help="The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX, XLS "
+        "or R data (.rda, .RData, .rds), or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, "
+        "Tobii, SMI, Pupil Labs, popEye and snake_case names. Several paths, or "
+        "a quoted glob, are stacked into one table.",
     )
     src.add_argument(
         "--fixations",

@@ -815,8 +815,8 @@ def load_scanpath_data(
     called. Every API function takes these frames, and every column option
     (``color_by=``, the hover fields …) takes either name.
 
-    Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs, OGAMA and
-    snake_case names. Normalization keeps the mapped fields and the recognized optional
+    Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs, OGAMA,
+    popEye and snake_case names. Normalization keeps the mapped fields and the recognized optional
     ones (eye, EyeLink's interest-area measures, linguistic features …) and drops the
     rest, unless ``keep_columns`` names them.
 
@@ -847,8 +847,8 @@ def load_scanpath_data(
 
     Args:
         words: The Words table, one word box per row: a DataFrame; a ``.csv``, ``.tsv``, ``.txt``,
-            ``.tab``, ``.parquet``, ``.feather``, ``.xlsx`` or ``.xls`` file, or a
-            ``.zip`` of them; a glob pattern; or a list of paths. Several files (one per
+            ``.tab``, ``.parquet``, ``.feather``, ``.xlsx`` or ``.xls`` file, an R data
+            file (``.rda``, ``.RData`` or ``.rds``), or a ``.zip`` of them; a glob pattern; or a list of paths. Several files (one per
             participant and/or text) are concatenated, with each file's stem in a
             ``source_file`` column.
         fixations: The Fixations table, in any form ``words`` takes.
@@ -1368,8 +1368,8 @@ def load_participant_metadata(
     ``.values_for(pid)`` for one participant.
 
     Args:
-        table: A DataFrame, or a path or glob to a CSV, TSV, Parquet or Excel file, or a
-            list of them, stacked into one table. It holds an ID column plus anything
+        table: A DataFrame, or a path or glob to a CSV, TSV, Parquet, Excel or R data
+            file, or a list of them, stacked into one table. It holds an ID column plus anything
             known about each participant (``native_language``, ``age``, a comprehension
             score).
         id_column: The participant ID column. Defaults to the first recognized spelling

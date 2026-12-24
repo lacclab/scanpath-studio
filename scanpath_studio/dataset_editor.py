@@ -82,6 +82,7 @@ from scanpath_studio.data import (
     identity_text_plan,
     normalize,
     note_reading_texts,
+    pop_read_notes,
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
@@ -168,7 +169,11 @@ from scanpath_studio.source_tables import (
 from scanpath_studio.styles import mapping_menu_css
 from scanpath_studio.table_cleaning import mapped_without_codes
 from scanpath_studio.text_files import TextFormat, format_settings
-from scanpath_studio.uploads import forget_removed_file_format, upload_text_format
+from scanpath_studio.upload_ui import say_read_note
+from scanpath_studio.uploads import (
+    forget_removed_file_format,
+    upload_text_format,
+)
 from scanpath_studio.widget_model import (
     discard_editor_value,
 )
@@ -1227,8 +1232,8 @@ def _kept_head(
     (`source_tables.read_kept_table`'s head), kept while the editor is open:
     what its fields and the preview's rows read, for the edited mapping and
     the one in force. A read reports, which shows the loading card around it
-    (`_copy_card`): a zip, a workbook or a Parquet or Feather file is
-    decompressed whole."""
+    (`_copy_card`): a zip, a workbook or a Parquet, Feather or R data
+    file is decompressed whole."""
 
     def read() -> SourceTable:
         progress.report(detail=TABLE_LABELS.get(str(kind), str(kind)))
@@ -1498,18 +1503,21 @@ def _render_missing_table_uploads(
                     fresh, ("editor-added", name, table_key, files, form, literal)
                 )
                 st.session_state[raw_key] = fresh
-                st.session_state[signature_key] = ((files, form), literal)
+                notes = pop_read_notes(fresh)
+                st.session_state[signature_key] = ((files, form), literal, notes)
             except Exception as exc:  # unreadable file — say so, keep the page
                 st.session_state.pop(raw_key, None)
                 box.error(
                     "Could not read that file. Check that it is a CSV, TSV, "
-                    f"Parquet or Excel table. ({exc})"
+                    f"Parquet, Excel or R data table. ({exc})"
                 )
                 _added_file_format(box, prefix, table_key, uploads, form)
                 continue
         raw = st.session_state.get(raw_key)
         if isinstance(raw, pd.DataFrame) and not raw.empty:
             box.caption(f"{len(raw):,} rows · {plural(len(raw.columns), 'column')}.")
+            for note in st.session_state[signature_key][2]:
+                say_read_note(box, note)
             _added_file_format(box, prefix, table_key, uploads, form)
             table_options_ui.file_format_hints(
                 box, prefix, uploads, columns=list(raw.columns), form=form

@@ -1,6 +1,6 @@
 ---
 title: "Load eye-tracking data"
-description: "Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI, Pupil Labs or OGAMA, with fixations, word boxes and raw gaze, or open a public reading corpus."
+description: "Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI, Pupil Labs, OGAMA or popEye, with fixations, word boxes and raw gaze, or open a public reading corpus."
 ---
 
 # Data Management
@@ -152,9 +152,10 @@ then matches both IDs.
 
 ### Files and units { #tables }
 
-- CSV, TSV, TXT, DAT, Parquet, Feather, Excel, or a ZIP of these files. When a
-  text file's columns, letters or column names come out wrong, see
-  [Text files](#text-files).
+- CSV, TSV, TXT, DAT, Parquet, Feather, Excel, R data (`.rda`, `.RData`,
+  `.rds`), or a ZIP of these files. When a text file's columns, letters or
+  column names come out wrong, see [Text files](#text-files). For a file saved
+  from R, see [R data files](#r-files).
 - Positions in pixels. Positions recorded as fractions of the screen, such
   as Gazepoint's `FPOGX`/`FPOGY` or Pupil Labs' normalized positions, are
   scaled to the screen under **Recording setup**, or to 2560 × 1440 px when
@@ -262,6 +263,36 @@ In code, pass `delimiter=`, `encoding=` or `header=False` to
 `--delimiter`, `--encoding` or `--no-header`. When only one table needs a
 setting, put it in that table's mapping: `{"encoding": "cp1255"}`,
 `{"delimiter": "space"}` or `{"first_row_names": false}`.
+
+### R data files { #r-files }
+
+Upload an `.rda`, `.RData` or `.rds` file as it is, or give its path in code or
+on the command line. Factors are read as their labels. R's own row names are not
+read, and columns that hold lists or matrices are left out, which the import
+says.
+
+A file can hold more than one table, such as a saved workspace. The Fixations
+row then reads the table that looks like fixations and the Words row the one
+with word boxes, so add the same file to both rows. Raw gaze and metadata read
+the table that is neither. The import says which table it read and which it left
+out. When two could be meant, such as `fixations` and `fixations_clean`, it asks
+you to save the one you need by itself:
+
+```r
+saveRDS(fixations, "fixations.rds")
+```
+
+A list of tables with the same columns, such as one per participant, is read as
+one table, with each table's name in the `source_file` column. When you add
+several such files, the file's name comes first: `monday/en_1`. In a ZIP
+that also holds CSV files, an R file is read only when none of those is the
+table being read.
+
+The columns of [popEye](https://github.com/sascha2schroeder/popEye)'s fixation
+report map themselves: `uniform_id` or `subid`, `trialid`, `itemid` (the text),
+`fixid`, `start`, `dur`, `xs`, `ys` and `ianum` (the word). `xs` and `ys` are the
+positions as recorded. To see popEye's drift-corrected positions instead, map X
+and Y to `xn` and `yn`.
 
 ### Missing values and repeated rows { #cleaning }
 

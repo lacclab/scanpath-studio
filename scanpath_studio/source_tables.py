@@ -61,6 +61,7 @@ from .data import (
     trial_mapping_columns,
 )
 from .data_fields import TableKind, TableName, column_fields
+from .r_files import R_SUFFIXES
 from .text_files import AUTOMATIC, TextFormat, text_format
 
 if TYPE_CHECKING:
@@ -447,7 +448,7 @@ class _NamedBytes(io.BytesIO):
 #: The kept files a head read decompresses whole: those a reader seeks about
 #: in. The head is still made of their first rows alone; a version-1 Feather
 #: file, which has no record batches, is read whole first.
-_READ_WHOLE = (".parquet", ".feather", ".xlsx", ".zip")
+_READ_WHOLE = (".parquet", ".feather", ".xlsx", ".zip", *R_SUFFIXES)
 
 
 class _Unpacking(io.RawIOBase):

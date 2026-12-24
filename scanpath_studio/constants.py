@@ -260,9 +260,17 @@ UPLOAD_MAX_SIZE_MB = 5000
 UPLOAD_LIMIT_ENV = "SCANPATH_MAX_UPLOAD_MB"
 
 
+#: Column added when concatenating several files (multi-file upload, glob, or a
+#: multi-member zip): the source file's stem. Lets datasets that key metadata in
+#: the *filename* (one file per participant and/or per text, e.g. PoTeC's
+#: `reader0_b0_scanpath.tsv`) recover it after concatenation — map it as (part
+#: of) the Trial/Participant ID.
+SOURCE_FILE_COLUMN = "source_file"
+
 #: The file types every table upload box accepts (``zip`` wraps any of the
 #: others; ``txt`` is a tab-separated report; ``xls`` is a legacy workbook or
-#: EyeLink Data Viewer's text-in-an-``.xls`` export).
+#: EyeLink Data Viewer's text-in-an-``.xls`` export; ``rda``, ``rdata`` and
+#: ``rds`` are R data files).
 UPLOAD_FILE_TYPES = (
     "csv",
     "tsv",
@@ -273,6 +281,9 @@ UPLOAD_FILE_TYPES = (
     "zip",
     "xlsx",
     "xls",
+    "rda",
+    "rdata",
+    "rds",
 )
 
 

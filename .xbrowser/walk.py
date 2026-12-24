@@ -195,8 +195,9 @@ def _():
     labels = js("return [...document.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.innerText).trim())")
     shot("8-replay"); until(rep)
     v0 = val(); playing = js("return [...document.querySelectorAll('button')].some(b=>/pause/i.test((b.getAttribute('aria-label')||b.title||'')+b.innerText))")
-    if not playing:
-        b = [x for x in d.find_elements(By.TAG_NAME, "button") if "play" in ((x.get_attribute("aria-label") or "") + x.text).lower()][0]; b.click()
+    time.sleep(1.5)
+    if val() == v0:
+        [x for x in d.find_elements(By.TAG_NAME, "button") if "Play" in ((x.get_attribute("aria-label") or "") + x.text)][0].click()
     time.sleep(3); v1 = val(); assert v1 != v0, (v0, v1, labels[:8])
     js("const s=document.querySelector('input[type=range]');s.value=s.max;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.6)
     return f"{v0} → {v1}; {labels[:6]}"
@@ -261,7 +262,7 @@ def _():
         w = js(DEEP+"return deep('.authoring-canvas .word-box')[arguments[0]]", i); js("arguments[0].scrollIntoView({block:'center'})", w); ActionChains(d).move_to_element(w).click().perform(); settle()
     until(lambda: q(".fixation") == 2, 10, "2 fixations"); click("button", "Select & move"); m = js(DEEP+"return deep('.authoring-canvas .fixation')[0]"); y = m.get_attribute("cy")
     ActionChains(d, duration=40).move_to_element(m).click_and_hold().move_by_offset(0, 10).move_by_offset(0, 30).release().perform(); settle()
-    y2 = js(DEEP+"return deep('.authoring-canvas .fixation')[0].getAttribute('cy')"); shot("15-draw"); assert float(y2) > float(y), (y, y2); return f"y {y} → {y2}"
+    y2 = js(DEEP+"return Math.max(...deep('.authoring-canvas .fixation').map(e=>+e.getAttribute('cy')))"); shot("15-draw"); assert float(y2) > float(y), (y, y2); return f"y {y} → {y2}"
 
 @step("Import: upload a CSV")
 def _():

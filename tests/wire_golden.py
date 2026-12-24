@@ -800,9 +800,9 @@ def format_dir(name: str, version: int) -> Path:
 
 
 def write_annotations_file() -> str:
-    """The annotations file 🗂️ Data → Annotations exports: favorites, tags,
-    notes and flagged fixations on two demo readings, one of them on a screen
-    of its own."""
+    """The annotations file 🗂️ Data → Annotations exports: favorites, tags
+    and notes on two demo readings, one of them on a screen of its own, and
+    flags and tags on that screen's fixations and words."""
     import scanpath_studio.annotations as annotations_mod
     from scanpath_studio.constants import DEMO_CHOICE
 
@@ -811,9 +811,17 @@ def write_annotations_file() -> str:
             "star": True,
             "tags": ["Review", "skim"],
             "note": "regression?",
-            "flags": ["3", "12"],
         },
-        (*TRIAL, SCREEN): {"star": False, "tags": ["Paragraph"], "note": ""},
+        (*TRIAL, SCREEN): {
+            "star": False,
+            "tags": ["Paragraph"],
+            "note": "",
+            "fixations": [
+                {"fixation_id": "3", "eye": "R", "flagged": True, "tags": []},
+                {"fixation_id": "12", "flagged": False, "tags": ["Blink", "drift"]},
+            ],
+            "words": [{"word_id": "4", "flagged": True, "tags": ["Rare"]}],
+        },
         OTHER: {"star": True, "tags": [], "note": "clean reading"},
     }
     return annotations_mod.serialize(store, dataset=DEMO_CHOICE)

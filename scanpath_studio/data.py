@@ -6301,6 +6301,12 @@ def _shared_bundled_raw_gaze(
 _EYE_SPELLINGS = {"l": "L", "left": "L", "r": "R", "right": "R"}
 
 
+def spell_eye(value: str) -> str:
+    """An eye's name as an eye column holds it: ``L`` or ``R``, any other value
+    as it is."""
+    return _EYE_SPELLINGS.get(value.strip().casefold(), value)
+
+
 def read_eye(values: pd.Series) -> pd.Series:
     """An eye column with each spelling of the left and right eye as ``L`` and
     ``R``; any other value (``Both``, a code) is kept as it is."""

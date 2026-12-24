@@ -1,0 +1,65 @@
+name: Cross-browser check
+on:
+  push:
+    branches: [claude/project-thread-pp29vj]
+permissions:
+  contents: read
+jobs:
+  walk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, browser: safari}
+          - {os: macos-latest, browser: edge}
+          - {os: macos-latest, browser: chrome}
+          - {os: macos-latest, browser: firefox}
+          - {os: windows-latest, browser: edge}
+          - {os: windows-latest, browser: chrome}
+          - {os: windows-latest, browser: firefox}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv pip install --system -e ".[test]" selenium
+      - if: matrix.browser == 'safari'
+        run: sudo safaridriver --enable
+      - name: Start the app
+        env: {SCANPATH_STUDIO_PERSIST: "0", SCANPATH_OPEN_EMPTY: "0"}
+        run: |
+          python -m streamlit run streamlit_app.py --server.port 8702 --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false > app.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8702/_stcore/health && break; sleep 1; done
+      - name: Walk
+        env: {PYTHONIOENCODING: utf-8, PYTHONUTF8: "1"}
+        run: |
+          [ -n "$EDGEWEBDRIVER" ] && [ "${{ matrix.browser }}" = edge ] && export CR_DRIVER="$EDGEWEBDRIVER/msedgedriver$([ "$RUNNER_OS" = Windows ] && echo .exe)"
+          python -u .xbrowser/walk.py ${{ matrix.browser }} http://127.0.0.1:8702 shots
+      - if: always()
+        run: tail -50 app.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: "walk-${{ matrix.os }}-${{ matrix.browser }}", path: shots}
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, browser: webkit}
+          - {os: ubuntu-latest, browser: webkit}
+          - {os: ubuntu-latest, browser: firefox}
+          - {os: ubuntu-latest, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv pip install --system -e ".[test]" playwright==1.63.0
+      - run: playwright install --with-deps chromium ${{ matrix.browser }}
+      - run: pytest -q -n 3 -p xbrowser tests/test_browser_smoke.py --tb=short
+        env: {XB: "${{ matrix.browser }}", PYTHONPATH: ".xbrowser"}

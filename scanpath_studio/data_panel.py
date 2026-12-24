@@ -2,11 +2,12 @@
 table, linked to the figure both ways.
 
 Rows picked in the table ring their fixation markers or word boxes in the
-figure; a click on a marker or box picks its row and scrolls it into view, and
-the figure's box and lasso select pick every fixation or box inside the shape
-(opening the panel when it is closed). The link is
-view-only, like the figure's zoom: it draws over the embedded figure in the
-browser and never changes the figure, its exports or its settings.
+figure; a click on a marker or box picks its row and scrolls it into view, a
+Cmd/Ctrl+click adds it to the picked rows or takes it out, and the figure's box
+and lasso select pick every fixation or box inside the shape (the last two open
+the panel when it is closed). The link is view-only, like the figure's zoom: it
+draws over the embedded figure in the browser and never changes the figure, its
+exports or its settings.
 
 The figure lives in `tabs.render_true_scale_chart`'s same-origin iframe, so a
 small v2 component on the page reaches its Plotly graph div by id, as the
@@ -64,8 +65,10 @@ TABLE_KEYS = {
 #: The reading the selections belong to; a new one clears them.
 _SCOPE_KEY = "_data_panel_scope"
 #: One-shot: a click or a selection in the figure picked rows, so the table
-#: scrolls to the first.
+#: scrolls to the row clicked, or to the first one a box or lasso picked.
 _SCROLL_KEY = "_data_panel_scroll"
+#: The nonce of the last pick reported from the figure.
+_PICK_NONCE_KEY = "_data_panel_pick_nonce"
 LINK_COMPONENT_KEY = "data_panel_link"
 GRID_CONTAINER_KEY = "data_panel_grid"
 
@@ -134,7 +137,8 @@ def render_toggle(host: DeltaGenerator) -> None:
             if open_
             else "Show the trial’s fixations and areas of interest beside the "
             "plot. Click a row to find it in the figure, or a fixation or word "
-            "box to find its row; box or lasso select in the figure picks several."
+            "box to find its row. ⌘/Ctrl+click, box select or lasso select in "
+            "the figure picks several."
         ),
         on_click=_toggle_panel,
     )
@@ -349,7 +353,8 @@ def select_aois(rows: list[int]) -> None:
 
 
 def _on_pick() -> None:
-    """``on_pick_change``: a click or a box/lasso selection in the figure.
+    """``on_pick_change``: a click, a Cmd/Ctrl+click or a box/lasso selection
+    in the figure.
 
     The report names the table and the rows it picked (``rows``). A selection
     that picks rows while the panel is closed opens it on that table, so the
@@ -360,6 +365,8 @@ def _on_pick() -> None:
     pick = getattr(result, "pick", None)
     if pick is None and isinstance(result, dict):
         pick = result.get("pick")
+    if isinstance(pick, dict):
+        state[_PICK_NONCE_KEY] = pick.get("nonce")
     if not isinstance(pick, dict) or pick.get("table") not in PANEL_TABLES:
         return
     raw = pick.get("rows")
@@ -416,8 +423,8 @@ def _detail(table: str, frame: pd.DataFrame, rows: list[int]) -> str:
     if not rows:
         what = "a fixation" if table == PANEL_FIXATIONS else "a word box"
         return (
-            f"Click a row, or {what} in the figure. Box or lasso select in the "
-            "figure picks several."
+            f"Click a row, or {what} in the figure. ⌘/Ctrl+click, box select "
+            "or lasso select in the figure picks several."
         )
     if len(rows) > 1:
         return _detail_of_rows(table, frame.iloc[rows])
@@ -455,9 +462,17 @@ const sharedMenu = () => window.__spsMenu || null;
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   const link = parentElement.__spsDataLink || (parentElement.__spsDataLink = {
-    gd: null, detach: null, retry: null, nonce: 0,
+    // Counted from the clock, so a link drawn anew never repeats a nonce the
+    // server already answered.
+    gd: null, detach: null, retry: null, nonce: Date.now(), pick: null,
   });
-  link.data = data;
+  // A run that started before the latest pick still carries the selection from
+  // before it. Keep the picked rows until a run answers that pick, so a quick
+  // second Cmd/Ctrl+click adds to the first.
+  const waiting = link.pick && link.pick.table === data.table
+    && link.pick.nonce !== data.pick_nonce;
+  if (!waiting) link.pick = null;
+  link.data = waiting ? { ...data, selected: link.pick.rows } : data;
   // *Copy this word's measures* waits for this run's answer to its pick.
   const answer = data.menu_word_copy;
   if (link.wordCopy && answer && answer.nonce === link.wordCopy.nonce) {
@@ -745,19 +760,55 @@ export default function (component) {
     return [at(a), at(b)];
   };
 
+  // Report `rows` of `table` as the new selection. `at` is the row to scroll
+  // to, the first one when not given.
+  const pickRows = (table, rows, at = null) => {
+    link.nonce += 1;
+    link.pick = { table, rows, nonce: link.nonce };
+    link.scrollTo = at;
+    setTriggerValue('pick', { table, rows, nonce: link.nonce });
+  };
+
+  // Cmd+click on a Mac, where Ctrl+click is a right click; Ctrl+click elsewhere.
+  const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+  const additive = (e) => e.metaKey || (e.ctrlKey && !isMac);
+
   const attach = (gd) => {
-    let down = null;
-    const onDown = (e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; };
+    let down = null, adding = false;
+    const onControls = (e) => Boolean(e.target.closest
+      && e.target.closest('.modebar, .legend, .updatemenu-container'));
+    const still = (e) => Boolean(down)
+      && Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) <= 4;
+    const onDown = (e) => {
+      down = e.button === 0 ? [e.clientX, e.clientY] : null;
+      adding = Boolean(down) && additive(e) && !onControls(e);
+    };
     const onClick = (e) => {
-      if (!link.data.open) return;
-      if (!down || Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) > 4) return;
-      if (e.target.closest && e.target.closest('.modebar, .legend, .updatemenu-container')) return;
+      if (!link.data.open || e.ctrlKey || e.metaKey) return;
+      if (!still(e) || onControls(e)) return;
       const row = hit(gd, e);
       if (row === null) return;
       link.data = { ...link.data, selected: [row] };
       draw();
-      link.nonce += 1;
-      setTriggerValue('pick', { table: link.data.table, rows: [row], nonce: link.nonce });
+      pickRows(link.data.table, [row]);
+    };
+    // Cmd/Ctrl+click adds a row to the selection, or takes it out. It acts as
+    // the button is released: Plotly swallows a Ctrl+click's click event. With
+    // the panel closed it opens it, as a box or lasso selection does.
+    const onUp = (e) => {
+      if (!adding || e.button !== 0) return;
+      adding = false;
+      if (!still(e)) return;
+      // A menu pick is about to switch tables: its rows are not this one's.
+      if (link.pick && link.pick.table !== link.data.table) return;
+      const row = hit(gd, e);
+      if (row === null) return;
+      const before = link.data.selected || [];
+      const rows = before.includes(row)
+        ? before.filter((r) => r !== row) : [...before, row].sort((a, b) => a - b);
+      link.data = { ...link.data, open: true, selected: rows };
+      draw();
+      pickRows(link.data.table, rows, row);
     };
     // Box and lasso are one-shot: once a shape is drawn, its rows are picked,
     // Plotly's own selection (the dimmed points, the outline) is cleared, and
@@ -769,8 +820,7 @@ export default function (component) {
       if (!ev || (!ev.range && !ev.lassoPoints)) return;
       const rows = rowsIn(gd, ev);
       link.data = { ...link.data, open: link.data.open || rows.length > 0, selected: rows };
-      link.nonce += 1;
-      setTriggerValue('pick', { table: link.data.table, rows, nonce: link.nonce });
+      pickRows(link.data.table, rows);
       const Plotly = gd.ownerDocument.defaultView.Plotly;
       if (Plotly) {
         Plotly.restyle(gd, { selectedpoints: [null] });
@@ -948,13 +998,13 @@ export default function (component) {
         x: off.left + clientX * scale, y: off.top + clientY * scale, title, items,
         themeFrom: parentElement, returnFocus: null, docs: [gd.ownerDocument],
         onPick: (action) => {
-          link.nonce += 1;
           if (action === 'row' || action === 'word_fixations') {
             const pick = action === 'row' ? picks.row : picks.wordFixations;
             link.data = { ...link.data, open: true, selected: pick.rows };
-            setTriggerValue('pick', { ...pick, nonce: link.nonce });
+            pickRows(pick.table, pick.rows);
             return;
           }
+          link.nonce += 1;
           const at = [off.left + clientX * scale, off.top + clientY * scale];
           if (action === 'copy') {
             menu.copy(picks.copy, ...at);
@@ -1065,12 +1115,15 @@ export default function (component) {
     bindLongPress();
     // A pointer over something clickable says so.
     const onMove = (e) => {
-      if (!link.data.open) return;
       const drag = gd.querySelector('.nsewdrag');
-      if (drag) drag.style.cursor = hit(gd, e) === null ? '' : 'pointer';
+      if (!drag) return;
+      const clickable = link.data.open || additive(e);
+      drag.style.cursor = clickable && hit(gd, e) !== null ? 'pointer' : '';
     };
     gd.addEventListener('mousedown', onDown, true);
     gd.addEventListener('click', onClick, true);
+    const page = gd.ownerDocument;
+    page.addEventListener('mouseup', onUp, true);
     gd.addEventListener('mousemove', onMove);
     gd.addEventListener('contextmenu', onContext);
     if (gd.on) {
@@ -1080,6 +1133,7 @@ export default function (component) {
     return () => {
       gd.removeEventListener('mousedown', onDown, true);
       gd.removeEventListener('click', onClick, true);
+      page.removeEventListener('mouseup', onUp, true);
       gd.removeEventListener('mousemove', onMove);
       gd.removeEventListener('contextmenu', onContext);
       clearTimeout(pressWait);
@@ -1115,18 +1169,22 @@ export default function (component) {
   if (link.gd && link.gd.isConnected) draw();
 
   // A row a click in the figure picked is scrolled into view in the table.
-  if (data.scroll && data.selected && data.selected.length) {
+  const chosen = link.data.selected || [];
+  if (data.scroll && chosen.length) {
+    const row = Number.isInteger(link.scrollTo) ? link.scrollTo : chosen[0];
     setTimeout(() => {
       const scroller = document.querySelector(
         `.st-key-${data.grid_key} .dvn-scroller`);
       if (!scroller) return;
-      const top = data.selected[0] * data.row_px;
+      const top = row * data.row_px;
       const room = scroller.clientHeight - data.row_px;  // under the header
       if (top < scroller.scrollTop || top + data.row_px > scroller.scrollTop + room) {
         scroller.scrollTop = Math.max(0, top - room / 2);
       }
     }, 60);
   }
+
+  if (!waiting) link.scrollTo = null;
 
   return () => {
     clearTimeout(link.retry);
@@ -1718,9 +1776,9 @@ def _render_link(
 ) -> None:
     """The component that links ``table``'s rows to ``figure``'s graph div.
 
-    With the panel closed it draws nothing and ignores clicks; it only listens
-    for a box or lasso selection, which opens the panel on ``table`` with
-    those rows picked.
+    With the panel closed it draws nothing and ignores plain clicks; it only
+    listens for a Cmd/Ctrl+click or a box or lasso selection, which opens the
+    panel on ``table`` with those rows picked.
     """
     from .trial_picker import step_key
 
@@ -1732,6 +1790,9 @@ def _render_link(
             "table": table,
             "open": panel_table() is not None,
             "selected": selected,
+            # The last pick this run knows of, so the browser can tell a run
+            # that began before its latest one.
+            "pick_nonce": st.session_state.get(_PICK_NONCE_KEY),
             "orders": orders,
             "boxes": boxes,
             "marks": figure.marks,
@@ -1801,7 +1862,8 @@ def render_closed_link(
     figure: FigureLink,
     scope: tuple[object, ...],
 ) -> None:
-    """With the panel closed, listen for a box or lasso selection in the figure.
+    """With the panel closed, listen for a Cmd/Ctrl+click or a box or lasso
+    selection in the figure.
 
     The selection opens the panel on the table it last showed (Fixations
     first, and on a figure without screen axes, where word boxes can't be

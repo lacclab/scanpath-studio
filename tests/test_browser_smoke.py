@@ -2613,3 +2613,108 @@ def test_fixation_click_selects_the_matching_table_row(app_url, browser):
         assert page.errors == []
     finally:
         page.context.close()
+
+
+def test_modifier_click_adds_to_the_selection_and_takes_out(app_url, browser):
+    """Cmd/Ctrl+click opens a closed panel, then adds and removes one at a time."""
+    page = _open(browser, f"{app_url}/?ui=full&source=synthetic&animate=0")
+
+    def click(index: int, modifier: str | None = "Control") -> None:
+        frame = _plot_frame(page, "single")
+        frame.locator("g.sps-data-link").wait_for(state="attached", timeout=30000)
+        uid = frame.evaluate(
+            """document.getElementById('truescale-single')._fullData.find(t => t.name === 'Fixations').uid"""
+        )
+        frame.locator(f".trace{uid} .point").nth(index).click(
+            force=True, modifiers=[modifier] if modifier else []
+        )
+
+    def expect_rings(count: int) -> None:
+        # Each selected fixation is ringed twice: a dark halo under a yellow line.
+        rings = _plot_frame(page, "single").locator("g.sps-data-link circle")
+        sync_api.expect(rings).to_have_count(2 * count, timeout=30000)
+
+    panel = page.locator(".st-key-data_panel")
+    try:
+        click(6)
+        sync_api.expect(panel.get_by_text("Fixation 7", exact=True)).to_be_visible(
+            timeout=30000
+        )
+        _settle(page)
+        # No wait between these two: the second adds to the first even though
+        # the app has not answered it yet.
+        click(2)
+        click(5, "Meta")
+        sync_api.expect(panel.get_by_text("3 fixations", exact=True)).to_be_visible(
+            timeout=30000
+        )
+        _settle(page)
+        expect_rings(3)
+        click(2)
+        sync_api.expect(panel.get_by_text("2 fixations", exact=True)).to_be_visible(
+            timeout=30000
+        )
+        _settle(page)
+        expect_rings(2)
+        click(0, None)
+        sync_api.expect(panel.get_by_text("Fixation 1", exact=True)).to_be_visible(
+            timeout=30000
+        )
+        _settle(page)
+        expect_rings(1)
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
+    """A run answering an earlier pick does not undo the ones after it."""
+    from scanpath_studio.data_panel import _LINK_JS
+
+    context = browser.new_context()
+    page = context.new_page()
+    try:
+        page.set_content("<iframe srcdoc=\"<div id='plot'></div>\"></iframe>")
+        page.frame_locator("iframe").locator("#plot").wait_for(state="attached")
+        picks = page.evaluate(
+            """async (source) => {
+              const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+              const link = (await import(url)).default;
+              const inner = document.querySelector('iframe').contentDocument;
+              const gd = inner.getElementById('plot');
+              gd.innerHTML = '<svg class="main-svg"></svg>';
+              gd.style.cssText = 'position:absolute;left:0;top:0;width:200px;height:100px';
+              const axis = (length) => ({ _offset: 0, _length: length, d2p: Number, p2d: Number });
+              gd._fullLayout = { width: 200, xaxis: axis(200), yaxis: axis(100) };
+              gd._fullData = [{
+                visible: true, xaxis: 'x', yaxis: 'y', x: [20, 60, 100], y: [50, 50, 50],
+                marker: { size: 10 }, meta: { publication_event: ['1', '2', '3'] },
+              }];
+              const picks = [], parentElement = document.body;
+              const run = (selected, pick_nonce, table = 'Fixations') => link({
+                data: { plot_id: 'plot', table, open: true, orders: ['1', '2', '3'], selected, pick_nonce },
+                parentElement, setTriggerValue: (_, value) => picks.push(value),
+              });
+              const click = (x) => {
+                for (const type of ['mousedown', 'mouseup']) {
+                  gd.dispatchEvent(new inner.defaultView.MouseEvent(type, {
+                    bubbles: true, button: 0, clientX: x, clientY: 50, metaKey: true,
+                  }));
+                }
+              };
+              run([], null);
+              click(100);
+              click(20);
+              run([2], picks[0].nonce);
+              click(60);
+              run([1], picks[2].nonce);
+              click(100);
+              return picks.map((pick) => pick.rows);
+            }""",
+            _LINK_JS,
+        )
+        # Rows come in table order. Once a run answers the latest pick, its own
+        # selection (here changed in the table meanwhile) is the one added to.
+        assert picks == [[2], [0, 2], [0, 1, 2], [1, 2]]
+    finally:
+        context.close()

@@ -101,6 +101,8 @@
 - The Data page lists the right number of screens, words and fixations for the four OneStop datasets before they are opened. The earlier figures also counted a report that repeats the question and answer screens.
 - The Comparisons overlay follows Reverse horizontal axis and Reverse vertical axis on a chart, and draws screen Y top to bottom, as the main plot does. The grid follows Reverse horizontal axis and the horizontal limits you set.
 - A link that opens a comparison no longer puts its own scanpath B, screens and comparison styles back after you change them.
+- Download draft on Draw a scanpath saves the drawing even when clicked right after an edit on the canvas, where the click could do nothing.
+- Dragging on the drawing canvas in Safari no longer highlights the words as selected text.
 
 ## Release v0.53.0
 

@@ -1459,7 +1459,7 @@ _IMAGE_DOWNLOAD_CSS = """
      which only shows in a dark theme; white stays white. */
   background: hsl(from var(--st-background-color) h s min(l + 2.5, 100));
   border: 1px solid var(--st-border-color); border-radius: var(--st-button-radius);
-  cursor: pointer; user-select: none;
+  cursor: pointer; -webkit-user-select: none; user-select: none;
 }
 .sps-image-download:hover { border-color: var(--st-primary-color);
   color: var(--st-primary-color); }

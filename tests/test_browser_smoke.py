@@ -2326,6 +2326,33 @@ def test_draw_canvas_download_immediately_after_a_duration_drag(drawing_page, de
     assert [e["duration_ms"] for e in events] == [220, 120]
 
 
+def test_draw_canvas_download_press_can_span_the_redraw(drawing_page):
+    """The button that took the press is the one still there on release."""
+    import json
+
+    page = drawing_page
+    button = page.get_by_role("button", name="Download draft (JSON)")
+    button.scroll_into_view_if_needed()
+    _next_frame(page)
+    target = _marker_center(button)
+    drawn = page.locator('[class*="st-key-author_draft_r"]')
+    before = drawn.get_attribute("class")
+    assert before is not None
+    x, y = _marker_center(page.locator('.fixation[data-fixation-id="2"]'))
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.locator(".duration-popover").wait_for()
+    page.mouse.move(x - 50, y)
+    page.mouse.up()
+    page.mouse.move(*target)
+    page.mouse.down()
+    sync_api.expect(drawn).not_to_have_class(before)
+    with page.expect_download() as download:
+        page.mouse.up()
+    events = json.loads(download.value.path().read_text())["fixations"]
+    assert [e["duration_ms"] for e in events] == [220, 120]
+
+
 def test_draw_canvas_quick_swipe_in_draw_pans_from_a_marker(drawing_page):
     page = drawing_page
     page.get_by_role("button", name="200%", exact=True).click()

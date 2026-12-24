@@ -7563,7 +7563,7 @@ def _author_save_panel(
         file_name=draft_filename(display_name) if named else AUTHORING_FILE_NAME,
         mime="application/json",
         icon=ICONS["download"],
-        key=f"author_download_{source}_r{editor_revision}",
+        key=f"author_download_{source}",
         on_click="ignore",
         disabled=not valid,
         help=(
@@ -7571,23 +7571,28 @@ def _author_save_panel(
             "**Text → Load a saved draft** or with Python’s `load_authored_scanpath`."
         ),
     )
-    if incomplete:
-        st.caption(
-            f"Finish {', '.join(incomplete)} to save the dataset. Each trial needs at "
-            "least one fixation and a position for every marker. You can still download a draft."
-        )
-    elif copy_only:
-        st.caption(
-            "A saved reading was removed or changed participant. Use **Save as copy** to keep the original dataset and its annotations intact."
-        )
-    else:
-        st.caption(
-            _author_save_hint(
-                invalid=not valid or dropped,
-                empty=book.current.events.empty,
-                named=named,
+    # Drawn after the download button and named for the revision, so the canvas
+    # script can tell from this container that the button holds the drawing on
+    # screen. The button's own key stays: a new one would replace the button
+    # under a press and lose the keyboard's place.
+    with st.container(key=f"author_draft_r{editor_revision}"):
+        if incomplete:
+            st.caption(
+                f"Finish {', '.join(incomplete)} to save the dataset. Each trial needs at "
+                "least one fixation and a position for every marker. You can still download a draft."
             )
-        )
+        elif copy_only:
+            st.caption(
+                "A saved reading was removed or changed participant. Use **Save as copy** to keep the original dataset and its annotations intact."
+            )
+        else:
+            st.caption(
+                _author_save_hint(
+                    invalid=not valid or dropped,
+                    empty=book.current.events.empty,
+                    named=named,
+                )
+            )
 
 
 def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:

@@ -188,6 +188,59 @@ class TestWordBoxes:
         assert inside.all()
 
 
+class TestLetterGrids:
+    """A lab that used a fixed-width font has one letter grid for all its lines."""
+
+    @staticmethod
+    def _edges(width: float, start: float, *, stretch: float = 0.0) -> pd.DataFrame:
+        """Two lines' letter boundaries, measured up to 2 px off; ``stretch``
+        widens every other word's letters, as a proportional font would."""
+        at = np.arange(1.5, 60.5)
+        off = np.tile([-2.0, 0.0, 2.0, 1.0, -1.0], 12)[: len(at)]
+        wide = np.cumsum(np.where((at // 10) % 2 == 0, stretch, 0.0))
+        lines = [
+            pd.DataFrame(
+                {
+                    "text_id": "xx-1",
+                    "line": line,
+                    "at": at,
+                    "x": start + width * (at - 0.5) + off + wide,
+                }
+            )
+            for line in (1, 2)
+        ]
+        return pd.concat(lines, ignore_index=True)
+
+    @pytest.mark.parametrize(("width", "start"), [(15, 100), (-16, 1820), (11, 100)])
+    def test_the_grid_is_read_to_the_pixel(self, width, start):
+        grids = meco._meco_letter_grids(
+            self._edges(width, start), pd.Series({"xx-1": "xx"})
+        )
+        assert grids == {"xx": (start, width)}
+
+    def test_letters_of_different_widths_have_no_grid(self):
+        edges = self._edges(15, 100, stretch=6.0)
+        assert meco._meco_letter_grids(edges, pd.Series({"xx-1": "xx"})) == {}
+
+    def test_a_line_too_sparsely_read_to_measure_still_has_boxes(self, meco_root):
+        """One fixation says which line a word is on; the grid does the rest."""
+        fixations = pd.concat(
+            [meco.meco_raw_frames(meco_root, release=RELEASE)[1]], ignore_index=True
+        )
+        kept = (fixations["line"] == 1) | (
+            (fixations["word.land"] == 1) & (fixations["ianum"] >= 7)
+        )
+        report = _word_report("en", first_item=1)
+        words = meco._meco_word_boxes(
+            fixations[kept & (fixations["lang"] == "en")],
+            report,
+            pd.Series({"en": 1}),
+        )
+        assert _box(words, "en-1", "fun") == pytest.approx(
+            (_center(8) - CELL / 2, _center(10) + CELL / 2)
+        )
+
+
 class TestReadings:
     def test_a_text_is_the_lab_and_item_numbered_from_one(self, meco_root):
         words, fixations = meco.meco_raw_frames(meco_root, release=RELEASE)

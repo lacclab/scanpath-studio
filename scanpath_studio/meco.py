@@ -9,10 +9,14 @@ published on OSF as popEye reports in R data files: a fixation report (one row
 per fixation, with its screen position and the letter, word and line it was
 assigned to) and a word report.
 
-The release ships no word boxes, so they are rebuilt from the fixation report
-(`_meco_word_boxes`): popEye assigns each fixation to the letter whose cell
-holds its corrected x, so the fixations on one letter, across all of a lab's
-readers, bound that letter's cell, and the cells between them tile each line.
+The release ships no word positions, so the word boxes are rebuilt from the
+fixation report (`_meco_word_boxes`): popEye assigns each fixation to the letter
+whose cell holds its corrected x, so the fixations on one letter, across all of
+a lab's readers, bound that letter's cell. Most labs used a fixed-width font,
+whose letter grid these bounds give to the pixel (`_meco_letter_grids`); in the
+others the cells are measured line by line. The *reconstructed images* the
+release has of L1 wave 2's texts are not the screens shown: their scale and
+margins differ from the recorded positions.
 """
 
 from __future__ import annotations
@@ -97,7 +101,7 @@ MECO_RELEASES: dict[str, MecoRelease] = {
 #: changed with anything that changes the tables, and the package release) and
 #: the reports' sizes and modification times, so a newer app or a replaced
 #: report builds them again.
-_MECO_TABLES_VERSION = 1
+_MECO_TABLES_VERSION = 2
 
 #: The fixation report's columns a load keeps, under their popEye names.
 _MECO_FIXATION_COLUMNS = (
@@ -450,6 +454,34 @@ def _meco_letter_edges(fixations: pd.DataFrame) -> pd.DataFrame:
     )[adjacent.to_numpy()]
 
 
+def _meco_letter_grids(
+    edges: pd.DataFrame, labs: pd.Series
+) -> dict[str, tuple[float, float]]:
+    """Each lab's letter grid, where it set its texts in a fixed-width font:
+    the x its lines start at and a letter's width, negative right to left.
+
+    ``labs`` gives each text's lab. popEye laid these texts out in whole pixels
+    from one margin (x = 100 and 15 px a letter in most labs), so the measured
+    letter boundaries give both numbers to a fraction of a pixel. A lab whose
+    boundaries stray from its grid by half a letter used a proportional font,
+    or a script whose letters differ in width, and has no grid.
+    """
+    grids = {}
+    for lab, found in edges.groupby(edges["text_id"].map(labs)):
+        line = found.groupby(["text_id", "line"])
+        at = found["at"] - line["at"].transform("mean")
+        spread = float((at**2).sum())
+        if spread == 0:
+            continue
+        x = found["x"] - line["x"].transform("mean")
+        width = round(float((at * x).sum()) / spread)
+        starts = found["x"] - width * (found["at"] - 0.5)
+        start = round(float(starts.median()))
+        if (starts - start).abs().quantile(0.95) < abs(width) / 2:
+            grids[str(lab)] = (float(start), float(width))
+    return grids
+
+
 def _meco_edge_x(edges: pd.DataFrame, at: np.ndarray) -> np.ndarray | None:
     """x of the letter boundaries ``at`` on one line, from that line's
     ``edges``: between two measured boundaries, on the line through them; past
@@ -475,8 +507,9 @@ def _meco_word_boxes(
 
     A word's box spans its letters' cells, from the edge before its first
     letter to the edge after its last, and its line's height: the distance
-    between the text's lines, centered on the line's y (``ym``). A word on a
-    line too sparsely read to measure has no box.
+    between the text's lines, centered on the line's y (``ym``). The cells are
+    the lab's letter grid (`_meco_letter_grids`); without one they are measured
+    line by line, and a word on a line too sparsely read has no box.
     """
     words = _meco_word_list(fixations, word_report, first_items)
     words = words.merge(
@@ -499,14 +532,21 @@ def _meco_word_boxes(
     left = np.full(len(words), np.nan)
     right = np.full(len(words), np.nan)
     by_line = dict(tuple(edges.groupby(["text_id", "line"])))
+    labs = words.drop_duplicates("text_id").set_index("text_id")["lang"]
+    grids = _meco_letter_grids(edges, labs)
     for key, rows in words.groupby(["text_id", "line"]).groups.items():
-        found = by_line.get(key)
-        if found is None:
-            continue
         first = words.loc[rows, "first"].to_numpy(dtype=float)
         last = first + words.loc[rows, "letters"].to_numpy(dtype=float) - 1
-        start = _meco_edge_x(found, first - 0.5)
-        end = _meco_edge_x(found, last + 0.5)
+        start: np.ndarray | None
+        end: np.ndarray | None
+        if (grid := grids.get(words.loc[rows[0], "lang"])) is not None:
+            margin, width = grid
+            start, end = margin + width * (first - 1), margin + width * last
+        elif (found := by_line.get(key)) is not None:
+            start = _meco_edge_x(found, first - 0.5)
+            end = _meco_edge_x(found, last + 0.5)
+        else:
+            continue
         if start is None or end is None:
             continue
         index = words.index.get_indexer(rows)
@@ -662,8 +702,10 @@ def load_meco(
     those five. In the L2 datasets every lab reads the same English texts, each
     on its own screen.
 
-    MECO publishes no word boxes: they are rebuilt from where popEye placed
-    each fixation's letter. Fixations are drawn where they were recorded
+    MECO publishes no word positions, so the word boxes are rebuilt from the
+    letter popEye assigned each fixation to. Where a lab used a fixed-width font,
+    they follow its letter grid; for Korean, Hindi and Serbian texts, whose
+    letters differ in width, they are estimates. Fixations are drawn where they were recorded
     (``xs``, ``ys``); popEye's drift-corrected positions are kept as ``xn`` and
     ``yn``.
 
@@ -1031,8 +1073,8 @@ _COUNTS: dict[str, tuple[int, int, int, int, int]] = {
     "l1_wave1_turkish": (29, 12, 224, 31944, 58333),
     "l1_wave2_basque": (39, 12, 466, 65910, 140498),
     "l1_wave2_brazilian_portuguese": (56, 12, 672, 123816, 159413),
-    "l1_wave2_chinese_simplified": (39, 12, 325, 56442, 48580),
-    "l1_wave2_chinese_traditional": (38, 12, 297, 51891, 56254),
+    "l1_wave2_chinese_simplified": (39, 12, 325, 56461, 48580),
+    "l1_wave2_chinese_traditional": (38, 12, 297, 51931, 56254),
     "l1_wave2_danish": (28, 12, 336, 57848, 93356),
     "l1_wave2_english": (50, 12, 598, 104974, 124991),
     "l1_wave2_german": (85, 24, 1020, 171530, 255822),
@@ -1047,13 +1089,23 @@ _COUNTS: dict[str, tuple[int, int, int, int, int]] = {
     "l2_wave2": (663, 192, 7755, 1022513, 1415138),
 }
 
-_BOXES_NOTE = (
-    "Word boxes are rebuilt, not recorded: MECO publishes none, so each "
-    "word's box is placed from the letter cells its readers' fixations "
-    "were assigned to. Fixations are drawn where they were recorded, on a "
-    "1920 × 1080 px screen: the reports don't record each lab's monitor, "
-    "and every lab's text fits that one."
+_GRID_NOTE = (
+    "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The "
+    "text was in a fixed-width font, so each box follows the letter grid that "
+    "the fixation report's letters lie on."
 )
+_MEASURED_NOTE = (
+    "Word boxes are estimates: MECO publishes no word positions, and this "
+    "text's letters differ in width, so each box is placed from the letters its "
+    "readers' fixations were assigned to."
+)
+_SCREEN_NOTE = (
+    " Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: "
+    "the reports don't record each lab's monitor, and every lab's text fits "
+    "that one."
+)
+#: The languages whose texts have no letter grid (`_meco_letter_grids`).
+_NO_GRID = frozenset({"Hindi", "Korean", "Serbian"})
 
 
 def _wave(release: str) -> str:
@@ -1075,7 +1127,7 @@ def _dataset(
         options={"release": release, **options},
         variant=variant,
         variant_label=name,
-        reading_note=_BOXES_NOTE,
+        reading_note=_GRID_NOTE + _SCREEN_NOTE,
         published_counts=dict(zip(fields, _COUNTS[variant], strict=True)),
         published_counts_source=(
             "Counted from the OSF reports at the version this release pins, "
@@ -1100,6 +1152,8 @@ def _l1_dataset(release: str, language: str, labs: tuple[str, ...]) -> PublicDat
             {"labs": list(labs)},
         ),
         language=f"{language} (L1)",
+        reading_note=(_MEASURED_NOTE if language in _NO_GRID else _GRID_NOTE)
+        + _SCREEN_NOTE,
         size=f"Native readers from {where}, from the OSF release",
         description=f"MECO, native {language} readers in {where}, each reading up "
         "to 12 encyclopedic texts: five are the same in every language, seven were "
@@ -1107,17 +1161,10 @@ def _l1_dataset(release: str, language: str, labs: tuple[str, ...]) -> PublicDat
     )
 
 
-def _l2_dataset(release: str, labs: int, *, without_boxes: str = "") -> PublicDataset:
-    """An L2 release, whole: every lab reads the same English texts. The word
-    boxes of the lab ``without_boxes`` names can't be rebuilt, as its report
-    does not say which letter or line each fixation fell on."""
+def _l2_dataset(release: str, labs: int, *, exceptions: str = "") -> PublicDataset:
+    """An L2 release, whole: every lab reads the same English texts.
+    ``exceptions`` says which labs' word boxes differ from the others'."""
     dataset = _dataset(release, f"L2 English · {_wave(release)}", release, {})
-    note = dataset.reading_note
-    if without_boxes:
-        note += (
-            f" The {without_boxes} lab's report does not say which letter each "
-            "fixation fell on, so its texts have no word boxes."
-        )
     return replace(
         dataset,
         language="English (L2)",
@@ -1125,7 +1172,7 @@ def _l2_dataset(release: str, labs: int, *, without_boxes: str = "") -> PublicDa
         description=f"MECO, readers of English as a second language in {labs} "
         "labs, all reading the same 12 English texts in the session where they "
         "also read MECO's texts in their own language.",
-        reading_note=note,
+        reading_note=_GRID_NOTE + exceptions + _SCREEN_NOTE,
     )
 
 
@@ -1140,7 +1187,13 @@ _DATASETS = (
         key=lambda dataset: dataset.variant_label,
     ),
     _l2_dataset("l2_wave1", 12),
-    _l2_dataset("l2_wave2", 16, without_boxes="ch_s"),
+    _l2_dataset(
+        "l2_wave2",
+        16,
+        exceptions=" The se lab's letters differ in width, so its boxes are "
+        "estimates. The ch_s lab's report does not say which letter each fixation "
+        "fell on, so its texts have no word boxes.",
+    ),
 )
 
 

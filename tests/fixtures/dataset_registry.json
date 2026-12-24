@@ -67,7 +67,7 @@
    "counts": {
     "Fixations": 5709830,
     "Trials": 27036,
-    "Words": 4086017
+    "Words": 4086076
    },
    "counts_source": "Trials, words and fixations add up the datasets' own counts. Readers and texts are not added up: the same texts recur across datasets, and a reader can be in more than one.",
    "download_size": "176.4 MB",
@@ -189,7 +189,7 @@
      "Words": 65910
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Basque · Wave 2",
    "picker_name": "MECO · Basque · Wave 2"
@@ -207,7 +207,7 @@
      "Words": 123816
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Brazilian Portuguese · Wave 2",
    "picker_name": "MECO · Brazilian Portuguese · Wave 2"
@@ -222,10 +222,10 @@
      "Participants": 39,
      "Texts": 12,
      "Trials": 325,
-     "Words": 56442
+     "Words": 56461
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Chinese (simplified) · Wave 2",
    "picker_name": "MECO · Chinese (simplified) · Wave 2"
@@ -240,10 +240,10 @@
      "Participants": 38,
      "Texts": 12,
      "Trials": 297,
-     "Words": 51891
+     "Words": 51931
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Chinese (traditional) · Wave 2",
    "picker_name": "MECO · Chinese (traditional) · Wave 2"
@@ -261,7 +261,7 @@
      "Words": 57848
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Danish · Wave 2",
    "picker_name": "MECO · Danish · Wave 2"
@@ -279,7 +279,7 @@
      "Words": 67595
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Dutch · Wave 1",
    "picker_name": "MECO · Dutch · Wave 1"
@@ -297,7 +297,7 @@
      "Words": 84610
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · English · Wave 1",
    "picker_name": "MECO · English · Wave 1"
@@ -315,7 +315,7 @@
      "Words": 104974
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · English · Wave 2",
    "picker_name": "MECO · English · Wave 2"
@@ -333,7 +333,7 @@
      "Words": 60130
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Estonian · Wave 1",
    "picker_name": "MECO · Estonian · Wave 1"
@@ -351,7 +351,7 @@
      "Words": 66151
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Finnish · Wave 1",
    "picker_name": "MECO · Finnish · Wave 1"
@@ -369,7 +369,7 @@
      "Words": 75631
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · German · Wave 1",
    "picker_name": "MECO · German · Wave 1"
@@ -387,7 +387,7 @@
      "Words": 171530
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · German · Wave 2",
    "picker_name": "MECO · German · Wave 2"
@@ -405,7 +405,7 @@
      "Words": 61578
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Greek · Wave 1",
    "picker_name": "MECO · Greek · Wave 1"
@@ -423,7 +423,7 @@
      "Words": 66381
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Hebrew · Wave 1",
    "picker_name": "MECO · Hebrew · Wave 1"
@@ -441,7 +441,7 @@
      "Words": 250860
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Hindi · Wave 2",
    "picker_name": "MECO · Hindi · Wave 2"
@@ -459,7 +459,7 @@
      "Words": 95445
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Icelandic · Wave 2",
    "picker_name": "MECO · Icelandic · Wave 2"
@@ -477,7 +477,7 @@
      "Words": 86960
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Italian · Wave 1",
    "picker_name": "MECO · Italian · Wave 1"
@@ -495,7 +495,7 @@
      "Words": 35548
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Korean · Wave 1",
    "picker_name": "MECO · Korean · Wave 1"
@@ -513,7 +513,7 @@
      "Words": 898129
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · L2 English · Wave 1",
    "picker_name": "MECO · L2 English · Wave 1"
@@ -531,7 +531,7 @@
      "Words": 1022513
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one. The ch_s lab's report does not say which letter each fixation fell on, so its texts have no word boxes."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. The se lab's letters differ in width, so its boxes are estimates. The ch_s lab's report does not say which letter each fixation fell on, so its texts have no word boxes. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · L2 English · Wave 2",
    "picker_name": "MECO · L2 English · Wave 2"
@@ -549,7 +549,7 @@
      "Words": 63291
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Norwegian · Wave 1",
    "picker_name": "MECO · Norwegian · Wave 1"
@@ -567,7 +567,7 @@
      "Words": 40129
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Norwegian · Wave 2",
    "picker_name": "MECO · Norwegian · Wave 2"
@@ -585,7 +585,7 @@
      "Words": 68331
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Russian · Wave 1",
    "picker_name": "MECO · Russian · Wave 1"
@@ -603,7 +603,7 @@
      "Words": 73240
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Russian · Wave 2",
    "picker_name": "MECO · Russian · Wave 2"
@@ -621,7 +621,7 @@
      "Words": 82173
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Serbian · Wave 2",
    "picker_name": "MECO · Serbian · Wave 2"
@@ -639,7 +639,7 @@
      "Words": 87275
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Spanish · Wave 1",
    "picker_name": "MECO · Spanish · Wave 1"
@@ -657,7 +657,7 @@
      "Words": 108540
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Spanish · Wave 2",
    "picker_name": "MECO · Spanish · Wave 2"
@@ -675,7 +675,7 @@
      "Words": 31944
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Turkish · Wave 1",
    "picker_name": "MECO · Turkish · Wave 1"
@@ -693,7 +693,7 @@
      "Words": 27152
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
    "display_name": "MECO · Turkish · Wave 2",
    "picker_name": "MECO · Turkish · Wave 2"
@@ -911,7 +911,7 @@
     "Words": 65910
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Basque · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Basque · Wave 2"
@@ -968,7 +968,7 @@
     "Words": 123816
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Brazilian Portuguese · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Brazilian Portuguese · Wave 2"
@@ -1022,10 +1022,10 @@
     "Participants": 39,
     "Texts": 12,
     "Trials": 325,
-    "Words": 56442
+    "Words": 56461
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Chinese (simplified) · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Chinese (simplified) · Wave 2"
@@ -1079,10 +1079,10 @@
     "Participants": 38,
     "Texts": 12,
     "Trials": 297,
-    "Words": 51891
+    "Words": 51931
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Chinese (traditional) · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Chinese (traditional) · Wave 2"
@@ -1139,7 +1139,7 @@
     "Words": 57848
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Danish · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Danish · Wave 2"
@@ -1196,7 +1196,7 @@
     "Words": 67595
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Dutch · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Dutch · Wave 1"
@@ -1253,7 +1253,7 @@
     "Words": 84610
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · English · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "English · Wave 1"
@@ -1310,7 +1310,7 @@
     "Words": 104974
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · English · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "English · Wave 2"
@@ -1367,7 +1367,7 @@
     "Words": 60130
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Estonian · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Estonian · Wave 1"
@@ -1424,7 +1424,7 @@
     "Words": 66151
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Finnish · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Finnish · Wave 1"
@@ -1481,7 +1481,7 @@
     "Words": 75631
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · German · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "German · Wave 1"
@@ -1538,7 +1538,7 @@
     "Words": 171530
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · German · Wave 2",
    "size": "Native readers from 2 labs, from the OSF release",
    "variant": "German · Wave 2"
@@ -1595,7 +1595,7 @@
     "Words": 61578
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Greek · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Greek · Wave 1"
@@ -1652,7 +1652,7 @@
     "Words": 66381
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Hebrew · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Hebrew · Wave 1"
@@ -1709,7 +1709,7 @@
     "Words": 250860
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Hindi · Wave 2",
    "size": "Native readers from 2 labs, from the OSF release",
    "variant": "Hindi · Wave 2"
@@ -1766,7 +1766,7 @@
     "Words": 95445
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Icelandic · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Icelandic · Wave 2"
@@ -1823,7 +1823,7 @@
     "Words": 86960
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Italian · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Italian · Wave 1"
@@ -1880,7 +1880,7 @@
     "Words": 35548
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Korean · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Korean · Wave 1"
@@ -1937,7 +1937,7 @@
     "Words": 898129
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · L2 English · Wave 1",
    "size": "Second-language readers from 12 labs, from the OSF release",
    "variant": "L2 English · Wave 1"
@@ -1994,7 +1994,7 @@
     "Words": 1022513
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one. The ch_s lab's report does not say which letter each fixation fell on, so its texts have no word boxes.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. The se lab's letters differ in width, so its boxes are estimates. The ch_s lab's report does not say which letter each fixation fell on, so its texts have no word boxes. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · L2 English · Wave 2",
    "size": "Second-language readers from 16 labs, from the OSF release",
    "variant": "L2 English · Wave 2"
@@ -2051,7 +2051,7 @@
     "Words": 63291
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Norwegian · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Norwegian · Wave 1"
@@ -2108,7 +2108,7 @@
     "Words": 40129
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Norwegian · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Norwegian · Wave 2"
@@ -2165,7 +2165,7 @@
     "Words": 68331
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Russian · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Russian · Wave 1"
@@ -2222,7 +2222,7 @@
     "Words": 73240
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Russian · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Russian · Wave 2"
@@ -2279,7 +2279,7 @@
     "Words": 82173
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Serbian · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Serbian · Wave 2"
@@ -2336,7 +2336,7 @@
     "Words": 87275
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Spanish · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Spanish · Wave 1"
@@ -2393,7 +2393,7 @@
     "Words": 108540
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Spanish · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Spanish · Wave 2"
@@ -2450,7 +2450,7 @@
     "Words": 31944
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Turkish · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Turkish · Wave 1"
@@ -2507,7 +2507,7 @@
     "Words": 27152
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so each box follows the letter grid that the fixation report's letters lie on. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
    "short": "MECO · Turkish · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Turkish · Wave 2"

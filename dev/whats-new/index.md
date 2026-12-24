@@ -59,6 +59,7 @@
 - The trial summary's right-click menu offers **Show only trials with …** for True/False fields too, and leaves it out for a field with the same value in every trial.
 - Share links are much shorter: they name only the settings you changed, and which version of the defaults the rest are at, so they keep opening the same figure after an update changes a default. Links you already shared still work. An installed copy older than this release opens a new link with its own defaults.
 - Draw a scanpath offers a practice sentence, shows the fixation count and total duration, and lets you right-click fixations, words and empty space without changing your selection. Resume a draft or edit a saved drawing directly from Scanpath View.
+- Each public corpus' loader now lives in its own module. `load_potec` and `load_onestop` are imported from `scanpath_studio`, as the docs' examples do; importing them (or the rest of a corpus' loader) from `scanpath_studio.datasets` still works but warns that they moved.
 - The Comparisons tab names readings by their participant alone (“SWIFT”, not “Participant SWIFT”), and the selected trial by its own name, marked “(selected)”, in the overlay's legend and the table. Participants with number ids are headed “Participant” once.
 
 ### Removed
@@ -99,6 +100,7 @@
 - The Share link box no longer sits on a band of another shade in the dark theme.
 - A Share link no longer picks up the recipient's own saved settings, such as a color range, an axis limit or a comparison, for what the sender left alone. Those settings stay saved for the recipient's next visit.
 - With a large public dataset open, changing trial or any setting no longer copies the whole dataset: on OneStop a trial change takes about half the time. Started from the repository folder, the app no longer reads the files again on every click.
+- `render --potec` with `-p` or `-t` also loads the readers and texts it compares with, so comparing two PoTeC readings works.
 - The Data page lists the right number of screens, words and fixations for the four OneStop datasets before they are opened. The earlier figures also counted a report that repeats the question and answer screens.
 - The Comparisons overlay follows Reverse horizontal axis and Reverse vertical axis on a chart, and draws screen Y top to bottom, as the main plot does. The grid follows Reverse horizontal axis and the horizontal limits you set.
 - A link that opens a comparison no longer puts its own scanpath B, screens and comparison styles back after you change them.

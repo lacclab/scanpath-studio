@@ -2528,7 +2528,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#scanpath_studio.datasets.load_potec" class="md-nav__link">
+  <a href="#scanpath_studio.potec.load_potec" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_potec
@@ -2539,7 +2539,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#scanpath_studio.datasets.load_onestop" class="md-nav__link">
+  <a href="#scanpath_studio.onestop.load_onestop" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_onestop
@@ -3692,7 +3692,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#scanpath_studio.datasets.load_potec" class="md-nav__link">
+  <a href="#scanpath_studio.potec.load_potec" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_potec
@@ -3703,7 +3703,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#scanpath_studio.datasets.load_onestop" class="md-nav__link">
+  <a href="#scanpath_studio.onestop.load_onestop" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;load_onestop
@@ -4664,11 +4664,11 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <td>Download the sample data unless it is already here; the folder holding it.</td>
 </tr>
 <tr>
-<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="#scanpath_studio.datasets.load_potec"><code>load_potec</code></a></td>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="#scanpath_studio.potec.load_potec"><code>load_potec</code></a></td>
 <td>Load PoTeC as normalized <code>(words, fixations)</code> frames, ready to plot.</td>
 </tr>
 <tr>
-<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_onestop&lt;/span&gt;" href="#scanpath_studio.datasets.load_onestop"><code>load_onestop</code></a></td>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_onestop&lt;/span&gt;" href="#scanpath_studio.onestop.load_onestop"><code>load_onestop</code></a></td>
 <td>Load OneStop as normalized <code>(words, fixations)</code> frames, ready to plot.</td>
 </tr>
 <tr>
@@ -6364,11 +6364,11 @@ not the pinned archive.</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="scanpath_studio.datasets.load_potec" class="doc doc-heading">
+<h3 id="scanpath_studio.potec.load_potec" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">load_potec</span>
 
 
-<a href="#scanpath_studio.datasets.load_potec" class="headerlink" title="Permanent link">&para;</a></h3>
+<a href="#scanpath_studio.potec.load_potec" class="headerlink" title="Permanent link">&para;</a></h3>
 <div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load_potec</span><span class="p">(</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">root</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">readers</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">texts</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="s2">"source"</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span>
@@ -6468,10 +6468,10 @@ internal ones (see <code>api.load_scanpath_data</code>).</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>
-    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.datasets.load_potec--__codelineno-0-1" name="scanpath_studio.datasets.load_potec--__codelineno-0-1" href="#scanpath_studio.datasets.load_potec--__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
-<a id="scanpath_studio.datasets.load_potec--__codelineno-0-2" name="scanpath_studio.datasets.load_potec--__codelineno-0-2" href="#scanpath_studio.datasets.load_potec--__codelineno-0-2"></a>
-<a id="scanpath_studio.datasets.load_potec--__codelineno-0-3" name="scanpath_studio.datasets.load_potec--__codelineno-0-3" href="#scanpath_studio.datasets.load_potec--__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_potec</span><span class="p">(</span><span class="s2">"data/PoTeC"</span><span class="p">,</span> <span class="n">readers</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">texts</span><span class="o">=</span><span class="p">[</span><span class="s2">"b0"</span><span class="p">])</span>
-<a id="scanpath_studio.datasets.load_potec--__codelineno-0-4" name="scanpath_studio.datasets.load_potec--__codelineno-0-4" href="#scanpath_studio.datasets.load_potec--__codelineno-0-4"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"0_b0"</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1680</span><span class="p">,</span> <span class="mi">1050</span><span class="p">))</span>
+    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.potec.load_potec--__codelineno-0-1" name="scanpath_studio.potec.load_potec--__codelineno-0-1" href="#scanpath_studio.potec.load_potec--__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
+<a id="scanpath_studio.potec.load_potec--__codelineno-0-2" name="scanpath_studio.potec.load_potec--__codelineno-0-2" href="#scanpath_studio.potec.load_potec--__codelineno-0-2"></a>
+<a id="scanpath_studio.potec.load_potec--__codelineno-0-3" name="scanpath_studio.potec.load_potec--__codelineno-0-3" href="#scanpath_studio.potec.load_potec--__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_potec</span><span class="p">(</span><span class="s2">"data/PoTeC"</span><span class="p">,</span> <span class="n">readers</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">texts</span><span class="o">=</span><span class="p">[</span><span class="s2">"b0"</span><span class="p">])</span>
+<a id="scanpath_studio.potec.load_potec--__codelineno-0-4" name="scanpath_studio.potec.load_potec--__codelineno-0-4" href="#scanpath_studio.potec.load_potec--__codelineno-0-4"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"0_b0"</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1680</span><span class="p">,</span> <span class="mi">1050</span><span class="p">))</span>
 </code></pre></div>
 
 
@@ -6482,11 +6482,11 @@ internal ones (see <code>api.load_scanpath_data</code>).</p>
 <div class="doc doc-object doc-function">
 
 
-<h3 id="scanpath_studio.datasets.load_onestop" class="doc doc-heading">
+<h3 id="scanpath_studio.onestop.load_onestop" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">load_onestop</span>
 
 
-<a href="#scanpath_studio.datasets.load_onestop" class="headerlink" title="Permanent link">&para;</a></h3>
+<a href="#scanpath_studio.onestop.load_onestop" class="headerlink" title="Permanent link">&para;</a></h3>
 <div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load_onestop</span><span class="p">(</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">root</span><span class="p">,</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="o">*</span><span class="p">,</span>
@@ -6605,13 +6605,13 @@ internal ones (see <code>api.load_scanpath_data</code>).</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>
-    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.datasets.load_onestop--__codelineno-0-1" name="scanpath_studio.datasets.load_onestop--__codelineno-0-1" href="#scanpath_studio.datasets.load_onestop--__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
-<a id="scanpath_studio.datasets.load_onestop--__codelineno-0-2" name="scanpath_studio.datasets.load_onestop--__codelineno-0-2" href="#scanpath_studio.datasets.load_onestop--__codelineno-0-2"></a>
-<a id="scanpath_studio.datasets.load_onestop--__codelineno-0-3" name="scanpath_studio.datasets.load_onestop--__codelineno-0-3" href="#scanpath_studio.datasets.load_onestop--__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_onestop</span><span class="p">(</span>
-<a id="scanpath_studio.datasets.load_onestop--__codelineno-0-4" name="scanpath_studio.datasets.load_onestop--__codelineno-0-4" href="#scanpath_studio.datasets.load_onestop--__codelineno-0-4"></a>    <span class="s2">"data/OneStop"</span><span class="p">,</span> <span class="n">regime</span><span class="o">=</span><span class="s2">"ordinary"</span><span class="p">,</span> <span class="n">parts</span><span class="o">=</span><span class="p">[</span><span class="s2">"Paragraph"</span><span class="p">],</span> <span class="n">download</span><span class="o">=</span><span class="kc">True</span>
-<a id="scanpath_studio.datasets.load_onestop--__codelineno-0-5" name="scanpath_studio.datasets.load_onestop--__codelineno-0-5" href="#scanpath_studio.datasets.load_onestop--__codelineno-0-5"></a><span class="p">)</span>
-<a id="scanpath_studio.datasets.load_onestop--__codelineno-0-6" name="scanpath_studio.datasets.load_onestop--__codelineno-0-6" href="#scanpath_studio.datasets.load_onestop--__codelineno-0-6"></a><span class="n">pid</span><span class="p">,</span> <span class="n">tid</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">list_trials</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">)</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>  <span class="c1"># one reading</span>
-<a id="scanpath_studio.datasets.load_onestop--__codelineno-0-7" name="scanpath_studio.datasets.load_onestop--__codelineno-0-7" href="#scanpath_studio.datasets.load_onestop--__codelineno-0-7"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="n">pid</span><span class="p">,</span> <span class="n">tid</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">2560</span><span class="p">,</span> <span class="mi">1440</span><span class="p">))</span>
+    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.onestop.load_onestop--__codelineno-0-1" name="scanpath_studio.onestop.load_onestop--__codelineno-0-1" href="#scanpath_studio.onestop.load_onestop--__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
+<a id="scanpath_studio.onestop.load_onestop--__codelineno-0-2" name="scanpath_studio.onestop.load_onestop--__codelineno-0-2" href="#scanpath_studio.onestop.load_onestop--__codelineno-0-2"></a>
+<a id="scanpath_studio.onestop.load_onestop--__codelineno-0-3" name="scanpath_studio.onestop.load_onestop--__codelineno-0-3" href="#scanpath_studio.onestop.load_onestop--__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_onestop</span><span class="p">(</span>
+<a id="scanpath_studio.onestop.load_onestop--__codelineno-0-4" name="scanpath_studio.onestop.load_onestop--__codelineno-0-4" href="#scanpath_studio.onestop.load_onestop--__codelineno-0-4"></a>    <span class="s2">"data/OneStop"</span><span class="p">,</span> <span class="n">regime</span><span class="o">=</span><span class="s2">"ordinary"</span><span class="p">,</span> <span class="n">parts</span><span class="o">=</span><span class="p">[</span><span class="s2">"Paragraph"</span><span class="p">],</span> <span class="n">download</span><span class="o">=</span><span class="kc">True</span>
+<a id="scanpath_studio.onestop.load_onestop--__codelineno-0-5" name="scanpath_studio.onestop.load_onestop--__codelineno-0-5" href="#scanpath_studio.onestop.load_onestop--__codelineno-0-5"></a><span class="p">)</span>
+<a id="scanpath_studio.onestop.load_onestop--__codelineno-0-6" name="scanpath_studio.onestop.load_onestop--__codelineno-0-6" href="#scanpath_studio.onestop.load_onestop--__codelineno-0-6"></a><span class="n">pid</span><span class="p">,</span> <span class="n">tid</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">list_trials</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">)</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>  <span class="c1"># one reading</span>
+<a id="scanpath_studio.onestop.load_onestop--__codelineno-0-7" name="scanpath_studio.onestop.load_onestop--__codelineno-0-7" href="#scanpath_studio.onestop.load_onestop--__codelineno-0-7"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="n">pid</span><span class="p">,</span> <span class="n">tid</span><span class="p">,</span> <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">2560</span><span class="p">,</span> <span class="mi">1440</span><span class="p">))</span>
 </code></pre></div>
 
 
@@ -13771,8 +13771,9 @@ caption.</p>
 )
           –
           <div class="doc-md-description">
-            <p><code>"onestop"</code> or <code>"potec"</code> to add that corpus's citation after
-the software's; <code>None</code> for the software alone.</p>
+            <p>A public corpus, such as <code>"onestop"</code>, to add
+its citation after the software's; <code>None</code> for the software alone. An
+unknown name's error lists them all.</p>
           </div>
         </li>
     </ul>

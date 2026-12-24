@@ -3626,8 +3626,8 @@ has a flag.</p>
 <a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="w">  </span>--onestop-regime<span class="w"> </span>ordinary<span class="w"> </span>--onestop-part<span class="w"> </span>Paragraph<span class="w"> </span>--list-trials
 </code></pre></div>
 <p>The Python API loads the same datasets with
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="../api/#scanpath_studio.datasets.load_potec"><code>load_potec</code></a> and
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_onestop&lt;/span&gt;" href="../api/#scanpath_studio.datasets.load_onestop"><code>load_onestop</code></a>.</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="../api/#scanpath_studio.potec.load_potec"><code>load_potec</code></a> and
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_onestop&lt;/span&gt;" href="../api/#scanpath_studio.onestop.load_onestop"><code>load_onestop</code></a>.</p>
 <h3 id="common-tasks">Common tasks<a class="headerlink" href="#common-tasks" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -4207,16 +4207,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>OneStop reading regime for <code>--onestop</code> (default: ordinary).</td>
 </tr>
 <tr>
-<td><code>--onestop-part</code></td>
-<td><code>Title</code>, <code>Question_Preview</code>, <code>Paragraph</code>, <code>Questions</code>, <code>Answers</code>, <code>QA</code>, <code>Feedback</code></td>
-<td>—</td>
-<td>OneStop trial part for <code>--onestop</code>. Repeatable (default: Paragraph). With several, each part is a separate trial.</td>
-</tr>
-<tr>
 <td><code>--onestop-variant</code></td>
 <td><code>public</code>, <code>lacclab</code></td>
 <td><code>public</code></td>
 <td>OneStop source for <code>--onestop</code>: public, downloaded from OSF, or lacclab, a local lab-processed export with no download.</td>
+</tr>
+<tr>
+<td><code>--onestop-part</code></td>
+<td><code>Title</code>, <code>Question_Preview</code>, <code>Paragraph</code>, <code>Questions</code>, <code>Answers</code>, <code>QA</code>, <code>Feedback</code></td>
+<td>—</td>
+<td>OneStop trial part for <code>--onestop</code>. Repeatable (default: Paragraph). With several, each part is a screen of its trial.</td>
 </tr>
 <tr>
 <td><code>--participant-metadata</code></td>
@@ -4966,7 +4966,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--canvas</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
-<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--example</code>, <code>--potec</code>, <code>--onestop</code> and <code>--authoring</code>, otherwise estimated from the data).</td>
+<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--example</code>, <code>--authoring</code> and the public datasets, otherwise estimated from the data).</td>
 </tr>
 <tr>
 <td><code>--background-color</code></td>
@@ -6209,7 +6209,7 @@ and the command exits with an error that names it.</p>
 <td><code>--canvas</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
-<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--example</code>, <code>--potec</code>, <code>--onestop</code> and <code>--authoring</code>, otherwise estimated from the data).</td>
+<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--example</code>, <code>--authoring</code> and the public datasets, otherwise estimated from the data).</td>
 </tr>
 <tr>
 <td><code>--raw-gaze</code></td>
@@ -7486,7 +7486,7 @@ public corpus you used.</p>
 </tr>
 <tr>
 <td><code>--corpus</code></td>
-<td><code>onestop</code>, <code>potec</code></td>
+<td><code>potec</code>, <code>onestop</code></td>
 <td>—</td>
 <td>Add this public corpus's citation after the software's.</td>
 </tr>

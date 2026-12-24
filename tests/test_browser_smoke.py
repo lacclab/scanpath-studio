@@ -699,6 +699,138 @@ def test_grid_box_layout_and_undo(app_url, browser):
         page.context.close()
 
 
+def _answered(messages: list[bytes | str]) -> bool:
+    """Whether the server's messages include the end of a script run."""
+    from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
+
+    kinds = (
+        ForwardMsg.FromString(message).WhichOneof("type")
+        for message in messages
+        if isinstance(message, bytes)
+    )
+    return "script_finished" in kinds
+
+
+class _HeldLine:
+    """A page's connection to the server, whose replies can be held back."""
+
+    def __init__(self, page) -> None:
+        self.page = page
+        self.held: list[bytes | str] = []
+        self.holding = False
+        self.socket = None
+        page.route_web_socket("**/_stcore/stream", self._relay)
+
+    def _relay(self, socket) -> None:
+        self.socket = socket
+        socket.connect_to_server().on_message(
+            lambda message: (
+                self.held.append(message) if self.holding else socket.send(message)
+            )
+        )
+
+    def wait_for_answer(self) -> None:
+        """Wait until the held replies include the end of a script run."""
+        for _ in range(300):
+            if _answered(self.held):
+                return
+            self.page.wait_for_timeout(100)
+        pytest.fail("the server never answered")
+
+    def release(self) -> None:
+        # In order: a reply that arrives meanwhile joins the end.
+        while self.held:
+            self.socket.send(self.held.pop(0))
+        self.holding = False
+
+
+@pytest.fixture
+def held_line(app_url, browser):
+    page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    line = _HeldLine(page)
+    page.goto(f"{app_url}/?ui=full&source=demo")
+    _settle(page)
+    _dismiss_sample_invitation(page)
+    yield line
+    page.context.close()
+
+
+def test_a_menu_closed_before_the_server_answers_stays_closed(held_line):
+    """The reply to a menu's opening says "open", and here it arrives after the
+    menu was closed again: with Escape, a click outside and its own button."""
+    page = held_line.page
+    menu = page.locator(".st-key-plot_menu_fix button").first
+    body = page.locator('[data-testid="stPopoverBody"]')
+    for close in (
+        lambda: page.keyboard.press("Escape"),
+        lambda: page.locator('[data-testid="stMain"]').click(
+            position={"x": 5, "y": 300}
+        ),
+        menu.click,
+    ):
+        held_line.holding = True
+        menu.click()
+        body.wait_for()
+        held_line.wait_for_answer()
+        close()
+        body.wait_for(state="detached")
+        page.evaluate(
+            """() => {
+                window.menuSeen = false;
+                const look = () => {
+                    window.menuSeen ||= !!document.querySelector(
+                        '[data-testid="stPopoverBody"]');
+                    window.menuWatch = requestAnimationFrame(look);
+                };
+                look();
+            }"""
+        )
+        held_line.release()
+        _settle(page)
+        seen = page.evaluate(
+            "() => { cancelAnimationFrame(window.menuWatch); return menuSeen; }"
+        )
+        assert not seen
+        assert menu.get_attribute("aria-expanded") == "false"
+
+
+def test_a_menu_opened_after_another_stays_open(held_line):
+    """The late reply for the first menu neither closes the second one nor
+    brings the first one back."""
+    page = held_line.page
+    first = page.locator(".st-key-plot_menu_fix button").first
+    second = page.locator(".st-key-plot_menu_sac button").first
+    held_line.holding = True
+    first.click()
+    held_line.wait_for_answer()
+    second.click()
+    sync_api.expect(first).to_have_attribute("aria-expanded", "false")
+    held_line.release()
+    _settle(page)
+    assert first.get_attribute("aria-expanded") == "false"
+    assert second.get_attribute("aria-expanded") == "true"
+
+
+def test_the_finder_reopens_a_menu_it_closed(app_url, browser):
+    """Keeping a closed menu shut does not hold back the setting finder."""
+    page = _open(browser, f"{app_url}/?ui=full&source=demo")
+    try:
+        finder = page.get_by_role("combobox", name="Find a plot setting")
+        for typed, setting, menu in (
+            ("saccade color", "Saccade color, width and direction arrows", "sac"),
+            ("word box", "Word box outline, fill and opacity", "boxes"),
+            ("saccade color", "Saccade color, width and direction arrows", "sac"),
+        ):
+            finder.fill(typed)
+            page.get_by_role("option", name=setting).click()
+            _settle(page)
+            opened = page.locator(f".st-key-plot_menu_{menu} button").first
+            assert opened.get_attribute("aria-expanded") == "true"
+            assert page.locator('[data-testid="stPopoverBody"]:visible').count() == 1
+    finally:
+        page.context.close()
+
+
 def test_finding_a_setting_opens_its_editor_and_keeps_the_chart(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full&source=demo")
     try:

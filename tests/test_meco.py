@@ -281,14 +281,55 @@ class TestLetterGrids:
             & (fixations["line"] == 1)
             & (fixations["line.let"] >= 10)
         )
+        # Moves a measured box of the second text, but not one on the grid.
+        jitter = (fixations["itemid"] == 2) & (fixations["line.let"] == 16)
         words = self._boxes(
-            fixations.assign(xn=fixations["xn"].where(~moved, fixations["xn"] - 9)),
+            fixations.assign(xn=fixations["xn"] - 9 * moved + 3 * jitter),
             items,
         )
         on_grid = (_center(16) - CELL / 2, _center(18) + CELL / 2)
         assert _box(words, "xx-2", "the") == pytest.approx(on_grid)
         assert _box(words, "xx-1", "the") == pytest.approx(
             tuple(edge - 9 for edge in on_grid), abs=1
+        )
+
+    @pytest.mark.parametrize(
+        ("upper", "lower", "line", "letters"),
+        [(3, 1, 1, (5, 5)), (1, 3, 2, (1, 2)), (2, 2, 1, (5, 5))],
+        ids=["read above", "read below", "read as often"],
+    )
+    def test_a_word_split_over_two_lines_is_boxed_on_one(
+        self, upper, lower, line, letters
+    ):
+        """A text without spaces: "abcd", then "e fg" broken after its first
+        letter, then "hij". The blank in the label is not a letter."""
+        # (word, label, line, letter of the line, letter of the word)
+        cells = [(1, "abcd", 1, k, k) for k in range(1, 5)]
+        cells += [(2, "e fg", 1, 5, 1)] * upper
+        cells += [(2, "e fg", 2, 1, 2)] * lower
+        cells += [(3, "hij", 2, k + 2, k) for k in range(1, 4)]
+        columns = ["ianum", "ia", "line", "line.let", "word.land"]
+        both_sides = [
+            pd.DataFrame(cells, columns=columns).assign(side=side) for side in (-4, 4)
+        ]
+        fixations = pd.concat(both_sides, ignore_index=True)
+        y = fixations["line"].map(LINE_Y)
+        fixations = fixations.assign(
+            lang="xx",
+            item=1,
+            text_id="xx-1",
+            type="in",
+            ym=y,
+            xn=_center(1) + CELL * (fixations["line.let"] - 1) + fixations["side"],
+        )
+        report = pd.DataFrame(
+            {"lang": "xx", "itemid": 1, "wordnum": [1, 2, 3], "word": ["a", "b", "c"]}
+        )
+        words = meco._meco_word_boxes(fixations, report, pd.Series({"xx": 1}))
+        assert words.set_index("ia").loc["e fg", "line"] == line
+        first, last = letters
+        assert _box(words, "xx-1", "e fg") == pytest.approx(
+            (_center(first) - CELL / 2, _center(last) + CELL / 2)
         )
 
 

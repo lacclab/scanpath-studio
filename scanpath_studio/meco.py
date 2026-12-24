@@ -101,7 +101,7 @@ MECO_RELEASES: dict[str, MecoRelease] = {
 #: changed with anything that changes the tables, and the package release) and
 #: the reports' sizes and modification times, so a newer app or a replaced
 #: report builds them again.
-_MECO_TABLES_VERSION = 3
+_MECO_TABLES_VERSION = 4
 
 #: The fixation report's columns a load keeps, under their popEye names.
 _MECO_FIXATION_COLUMNS = (
@@ -327,19 +327,26 @@ def _meco_fixations(report: pd.DataFrame, first_items: pd.Series) -> pd.DataFram
     return fixations.drop(columns=[c for c in ("itemid", "trialid") if c in fixations])
 
 
-def _group_mode(frame: pd.DataFrame, keys: list[str], column: str) -> pd.Series:
-    """Each ``keys`` group's most common ``column`` value (missing ones left
-    out), the first in sorted order on a tie."""
+def _group_modes(
+    frame: pd.DataFrame, keys: list[str], columns: list[str]
+) -> pd.DataFrame:
+    """Each ``keys`` group's most common combination of ``columns`` (rows
+    missing one left out), the first in sorted order on a tie."""
     counts = (
-        frame.dropna(subset=[column])
-        .groupby([*keys, column], sort=True, observed=True)
+        frame.dropna(subset=columns)
+        .groupby([*keys, *columns], sort=True, observed=True)
         .size()
         .rename("n")
         .reset_index()
         .sort_values("n", ascending=False, kind="stable")
         .drop_duplicates(keys)
     )
-    return counts.set_index(keys)[column]
+    return counts.set_index(keys)[columns]
+
+
+def _group_mode(frame: pd.DataFrame, keys: list[str], column: str) -> pd.Series:
+    """Each ``keys`` group's most common ``column`` value (`_group_modes`)."""
+    return _group_modes(frame, keys, [column])[column]
 
 
 def _meco_fixated_words(fixations: pd.DataFrame) -> pd.DataFrame:
@@ -348,7 +355,8 @@ def _meco_fixated_words(fixations: pd.DataFrame) -> pd.DataFrame:
     ``word.land`` is the letter of the word a fixation fell on, 1 for its first
     and 0 for the blank before it, so ``line.let - word.land + 1`` is where the
     word starts on its line. The readers agree on it for over 99% of words; the
-    most common answer is kept.
+    most common answer is kept. A Chinese word can start on one line and end on
+    the next, where that sum is 0 or less: line and start are one answer.
     """
     on_letter = fixations[
         (fixations["type"] == "in")
@@ -357,10 +365,20 @@ def _meco_fixated_words(fixations: pd.DataFrame) -> pd.DataFrame:
     ]
     starts = on_letter.assign(first=on_letter["line.let"] - on_letter["word.land"] + 1)
     key = ["text_id", "ianum"]
-    words = pd.DataFrame(
-        {column: _group_mode(starts, key, column) for column in ("line", "first")}
-    )
-    return words.reset_index()
+    return _group_modes(starts, key, ["line", "first"]).reset_index()
+
+
+def _meco_letters_on_line(label: str, first: float, *, spaced: bool) -> int:
+    """How many letters after a word's ``first`` its box runs, on its line.
+
+    In a text written without spaces a blank in a label is no letter: it marks
+    where the word breaks over two lines. A word boxed on the upper line stops
+    there; on the lower one (``first`` below 1) it is counted from its start.
+    """
+    if spaced:
+        return meco_letter_count(label)
+    parts = label.split()
+    return meco_letter_count(parts[0] if parts and first >= 1 else "".join(parts))
 
 
 def _meco_word_list(
@@ -521,17 +539,20 @@ def _meco_word_boxes(
     between the text's lines, centered on the line's y (``ym``). The cells are
     the lab's letter grid (`_meco_letter_grids`). Without one, and on a line that
     leaves it, they are measured, and a word on a line too sparsely read has no
-    box. A word split over two lines (Chinese) is boxed on the line that holds
-    its fixations, from that line's first letter.
+    box. A word split over two lines (Chinese) is boxed on the one with more of
+    its fixations, around the letters it has there.
     """
     words = _meco_word_list(fixations, word_report, first_items)
     words = words.merge(
         _meco_fixated_words(fixations), on=["text_id", "ianum"], how="left"
     )
-    words["letters"] = words["ia"].map(meco_letter_count).astype(float)
     spaced = fixations.groupby("text_id")["word.land"].agg(
         lambda s: bool((s == 0).any())
     )
+    words["letters"] = [
+        float(_meco_letters_on_line(label, first, spaced=bool(spaced.get(text))))
+        for label, first, text in zip(words["ia"], words["first"], words["text_id"])
+    ]
     words = pd.concat(
         [
             _meco_place_unfixated(

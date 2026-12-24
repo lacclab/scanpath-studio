@@ -299,7 +299,7 @@ An **Active** label appears beside **Filters & highlights** when either reading 
 | **Keep this range across trials** | Keep that fixation range when you move to another trial. Off, it applies to this trial only, and the next trial shows all its fixations. |
 | **Short** / **Long** | Find fixations shorter or longer than the cutoff (80 ms and 800 ms by default). **Show** keeps the usual marker and **Highlight** changes its appearance. **Hide** removes the marker and skips the fixation in replay and fixation-index sequences. Replay lines connect the remaining fixations. Spatial saccade lines and heatmaps on static plots still use the hidden fixation. |
 | **Outside the text** | Highlight or hide fixations that land in no word box. |
-| **Near a blink** | Highlight or hide fixations at or next to a blink (needs a blink column). |
+| **Near a blink** | Highlight or hide fixations at or next to a blink (needs a blink column, or `blink_before` / `blink_after` flags: a blink comes right after / right before this fixation). |
 | **Highlight markers** → shape and color | Choose the marker shape and color of each highlighted fixation kind. |
 | **Saccades** → **Types** | Show only some saccade types, such as regressions or return sweeps. Empty draws all. Needs a word ID for each fixation, as for coloring saccades by type. |
 

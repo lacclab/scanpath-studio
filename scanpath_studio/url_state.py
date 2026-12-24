@@ -4145,7 +4145,7 @@ def render_share_body(
       already reflects the current view when the user clicks it.
     - **Code** — the API / CLI snippet that reproduces the figure, or the one
       that opens the app on it.
-    - **Settings file** — a settings file to download or restore, drawn by
+    - **Settings file** — the settings to read, download or restore, drawn by
       ``settings_file``: a zero-argument callable from ``app.main``, which holds
       the resolved figure settings it writes. ``None`` where there is no figure
       to describe, and the option says so rather than vanishing. It runs only

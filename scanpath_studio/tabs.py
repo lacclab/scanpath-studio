@@ -5878,7 +5878,7 @@ def render_settings_file(
     trial_raw_gaze: pd.DataFrame,
     font_family: str,
 ) -> None:
-    """Download the current figure settings and restore a previously saved file."""
+    """Read or download the current figure settings, and restore a saved file."""
     plot_config = _current_figure_config(
         selected_participant,
         selected_trial,
@@ -5899,14 +5899,19 @@ def render_settings_file(
         "Leaves out trial filters, cohort definitions, annotations, the column "
         "mapping and the data."
     )
+    contents = json.dumps(plot_config, indent=2)
     st.download_button(
         "Download settings",
         icon=ICONS["download"],
-        data=json.dumps(plot_config, indent=2),
+        data=contents,
         file_name="scanpath_studio_settings.json",
         mime="application/json",
         key="plot_config_download",
     )
+    # The file as it would be downloaded, in a box that scrolls so Restore
+    # settings below stays within reach.
+    st.markdown("**Settings preview**")
+    st.code(contents, language="json", height=320)
     st.file_uploader(
         "Restore settings",
         type=["json"],

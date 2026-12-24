@@ -4016,6 +4016,11 @@ class TestNavRegressions:
             "Share → File has no settings download"
         )
         assert [u for u in at.file_uploader if u.key == "plot_config_upload"]
+        # The settings can be read here without downloading the file.
+        previews = [json.loads(c.value) for c in at.code if c.language == "json"]
+        assert len(previews) == 1
+        assert previews[0]["settings"]["show_fixations"] is True
+        assert previews[0]["selection"]["trial_id"]
         # What the file holds, and what it does not, beside it.
         captions = " ".join(str(c.value) for c in at.caption)
         assert "Includes the figure settings, recording setup and trial" in captions

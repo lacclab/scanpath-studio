@@ -483,8 +483,6 @@ def _on_pick() -> None:
     ):
         return
     table = pick["table"]
-    if not rows and panel_table() is None:
-        return
     _select(table, rows)
     if rows and state.get(SINGLE_DATA_PANEL) != table:
         state[SINGLE_DATA_PANEL] = table
@@ -570,11 +568,24 @@ const sharedMenu = () => window.__spsMenu || null;
 
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
-  const link = parentElement.__spsDataLink || (parentElement.__spsDataLink = {
+  // One link per page, kept as Streamlit mounts the component anew.
+  const link = window.__spsDataLink || (window.__spsDataLink = {
     // Counted from the clock, so a link drawn anew never repeats a nonce the
     // server already answered.
-    gd: null, detach: null, retry: null, nonce: Date.now(), pick: null,
+    gd: null, detach: null, retry: null, nonce: Date.now(), pick: null, run: null,
   });
+  // Streamlit can mount the next component before it cleans up the last one:
+  // each run lets go of the figure for the one before it, whose late cleanup
+  // then leaves this run's marks and handlers alone.
+  const release = () => {
+    clearTimeout(link.retry);
+    if (link.detach) link.detach();
+    link.gd = null;
+    link.detach = null;
+  };
+  release();
+  const run = {};
+  link.run = run;
   // A run that started before the latest pick still carries the selection from
   // before it. Keep the picked rows until a run answers that pick, so a quick
   // second Cmd/Ctrl+click adds to the first.
@@ -1014,11 +1025,12 @@ export default function (component) {
       const row = hit(gd, e);
       if (row === null) return;
       const before = link.data.selected || [];
-      // A closed panel shows no marks, so there is none to take off.
-      const out = link.data.open && before.includes(row);
+      // Only a marked row is taken out: a closed panel's rows are marked when
+      // the figure itself draws them.
+      const out = (link.data.open || link.data.style.included) && before.includes(row);
       const rows = out ? before.filter((r) => r !== row)
         : [...new Set([...before, row])].sort((a, b) => a - b);
-      link.data = { ...link.data, open: true, selected: rows };
+      link.data = { ...link.data, open: link.data.open || rows.length > 0, selected: rows };
       pickRows(link.data.table, rows, row);
       draw();
     };
@@ -1031,8 +1043,12 @@ export default function (component) {
     const onSelected = (ev) => {
       if (!ev || (!ev.range && !ev.lassoPoints)) return;
       const rows = rowsIn(gd, ev);
-      link.data = { ...link.data, open: link.data.open || rows.length > 0, selected: rows };
-      pickRows(link.data.table, rows);
+      // A shape around nothing clears an open panel's selection; a closed one
+      // keeps its rows, which nobody sees being cleared.
+      if (link.data.open || rows.length) {
+        link.data = { ...link.data, open: true, selected: rows };
+        pickRows(link.data.table, rows);
+      }
       const Plotly = gd.ownerDocument.defaultView.Plotly;
       if (Plotly) {
         Plotly.restyle(gd, { selectedpoints: [null] });
@@ -1425,12 +1441,7 @@ export default function (component) {
 
   if (!waiting) link.scrollTo = null;
 
-  return () => {
-    clearTimeout(link.retry);
-    if (link.detach) link.detach();
-    link.gd = null;
-    link.detach = null;
-  };
+  return () => { if (link.run === run) release(); };
 }
 """
 

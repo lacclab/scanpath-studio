@@ -128,23 +128,6 @@ def test_a_figure_pick_with_the_panel_closed_adds_to_the_kept_ones(state):
     assert _picked(state, "selected_fixations") == ["2", "4", "5"]
 
 
-def test_a_shape_around_nothing_leaves_a_closed_panels_selection(state):
-    _bind()
-    data_panel._select(FIXATIONS, [1])
-    _bind()
-    state[SINGLE_DATA_PANEL] = data_panel.PANEL_OFF
-    state.pop(data_panel.TABLE_KEYS[FIXATIONS])
-    _bind()
-    state[data_panel.LINK_COMPONENT_KEY] = {
-        "pick": {"table": FIXATIONS, "rows": [], "nonce": 1}
-    }
-    data_panel._on_pick()
-    _bind()
-    state[SINGLE_DATA_PANEL] = FIXATIONS
-    _bind()
-    assert _rows(FIXATIONS) == [1]
-
-
 def test_unticking_every_row_clears_the_selection(state):
     _bind()
     data_panel._select(FIXATIONS, [1])

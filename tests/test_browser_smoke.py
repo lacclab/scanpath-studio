@@ -24,6 +24,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -2879,8 +2880,10 @@ def test_modifier_click_adds_to_the_selection_and_takes_out(app_url, browser):
         page.context.close()
 
 
-def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
-    """A run answering an earlier pick does not undo the ones after it."""
+def _link_picks(browser, steps: str) -> Any:
+    """What ``steps`` returns or, without a return, the rows each pick reported,
+    as the data link's own script runs over three fixations, at x 20, 60 and
+    100."""
     from scanpath_studio.data_panel import _LINK_JS
 
     context = browser.new_context()
@@ -2888,8 +2891,8 @@ def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
     try:
         page.set_content("<iframe srcdoc=\"<div id='plot'></div>\"></iframe>")
         page.frame_locator("iframe").locator("#plot").wait_for(state="attached")
-        picks = page.evaluate(
-            """async (source) => {
+        return page.evaluate(
+            """async ([source, steps]) => {
               const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
               const link = (await import(url)).default;
               const inner = document.querySelector('iframe').contentDocument;
@@ -2902,10 +2905,15 @@ def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
                 visible: true, xaxis: 'x', yaxis: 'y', x: [20, 60, 100], y: [50, 50, 50],
                 marker: { size: 10 }, meta: { publication_event: ['1', '2', '3'] },
               }];
-              const picks = [], parentElement = document.body;
-              const run = (selected, pick_nonce, table = 'Fixations') => link({
-                data: { plot_id: 'plot', table, open: true, orders: ['1', '2', '3'], selected, pick_nonce,
-                        style: { shape: 'circle-open', color: '#FFC400', included: false }, ring_scales: { 'circle-open': 1 } },
+              const handlers = {};
+              gd.on = (name, handler) => { handlers[name] = handler; };
+              gd.removeListener = () => {};
+              const picks = [];
+              const run = (selected, pick_nonce, {
+                open = true, included = false, parentElement = document.body,
+              } = {}) => link({
+                data: { plot_id: 'plot', table: 'Fixations', open, orders: ['1', '2', '3'], selected, pick_nonce,
+                        style: { shape: 'circle-open', color: '#FFC400', included }, ring_scales: { 'circle-open': 1 } },
                 parentElement, setTriggerValue: (_, value) => picks.push(value),
               });
               const click = (x) => {
@@ -2915,19 +2923,65 @@ def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
                   }));
                 }
               };
-              run([], null);
-              click(100);
-              click(20);
-              run([2], picks[0].nonce);
-              click(60);
-              run([1], picks[2].nonce);
-              click(100);
-              return picks.map((pick) => pick.rows);
+              const box = (from, to) => handlers.plotly_selected(
+                { points: [], range: { x: [from, to], y: [0, 100] } });
+              const rings = () => gd.querySelectorAll('g.sps-data-link circle').length;
+              const result = new Function('run', 'click', 'box', 'rings', 'picks', steps)(
+                run, click, box, rings, picks);
+              return result === undefined ? picks.map((pick) => pick.rows) : result;
             }""",
-            _LINK_JS,
+            [_LINK_JS, steps],
         )
-        # Rows come in table order. Once a run answers the latest pick, its own
-        # selection (here changed in the table meanwhile) is the one added to.
-        assert picks == [[2], [0, 2], [0, 1, 2], [1, 2]]
     finally:
         context.close()
+
+
+def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
+    """A run answering an earlier pick does not undo the ones after it."""
+    picks = _link_picks(
+        browser,
+        """run([], null); click(100); click(20);
+        run([2], picks[0].nonce); click(60);
+        run([1], picks[2].nonce); click(100);""",
+    )
+    # Rows come in table order. Once a run answers the latest pick, its own
+    # selection (here changed in the table meanwhile) is the one added to.
+    assert picks == [[2], [0, 2], [0, 1, 2], [1, 2]]
+
+
+def test_a_link_drawn_anew_keeps_its_marks_as_the_old_one_goes(browser):
+    """Streamlit can mount the next link before it unmounts the last one, whose
+    cleanup must leave the new one's marks and handlers alone."""
+    marks, picks = _link_picks(
+        browser,
+        """const stop = run([0], null);
+        run([0], null, { parentElement: document.createElement('div') });
+        stop();
+        const kept = rings();
+        click(100);
+        return [[kept, rings()], picks.map((pick) => pick.rows)];""",
+    )
+    # Each selected fixation is ringed twice.
+    assert marks == [2, 4]
+    assert picks == [[0, 2]]
+
+
+def test_a_link_drawn_anew_adds_to_a_pick_no_run_has_answered(browser):
+    picks = _link_picks(
+        browser,
+        """run([], null); click(100);
+        run([], null, { parentElement: document.createElement('div') });
+        click(20);""",
+    )
+    assert picks == [[2], [0, 2]]
+
+
+def test_a_closed_panels_selection_is_added_to_not_cleared(browser):
+    """A shape around nothing picks nothing while the panel is closed, and a
+    click takes a kept row out only where the figure marks it."""
+    closed = "{ open: false }"
+    assert _link_picks(browser, f"run([0], null, {closed}); box(150, 190);") == []
+    assert _link_picks(browser, "run([0], null); box(150, 190);") == [[]]
+    assert _link_picks(browser, f"run([0], null, {closed}); click(20);") == [[0]]
+    marked = "{ open: false, included: true }"
+    assert _link_picks(browser, f"run([0], null, {marked}); click(20);") == [[]]

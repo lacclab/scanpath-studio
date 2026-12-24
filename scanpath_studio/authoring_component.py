@@ -166,15 +166,27 @@ export default function (component) {
     // The download button is drawn after this canvas, in the same script run.
     // Until its own update arrives it still asks for the previous draft, whose
     // file the server may already have dropped. Its key carries the revision it
-    // was drawn for, so it takes clicks only once that matches the canvas.
-    const syncDownload = () => {
-        for (const download of document.querySelectorAll('[class*="st-key-author_download_"]')) {
-            const current = [...download.classList].some(name =>
-                name.startsWith('st-key-author_download_') && name.endsWith('_r' + data.revision));
-            const inert = state.sent !== null || !current;
-            if (download.inert !== inert) download.inert = inert;
-        }
+    // was drawn for: a click before that matches the canvas is kept, and made
+    // once it does.
+    const DOWNLOAD = '[class*="st-key-author_download_"]';
+    const downloadReady = box => state.sent === null && [...box.classList].some(name =>
+        name.startsWith('st-key-author_download_') && name.endsWith('_r' + data.revision));
+    const holdDownload = ev => {
+        const box = ev.target.closest?.(DOWNLOAD);
+        if (!box || downloadReady(box)) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        state.downloadHeld = true;
     };
+    const syncDownload = () => {
+        if (!state.downloadHeld) return;
+        const box = [...document.querySelectorAll(DOWNLOAD)].find(downloadReady);
+        const button = box?.querySelector('button');
+        if (!button) return;
+        state.downloadHeld = false;
+        button.click();
+    };
+    document.addEventListener('click', holdDownload, true);
     const downloadWatch = new MutationObserver(syncDownload);
     downloadWatch.observe(document.body, {
         subtree: true, childList: true, attributes: true, attributeFilter: ['class'],
@@ -552,6 +564,7 @@ export default function (component) {
         clearTimeout(state.timer);
         observer.disconnect();
         downloadWatch.disconnect();
+        document.removeEventListener('click', holdDownload, true);
         menus.dispose();
     };
     return state.dispose;

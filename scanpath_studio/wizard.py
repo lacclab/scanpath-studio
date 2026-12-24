@@ -35,6 +35,7 @@ from . import (
     dialogs,
     loading,
     progress,
+    table_options_ui,
     uploads,
     wizard_shell,
 )
@@ -102,6 +103,7 @@ from .data import (
 )
 from .data_fields import (
     ALTERNATIVES,
+    MISSING_CODES_KEY,
     PARTICIPANT_CANDIDATES,
     SCREEN_SIZE_KEY,
     UNIT_KEYS,
@@ -188,6 +190,7 @@ from .source_tables import (
     stored_entry,
 )
 from .styles import mapping_menu_css
+from .text_files import format_settings
 from .tour import (
     WIZARD_HELP_KEY,
     render_spotlight_wizard_guide,
@@ -270,6 +273,10 @@ class _TableSpec:
     @property
     def prefix(self) -> str:
         return f"col_map_{self.slug}"
+
+    @property
+    def kind(self) -> TableKind:
+        return next(kind for kind, spec in _TABLES.items() if spec is self)
 
 
 #: The three tables, in the store's order (words, fixations, raw gaze).
@@ -434,14 +441,17 @@ class _TableRows:
     block: DeltaGenerator
     #: ``{field: cell}`` over the table's mapping lines (`MAP_LINES`).
     cells: dict[str, DeltaGenerator]
+    #: Its *More fields* fold: `MORE_FIELD_LINES`, time units, missing-value
+    #: codes.
+    more: DeltaGenerator
     #: Its "Extra fields to keep" picker.
     keep: DeltaGenerator
+    #: What its rows hold that needs cleaning (`table_options_ui.check_rows`).
+    checks: DeltaGenerator
     #: The Words table's two reading-measure lines, and its character-box line.
     measures: tuple[list[DeltaGenerator], ...] = ()
     extra: DeltaGenerator | None = None
-    #: Its *More fields* fold (`MORE_FIELD_LINES`, time units), when it has one,
-    #: and the fields of `MORE_FIELD_LINES` drawn on its lines instead.
-    more: DeltaGenerator | None = None
+    #: The fields of `MORE_FIELD_LINES` drawn on its lines, not in ``more``.
     shown: frozenset[str] = frozenset()
 
 
@@ -1337,7 +1347,9 @@ FIX_GEOMETRY_FIELDS = ("x", "y")
 def geometry_key(
     schema: dict[str, Any] | None, fields: tuple[Any, ...]
 ) -> tuple[Any, ...]:
-    return _schema_key({k: (schema or {}).get(k) for k in fields} if schema else None)
+    # A missing-value code taken for a position would stretch the screen.
+    read = (*fields, MISSING_CODES_KEY)
+    return _schema_key({k: schema.get(k) for k in read} if schema else None)
 
 
 @st.cache_data(show_spinner=False)
@@ -2516,7 +2528,9 @@ def _setup_config_writes(config: dict[str, Any]) -> set[Any]:
     if "filename_derive" in config:
         keys.add(_FILENAME_DERIVE_APPLIED_KEY)
     keys.update(
-        MappingDocument.read(config.get("column_mapping") or {}).keys_for_setup()
+        MappingDocument.read(config.get("column_mapping") or {}).keys_for_setup(
+            clear=True
+        )
     )
     widgets = (config.get("filename_derive") or {}).get("widgets")
     if isinstance(widgets, dict):
@@ -4814,7 +4828,9 @@ def more_fields_shown(
 def more_fields_label(slug: str, shown: Collection[str], *, units: bool) -> str:
     """The *More fields* fold's title: what is under it."""
     folded = [key for key in MORE_FIELD_LINES.get(slug, {}) if key not in shown]
-    return more_fields_title(folded, time_fields=(2 if slug == "fix" else 1) * units)
+    return more_fields_title(
+        folded, time_fields=(2 if slug == "fix" else 1) * units, missing_codes=True
+    )
 
 
 #: The AOI block's reading measures, seven to a line under the same
@@ -5075,6 +5091,8 @@ def _upload_box(
         messages=notes_host,
     )
     if frame.empty:
+        if active:
+            _file_format(host, notes_host, spec, frame)
         return frame
     # The upload parses only the columns the mapping needs, so the frame's own
     # width is the *plan*, not the file's. Count the header, which is what the
@@ -5117,10 +5135,44 @@ def _upload_box(
     # say which, and where the rest go. Drawn beside the row (`notes_host`),
     # not in this narrow column.
     for note in uploads.upload_zip_notes(
-        st.session_state.get(f"{spec.prefix}_upload"), spec.read_kind
+        st.session_state.get(f"{spec.prefix}_upload"),
+        spec.read_kind,
+        uploads.upload_text_format(spec.prefix),
     ):
         notes_host.caption(f"{ICONS['info']} {note}")
+    if active:
+        _file_format(host, notes_host, spec, frame)
     return frame
+
+
+def _file_format(
+    host: DeltaGenerator,
+    notes_host: DeltaGenerator,
+    spec: _TableSpec,
+    frame: pd.DataFrame,
+) -> None:
+    """The *File format* menu under a table's upload, drawn too when the files
+    could not be read, since a setting there may be why, and what beside the
+    row suggests changing it."""
+    files = _uploads(spec.kind)
+    if not files or not all(files):
+        return
+    try:
+        form = uploads.upload_text_format(spec.prefix)
+    except ValueError:  # a setup file's setting; the read said so
+        form = None
+    table_options_ui.file_format_menu(
+        host.container(key=f"wiz_upload_format_{spec.prefix}"),
+        spec.prefix,
+        files,
+        kind=spec.read_kind,
+        form=None if uploads.large_upload_waits(files, spec.prefix) else form,
+    )
+    if form is not None and len(frame.columns):
+        columns = uploads.uploaded_header(spec.prefix) or list(frame.columns)
+        table_options_ui.file_format_hints(
+            notes_host, spec.prefix, files, columns=columns, form=form
+        )
 
 
 def _render_table_rows(
@@ -5186,14 +5238,16 @@ def _render_table_rows(
             )
             extra = block.container()
         more = _more_fields_fold(block, spec, shown, active=active)
-        # Last, the table's "Extra fields to keep" picker.
+        # Then the table's "Extra fields to keep" picker, and what cleaning
+        # finds in the columns it reads.
         rows[kind] = _TableRows(
             block,
             cells,
+            more=more,
             keep=block.container(),
+            checks=block.container(),
             measures=measures,
             extra=extra,
-            more=more,
             shown=shown,
         )
     draft = WizardDraft(
@@ -5225,14 +5279,11 @@ def _more_fields_fold(
     shown: Collection[str],
     *,
     active: bool,
-) -> DeltaGenerator | None:
+) -> DeltaGenerator:
     """The table's *More fields* fold, under its lines and level with its
-    pickers, or ``None`` when it has nothing for one. A plain container in the
-    collapsed review panel, which is an expander already."""
-    hidden = [key for key in MORE_FIELD_LINES.get(spec.slug, {}) if key not in shown]
+    pickers. A plain container in the collapsed review panel, which is an
+    expander already."""
     units = bool(_time_fields(spec))
-    if not hidden and not units:
-        return None
     _, body = block.columns(
         [MAP_ROW_W[0], 1 - MAP_ROW_W[0]], gap="small", vertical_alignment="top"
     )
@@ -5242,9 +5293,7 @@ def _more_fields_fold(
 
 def _map_more_fields(table: TableDraft, rows: _TableRows) -> None:
     """Fill the table's *More fields*: the `MORE_FIELD_LINES` fields not on its
-    lines, then the unit of each time field it maps."""
-    if rows.more is None:
-        return
+    lines, the unit of each time field it maps, then its missing-value codes."""
     spec = table.spec
     hidden = [
         key for key in MORE_FIELD_LINES.get(spec.slug, {}) if key not in rows.shown
@@ -5254,10 +5303,9 @@ def _map_more_fields(table: TableDraft, rows: _TableRows) -> None:
         for key, label in _time_fields(spec)
         if isinstance(table.schema.get(key), str)
     ]
-    slots = len(hidden) + len(timed)
-    if not slots:
+    slots = len(hidden) + len(timed) + 1
+    if not timed and _time_fields(spec):
         rows.more.caption("Map a time column to set its unit here.")
-        return
     cells = [
         cell
         for _ in range(-(-slots // 4))
@@ -5274,6 +5322,7 @@ def _map_more_fields(table: TableDraft, rows: _TableRows) -> None:
             column=str(table.schema[key]),
             proposed=table.proposal,
         )
+    table_options_ui.missing_codes_field(cells[slots - 1], spec.prefix)
 
 
 def _render_metadata_uploads(meta_host: DeltaGenerator, *, active: bool) -> None:
@@ -5556,6 +5605,7 @@ def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None
                         files if spec.multi else files[0],
                         multi=spec.multi,
                         kind=spec.read_kind,
+                        form=uploads.upload_text_format(spec.prefix),
                     ),
                 )
             ),
@@ -5915,6 +5965,30 @@ def _render_keep_pickers(
     return kept
 
 
+def _clean_tables(
+    draft: WizardDraft,
+    rows: dict[TableKind, _TableRows],
+    kept: dict[TableKind, set[Any]],
+) -> WizardDraft:
+    """Say under each table what looks like a missing-value code and which rows
+    repeat, record its settings in its mapping, and return the tables cleaned
+    under them, for the checks further down. The conversion takes the tables as
+    uploaded and cleans them itself."""
+    for d in draft:
+        if d.present:
+            d.schema.update(format_settings(uploads.upload_text_format(d.spec.prefix)))
+            cleaned = table_options_ui.check_rows(
+                _row_body(rows[d.kind].checks),
+                d.spec.prefix,
+                d.kind,
+                d.raw,
+                d.schema,
+                keep=_table_keep(d, kept),
+            )
+            draft = draft.with_table(replace(d, raw=cleaned))
+    return draft
+
+
 class _MappingProblems(NamedTuple):
     """What blocks ✅ Add dataset in the tables' mappings."""
 
@@ -6063,12 +6137,14 @@ def _wizard_sources(
     draft: WizardDraft,
     rows: dict[TableKind, _TableRows],
     *,
+    uploaded: WizardDraft,
     kept: dict[TableKind, set[Any]],
     uploaded_columns: dict[str, set[str]],
     raw_gaze_problems: list[str],
 ) -> _Sources:
-    """Record the complete mapping and assemble the tables to convert, with
-    the Words table's character boxes merged when that is on."""
+    """Record the complete mapping and assemble the tables to convert, from
+    ``uploaded``; the draft returned, which the notes below read, is ``draft``
+    with the Words table's character boxes merged when that is on."""
     # Record the mapping so the Data Inspection tab shows it once the wizard is
     # collapsed (active=False) and the tabs render with this upload.
     wizard_schemas = {
@@ -6093,7 +6169,7 @@ def _wizard_sources(
         )
         wizard_schemas["raw_gaze"] = None
     sources = _source_tables(
-        draft, wizard_schemas, kept, uploaded_columns, aggregated=aggregated
+        uploaded, wizard_schemas, kept, uploaded_columns, aggregated=aggregated
     )
     if aggregated:
         characters, word_key = draft.words.raw, _schema_key(draft.words.schema)
@@ -6355,6 +6431,8 @@ def render_data_setup(*, active: bool) -> UploadResult:
         s1, active=active
     )
     kept = _render_keep_pickers(draft, rows)
+    uploaded_draft = draft
+    draft = _clean_tables(draft, rows, kept)
     mapping = _mapping_problems(draft)
     problems = mapping.problems
 
@@ -6422,6 +6500,7 @@ def render_data_setup(*, active: bool) -> UploadResult:
     prepared = _wizard_sources(
         draft,
         rows,
+        uploaded=uploaded_draft,
         kept=kept,
         uploaded_columns=uploaded_columns,
         raw_gaze_problems=mapping.raw_gaze_problems,

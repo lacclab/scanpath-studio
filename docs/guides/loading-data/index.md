@@ -152,7 +152,9 @@ then matches both IDs.
 
 ### Files and units { #tables }
 
-- CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files
+- CSV, TSV, TXT, DAT, Parquet, Feather, Excel, or a ZIP of these files. When a
+  text file's columns, letters or column names come out wrong, see
+  [Text files](#text-files).
 - Positions in pixels. Positions recorded as fractions of the screen, such
   as Gazepoint's `FPOGX`/`FPOGY` or Pupil Labs' normalized positions, are
   scaled to the screen under **Recording setup**, or to 2560 × 1440 px when
@@ -239,6 +241,49 @@ then matches both IDs.
   when a word's rows are at different positions. On a dataset that kept a
   copy of its files, :material/edit: **Edit dataset** can turn it on or off.
   In code, pass `merge_character_boxes=True` (`--merge-character-boxes`).
+
+### Text files { #text-files }
+
+Commas, tabs, semicolons, vertical bars and spaces between columns are
+recognized. When the first rows look wrong, open **File format** under the
+upload and watch the preview change as you set:
+
+- **Columns are separated by**: the character between two columns. **Spaces**
+  is any number of spaces, as R's `write.table` writes.
+- **Text encoding**: a file that isn't UTF-8 is read as Western European, and
+  the import says so. Choose the encoding when letters look wrong, such as
+  Hebrew (Windows-1255) for Hebrew words that read `ñôø`.
+- **First row has the column names**: turn it off for a file that starts with
+  data. The columns are then named `column_1`, `column_2` and so on for you to
+  map. The import suggests this when the column names are numbers.
+
+In code, pass `delimiter=`, `encoding=` or `header=False` to
+`load_scanpath_data`, `load_raw_gaze` or `add_dataset`; on the command line,
+`--delimiter`, `--encoding` or `--no-header`. When only one table needs a
+setting, put it in that table's mapping: `{"encoding": "cp1255"}`,
+`{"delimiter": "space"}` or `{"first_row_names": false}`.
+
+### Missing values and repeated rows { #cleaning }
+
+Blank cells, `.` and `NA` in a number column are read as missing. Many tables
+also write a number for "no value", such as `-99`. When a number column repeats
+one, the import names it and offers **Read -99 as missing**. To list codes
+yourself, use **Missing-value codes** under the table's **More fields**. Codes
+apply to number columns only. Word text and participant, trial, text and screen
+IDs are left alone.
+
+When rows are exact copies of earlier ones, each copy adds to reading times and
+counts. The import says how many there are, and **Remove repeated rows** leaves
+them out. Two rows are copies when they agree in every column the dataset
+reads. Two real fixations can agree in place and duration, so a Fixations table
+needs a **Timestamp** or a **Fixation ID** for its copies to be removed. Without
+either, the import only says how many rows are alike.
+
+:material/edit: **Edit dataset** can change both for a dataset that kept a copy
+of its files. In code, pass `missing_codes=[-99]` and `drop_repeated_rows=True`;
+on the command line, `--missing-code -99` and `--drop-repeated-rows`. For one
+table only, put `"missing_codes": [-99]` or `"drop_repeated_rows": true` in its
+mapping. Setup files hold all of these settings.
 
 ### Trials over several screens { #multipart-logical-trials }
 

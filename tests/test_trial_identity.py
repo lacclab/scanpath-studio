@@ -108,6 +108,23 @@ class TestAMergedTrialIsCaught:
         assert "TRIAL_INDEX" in message
         assert "Trial ID mapping" in message
 
+    def test_copies_of_a_reading_are_not_blamed_on_the_trial_id(self):
+        fixations = _clean_fixations()
+        copied = pd.concat([fixations, fixations[fixations["trial_id"] == "t1"]])
+        report = diagnose_trial_identity(_clean_words(), copied)
+        assert report["affected_trials"] == 1 and report["copied_rows"] == 3
+        warning = trial_identity_warning(report)
+        assert "3 rows repeat an earlier row exactly" in warning
+        assert "Trial ID" not in warning
+
+    def test_copies_do_not_hide_merged_readings(self):
+        merged = _merged(_clean_fixations())
+        report = diagnose_trial_identity(
+            _merged(_clean_words()), pd.concat([merged, merged])
+        )
+        assert report["copied_rows"] == 0
+        assert "Trial ID" in trial_identity_warning(report)
+
     def test_it_counts_readings_not_rows(self, report):
         assert report["affected_trials"] == 1
         assert report["trials"] == 1

@@ -11,7 +11,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .data_fields import ALTERNATIVES, FIELDS, UNIT_KEYS, Place, TableKind
+from .data_fields import (
+    ALTERNATIVES,
+    DROP_REPEATED_KEY,
+    FIELDS,
+    HEADER_KEY,
+    MISSING_CODES_KEY,
+    TABLE_SETTING_KEYS,
+    UNIT_KEYS,
+    Place,
+    TableKind,
+)
+from .table_cleaning import as_setting
 
 BOX_FORMAT_EDGES = "Edges"
 BOX_FORMAT_ORIGIN = "Origin + size"
@@ -21,7 +32,9 @@ _PREFIXES = {
     TableKind.RAW_GAZE: "col_map_raw_gaze",
 }
 _FIELDS = {
-    kind: {f.key for f in fields if f.place != Place.RESOLVED} | UNIT_KEYS[kind]
+    kind: {f.key for f in fields if f.place != Place.RESOLVED}
+    | UNIT_KEYS[kind]
+    | TABLE_SETTING_KEYS
     for kind, fields in FIELDS.items()
 }
 _FIELDS[TableKind.WORDS].add("box_format")
@@ -46,6 +59,22 @@ def _word_box(schema: dict[str, Any]) -> None:
             schema.pop(key, None)
 
 
+def _drop_unset(schema: dict[str, Any]) -> None:
+    """Leave out the table settings that change nothing, and hold the
+    missing-value codes as numbers: the form edits them as text."""
+    codes = schema.get(MISSING_CODES_KEY)
+    if isinstance(codes, (list, tuple)):
+        schema[MISSING_CODES_KEY] = as_setting(codes)
+    for key in TABLE_SETTING_KEYS & schema.keys():
+        value = schema[key]
+        if (
+            value in (None, "", [])
+            or (key == DROP_REPEATED_KEY and value is False)
+            or (key == HEADER_KEY and value is True)
+        ):
+            del schema[key]
+
+
 def _choice(value: object) -> list[str]:
     if not value:
         return []
@@ -59,7 +88,7 @@ class MappingDocument:
 
     @classmethod
     def from_schemas(cls, schemas: Mapping[str, Any]) -> MappingDocument:
-        """Copy only mapped fields and units. Keep editor scaffolding out."""
+        """Copy only mapped fields and settings. Keep editor scaffolding out."""
         tables: dict[TableKind, dict[str, Any]] = {}
         for kind, fields in _FIELDS.items():
             schema = schemas.get(kind.value)
@@ -68,6 +97,7 @@ class MappingDocument:
             result = {k: v for k, v in schema.items() if k in fields}
             if kind == TableKind.WORDS:
                 _word_box(result)
+            _drop_unset(result)
             if result:
                 tables[kind] = result
         return cls(tables)
@@ -85,9 +115,20 @@ class MappingDocument:
         }
         return cls(cls.from_schemas(schemas).tables, values.get(_LEGACY_TRIAL))
 
-    def keys_for_setup(self, *, for_add: bool = False) -> dict[str, Any]:
-        """Keep the file spellings, adapting single columns for Add's multiselects."""
-        result = {}
+    def keys_for_setup(
+        self, *, for_add: bool = False, clear: bool = False
+    ) -> dict[str, Any]:
+        """Keep the file spellings, adapting single columns for Add's multiselects.
+
+        With ``clear``, a table setting the document leaves out comes back as
+        ``None``, so that applying it turns off one an earlier setup set."""
+        result: dict[str, Any] = {}
+        if clear:
+            result = {
+                f"{_PREFIXES[kind]}_{key}": None
+                for kind in self.tables
+                for key in sorted(TABLE_SETTING_KEYS)
+            }
         for kind, schema in self.tables.items():
             for key, value in schema.items():
                 if key == "trial":

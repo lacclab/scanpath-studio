@@ -2490,7 +2490,9 @@ class TestVendorExportsAreAutoDetected:
             "fixation_id": "id",
             "x": "x",
         }
-        counts = data_module.input_row_counts(raw, schema, 2)
+        counts = data_module.input_row_counts(
+            data_module.TableKind.FIXATIONS, raw, schema, 2
+        )
         assert (counts["not_fixations"], counts["repeated_samples"]) == (2, 1)
 
     def test_fixation_ids_that_restart_per_screen_stay_apart(self):

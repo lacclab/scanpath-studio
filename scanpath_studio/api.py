@@ -71,6 +71,7 @@ from . import column_names as _cn  # noqa: E402
 from . import data as _data  # noqa: E402
 from . import export as _export  # noqa: E402
 from . import export_formats as _export_formats  # noqa: E402
+from . import text_files as _text_files  # noqa: E402
 from .authoring import is_authored  # noqa: E402
 from .build_info import BuildInfo  # noqa: E402
 from .caller_frames import (  # noqa: E402
@@ -112,9 +113,15 @@ from .corpus_figures import (  # noqa: E402
 )
 from .data_fields import (  # noqa: E402
     ALTERNATIVES,
+    DELIMITER_KEY,
+    DROP_REPEATED_KEY,
+    ENCODING_KEY,
     FIELD,
+    HEADER_KEY,
+    MISSING_CODES_KEY,
     SCREEN_SIZE_KEY,
     SCREEN_SIZE_TABLES,
+    TABLE_SETTING_KEYS,
     UNIT_KEYS,
     TableKind,
     TableName,
@@ -219,11 +226,15 @@ from .source_tables import (  # noqa: E402
     KeptTable,
     KeptUpload,
     file_columns,
+    kept_for_copies,
     new_token,
     pack_files,
     read_as_text,
     recorded_lines,
 )
+from .table_cleaning import as_setting, without_codes  # noqa: E402
+from .table_cleaning import missing_codes as read_codes  # noqa: E402
+from .text_files import TextFormat  # noqa: E402
 from .updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
@@ -480,7 +491,8 @@ def _known_schema_keys(kind: TableName) -> set[str]:
     """Every key a ``kind`` column mapping can set."""
     table = TableKind(kind)
     settings: set[str] = {SCREEN_SIZE_KEY} if table in SCREEN_SIZE_TABLES else set()
-    return {f.key for f in DATA_FIELDS[table]} | {"block"} | UNIT_KEYS[table] | settings
+    settings |= UNIT_KEYS[table] | TABLE_SETTING_KEYS
+    return {f.key for f in DATA_FIELDS[table]} | {"block"} | settings
 
 
 def _unknown_schema_keys(kind: TableName, schema: dict[str, Any]) -> list[str]:
@@ -607,7 +619,13 @@ def _schema_error(
 
 
 def propose_schema(
-    table: TablesLike, kind: str = "words", *, derive: DeriveLike | None = None
+    table: TablesLike,
+    kind: str = "words",
+    *,
+    derive: DeriveLike | None = None,
+    encoding: str | None = None,
+    delimiter: str | None = None,
+    header: bool = True,
 ) -> dict[str, Any]:
     """Find the column mapping auto-detection would use for a raw table.
 
@@ -622,6 +640,10 @@ def propose_schema(
         derive: Columns to make from the file names first, as
             [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s
             ``derive`` makes them, so the mapping can name them.
+        encoding: The encoding of text files, as ``load_scanpath_data`` takes it. It
+            is part of the mapping returned, as are the two below when given.
+        delimiter: What separates the columns of text files.
+        header: ``False`` when the first row of text files holds data.
 
     Returns:
         ``{canonical field: source column}``, with ``None`` for a field it could not
@@ -640,15 +662,23 @@ def propose_schema(
         raise ValueError(
             f"Unknown kind {kind!r}; choose one of {', '.join(_SCHEMA_SPECS)}."
         )
+    settings = _table_settings(
+        missing_codes=None,
+        drop_repeated_rows=False,
+        encoding=encoding,
+        delimiter=delimiter,
+        header=header,
+    )
     frame = as_dataframe(
         table,
         _SCHEMA_SPECS[TableKind(kind)].noun,
         kind=kind if kind in ("words", "fixations") else None,
+        text_format=_text_format(None, settings),
     )
     rules = parse_derive(derive)
     derived = derive_table(frame, TableKind(kind), rules)
     check_all_used(rules, {TableKind(kind): derived})
-    return derived_schema(None, derived, kind)
+    return _with_settings(derived_schema(None, derived, kind), settings)
 
 
 #: The column vocabularies a loader can return frames in.
@@ -765,6 +795,11 @@ def load_scanpath_data(
     derive: DeriveLike | None = None,
     screen_size: tuple[int, int] | str | None = None,
     merge_character_boxes: bool = False,
+    missing_codes: Iterable[float] | None = None,
+    drop_repeated_rows: bool = False,
+    encoding: str | None = None,
+    delimiter: str | None = None,
+    header: bool = True,
     setup_file: SetupFileLike | None = None,
     names: str = NAMES_SOURCE,
     include_source_cells: bool = False,
@@ -874,6 +909,31 @@ def load_scanpath_data(
             mapped word ID (within its trial, participant, text and screen) become
             the box around them. The import screen's *Merge character boxes into
             word boxes*; ``render --merge-character-boxes``.
+        missing_codes: The numbers these files write for "no value", such as
+            ``[-99]``: every cell holding one is read as missing. It applies to
+            the number columns alone, never to the text of a word or the ID of a
+            participant, trial, text or screen. A code only one table uses goes in
+            that table's mapping instead, as ``"missing_codes": [-99]`` in
+            ``word_schema`` or ``fix_schema``. The load warns when a number column
+            repeats a value that looks like a code. ``render --missing-code``.
+        drop_repeated_rows: Leave out each row that repeats an earlier one of its
+            table in every column loaded, as when a release holds the same rows
+            twice. Fixations are compared only with a Timestamp or Fixation ID
+            mapped: without one, two real fixations can be equal. Rows stay by
+            default, and the load warns of them. As a table's own setting,
+            ``"drop_repeated_rows": True`` in its mapping.
+            ``render --drop-repeated-rows``.
+        encoding: The encoding of text files not saved as UTF-8, by the name
+            Python gives it (``"cp1255"`` for Hebrew on Windows). Left out, a
+            file that is not UTF-8 is read as Western European, and the load warns.
+            ``render --encoding``.
+        delimiter: What separates the columns of text files, when it is not
+            found: one character, or ``"space"`` for any run of spaces.
+            ``render --delimiter``.
+        header: ``False`` when the first row of text files holds data rather than
+            column names. The columns are then ``column_1``, ``column_2``, …, for
+            the mapping to name. ``render --no-header``. These three, too, can be
+            a single table's settings, under the same names in its mapping.
         setup_file: A setup saved with the import screen's *Download setup file*:
             its path, or its contents as a dict. It loads the tables as that import
             did: each table's column mapping (where ``word_schema`` /
@@ -901,8 +961,7 @@ def load_scanpath_data(
         ValueError: ``setup_file`` is not JSON or holds no saved setup.
         FileNotFoundError: ``setup_file`` names no file. An ``OSError``.
         data.StimulusJoinError: A stimulus-level Words table shares neither a trial ID
-            nor a ``text_id`` with any trial (or, multipart, with every screen a trial
-            has fixations on). A ``ValueError``.
+            nor a ``text_id`` with any trial. A ``ValueError``.
         data.UnplacedFixationsError: The fixations have no x/y, and not one of their
             word IDs names a word: text IDs the Words table does not have, or numbers
             against a Words table of text IDs. A ``ValueError``.
@@ -932,6 +991,13 @@ def load_scanpath_data(
         merge_character_boxes=merge_character_boxes
         or (setup is not None and setup.merge_character_boxes),
         setup=setup,
+        settings=_table_settings(
+            missing_codes=missing_codes,
+            drop_repeated_rows=drop_repeated_rows,
+            encoding=encoding,
+            delimiter=delimiter,
+            header=header,
+        ),
     )
     given = {
         name: (table, schema)
@@ -949,7 +1015,15 @@ def load_scanpath_data(
         plan = _text_plan(
             kind, _plan_schema(schema, setup, kind), _plan_schema(word_schema, setup)
         )
-        frame = as_dataframe(table, name, plan_for=plan, kind=kind)
+        frame = as_dataframe(
+            table,
+            name,
+            plan_for=plan,
+            kind=kind,
+            text_format=_text_format(
+                _plan_schema(schema, setup, kind), options.settings
+            ),
+        )
         derived[kind] = derive_table(frame, kind, options.derive)
     check_all_used(options.derive, derived)
     loaded = {
@@ -1029,6 +1103,51 @@ class _LoadOptions:
     derive: tuple[Derivation, ...] = ()
     merge_character_boxes: bool = False
     setup: ImportSetup | None = None
+    #: The settings the keywords give each table's mapping (`_table_settings`).
+    settings: Mapping[str, Any] = dc_field(default_factory=dict)
+
+
+def _table_settings(
+    *,
+    missing_codes: Iterable[float] | None,
+    drop_repeated_rows: bool,
+    encoding: str | None,
+    delimiter: str | None,
+    header: bool,
+) -> dict[str, Any]:
+    """The loaders' keywords on how files are written and cleaned, as settings
+    of a table's mapping: only those given. Raises ``ValueError`` for one that
+    cannot be read."""
+    settings: dict[str, Any] = {}
+    if missing_codes is not None:
+        settings[MISSING_CODES_KEY] = missing_codes
+        settings[MISSING_CODES_KEY] = as_setting(read_codes(settings))
+    if drop_repeated_rows:
+        settings[DROP_REPEATED_KEY] = True
+    form = _text_files.text_format(
+        {
+            ENCODING_KEY: encoding,
+            DELIMITER_KEY: delimiter,
+            HEADER_KEY: header,
+        }
+    )
+    return {**settings, **_text_files.format_settings(form)}
+
+
+def _with_settings(
+    schema: dict[str, Any], settings: Mapping[str, Any]
+) -> dict[str, Any]:
+    """``schema`` with each of ``settings`` it does not set itself."""
+    given = {k: v for k, v in settings.items() if schema.get(k) is None}
+    return {**schema, **given} if given else schema
+
+
+def _text_format(
+    schema: dict[str, Any] | None, settings: Mapping[str, Any]
+) -> TextFormat:
+    """How a table's text files are written: its mapping's word, else the
+    loader's keywords'."""
+    return _text_files.text_format(_with_settings(schema or {}, settings))
 
 
 def _setup_derive(setup: ImportSetup | None) -> tuple[Derivation, ...]:
@@ -1071,14 +1190,20 @@ def _plan_schema(
 
 
 def _with_screen_size(
-    schema: dict[str, Any], screen_size: object, frame: pd.DataFrame
+    schema: dict[str, Any],
+    screen_size: object,
+    frame: pd.DataFrame,
+    kind: TableKind = TableKind.FIXATIONS,
 ) -> dict[str, Any]:
     """``schema`` with ``screen_size=`` when ``frame``'s positions are
     fractions of the screen and the mapping gives no screen of its own."""
     if screen_size is None or schema.get(SCREEN_SIZE_KEY) not in (None, ""):
         return schema
     size = _data.declared_screen_size({SCREEN_SIZE_KEY: screen_size})
-    if size is None or _data.screen_fractions(frame, schema) is None:
+    # A missing-value code lies outside the screen, as no fraction does.
+    if size is None or (
+        _data.screen_fractions(without_codes(kind, frame, schema), schema) is None
+    ):
         return schema
     return {**schema, SCREEN_SIZE_KEY: list(size)}
 
@@ -1111,7 +1236,7 @@ def _load_table(
     if schema is None and options.setup is not None:
         schema = options.setup.mapped(kind, frame)
     explicit = schema is not None
-    schema = derived_schema(schema, derived, name)
+    schema = _with_settings(derived_schema(schema, derived, name), options.settings)
     if not words:
         schema = _with_screen_size(schema, options.screen_size, frame)
     _check_mapped_columns(name, frame, schema)
@@ -1125,19 +1250,22 @@ def _load_table(
     boxes = frame
     if words and options.merge_character_boxes:
         boxes = _data.aggregate_char_boxes(frame, schema)
+    keep = _with_optional_fields(
+        options.keep_columns,
+        _data.WORD_OPTIONAL_FIELDS if words else _data.FIX_OPTIONAL_FIELDS,
+    )
     normalized = _data.normalize(
         kind,
         boxes,
         schema if words else _data.fixation_word_mapping(schema, options.word_schema),
-        keep_columns=_with_optional_fields(
-            options.keep_columns,
-            _data.WORD_OPTIONAL_FIELDS if words else _data.FIX_OPTIONAL_FIELDS,
-        ),
+        keep_columns=keep,
         keep_source_cells=options.include_source_cells and not words,
     )
     # Counted, and matched to the manifest's screens, as merged word rows.
     if row_counts is not None:
-        row_counts[name] = _data.input_row_counts(boxes, schema, len(normalized.frame))
+        row_counts[name] = _data.input_row_counts(
+            kind, boxes, schema, len(normalized.frame), keep_columns=keep
+        )
     if options.trial_parts_manifest is not None:
         normalized = normalized._replace(
             frame=apply_trial_parts_manifest(
@@ -1479,6 +1607,11 @@ def load_raw_gaze(
     eye: str | None = None,
     derive: DeriveLike | None = None,
     screen_size: tuple[int, int] | str | None = None,
+    missing_codes: Iterable[float] | None = None,
+    drop_repeated_rows: bool = False,
+    encoding: str | None = None,
+    delimiter: str | None = None,
+    header: bool = True,
     setup_file: SetupFileLike | None = None,
     names: str = NAMES_SOURCE,
     _row_counts: dict[str, Any] | None = None,
@@ -1511,6 +1644,14 @@ def load_raw_gaze(
             fractions of the screen are scaled to, as
             [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s
             ``screen_size`` scales fixations.
+        missing_codes: The numbers the files write for "no value", as
+            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data] takes
+            them, like the four below.
+        drop_repeated_rows: Leave out each sample that repeats an earlier one, when
+            a Timestamp is mapped.
+        encoding: The encoding of text files not saved as UTF-8.
+        delimiter: What separates the columns of text files, when it is not found.
+        header: ``False`` when the first row of text files holds data.
         setup_file: A setup saved with the import screen's *Download setup file*,
             as [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]
             takes it: its Raw gaze mapping (where ``raw_gaze_schema`` is not
@@ -1530,9 +1671,19 @@ def load_raw_gaze(
     _check_names_choice(names)
     setup = None if setup_file is None else read_setup_file(setup_file)
     screen_size = _setup_screen(screen_size, setup)
+    settings = _table_settings(
+        missing_codes=missing_codes,
+        drop_repeated_rows=drop_repeated_rows,
+        encoding=encoding,
+        delimiter=delimiter,
+        header=header,
+    )
     frame = as_dataframe(
         table,
         "raw gaze",
+        text_format=_text_format(
+            _plan_schema(raw_gaze_schema, setup, TableKind.RAW_GAZE), settings
+        ),
         plan_for=_text_plan(
             TableKind.RAW_GAZE,
             _plan_schema(raw_gaze_schema, setup, TableKind.RAW_GAZE),
@@ -1548,7 +1699,10 @@ def load_raw_gaze(
         raw_gaze_schema = setup.mapped(TableKind.RAW_GAZE, frame)
     explicit = raw_gaze_schema is not None
     schema = _with_screen_size(
-        derived_schema(raw_gaze_schema, derived, "raw_gaze"), screen_size, frame
+        _with_settings(derived_schema(raw_gaze_schema, derived, "raw_gaze"), settings),
+        screen_size,
+        frame,
+        TableKind.RAW_GAZE,
     )
     _check_mapped_columns("raw_gaze", frame, schema)
     problems = _data.validate_raw_gaze_schema(schema)
@@ -1556,7 +1710,9 @@ def load_raw_gaze(
         raise _schema_error("raw_gaze", frame, schema, problems, explicit=explicit)
     normalized, names_map = _data.normalize(TableKind.RAW_GAZE, frame, schema)
     if _row_counts is not None:
-        _row_counts["raw_gaze"] = _data.input_row_counts(frame, schema, len(normalized))
+        _row_counts["raw_gaze"] = _data.input_row_counts(
+            TableKind.RAW_GAZE, frame, schema, len(normalized)
+        )
     normalized = _one_eye(normalized, eye, "raw gaze samples")
     if _schemas is not None:
         _schemas["raw_gaze"] = schema
@@ -6799,6 +6955,11 @@ def add_dataset(
     keep_columns: Iterable[str] | None = None,
     derive: DeriveLike | None = None,
     merge_character_boxes: bool = False,
+    missing_codes: Iterable[float] | None = None,
+    drop_repeated_rows: bool = False,
+    encoding: str | None = None,
+    delimiter: str | None = None,
+    header: bool = True,
     setup_file: SetupFileLike | None = None,
     canvas_size: tuple[int, int] | None = None,
     setup: SetupSnapshot | None = None,
@@ -6846,6 +7007,15 @@ def add_dataset(
             columns again and Share → Code writes them.
         merge_character_boxes: As ``load_scanpath_data`` takes it. ✏️ **Edit
             dataset** can turn it off again.
+        missing_codes: The numbers the files write for "no value", as
+            ``load_scanpath_data`` takes them, for all three tables.
+        drop_repeated_rows: Leave out rows that repeat an earlier one, as
+            ``load_scanpath_data`` does. ✏️ **Edit dataset** can change this and
+            ``missing_codes``.
+        encoding: The text files' encoding, as ``load_scanpath_data`` takes it.
+        delimiter: What separates their columns, as ``load_scanpath_data`` takes it.
+        header: Off when the first row of the text files holds data, as
+            ``load_scanpath_data`` takes it.
         setup_file: A setup saved with the import screen's *Download setup file*,
             as ``load_scanpath_data`` takes it, for all three tables. Its recording
             setup is the dataset's when neither ``canvas_size`` nor ``setup`` is
@@ -6906,6 +7076,10 @@ def add_dataset(
     )
     imported = None if setup_file is None else read_setup_file(setup_file)
     keep_columns = _setup_keep_columns(keep_columns, imported)
+    if keep_columns is not None:
+        given = [keep_columns] if isinstance(keep_columns, str) else keep_columns
+        keep_columns = list(given)
+    missing_codes = None if missing_codes is None else list(missing_codes)
     merge = words is not None and (
         merge_character_boxes
         or (imported is not None and imported.merge_character_boxes)
@@ -6928,6 +7102,11 @@ def add_dataset(
             derive=derive,
             screen_size=screen,
             merge_character_boxes=merge,
+            missing_codes=missing_codes,
+            drop_repeated_rows=drop_repeated_rows,
+            encoding=encoding,
+            delimiter=delimiter,
+            header=header,
             setup_file=imported,
             names=NAMES_CANONICAL,
             _schemas=schemas,
@@ -6954,6 +7133,11 @@ def add_dataset(
             raw_gaze_schema=raw_gaze_schema,
             derive=derive,
             screen_size=screen,
+            missing_codes=missing_codes,
+            drop_repeated_rows=drop_repeated_rows,
+            encoding=encoding,
+            delimiter=delimiter,
+            header=header,
             setup_file=imported,
             names=NAMES_CANONICAL,
             _schemas=schemas,
@@ -6982,6 +7166,8 @@ def add_dataset(
         *(["trial_parts_manifest"] if trial_parts_manifest else []),
     ]
     recipe.update(_derive_recipe(derived, schemas))
+    if keep := kept_for_copies(schemas, keep_columns or ()):
+        recipe["keep"] = keep
     payload = {
         "words": words_df,
         "fixations": fixations_df,
@@ -7012,6 +7198,7 @@ def add_dataset(
             keep_columns,
             trial_parts_manifest,
             derived,
+            schemas=schemas,
             aggregate=merge,
         ),
     }
@@ -7097,11 +7284,13 @@ def _kept_files(
     trial_parts_manifest: dict[str, Any] | None,
     derived: Mapping[TableKind, Derived] | None = None,
     *,
+    schemas: Mapping[str, Any] | None = None,
     aggregate: bool = False,
 ) -> dict[str, Any]:
     """``{KEPT_UPLOAD_KEY: copy}`` — a copy of the files `add_dataset` read
     the tables from, by table with the caller's mapping, which ✏️ Edit dataset
-    reads again as the add read them, under an edited mapping — or ``{}`` when
+    reads again as the add read them, under an edited mapping (``schemas``, each
+    table's mapping in full, states how its text files are written) — or ``{}`` when
     a converted copy would not give the dataset: any table given as a data
     frame, or the frames shaped by a trial parts manifest after
     normalization."""
@@ -7119,12 +7308,13 @@ def _kept_files(
         if not all(isinstance(item, (str, os.PathLike)) for item in items):
             return {}
         read_kind = None if kind is TableKind.RAW_GAZE else kind
+        form = _text_files.text_format((schemas or {}).get(str(kind), schema))
         files, headers = [], []
         for item in items:
             # Named as `data.read_tables` labels the file it reads, so reading
             # the copy again tags its rows the same (`data.source_labels`).
             file = KeptFile(_data.table_input_label(item), Path(item).read_bytes())
-            headers.append(file_columns((file,), read_kind))
+            headers.append(file_columns((file,), read_kind, form))
             # Compressed at once: the copy holds a fifth of the file or less.
             files.extend(pack_files((file,)))
         # What `load_scanpath_data` keeps; raw gaze keeps its own fields.

@@ -12,6 +12,7 @@ there is none. The API, the CLI and the settings-file reader share them.
 from __future__ import annotations
 
 import difflib
+import warnings
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TypedDict, Unpack
@@ -25,6 +26,7 @@ from .column_names import ColumnNames
 from .data_fields import TableName
 from .keyword_check import check_keywords
 from .multipart import SCREEN_ID, part_catalog, screen_rows
+from .text_files import AUTOMATIC, TextFormat
 
 TableLike = pd.DataFrame | str | Path
 TablesLike = TableLike | list["TableLike"]
@@ -36,8 +38,12 @@ def as_dataframe(
     *,
     plan_for: Callable[[Sequence[str]], _data.ReadPlan] | None = None,
     kind: TableName | None = None,
+    text_format: TextFormat = AUTOMATIC,
 ) -> pd.DataFrame:
-    """Read paths, archives or normalized caller frames for the API and recipes."""
+    """Read paths, archives or normalized caller frames for the API and recipes.
+
+    What a read noticed about its files (rows it skipped, an encoding it had to
+    guess) is a ``UserWarning``; the import screen shows the same lines."""
     if isinstance(table, pd.DataFrame):
         # A frame this API returned under the dataset's own names goes back to
         # the internal names it was normalized under, so loading it again
@@ -51,7 +57,12 @@ def as_dataframe(
                 f"{label} table not found: {item} (looked in {Path.cwd()})"
             )
     # A zip holding both EyeLink reports gives each table its own.
-    return _data.read_tables(items, plan_for=plan_for, kind=kind)
+    frame = _data.read_tables(
+        items, plan_for=plan_for, kind=kind, text_format=text_format
+    )
+    for note in _data.pop_read_notes(frame):
+        warnings.warn(f"{label}: {note}", UserWarning, stacklevel=3)
+    return frame
 
 
 def column_preview(frame: pd.DataFrame, limit: int = 40) -> str:

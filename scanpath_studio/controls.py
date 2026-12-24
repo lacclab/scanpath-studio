@@ -153,6 +153,7 @@ from .figure_style import (
     SACCADE_DASH_OPTIONS,
     SACCADE_DIRECTION_CLASSES,
     SACCADE_WIDTH_BOUNDS,
+    SELECTED_WORD_STYLES,
     SELF_SCALED_HEATMAP_STYLES,
     SNAP_POSITION_BOUNDS,
     STIMULUS_IMAGE_OFFSET_BOUNDS,
@@ -188,7 +189,7 @@ from .rail_form import (
     split_row,
     using_form,
 )
-from .rail_settings import resolved_background_color
+from .rail_settings import SELECTION_STYLES, resolved_background_color
 from .session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_COUNT,
@@ -203,6 +204,7 @@ from .session_keys import (
     GLOBAL_SACCADE_OPACITY,
     LEGEND_PARAMS,
     PARAM_LINK_DEFAULTS,
+    SELECTION_STATE_KEYS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_FIX_RANGE,
@@ -809,6 +811,8 @@ _VIZ_WIDGET_DEFAULTS = {
     # Session State API" warning when a restore pre-sets them.
     "global_critical_span_style": "None",
     "global_span_border_color": "#000000",
+    # The marks of the fixations and words picked by hand.
+    **{f"global_{name}": field_default(name) for name in SELECTION_STYLES},
     # Fixation classification (viz-only). SHORT / LONG / OUTSIDE-THE-TEXT / BLINK
     # each get a mode (Off | Highlight | Hide); Highlight overlays a marker in
     # the chosen symbol+colour, Hide hides them from the plot only (reading
@@ -833,6 +837,8 @@ _VIZ_WIDGET_DEFAULTS = {
     # the selected trial's fixation count, so `_render_fix_range_slider`
     # resolves/clamps the concrete range at render time.
     "single_fix_range": None,
+    # Whether the figure itself marks the items picked by hand.
+    **{included: False for _names, included in SELECTION_STATE_KEYS.values()},
     # Whether that window survives a trial change. Off = the window belongs to
     # the trial it was drawn on (switching trials shows the whole new trial); on
     # = re-apply it to every trial, clamped to each one's length. Pinned here so
@@ -918,8 +924,11 @@ def _render_fixation_cleaning(
     comparing: bool = False,
     show_markers: bool = True,
     secondary_available: set[str] | None = None,
+    selection_gate: str | None = None,
 ) -> None:
-    """Show the four fixation rules, with marker styling shared by A and B."""
+    """Show the four fixation rules and the fixations picked by hand, with
+    marker styling shared by A and B. ``selection_gate`` is why this view marks
+    no picked fixation, if it doesn't."""
     ss = st.session_state
     # Separating the marker styles leaves enough room to show each rule and
     # its threshold even in the narrower comparison tabs.
@@ -964,7 +973,24 @@ def _render_fixation_cleaning(
                 label_visibility="collapsed",
             )
 
-    if prefix != "global":
+    if prefix == "global":
+        cols = st.columns(
+            (rule_widths[0], sum(rule_widths[1:])),
+            gap=LABEL_GAP,
+            vertical_alignment="center",
+        )
+        row_label(
+            cols[0],
+            "Selected",
+            gated_help(
+                "The fixations you pick in the figure or the data panel.",
+                selection_gate,
+            ),
+        )
+        _draw_include_selection(
+            cols[1], "selected_fixations", disabled=selection_gate is not None
+        )
+    else:
         if any(
             ss.get(f"{prefix}_fixclass_{cat}_mode") == "Highlight"
             for cat in FIXATION_FLAG_CATEGORIES
@@ -1015,6 +1041,46 @@ def _render_fixation_cleaning(
                 disabled=not active,
                 label_visibility="collapsed",
             )
+        cols = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
+        row_label(cols[0], "Selected", gated_help(None, selection_gate))
+        edit_model(
+            cols[1].selectbox,
+            "Selected marker",
+            options=list(FIXATION_FLAG_MARKERS),
+            format_func=FIXATION_FLAG_MARKERS.__getitem__,
+            key="global_selected_fixation_symbol",
+            disabled=selection_gate is not None,
+            label_visibility="collapsed",
+        )
+        edit_model(
+            cols[2].color_picker,
+            "Selected color",
+            key="global_selected_fixation_color",
+            disabled=selection_gate is not None,
+            label_visibility="collapsed",
+        )
+
+
+def _draw_include_selection(
+    host: DeltaGenerator, name: str, *, disabled: bool = False
+) -> None:
+    """The switch that makes the picked fixations or words (``name``, their
+    figure option) part of the figure itself."""
+    edit_model(
+        host.checkbox,
+        "Include in exports",
+        key=SELECTION_STATE_KEYS[name][1],
+        disabled=disabled,
+        help="Keep the marks in exported figures, shared links and settings "
+        "files. When off, they show only here.",
+    )
+
+
+def _selection_gate(facts: _RailFacts) -> str | None:
+    """Why the figure on screen marks no item picked by hand, if it doesn't."""
+    if facts.mode is Mode.STATIC:
+        return None
+    return "Selected items are marked on a single still figure."
 
 
 def _fixation_filter_badge(prefix: str = "global") -> str:
@@ -6782,6 +6848,7 @@ def _draw_fixation_filters(
             )
             if rows.fix.shown and facts.secondary_markers
             else None,
+            selection_gate=_selection_gate(facts),
         )
 
 
@@ -7270,7 +7337,35 @@ def _draw_word_highlight_rows(
             disabled=span_off_disabled or not show_labels,
             label_visibility="collapsed",
         )
+    _draw_selected_word_rows(form, facts)
     _draw_phrase_rows(facts.trial_words, span_on=span_on)
+
+
+def _draw_selected_word_rows(form: Form, facts: _RailFacts) -> None:
+    """How the words picked by hand are marked, and whether exports keep them."""
+    gate = _selection_gate(facts)
+    disabled, _ = form.grey(gate is not None or not facts.primary_words, None)
+    style_col, color_col = form.row(
+        "Selected",
+        gated_help("The words you pick in the figure or the data panel.", gate),
+        split=(0.75, 0.25),
+    )
+    edit_model(
+        style_col.selectbox,
+        "Selected word style",
+        options=list(SELECTED_WORD_STYLES),
+        key="global_selected_word_style",
+        disabled=disabled,
+        label_visibility="collapsed",
+    )
+    edit_model(
+        color_col.color_picker,
+        "Selected word color",
+        key="global_selected_word_color",
+        disabled=disabled,
+        label_visibility="collapsed",
+    )
+    _draw_include_selection(form.sub(None), "selected_words", disabled=disabled)
 
 
 def _draw_phrase_rows(words: pd.DataFrame | None, *, span_on: bool) -> None:

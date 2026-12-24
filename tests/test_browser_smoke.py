@@ -2786,6 +2786,39 @@ def test_fixation_click_selects_the_matching_table_row(app_url, browser):
         page.context.close()
 
 
+def test_marked_words_get_their_color_back_as_the_panel_closes(app_url, browser):
+    """Words marked by text color are the figure's own text, tinted: closing the
+    panel restores them, and opening it marks them again."""
+    page = _open(
+        browser,
+        f"{app_url}/?ui=full&source=synthetic&animate=0&data_panel=aois"
+        "&selected_word_style=Mark text&selected_word_color=%23009e73",
+    )
+
+    def expect_tinted(count: int) -> None:
+        text = _plot_frame(page, "single").locator(
+            ".scatterlayer text[style*='rgb(0, 158, 115)']"
+        )
+        sync_api.expect(text).to_have_count(count, timeout=30000)
+
+    toggle = page.locator(".st-key-data_panel_toggle button").first
+    try:
+        frame = _plot_frame(page, "single")
+        frame.locator("g.sps-data-link").wait_for(state="attached", timeout=30000)
+        frame.locator(".scatterlayer text").nth(1).click(force=True)
+        expect_tinted(1)
+        _settle(page)
+        toggle.click()
+        _settle(page)
+        expect_tinted(0)
+        toggle.click()
+        _settle(page)
+        expect_tinted(1)
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
 def test_modifier_click_adds_to_the_selection_and_takes_out(app_url, browser):
     """Cmd/Ctrl+click opens a closed panel, then adds and removes one at a time."""
     page = _open(browser, f"{app_url}/?ui=full&source=synthetic&animate=0")
@@ -2833,6 +2866,14 @@ def test_modifier_click_adds_to_the_selection_and_takes_out(app_url, browser):
         )
         _settle(page)
         expect_rings(1)
+        # A closed panel keeps the selection, and the next one adds to it.
+        page.locator(".st-key-data_panel_toggle button").first.click()
+        _settle(page)
+        expect_rings(0)
+        click(6)
+        sync_api.expect(panel.get_by_text("2 fixations", exact=True)).to_be_visible(
+            timeout=30000
+        )
         assert page.errors == []
     finally:
         page.context.close()
@@ -2863,7 +2904,8 @@ def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
               }];
               const picks = [], parentElement = document.body;
               const run = (selected, pick_nonce, table = 'Fixations') => link({
-                data: { plot_id: 'plot', table, open: true, orders: ['1', '2', '3'], selected, pick_nonce },
+                data: { plot_id: 'plot', table, open: true, orders: ['1', '2', '3'], selected, pick_nonce,
+                        style: { shape: 'circle-open', color: '#FFC400', included: false }, ring_scales: { 'circle-open': 1 } },
                 parentElement, setTriggerValue: (_, value) => picks.push(value),
               });
               const click = (x) => {

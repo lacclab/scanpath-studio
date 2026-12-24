@@ -2433,3 +2433,15 @@ def test_check_distinguishes_empty_unkeyed_and_clean_rows(
     assert counts["missing_id_columns"] == (["trial_id"] if read > eligible else [])
     cli.main([*args, "--json"])
     assert json.loads(capsys.readouterr().out) == report["findings"] == []
+
+
+def test_picked_items_are_refused_for_a_set_of_screens(tmp_path):
+    """Their numbers name one screen's items, so a set of screens is refused
+    by name, not by the first screen without them."""
+    output = str(tmp_path / "out.html")
+    for screens in (["--all-screens"], ["--screens", "Paragraph"]):
+        with pytest.raises(SystemExit, match="Render that screen with --screen"):
+            cli.main(
+                ["render", "--sample", *screens]
+                + ["--selected-fixations", "15", "-o", output]
+            )

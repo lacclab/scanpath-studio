@@ -58,7 +58,8 @@ from .fields import panel_field
 from .icons import ICONS
 from .metadata import Grain
 from .rail_settings import build_figure_settings
-from .session_keys import SINGLE_COMPARE_TOGGLE
+from .selection import included_selection
+from .session_keys import SELECTION_READING, SINGLE_COMPARE_TOGGLE
 from .widget_model import ModelMenu
 
 if TYPE_CHECKING:
@@ -781,6 +782,14 @@ def bundle_figure_settings(
         target, uri = replacement
         bulk_settings["stimulus_image_upload_target"] = target.page
         bulk_settings["stimulus_image_upload_uri"] = uri
+    # The items picked by hand go on the figure of the reading they are in.
+    reading = st.session_state.get(SELECTION_READING)
+    picked = included_selection(st.session_state)
+    if picked and isinstance(reading, tuple):
+        _dataset, participant, trial, screen = reading
+        bulk_settings.update(
+            picked, picked_items_reading=(str(participant), str(trial), screen)
+        )
     bulk_settings["data_source"] = current_dataset_token()
     bulk_settings["data_source_label"] = current_dataset_name()
     bulk_settings["dataset_references"] = dataset_credit.references(st.session_state)

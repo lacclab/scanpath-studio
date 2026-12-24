@@ -763,6 +763,27 @@ def test_a_plot_setting_only_redraws_the_figure(view, work):
     work.check_drawn_sizes()
 
 
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("panel", ["Fixations", "AOIs"])
+def test_picking_and_styling_items_the_figure_leaves_out_does_no_work(panel, work):
+    """Until *Include in exports* is on, the marks are the browser's own."""
+    from scanpath_studio.data_panel import TABLE_KEYS
+
+    at = _drawn(VIEW_SCANPATH, {"single_data_panel": panel})
+    for changed in (
+        {TABLE_KEYS[panel]: {"selection": {"rows": [1, 2], "columns": []}}},
+        {"global_selected_fixation_color": "#123456"},
+        {"global_selected_word_style": "Underline"},
+    ):
+        work.reset()
+        for key, value in changed.items():
+            at.session_state[key] = value
+        at.run()
+        assert not at.exception, at.exception
+        redone = {name: n for name, n in work.items() if name != "drawing"}
+        assert not redone, f"{changed} redid: {redone}"
+
+
 def _hashed_and_grouped(monkeypatch) -> dict[str, list[int]]:
     """The rows of every frame hashed or whose reading keys are grouped from
     now on, by the function that did it."""

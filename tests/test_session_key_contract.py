@@ -398,6 +398,8 @@ def test_deep_link_seeds_frozen_state_keys():
             "saccade_render_mode": "Arc",
             "saccade_source": "Recorded",
             "saccade_style": "Dashed",
+            "selected_fixation_symbol": "square-open",
+            "selected_word_style": "Underline",
             "y_axis_title_position": "above",
         }
     )
@@ -447,6 +449,7 @@ def _share_query_app():
 
     from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
     from scanpath_studio.session_keys import (
+        SELECTION_STATE_KEYS,
         SHARE_FLOAT_PARAMS,
         SHARE_FLOAT_RANGE_PARAMS,
         SHARE_INT_PARAMS,
@@ -478,6 +481,10 @@ def _share_query_app():
         "compare": {"participant_id": "p2", "trial_id": "t2"},
     }
     st.session_state[SINGLE_ANIMATE] = True
+    # Picked items go on the link only while the figure marks them.
+    for picked, included in SELECTION_STATE_KEYS.values():
+        st.session_state[picked] = ["2"]
+        st.session_state[included] = True
 
     query, caveats = _build_share_query(ONESTOP_REGIME_CHOICES["ordinary"])
     st.session_state["_query"] = query
@@ -719,6 +726,10 @@ def _restore_config_app():
             # branch runs and both background keys are exercised.
             "background_color": "#abcdef",
             "span_border_color": "#000000",
+            "selected_fixation_symbol": "square-open",
+            "selected_fixation_color": "#009e73",
+            "selected_word_style": "Underline",
+            "selected_word_color": "#009e73",
         },
         "labels": {
             "show_title": True,
@@ -777,6 +788,8 @@ def _restore_config_app():
             "trial_id": "t1",
             "fixation_window": [2, 4],
             "window_all_trials": False,
+            "selected_fixations": ["2"],
+            "selected_words": ["3"],
             # Scanpaths B, C and D, each with a screen.
             "compared": [
                 {

@@ -32,6 +32,8 @@ NOT_A_DESIGN_SETTING = {
     "plot_setting_finder",
     "plot_filter_readings",
     "plot_editor_tabs",
+    # Whether the figure marks this reading's picked fixations and words.
+    *(included for _names, included in sk.SELECTION_STATE_KEYS.values()),
     # The rail's fold chevrons: how the column is laid out, not the figure.
     *(f"rail_{name}_fold" for name in controls.RAIL_SECTIONS),
     # The right-click menus' scripts: they report a pick, they hold no setting.

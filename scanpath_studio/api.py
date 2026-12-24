@@ -2778,6 +2778,37 @@ def _check_column_options(
         )
 
 
+def _check_picked_items(
+    overrides: dict[str, Any], *, words: pd.DataFrame, fixations: pd.DataFrame
+) -> None:
+    """Raise when ``selected_fixations`` or ``selected_words`` names an item
+    the reading does not have. An empty table is not checked."""
+    from .selection import fixation_names, names_of_words, picked_names
+
+    if not (overrides.get("selected_fixations") or overrides.get("selected_words")):
+        return
+    numbered = (
+        chart_axes.event_keys(_data.in_fixation_order(fixations)["order_in_trial"])
+        if "order_in_trial" in fixations.columns
+        else []
+    )
+    for name, present, what in (
+        ("selected_fixations", fixation_names(numbered), "fixation numbers"),
+        ("selected_words", names_of_words(words), "word IDs"),
+    ):
+        unknown = [
+            item
+            for item in picked_names(overrides.get(name))
+            if present and item not in set(present)
+        ]
+        if unknown:
+            raise ValueError(
+                f"{name} (--{name.replace('_', '-')} on the CLI) names "
+                f"{', '.join(map(repr, unknown[:5]))}, which this reading does not "
+                f"have. Its {what} run from {present[0]!r} to {present[-1]!r}."
+            )
+
+
 def _apply_drift_correction(
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
@@ -3340,6 +3371,7 @@ def plot_scanpath(
     _check_column_options(
         figure_overrides, words=trial_words, fixations=trial_fixations
     )
+    _check_picked_items(figure_overrides, words=trial_words, fixations=trial_fixations)
     if isinstance(canvas_size, DatasetCanvas):
         canvas_size = canvas_size.for_screen(
             selected_screen, trial_words, trial_fixations, raw_gaze
@@ -6244,6 +6276,11 @@ def _bundle_figure_overrides(
         raise ValueError(
             "show_connectors and connector_y describe one reading's fixations. "
             "Use plot_scanpath for a figure with explicit drift connectors."
+        )
+    if {"selected_fixations", "selected_words"} & figure_overrides.keys():
+        raise ValueError(
+            "selected_fixations and selected_words name one reading's items. "
+            "Use plot_scanpath for a figure that marks them."
         )
     return figure_overrides
 

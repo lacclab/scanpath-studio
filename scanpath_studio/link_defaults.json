@@ -261,5 +261,13 @@
    "@fixation_count",
    "@gaze_sample_count"
   ]
+ },
+ {
+  "settings": {
+   "selected_fixation_color": "#FFC400",
+   "selected_fixation_symbol": "circle-open",
+   "selected_word_color": "#FFC400",
+   "selected_word_style": "Shade box"
+  }
  }
 ]

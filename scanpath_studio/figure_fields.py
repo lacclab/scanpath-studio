@@ -48,10 +48,14 @@ from .figure_style import (
     DEFAULT_SACCADE_ARROW_SIZE,
     DEFAULT_SACCADE_OPACITY,
     DEFAULT_SACCADE_WIDTH,
+    DEFAULT_SELECTED_WORD_STYLE,
+    DEFAULT_SELECTION_COLOR,
+    DEFAULT_SELECTION_SYMBOL,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
     DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
+    FIXATION_FLAG_MARKERS,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
@@ -67,6 +71,7 @@ from .figure_style import (
     SACCADE_DASH_OPTIONS,
     SACCADE_SOURCES,
     SACCADE_WIDTH_BOUNDS,
+    SELECTED_WORD_STYLES,
     TICK_STEP_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
     TRAIL_LENGTH_BOUNDS,
@@ -78,6 +83,7 @@ from .figure_style import (
     WORD_LABEL_COLOR,
     Y_TITLE_POSITIONS,
 )
+from .selection import picked_names
 
 
 @dataclass(frozen=True)
@@ -255,6 +261,14 @@ class FigureSettings:
     #: ``None`` gives B the same ``fixation_flags`` as A.
     fixation_flags_b: dict[str, dict[str, object]] | None = None
     span_border_color: str = "#000000"
+    #: The fixations and words picked by hand (`selection`), marked on the
+    #: still figure in a style of their own.
+    selected_fixations: Sequence[str] | None = None
+    selected_fixation_symbol: str = DEFAULT_SELECTION_SYMBOL
+    selected_fixation_color: str = DEFAULT_SELECTION_COLOR
+    selected_words: Sequence[str] | None = None
+    selected_word_style: str = DEFAULT_SELECTED_WORD_STYLE
+    selected_word_color: str = DEFAULT_SELECTION_COLOR
     line_spacing: float = DEFAULT_LINE_SPACING
     scale_text_to_boxes: bool = True
     background_image: str | None = None
@@ -527,7 +541,10 @@ class Pair(_Field):
 
 @dataclass(frozen=True, kw_only=True)
 class Many(_Field):
-    """A list of names."""
+    """A list of names. ``picked``: of fixations or words picked by hand
+    (`selection.picked_names`)."""
+
+    picked: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1047,6 +1064,48 @@ FIELDS: tuple[Field, ...] = (
     Color(
         "span_border_color",
         help="Box color under --critical-span-style mark-border (default: #000000).",
+        metavar="COLOR",
+    ),
+    Many(
+        "selected_fixations",
+        views=STATIC_ONLY,
+        picked=True,
+        help="Mark these fixations, named by their index in the trial: "
+        "26,33 marks the 26th and the 33rd. In a trial that repeats an index, "
+        "26:2 is the second fixation 26.",
+    ),
+    Choice(
+        "selected_fixation_symbol",
+        views=STATIC_ONLY,
+        values=tuple(FIXATION_FLAG_MARKERS),
+        help="Shape drawn around the --selected-fixations; x and star are drawn on "
+        f"their centers (default: {DEFAULT_SELECTION_SYMBOL}).",
+    ),
+    Color(
+        "selected_fixation_color",
+        views=STATIC_ONLY,
+        help="Color of the --selected-fixations' marks "
+        f"(default: {DEFAULT_SELECTION_COLOR}).",
+        metavar="COLOR",
+    ),
+    Many(
+        "selected_words",
+        views=STATIC_ONLY,
+        picked=True,
+        help="Mark these words, named by their Word ID: 2,4.",
+    ),
+    Choice(
+        "selected_word_style",
+        views=STATIC_ONLY,
+        values=SELECTED_WORD_STYLES,
+        help="How the --selected-words are marked: shade-box tints and outlines "
+        "their boxes, mark-text recolors them, mark-border outlines their boxes, "
+        "underline draws a line under them (default: shade-box).",
+    ),
+    Color(
+        "selected_word_color",
+        views=STATIC_ONLY,
+        help=f"Color of the --selected-words' marks (default: {DEFAULT_SELECTION_COLOR}).",
         metavar="COLOR",
     ),
     Number(
@@ -1587,6 +1646,8 @@ def _in_bounds(label: str, lo: float, hi: float, number: float, given: object) -
 
 def _parse_as(name: str, label: str, value: object) -> object:
     match BY_NAME.get(name):
+        case Many(picked=True):
+            return picked_names(value) or None
         case Many() if isinstance(value, Iterator):
             # An export and its reproduction both need to read these names.
             return list(value)

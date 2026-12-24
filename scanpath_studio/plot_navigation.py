@@ -69,6 +69,16 @@ _DESTINATIONS = {
         "plot_menu_filter",
         None,
     ),
+    "Mark the selected fixations, and include them in exports": (
+        "Layers",
+        "plot_menu_filter",
+        "plot_detail_highlight_markers",
+    ),
+    "Mark the selected words, and include them in exports": (
+        "Layers",
+        "plot_menu_stim",
+        "plot_detail_stim_highlight",
+    ),
     "Marker shapes and colors for highlighted fixations": (
         "Layers",
         "plot_menu_filter",
@@ -167,7 +177,14 @@ def _open_setting() -> None:
     choice = ss.get("plot_setting_finder")
     if choice is None:
         return
-    tab, menu, detail = _DESTINATIONS[choice]
+    open_destination(*_DESTINATIONS[choice])
+    ss["plot_setting_finder"] = None
+
+
+def open_destination(tab: str | None, menu: str | None, detail: str | None) -> None:
+    """Open the settings menu ``menu`` on its ``tab``, with its section
+    ``detail`` unfolded, and close the others."""
+    ss = st.session_state
     ss["_plot_finder_used"] = True
     for _, key, _ in _DESTINATIONS.values():
         if key and ss.get(key):
@@ -180,7 +197,6 @@ def _open_setting() -> None:
         ss[detail] = True
         if detail == "plot_detail_highlight_markers":
             ss["plot_filter_readings"] = "Reading A"
-    ss["plot_setting_finder"] = None
 
 
 def render_setting_finder(host: DeltaGenerator) -> None:

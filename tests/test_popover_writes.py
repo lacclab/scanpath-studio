@@ -75,9 +75,9 @@ def _states() -> list[tuple[str, Mapping[str, object], str]]:
 #: Plain writes to a popover key: ``module.function`` → the keys it writes,
 #: and why the browser's echo cannot undo them.
 ALLOWED = {
-    "plot_navigation._open_setting": (
+    "plot_navigation.open_destination": (
         {"plot_filter_readings"},
-        "the setting finder's callback opens the menu and section holding the "
+        "the callback opens the menu and section holding the "
         "widget in the same write, so the widget mounts with the written value",
     ),
     "tabs._apply_anim_quality": (

@@ -163,6 +163,22 @@ FIXATION_FLAG_MARKERS = {
     "triangle-up-open": "△ Triangle",
     "triangle-down-open": "▽ Triangle (down)",
 }
+#: How far each open shape is drawn beyond the marker it goes round, as a
+#: multiple of the marker's diameter: enough for its sides to clear the
+#: marker. A cross and a star are drawn on the marker's center instead.
+FIXATION_RING_SCALES = {
+    "circle-open": 1.0,
+    "square-open": 1.0,
+    "diamond-open": 1.1,
+    "triangle-up-open": 1.8,
+    "triangle-down-open": 1.8,
+}
+
+#: The marks of the fixations and words picked by hand.
+DEFAULT_SELECTION_COLOR = "#FFC400"
+DEFAULT_SELECTION_SYMBOL = "circle-open"
+SELECTED_WORD_STYLES = ("Shade box", "Mark text", "Mark border", "Underline")
+DEFAULT_SELECTED_WORD_STYLE = SELECTED_WORD_STYLES[0]
 
 
 WORD_BOX_COLOR = "#6c757d"

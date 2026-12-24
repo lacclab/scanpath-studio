@@ -279,6 +279,12 @@
     "y_axis_title_position": "global_y_axis_title_position",
     "y_field": "global_y_field",
     "y_tick_suffix": "global_y_tick_suffix",
-    "trial_summary_fields": "trial_chip_fields"
+    "trial_summary_fields": "trial_chip_fields",
+    "selected_fixation_color": "global_selected_fixation_color",
+    "selected_fixation_symbol": "global_selected_fixation_symbol",
+    "selected_word_color": "global_selected_word_color",
+    "selected_word_style": "global_selected_word_style",
+    "selected_fixations": "single_selected_fixations",
+    "selected_words": "single_selected_words"
   }
 }

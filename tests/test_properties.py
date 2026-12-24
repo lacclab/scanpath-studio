@@ -51,6 +51,7 @@ from scanpath_studio import (
     plots,
     presets,
     rail_form,
+    selection,
     settings_document,
     settings_kinds,
     trial_filters_ui,
@@ -171,6 +172,12 @@ def test_shared_field_lists_preserve_exact_names_and_order(fields):
     for param in settings_kinds._FIELD_LIST_PARAMS:
         key = param + ("_json" if as_json else "")
         assert settings_kinds.read_link_value(key, value)[1] == fields
+
+
+@given(st.lists(st.text(max_size=30).map(str.strip).filter(bool), max_size=8))
+def test_picked_names_read_back_as_a_link_writes_them(names):
+    names = list(dict.fromkeys(names))
+    assert selection.read_names(selection.write_names(names)) == names
 
 
 # The spellings a setting's own menu offers, and text that looks like each

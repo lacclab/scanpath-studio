@@ -31,6 +31,7 @@ from .figure_style import (
 from .link_names import LINK_ALIASES
 from .plots import FigureSettings, normalize_legend_layout
 from .preprocessing import DEFAULT_PREPROCESSING
+from .selection import included_selection
 from .session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_FIX_RANGES,
@@ -38,6 +39,7 @@ from .session_keys import (
     DESIGN_FLOAT_PARAMS,
     DESIGN_INT_PARAMS,
     DESIGN_TOGGLE_PARAMS,
+    SELECTION_STATE_KEYS,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_LAYOUT,
     SINGLE_COMPARE_STIMULUS,
@@ -247,6 +249,7 @@ def build_plot_config(
             state, SINGLE_COMPARE_FIX_RANGE, "compare_full_fix_range"
         ),
         all_trials=bool(state.get("single_fix_range_all_trials")),
+        picked=included_selection(state),
         compare_styles=compare_styles,
     )
     return jsonable(
@@ -304,6 +307,7 @@ def _view_document(
     window: list[int] | None = None,
     window_b: list[int] | None = None,
     all_trials: bool = False,
+    picked: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Encode the selected readings and portable figure options for either writer."""
     selection: dict[str, Any] = {
@@ -311,6 +315,7 @@ def _view_document(
         "trial_id": view.trial,
         "fixation_window": window,
         "window_all_trials": all_trials,
+        **{name: (picked or {}).get(name) for name in SELECTION_STATE_KEYS},
     }
     if view.screen:
         selection["screen_id"] = view.screen
@@ -444,6 +449,7 @@ def render_plot_config(
         data_source=settings.get("data_source_label", settings.get("data_source")),
         app_version=build_info().version,
         comparison=comparison,
+        picked={name: settings.get(name) for name in SELECTION_STATE_KEYS},
         compare_styles=settings.get("compare_styles")
         if comparison is not None
         else None,

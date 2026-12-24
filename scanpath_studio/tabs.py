@@ -285,6 +285,7 @@ from scanpath_studio.readings import (
     trial_id_layout,
     trial_id_shown,
 )
+from scanpath_studio.selection import included_selection
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_EXTRA_SLOTS,
@@ -8511,6 +8512,11 @@ def _cached_static_figure(
     # so it keys no rebuild.
     for name in TEXT_STYLE_FIELDS:
         build_inputs.pop(name, None)
+    # Nor does it read how items picked by hand are marked while it marks none.
+    for item, style in (("fixation", "symbol"), ("word", "style")):
+        if not build_inputs.get(f"selected_{item}s"):
+            build_inputs.pop(f"selected_{item}_{style}", None)
+            build_inputs.pop(f"selected_{item}_color", None)
     _amend_snippet_settings(static_settings)
     build_inputs["raw_gaze"] = reading.raw_gaze
     if chart_axes.ELAPSED in (static_settings.x_field, static_settings.y_field):
@@ -10865,6 +10871,10 @@ def _illustrated_settings(
     )
     viz_settings["illustration_reasons"] = label_reasons
     figure_settings["illustration_reasons"] = label_reasons
+    # The items picked by hand, while they are part of the figure: only the
+    # single still figure marks them.
+    if mode is Mode.STATIC:
+        figure_settings.update(included_selection(st.session_state))
     # No label drawn: the text is a no-op, so it must not bust the figure cache.
     if not label_reasons:
         figure_settings["illustration_text"] = ""
@@ -11093,6 +11103,9 @@ def _plan_figure(ctx: _ViewContext, rail: _RailResult) -> _FigurePlan | None:
         return None
     plan = _plan_compare(ctx, rail, base)
     window = _window_fixations(ctx, viz_settings)
+    data_panel.bind_selection(
+        _panel_scope(ctx, window), ctx.trial.reading.words, window.fixations
+    )
     render_settings = _illustrated_settings(ctx, rail, base, window, plan)
     drift = _correct_drift(ctx, viz_settings, window)
     _render_view_reading_labels(ctx, rail.modes.compare_labels, drift)
@@ -11580,13 +11593,24 @@ def _draw_view_comparison(
         )
 
 
+def _panel_scope(ctx: _ViewContext, window: _FixWindow) -> tuple[object, ...]:
+    """The reading the data panel's selection belongs to, and its window."""
+    selected_participant, selected_trial, _ = ctx.selected
+    return (
+        current_dataset_token(),
+        selected_participant,
+        selected_trial,
+        ctx.trial.reading.screen,
+        window.fix_range if window.windowed else None,
+    )
+
+
 def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
     """The data panel beside the figure, or the link that opens it."""
     mode = ctx.compare.mode
     reading = ctx.trial.reading
     layout = ctx.selection.layout
     data_panel_slot = layout.data_panel_slot
-    selected_participant, selected_trial, _ = ctx.selected
     window = figure.window
     plot_fixations = figure.drift.plot_fixations
     spatial = figure.base.fields == ("x", "y")
@@ -11605,17 +11629,12 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
         plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY) if linkable else None,
         spatial=spatial,
         marks=marks,
+        styles=data_panel.selection_styles(figure.settings),
         note=None
         if mode is Mode.STATIC
         else "Select rows here. To highlight them in the figure, use a single static plot.",
     )
-    scope = (
-        current_dataset_token(),
-        selected_participant,
-        selected_trial,
-        reading.screen,
-        window.fix_range if window.windowed else None,
-    )
+    scope = _panel_scope(ctx, window)
     if data_panel_slot is None:
         # Under the figure: it draws nothing, but the still figure has it and
         # a replay doesn't, and above the figure its block would move the

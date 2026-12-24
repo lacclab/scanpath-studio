@@ -129,6 +129,7 @@ from .session_keys import (
     MULTI_N_COLS,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_STATE_KEYS,
+    SELECTION_STATE_KEYS,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_LAYOUT,
     SINGLE_COMPARE_SCREEN_ID,
@@ -360,6 +361,10 @@ _FIXATION_WINDOW = (
     "reading opens first, where the slider clamps it and silently hides "
     "fixations."
 )
+_PICKED = (
+    "The fixations and words picked in the figure belong to the reading they "
+    "were picked in, as the fixation window does."
+)
 #: Keys a link or a settings file restores that the cache leaves out, each with
 #: the reason. Any other such key must be in `_SESSION_KEYS`:
 #: `tests/test_saved_state_contract.py` fails on one that is in neither.
@@ -376,6 +381,7 @@ NOT_CACHED: dict[str, str] = {
         "A one-shot handoff that the trial picker resolves; the cache keeps the "
         "reading it resolves to (single_trial_id)."
     ),
+    **{key: _PICKED for keys in SELECTION_STATE_KEYS.values() for key in keys},
     SINGLE_FIX_RANGE: _FIXATION_WINDOW,
     "single_fix_range_user_set": _FIXATION_WINDOW,
     SINGLE_COMPARE_FIX_RANGE: _FIXATION_WINDOW,

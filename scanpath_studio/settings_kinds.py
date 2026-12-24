@@ -57,6 +57,7 @@ from .figure_style import (
     canonical_legend_position,
 )
 from .link_names import LINK_ALIASES, option_name, state_key
+from .selection import read_names, write_names
 
 #: The longest figure text (title, caption, Illustration label, legend label) a
 #: link may carry, and the longest value any other param may. Far beyond
@@ -167,6 +168,10 @@ _FIELD_LIST_PARAMS = (
     "fixation_hover_fields",
     "trial_summary_fields",
 )
+
+
+#: The params whose value is a list of picked fixations or words.
+_PICKED_PARAMS = ("selected_fixations", "selected_words")
 
 
 def _saccade_classes_value(value: object) -> list[str]:
@@ -717,6 +722,12 @@ def _settings() -> dict[str, Setting | None]:
             ("global_fixation_colorscale", "global_heatmap_colorscale"),
             Custom(check=_colorscale_value),
         ),
+        # The fixations and words picked by hand, by name.
+        **dict.fromkeys(
+            ("single_selected_fixations", "single_selected_words"),
+            Custom(read=read_names),
+        ),
+        "global_selected_word_style": _words("selected_word_style", "word mark"),
         "single_playback_speed": Custom(check=parse_playback_speed),
         "global_heatmap_style": Choice(
             ff.choice("heatmap_style").values,
@@ -788,6 +799,10 @@ _UNLINKED: dict[str, Setting] = {
             "single_compare_fix_range_user_set",
             "single_compare2_fix_range_user_set",
             "single_compare3_fix_range_user_set",
+            # Whether the picked items are part of the figure: a link that
+            # carries them says so by carrying them.
+            "single_export_selected_fixations",
+            "single_export_selected_words",
         ),
         Toggle(),
     ),
@@ -855,6 +870,19 @@ def _wire_type(setting: Setting) -> WireType:
     return WireType.VALUE
 
 
+def _encode_list(
+    key: str, value: tuple[object, ...] | list[object]
+) -> tuple[str, str] | None:
+    """A list of values on the wire: the param that carries it and its text."""
+    names = [str(item) for item in value]
+    if key in _PICKED_PARAMS:
+        return (key, write_names(names)) if names else None
+    if key in _FIELD_LIST_PARAMS:
+        fields, as_json = encode_field_list(names)
+        return f"{key}_json" if as_json else key, fields
+    return key, ",".join(names)
+
+
 @dataclass(frozen=True)
 class LinkField:
     """One setting on the wire: the option it sets, its released param, its
@@ -879,10 +907,7 @@ class LinkField:
                 )
             case WireType.VALUE | WireType.INT:
                 if isinstance(value, (tuple, list)):
-                    if key in _FIELD_LIST_PARAMS:
-                        fields, as_json = encode_field_list(value)
-                        return f"{key}_json" if as_json else key, fields
-                    return key, ",".join(map(str, value))
+                    return _encode_list(key, value)
                 if value == "":
                     return None
         return None if value is None else (key, str(value))

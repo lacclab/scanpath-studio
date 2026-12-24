@@ -91,7 +91,8 @@ _SECTIONS = {
     "labels": _fields("show_title show_caption title_pattern caption_pattern"),
     "highlighting": _fields(
         "critical_span_style highlight_column fixation_flags highlight_text_color "
-        "background_color span_border_color"
+        "background_color span_border_color selected_fixation_symbol "
+        "selected_fixation_color selected_word_style selected_word_color"
     ),
     "design": {
         name: LINK_ALIASES.get(name, name)

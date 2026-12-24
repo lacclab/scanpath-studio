@@ -796,8 +796,10 @@ def test_a_menu_closed_before_the_server_answers_stays_closed(held_line):
         assert menu.get_attribute("aria-expanded") == "false"
 
 
-def test_a_menu_opened_again_before_the_server_answers_stays_open(held_line):
-    """The late replies say open, closed and open: the reader's last word."""
+@pytest.mark.parametrize("drag_out", [False, True])
+def test_a_menu_opened_again_before_the_server_answers_stays_open(held_line, drag_out):
+    """The late replies say open, closed and open: the reader's last word. A
+    press inside the menu let go outside it does not close it."""
     page = held_line.page
     menu = page.locator(".st-key-plot_menu_fix button").first
     held_line.holding = True
@@ -806,6 +808,12 @@ def test_a_menu_opened_again_before_the_server_answers_stays_open(held_line):
     ):
         act()
         held_line.wait_for_answer(runs)
+    if drag_out:
+        box = page.locator('[data-testid="stPopoverBody"]').bounding_box()
+        page.mouse.move(box["x"] + 8, box["y"] + 8)
+        page.mouse.down()
+        page.mouse.move(box["x"] - 60, box["y"] + 8)
+        page.mouse.up()
     held_line.release()
     _settle(page)
     assert menu.get_attribute("aria-expanded") == "true"

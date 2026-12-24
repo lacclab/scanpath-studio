@@ -12,7 +12,8 @@
  * can also close one that was closed and opened again, and the reply after it
  * opens it as asked. The listeners follow Streamlit's own rules: the trigger
  * toggles its popover, and Escape or a click outside every popover closes
- * those that are open. What is remembered is the popover, since one with a
+ * those that are open, unless the click began with a press inside one, as a
+ * slider let go outside does. What is remembered is the popover, since one with a
  * `help` tip is drawn with two triggers.
  *
  * The click that shuts one popover is outside every other, so the one the
@@ -28,6 +29,7 @@ var OVERLAY = '[data-st-overlay-root="true"]';
 var FINDER = ".st-key-plot_setting_finder";
 var closed = new WeakSet();
 var shutting = false;
+var pressedInside = false;
 function near(target, selector) {
     return target instanceof Element ? target.closest(selector) : null;
 }
@@ -39,9 +41,16 @@ function closeOpen() {
         if (expanded(trigger)) { closed.add(trigger.closest(POPOVER)); }
     });
 }
+document.addEventListener("pointerdown", function (event) {
+    // Not the press `shut` makes up.
+    if (event.isTrusted) { pressedInside = !!near(event.target, OVERLAY); }
+}, true);
 document.addEventListener("click", function (event) {
-    if (shutting || near(event.target, OVERLAY)) { return; }
+    if (shutting) { return; }
     var trigger = near(event.target, TRIGGER);
+    var inside = near(event.target, OVERLAY) || (pressedInside && !trigger);
+    pressedInside = false;
+    if (inside) { return; }
     closeOpen();
     if (trigger && !expanded(trigger)) {
         closed.delete(trigger.closest(POPOVER));

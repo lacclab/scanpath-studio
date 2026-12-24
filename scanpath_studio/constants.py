@@ -446,9 +446,7 @@ ONESTOP_FONT_PX = 19 / (1234 / 2048)
 # Public OneStop (OSF download-on-demand) — distinct from the env-var
 # ONESTOP_CHOICE server bundle. Each reading regime is its own dataset in the
 # flat data-source picker, holding every part of that regime; these are their
-# registry labels. Named constants (not inline strings) so the deep-link /
-# Share contract in url_state.py and data_source.py can reference them
-# without importing app.py's PUBLIC_DATASET_REGISTRY.
+# stored names, which `onestop.ONESTOP` builds its datasets from.
 ONESTOP_PUBLIC_DEFAULT_DIR = "data/OneStop"
 ONESTOP_REGIME_LABELS = {
     "ordinary": "Ordinary reading",
@@ -469,20 +467,9 @@ ONESTOP_REGIME_SOURCE_TOKENS = {
     regime: f"onestop_{regime}" for regime in ONESTOP_REGIME_LABELS
 }
 
-#: Stable short names shared by the public corpus registry and script links.
-PUBLIC_CORPUS_NAMES = {
-    POTEC_CHOICE: "PoTeC",
-    **{
-        ONESTOP_REGIME_CHOICES[regime]: f"OneStop · {label}"
-        for regime, label in ONESTOP_REGIME_LABELS.items()
-    },
-}
-
-#: Every built-in data-source label, which no added dataset may take: the
-#: fixed sources and every public corpus. ``app.reserved_source_names`` reads
-#: the same set from the live registry; this copy is for callers that must not
-#: import the app (`api.add_dataset`), and a test holds the two equal.
-RESERVED_SOURCE_NAMES = frozenset(
+#: The data-source labels that are not public corpora's, which no added dataset
+#: may take (`corpora.RESERVED_SOURCE_NAMES` adds those).
+FIXED_SOURCE_NAMES = frozenset(
     {
         UPLOAD_CHOICE,
         AUTHOR_CHOICE,
@@ -491,9 +478,7 @@ RESERVED_SOURCE_NAMES = frozenset(
         SYNTHETIC_CHOICE,
         PUBLIC_DATASETS_CHOICE,
         NO_DATASET_CHOICE,
-        POTEC_CHOICE,
         ONESTOP_CHOICE,
-        *ONESTOP_REGIME_CHOICES.values(),
     }
 )
 
@@ -533,11 +518,6 @@ def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
     if token is None or any(wanted == str(mine).strip().casefold() for mine in own()):
         return name
     return token
-
-
-def onestop_regime_for_choice(choice: str | None) -> str | None:
-    """The regime a OneStop dataset label names, else ``None``."""
-    return next((r for r, c in ONESTOP_REGIME_CHOICES.items() if c == choice), None)
 
 
 VIEW_SCANPATH = "Scanpath Visualization"

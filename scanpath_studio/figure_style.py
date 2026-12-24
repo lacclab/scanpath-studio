@@ -29,7 +29,7 @@ CHART_FONT_FAMILY = "'Source Sans', 'Source Sans 3', 'Source Sans Pro', sans-ser
 # The canvas a figure falls back to when its source declares no screen and none
 # is estimated from the data: an upload before its Recording-setup step, or data
 # with no extent. It is a common 1440p monitor, the same size as OneStop's
-# (`datasets.ONESTOP_MONITOR`, where that monitor is cited); a source's own
+# (`onestop.ONESTOP_MONITOR`, where that monitor is cited); a source's own
 # screen is looked up in `dataset_setup.resolve_source_monitor`.
 DEFAULT_FIGURE_SIZE = (2560, 1440)
 

@@ -53,6 +53,8 @@ from typing import Any, SupportsFloat, SupportsInt, assert_never, cast, overload
 
 from .column_names import encode_field_list
 from .compared_readings import ComparedReading
+from .corpora import CORPORA, find_corpus
+from .corpus_spec import LoaderOption, PublicCorpus
 from .figure_defaults import expand_palette, figure_options
 from .figure_fields import (
     BY_NAME,
@@ -123,13 +125,13 @@ _API_FUNCTION = {
 # ---------------------------------------------------------------------------
 #: Source kinds. Each one knows how to write *both* halves of its loader — the
 #: Python call and the CLI flags — so a new data source is one entry in
-#: `_SOURCE_WRITERS` rather than a branch in each emitter.
+#: `_SOURCE_WRITERS` rather than a branch in each emitter. A public corpus is a
+#: kind too, named by its `corpora.CORPORA` key.
 SOURCE_DEMO = "demo"
 SOURCE_EXAMPLE = "example"
 SOURCE_SYNTHETIC = "synthetic"
 SOURCE_FILES = "files"
 SOURCE_AUTHOR = "author"
-SOURCE_POTEC = "potec"
 SOURCE_ONESTOP = "onestop"
 SOURCE_MULTIPLEYE = "multipleye"
 #: A dataset recorded as raw gaze alone — no words or fixations table,
@@ -185,19 +187,15 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
     2560×1440 monitor, and the Python snippet ``api.figure_code`` writes must
     too, rather than estimate a screen from the data extents. ``None`` means
     the screen is read off the data."""
-    if kind in (SOURCE_DEMO, SOURCE_ONESTOP):
+    if kind == SOURCE_DEMO:
         # The demo is a subset of OneStop, so it shares OneStop's monitor.
-        from .datasets import ONESTOP_MONITOR
-
-        return ONESTOP_MONITOR
+        kind = SOURCE_ONESTOP
+    if (corpus := find_corpus(kind)) is not None:
+        return corpus.screen
     if kind == SOURCE_EXAMPLE:
         from .example_study import SCREEN_SIZE
 
         return SCREEN_SIZE
-    if kind == SOURCE_POTEC:
-        from .datasets import POTEC_MONITOR
-
-        return POTEC_MONITOR
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None
@@ -340,33 +338,41 @@ def _author_python(source: SnippetSource) -> list[str]:
     return [f"words, fixations = sps.load_authored_scanpath({_py(str(path))})"]
 
 
-def _potec_python(source: SnippetSource) -> list[str]:
+def _corpus_options(
+    corpus: PublicCorpus, source: SnippetSource
+) -> list[tuple[LoaderOption, str | list[str]]]:
+    """The loader options a public corpus' snippet states: the ones chosen, and
+    the default of each other one that has one."""
+    stated: list[tuple[LoaderOption, str | list[str]]] = []
+    for option in corpus.options:
+        if value := source.options.get(option.keyword) or option.default:
+            stated.append(
+                (option, list(map(str, value)) if option.repeatable else str(value))
+            )
+    return stated
+
+
+def _corpus_python(corpus: PublicCorpus, source: SnippetSource) -> list[str]:
+    options = _corpus_options(corpus, source)
+    arguments = [
+        _py(_root(source, corpus.folder)),
+        *(f"{option.keyword}={_py(value)}" for option, value in options),
+    ]
+    if corpus.downloads(source.options):
+        arguments.append("download=True")
     return [
-        "words, fixations = sps.load_potec(",
-        f"    {_py(_root(source, 'data/PoTeC'))}, download=True",
+        f"words, fixations = sps.load_{corpus.key}(",
+        *(f"    {argument}," for argument in arguments),
         ")",
     ]
 
 
-def _onestop_python(source: SnippetSource) -> list[str]:
-    lines = [
-        "words, fixations = sps.load_onestop(",
-        f"    {_py(_root(source, 'data/OneStop'))},",
-    ]
-    for name, default in (("regime", "ordinary"), ("variant", "public")):
-        value = source.options.get(name)
-        if value:
-            lines.append(f"    {name}={_py(str(value))},")
-        else:
-            lines.append(f"    {name}={_py(default)},")
-    parts = source.options.get("parts") or ["Paragraph"]
-    lines.append(f"    parts={_py([str(p) for p in parts])},")
-    # The public reports are an OSF download; the lacclab variant reads a local
-    # export and rejects `download=True`, so it is written per variant.
-    if str(source.options.get("variant") or "public") == "public":
-        lines.append("    download=True,")
-    lines.append(")")
-    return lines
+def _corpus_cli(corpus: PublicCorpus, source: SnippetSource) -> list[str]:
+    argv: list[str] = [f"--{corpus.key}", _root(source, corpus.folder)]
+    for option, value in _corpus_options(corpus, source):
+        for one in value if isinstance(value, list) else [value]:
+            argv += [f"--{corpus.key}-{option.flag}", one]
+    return argv
 
 
 #: The folder a MultiplEYE snippet loads when the dataset was uploaded, and so
@@ -420,19 +426,6 @@ def _files_cli(source: SnippetSource) -> list[str]:
 
 def _author_cli(source: SnippetSource) -> list[str]:
     return ["--authoring", str(source.options.get("path") or "scanpath.json")]
-
-
-def _potec_cli(source: SnippetSource) -> list[str]:
-    return ["--potec", _root(source, "data/PoTeC")]
-
-
-def _onestop_cli(source: SnippetSource) -> list[str]:
-    argv = ["--onestop", _root(source, "data/OneStop")]
-    argv += ["--onestop-regime", str(source.options.get("regime") or "ordinary")]
-    argv += ["--onestop-variant", str(source.options.get("variant") or "public")]
-    for part in source.options.get("parts") or ["Paragraph"]:
-        argv += ["--onestop-part", str(part)]
-    return argv
 
 
 def _multipleye_cli(source: SnippetSource) -> list[str]:
@@ -793,8 +786,10 @@ _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
     SOURCE_SYNTHETIC: (_synthetic_python, None),
     SOURCE_FILES: (_files_python, _files_cli),
     SOURCE_AUTHOR: (_author_python, _author_cli),
-    SOURCE_POTEC: (_potec_python, _potec_cli),
-    SOURCE_ONESTOP: (_onestop_python, _onestop_cli),
+    **{
+        corpus.key: (partial(_corpus_python, corpus), partial(_corpus_cli, corpus))
+        for corpus in CORPORA
+    },
     SOURCE_MULTIPLEYE: (_multipleye_python, _multipleye_cli),
     SOURCE_RAW_GAZE: (_raw_gaze_only_python, _raw_gaze_only_cli),
     SOURCE_UPLOAD: (_upload_python, _upload_cli),

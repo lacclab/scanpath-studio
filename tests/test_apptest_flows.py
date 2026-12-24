@@ -992,22 +992,22 @@ class TestRecoveryCachePanelFlow:
         size and folder, and its own 🗑
         deletes its files — only after a confirmation, and only its files —
         and **Select dataset** stops offering it."""
-        from scanpath_studio import datasets
+        from scanpath_studio import potec
         from scanpath_studio.constants import POTEC_CHOICE
 
-        potec = tmp_path / "downloads" / "PoTeC"
-        tsv = potec / "eyetracking_data" / "scanpaths" / "reader1.tsv"
+        folder = tmp_path / "downloads" / "PoTeC"
+        tsv = folder / "eyetracking_data" / "scanpaths" / "reader1.tsv"
         tsv.parent.mkdir(parents=True)
         tsv.write_bytes(b"x" * 2048)
-        (potec / "notes.txt").write_text("mine")
+        (folder / "notes.txt").write_text("mine")
         from scanpath_studio.persistence import save_state
         from tests.test_persistence import _dataset
 
         save_state({"_datasets": {"Corpus": _dataset()}}, tmp_path / "cache")
-        monkeypatch.setenv("SCANPATH_STUDIO_DOWNLOAD_DIR", str(potec.parent))
+        monkeypatch.setenv("SCANPATH_STUDIO_DOWNLOAD_DIR", str(folder.parent))
         monkeypatch.setenv("SCANPATH_LOCAL_FS", "1")
         monkeypatch.setattr(
-            datasets,
+            potec,
             "potec_present",
             lambda root: (Path(root) / "eyetracking_data").is_dir(),
         )
@@ -1017,7 +1017,7 @@ class TestRecoveryCachePanelFlow:
         assert {"Dataset downloads", "Your session"} <= {h.value for h in at.subheader}
         assert "**Corpus** · " in body
         assert "**PoTeC**" in body
-        assert any(f"2.0 KB · `{potec}`" in c.value for c in at.caption)
+        assert any(f"2.0 KB · `{folder}`" in c.value for c in at.caption)
         assert POTEC_CHOICE in at.session_state["_data_source_entries"]
 
         at.button(key="saved_here_delete_0").click()
@@ -1031,7 +1031,7 @@ class TestRecoveryCachePanelFlow:
         _rerun(at, view=VIEW_DATA)
         assert not at.exception, at.exception
         assert not tsv.exists()
-        assert (potec / "notes.txt").is_file()
+        assert (folder / "notes.txt").is_file()
         assert "Deleted the downloaded PoTeC (2.0 KB)" in " ".join(
             str(t.value) for t in at.toast
         )

@@ -40,7 +40,6 @@ from .code_snippet import (
     SOURCE_DEMO,
     SOURCE_EXAMPLE,
     SOURCE_ONESTOP,
-    SOURCE_POTEC,
     SOURCE_SYNTHETIC,
     SOURCE_UNKNOWN,
     UNKNOWN_SOURCE_NOTE,
@@ -73,7 +72,6 @@ from .constants import (
     EXAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
-    ONESTOP_REGIME_SOURCE_TOKENS,
     PUBLIC_DATASETS_CHOICE,
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
@@ -81,7 +79,6 @@ from .constants import (
     VIEW_SCANPATH,
     builtin_token,
     drift_correction_enabled,
-    onestop_regime_for_choice,
     plural,
     preprocessing_enabled,
     upload_identity,
@@ -94,6 +91,7 @@ from .controls import (
     fresh_settings,
     numeric_field_options,
 )
+from .corpora import LINK_TOKENS, find_dataset
 from .data import share_dataset_fingerprint
 from .data_source import current_dataset_token
 from .dataset_identity import (
@@ -1020,7 +1018,7 @@ def _linked_compare_source_kind(params: Mapping[str, str]) -> str | None:
     if (
         COMPARE_CORPUS_PARAM in params
         or source == CORPUS_SOURCE_TOKEN
-        or source in ONESTOP_REGIME_SOURCE_TOKENS.values()
+        or source in LINK_TOKENS
     ):
         return "public"
     return None
@@ -3663,30 +3661,18 @@ def _corpus_root(key: str, placeholder: str, *, downloadable: bool = False) -> s
 def _corpus_snippet_source(data_choice: str) -> SnippetSource | None:
     """A public corpus or the OneStop server bundle, or ``None`` for any
     other dataset."""
-    corpus_label, spec = _selected_corpus(data_choice)
-    short = str(spec.get("short") or "")
-    if short == "PoTeC":
+    corpus_label, _ = _selected_corpus(data_choice)
+    label = corpus_label or data_choice
+    if (found := find_dataset(label)) is not None:
+        corpus, dataset = found
         return SnippetSource(
-            kind=SOURCE_POTEC,
-            label=corpus_label,
-            options={
-                "root": _corpus_root("potec_dir", "data/PoTeC", downloadable=True)
-            },
-        )
-    if regime := onestop_regime_for_choice(corpus_label or data_choice):
-        # One regime's dataset — every part, from the public release.
-        from scanpath_studio import datasets
-
-        return SnippetSource(
-            kind=SOURCE_ONESTOP,
-            label=corpus_label or data_choice,
+            kind=corpus.key,
+            label=label,
             options={
                 "root": _corpus_root(
-                    "onestop_public_dir", "data/OneStop", downloadable=True
+                    f"{corpus.folder_prefix}_dir", corpus.folder, downloadable=True
                 ),
-                "regime": regime,
-                "variant": "public",
-                "parts": datasets.onestop_regime_parts(regime),
+                **dataset.options,
             },
         )
     if data_choice != ONESTOP_CHOICE:

@@ -697,10 +697,10 @@ def test_render_potec_conflicts_with_other_inputs():
 def test_render_potec_narrows_by_the_text_in_a_reader_text_trial(tmp_path, monkeypatch):
     """A PoTeC trial is ``<reader>_<text>``; ``-t 0_b0`` loads text b0
     and renders that reader's reading of it."""
-    from scanpath_studio import datasets
+    from scanpath_studio import potec
 
     calls = []
-    real = datasets.load_potec
+    real = potec.load_potec
 
     def fake_load_potec(root, **kwargs):
         calls.append(kwargs)
@@ -708,7 +708,7 @@ def test_render_potec_narrows_by_the_text_in_a_reader_text_trial(tmp_path, monke
 
     root = tmp_path / "potec"
     _write_tiny_potec(root)
-    monkeypatch.setattr(datasets, "load_potec", fake_load_potec)
+    monkeypatch.setattr(potec, "load_potec", fake_load_potec)
     out_file = tmp_path / "out.html"
     cli.main(
         ["render", "--potec", str(root), "-p", "0", "-t", "0_b0", "-o", str(out_file)]

@@ -194,9 +194,9 @@ def test_the_table_says_when_stats_counts_the_demo_standing_in(monkeypatch):
     """A corpus that isn't on disk: its row keeps its published counts while
     Stats counts the sample data shown in its place — the note says so even
     with no filter on."""
-    from scanpath_studio import datasets
+    from scanpath_studio import potec
 
-    monkeypatch.setattr(datasets, "potec_present", lambda root: False)
+    monkeypatch.setattr(potec, "potec_present", lambda root: False)
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
     at.session_state["data_source_choice"] = "PoTeC — Potsdam Textbook Corpus"
     pin_data_view(at, section="Dataset library")

@@ -33,12 +33,10 @@ from .constants import (
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     ONESTOP_CHOICE,
-    ONESTOP_REGIME_CHOICES,
-    ONESTOP_REGIME_SOURCE_TOKENS,
-    PUBLIC_CORPUS_NAMES,
     SYNTHETIC_CHOICE,
     drift_correction_enabled,
 )
+from .corpora import LINK_TOKENS, PUBLIC_DATASET_NAMES
 from .figure_fields import BY_NAME, Context
 from .figure_style import (
     BACKGROUND_PRESETS,
@@ -677,12 +675,7 @@ SHAREABLE_SOURCES = {
     **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
     **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},
     ONESTOP_CHOICE: "onestop",
-    # The public OneStop corpus (OSF download-on-demand) is shareable too: one
-    # dataset per regime, each its own token (`onestop_<regime>`).
-    **{
-        ONESTOP_REGIME_CHOICES[regime]: token
-        for regime, token in ONESTOP_REGIME_SOURCE_TOKENS.items()
-    },
+    **{choice: token for token, choice in LINK_TOKENS.items()},
 }
 
 
@@ -792,14 +785,14 @@ def builtin_source_params(
     (``{source: name}``); its full registry label is accepted too.
     """
     registry = {
-        choice: {"short": short} for choice, short in PUBLIC_CORPUS_NAMES.items()
+        choice: {"short": short} for choice, short in PUBLIC_DATASET_NAMES.items()
     }
     wanted = name.casefold()
 
     def named(choice: str) -> bool:
         shown = (
             choice,
-            PUBLIC_CORPUS_NAMES.get(choice, BUILTIN_SHOWN_NAMES.get(choice, choice)),
+            PUBLIC_DATASET_NAMES.get(choice, BUILTIN_SHOWN_NAMES.get(choice, choice)),
             aliases.get(choice) if aliases else None,
         )
         return any(str(n).casefold() == wanted for n in shown if n)

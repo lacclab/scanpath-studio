@@ -19,7 +19,12 @@ import pytest
 
 from scanpath_studio import controls, dialogs, trial_filters_ui, uploads
 from scanpath_studio import menu as menu_mod
-from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, DEMO_CHOICE
+from scanpath_studio.constants import (
+    DATASET_NAME_MAX_CHARS,
+    DEMO_CHOICE,
+    ONESTOP_REGIME_CHOICES,
+    POTEC_CHOICE,
+)
 from scanpath_studio.data import read_sample_raw_gaze
 from scanpath_studio.icons import ICONS
 from scanpath_studio.session_keys import CorpusSection
@@ -35,6 +40,7 @@ from tests.conftest import (
     armed_dialog,
     editor_key,
     editor_owners,
+    empty_corpus_folders,
     open_data_view,
     open_dataset_editor,
     picked_trial_id,
@@ -1056,9 +1062,9 @@ class TestDatasetTable:
         """On the hosted demo, clicking a public corpus that isn't on the server
         leaves the open dataset alone and says where the corpus does open,
         rather than opening the bundled demo in its place."""
-        from scanpath_studio import datasets
+        from scanpath_studio import potec
 
-        monkeypatch.setattr(datasets, "potec_present", lambda root: False)
+        monkeypatch.setattr(potec, "potec_present", lambda root: False)
         monkeypatch.setenv("SCANPATH_LOCAL_FS", "0")
         at = self._at()
         self._click(at, f"dataset_open_{self._slug(self.POTEC)}")
@@ -1068,9 +1074,9 @@ class TestDatasetTable:
         assert any("desktop app" in str(m.value) for m in at.markdown)
 
     def test_a_local_install_still_opens_a_corpus_it_can_download(self, monkeypatch):
-        from scanpath_studio import datasets
+        from scanpath_studio import potec
 
-        monkeypatch.setattr(datasets, "potec_present", lambda root: False)
+        monkeypatch.setattr(potec, "potec_present", lambda root: False)
         at = self._at()
         self._click(at, f"dataset_open_{self._slug(self.POTEC)}")
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -1349,9 +1355,9 @@ class TestDatasetTable:
         place, and the table must not count those demo rows as PoTeC's
         *loaded* figures — or remember them. The row keeps its published
         figures, with *Not downloaded* as a state of its own."""
-        from scanpath_studio import datasets
+        from scanpath_studio import potec
 
-        monkeypatch.setattr(datasets, "potec_present", lambda root: False)
+        monkeypatch.setattr(potec, "potec_present", lambda root: False)
         token = "PoTeC — Potsdam Textbook Corpus"
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = token
@@ -1365,9 +1371,9 @@ class TestDatasetTable:
         assert row["Participants"] == 75
 
     def _status_with(self, monkeypatch, *, opened: str, present: bool) -> str:
-        from scanpath_studio import datasets
+        from scanpath_studio import potec
 
-        monkeypatch.setattr(datasets, "potec_present", lambda root: present)
+        monkeypatch.setattr(potec, "potec_present", lambda root: present)
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = opened
         pin_data_view(at)
@@ -1397,14 +1403,14 @@ class TestDatasetTable:
 
     def test_the_open_dataset_says_one_sentence_and_its_home_page(self):
         """An unavailable PoTeC keeps its home page and identifies the demo recordings on display."""
-        from scanpath_studio import datasets
+        from scanpath_studio import potec
 
         token = "PoTeC — Potsdam Textbook Corpus"
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = token
         pin_data_view(at)
         with pytest.MonkeyPatch.context() as mp:
-            mp.setattr(datasets, "potec_present", lambda root: False)
+            mp.setattr(potec, "potec_present", lambda root: False)
             at.run(timeout=90)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         captions = [str(c.value) for c in at.caption]
@@ -1970,23 +1976,23 @@ class TestUnmappedRawDataView:
         """A public corpus whose files are here is offered in the flat source
         picker like any other dataset (its own tagged entry); one that isn't
         is not, and is found in the Dataset library instead."""
-        from scanpath_studio import dataset_registry, datasets
+        from scanpath_studio import dataset_registry, onestop, potec
 
         monkeypatch.delenv("SCANPATH_PUBLIC_DATASETS", raising=False)
-        monkeypatch.setattr(datasets, "potec_present", lambda root: True)
-        monkeypatch.setattr(datasets, "onestop_present", lambda *a, **k: False)
+        monkeypatch.setattr(potec, "potec_present", lambda root: True)
+        monkeypatch.setattr(onestop, "onestop_present", lambda *a, **k: False)
         at = _make_apptest(synthetic=True)
         at.run(timeout=30)
         source = [s for s in at.selectbox if s.key == "data_source_picker"]
         assert source, "data source picker not found"
         # Options are formatted labels like "🌐 PoTeC".
         assert "🌐 PoTeC" in source[0].options
-        onestop = [
+        regimes = [
             spec["short"]
             for label, spec in dataset_registry.public_dataset_registry().items()
-            if label != dataset_registry.POTEC_CHOICE
+            if label != POTEC_CHOICE
         ]
-        assert not any(any(s in o for s in onestop) for o in source[0].options)
+        assert not any(any(s in o for s in regimes) for o in source[0].options)
 
     def test_public_datasets_hidden_when_disabled(self, monkeypatch):
         """Setting SCANPATH_PUBLIC_DATASETS=0 hides the public corpora."""
@@ -2010,7 +2016,7 @@ class TestUnmappedRawDataView:
         on the default."""
         import pandas as pd
 
-        from scanpath_studio import dataset_registry, datasets
+        from scanpath_studio import dataset_registry, potec
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2037,11 +2043,11 @@ class TestUnmappedRawDataView:
             }
         )
         monkeypatch.setattr(
-            datasets, "potec_raw_frames", lambda *a, **k: (words, fixations)
+            potec, "potec_raw_frames", lambda *a, **k: (words, fixations)
         )
         # Pretend the corpus is already on disk so the loader takes the real load
         # path (no Download button) instead of falling back to the demo.
-        monkeypatch.setattr(datasets, "potec_present", lambda *a, **k: True)
+        monkeypatch.setattr(potec, "potec_present", lambda *a, **k: True)
 
         at = _make_apptest()
         # Each public corpus is a first-class entry in the flat source picker
@@ -2070,7 +2076,7 @@ class TestUnmappedRawDataView:
         """
         import pandas as pd
 
-        from scanpath_studio import app, dataset_registry, datasets
+        from scanpath_studio import app, dataset_registry, potec
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2097,9 +2103,9 @@ class TestUnmappedRawDataView:
             }
         )
         monkeypatch.setattr(
-            datasets, "potec_raw_frames", lambda *a, **k: (words, fixations)
+            potec, "potec_raw_frames", lambda *a, **k: (words, fixations)
         )
-        monkeypatch.setattr(datasets, "potec_present", lambda *a, **k: True)
+        monkeypatch.setattr(potec, "potec_present", lambda *a, **k: True)
         message = "Multipart reports contain orphan screens: no words for ['p2']"
         normalize = uploads.normalize_pair
 
@@ -2153,11 +2159,7 @@ class TestUnmappedRawDataView:
         # this, a dev machine that has already downloaded a corpus (e.g. OneStop
         # to data/OneStop) would load the full report — tens–hundreds of MB — and
         # blow the class timeout, since the loader reads the real default dir.
-        for const in (
-            "ONESTOP_PUBLIC_DEFAULT_DIR",
-            "POTEC_DEFAULT_DIR",
-        ):
-            monkeypatch.setattr(dataset_registry, const, str(tmp_path / const.lower()))
+        empty_corpus_folders(monkeypatch, tmp_path)
         for label in dataset_registry.public_dataset_registry():
             at = _make_apptest()
             at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
@@ -2214,7 +2216,7 @@ class TestUnmappedRawDataView:
         potec_key = next(
             k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k
         )
-        onestop_key = dataset_registry.ONESTOP_REGIME_CHOICES["ordinary"]
+        onestop_key = ONESTOP_REGIME_CHOICES["ordinary"]
         for key in (potec_key, onestop_key):
             monkeypatch.setitem(
                 dataset_registry.PUBLIC_DATASET_REGISTRY[key],
@@ -2384,7 +2386,7 @@ class TestUnmappedRawDataView:
         potec_key = next(
             k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k
         )
-        onestop_key = dataset_registry.ONESTOP_REGIME_CHOICES["ordinary"]
+        onestop_key = ONESTOP_REGIME_CHOICES["ordinary"]
         monkeypatch.setitem(
             dataset_registry.PUBLIC_DATASET_REGISTRY[potec_key],
             "loader",

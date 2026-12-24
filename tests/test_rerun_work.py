@@ -25,6 +25,7 @@ from __future__ import annotations
 import shutil
 import sys
 from collections import Counter
+from importlib import import_module
 from pathlib import Path
 
 import pandas as pd
@@ -40,7 +41,6 @@ from scanpath_studio import (
     corpus_tab,
     data,
     dataset_editor,
-    datasets,
     measures,
     persistence,
     plots,
@@ -61,6 +61,7 @@ from scanpath_studio.constants import (
     VIEW_DATA,
     VIEW_SCANPATH,
 )
+from scanpath_studio.corpora import CORPORA
 from scanpath_studio.corpus_datasets import _filter_key
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
@@ -71,6 +72,11 @@ from scanpath_studio.trial_filters_ui import metadata_filter_key
 from scanpath_studio.url_state import SHARE_CODE, SNIPPET_APP
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
+#: Each public corpus' check that its files are here.
+PRESENCE_CHECKS = [
+    (import_module(f"scanpath_studio.{corpus.key}"), f"{corpus.key}_present")
+    for corpus in CORPORA
+]
 #: The data work a rerun must not redo outside a cache.
 DATA_WORK = [
     (data, "normalize"),
@@ -106,8 +112,7 @@ DATA_WORK = [
     # Whether each public corpus' files are here: the picker and the Dataset
     # library ask after every corpus, and on a network share each check is
     # many round trips.
-    (datasets, "potec_present"),
-    (datasets, "onestop_present"),
+    *PRESENCE_CHECKS,
 ]
 #: The figure builders: a plot setting may redraw, nothing else may.
 FIGURE_WORK = [
@@ -604,7 +609,7 @@ def test_no_dataset_open_reads_nothing_and_a_rerun_does_no_work(
     monkeypatch.setenv(OPEN_EMPTY_ENV, "1")
     at = _drawn(view, {})
     assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
-    presence = {"potec_present", "onestop_present", "sample_data_present"}
+    presence = {"sample_data_present", *(name for _, name in PRESENCE_CHECKS)}
     loaded = {
         name: n
         for name, n in work.items()
@@ -630,7 +635,7 @@ def test_a_rerun_of_the_dataset_library_does_no_work(work):
     pin_data_view(at, section=DATA_LIBRARY)
     at.run()
     assert not at.exception, at.exception
-    checks = ("potec_present", "onestop_present", "sample_data_present")
+    checks = {"sample_data_present", *(name for _, name in PRESENCE_CHECKS)}
     assert all(work[name] for name in checks), "nothing was checked"
     work.reset()
     # AppTest does not echo the selected tab, so the library is asked for again.

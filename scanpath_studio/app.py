@@ -160,6 +160,7 @@ from scanpath_studio.controls import (
     shadow_widget_key,
     viz_settings_from_state,
 )
+from scanpath_studio.corpora import LINK_TOKENS
 from scanpath_studio.corpus_tab import (
     CorpusContext,
     CorpusPage,
@@ -240,7 +241,6 @@ from scanpath_studio.dataset_registry import (
     BUILTIN_DATASET_FILES,
     DATA_SOURCE_STATUS_KEY,
     MANIFEST_ERRORS,
-    ONESTOP_REGIME_TOKEN_CHOICES,
     PLACEHOLDER_SHOWN_KEY,
     UNAVAILABLE_KEY,
     UnavailableNote,
@@ -6471,7 +6471,7 @@ def seed_canvas_state(
         text true-to-scale: see `plots._word_label_font_px`.
     """
     # OneStop local export + bundled demo share the same experimental setup
-    # (`datasets.ONESTOP_MONITOR`).
+    # (`onestop.ONESTOP_MONITOR`).
     # Data-derived extents undershoot — text only fills part of the screen — so
     # hard-default to the real monitor here.
     # ``monitor_is_authoritative`` = the source declares a real presentation
@@ -8283,9 +8283,8 @@ def _source_token_choice(url_source: str | None) -> str | None:
         return BUILTIN_LINK_SOURCES[url_source]
     if url_source in AUTHORING_LINK_SOURCES:
         return AUTHORING_LINK_SOURCES[url_source]
-    if url_source in ONESTOP_REGIME_TOKEN_CHOICES and public_datasets_enabled():
-        # One public OneStop dataset per regime, each its own token.
-        return ONESTOP_REGIME_TOKEN_CHOICES[url_source]
+    if url_source and url_source in LINK_TOKENS and public_datasets_enabled():
+        return LINK_TOKENS[url_source]
     return None
 
 

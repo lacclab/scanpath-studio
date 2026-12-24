@@ -369,7 +369,7 @@ several menus split into a **Scanpath A** and a **Scanpath B** group.
 
 | Control | What it does |
 | --- | --- |
-| **Dataset B** | Choose the dataset scanpath B comes from. A public dataset is listed once its files are on this computer, as in **Select dataset**. To reopen a shared comparison with PoTeC or OneStop, the recipient needs the corpus on their computer. If the link opens only A, open the named corpus as the main dataset to locate or download its files, then reopen the link. |
+| **Dataset B** | Choose the dataset scanpath B comes from. A public dataset is listed once its files are on this computer, as in **Select dataset**. To reopen a shared comparison with a public dataset, the recipient needs the corpus on their computer. If the link opens only A, open the named corpus as the main dataset to locate or download its files, then reopen the link. |
 | **Trial B**, slider, **◀ ▶** | Choose scanpath B's trial: 📄 marks the same text, 👤 the same participant. |
 | **Screen B** | On a trial recorded over several screens: B's screen to show. |
 | **✕** on B's row | Remove scanpath B. C takes B's place with its reading and settings, and D takes C's; with B alone, Compare turns off. |

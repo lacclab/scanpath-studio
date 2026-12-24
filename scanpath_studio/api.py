@@ -7790,8 +7790,9 @@ def cite(format: str = "bibtex", corpus: str | None = None) -> str:
         format: ``"bibtex"``, ``"apa"``, ``"ris"`` (Zotero, Mendeley, EndNote),
             ``"csl-json"``, or ``"credit"`` — one sentence to paste into a figure
             caption.
-        corpus: ``"onestop"`` or ``"potec"`` to add that corpus's citation after
-            the software's; ``None`` for the software alone.
+        corpus: A public corpus, such as ``"onestop"``, to add
+            its citation after the software's; ``None`` for the software alone. An
+            unknown name's error lists them all.
 
     Returns:
         The citation as text (APA without Markdown).

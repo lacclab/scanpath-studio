@@ -18,8 +18,8 @@ from scanpath_studio import cli, persistence
 from scanpath_studio.constants import (
     DATASET_ALIASES_KEY,
     DATASET_DESCRIPTIONS_KEY,
-    RESERVED_SOURCE_NAMES,
 )
+from scanpath_studio.corpora import RESERVED_SOURCE_NAMES
 from scanpath_studio.data import read_sample_raw_gaze, read_sample_tables
 from scanpath_studio.dataset_identity import DATASET_IDS_KEY
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot

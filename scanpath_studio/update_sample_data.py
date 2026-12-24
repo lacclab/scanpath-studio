@@ -13,7 +13,7 @@ paragraphs. Each reading keeps every screen the reader saw — the article's
 title (first paragraph only), the question preview, the paragraph, the
 question, the answers and the feedback — read from the full release's per-part
 interest-area and fixation reports, each part one screen of its trial as
-`datasets.load_onestop` makes it. Their raw gaze comes from the OneStop EyeLink
+`onestop.load_onestop` makes it. Their raw gaze comes from the OneStop EyeLink
 ASC recordings: the fixation reports supply each screen's interest period and
 the origin of its trial clock.
 
@@ -37,7 +37,7 @@ from typing import Any, BinaryIO, Protocol, cast
 import pandas as pd
 from PIL import Image
 
-from .datasets import (
+from .onestop import (
     ONESTOP_MONITOR,
     ONESTOP_PARTS,
     compose_onestop_ids,
@@ -52,7 +52,7 @@ DEMO_ARTICLES = ((2, 1), (2, 2))
 
 #: The screens of a OneStop trial the demo keeps, in presentation order: every
 #: part of the full release but QA, which is the Questions and Answers screens
-#: again as one interest period (`datasets.onestop_regime_parts`). A reading has
+#: again as one interest period (`onestop.onestop_regime_parts`). A reading has
 #: the screens its reports hold — only an article's first paragraph has a title,
 #: only the information-seeking regimes a question preview.
 DEMO_PARTS = tuple(part for part in ONESTOP_PARTS if part != "QA")

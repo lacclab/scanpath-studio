@@ -249,38 +249,38 @@ def measure_interface(
 
 def load_tables(dataset: Dataset, data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The words and fixations the app opens, normalized: every screen."""
-    from scanpath_studio import datasets
+    from scanpath_studio import onestop, potec
 
     if dataset.folder == "OneStop":
-        return datasets.load_onestop(
+        return onestop.load_onestop(
             data_dir / "OneStop",
-            parts=datasets.onestop_regime_parts("ordinary"),
+            parts=onestop.onestop_regime_parts("ordinary"),
             names="canonical",
         )[:2]
-    return datasets.load_potec(data_dir / "PoTeC", names="canonical")[:2]
+    return potec.load_potec(data_dir / "PoTeC", names="canonical")[:2]
 
 
 def is_downloaded(dataset: Dataset, data_dir: Path) -> bool:
     """Whether every file the app needs is there; it opens other data if not."""
-    from scanpath_studio import datasets
+    from scanpath_studio import onestop, potec
 
     root = data_dir / dataset.folder
     if dataset.folder == "OneStop":
-        parts = datasets.onestop_regime_parts("ordinary")
-        return datasets.onestop_present(root, parts=parts)
-    return datasets.potec_present(root)
+        parts = onestop.onestop_regime_parts("ordinary")
+        return onestop.onestop_present(root, parts=parts)
+    return potec.potec_present(root)
 
 
 def source_files(dataset: Dataset, data_dir: Path) -> list[Path]:
     """The files the app reads the words and fixations from."""
-    from scanpath_studio import datasets
+    from scanpath_studio import onestop, potec
 
     if dataset.folder == "OneStop":
-        parts = datasets.onestop_regime_parts("ordinary")
-        return datasets.onestop_files(data_dir / "OneStop", parts=parts)
+        parts = onestop.onestop_regime_parts("ordinary")
+        return onestop.onestop_files(data_dir / "OneStop", parts=parts)
     # Of the release's eye-tracking tables, the app reads the scan paths.
     others = {"fixations", "reading_measures"}
-    files = datasets.potec_files(data_dir / "PoTeC")
+    files = potec.potec_files(data_dir / "PoTeC")
     return [path for path in files if path.parent.name not in others]
 
 

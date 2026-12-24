@@ -1235,7 +1235,7 @@ def test_clearing_the_computation_cache_drops_a_public_corpus(counted_corpus):
 
 def test_every_compared_dataset_stays_loaded(monkeypatch):
     """B, C and D can each come from another dataset, all read on every rerun."""
-    from scanpath_studio import data_source
+    from scanpath_studio import data_source, onestop
 
     reads: list[str] = []
 
@@ -1244,7 +1244,11 @@ def test_every_compared_dataset_stays_loaded(monkeypatch):
         return data_module.load_example_data()
 
     monkeypatch.setattr(data_source.Public, "load", load)
-    monkeypatch.setattr(data_source, "onestop_regime_for_choice", lambda _label: "any")
+    monkeypatch.setattr(
+        data_source.Public,
+        "found",
+        lambda _self: (onestop.ONESTOP, onestop.ONESTOP.datasets[0]),
+    )
     data_source.clear_shared_frames()
     compared = [data_source.Public(name) for name in "BCD"]
     for source in compared * 2:

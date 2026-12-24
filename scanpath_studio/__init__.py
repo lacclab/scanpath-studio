@@ -71,7 +71,7 @@ __all__ = [
 # "0.35.0.post3+g8f18219" three commits after it.
 __release__ = "0.53.0"
 
-# Public headless API (see api.py / datasets.py). Resolved lazily so
+# Public headless API (`api`, and the dataset loaders below). Resolved lazily so
 # `import scanpath_studio` stays cheap and doesn't pull in pandas/plotly/
 # streamlit until first use.
 # The app's own computed measures are experimental
@@ -97,9 +97,13 @@ _HELD_BACK_EXPORTS |= {"add_eyelink_dataset", "import_eyelink", "load_eyelink"}
 _HELD_BACK_EXPORTS |= {"check_data_health"}
 # `load_multipleye` is experimental too (`constants.multipleye_format_enabled`):
 # it resolves, and raises without SCANPATH_EXPERIMENTAL=1, but is not listed.
-_DATASET_EXPORTS = frozenset(
-    {"download_sample_data", "load_potec", "load_multipleye", "load_onestop"}
-)
+#: The dataset loaders and the module each is in.
+_DATASET_EXPORTS = {
+    "download_sample_data": "datasets",
+    "load_multipleye": "datasets",
+    "load_onestop": "onestop",
+    "load_potec": "potec",
+}
 # What an export bundle takes: its options, and the trials their scope names.
 _BUNDLE_EXPORTS = frozenset(
     {"AllTrials", "ExportOptions", "OneParticipant", "OneText", "OneTrial"}
@@ -107,7 +111,7 @@ _BUNDLE_EXPORTS = frozenset(
 _API_EXPORTS = (
     (frozenset(__all__) | _HELD_BACK_EXPORTS)
     - {"__version__", "main"}
-    - _DATASET_EXPORTS
+    - _DATASET_EXPORTS.keys()
     - _BUNDLE_EXPORTS
 )
 
@@ -124,9 +128,9 @@ def __getattr__(name: str) -> _Any:  # noqa: ANN401 — a lazy export of any typ
 
         return getattr(api, name)
     if name in _DATASET_EXPORTS:
-        from . import datasets
+        from importlib import import_module
 
-        return getattr(datasets, name)
+        return getattr(import_module(f".{_DATASET_EXPORTS[name]}", __name__), name)
     if name in _BUNDLE_EXPORTS:
         # `api` first: it quiets Streamlit's warnings for a script with no app.
         from . import api, export

@@ -59,8 +59,8 @@ data/OneStop/fixations_Paragraph_ordinary.csv.zip
 ```
 
 `paper_timings.py` opens the whole ordinary-reading dataset, so it also needs
-the reports of its other screens. `datasets.download_onestop` fetches them with
-`parts=datasets.onestop_regime_parts("ordinary")`.
+the reports of its other screens. `onestop.download_onestop` fetches them with
+`parts=onestop.onestop_regime_parts("ordinary")`.
 
 Run `uv run python paper/paper_fig_corpus.py` to check the OneStop figure.
 The ordinary reports select passage `1_0_1_Adv` with 60 readers and 128 words.

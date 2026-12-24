@@ -896,7 +896,7 @@ ONESTOP = PublicCorpus(
             default=ONESTOP_DEFAULT_PARTS,
             repeatable=True,
             help="OneStop trial part for --onestop. Repeatable (default: "
-            "Paragraph). With several, each part is a separate trial.",
+            "Paragraph). With several, each part is a screen of its trial.",
         ),
     ),
     downloads=_downloads,

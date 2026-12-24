@@ -94,7 +94,7 @@ def clean():
     assert over <= 1, f"page is {over}px wider than the window"
 
 def at(el, act="move"):
-    x, y = js("const r=arguments[0].getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)]", el)
+    x, y = js("const r=arguments[0].getBoundingClientRect();const f=arguments[1]&&window.frameElement?window.frameElement.getBoundingClientRect():{x:0,y:0};return [Math.round(f.x+r.x+r.width/2),Math.round(f.y+r.y+r.height/2)]", el, name == "safari")
     a = ActionChains(d); a.w3c_actions.pointer_action.move_to_location(x, y)
     if act == "click": a.w3c_actions.pointer_action.click()
     if act == "menu": a.w3c_actions.pointer_action.context_click()

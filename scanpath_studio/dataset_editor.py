@@ -133,9 +133,8 @@ from scanpath_studio.mapping_ui import (
     time_unit_picker,
 )
 from scanpath_studio.multipart import (
-    ScreensWithoutFixationsWarning,
-    screens_without_fixations,
-    screens_without_fixations_notice,
+    ScreenGapWarning,
+    screen_gap_warnings,
 )
 from scanpath_studio.session_keys import (
     SETUP_PROVENANCE_STATE_KEY,
@@ -427,8 +426,7 @@ def _harmonize_noting_join(
     rewrites: list[Any] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``harmonize_frames``, keeping its ``StimulusJoinWarning`` and
-    ``ScreensWithoutFixationsWarning`` for the page
-    (`_noting_join`). The columns whose values it changed (``data.Rewrite``)
+    ``ScreenGapWarning`` for the page (`_noting_join`). The columns whose values it changed (``data.Rewrite``)
     go into ``rewrites``."""
     words, fixations, _join, changed = _noting_join(
         lambda: harmonize_frames_reporting(words, fixations)
@@ -439,8 +437,8 @@ def _harmonize_noting_join(
 
 
 def _noting_join(build: Callable[[], _Built]) -> _Built:
-    """``build()``, keeping a ``StimulusJoinWarning`` or
-    ``ScreensWithoutFixationsWarning`` it raises for the page.
+    """``build()``, keeping a ``StimulusJoinWarning`` or ``ScreenGapWarning``
+    it raises for the page.
 
     ✅ Save changes reruns as soon as it saves, so a warning would only reach
     the server's terminal; this parks its text under
@@ -451,9 +449,7 @@ def _noting_join(build: Callable[[], _Built]) -> _Built:
         result = build()
     notices = []
     for record in caught:
-        if issubclass(
-            record.category, (StimulusJoinWarning, ScreensWithoutFixationsWarning)
-        ):
+        if issubclass(record.category, (StimulusJoinWarning, ScreenGapWarning)):
             notices.append(str(record.message))
         else:
             warnings.warn_explicit(
@@ -1094,8 +1090,14 @@ def _converted_entry(
     notices = []
     if result.join is not None and result.join.needs_warning:
         notices.append(result.join.describe())
-    if missing := screens_without_fixations(result.words, result.fixations):
-        notices.append(screens_without_fixations_notice(missing))
+    notices += [
+        str(said)
+        for said in screen_gap_warnings(
+            result.words,
+            result.fixations,
+            words_noted=result.join is not None and bool(result.join.unmatched),
+        )
+    ]
     if notices:
         st.session_state[STIMULUS_JOIN_NOTICE_KEY] = notices
     if "raw_gaze" in added and (

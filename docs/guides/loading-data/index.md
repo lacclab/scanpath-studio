@@ -247,6 +247,10 @@ the order of the screens. Without one, the screens are ordered by where they
 first appear, using the Fixations table if available. The app draws one
 screen at a time.
 
+A screen can be in one table only, such as a question screen nobody made word
+boxes for. It loads with what it has, and the import names it. When no screen
+is in both tables, check that **Screen ID** is mapped to the same screens.
+
 ### Reading measures { #reading-measures }
 
 Corpus Analysis uses the per-word reading measures in your Words table, such as

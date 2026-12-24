@@ -6687,9 +6687,8 @@ class StimulusJoinError(ValueError):
 
     Raised by :func:`broadcast_stimulus_words` — so by ``harmonize_frames`` and
     every loader built on it — instead of returning a dataset with no word
-    boxes (or, on a multipart dataset, with screens that have none): the
-    add-dataset wizard and ✏️ Edit dataset block on it, the headless API raises
-    it, and the CLI prints it."""
+    boxes: the add-dataset wizard and ✏️ Edit dataset block on it, the headless
+    API raises it, and the CLI prints it."""
 
 
 class StimulusJoinWarning(UserWarning):
@@ -6822,7 +6821,7 @@ class StimulusJoin:
 
     def describe(self) -> str:
         """One sentence for the wizard and the log: the route and its coverage."""
-        if self.key is None or (self.multipart and self.unmatched):
+        if self.key is None:
             return self.problem()
         unit = "trial screens" if self.multipart else "trials"
         lead = f"Words attach to {unit} by {self.label}"
@@ -6842,16 +6841,6 @@ class StimulusJoin:
             " Map **Text ID** in both tables to the column that names each "
             "row's text, or give the Words table the fixations' Trial IDs."
         )
-        if self.matched:
-            # Only a multipart dataset refuses a partial join: every screen a
-            # reading has fixations on needs its boxes (`validate_matching_parts`).
-            return (
-                "The Words table has no Participant ID, so its word boxes are shared "
-                f"by every trial of a text. Only {self.matched:,} of "
-                f"{self._unit(self.readings)} find theirs, and a multipart dataset "
-                "needs boxes for every screen it has fixations on."
-                f"{self._why_unmatched()}{advice}"
-            )
         return (
             "The Words table has no Participant ID, so its word boxes are shared by "
             f"every trial of a text. None of the {self._unit(self.readings)} "
@@ -7223,10 +7212,7 @@ def _broadcast_stimulus_words(
             words[ANONYMOUS_READER] = True
         return words, None
     join, readings, reading_key = _plan_stimulus_join(words, fixations)
-    # A multipart dataset needs boxes for every screen it has fixations on
-    # (`validate_matching_parts` would reject it a step later as "orphan
-    # screens"), so a partial join is refused here, with the reasons.
-    if join.key is None or (join.multipart and join.unmatched):
+    if join.key is None:
         raise StimulusJoinError(join.problem())
     if join.needs_warning:
         # The API and the CLI have no page to put this on, and a script would
@@ -7285,8 +7271,7 @@ def broadcast_stimulus_words(
     the trial-id fallback — ``_text_id_mapped``), and never uses one the AOI
     table gives to several trials. A trial-id match always stands; mapped Text
     IDs that disagree with it are counted and warned about, never redirected.
-    When no reading finds any — or, on a multipart dataset, when any
-    reading screen finds none — it raises :class:`StimulusJoinError` rather than
+    When no reading finds any it raises :class:`StimulusJoinError` rather than
     return a dataset without them, and when only some do it warns
     (:class:`StimulusJoinWarning`). One vectorised merge — it runs on
     million-row corpora.
@@ -8183,7 +8168,10 @@ def harmonize_frames_reporting(
     words = normalize_screen_identity(words)
     fixations = normalize_screen_identity(fixations)
     words, fixations = _align_derived_screen_order(words, fixations)
-    validate_matching_parts(words, fixations)
+    # A partial join has counted the screens without boxes in its own warning.
+    validate_matching_parts(
+        words, fixations, words_noted=join is not None and bool(join.unmatched)
+    )
     fixations, _adopted = adopt_reading_texts(words, fixations)
     fixations, keyed = match_text_word_ids(words, fixations)
     rewrites += keyed

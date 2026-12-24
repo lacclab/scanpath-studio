@@ -165,9 +165,7 @@ from .mapping_ui import (
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .multipart import (
-    Part,
-    screens_without_fixations,
-    screens_without_fixations_notice,
+    screen_gap_warnings,
 )
 from .persistence import is_loopback_url, persistence_enabled
 from .settings_document import SETTINGS_FILE
@@ -1196,17 +1194,20 @@ def _readers_do_not_line_up(words: pd.DataFrame, fixations: pd.DataFrame) -> boo
     return frame_cache("wizard_readers_line_up", key, check)
 
 
-def _screens_without_fixations(
-    words: pd.DataFrame, fixations: pd.DataFrame
-) -> list[Part]:
-    """`multipart.screens_without_fixations` for the normalized pair, read once
-    per pair — the load's own warning fires only on a cache miss, and reaches
-    only the terminal."""
-    key = (frame_fingerprint(words), frame_fingerprint(fixations))
+def _screen_gap_notices(
+    words: pd.DataFrame, fixations: pd.DataFrame, *, words_noted: bool
+) -> list[str]:
+    """`multipart.screen_gap_warnings` for the normalized pair, read once per
+    pair — the load's own warning fires only on a cache miss, and reaches only
+    the terminal."""
+    key = (frame_fingerprint(words), frame_fingerprint(fixations), words_noted)
     return frame_cache(
-        "wizard_screens_without_fixations",
+        "wizard_screen_gaps",
         key,
-        lambda: screens_without_fixations(words, fixations),
+        lambda: [
+            str(said)
+            for said in screen_gap_warnings(words, fixations, words_noted=words_noted)
+        ],
     )
 
 
@@ -6188,16 +6189,20 @@ def _render_pair_notes(
     # the terminal.
     for line in _text_word_id_issues(words_norm, fixations_norm):
         s6.warning(f"{ICONS['warning']} {line}")
-    # A screen with word boxes but no fixations loads (a gap in the
-    # recording), so it is said here rather than blocking ✅ Add dataset.
-    if missing := _screens_without_fixations(words_norm, fixations_norm):
-        s6.warning(f"{ICONS['warning']} {screens_without_fixations_notice(missing)}")
+    join = st.session_state.get(uploads.STIMULUS_JOIN_KEY)
+    # A screen only one table has loads as it is, so it is said here rather
+    # than blocking ✅ Add dataset.
+    for line in _screen_gap_notices(
+        words_norm,
+        fixations_norm,
+        words_noted=join is not None and bool(join.unmatched),
+    ):
+        s6.warning(f"{ICONS['warning']} {line}")
 
     # A Words table with no Participant ID is shared by the readings
     # of its texts, so say which key attached it — the trial ID or the Text
     # ID — and how many readings got boxes. A join that reaches none never
     # gets here: `normalize_pair` raised, and the error above blocks the add.
-    join = st.session_state.get(uploads.STIMULUS_JOIN_KEY)
     if join is not None:
         # Anything worth acting on — readings without boxes, Text IDs that
         # disagree with their boxes' — is a warning, never the green caption.

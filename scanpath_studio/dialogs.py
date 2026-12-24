@@ -22,9 +22,10 @@ Each variant opens at exactly one point, by group:
   (``app._show_loaded_dialog``);
 * `TableDialog` — in the dataset table, a fragment, so the table's own rerun
   opens them (``app.render_dataset_table``);
-* `LeaveEditor`, `PresetDialog`, `ResetPlot` and `LeaveSetup` — beside the
-  control that asks, by the editor bar, the rail's presets, its Reset button
-  and the add-dataset wizard.
+* `LeaveEditor`, `PresetDialog`, `ResetPlot`, `AnnotateItems` and
+  `LeaveSetup` — beside the control that asks, by the editor bar, the rail's
+  presets, its Reset button, the figure's data panel and the add-dataset
+  wizard.
 
 The first three open once: their opening closes them, and a later full run
 does not draw them again. The rest stay armed until a button in them, or their
@@ -43,6 +44,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import streamlit as st
+
+from .annotations import Key
+from .item_annotations import Item
 
 #: The armed dialog, an `OpenDialog`.
 OPEN_DIALOG_KEY = "_open_dialog"
@@ -161,6 +165,20 @@ class ResetPlot:
 
 
 @dataclass(frozen=True)
+class AnnotateItems:
+    """A fixation's or word's *Tags…* in the figure's menu, or the data
+    panel's *Annotate* on its selected rows.
+
+    ``reading`` is the annotation store's key, ``items`` the fixations or
+    words (`item_annotations.Item`), and ``title`` names them."""
+
+    kind: str
+    reading: Key
+    items: tuple[Item, ...]
+    title: str
+
+
+@dataclass(frozen=True)
 class LeaveSetup:
     """The add-dataset wizard, left for ``destination`` before the dataset is added."""
 
@@ -179,6 +197,7 @@ OpenDialog = (
     | LeaveEditor
     | PresetDialog
     | ResetPlot
+    | AnnotateItems
     | LeaveSetup
 )
 

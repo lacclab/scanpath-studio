@@ -1,8 +1,16 @@
 [
  {
-  "flagged_for_review": [
-   "3",
-   "12"
+  "fixations": [
+   {
+    "fixation_id": "3",
+    "flagged": true,
+    "tags": []
+   },
+   {
+    "fixation_id": "12",
+    "flagged": true,
+    "tags": []
+   }
   ],
   "note": "regression?",
   "participant_id": "l37_273",

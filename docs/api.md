@@ -262,15 +262,17 @@ url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
 
 ::: scanpath_studio.api.remove_dataset
 
-A dataset's favorites, tags, notes and fixations flagged for review can be read and written too, on a
-dataset you added and on a built-in or public one such as `"Sample data"`:
-`write_annotations` tags the readings a script flags, so reviewers find them in
-the app, and `read_annotations` gives back what they marked.
+A dataset's annotations can be read and written too, on a dataset you added and
+on a built-in or public one such as `"Sample data"`: favorites, tags and notes on
+its trials, and flags and tags on its fixations and words. `write_annotations`
+tags what a script finds, so reviewers find it in the app, and
+`read_annotations` gives back what they marked, one table for each of the three.
 
 ```python
 flags = pd.DataFrame({"participant_id": ["p01"], "trial_id": ["3"], "tags": "Review"})
 sps.write_annotations("Pilot 3", flags)
 sps.read_annotations("Pilot 3")
+sps.read_annotations("Pilot 3", "fixations")  # or "words"
 ```
 
 ::: scanpath_studio.api.read_annotations

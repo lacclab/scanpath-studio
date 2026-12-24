@@ -49,11 +49,18 @@ import secrets
 import sys
 import threading
 import time
-from collections.abc import Callable, Generator, Iterable, Mapping, MutableMapping
+from collections.abc import (
+    Callable,
+    Collection,
+    Generator,
+    Iterable,
+    Mapping,
+    MutableMapping,
+)
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 from urllib.parse import urlparse
 
 import pandas as pd
@@ -97,6 +104,15 @@ from .documents import (
     version_of,
 )
 from .file_lock import file_lock
+from .item_annotations import (
+    FIXATIONS,
+    KINDS,
+    WORDS,
+    annotated_trials,
+    item_table,
+    settle_marks,
+    trial_rows,
+)
 from .session_keys import (
     COLUMN_MAPPING_PREFIX,
     COMPARE_B_FILTER_STATE_KEYS,
@@ -2832,12 +2848,53 @@ def stored_annotations(
     return shown, store, multipart
 
 
-#: What `write_stored_annotations` asks for a built-in dataset's readings: its
-#: ``(trials, screens)`` as `_stored_readings` gives a saved one's, or ``None``
-#: when its tables are not to hand, which writes every reading given.
-BuiltinReadings = Callable[
-    [str], tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str, str]]] | None
-]
+#: What reading and writing annotations asks for a built-in dataset's tables:
+#: its words and fixations, or ``None`` when they are not to hand.
+BuiltinFrames = Callable[[str], tuple[pd.DataFrame, pd.DataFrame] | None]
+
+
+def _stored_tables(
+    root: Path, entry: object, trials: Collection[tuple[str, str]]
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """A saved dataset's words and fixations on ``trials``, read whole and cut
+    to them; empty for a table it does not have."""
+    files = _as_mapping(_as_mapping(entry).get("frames", {}))
+    words, fixations = (
+        trial_rows(pd.read_parquet(_frame_path(root, files[key])), trials)
+        if key in files
+        else pd.DataFrame()
+        for key in ("words", "fixations")
+    )
+    return words, fixations
+
+
+def stored_item_table(
+    name: str,
+    kind: str,
+    *,
+    root: Path | None = None,
+    builtin_frames: BuiltinFrames | None = None,
+) -> tuple[str, pd.DataFrame]:
+    """``(shown name, table)``: a dataset's annotated fixations or words as
+    `item_annotations.item_table` lists them, with what its own tables say
+    about each. A built-in dataset's tables come from ``builtin_frames``,
+    asked only when it has such annotations."""
+    shown, store, multipart = stored_annotations(name, root=root)
+    trials = annotated_trials(store, kind)
+    root = state_directory() if root is None else Path(root)
+    frames: tuple[pd.DataFrame, pd.DataFrame] | None = None
+    if trials:
+        with _cache_file_lock(root, reading=True):
+            manifest = _read_manifest_for_update(root)
+            token, _, builtin = _annotation_dataset(manifest, str(name).strip())
+            if not builtin:
+                frames = _stored_tables(root, manifest["datasets"][token], trials)
+        if builtin and builtin_frames is not None:
+            frames = builtin_frames(token)
+    words, fixations = frames or (None, None)
+    return shown, item_table(
+        store, kind, words=words, fixations=fixations, screens=multipart
+    )
 
 
 def _peek_manifest(root: Path) -> dict[str, Any] | None:
@@ -2850,33 +2907,44 @@ def _peek_manifest(root: Path) -> dict[str, Any] | None:
         return None
 
 
+class AnnotationsWritten(NamedTuple):
+    """What `write_stored_annotations` did."""
+
+    shown: str
+    #: What was written, by reading, on the dataset's exact readings and items.
+    known: dict[annotations_mod.Key, dict[str, object]]
+    #: The readings, and the fixations and words, the dataset does not have.
+    unknown: list[annotations_mod.Key]
+    left_out: list[annotations_mod.ItemsLeftOut]
+    #: The dataset's store afterwards.
+    after: dict[annotations_mod.Key, annotations_mod.Entry]
+
+
 def write_stored_annotations(
     name: str,
     incoming: dict[tuple[str, ...], dict[str, object]],
     *,
-    replace: bool = False,
+    replace: Collection[str] = (),
     root: Path | None = None,
-    builtin_readings: BuiltinReadings | None = None,
-) -> tuple[
-    str, int, list[tuple[str, ...]], dict[tuple[str, ...], annotations_mod.Entry]
-]:
+    builtin_frames: BuiltinFrames | None = None,
+) -> AnnotationsWritten:
     """Write annotations into a dataset from outside the app: a saved one, or
     a built-in or public one (`BUILTIN_ANNOTATION_DATASETS`).
 
     ``incoming`` is ``{reading key: given fields}``
     (`annotations.frame_entries` / `record_entries`). The readings the
     dataset has are written — merged with its annotations by
-    `annotations.apply_entries`, or with ``replace`` in place of them —
+    `annotations.apply_entries`, or in place of the parts ``replace`` names —
     under the cache lock, the manifest swapped in one rename; the others are
     left out. A saved dataset's readings are read from its stored tables; a
-    built-in one's come from ``builtin_readings``, and where that gives
-    ``None`` every reading given is written. An app tab already open merges
+    built-in one's come from ``builtin_frames``, and where that gives
+    ``None`` everything given is written. An annotation on a fixation or word
+    is written on the exact one of the dataset's tables it names, and left out
+    when there is none. An app tab already open merges
     its own edits with these by reading on its next save, and shows these
     once reloaded.
 
-    Returns ``(shown name, readings written, unknown keys, the dataset's
-    store afterwards)``. Raises :class:`StoredDatasetNotFoundError` when no
-    dataset has the name.
+    Raises :class:`StoredDatasetNotFoundError` when no dataset has the name.
     """
     label = str(name or "").strip()
     root = state_directory() if root is None else Path(root)
@@ -2890,40 +2958,75 @@ def write_stored_annotations(
         if not (root / "manifest.json").exists():
             raise
         guess, builtin = "", False
-    if builtin and builtin_readings is not None:
-        loaded[guess] = builtin_readings(guess)
+    if builtin and builtin_frames is not None:
+        loaded[guess] = builtin_frames(guess)
     with _manifest_update(root) as (manifest, _written):
         token, shown, builtin = _annotation_dataset(manifest, label)
         if builtin:
-            if token not in loaded and builtin_readings is not None:
-                loaded[token] = builtin_readings(token)
-            readings = loaded.get(token)
+            if token not in loaded and builtin_frames is not None:
+                loaded[token] = builtin_frames(token)
+            frames = loaded.get(token)
+            readings = annotations_mod.frame_readings(*frames) if frames else None
         else:
-            trials, screens, _ = _stored_readings(root, manifest["datasets"][token])
+            entry = manifest["datasets"][token]
+            trials, screens, _ = _stored_readings(root, entry)
             readings = (trials, screens)
-        if readings is None:
-            known, unknown = dict(incoming), list[tuple[str, ...]]()
-        else:
+            annotated = annotations_mod.item_trials(incoming)
+            frames = _stored_tables(root, entry, annotated) if annotated else None
+        known, unknown = dict(incoming), list[tuple[str, ...]]()
+        if readings is not None:
             known, unknown = annotations_mod.resolve_readings(incoming, *readings)
+        left_out: list[annotations_mod.ItemsLeftOut] = []
+        if frames is not None:
+            known, left_out = annotations_mod.resolve_items(known, *frames)
         if replace and not known:
             # Replacing with nothing — an empty file, or one made for another
             # dataset — would delete every annotation the dataset has.
             raise ValueError(
-                f"None of the {len(incoming)} readings given is in {shown!r}, so "
+                f"None of the {_given_nouns(incoming)} given is in {shown!r}, so "
                 "its annotations were not replaced."
                 if incoming
                 else f"No annotations were given, so those of {shown!r} were not "
                 "replaced."
             )
         payload, owners = _annotation_owners(manifest)
-        before = _owner_store(owners, token)
+        before = _settled_store(owners, token, frames)
         after = annotations_mod.apply_entries(before, known, replace=replace)
         if after:
             owners[token] = annotations_mod.store_to_records(after)
         else:
             owners.pop(token, None)
         manifest["annotations"] = {**payload, "datasets": owners}
-    return shown, len(known), unknown, after
+    return AnnotationsWritten(shown, known, unknown, left_out, after)
+
+
+def _settled_store(
+    owners: dict[str, Any],
+    token: str,
+    frames: tuple[pd.DataFrame, pd.DataFrame] | None,
+) -> dict[annotations_mod.Key, annotations_mod.Entry]:
+    """`_owner_store`, a mark in it without a screen or eye put on each item
+    of the words and fixations ``frames`` it is on, where they are loaded."""
+    store = _owner_store(owners, token)
+    if frames is not None:
+        words, fixations = frames
+        settle_marks(store, FIXATIONS, fixations)
+        settle_marks(store, WORDS, words)
+    return store
+
+
+def _given_nouns(incoming: dict[annotations_mod.Key, dict[str, object]]) -> str:
+    """What `write_stored_annotations` was given, counted."""
+    counts = {
+        kind: sum(
+            len(marks)
+            for given in incoming.values()
+            if isinstance(marks := given.get(kind), list)
+        )
+        for kind in KINDS
+    }
+    named = [f"{count} {kind}" for kind, count in counts.items() if count]
+    return " or ".join(named) if named else f"{len(incoming)} readings"
 
 
 def _leave_dataset_values(values: dict[str, Any], token: str) -> None:

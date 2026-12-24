@@ -20,7 +20,7 @@ drift-corrected positions included; word boxes by the data's own rectangles
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, MutableMapping
+from collections.abc import Callable, MutableMapping, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import numpy as np
@@ -28,7 +28,12 @@ import pandas as pd
 import streamlit as st
 
 from . import chart_axes, context_menu, ui_mode
-from .annotations import fixation_key
+from .annotations import (
+    Key,
+    annotate_items,
+    item_marks,
+    reading_key,
+)
 from .constants import WORD_KEY
 from .data import (
     PER_TRIAL_CACHE_ENTRIES,
@@ -38,6 +43,17 @@ from .data import (
     recorded_fixations,
 )
 from .icons import ICONS, spoken
+from .item_annotations import (
+    FIXATIONS,
+    WORDS,
+    Change,
+    Item,
+    Mark,
+    mark_for,
+    marks_for,
+    row_items,
+    row_screens,
+)
 from .measures import assign_fixations_to_words, fixation_clock, word_box_rectangles
 from .multipart import SCREEN_ID, grouping_columns
 from .phrases_ui import render_aoi_phrase
@@ -79,8 +95,9 @@ _COLUMN_WIDTHS = {
     "Flagged": st.column_config.CheckboxColumn(
         "⚑",
         width=40,
-        help="Flagged for review. Right-click its marker to clear the flag.",
+        help="Flagged for review. Right-click it in the figure to clear the flag.",
     ),
+    "Tags": st.column_config.ListColumn(width=110),
     "Word": st.column_config.TextColumn(width=96),
     "Onset (ms)": st.column_config.NumberColumn(
         "Onset", width=64, help="ms from the first fixation"
@@ -189,7 +206,7 @@ def fixation_table(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
     *,
-    flagged: Collection[str] = (),
+    marks: Sequence[Mark] = (),
 ) -> pd.DataFrame:
     """The fixations in reading order, one row each.
 
@@ -197,8 +214,7 @@ def fixation_table(
     ``Onset (ms)`` is from the reading's first fixation (`measures.fixation_clock`).
     A fixation the data gives no word is placed in the word box it falls in,
     as the reading measures place it (`measures.assign_fixations_to_words`).
-    ``flagged`` names the ``fixation_id`` of each fixation flagged for review;
-    while any is, a ``Flagged`` column after ``#`` ticks them.
+    ``marks`` are the reading's annotated fixations (:func:`_add_marks`).
     """
     columns = ["#", "Word", "Onset (ms)", "Duration (ms)", "X", "Y", "Word ID"]
     if fixations.empty or "order_in_trial" not in fixations.columns:
@@ -239,25 +255,34 @@ def fixation_table(
     else:
         table["Word ID"] = pd.NA
         table["Word"] = pd.NA
-    if flagged:
-        table["Flagged"] = [fid in flagged for fid in _fixation_ids(ordered)]
-        columns.insert(1, "Flagged")
-    return table[columns]
+    return _add_marks(table[columns], FIXATIONS, marks, ordered, after="#")
 
 
-def _fixation_ids(ordered: pd.DataFrame) -> list[str]:
-    """Each fixation's ``fixation_id`` as annotations key it, in the order
-    given; ``""`` where it has none."""
-    if "fixation_id" not in ordered.columns:
-        return [""] * len(ordered)
-    return [
-        "" if pd.isna(value) else fixation_key(value)
-        for value in ordered["fixation_id"].tolist()
-    ]
+def _add_marks(
+    table: pd.DataFrame,
+    kind: str,
+    marks: Sequence[Mark],
+    rows: pd.DataFrame,
+    *,
+    after: str,
+) -> pd.DataFrame:
+    """``table`` with a ``Flagged`` and a ``Tags`` column behind ``after``,
+    each while an item shown has one. ``rows`` are the data's rows behind the
+    table's, in its order."""
+    if not marks:
+        return table
+    found = marks_for(kind, marks, row_items(kind, rows))
+    at = list(table.columns).index(after) + 1
+    if any(mark and mark["tags"] for mark in found):
+        table.insert(at, "Tags", [list(mark["tags"]) if mark else [] for mark in found])
+    if any(mark and mark["flagged"] for mark in found):
+        table.insert(at, "Flagged", [bool(mark and mark["flagged"]) for mark in found])
+    return table
 
 
-def aoi_table(words: pd.DataFrame) -> pd.DataFrame:
-    """The word boxes in the data's own order: ID, word, line and rectangle."""
+def aoi_table(words: pd.DataFrame, *, marks: Sequence[Mark] = ()) -> pd.DataFrame:
+    """The word boxes in the data's own order: ID, word, line and rectangle.
+    ``marks`` are the reading's annotated words (:func:`_add_marks`)."""
     columns = ["Word", "Word ID", "Line", "Left", "Top", "Width", "Height"]
     if words.empty:
         return pd.DataFrame(columns=columns)
@@ -274,7 +299,7 @@ def aoi_table(words: pd.DataFrame) -> pd.DataFrame:
             "Height": _rounded(rows["height"], 1),
         }
     )
-    return table[columns]
+    return _add_marks(table[columns], WORDS, marks, rows, after="Word")
 
 
 def aoi_boxes(words: pd.DataFrame) -> list[list[float] | None]:
@@ -597,19 +622,41 @@ export default function (component) {
       make('line', { class: 'sps-phrase', x1, x2, y1: line, y2: line,
                      stroke: '#0072B2', 'stroke-width': 3 });
     }
-    // Fixations flagged for review keep a dashed ring, panel open or not.
-    if ((d.menu_flagged || []).length) {
-      const flagOrders = d.menu_orders || d.orders;
+    // Annotated items keep a dashed outline, panel open or not: a ring on a
+    // fixation, a box on a word; orange when flagged, blue with tags only.
+    const outline = (tag, shape, flagged) => {
+      const cls = flagged ? 'sps-flag' : 'sps-tag';
+      make(tag, { class: cls, ...shape, fill: 'none', stroke: '#fff',
+                  'stroke-width': 5, 'stroke-opacity': 0.85 });
+      make(tag, { class: cls, ...shape, fill: 'none', stroke: flagged ? '#D55E00' : '#0072B2',
+                  'stroke-width': 2.5, 'stroke-dasharray': '4 3' });
+    };
+    const marked = (kind) => {
+      const { flagged = [], tagged = [] } = (d.menu_marks || {})[kind] || {};
+      const rows = new Map(tagged.map((row) => [row, false]));
+      for (const row of flagged) rows.set(row, true);
+      return rows;
+    };
+    const markedWords = d.spatial ? marked('words') : new Map();
+    for (const [row, flagged] of markedWords) {
+      for (const box of rectangles((d.menu_boxes || d.boxes)[row])) {
+        const [x0, y0] = toPx(gd, box[0], box[1]);
+        const [x1, y1] = toPx(gd, box[2], box[3]);
+        outline('rect', {
+          x: Math.min(x0, x1) + 2, y: Math.min(y0, y1) + 2,
+          width: Math.max(0, Math.abs(x1 - x0) - 4), height: Math.max(0, Math.abs(y1 - y0) - 4),
+        }, flagged);
+      }
+    }
+    const markedFixations = marked('fixations');
+    if (markedFixations.size) {
+      const markOrders = d.menu_orders || d.orders;
       const shown = markers(gd);
-      for (const row of d.menu_flagged) {
-        const m = shown.get(flagOrders[row]);
+      for (const [row, flagged] of markedFixations) {
+        const m = shown.get(markOrders[row]);
         if (!m) continue;
         const [cx, cy] = toPx(gd, m.x, m.y);
-        const r = m.r + 4;
-        make('circle', { class: 'sps-flag', cx, cy, r, fill: 'none', stroke: '#fff',
-                         'stroke-width': 5, 'stroke-opacity': 0.85 });
-        make('circle', { class: 'sps-flag', cx, cy, r, fill: 'none', stroke: '#D55E00',
-                         'stroke-width': 2.5, 'stroke-dasharray': '4 3' });
+        outline('circle', { cx, cy, r: m.r + 4 }, flagged);
       }
     }
     if (!d.open) return;
@@ -871,6 +918,26 @@ export default function (component) {
       }
       const items = [], picks = {};
       let title = 'Figure';
+      // Flag and tags of the item in `row`, and of the whole selection when
+      // the item is part of one.
+      const annotating = (kind, row, table) => {
+        const marks = (d.menu_marks || {})[kind];
+        if (!marks) return;
+        items.push({
+          action: 'flag', label: 'Flagged for review', checked: marks.flagged.includes(row),
+        });
+        items.push({
+          action: 'annotate', label: marks.tagged.includes(row) ? 'Edit tags…' : 'Add tags…',
+        });
+        picks.annotate = { kind, rows: [row] };
+        const selected = d.open && d.table === table ? d.selected : [];
+        if (selected.length > 1 && selected.includes(row)) {
+          items.push({
+            action: 'annotate_selected', label: `Annotate the ${selected.length} selected ${kind}…`,
+          });
+          picks.annotateSelected = { kind, rows: selected };
+        }
+      };
       const settings = (slug, label) => items.push({ action: 'settings:' + slug, label });
       // The figure's layers as switches; `keys` picks the ones this menu shows.
       const layers = (keys) => {
@@ -901,12 +968,7 @@ export default function (component) {
           items.push({ action: 'copy', label: 'Copy fixation values' });
           picks.copy = `${d.menu_copy_header}\n${[number, ...values.map(cell)].join('\t')}\n`;
         }
-        if (d.menu_flagged) {
-          items.push({
-            action: 'flag', label: 'Flagged for review',
-            checked: d.menu_flagged.includes(fixRow),
-          });
-        }
+        annotating('fixations', fixRow, 'Fixations');
         if (d.menu_replay) items.push({ action: 'replay', label: 'Replay from this fixation' });
         picks.fixRow = fixRow;
         picks.number = number;
@@ -949,6 +1011,7 @@ export default function (component) {
           });
           picks.wordFixations = { table: 'Fixations', rows: onWord };
         }
+        annotating('words', wordRow, 'AOIs');
         items.push({ action: 'word_copy', label: 'Copy this word’s measures' });
         picks.wordRow = wordRow;
         if (d.menu_corpus) items.push({ action: 'word_corpus', label: 'Open this text in Corpus Analysis' });
@@ -1038,13 +1101,23 @@ export default function (component) {
             return;
           }
           if (action === 'flag') {
-            // Ring it (or not) now; the rerun keeps the store's answer.
-            const flagged = new Set(link.data.menu_flagged || []);
-            if (flagged.has(picks.fixRow)) flagged.delete(picks.fixRow);
-            else flagged.add(picks.fixRow);
-            link.data = { ...link.data, menu_flagged: [...flagged] };
+            // Outline it (or not) now; the rerun keeps the store's answer.
+            const { kind, rows } = picks.annotate;
+            const marks = link.data.menu_marks;
+            const flagged = new Set(marks[kind].flagged);
+            if (flagged.has(rows[0])) flagged.delete(rows[0]);
+            else flagged.add(rows[0]);
+            link.data = {
+              ...link.data,
+              menu_marks: { ...marks, [kind]: { ...marks[kind], flagged: [...flagged] } },
+            };
             draw();
-            setTriggerValue('menu', { action: 'flag', row: picks.fixRow, nonce: link.nonce });
+            setTriggerValue('menu', { action: 'flag', kind, rows, nonce: link.nonce });
+            return;
+          }
+          if (action === 'annotate' || action === 'annotate_selected') {
+            const pick = action === 'annotate' ? picks.annotate : picks.annotateSelected;
+            setTriggerValue('menu', { action: 'annotate', ...pick, nonce: link.nonce });
             return;
           }
           if (action === 'word_copy') {
@@ -1240,6 +1313,7 @@ def render_panel(
     if table is None:
         return
     _forget_selection_on_new_reading(scope)
+    reading = _shown_reading(scope, words, fixations)
     edit_model(
         (head or host).segmented_control,
         "Table",
@@ -1252,9 +1326,9 @@ def render_panel(
     with host:
         table = panel_table() or PANEL_FIXATIONS
         frame = (
-            fixation_table(fixations, words, flagged=_trial_flags(scope))
+            fixation_table(fixations, words, marks=_reading_marks(FIXATIONS, reading))
             if table == PANEL_FIXATIONS
-            else aoi_table(words)
+            else aoi_table(words, marks=_reading_marks(WORDS, reading))
         )
         rows = _selected_rows(table, len(frame))
         linked = plot_id is not None and (spatial or table == PANEL_FIXATIONS)
@@ -1271,6 +1345,7 @@ def render_panel(
                     on_click=_link_single_plot,
                     help="Stop playback and close Compare. Keep the selected rows.",
                 )
+        _render_annotate_button(table, reading, words, fixations, rows)
         if frame.empty:
             st.caption(
                 "This reading has no fixations."
@@ -1309,7 +1384,92 @@ def render_panel(
             selected,
             menu=_menu_targets(words, fixations, orders, boxes, spatial=figure.spatial),
             menu_trial=_menu_trial(scope),
+            reading=reading,
         )
+
+
+def _shown_reading(
+    scope: tuple[object, ...], words: pd.DataFrame, fixations: pd.DataFrame
+) -> Key | None:
+    """The annotation store's key of the reading ``scope`` names: with its
+    screen when the data records one, ``None`` when no trial is shown."""
+    if len(scope) < 3 or not scope[1] or not scope[2]:
+        return None
+    screen = scope[3] if len(scope) > 3 else None
+    if screen is None:
+        screens = {
+            name
+            for frame in (fixations, words)
+            for name in dict.fromkeys(row_screens(frame))
+            if name is not None
+        }
+        screen = screens.pop() if len(screens) == 1 else None
+    return reading_key(scope[1], scope[2], screen)
+
+
+def _reading_marks(kind: str, reading: Key | None) -> list[Mark]:
+    return [] if reading is None else item_marks(kind, *reading)
+
+
+def _table_items(
+    table: str, words: pd.DataFrame, fixations: pd.DataFrame
+) -> list[Item]:
+    """The fixations or words of ``table``, in its row order."""
+    if table == PANEL_AOIS:
+        return row_items(WORDS, words)
+    if fixations.empty or "order_in_trial" not in fixations.columns:
+        return []
+    return row_items(FIXATIONS, in_fixation_order(fixations))
+
+
+def _render_annotate_button(
+    table: str,
+    reading: Key | None,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    rows: list[int],
+) -> None:
+    """*Annotate*, for the rows selected in the table. Drawn while none is, so
+    the table keeps its place."""
+    kind = FIXATIONS if table == PANEL_FIXATIONS else WORDS
+    items = _table_items(table, words, fixations) if reading and rows else []
+    rows = [row for row in rows if row < len(items) and items[row].id]
+    picked = [items[row] for row in rows]
+    noun = "fixation" if kind == FIXATIONS else "word"
+    st.button(
+        f"Annotate {len(picked)} {kind}" if len(picked) > 1 else f"Annotate {noun}",
+        key="data_panel_annotate",
+        icon=ICONS["annotations"],
+        disabled=not picked,
+        help=f"Flag or tag the selected {kind}. To export them, open "
+        "**Data Management → Annotations**."
+        if picked
+        else f"Select {kind} to flag or tag them.",
+        on_click=_ask_annotate,
+        args=(kind, reading, picked, _item_names(kind, words, fixations, rows)),
+    )
+
+
+def _item_names(
+    kind: str, words: pd.DataFrame, fixations: pd.DataFrame, rows: Sequence[int]
+) -> str:
+    """The rows as the annotation dialog's title names them."""
+    if len(rows) != 1:
+        return f"{len(rows)} {kind}"
+    if kind == FIXATIONS:
+        orders = _reading_orders(fixations)
+        return f"Fixation {orders[rows[0]].split(':')[0]}" if orders else "Fixation"
+    text = words["text"].iloc[rows[0]] if "text" in words.columns else None
+    return "Word" if text is None or pd.isna(text) else f"Word “{text}”"
+
+
+def _ask_annotate(
+    kind: str, reading: Key | None, items: Sequence[Item], title: str
+) -> None:
+    from .item_annotations_ui import ask
+
+    if reading is not None and items:
+        ask(kind, reading, items, title)
 
 
 def _fixation_orders(frame: pd.DataFrame) -> list[str]:
@@ -1338,9 +1498,10 @@ class _MenuTargets(NamedTuple):
     y: list[float | None]
     #: The figure's saccades, for the menu of a line between two fixations.
     saccades: dict[str, object]
-    #: Each fixation's ``fixation_id`` as annotations key it, in ``orders``'
-    #: order, for flagging it.
-    ids: list[str]
+    #: Each fixation, in ``orders``' order, and each word of the AOIs table,
+    #: as annotations name it.
+    fixation_items: list[Item]
+    word_items: list[Item]
     #: Each fixation's word, as its row in the AOIs table (``-1`` for none),
     #: in ``orders``' order.
     word_fix: list[int]
@@ -1442,11 +1603,7 @@ def _menu_targets(
     durations, x, y = _fixation_facts(fixations)
     if len(durations) != len(orders):
         durations, x, y = [], [], []
-    ids = (
-        _fixation_ids(in_fixation_order(fixations))
-        if not fixations.empty and "order_in_trial" in fixations.columns
-        else []
-    )
+    items = _table_items(PANEL_FIXATIONS, words, fixations)
     word_fix = _fixation_words(words, fixations) if spatial else []
     return _MenuTargets(
         orders,
@@ -1456,7 +1613,8 @@ def _menu_targets(
         x,
         y,
         _menu_saccades(spatial=spatial),
-        ids if len(ids) == len(orders) else [],
+        items if len(items) == len(orders) else [],
+        row_items(WORDS, words) if spatial else [],
         word_fix if len(word_fix) == len(orders) else [],
         _word_copy(words, fixations) if spatial else None,
     )
@@ -1595,47 +1753,85 @@ _MENU_TRIAL_KEY = "_data_panel_menu_trial"
 _MENU_SCREEN_KEY = "_data_panel_menu_screen"
 #: Corpus Analysis → Texts' Screen picker.
 CORPUS_TEXT_SCREEN = "ptext_screen"
-#: The fixations the figure's menu can flag: ``(participant, trial, ids)``,
-#: ``ids`` each fixation's ``fixation_id`` in the menu's row order.
-_MENU_FLAG_KEY = "_data_panel_menu_flags"
 
 
-def _trial_flags(scope: tuple[object, ...]) -> frozenset[str]:
-    """The ``fixation_id`` of each fixation of ``scope``'s trial flagged for
-    review."""
-    from .annotations import flagged_fixations
+class _MenuItems(NamedTuple):
+    """The items the figure's menu can annotate, and their names, by kind and
+    in the menu's row order."""
 
-    if len(scope) < 3 or not scope[1] or not scope[2]:
-        return frozenset()
-    return frozenset(flagged_fixations(scope[1], scope[2]))
+    reading: Key | None
+    items: dict[str, list[Item]]
+    names: dict[str, list[str]]
 
 
-def _menu_flags(ids: list[str]) -> list[int] | None:
-    """The menu rows flagged for review, and remember whose they are;
-    ``None`` when nothing here can be flagged (no trial or no fixation ids)."""
-    from .annotations import flagged_fixations
+#: This run's `_MenuItems`.
+_MENU_ITEMS_KEY = "_data_panel_menu_items"
 
-    trial = st.session_state.get(_MENU_TRIAL_KEY)
-    if not (isinstance(trial, tuple) and len(trial) == 3 and ids):
-        st.session_state.pop(_MENU_FLAG_KEY, None)
+
+def _menu_marks(menu: _MenuTargets, reading: Key | None) -> dict[str, Any]:
+    """The menu's rows that are flagged and tagged, by kind, and remember
+    whose they are; a kind that can't be annotated here (no trial, or no ids
+    in the data) is ``None``."""
+    items = {FIXATIONS: menu.fixation_items, WORDS: menu.word_items}
+    names = {FIXATIONS: [o.split(":")[0] for o in menu.orders], WORDS: menu.words}
+    st.session_state[_MENU_ITEMS_KEY] = _MenuItems(reading, items, names)
+    if reading is None:
+        return dict.fromkeys(items)
+    return {
+        kind: _marked_rows(kind, rows, reading) if any(i.id for i in rows) else None
+        for kind, rows in items.items()
+    }
+
+
+def _marked_rows(kind: str, items: list[Item], reading: Key) -> dict[str, list[int]]:
+    marks = item_marks(kind, *reading)
+    found = marks_for(kind, marks, items) if marks else []
+    return {
+        "flagged": [row for row, mark in enumerate(found) if mark and mark["flagged"]],
+        "tagged": [row for row, mark in enumerate(found) if mark and mark["tags"]],
+    }
+
+
+def _picked_items(pick: dict[str, Any]) -> tuple[str, Key, dict[int, Item]] | None:
+    """The kind, reading and items a menu pick is about, by row."""
+    target = st.session_state.get(_MENU_ITEMS_KEY)
+    kind = pick.get("kind")
+    if not (isinstance(target, _MenuItems) and target.reading):
         return None
-    participant, trial_id = str(trial[0]), str(trial[1])
-    st.session_state[_MENU_FLAG_KEY] = (participant, trial_id, ids)
-    flagged = set(flagged_fixations(participant, trial_id))
-    return [row for row, fid in enumerate(ids) if fid and fid in flagged]
+    if not isinstance(kind, str) or kind not in target.items:
+        return None
+    items = target.items[kind]
+    rows = _valid_rows(pick.get("rows"), len(items))
+    return kind, target.reading, {row: items[row] for row in rows if items[row].id}
 
 
-def _toggle_flag(row: object) -> None:
-    """Flag the menu's fixation ``row`` for review, or clear its flag."""
-    from .annotations import toggle_flag
-
-    target = st.session_state.get(_MENU_FLAG_KEY)
-    if not (isinstance(target, tuple) and len(target) == 3):
+def _toggle_flag(pick: dict[str, Any]) -> None:
+    """Flag the menu's fixation or word for review, or clear its flag."""
+    picked = _picked_items(pick)
+    if picked is None:
         return
-    participant, trial, ids = target
-    valid = isinstance(row, int) and not isinstance(row, bool) and 0 <= row < len(ids)
-    if valid and ids[row]:
-        toggle_flag(participant, trial, ids[row])
+    kind, reading, items = picked
+    marks = item_marks(kind, *reading)
+    for item in items.values():
+        mark = mark_for(kind, marks, item)
+        change = Change(flagged=not (mark and mark["flagged"]))
+        annotate_items(kind, reading, [item], change)
+
+
+def _annotate_pick(pick: dict[str, Any]) -> None:
+    """Open the tags dialog for the menu's fixations or words."""
+    picked = _picked_items(pick)
+    if picked is None:
+        return
+    kind, reading, items = picked
+    names = st.session_state[_MENU_ITEMS_KEY].names[kind]
+    title = f"{len(items)} {kind}"
+    if len(items) == 1:
+        row = next(iter(items))
+        name = names[row] if row < len(names) else ""
+        title = f"Fixation {name}" if kind == FIXATIONS else f"Word “{name}”"
+        title = title if name else title.split(maxsplit=1)[0]
+    _ask_annotate(kind, reading, list(items.values()), title)
 
 
 def _ask_word_copy(pick: dict[str, Any]) -> None:
@@ -1751,7 +1947,8 @@ def _menu_layer_pick(pick: dict[str, Any]) -> None:
 _MENU_ACTIONS: dict[str, Callable[[dict[str, Any]], None]] = {
     "saccades": _menu_saccade_pick,
     "trial": lambda pick: _on_trial_action(str(pick.get("what"))),
-    "flag": lambda pick: _toggle_flag(pick.get("row")),
+    "flag": _toggle_flag,
+    "annotate": _annotate_pick,
     "replay": lambda _pick: _replay_from(),
     "word_measures": lambda pick: _ask_word_copy(pick),
     "word_corpus": lambda _pick: _open_text_in_corpus(),
@@ -1773,6 +1970,7 @@ def _render_link(
     *,
     menu: _MenuTargets,
     menu_trial: dict[str, object] | None = None,
+    reading: Key | None = None,
 ) -> None:
     """The component that links ``table``'s rows to ``figure``'s graph div.
 
@@ -1812,8 +2010,8 @@ def _render_link(
             "menu_saccades": menu.saccades,
             "menu_trial": menu_trial,
             "menu_steps": {step: step_key(_PICKER, step) for step in ("prev", "next")},
-            "menu_flagged": _menu_flags(menu.ids),
-            "menu_replay": bool(menu.ids) and figure.spatial,
+            "menu_marks": _menu_marks(menu, reading),
+            "menu_replay": bool(menu.fixation_items) and figure.spatial,
             "menu_word_fix": menu.word_fix,
             "menu_word_copy": menu.word_copy,
             "menu_corpus": figure.spatial and menu_trial is not None,
@@ -1883,5 +2081,12 @@ def render_closed_link(
     menu = _menu_targets(words, fixations, orders, boxes, spatial=figure.spatial)
     with host:
         _render_link(
-            table, orders, boxes, figure, [], menu=menu, menu_trial=_menu_trial(scope)
+            table,
+            orders,
+            boxes,
+            figure,
+            [],
+            menu=menu,
+            menu_trial=_menu_trial(scope),
+            reading=_shown_reading(scope, words, fixations),
         )

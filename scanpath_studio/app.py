@@ -88,6 +88,7 @@ from scanpath_studio.analysis_pool import (
 from scanpath_studio.annotations import (
     ANNOTATIONS_STATE_KEY,
     filter_keys,
+    settle_items,
     store_for_prefix,
 )
 from scanpath_studio.annotations_ui import render_dataset_annotations
@@ -4884,6 +4885,8 @@ def _render_current_dataset(
                 open_trials=_annotation_trials(combos),
                 trial_labels=_annotation_trial_labels(combos_all),
                 dataset_name=dataset_display_name(_annotations_dataset(token)),
+                words=words_all,
+                fixations=fixations_all,
             )
         else:
             scope = data_scope_text(combos, combos_all, words_all, fixations_all)
@@ -10233,6 +10236,7 @@ class _AppRun:
             ds.fixations_all,
             ds.raw_gaze_all,
         )
+        settle_items(words_all, fixations_all)
         if self.dataset_card is not None and self.dataset_card.steps:
             self.dataset_card.step(
                 len(self.dataset_card.steps) - 1

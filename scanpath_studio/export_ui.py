@@ -563,8 +563,9 @@ def render_export_options(
             "Annotations (JSON)",
             value=False,
             key=f"{key_prefix}_annotations",
-            help="Include the exported trials' favorites, tags and notes as "
-            "annotations.json. You can import it on "
+            help="Include the annotations on the exported trials, fixations and words "
+            "as annotations.json, and flag and tag columns in the fixation and word "
+            "tables. You can import it on "
             f"{ICONS['view_data']} Data Management → Annotations.",
         )
         table_choices = ["Fixations", "Raw gaze", "Word measures"]

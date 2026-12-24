@@ -228,6 +228,20 @@
       "identifier": false,
       "r_type": "numeric",
       "unit": null
+     },
+     {
+      "canonical": "annotation_flagged",
+      "column": "annotation_flagged",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "annotation_tags",
+      "column": "annotation_tags",
+      "identifier": false,
+      "r_type": "character",
+      "unit": null
      }
     ],
     "2": [
@@ -712,6 +726,20 @@
       "column": "right_to_left",
       "identifier": false,
       "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "annotation_flagged",
+      "column": "annotation_flagged",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
+      "canonical": "annotation_tags",
+      "column": "annotation_tags",
+      "identifier": false,
+      "r_type": "character",
       "unit": null
      }
     ]
@@ -1233,7 +1261,9 @@
     "image_x",
     "image_y",
     "order_in_trial",
-    "order_in_screen"
+    "order_in_screen",
+    "annotation_flagged",
+    "annotation_tags"
    ],
    "per_trial/l37_273__l37_273_2_2_2_Adv/screens/screen-002-Paragraph/measures.csv": [
     "participant_id",
@@ -1304,7 +1334,9 @@
     "stimulus_font_family",
     "stimulus_font_weight",
     "total_skip_flag",
-    "right_to_left"
+    "right_to_left",
+    "annotation_flagged",
+    "annotation_tags"
    ]
   }
  }

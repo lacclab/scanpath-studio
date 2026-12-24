@@ -460,8 +460,9 @@ Management page does.
 
 ### Annotations from a script { #annotations-from-a-script }
 
-A script can also read and write the favorites, tags, notes and fixations flagged for review on a dataset
-you added. A quality-control script can tag the readings it flags, and
+A script can also read and write the annotations on a dataset you added:
+favorites, tags and notes on trials, and flags and tags on fixations and words.
+A quality-control script can tag the readings it flags, and
 reviewers find them in the app with the tag filter. An analysis can read back
 what the reviewers marked.
 
@@ -479,6 +480,8 @@ what the reviewers marked.
 
     marked = sps.read_annotations("Pilot 3")
     excluded = marked[marked["tags"].map(lambda tags: "To exclude" in tags)]
+
+    fixations = sps.read_annotations("Pilot 3", "fixations")  # or "words"
     ```
 
 === "CLI"
@@ -486,18 +489,21 @@ what the reviewers marked.
     ```bash
     scanpath-studio annotations import "Pilot 3" flags.csv
     scanpath-studio annotations export "Pilot 3" -o annotations.csv
+    scanpath-studio annotations export "Pilot 3" --table fixations -o fixations.csv
     ```
 
 The table has one row per reading: `participant_id`, `trial_id`, `screen_id`
 for one screen of a trial recorded over several, and any of `favorite`, `tags`
-and `note`. In a CSV file, separate tags with `;`. The app's exported
+and `note`. A table with a `fixation_id` column (and `eye`) or a `word_id`
+column has one row per fixation or word instead, with `flagged` and `tags`. In a CSV file, separate tags with `;`. The app's exported
 `annotations.json` works too. If the file uses a newer format, the import preview
 shows a notice and scripts issue a warning. Both read the annotation fields they recognize.
 Writing adds a reading's tags to the ones it
 has, and a favorite or note you give replaces its own. Pass `mode="replace"`
-(`--replace`) to make the dataset's annotations exactly the ones given; it is
-refused when none of the given readings is in the dataset. A
-reading the dataset does not have is left out and listed. An app already open
+(`--replace`) to make the dataset's annotations exactly the ones given: a table
+of fixations or words replaces only those. It is refused when nothing given is in
+the dataset. A reading, fixation or word the dataset does not have is left out
+and listed. An app already open
 shows the new annotations once its browser tab is reloaded. See
 [`write_annotations`][scanpath_studio.api.write_annotations] for every option.
 
@@ -528,8 +534,11 @@ question after it. `scanpath-studio texts` and
 scanpath-studio texts --example --screen passage -o texts.csv
 ```
 
-**Annotations** lets you review, import and export the
-dataset’s favorites, tags, notes and fixations flagged for review. A script can read and write them too; see
+**Annotations** lists the dataset’s annotations in three tables: **Trials**
+(favorites, tags and notes), **Fixations** and **Words** (flags and tags; to add
+one, right-click a fixation or word in the figure). **Export** saves all of them
+as one JSON file, or a table as CSV, and **Import** reads each of these files
+back. A script can read and write them too; see
 [Annotations from a script](#annotations-from-a-script).
 
 To switch datasets, open **Dataset library**. Search by name or filter by

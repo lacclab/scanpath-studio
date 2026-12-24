@@ -17,6 +17,7 @@ import json
 import math
 import typing
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -2189,17 +2190,38 @@ def test_folded_rail_sections_round_trip_through_their_cookie(folded, junk):
 #: The readings of the small dataset the annotation properties write to:
 #: whole trials, and screens of a multipart one.
 _ANNOTATED_TRIALS = [("p_1", "t 1"), ("p_1", "07"), ("P2", "t 1")]
-_ANNOTATED_SCREENS = [("p_1", "t 1", "s1"), ("P2", "t 1", "page 2")]
+_ANNOTATED_SCREENS = [
+    ("p_1", "t 1", "s1"),
+    ("p_1", "t 1", "s2"),
+    ("P2", "t 1", "page 2"),
+]
 _TAG = st.text(max_size=12)
+#: Item ids the dataset below has on every screen.
+_ITEM_IDS = [1, 2, 10, 11]
+
+
+def _marks_of(id_column: str, **more: st.SearchStrategy) -> st.SearchStrategy:
+    """What a file may say about a reading's fixations or words."""
+    return st.lists(
+        st.fixed_dictionaries(
+            {
+                id_column: st.sampled_from([*_ITEM_IDS, *map(str, _ITEM_IDS)]),
+                "flagged": st.booleans(),
+                "tags": st.lists(_TAG, max_size=3),
+                **more,
+            }
+        ),
+        max_size=4,
+    )
+
+
 _ANNOTATION_ENTRY = st.fixed_dictionaries(
     {
         "star": st.booleans(),
         "tags": st.lists(_TAG, max_size=4),
         "note": st.text(max_size=30),
-        "flags": st.lists(
-            st.one_of(st.integers(0, 999), st.text(min_size=1, max_size=6)),
-            max_size=4,
-        ),
+        "fixations": _marks_of("fixation_id", eye=st.sampled_from(["L", "R", None])),
+        "words": _marks_of("word_id"),
     }
 )
 _ANNOTATION_STORE = st.dictionaries(
@@ -2209,80 +2231,117 @@ _ANNOTATION_STORE = st.dictionaries(
 )
 
 
-def _annotated_dataset(folder: str):
-    """A saved dataset, *Data*, with the readings above; its cache folder."""
-    from pathlib import Path
-
-    from scanpath_studio import persistence
-
-    root = Path(folder)
+def _annotated_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The words and fixations of a dataset with the readings above: each has
+    the items of `_ITEM_IDS`, its fixations from both eyes."""
+    screened = {screen[:2] for screen in _ANNOTATED_SCREENS}
+    readings = [
+        *((*trial, None) for trial in _ANNOTATED_TRIALS if trial not in screened),
+        *_ANNOTATED_SCREENS,
+    ]
+    columns = ["participant_id", "trial_id", "screen_id"]
+    words = pd.DataFrame(
+        [(*r, i, "word") for r in readings for i in _ITEM_IDS],
+        columns=[*columns, "word_id", "text"],
+    )
     fixations = pd.DataFrame(
-        [(p, t, None) for p, t in _ANNOTATED_TRIALS] + _ANNOTATED_SCREENS,
-        columns=["participant_id", "trial_id", "screen_id"],
+        [(*r, i, eye) for r in readings for i in _ITEM_IDS for eye in ("L", "R")],
+        columns=[*columns, "fixation_id", "eye"],
     )
-    persistence.store_dataset(
-        {"words": pd.DataFrame(), "fixations": fixations}, "Data", root=root
-    )
-    return root
+    return words, fixations
 
 
-@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
-@given(_ANNOTATION_STORE)
-def test_annotations_a_script_writes_read_back_as_written(raw):
-    """Whatever a script writes as a table — favorites, any tags, any note,
-    any flagged fixation ids, on trials and screens — `read_annotations` gives
-    back, normalized as the app normalizes an entry (tags trimmed, sorted and
-    deduplicated; flags as id text in id order)."""
+@contextmanager
+def _script_cache():
+    """The dataset above in a cache folder of its own, as a script sees it."""
     import os
     import tempfile
     from unittest import mock
 
+    from scanpath_studio import persistence
+
+    words, fixations = _annotated_frames()
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        tables = {"words": words, "fixations": fixations}
+        persistence.store_dataset(tables, "Data", root=root)
+        env = {"SCANPATH_STUDIO_STATE_DIR": str(root), "SCANPATH_STUDIO_PERSIST": "1"}
+        with mock.patch.dict(os.environ, env):
+            yield root
+
+
+@settings(
+    max_examples=40,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+@given(
+    _ANNOTATION_STORE,
+    st.sampled_from(annotations_file.PARTS),
+    st.sampled_from(["merge", "replace"]),
+    st.booleans(),
+)
+def test_annotations_a_script_writes_read_back_as_written(raw, part, mode, as_csv):
+    """Whatever a script writes — favorites, any tags, any note on trials and
+    screens, flags and tags on their fixations and words — `read_annotations`
+    gives back, normalized as the app normalizes an entry (tags trimmed,
+    sorted and deduplicated). Any one table of it written back unchanged, as a
+    DataFrame or as CSV text, changes nothing in any of them."""
     import scanpath_studio.annotations as ann
     import scanpath_studio.api as sps
 
-    expected = ann.records_to_store(ann.store_to_records(raw))
-    with tempfile.TemporaryDirectory() as folder:
-        root = _annotated_dataset(folder)
-        env = {"SCANPATH_STUDIO_STATE_DIR": str(root), "SCANPATH_STUDIO_PERSIST": "1"}
-        with mock.patch.dict(os.environ, env):
-            table = ann.store_to_frame(expected, screens=True)
-            # The dataset starts with none, so a merge writes exactly these.
-            result = sps.write_annotations("Data", table)
-            assert result.unknown.empty and result.annotated == len(expected)
-            back = sps.read_annotations("Data")
-            pd.testing.assert_frame_equal(
-                back, ann.store_to_frame(expected, screens=True)
-            )
-            # Written back unchanged, it changes nothing, merged or replaced.
-            for mode in ("merge", "replace") if expected else ("merge",):
-                sps.write_annotations("Data", back, mode=mode)
-                pd.testing.assert_frame_equal(sps.read_annotations("Data"), back)
+    def read() -> dict[str, pd.DataFrame]:
+        return {name: sps.read_annotations("Data", name) for name in ann.PARTS}
+
+    with _script_cache():
+        sps.write_annotations("Data", ann.store_to_records(raw))
+        tables = read()
+        expected = ann.records_to_store(ann.store_to_records(raw))
+        trials = {k: e for k, e in expected.items() if ann.has_trial_part(e)}
+        pd.testing.assert_frame_equal(
+            tables[ann.TRIALS], ann.store_to_frame(trials, screens=True)
+        )
+        table = tables[part]
+        if as_csv:
+            # A CSV cell separates its tags with ";".
+            assume(not any(";" in tag for tags in table["tags"] for tag in tags))
+            table = ann.read_csv(io.BytesIO(ann.frame_csv(table).encode()))
+        if table.empty:
+            return
+        result = sps.write_annotations("Data", table, mode=mode)
+        assert result.unknown.empty and result.unknown_items.empty
+        for name, after in read().items():
+            pd.testing.assert_frame_equal(after, tables[name])
 
 
 @settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
 @given(_ANNOTATION_STORE)
 def test_an_app_export_imported_by_a_script_restores_in_the_app(raw):
     """The app's exported `annotations.json`, imported by `write_annotations`,
-    is the store the next app session restores for that dataset."""
-    import os
-    import tempfile
-    from unittest import mock
-
+    is the store the next app session restores for that dataset, and importing
+    it in the app gives the same."""
     import scanpath_studio.annotations as ann
     import scanpath_studio.api as sps
     from scanpath_studio import persistence
 
     store = ann.records_to_store(ann.store_to_records(raw))
     exported = ann.serialize(store, dataset="Data")
-    with tempfile.TemporaryDirectory() as folder:
-        root = _annotated_dataset(folder)
-        env = {"SCANPATH_STUDIO_STATE_DIR": str(root), "SCANPATH_STUDIO_PERSIST": "1"}
-        with mock.patch.dict(os.environ, env):
-            sps.write_annotations("Data", json.loads(exported))
+    assert ann.deserialize(exported) == store
+    with _script_cache() as root:
+        sps.write_annotations("Data", json.loads(exported))
         session: dict = {}
         assert persistence.restore_state(session, root)
-        assert ann.store_for(session, "Data") == store
-        assert ann.serialize(ann.store_for(session, "Data"), dataset="Data") == exported
+        held = ann.store_for(session, "Data")
+        words, fixations = _annotated_frames()
+        units, _ = ann.dataset_units(
+            store, _ANNOTATED_TRIALS, words=words, fixations=fixations
+        )
+        imported: dict = {}
+        ann.write_units(imported, units)
+        assert imported == held
+        # Exported again and imported, it is the same store.
+        again = ann.deserialize(ann.serialize(held, dataset="Data"))
+        assert again == held
 
 
 def _linkable_values() -> dict[str, list]:

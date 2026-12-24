@@ -44,15 +44,26 @@ if TYPE_CHECKING:
 #: readers' own: most labs' monitor, which every lab's recorded text fits.
 MECO_CANVAS = (1920, 1080)
 
-#: The labs whose published monitor is not `MECO_CANVAS`, per L1 release: from
-#: supplement S3 of the wave 1 paper and Table 10 of the wave 2 paper. Every
-#: other lab's is, but for the Basque one: its published 1600 × 1024 px cannot
-#: be the recording's, as 7% of its fixations lie to the right of that.
-_OTHER_MONITORS: dict[str, dict[str, tuple[int, int]]] = {
+#: The labs whose published monitor is not `MECO_CANVAS`, per release: from
+#: supplement S3 of each wave 1 paper, Table 10 of the L1 wave 2 paper and
+#: supplement S2 of the L2 wave 2 paper. ``None`` marks one that cannot be the
+#: recording's, as 7-27% of the lab's fixations lie to the right of it.
+_OTHER_MONITORS: dict[str, dict[str, tuple[int, int] | None]] = {
     "l1_wave1": {"ru": (1600, 1024)},
-    "l1_wave2": {"ch_s": (1024, 768), "ge_zu": (1280, 1024), "se": (1280, 1024)},
+    "l1_wave2": {
+        "ba": None,  # 1600 × 1024
+        "ch_s": (1024, 768),
+        "ge_zu": (1280, 1024),
+        "se": (1280, 1024),
+    },
+    "l2_wave1": {"ru": (1600, 1024)},
+    "l2_wave2": {
+        "ba": None,  # 1600 × 1024
+        "ch_s": None,  # 1024 × 768
+        "ge_zu": (1280, 1024),
+        "se": None,  # 1280 × 1024
+    },
 }
-_MONITOR_IN_DOUBT = frozenset({"ba"})
 
 
 @dataclass(frozen=True)
@@ -282,6 +293,9 @@ def meco_raw_frames(
     empty, as MECO publishes no word positions.
     """
     root = Path(root)
+    labs = None if labs is None else list(labs)
+    if labs == []:
+        raise ValueError("labs names no MECO lab; leave it out to load every lab.")
     if download:
         download_meco(root, release=release)
     if not meco_present(root, release=release):
@@ -359,9 +373,9 @@ def load_meco(
     drift-corrected position (``xn``, ``yn``) of each are kept.
 
     The app lists each language of an L1 release as a dataset of its own, which
-    is that language's ``labs`` here. Load it that way and figures are drawn on
-    the monitor its paper gives. Where the labs loaded had different ones, or
-    the published one does not fit the recording (Basque), the screen is
+    is that language's ``labs`` here. Figures are drawn on the monitor the
+    paper gives for the labs loaded. Where they had different ones, or the
+    published one is narrower than the recorded text (Basque), the screen is
     1920 × 1080 px.
 
     Args:
@@ -384,15 +398,16 @@ def load_meco(
         ```python
         import scanpath_studio as sps
 
-        words, fixations = sps.load_meco("data/MECO", labs=["en"], download=True)
-        fig = sps.plot_scanpath(words, fixations, "en_1", "en_1-1")
+        words, fixations = sps.load_meco("data/MECO", labs=["he"], download=True)
+        fig = sps.plot_scanpath(words, fixations, "he_1", "he_1-1")
         ```
     """
+    from .api import RECORDED_SCREEN_ATTR
+
+    labs = None if labs is None else list(labs)
     words_raw, fixations_raw = meco_raw_frames(
         root, release=release, labs=labs, download=download
     )
-    from .api import RECORDED_SCREEN_ATTR
-
     data = normalize_meco(words_raw, fixations_raw, names=names)
     screen = _meco_screen(release=release, labs=labs)
     for frame in data:
@@ -751,35 +766,24 @@ _SCREEN_NOTES = {
     "l2_wave1": " They are drawn on the 1920 × 1080 px screen of every lab but "
     "the Russian one, whose was 1600 × 1024 px.",
     "l2_wave2": " They are drawn on a 1920 × 1080 px screen, which most labs "
-    "had; the papers give smaller ones for ba, ch_s, ge_zu and se.",
+    "had. The paper gives smaller ones for ba, ch_s, ge_zu and se, but the "
+    "recorded text of all but ge_zu is wider than that.",
 }
 
 
 def _published_screen(release: str, labs: Iterable[str]) -> tuple[int, int] | None:
     """The monitor the paper gives for ``labs``, or ``None`` when they had
-    different ones or it is in doubt."""
-    others = _OTHER_MONITORS.get(release, {})
-    labs = set(labs)
+    different ones or it cannot be the recording's."""
+    others = _OTHER_MONITORS[release]
     screens = {others.get(lab, MECO_CANVAS) for lab in labs}
-    if len(screens) != 1 or labs & _MONITOR_IN_DOUBT:
-        return None
-    return screens.pop()
+    return screens.pop() if len(screens) == 1 else None
 
 
 def _meco_screen(
     release: str = "l1_wave1", labs: Iterable[str] | None = None
 ) -> tuple[int, int]:
-    """The screen a load of ``labs`` is drawn on: that of the one dataset they
-    are all in, so `render` and a snippet frame a reading as the app does."""
-    wanted = set(labs or ())
-    for dataset in _DATASETS:
-        if (
-            wanted
-            and dataset.options["release"] == release
-            and wanted <= set(dataset.options.get("labs", ()))
-        ):
-            return dataset.screen or MECO_CANVAS
-    return MECO_CANVAS
+    """The screen a load of ``labs`` (every lab when ``None``) is drawn on."""
+    return _published_screen(release, labs or ()) or MECO_CANVAS
 
 
 def _wave(release: str) -> str:
@@ -897,9 +901,9 @@ MECO = PublicCorpus(
     cli_help="Load MECO, the Multilingual Eye-movement Corpus, from DIR, "
     "downloading the chosen release's OSF fixation report (30-52 MB) on "
     "first use. MECO publishes no word positions, so figures show the fixations "
-    "without the text. A participant is MECO's uniform_id (e.g. en_1), a text one lab's "
-    "rendering of one of the 12 texts (en-1), and a trial one participant "
-    "reading one text, named <participant>-<item> (e.g. en_1-1). Choose the "
+    "without the text. A participant is MECO's uniform_id (e.g. he_1), a text one lab's "
+    "rendering of one of the 12 texts (he-1), and a trial one participant "
+    "reading one text, named <participant>-<item> (e.g. he_1-1). Choose the "
     "release with --meco-release and narrow it with --meco-lab.",
     options=(
         LoaderOption(

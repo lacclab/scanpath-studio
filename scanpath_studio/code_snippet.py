@@ -54,7 +54,7 @@ from typing import Any, SupportsFloat, SupportsInt, assert_never, cast, overload
 from .column_names import encode_field_list
 from .compared_readings import ComparedReading
 from .corpora import CORPORA, find_corpus
-from .corpus_spec import LoaderOption, PublicCorpus
+from .corpus_spec import LoaderOption, NamedReadings, PublicCorpus
 from .figure_defaults import expand_palette, figure_options
 from .figure_fields import (
     BY_NAME,
@@ -180,7 +180,10 @@ DEFAULT_OUTPUT = {
 
 
 def source_canvas(
-    kind: str, options: Mapping[str, Any] | None = None
+    kind: str,
+    options: Mapping[str, Any] | None = None,
+    *,
+    participants: tuple[str, ...] = (),
 ) -> tuple[int, int] | None:
     """The screen ``render`` assumes for a source when ``--canvas`` is omitted.
 
@@ -189,12 +192,16 @@ def source_canvas(
     2560×1440 monitor, and the Python snippet ``api.figure_code`` writes must
     too, rather than estimate a screen from the data extents. ``None`` means
     the screen is read off the data. ``options`` are the source's loader
-    keywords, which a corpus of several screens tells them apart by."""
+    keywords, which a corpus of several screens tells them apart by, and
+    ``participants`` the readers drawn, whose files alone ``render`` reads."""
     if kind == SOURCE_DEMO:
         # The demo is a subset of OneStop, so it shares OneStop's monitor.
         kind = SOURCE_ONESTOP
     if (corpus := find_corpus(kind)) is not None:
-        return corpus.screen_for(options or {})
+        given = {k: v for k, v in (options or {}).items() if v is not None}
+        narrow = corpus.narrow if participants else None
+        narrowed = narrow(NamedReadings(participants)) if narrow else {}
+        return corpus.screen_for({**narrowed, **given})
     if kind == SOURCE_EXAMPLE:
         from .example_study import SCREEN_SIZE
 

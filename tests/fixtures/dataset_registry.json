@@ -22,6 +22,7 @@
     1680,
     1050
    ],
+   "screens_differ": false,
    "short": "PoTeC",
    "token": "PoTeC — Potsdam Textbook Corpus",
    "variant_kind": "",
@@ -53,6 +54,7 @@
     2560,
     1440
    ],
+   "screens_differ": false,
    "short": "OneStop",
    "token": "\u0000corpus:onestop",
    "variant_kind": "reading regime",
@@ -107,6 +109,7 @@
    "name": "MECO — Multilingual Eye-movement Corpus",
    "provides": "Fixations with their recorded positions, and the word and line each is on. MECO publishes no word positions, so the text is not drawn. One dataset per language that native readers read (L1) and wave, and one per wave for readers of English as a second language (L2).",
    "screen": null,
+   "screens_differ": true,
    "short": "MECO",
    "token": "\u0000corpus:meco",
    "variant_kind": "language and wave",
@@ -507,7 +510,7 @@
      "Trials": 7755
     },
     "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
-    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on a 1920 × 1080 px screen, which most labs had; the papers give smaller ones for ba, ch_s, ge_zu and se."
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on a 1920 × 1080 px screen, which most labs had. The paper gives smaller ones for ba, ch_s, ge_zu and se, but the recorded text of all but ge_zu is wider than that."
    },
    "display_name": "MECO · L2 English · Wave 2",
    "picker_name": "MECO · L2 English · Wave 2"
@@ -1705,7 +1708,7 @@
     "Trials": 7755
    },
    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
-   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on a 1920 × 1080 px screen, which most labs had; the papers give smaller ones for ba, ch_s, ge_zu and se.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on a 1920 × 1080 px screen, which most labs had. The paper gives smaller ones for ba, ch_s, ge_zu and se, but the recorded text of all but ge_zu is wider than that.",
    "short": "MECO · L2 English · Wave 2",
    "size": "Second-language readers from 16 labs, from the OSF release",
    "variant": "L2 English · Wave 2"

@@ -6646,7 +6646,12 @@ def figure_code(
         # `render` snaps these sources to their recorded screen while
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
-        canvas_size = _snippet.source_canvas(source, source_options)
+        named = [participant] if participant else []
+        if named and compare is not None and not compare_dataset:
+            named.append(str(compare[0]))
+        canvas_size = _snippet.source_canvas(
+            source, source_options, participants=tuple(named)
+        )
     primary_raw_gaze = compare_tables.pop("primary_raw_gaze", True)
     target = (
         _snippet.Comparison(

@@ -15,6 +15,7 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio import (
+    cli,
     code_snippet,
     corpora,
     dataset_registry,
@@ -157,9 +158,11 @@ class TestScreens:
             ("l1_wave1", ["ru"], (1600, 1024)),
             ("l1_wave1", ["ru", "en"], (1920, 1080)),
             ("l1_wave1", None, (1920, 1080)),
-            # As the app draws them: with the rest of their dataset.
-            ("l1_wave2", ["ge_zu"], (1920, 1080)),
-            ("l2_wave1", ["ru"], (1920, 1080)),
+            ("l1_wave2", ["ge_zu"], (1280, 1024)),
+            ("l1_wave2", ["ge_po", "ge_zu"], (1920, 1080)),
+            ("l2_wave1", ["ru"], (1600, 1024)),
+            # Published narrower than its recorded text.
+            ("l2_wave2", ["se"], (1920, 1080)),
         ],
     )
     def test_a_load_is_drawn_on_its_datasets_screen(self, release, labs, screen):
@@ -167,9 +170,26 @@ class TestScreens:
         assert meco.MECO.screen_for(options) == screen
         assert code_snippet.source_canvas("meco", options) == screen
 
-    def test_a_loaded_reading_carries_its_screen(self, meco_root):
-        for frame in meco.load_meco(meco_root, release=RELEASE, labs=["he"]):
-            assert frame.attrs[RECORDED_SCREEN_ATTR] == (1920, 1080)
+    def test_a_loaded_reading_carries_its_labs_screen(self, meco_root, monkeypatch):
+        monkeypatch.setitem(meco._OTHER_MONITORS[RELEASE], "he", (1024, 768))
+        for labs in (["he"], iter(["he"])):
+            for frame in meco.load_meco(meco_root, release=RELEASE, labs=labs):
+                assert frame.attrs[RECORDED_SCREEN_ATTR] == (1024, 768)
+
+    def test_a_snippet_and_render_agree_on_the_screen(self, meco_root, monkeypatch):
+        """Both narrow the load to the lab of the reader named."""
+        monkeypatch.setitem(meco._OTHER_MONITORS[RELEASE], "he", (1024, 768))
+        code = sps.figure_code(
+            source="meco",
+            source_options={"root": str(meco_root), "release": RELEASE},
+            participant="he_1",
+            trial="he_1-1",
+        )
+        assert "(1024, 768)" in code
+        out = meco_root / "he.html"
+        argv = ["render", "--meco", str(meco_root), "-p", "he_1", "-t", "he_1-1"]
+        assert not cli.main([*argv, "-o", str(out)])
+        assert '"range":[0,1024]' in out.read_text(encoding="utf-8")
 
 
 class TestReadings:
@@ -238,6 +258,10 @@ class TestLoading:
     def test_an_unknown_lab_is_refused(self, meco_root):
         with pytest.raises(ValueError, match="Unknown MECO labs"):
             meco.meco_raw_frames(meco_root, release=RELEASE, labs=["xx"])
+
+    def test_no_lab_at_all_is_refused(self, meco_root):
+        with pytest.raises(ValueError, match="names no MECO lab"):
+            meco.meco_raw_frames(meco_root, release=RELEASE, labs=[])
 
     def test_a_missing_release_says_how_to_get_it(self, tmp_path):
         with pytest.raises(FileNotFoundError, match="download=True"):

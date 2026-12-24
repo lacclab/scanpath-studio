@@ -172,7 +172,9 @@ documents every field. The ones that need care:
   **Data Management** page. Use it for anything that changes how a figure is
   read, such as reconstructed positions.
 - **`short`** makes the link: `?source=corpus&corpus=<slug>`.
-- **`screen_assumed=True`** marks a screen the corpus doesn't record.
+- **`screen_assumed=True`** marks a screen the corpus doesn't record. Where the
+  datasets had different monitors, give each its own `screen`, and the corpus a
+  `screen_of` that answers the same for the loader keywords `render` is given.
 - **`options`** are the loader keywords `render` offers as `--<corpus>-<flag>`,
   one `LoaderOption` each.
 - **`narrow`** turns the readings a `render` run names into loader keywords, so

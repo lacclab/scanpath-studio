@@ -1315,6 +1315,12 @@ def get_app_css() -> str:
     .st-key-tour_grp_data_source [data-testid="stVerticalBlock"] > div:last-child {
         margin-bottom: 0 !important;
     }
+    /* Edit drawing sits on the dataset label line, above + and Tables. */
+    .st-key-edit_drawing_btn button {
+        color: var(--sps-accent);
+        min-height: 1.5rem;
+        padding: 0 .125rem;
+    }
     /* The picker and rail-switch names are bold here, not as `**`
        in the label string: Streamlit reads a label verbatim as the widget's
        accessible name, so the markdown would be announced. */
@@ -2403,7 +2409,7 @@ def get_app_css() -> str:
         border-bottom: 1px solid var(--sps-line, rgba(128, 128, 128, 0.22));
         opacity: 0.45;
         pointer-events: none;
-        user-select: none;
+        -webkit-user-select: none; user-select: none;
     }
 
     /* The filename-derive row's Apply button: a gentle tint of the
@@ -2458,7 +2464,7 @@ def get_app_css() -> str:
         direction: ltr;
         font-feature-settings: "liga";
         vertical-align: -0.2em;
-        user-select: none;
+        -webkit-user-select: none; user-select: none;
     }
     /* The auto-detection flag beside a mapping row is the ✨ and
        nothing else; which column was detected is on its tooltip. An inline

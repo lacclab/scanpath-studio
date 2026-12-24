@@ -6,6 +6,7 @@ Compare reads the same dataset without drawing controls or starting a download.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -108,10 +109,29 @@ class Public:
         return found
 
 
-@st.cache_data(show_spinner=False)
+def _own_views(words: pd.DataFrame, fixations: pd.DataFrame) -> Frames:
+    """A caller's own frames over the shared tables' buffers.
+
+    Copy-on-write keeps a write to either out of the shared table, and each
+    carries its own `stamp_source` label for `adopt_source` to take off."""
+    return words.copy(deep=False), fixations.copy(deep=False)
+
+
+@st.cache_resource(show_spinner=False)
+def _shared_public_frames(source: Public, root: str) -> Frames:
+    """The one raw copy of a public corpus, private to `editable_public_frames`.
+
+    A resource, not `st.cache_data`: that unpickles the whole corpus on every
+    rerun, and its entry can be larger than ``server.maxCacheDataSize``, where
+    the next cached value evicts it and the next rerun reads the files again.
+    It has no entry limit: the built-in datasets are few, and an evicted one
+    that a session still shows would be read again on every rerun."""
+    return stamp_source(source.load(root))
+
+
 def editable_public_frames(source: Public, root: str) -> Frames:
     """Raw tables for the main view's mapping editor. Compare caches its normalized tables."""
-    return stamp_source(source.load(root))
+    return _own_views(*_shared_public_frames(source, root))
 
 
 @dataclass(frozen=True)
@@ -211,9 +231,15 @@ def displayed_source(requested: str, session: Mapping[Any, Any]) -> str:
     Its placeholder, including the controls and outputs for those rows,
     belongs to the sample data.
     """
+    return DEMO_CHOICE if sample_data_stands_in(session) else requested
+
+
+def sample_data_stands_in(session: Mapping[Any, Any]) -> bool:
+    """Whether the rows on screen are the sample data's, shown in place of a
+    selected corpus that isn't here."""
     from .dataset_registry import PLACEHOLDER_SHOWN_KEY
 
-    return DEMO_CHOICE if session.get(PLACEHOLDER_SHOWN_KEY) else requested
+    return bool(session.get(PLACEHOLDER_SHOWN_KEY))
 
 
 def current_dataset_token(session: Mapping[Any, Any] | None = None) -> str | None:
@@ -464,11 +490,20 @@ def _demo_readiness() -> tuple[str, bool, str]:
     return DEMO_CHOICE, False, "The sample data isn't downloaded yet."
 
 
-@st.cache_data(show_spinner=False)
 def _comparison_frames(
     source: Demo | Example | Synthetic | Public, root: str = ""
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
-    """Normalize a comparison's tables once per source and location."""
+    """A comparison's normalized tables and their column names."""
+    words, fixations, payloads = _shared_comparison_frames(source, root)
+    return *_own_views(words, fixations), copy.deepcopy(payloads)
+
+
+@st.cache_resource(show_spinner=False)
+def _shared_comparison_frames(
+    source: Demo | Example | Synthetic | Public, root: str
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
+    """Normalize a comparison's tables once per source and location, private to
+    `_comparison_frames`. A resource for `_shared_public_frames`' reason."""
     from . import api
 
     progress.report()
@@ -487,6 +522,12 @@ def _comparison_frames(
         fixations,
         {table: names.to_payload() for table, names in loaded.column_names.items()},
     )
+
+
+def clear_shared_frames() -> None:
+    """Drop the corpora kept for the main view and Compare."""
+    _shared_public_frames.clear()
+    _shared_comparison_frames.clear()
 
 
 def snapshot_for(
@@ -550,7 +591,7 @@ def _builtin_comparison_frames(
     try:
         words, fixations, payloads = _comparison_frames(source, root)
     except FileNotFoundError as exc:
-        # `_comparison_frames` is cached, so its readers raise and this draws.
+        # The tables are read in a cached function, so it raises and this draws.
         st.error(str(exc))
         return None
     adopt_source(words, fixations)
@@ -637,7 +678,7 @@ def corpus_dataset_frames(
     download: a public corpus or the sample data not on this computer yet,
     or a dataset with no Words table, which has no reading measures to
     compare. A built-in's tables are read once per location
-    (`frame_cache`), since `_comparison_frames` hands every call a copy.
+    (`frame_cache`), since `_comparison_frames` hands every call new frames.
     """
     source = source_for(name)
     entry: Mapping[str, Any] | None = None

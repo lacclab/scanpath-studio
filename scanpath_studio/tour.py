@@ -689,7 +689,7 @@ def _render_guide_pill(guide: Guide, progress: str) -> None:
 #: The card's title is its handle; the fold button sits in the corner, left of
 #: the sample guide's ✕ where there is one. The folded tab is a fixed pill.
 _GUIDE_MOVE_CSS = """
-.st-key-tour_card h2 { cursor: move; user-select: none; }
+.st-key-tour_card h2 { cursor: move; -webkit-user-select: none; user-select: none; }
 [class*="st-key-guide_fold_"] {
     position: absolute;
     top: 0.6rem;
@@ -727,7 +727,7 @@ _GUIDE_MOVE_CSS = """
     border-radius: 999px;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
     cursor: move;
-    user-select: none;
+    -webkit-user-select: none; user-select: none;
 }
 [class*="st-key-guide_pill_"] p { margin: 0; font-size: 0.88rem; white-space: nowrap; }
 [class*="st-key-guide_pill_"] button { min-height: 1.8rem; padding: 0 0.6rem; }

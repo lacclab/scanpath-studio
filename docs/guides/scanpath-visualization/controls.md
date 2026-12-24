@@ -41,7 +41,9 @@ the trial summary table with its pencil, which are in Full.
 | Control | What it does |
 | --- | --- |
 | **Select dataset** | The dataset the view shows. |
-| :material/add: → :material/draw: **Draw a scanpath** | Write a text and place its fixations by hand, as a new dataset. |
+| :material/add: → :material/draw: **Draw a scanpath** | [Draw a scanpath](../loading-data/index.md#draw-a-scanpath) with or without text. If you closed an unfinished drawing, choose **Resume drawing** here. |
+| :material/add: → :material/draw: **Draw this reading** | Open the selected **Example study** passage and its fixations in the editor. Saving creates your own dataset. |
+| :material/draw: **Edit drawing** | Reopen a hand-drawn scanpath. You can also right-click **Select dataset** to open it. |
 | :material/add: → :material/upload: **Import files** | Upload your own Fixations and Words tables as a new dataset. |
 | **Select trial** | The trial to show. Click it and type to narrow the list. |
 | Slider | Move through the trials in the list. |
@@ -397,7 +399,7 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 | | :material/settings: **Fields** → **Highlighted spans** | Choose true/false word columns to highlight in the text, each with a summary line. |
 | | **Mark a phrase** | In Full, choose the first and last words and name the phrase. You can also select consecutive rows in the **AOIs** table and choose **Mark as phrase**. The underline follows the same words on the same screen across readers. It appears in this panel and on single static plots with visible words. Marks stay in this session and are omitted from links and exports. |
 | :material/difference: **Comparisons** | **Match field** | Compare with other trials: show the trials that share this trial's value of a field, such as the same text (offered when the dataset maps a Text ID). A Share link copied after opening this tab reopens it on the same field (`match=same_text`, `match=same_participant` or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range. |
-| | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). When the words or screen layout differ, the grid keeps the readings separate. A word-number axis also needs corresponding words. |
+| | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table, the selected one marked *(selected)*. A Share link copied from Comparisons keeps it (`match_view=overlay`). When the words or screen layout differ, the grid keeps the readings separate. A word-number axis also needs corresponding words. |
 | | **Columns** | Set how many comparison panels per row, from 1 to 4. A Share link copied from Comparisons keeps it (`match_columns=3`). |
 | :material/file_export: **Export** | **Download format** | Export (download) the figure on screen as PNG, SVG, PDF, TIFF or HTML, or the animation as an HTML, GIF or MP4 video. |
 | | **Width**, unit, **DPI** | Set the print width (mm or in) and resolution (DPI) for PNG or TIFF. A blank width writes the figure at three times its screen size. |
@@ -409,4 +411,4 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 | | **Build export** | Build the export bundle (a zip) to download. |
 | :material/share: **Share** | **Link** | Copy a link that reopens this trial and its settings. The link names only the settings you changed and the version of the defaults behind the rest, so it opens the same figure after an update changes a default. **Show full link** wraps a long link so you can read all of it. The sample data works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (**Current dataset** → :material/edit: **Edit dataset** → **Download setup file**) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A `localhost` link opens where the app runs at the same address. |
 | | **Code** → **Python** / **CLI**, **Show every option** | Get the Python or command-line code that redraws this figure, for scripts and reproduction. |
-| | **Settings file** → **Download settings** / **Restore settings** | Save the plot settings to a file, or load (restore) a saved settings file. |
+| | **Settings file** → **Download settings** / **Restore settings** | Read the current plot settings in **Settings preview**, save them to a file, or load (restore) a saved settings file. |

@@ -153,6 +153,7 @@ from scanpath_studio.data_source import (
     current_dataset_name,
     current_dataset_token,
     load_secondary_dataset,
+    sample_data_stands_in,
     secondary_dataset_options,
     snapshot_for,
 )
@@ -452,7 +453,9 @@ def _render_screen_navigator(
     host = st if host is None else host
     id_key = f"{key_prefix}_screen_id"
     if catalog.empty:
-        st.session_state.pop(id_key, None)
+        # A linked B still waiting for its dataset keeps the screen it names.
+        if id_key != SINGLE_COMPARE_SCREEN_ID or not _compared_reading_waits():
+            st.session_state.pop(id_key, None)
         return None
     options = tuple(catalog[SCREEN_ID].astype(str))
     current = st.session_state.get(id_key)
@@ -1456,7 +1459,7 @@ _IMAGE_DOWNLOAD_CSS = """
      which only shows in a dark theme; white stays white. */
   background: hsl(from var(--st-background-color) h s min(l + 2.5, 100));
   border: 1px solid var(--st-border-color); border-radius: var(--st-button-radius);
-  cursor: pointer; user-select: none;
+  cursor: pointer; -webkit-user-select: none; user-select: none;
 }
 .sps-image-download:hover { border-color: var(--st-primary-color);
   color: var(--st-primary-color); }
@@ -2883,6 +2886,7 @@ def _cancel_compare_source(task_key: tuple[Any, ...]) -> None:
     """Cancel on B's dataset card — compare within A's dataset again."""
     progress.cancel(task_key)
     st.session_state[COMPARE_SOURCE_KEY] = THIS_DATASET
+    _forget_waiting_reading()
 
 
 #: The task Compare's B card was last opened for, held while B's
@@ -3033,6 +3037,17 @@ def _offer_demo_download(
     sample_data_download_button(host, key=key)
 
 
+def _compared_reading_waits() -> bool:
+    """Whether a reading asked for as scanpath B is not on screen yet."""
+    return PENDING_COMPARE_STATE_KEY in st.session_state
+
+
+def _forget_waiting_reading() -> None:
+    """Another dataset picked for B: the reading waiting for the last one is
+    no longer wanted."""
+    st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
+
+
 def _render_compare_dataset_cell(
     host: DeltaGenerator, names: list[str], ready_by_name: dict[str, bool]
 ) -> None:
@@ -3063,6 +3078,7 @@ def _render_compare_dataset_cell(
         options=names,
         vocabulary=tuple(labels.items()),
         key=COMPARE_SOURCE_KEY,
+        on_change=_forget_waiting_reading,
         # Streamlit has no per-option disabling, so an unready corpus is marked
         # in the label and explains itself below once picked — offered but
         # honest, rather than absent and mysterious.
@@ -4405,29 +4421,36 @@ def _compare_labels(
 
 
 def _apply_pending_compare(
-    identity_to_label: dict[tuple[str, ...], str], sel_key: str
+    identity_to_label: dict[tuple[str, ...], str], sel_key: str, *, wait: bool = False
 ) -> None:
-    """Point B's picker at the reading a link or settings file names."""
+    """Point B's picker at the reading a link or settings file names.
+
+    ``wait``: the listed trials stand in for a dataset that isn't here yet, so
+    a reading they don't have waits for it."""
     # A `?compare=<pid>:<trial>` deep link parks its ids in
     # `apply_url_preset`; the labels only exist here, so this is where it lands.
     # Consumed once, and only when the pool can actually answer it — a request
     # for a trial the current filters exclude is dropped rather than left to
     # re-point the picker after some later filter change.
-    pending = st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
-    if isinstance(pending, dict):
-        wanted = (str(pending.get("participant_id")), str(pending.get("trial_id")))
-        if wanted in identity_to_label:
-            st.session_state[_COMPARE_IDENTITY_KEY] = wanted
-            st.session_state[sel_key] = identity_to_label[wanted]
-        else:
-            # A link or settings file named a B this pool cannot answer — say
-            # so, rather than let the default candidate pass for the pair.
-            st.warning(
-                f"Couldn't restore scanpath B: participant {wanted[0]}'s trial "
-                f"{wanted[1]} is not among B's trials. Showing another trial "
-                "instead.",
-                icon=ICONS["warning"],
-            )
+    pending = st.session_state.get(PENDING_COMPARE_STATE_KEY)
+    if not isinstance(pending, dict):
+        return
+    wanted = (str(pending.get("participant_id")), str(pending.get("trial_id")))
+    if wait and wanted not in identity_to_label:
+        return
+    st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
+    if wanted in identity_to_label:
+        st.session_state[_COMPARE_IDENTITY_KEY] = wanted
+        st.session_state[sel_key] = identity_to_label[wanted]
+    else:
+        # A link or settings file named a B this pool cannot answer — say
+        # so, rather than let the default candidate pass for the pair.
+        st.warning(
+            f"Couldn't restore scanpath B: participant {wanted[0]}'s trial "
+            f"{wanted[1]} is not among B's trials. Showing another trial "
+            "instead.",
+            icon=ICONS["warning"],
+        )
 
 
 def _remembered_compare_identity(
@@ -4703,7 +4726,11 @@ def _render_compare_selector(
     options, editor = _sort_compare_options(cands, cells.sort_col)
     lab = _compare_labels(options, cands)
     sel_key = "single_compare_trial"
-    _apply_pending_compare(lab.identity_to_label, sel_key)
+    _apply_pending_compare(
+        lab.identity_to_label,
+        sel_key,
+        wait=cands.source is None and sample_data_stands_in(st.session_state),
+    )
     current = _settle_compare_choice(
         lab,
         options,
@@ -5851,7 +5878,7 @@ def render_settings_file(
     trial_raw_gaze: pd.DataFrame,
     font_family: str,
 ) -> None:
-    """Download the current figure settings and restore a previously saved file."""
+    """Read or download the current figure settings, and restore a saved file."""
     plot_config = _current_figure_config(
         selected_participant,
         selected_trial,
@@ -5872,14 +5899,19 @@ def render_settings_file(
         "Leaves out trial filters, cohort definitions, annotations, the column "
         "mapping and the data."
     )
+    contents = json.dumps(plot_config, indent=2)
     st.download_button(
         "Download settings",
         icon=ICONS["download"],
-        data=json.dumps(plot_config, indent=2),
+        data=contents,
         file_name="scanpath_studio_settings.json",
         mime="application/json",
         key="plot_config_download",
     )
+    # The file as it would be downloaded, in a box that scrolls so Restore
+    # settings below stays within reach.
+    st.markdown("**Settings preview**")
+    st.code(contents, language="json", height=320)
     st.file_uploader(
         "Restore settings",
         type=["json"],
@@ -7525,6 +7557,7 @@ def _chip_table_html(
     *sides: tuple[str | None, str | None, list[ChipEntry]],
     order: Sequence[str],
     menus: bool = False,
+    names_title: str | None = None,
 ) -> str:
     """The chips above the plot as a table: one column per field, one row per
     reading — Compare's table (A, B, then C and D) and, with one row, the
@@ -7543,6 +7576,8 @@ def _chip_table_html(
     side lacks reads ``–``. Each value keeps its chip's tint, as a pill — the
     built-in condition colours and the ones picked in ✏️ — and a column
     whose values are all numbers is right-aligned so they line up.
+
+    ``names_title`` heads the row labels, when they need saying what they are.
 
     Built as one line of HTML: `st.markdown` would read an indented line as code.
     """
@@ -7597,7 +7632,13 @@ def _chip_table_html(
                 )
         label = _chip_row_label(name, color) if labelled else ""
         rows.append(f"<tr>{label}{''.join(cells)}</tr>")
-    corner = '<td class="sps-ct-corner"></td>' if labelled else ""
+    corner = ""
+    if labelled:
+        corner = (
+            f'<th scope="col" class="sps-ct-corner">{html.escape(names_title)}</th>'
+            if names_title
+            else '<td class="sps-ct-corner"></td>'
+        )
     return (
         '<div class="sps-chip-table-wrap"><table class="sps-chip-table">'
         f"<thead><tr>{corner}{head}</tr></thead>"
@@ -7725,6 +7766,7 @@ def render_matches_chip_table(
     fields: Sequence[str] | None,
     rows: list[tuple[str, ChipReading]],
     colors: list[str] | None = None,
+    names_title: str | None = None,
 ) -> None:
     """The Comparisons subtab's chip table: the selected trial and each
     match on the page, one row each, named as their panels are, under the
@@ -7732,7 +7774,8 @@ def render_matches_chip_table(
     reading, so the matches compare down each column and a value they all
     share is written quieter.
 
-    ``colors`` names each row in its reading's colour, as the overlay draws it."""
+    ``colors`` names each row in its reading's colour, as the overlay draws it.
+    ``names_title`` heads the names."""
     row_colors: Sequence[str | None] = colors or [None] * len(rows)
     sides = [
         (label, color, reading.entries(fields))
@@ -7740,7 +7783,7 @@ def render_matches_chip_table(
     ]
     if any(entries for _label, _color, entries in sides):
         st.markdown(
-            _chip_table_html(*sides, order=list(fields or [])),
+            _chip_table_html(*sides, order=list(fields or []), names_title=names_title),
             unsafe_allow_html=True,
         )
 

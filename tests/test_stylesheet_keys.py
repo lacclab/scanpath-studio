@@ -589,3 +589,16 @@ def test_a_renamed_key_leaves_its_selector_reported(tmp_path):
         "styles.py:5: .st-key-plot_controls_header",
         'styles.py:6: [class*="st-key-data_table_"]',
     ]
+
+
+def test_text_selection_is_also_turned_off_in_safari():
+    """Safari reads only the prefixed property."""
+    missing = [
+        f"{path.relative_to(PACKAGE)}: {line.strip()}"
+        for path in PACKAGE.rglob("*")
+        if path.suffix in {".py", ".css", ".js", ".html"}
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if re.search(r"(?<!-)user-select:\s*none", line)
+        and "-webkit-user-select" not in line
+    ]
+    assert not missing

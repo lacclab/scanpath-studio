@@ -32,7 +32,7 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_fig_drift.py` | `fig_drift` | PoTeC under `data/PoTeC` |
 | `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`onestop.download_onestop`) |
 | `paper_stats.py` | case-study descriptives + the measure validation | sample data (none) |
-| `paper_timings.py` | the runtime table | sample data, plus PoTeC for the long-trial row |
+| `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 
 To reproduce the reading measures and text characteristics in Figure 7, use
@@ -57,6 +57,10 @@ linked into place.
 data/OneStop/ia_Paragraph_ordinary.csv.zip
 data/OneStop/fixations_Paragraph_ordinary.csv.zip
 ```
+
+`paper_timings.py` opens the whole ordinary-reading dataset, so it also needs
+the reports of its other screens. `datasets.download_onestop` fetches them with
+`parts=datasets.onestop_regime_parts("ordinary")`.
 
 Run `uv run python paper/paper_fig_corpus.py` to check the OneStop figure.
 The ordinary reports select passage `1_0_1_Adv` with 60 readers and 128 words.

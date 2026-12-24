@@ -30,6 +30,7 @@ from scanpath_studio import (
     aggregation,
     analysis_recipe,
     api,
+    authored_trials,
     authoring,
     cohort_audit,
     context_menu,
@@ -737,12 +738,43 @@ def test_settings_migration_is_pure_and_idempotent(config):
     json.dumps(migrated)
 
 
+@given(
+    st.lists(
+        st.tuples(
+            _ID_TEXT,
+            st.text(max_size=30),
+            st.booleans(),
+            st.lists(st.integers(1, 1000), max_size=5),
+        ),
+        min_size=1,
+        max_size=4,
+    )
+)
+def test_authored_trials_round_trip_including_unfinished_readings(readings):
+    """Equal local fixation IDs survive a round trip across several passages."""
+    trials = [
+        authored_trials.AuthoredTrial(
+            text,
+            {**authoring.DEFAULT_LAYOUT, "right_to_left": int(rtl)},
+            pd.DataFrame({"duration_ms": durations, "x": 210, "y": 40}),
+            trial_id=f"trial-{i}",
+            text_id=f"text-{i}",
+            trial_name=name,
+        )
+        for i, (name, text, rtl, durations) in enumerate(readings)
+    ]
+    payload = authored_trials.trials_json(trials)
+    restored = authored_trials.parse_trials(payload)
+    assert json.loads(authored_trials.trials_json(restored)) == json.loads(payload)
+
+
 # Every versioned JSON file a user holds, as `documents.decode` reads it.
 _DOCUMENT_FORMATS = st.sampled_from(
     [
         settings_document.SETTINGS_FILE,
         presets.DESIGNS_FILE,
         authoring.AUTHORING_FILE,
+        authored_trials.TRIALS_FILE,
         analysis_recipe.ANALYSIS_RECIPE,
         cohort_audit.COHORT_SNAPSHOT,
         persistence.RECOVERY_CACHE,
@@ -2502,6 +2534,51 @@ def test_a_match_field_a_link_writes_reads_back_as_itself(
         assert spelled in (choice, names.display(choice))
     value = data.draw(_MATCH_NAME)
     assert match_from_link(value, options, names) in (None, *options)
+
+
+#: Ids that join into one another: few characters, the labels' separator too.
+_READING_ID = st.lists(st.sampled_from(["p", "1", " · ", "2"]), max_size=3).map(
+    lambda parts: "x" + "".join(parts)
+)
+
+
+@settings(max_examples=150)
+@given(
+    choice=st.sampled_from(["@same_text", "@same_participant", "condition"]),
+    readings=st.lists(
+        st.tuples(_READING_ID, _READING_ID, st.sampled_from("AB")),
+        min_size=2,
+        max_size=6,
+        unique_by=lambda reading: reading[:2],
+    ),
+)
+def test_every_reading_on_a_comparisons_page_has_its_own_name(choice, readings):
+    """The selected trial and its matches are never named alike, whichever of
+    them share a participant, a trial id or a text."""
+    from scanpath_studio.comparisons_tab import (
+        SelectedReading,
+        _panel_captions,
+        _reading_labels,
+    )
+
+    frames = {
+        (pid, trial): pd.DataFrame(
+            {"participant_id": [pid], "trial_id": [trial], "text_id": [text]}
+        )
+        for pid, trial, text in readings
+    }
+    (key, own), *matches = frames.items()
+    captions = _panel_captions(
+        choice,
+        dict(matches),
+        "text_id",
+        _reading_labels(frames),
+        SelectedReading(*key, pd.DataFrame(), own),
+    )
+    assert set(captions) == set(frames)
+    assert len(set(captions.values())) == len(frames)
+    marked = [name for name in captions.values() if name.endswith(" (selected)")]
+    assert marked == [captions[key]]
 
 
 @settings(max_examples=60)

@@ -345,10 +345,13 @@ class TestThePanelsWaysOut:
         assert "cancel_authoring" in _keys(at)
         # A draft stays in the session: it closes, it does not cancel.
         assert at.button(key="cancel_authoring").label == "✕ Close"
+        next(b for b in at.button if b.label == "Try a sentence").click()
+        _run(at)
         at.button(key="cancel_authoring").click()
         _run(at)
         assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
         assert _shows_panel(at)
+        assert at.button(key="open_recordings_draw").label == "Resume drawing"
 
     def test_example_study_opens_it(self, forced):
         at = _fresh()

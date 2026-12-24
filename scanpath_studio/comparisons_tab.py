@@ -18,7 +18,7 @@ from __future__ import annotations
 import functools
 import itertools
 import re
-from collections.abc import Callable, Hashable, Iterable
+from collections.abc import Callable, Collection, Hashable, Iterable
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeVar
@@ -833,7 +833,7 @@ def _render_comparison_overlay(
     trial_fixations = page.selected.fixations
     captions = page.captions
     matches = [(name, page.candidates[name]) for name in page.names]
-    readings = [("Selected", trial_fixations)]
+    readings = [(captions[page.selected.key], trial_fixations)]
     missing = []
     for name, fix in matches:
         label = captions[name]
@@ -858,6 +858,7 @@ def _render_comparison_overlay(
     overlay_fig = make_readings_overlay_figure(
         page.selected.words,
         readings,
+        legend_title=page.names_title,
         **{k: v for k, v in options.items() if k != "raw_gaze"},
     )
     render_true_scale_chart(
@@ -1082,7 +1083,7 @@ def _match_panel_caption(choice: str, fix: pd.DataFrame, text_col: str | None) -
     participant* — else the trial as the trial picker writes it."""
     first = fix.iloc[0]
     if choice == _MATCH_SAME_TEXT:
-        return f"Participant {first['participant_id']}"
+        return str(first["participant_id"])
     if (
         choice == _MATCH_SAME_PARTICIPANT
         and text_col is not None
@@ -1092,34 +1093,54 @@ def _match_panel_caption(choice: str, fix: pd.DataFrame, text_col: str | None) -
     return trial_id_shown(first["trial_id"], fix)
 
 
+def _named_by_participant(
+    choice: str, readings: Collection[tuple[Any, ...]], selected: tuple[str, str]
+) -> bool:
+    """Whether the ``readings`` on the page are named by their participant.
+
+    *Same text* names them so. So does a condition match whose readings are
+    all one trial (several readers' readings filed under one trial id, matched
+    on a field they share), which the trial's id would name alike."""
+    if choice in (_MATCH_SAME_TEXT, _MATCH_SAME_PARTICIPANT):
+        return choice == _MATCH_SAME_TEXT
+    trials = {reading[1] for reading in readings}
+    return len(trials) == 1 and (len(readings) > 1 or selected[1] in trials)
+
+
+def _participant_title(participants: Iterable[object]) -> str | None:
+    """What heads names that are bare participant ids: *Participant* when any
+    of them is a number, which says nothing on its own, else nothing."""
+    named = all(any(map(str.isalpha, str(pid))) for pid in participants)
+    return None if named else "Participant"
+
+
 def _panel_captions(
     choice: str,
     panels: dict[tuple[Any, ...], pd.DataFrame],
     text_col: str | None,
     reading_labels: dict[Any, Any],
-) -> dict[Hashable, str]:
-    """:func:`_match_panel_caption` for each grid panel, made unique: a
-    caption two panels share — one participant's two readings of a text, two
-    readers' trials of one id — names its reading as well."""
-    # A condition match whose panels are all one trial (several readers'
-    # readings filed under one trial id, matched on a field they share)
-    # would caption every panel with that same trial: name each by its
-    # participant, as *Same text* does, so the panels read apart.
-    trials = {reading[1] for reading in panels}
-    one_trial = choice not in (_MATCH_SAME_TEXT, _MATCH_SAME_PARTICIPANT) and (
-        len(panels) > 1 and len(trials) == 1
-    )
-    return _distinct_labels(
+    selected: SelectedReading,
+) -> dict[Any, str]:
+    """:func:`_match_panel_caption` for the selected reading and each match on
+    the page, made unique: a caption two of them share — one participant's two
+    readings of a text, two readers' trials of one id — names its reading as
+    well. The selected reading's is marked *(selected)*."""
+    by_participant = _named_by_participant(choice, panels, selected.key)
+    caption_choice = _MATCH_SAME_TEXT if by_participant else choice
+    captions = _distinct_labels(
         {
-            reading: (
-                _match_panel_caption(_MATCH_SAME_TEXT, fix, text_col)
-                if one_trial
-                else _match_panel_caption(choice, fix, text_col)
-            )
-            for reading, fix in panels.items()
+            reading: _match_panel_caption(caption_choice, fix, text_col)
+            for reading, fix in {selected.key: selected.fixations, **panels}.items()
         },
-        lambda reading, caption: f"{caption} ({reading_labels[reading]})",
+        # A reading's label starts with its participant.
+        lambda reading, caption: (
+            reading_labels[reading]
+            if by_participant
+            else f"{caption} ({reading_labels[reading]})"
+        ),
     )
+    captions[selected.key] = f"{captions[selected.key]} (selected)"
+    return captions
 
 
 class SelectedReading(NamedTuple):
@@ -1131,6 +1152,11 @@ class SelectedReading(NamedTuple):
     fixations: pd.DataFrame
     #: Its samples, for the chip table's gaze-sample count.
     raw_gaze: pd.DataFrame | None = None
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """Its ``(participant_id, trial_id)``, as the matches are keyed."""
+        return self.participant, self.trial
 
 
 class ComparisonPool(NamedTuple):
@@ -1393,7 +1419,10 @@ class _MatchPage:
     #: The page's readings, in the grid's order.
     names: list[Any]
     candidates: dict[Any, Any]
-    captions: dict[Any, Any]
+    #: Each reading's name, the selected one's included.
+    captions: dict[Any, str]
+    #: What the names are, where they don't say it themselves.
+    names_title: str | None
     words: dict[Any, pd.DataFrame]
     nld_by_gen: dict[Any, Any]
     #: Draw the page on one figure rather than in a grid.
@@ -1412,7 +1441,7 @@ def _render_match_chips(page: _MatchPage, pool_raw_gaze: pd.DataFrame | None) ->
         chip_fields,
         [
             (
-                "Selected",
+                page.captions[selected.key],
                 ChipReading(
                     selected.words,
                     selected.fixations,
@@ -1442,6 +1471,8 @@ def _render_match_chips(page: _MatchPage, pool_raw_gaze: pd.DataFrame | None) ->
             if page.overlay
             else None
         ),
+        # The Participant chip's own column says it already.
+        names_title=None if "participant_id" in chip_fields else page.names_title,
     )
 
 
@@ -1467,19 +1498,29 @@ def _render_match_grid(
     # On chart axes the page's panels share one X range, so a longer
     # scanpath reads as longer rather than as the same width squeezed. Not
     # on an absolute clock: readings recorded apart would each fill a sliver.
+    # Limits the user typed are already every panel's own.
     page_x_range = (
         _shared_chart_range(
             [page.candidates[name] for name in page.names] + [page.selected.fixations],
             panels.axes[0],
         )
-        if on_chart and panels.axes[0] != "timestamp_ms"
+        if on_chart
+        and panels.axes[0] != "timestamp_ms"
+        and panels.settings.get("chart_x_range") is None
         else None
     )
+    if page_x_range is not None and panels.settings.get("reverse_x_axis"):
+        page_x_range = page_x_range[::-1]
     # Each row's cells take its tallest panel's height at the column's
     # width: the row's panels line up, none is shrunk below its column, and
     # an axis range that crops them to the text leaves no band of the full
     # screen's height below the row.
     col_px = max(360, _GRID_WIDTH_PX // max(1, n_cols))
+    # With no chip table above to head them, numbers would read as panel numbers.
+    if page.names_title and not (
+        page.overlay or st.session_state.get("trial_chip_fields")
+    ):
+        st.caption("Named by participant.")
 
     for start in range(0, 0 if page.overlay else len(page.names), n_cols):
         row_names = page.names[start : start + n_cols]
@@ -1665,7 +1706,7 @@ def render_multiple_comparison_tab(
 
     with st.container():
         scored = _score_matches(reading, candidates)
-        reading_labels = _reading_labels(candidates)
+        reading_labels = _reading_labels([reading.key, *candidates])
 
         st.markdown("#### Matching trials")
         grid_names = _render_match_pager(
@@ -1676,6 +1717,7 @@ def render_multiple_comparison_tab(
             {name: candidates[name] for name in grid_names},
             scored.text_col,
             reading_labels,
+            reading,
         )
         page_words = {
             name: _comparison_trial_words(pool.words, candidates[name])
@@ -1714,6 +1756,9 @@ def render_multiple_comparison_tab(
             grid_names,
             candidates,
             captions,
+            _participant_title([reading.participant, *(pid for pid, _ in grid_names)])
+            if _named_by_participant(row.choice, grid_names, reading.key)
+            else None,
             page_words,
             scored.nld_by_gen,
             row.overlay_chosen and overlay_refusal is None,

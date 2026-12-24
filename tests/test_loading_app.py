@@ -292,7 +292,7 @@ def test_a_filter_changes_default_filters_report_on_a_miss():
 
 def test_compares_second_dataset_reports_on_a_miss():
     # The Corpus view computes no measures, so it has no miss to report.
-    data_source._comparison_frames.clear()
+    data_source.clear_shared_frames()
     assert _reports_on_a_miss(
         lambda: data_source._comparison_frames(data_source.Synthetic())
     )

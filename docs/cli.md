@@ -105,6 +105,10 @@ scanpath-studio render \
 # A draft file saved from the app's Draw a scanpath screen
 scanpath-studio render --authoring authored-scanpath.json -o authored.html
 
+# For a multi-trial draft, list the IDs and choose one reading
+scanpath-studio render --authoring readings.json --list-trials
+scanpath-studio render --authoring readings.json -p P02 -t authored-2 -o second.html
+
 # A public dataset, loaded as the app loads it (downloaded on first use)
 scanpath-studio render --potec ./potec --list-trials
 scanpath-studio render --onestop ./onestop --onestop-variant public \

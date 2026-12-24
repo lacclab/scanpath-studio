@@ -321,7 +321,7 @@ def assign_fingerprint(frame: pd.DataFrame, ident: Hashable) -> None:
 
 
 #: The `DataFrame.attrs` entry a cached loader labels its frames with.
-#: Only a carrier: `st.cache_data` hands out a fresh copy per call, and `attrs`
+#: Only a carrier: the loader's cache hands out a new frame per call, and `attrs`
 #: survive the copy, so the label reaches the caller — where `adopt_source`
 #: takes it off again before the frame goes anywhere else. Never read anywhere
 #: but there: pandas copies `attrs` onto every frame derived from this one, so a
@@ -332,9 +332,10 @@ SOURCE_TOKEN_ATTR = "_sps_source_token"
 def stamp_source(value: _T) -> _T:
     """Label a loader's frames with a fresh random token, for `adopt_source`.
 
-    Call it on the return value **inside** an ``@lazy_streamlit.cache_data`` loader: the
-    token is drawn once per real load, so every cache hit carries the same one
-    and a reload — a new upload, another read plan, a cleared cache — a new one.
+    Call it on the return value **inside** a cached loader that gives each caller its own
+    frames (``st.cache_data``, or copies of a shared resource): the token is drawn
+    once per real load, so every cache hit carries the same one and a reload — a
+    new upload, another read plan, a cleared cache — a new one.
     Returns ``value``.
     """
     token = uuid.uuid4().hex

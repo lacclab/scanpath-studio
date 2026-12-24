@@ -159,6 +159,7 @@ include = ["scanpath_studio", "scanpath_studio.*"]
     # pip-installed copy with an empty header.
     "assets/*.png",
     "link_defaults.json",
+    "assets/authoring/*.js",
     "publication_assets/*.html",
     "publication_assets/*.css",
     "publication_assets/*.js",

@@ -161,11 +161,24 @@ export default function (component) {
         // Wait for the new selection and coordinates before editing them.
         // Further clicks on the canvas can still queue up.
         get('.selection').inert = state.sent !== null;
-        // A download is served directly by the browser. While an edit is
-        // pending its URL still points to the previous draft.
-        const download = document.querySelector('[class*="st-key-author_download_"]');
-        if (download) download.inert = state.sent !== null;
+        syncDownload();
     };
+    // The download button is drawn after this canvas, in the same script run.
+    // Until its own update arrives it still asks for the previous draft, whose
+    // file the server may already have dropped. Its key carries the revision it
+    // was drawn for, so it takes clicks only once that matches the canvas.
+    const syncDownload = () => {
+        for (const download of document.querySelectorAll('[class*="st-key-author_download_"]')) {
+            const current = [...download.classList].some(name =>
+                name.startsWith('st-key-author_download_') && name.endsWith('_r' + data.revision));
+            const inert = state.sent !== null || !current;
+            if (download.inert !== inert) download.inert = inert;
+        }
+    };
+    const downloadWatch = new MutationObserver(syncDownload);
+    downloadWatch.observe(document.body, {
+        subtree: true, childList: true, attributes: true, attributeFilter: ['class'],
+    });
     if (state.sent !== data.revision)
         state.sent = null;
     const emit = event => { state.pending.push(event); sendNext(); };
@@ -538,6 +551,7 @@ export default function (component) {
         cancelAnimationFrame(frame);
         clearTimeout(state.timer);
         observer.disconnect();
+        downloadWatch.disconnect();
         menus.dispose();
     };
     return state.dispose;

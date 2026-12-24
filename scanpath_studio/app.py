@@ -7563,7 +7563,7 @@ def _author_save_panel(
         file_name=draft_filename(display_name) if named else AUTHORING_FILE_NAME,
         mime="application/json",
         icon=ICONS["download"],
-        key=f"author_download_{source}",
+        key=f"author_download_{source}_r{editor_revision}",
         on_click="ignore",
         disabled=not valid,
         help=(

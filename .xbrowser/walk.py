@@ -255,13 +255,13 @@ def _():
     out.append(js("return [location.href.slice(0,40), window.origin, window.frameElement&&window.frameElement.getAttribute('sandbox')]"))
     js("window.__c=[];const o=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){window.__c.push([this.download,this.href.slice(0,30),navigator.userActivation&&navigator.userActivation.isActive]);return o.call(this)}")
     for fmt in ("SVG", "PNG"):
-        before = set(dl.iterdir())
+        before = {(x.name, x.stat().st_mtime) for x in dl.iterdir()}
         B = "const t=arguments[0];return [...document.querySelectorAll('button')].filter(b=>[b.getAttribute('aria-label'),b.title,b.textContent.trim()].includes(t))[0]"
         b = js(B, f"File format: {fmt}") or js(B, fmt); b.click(); time.sleep(1.5)
         b = js(B, f"Download {fmt}")
         if not b: out.append([fmt, "no button", js("return [...document.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.textContent.trim())")]); continue
         b.click(); time.sleep(10)
-        out.append([fmt, [x.name for x in set(dl.iterdir()) - before], js("return window.__c.splice(0)"), js("return [...document.querySelectorAll('#message,[role=status],[role=alert]')].map(e=>e.innerText)")])
+        out.append([fmt, [x.name for x in dl.iterdir() if (x.name, x.stat().st_mtime) not in before], js("return window.__c.splice(0)"), js("return [...document.querySelectorAll('#message,[role=status],[role=alert]')].map(e=>e.innerText)")])
     shot("12b-debug"); return out
 
 @step("Corpus Analysis: charts draw")
@@ -288,7 +288,15 @@ def _():
         w = js(DEEP+"return deep('.authoring-canvas .word-box')[arguments[0]]", i); js("arguments[0].scrollIntoView({block:'center'})", w); ActionChains(d).move_to_element(w).click().perform(); settle()
     until(lambda: q(".fixation") == 2, 10, "2 fixations"); click("button", "Select & move"); m = js(DEEP+"return deep('.authoring-canvas .fixation')[0]"); y = m.get_attribute("cy")
     ActionChains(d, duration=40).move_to_element(m).click_and_hold().move_by_offset(0, 10).move_by_offset(0, 30).release().perform(); settle()
-    y2 = js(DEEP+"return Math.max(...deep('.authoring-canvas .fixation').map(e=>+e.getAttribute('cy')))"); shot("15-draw"); assert float(y2) > float(y), (y, y2); return f"y {y} → {y2}"
+    y2 = js(DEEP+"return Math.max(...deep('.authoring-canvas .fixation').map(e=>+e.getAttribute('cy')))"); shot("15-draw"); sel = js(DEEP+"const c=deep('.authoring-canvas .word-label')[0];const g=getComputedStyle(c);return [String(getSelection()).slice(0,60), g.webkitUserSelect, g.userSelect]"); print("SELECTION", sel); assert float(y2) > float(y), (y, y2); return f"y {y} → {y2}"
+
+@step("Draft download right after an edit")
+def _():
+    b = visible("button", "Download draft (JSON)")[0]; w = js(DEEP+"return deep('.authoring-canvas .word-box')[1]"); click("button", "Draw", True); js("arguments[0].scrollIntoView({block:'center'})", w); time.sleep(.5)
+    before = {(x.name, x.stat().st_mtime) for x in dl.iterdir()}
+    ActionChains(d, duration=20).move_to_element(w).click().move_to_element(b).click().perform()
+    f = until(lambda: [x for x in dl.iterdir() if x.suffix == ".json" and (x.name, x.stat().st_mtime) not in before], 20, "draft")[0]; time.sleep(1)
+    return f"{f.name}: {len(json.loads(f.read_text())['fixations'])} fixations"
 
 @step("Import: upload a CSV")
 def _():

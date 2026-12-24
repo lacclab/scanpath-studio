@@ -77,8 +77,8 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | add_dataset                                                                                                   | Add a dataset to the app's dataset list from a script.                                                                                                                                                                                                                                                                                      |
 | app_link                                                                                                      | A link that opens the local app on a dataset, a reading and a figure.                                                                                                                                                                                                                                                                       |
 | remove_dataset                                                                                                | Remove a dataset from the app's dataset list from a script.                                                                                                                                                                                                                                                                                 |
-| read_annotations                                                                                              | Read the favorites, tags, notes and flagged fixations saved on a dataset's readings.                                                                                                                                                                                                                                                        |
-| write_annotations                                                                                             | Save favorites, tags, notes and flagged fixations on a dataset's readings from a script.                                                                                                                                                                                                                                                    |
+| read_annotations                                                                                              | Read what was annotated on a dataset: its trials, fixations or words.                                                                                                                                                                                                                                                                       |
+| write_annotations                                                                                             | Save annotations on a dataset's trials, fixations or words from a script.                                                                                                                                                                                                                                                                   |
 | AnnotationsWriteResult                                                                                        | What write_annotations did.                                                                                                                                                                                                                                                                                                                 |
 | cache_status                                                                                                  | Describe the recovery cache a local run keeps, without launching the app.                                                                                                                                                                                                                                                                   |
 | clear_cache                                                                                                   | Delete the recovery cache.                                                                                                                                                                                                                                                                                                                  |
@@ -1995,7 +1995,7 @@ Attributes:
 - **`include_pdf`** (`bool`) – A PDF of each figure.
 - **`include_html`** (`bool`) – An interactive HTML page of each figure. It needs no browser to build; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge.
 - **`include_plot_config`** (`bool`) – Each figure's settings file, plot_config.json, which reopens the figure in the app.
-- **`include_annotations`** (`bool`) – The exported trials' favorites, tags and notes as one annotations.json, the file 🗂️ Data → Annotations imports. Off by default, since notes can be personal.
+- **`include_annotations`** (`bool`) – The exported trials' annotations, and those on their fixations and words, as one annotations.json, the file 🗂️ Data → Annotations imports. The fixations and word tables then say what is annotated on each row (annotation_flagged, annotation_tags). Off by default, since notes can be personal.
 - **`include_fixations`** (`bool`) – Each trial's fixations table.
 - **`include_raw_gaze`** (`bool`) – Each trial's raw gaze samples, as recorded.
 - **`include_measures`** (`bool`) – Each trial's words table with the reading measures the dataset brought. The bundle computes none.
@@ -2251,50 +2251,47 @@ Examples:
 sps.remove_dataset("Pilot 3")
 ```
 
-A dataset's favorites, tags, notes and fixations flagged for review can be read and written too, on a dataset you added and on a built-in or public one such as `"Sample data"`: `write_annotations` tags the readings a script flags, so reviewers find them in the app, and `read_annotations` gives back what they marked.
+A dataset's annotations can be read and written too, on a dataset you added and on a built-in or public one such as `"Sample data"`: favorites, tags and notes on its trials, and flags and tags on its fixations and words. `write_annotations` tags what a script finds, so reviewers find it in the app, and `read_annotations` gives back what they marked, one table for each of the three.
 
 ```
 flags = pd.DataFrame({"participant_id": ["p01"], "trial_id": ["3"], "tags": "Review"})
 sps.write_annotations("Pilot 3", flags)
 sps.read_annotations("Pilot 3")
+sps.read_annotations("Pilot 3", "fixations")  # or "words"
 ```
 
 ### read_annotations
 
 ```
-read_annotations(dataset)
+read_annotations(dataset, table='trials')
 ```
 
-Read the favorites, tags, notes and flagged fixations saved on a dataset's readings.
+Read what was annotated on a dataset: its trials, fixations or words.
 
 What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from the app's saved work on this computer: what reviewers marked in the app, for an analysis to use. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Sample data"` or `"PoTeC"`. An app that is open saves an edit within moments of it being made.
 
 Parameters:
 
 - **`dataset`** (`str`) – The name the dataset list shows, ignoring case. The sample data is also found by its token, "Bundled demo".
+- **`table`** (`str`, default: `'trials'` ) – "trials" (the default) for the favorites, tags and notes on readings, "fixations" or "words" for the flags and tags on single fixations or words.
 
 Returns:
 
-- `DataFrame` – One row per annotated reading: participant_id, trial_id,
-- `DataFrame` – screen_id on a dataset recorded over several screens (blank on an
-- `DataFrame` – annotation of the whole trial), favorite (bool), tags (a list of
-- `DataFrame` – text), note (text, "" when none) and, once any reading has one,
-- `DataFrame` – flagged_for_review (the fixation_id of each fixation flagged for
-- `DataFrame` – review, as a list of text). Ids are text, spelled as the
-- `DataFrame` – app's trial picker lists them. The columns carry these names whatever the
-- `DataFrame` – dataset calls its own, as the app's annotations.json does. Empty, with
-- `DataFrame` – the same columns, when the dataset has no annotations.
+- `DataFrame` – One row per annotated reading, fixation or word. Every table has participant_id, trial_id and, on a dataset recorded over several screens, screen_id (blank on an annotation of the whole trial). Trials add favorite (bool), tags (a list of text) and note (text, "" when none). Fixations add fixation_id, eye, flagged (bool) and tags, then the fixation's order_in_trial, timestamp_ms, duration_ms, x, y, and the word_id and text of its word. Words add word_id, flagged and tags, then the text_id and the word's text. What describes the fixation or word comes from the dataset, and is blank where it doesn't record it, and on a public corpus, which is not loaded. Ids are text, spelled as the app lists them. The columns carry these names whatever the dataset calls its own, as the app's annotations.json does. Empty, with the same columns, when nothing is annotated.
 
 Raises:
 
 - `StoredDatasetNotFoundError` – No saved, built-in or public dataset has this name. A LookupError.
-- `ValueError` – The saved work can't be read or was written by another version.
+- `ValueError` – table is none of the three, or the saved work can't be read or was written by another version.
 
 Examples:
 
 ```
 marked = sps.read_annotations("Pilot 3")
 excluded = marked[marked["tags"].map(lambda tags: "To exclude" in tags)]
+
+fixations = sps.read_annotations("Pilot 3", table="fixations")
+to_check = fixations[fixations["flagged"]]
 ```
 
 ### write_annotations
@@ -2303,18 +2300,18 @@ excluded = marked[marked["tags"].map(lambda tags: "To exclude" in tags)]
 write_annotations(dataset, annotations, *, mode='merge')
 ```
 
-Save favorites, tags, notes and flagged fixations on a dataset's readings from a script.
+Save annotations on a dataset's trials, fixations or words from a script.
 
 A quality-control script can tag the readings it flags, and reviewers find them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial filters. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Sample data"`; the annotations are saved with it on this computer, as the 🗂️ **Data** page's **Annotations → Import** saves an imported file.
 
-In `"merge"` mode a reading's tags and flagged fixations are added to the ones it has, and a favorite or note you give replaces its own; what a row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which adds new readings and keeps or swaps a reading's whole entry. `"replace"` makes the dataset's annotations exactly the ones given, and is refused when none of the given readings is in the dataset, so a file made for another dataset deletes nothing.
+In `"merge"` mode the tags you give are added to the ones a reading, fixation or word has, and a favorite, note or flag replaces its own; what a row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which adds new annotations and keeps or swaps one that differs. `"replace"` makes the dataset's annotations exactly the ones given (a table replaces only its own kind: trials, fixations or words), and is refused when none of the ones given is in the dataset, so a file made for another dataset deletes nothing.
 
-Each reading is looked up in the dataset's tables, as the trial picker lists it. One the dataset does not have is left out and listed in the result's `unknown`. A public corpus, and a hand-drawn sample you may have edited, are not loaded to check: every reading given is saved, and one the dataset lacks is never shown. A browser tab that has the app open shows the new annotations once reloaded. Edits made in it in the meantime are kept beside them, except an edit of the same reading, which the tab reports as a conflict.
+Each reading is looked up in the dataset's tables, as the trial picker lists it. One the dataset does not have is left out and listed in the result's `unknown`; a fixation or word it does not have is listed in `unknown_items`. One given without its `screen_id` or `eye` is annotated on each screen and eye with that ID. A public corpus, and a hand-drawn sample you may have edited, are not loaded to check: every reading given is saved, and one the dataset lacks is never shown. A browser tab that has the app open shows the new annotations once reloaded. Edits made in it in the meantime are kept beside them, except an edit of the same reading, which the tab reports as a conflict.
 
 Parameters:
 
 - **`dataset`** (`str`) – The name the dataset list shows, ignoring case. The sample data is also found by its token, "Bundled demo".
-- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – A table with participant_id, trial_id (or unique_trial_id, which wins when there are both, as the trial picker lists it), optionally screen_id, and any of favorite (true/false), tags (a list, or text with tags separated by ;), note and flagged_for_review (fixation_id values, given as tags are) — what read_annotations returns. Rows on the same reading add their tags together. Or the app's exported annotations.json: its records, the parsed file, or the path to it, where two records on one reading must agree. A path ending in .csv is read as a table.
+- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – A table with participant_id, trial_id (or unique_trial_id, which wins when there are both, as the trial picker lists it), optionally screen_id, and any of favorite (true/false), tags (a list, or text with tags separated by ;) and note. With a fixation_id column (and an optional eye), or else a word_id one, each row annotates that fixation or word instead, with flagged (true/false) and tags. These are the tables read_annotations returns. Rows on the same reading or item add their tags together. Or the app's exported annotations.json: its records, the parsed file, or the path to it, where two records on one reading must agree. A path ending in .csv is read as a table.
 - **`mode`** (`str`, default: `'merge'` ) – "merge" (the default) or "replace".
 
 Returns:
@@ -2345,7 +2342,9 @@ print(result.written, "readings tagged;", len(result.unknown), "not found")
 ### AnnotationsWriteResult
 
 ```
-AnnotationsWriteResult(dataset, written, annotated, unknown)
+AnnotationsWriteResult(
+    dataset, written, annotated, unknown, unknown_items
+)
 ```
 
 What write_annotations did.
@@ -2356,6 +2355,7 @@ Attributes:
 - **`written`** (`int`) – How many readings the annotations were written on.
 - **`annotated`** (`int`) – How many readings of the dataset are annotated now.
 - **`unknown`** (`DataFrame`) – The readings the dataset does not have, which were left out: participant_id, trial_id and screen_id (blank on a whole trial). Empty when every reading was found.
+- **`unknown_items`** (`DataFrame`) – The fixations and words the dataset does not have on a reading it does, which were left out: participant_id, trial_id, screen_id, and fixation_id and eye, or word_id. Empty when every one was found.
 
 ### cache_status
 

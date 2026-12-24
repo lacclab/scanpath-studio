@@ -3536,7 +3536,7 @@ and manage saved work without opening the app:</p>
 </tr>
 <tr>
 <td><a href="#annotations"><code>annotations</code></a></td>
-<td>Read or write a dataset's favorites, tags, notes and fixations flagged for review</td>
+<td>Read or write a dataset's annotations on trials, fixations and words</td>
 </tr>
 <tr>
 <td><a href="#open"><code>open</code></a></td>
@@ -5933,7 +5933,7 @@ and the command exits with an error that names it.</p>
 <td><code>--annotations</code></td>
 <td><code>FILE</code></td>
 <td>—</td>
-<td>An annotations.json (or CSV) of favorites, tags, notes and flagged fixations to write into the bundle, for the exported trials.</td>
+<td>An annotations.json (or CSV) to write into the bundle, for the exported trials. The fixations and word-measures tables then say which of their rows are flagged and tagged.</td>
 </tr>
 </tbody>
 </table>
@@ -7244,19 +7244,32 @@ In Python, use
 </table>
 </div>
 <h2 id="annotations">annotations<a class="headerlink" href="#annotations" title="Permanent link">&para;</a></h2>
-<p><code>annotations</code> reads and writes the favorites, tags, notes and fixations flagged for review on a dataset: one you
-added, or a built-in or public one such as <code>"Sample data"</code>. <code>export</code> writes the same <code>annotations.json</code> as <strong>Data Management →
-Annotations → Export</strong>, or a CSV table with one row per annotated reading. <code>import</code> reads either: a CSV needs <code>participant_id</code> and
-<code>trial_id</code>, optionally <code>screen_id</code>, and any of <code>favorite</code>, <code>tags</code> (separated by
-<code>;</code>, so a tag can't contain one in a CSV) and <code>note</code>. Importing adds a reading's tags to the ones it has, and a
-favorite or note in the file replaces its own; a blank stays as it was. This
-differs from the app's <strong>Import</strong>, which keeps or swaps a reading's whole entry.
-<code>--replace</code> makes the dataset's annotations exactly the file's, and is refused
-when none of the file's readings is in the dataset. Readings the dataset does not have are listed
-and left out; on a public corpus or a hand-drawn sample, which are not loaded to
-check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.</p>
+<p><code>annotations</code> reads and writes a dataset's annotations: favorites, tags and
+notes on its trials, and flags and tags on its fixations and words. The dataset
+is one you added, or a built-in or public one such as <code>"Sample data"</code>.</p>
+<p><code>export</code> writes the same <code>annotations.json</code> as <strong>Data Management → Annotations →
+Export</strong>, or a CSV table with one row per annotated trial. With
+<code>--table fixations</code> or <code>--table words</code>, the CSV has one row per annotated
+fixation or word instead: its IDs, <code>flagged</code>, <code>tags</code>, and the fixation's
+position, onset, duration and word, or the word's text.</p>
+<p><code>import</code> reads any of these files. A CSV needs <code>participant_id</code> and <code>trial_id</code>,
+and takes <code>screen_id</code>. To annotate trials, give any of <code>favorite</code>, <code>tags</code>
+(separated by <code>;</code>, so a tag can't contain one in a CSV) and <code>note</code>. To annotate
+fixations, add <code>fixation_id</code> (and <code>eye</code>) with <code>flagged</code> or <code>tags</code>; to annotate
+words, <code>word_id</code> with the same. A row that names no screen or eye is on every
+fixation or word with that ID in the trial.</p>
+<p>Importing adds the tags to the ones already there, and a favorite, note or flag
+in the file replaces the one there; a blank stays as it was. This differs from
+the app's <strong>Import</strong>, which keeps or swaps each annotation whole. <code>--replace</code>
+makes the dataset's annotations exactly the file's: all of them for a <code>.json</code>,
+those on trials, fixations or words for a CSV. It is refused when nothing in the
+file is in the dataset. Trials, fixations and words the dataset does not have are
+listed and left out; on a public corpus or a hand-drawn sample, which are not
+loaded to check, everything in the file is saved. If the app is open, reload its
+browser tab to see the new ones.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
 <a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--table<span class="w"> </span>fixations<span class="w"> </span>-o<span class="w"> </span>fixations.csv
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.write_annotations"><code>write_annotations</code></a> and
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;read_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.read_annotations"><code>read_annotations</code></a>.</p>
@@ -7299,6 +7312,12 @@ check, every reading in the file is saved. If the app is open, reload its browse
 <td><code>FILE</code></td>
 <td>required</td>
 <td>The file to write, .json or .csv.</td>
+</tr>
+<tr>
+<td><code>--table</code></td>
+<td><code>trials</code>, <code>fixations</code>, <code>words</code></td>
+<td>—</td>
+<td>What a .csv lists: the annotated trials (the default), or the flagged and tagged fixations or words. A .json always holds all three.</td>
 </tr>
 </tbody>
 </table>
@@ -7347,7 +7366,7 @@ check, every reading in the file is saved. If the app is open, reload its browse
 <td><code>--replace</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Make the dataset's annotations exactly the file's, instead of adding the file's to them. Refused when none of the file's readings is in the dataset, so a file made for another dataset deletes nothing.</td>
+<td>Make the dataset's annotations exactly the file's, instead of adding the file's to them; a .csv replaces only its own kind (trials, fixations or words). Refused when nothing the file names is in the dataset, so a file made for another dataset deletes nothing.</td>
 </tr>
 </tbody>
 </table>

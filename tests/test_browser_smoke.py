@@ -811,6 +811,20 @@ def test_a_menu_opened_after_another_stays_open(held_line):
     assert second.get_attribute("aria-expanded") == "true"
 
 
+def test_a_menu_with_a_tooltip_opens_again_after_it_was_closed(simple_page):
+    """Such a menu is drawn with two copies of its button."""
+    page = simple_page
+    more = page.locator(".st-key-iconpop_more_picker button:visible").first
+    body = page.locator('[data-testid="stPopoverBody"]')
+    for open_menu in (more.click, lambda: more.press("Enter"), more.click):
+        open_menu()
+        body.wait_for()
+        _settle(page)
+        assert body.is_visible()
+        page.keyboard.press("Escape")
+        body.wait_for(state="detached")
+
+
 def test_the_finder_reopens_a_menu_it_closed(app_url, browser):
     """Keeping a closed menu shut does not hold back the setting finder."""
     page = _open(browser, f"{app_url}/?ui=full&source=demo")

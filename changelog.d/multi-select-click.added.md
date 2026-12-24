@@ -1,0 +1,1 @@
+Select several fixations or word boxes in the Scanpath figure one at a time: ⌘+click (Mac) or Ctrl+click (Windows, Linux) adds one to the data panel's selection, or takes it out again, and opens the panel if it is closed.

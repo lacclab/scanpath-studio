@@ -141,6 +141,8 @@ def test_a_figure_click_selects_its_row_and_scrolls_to_it(monkeypatch):
     data_panel._on_pick()
     assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
     assert state[data_panel._SCROLL_KEY] is True
+    # The next run tells the browser which pick it knows of.
+    assert state[data_panel._PICK_NONCE_KEY] == 1
     # A malformed report changes nothing.
     for pick in (
         {"table": "Saccades", "row": 1},

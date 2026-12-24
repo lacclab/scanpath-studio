@@ -1,0 +1,1 @@
+A comparison drawn side by side or top and bottom has a right-click menu on each compared scanpath's panel: swap it with A, open it alone, give it A's trial filters or remove it; any panel copies the figure as an image.

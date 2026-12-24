@@ -365,7 +365,6 @@ def test_readings_whose_labels_match_are_two_matches():
 def test_lookalike_readings_are_labelled_apart():
     from scanpath_studio.comparisons_tab import (
         _MATCH_SAME_PARTICIPANT,
-        _panel_captions,
         _reading_labels,
     )
 
@@ -379,10 +378,9 @@ def test_lookalike_readings_are_labelled_apart():
         (p, t): pd.DataFrame({"participant_id": [p], "trial_id": [t], "text_id": ["A"]})
         for p, t in (("p1", "a"), ("p1", "a_r2"))
     }
-    captions = _panel_captions(
-        _MATCH_SAME_PARTICIPANT, panels, "text_id", _reading_labels(panels)
-    )
+    captions = _captions(_MATCH_SAME_PARTICIPANT, panels, ("p1", "b"), text_id="B")
     assert captions == {
+        ("p1", "b"): "Text B (selected)",
         ("p1", "a"): "Text A (p1 · a)",
         ("p1", "a_r2"): "Text A (p1 · a_r2)",
     }
@@ -419,8 +417,8 @@ def test_lookalike_readings_get_a_panel_each_on_a_page_of_two(monkeypatch):
     assert not at.exception, at.exception
     panels = [c.value for c in at.caption if str(c.value).startswith("**")]
     assert len(panels) == 2, panels
-    assert panels[0].startswith("**Participant p1**")
-    assert panels[1].startswith("**Participant p1 · t1**")
+    assert panels[0].startswith("**p1**")
+    assert panels[1].startswith("**p1 · t1**")
     # The suite runs with similarity on (conftest), so every match is scored.
     trials = at.dataframe[0].value["Trial"].tolist()
     assert len(set(trials)) == len(trials) == 3, trials
@@ -453,9 +451,7 @@ def test_the_grid_shows_one_page_and_says_how_to_see_more(monkeypatch):
     at.session_state["multi_gen_page"] = 2
     at.run(timeout=60)
     assert not at.exception, at.exception
-    assert [c.split(" · NLD")[0] for c in _panel_captions_shown(at)] == [
-        "**Participant p9**"
-    ]
+    assert [c.split(" · NLD")[0] for c in _panel_captions_shown(at)] == ["**p9**"]
     assert _count_line(at) == "Showing 3 of 3 matches. Pick a page to see more."
 
 
@@ -533,7 +529,7 @@ def test_the_matches_get_the_chip_table_one_row_each(monkeypatch):
     (table,) = _chip_tables(at)
     rows = re.findall(r'<th scope="row" class="sps-ct-side">([^<]*)</th>', table)
     # The selected trial, then the page's matches, named as their panels are.
-    assert rows == ["Selected", "Participant p1", "Participant p1 · t1"]
+    assert rows == ["p0 (selected)", "p1", "p1 · t1"]
     # The chosen fields, as the table above the plot heads them.
     assert "Number of fixations" in table
     # Every reading has two fixations: one value they share, written quieter.
@@ -651,29 +647,158 @@ def test_condition_matches_on_one_trial_are_captioned_by_participant():
     """Matching on a field every panel shares, when several readers' readings
     are filed under one trial id, puts every panel on the same trial; each is
     then named by its reader, not by that trial."""
-    from scanpath_studio.comparisons_tab import _panel_captions, _reading_labels
-
     panels = {
         (p, "T"): pd.DataFrame(
             {"participant_id": [p], "trial_id": ["T"], "text_id": ["A"]}
         )
         for p in ("r1 · session A", "r1 · session B")
     }
-    captions = _panel_captions(
-        "source_trial_id", panels, "text_id", _reading_labels(panels)
-    )
+    captions = _captions("source_trial_id", panels, ("r1 · session C", "T"))
     assert captions == {
-        ("r1 · session A", "T"): "Participant r1 · session A",
-        ("r1 · session B", "T"): "Participant r1 · session B",
+        ("r1 · session C", "T"): "r1 · session C (selected)",
+        ("r1 · session A", "T"): "r1 · session A",
+        ("r1 · session B", "T"): "r1 · session B",
     }
     # Different trials keep the trial caption.
     mixed = {
         ("r1", t): pd.DataFrame({"participant_id": ["r1"], "trial_id": [t]})
         for t in ("T1", "T2")
     }
-    assert set(
-        _panel_captions("model", mixed, "text_id", _reading_labels(mixed)).values()
-    ) == {"T1", "T2"}
+    assert _captions("model", mixed, ("r0", "T0")) == {
+        ("r0", "T0"): "T0 (selected)",
+        ("r1", "T1"): "T1",
+        ("r1", "T2"): "T2",
+    }
+    # So does one match, unless it is filed under the selected trial's id.
+    one = {("r1", "T1"): mixed["r1", "T1"]}
+    assert _captions("model", one, ("r0", "T0"))["r1", "T1"] == "T1"
+    assert _captions("model", one, ("r0", "T1")) == {
+        ("r0", "T1"): "r0 (selected)",
+        ("r1", "T1"): "r1",
+    }
+
+
+def _captions(choice, panels, selected, text_id="A") -> dict:
+    """The page's names for ``panels`` beside the ``selected`` reading."""
+    from scanpath_studio.comparisons_tab import (
+        SelectedReading,
+        _panel_captions,
+        _reading_labels,
+    )
+
+    participant, trial = selected
+    fixations = pd.DataFrame(
+        {"participant_id": [participant], "trial_id": [trial], "text_id": [text_id]}
+    )
+    return _panel_captions(
+        choice,
+        panels,
+        "text_id",
+        _reading_labels([selected, *panels]),
+        SelectedReading(participant, trial, pd.DataFrame(), fixations),
+    )
+
+
+def test_a_match_by_the_selected_participant_is_named_apart_from_it():
+    """A participant's two readings of one text are each named with their
+    trial, the selected one's still marked; the other readers keep plain names."""
+    from scanpath_studio.comparisons_tab import _MATCH_SAME_TEXT
+
+    panels = {
+        (p, t): pd.DataFrame({"participant_id": [p], "trial_id": [t], "text_id": ["A"]})
+        for p, t in (("Human", "second"), ("SWIFT", "run"))
+    }
+    assert _captions(_MATCH_SAME_TEXT, panels, ("Human", "first")) == {
+        ("Human", "first"): "Human · first (selected)",
+        ("Human", "second"): "Human · second",
+        ("SWIFT", "run"): "SWIFT",
+    }
+
+
+def _numbered_participants_app(axes=("x", "y"), letters=False) -> None:
+    """Readers whose ids are bare numbers, the selected one's *0*."""
+    from scanpath_studio import comparisons_tab
+    from tests.test_mode_parity import _viz
+    from tests.test_multiple_comparison_ui import _lookalike_frames
+
+    words, fixations = _lookalike_frames()
+    ids = {"p0": "0", "p1": "1", "p1 · t1": "2", "p9": "9"}
+    if letters:
+        ids = {pid: f"r{number}" for pid, number in ids.items()}
+    for frame in (words, fixations):
+        frame["participant_id"] = frame["participant_id"].map(ids)
+    own = ids["p0"]
+    comparisons_tab.render_multiple_comparison_tab(
+        comparisons_tab.SelectedReading(
+            own,
+            "base",
+            words[words["participant_id"] == own],
+            fixations[fixations["participant_id"] == own],
+        ),
+        comparisons_tab.ComparisonPool(words, fixations),
+        screen=comparisons_tab.PanelScreen(400, 200, 14, "Arial"),
+        viz_settings={**_viz(), "x_field": axes[0], "y_field": axes[1]},
+    )
+
+
+@pytest.mark.parametrize("letters", [False, True])
+def test_number_ids_are_headed_participant_once(monkeypatch, letters):
+    shown = _figures_shown(monkeypatch)
+    at = _overlay_app(
+        _numbered_participants_app,
+        kwargs={"letters": letters},
+        trial_chip_fields=["@fixation_count"],
+    )
+    assert not at.exception, at.exception
+    ((_key, fig),) = shown
+    (table,) = _chip_tables(at)
+    assert fig.layout.legend.title.text == (None if letters else "Participant")
+    assert table.count("Participant") == (0 if letters else 1)
+    # The Participant chip's column already heads them.
+    at.session_state["trial_chip_fields"] = ["participant_id"]
+    at.run(timeout=60)
+    assert _chip_tables(at)[0].count('<th scope="col"') == 1
+    names = [t.name for t in fig.data if t.showlegend]
+    assert not any("Participant" in name for name in names)
+
+
+def test_one_number_id_on_the_page_is_enough_for_the_heading():
+    from scanpath_studio.comparisons_tab import _participant_title
+
+    assert _participant_title(["Human", "101"]) == "Participant"
+    assert _participant_title(["Human", "p1"]) is None
+
+
+@pytest.mark.parametrize("chips", [[], ["@fixation_count"]])
+def test_a_grid_of_number_ids_says_what_they_are_once(chips):
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_numbered_participants_app)
+    at.session_state["trial_chip_fields"] = chips
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+    said = [c.value for c in at.caption].count("Named by participant.")
+    headed = sum(table.count("Participant") for table in _chip_tables(at))
+    assert (said, headed) == ((0, 1) if chips else (1, 0))
+
+
+def test_a_moved_legend_takes_its_title_with_it():
+    from scanpath_studio.plots import make_readings_overlay_figure
+
+    words, fixations = _lookalike_frames()
+    fig = make_readings_overlay_figure(
+        words[words["participant_id"] == "p0"],
+        [("0 (selected)", fixations[fixations["participant_id"] == "p0"])],
+        legend_title="Participant",
+        canvas_width=400,
+        canvas_height=200,
+        base_font_size=14,
+        legend_layout={"compare": {"position": "right-outside"}},
+    )
+    (named,) = [t for t in fig.data if t.showlegend]
+    assert named.legend not in (None, "legend")
+    assert fig.layout[named.legend].title.text == "Participant"
+    assert not fig.layout.legend.title.text
 
 
 def _wordless_comparisons_app(axes=("order_in_trial", "word_id"), clock=False) -> None:
@@ -883,7 +1008,7 @@ def test_the_overlay_draws_the_selected_trial_and_the_pages_matches_on_one_chart
     ((key, fig),) = shown
     assert key == "multi_overlay"
     named = [t for t in fig.data if t.showlegend]
-    assert named[0].name == "Selected"
+    assert named[0].name == "p0 (selected)"
     assert len(named) == 4  # the selected trial and its three matches
     colors = [overlay_reading_color(i) for i in range(4)]
     assert [t.marker.color for t in named] == colors
@@ -1008,6 +1133,94 @@ def test_the_overlay_on_the_session_clock_shows_the_grid_and_says_why(monkeypatc
     assert not at.exception, at.exception
     assert any("session clock" in i.value for i in at.info)
     assert shown and all(key != "multi_overlay" for key, _fig in shown)
+
+
+_REVERSALS = [(False, False), (True, False), (False, True)]
+
+
+@pytest.mark.parametrize(("reverse_x", "reverse_y"), _REVERSALS)
+@pytest.mark.parametrize("typed", [None, (0.0, 9.0)])
+@pytest.mark.parametrize("y_field", ["y", "fixation_id"])
+def test_the_overlay_runs_its_axes_as_one_trials_chart_does(
+    reverse_x, reverse_y, typed, y_field
+):
+    from scanpath_studio.plots import make_readings_overlay_figure, make_scanpath_figure
+
+    options = dict(
+        canvas_width=400,
+        canvas_height=200,
+        base_font_size=14,
+        x_field="order_in_trial",
+        y_field=y_field,
+        reverse_x_axis=reverse_x,
+        reverse_y_axis=reverse_y,
+        chart_x_range=typed,
+        chart_y_range=typed,
+    )
+    readings = _two_readings()
+    one = make_scanpath_figure(pd.DataFrame(), readings[0][1], **options)
+    overlay = make_readings_overlay_figure(pd.DataFrame(), readings, **options)
+    # The two readings lie on the same orders and positions, so the limits agree.
+    assert overlay.layout.xaxis.range == pytest.approx(one.layout.xaxis.range)
+    assert overlay.layout.yaxis.range == pytest.approx(one.layout.yaxis.range)
+    assert (one.layout.xaxis.range[0] > one.layout.xaxis.range[1]) == reverse_x
+
+
+def _reversed_grid_app(**settings) -> None:
+    from scanpath_studio import comparisons_tab
+    from tests.test_mode_parity import _viz
+    from tests.test_multiple_comparison_ui import _lookalike_frames
+
+    words, fixations = _lookalike_frames()
+    comparisons_tab.render_multiple_comparison_tab(
+        comparisons_tab.SelectedReading(
+            "p0",
+            "base",
+            words[words["participant_id"] == "p0"],
+            fixations[fixations["participant_id"] == "p0"],
+        ),
+        comparisons_tab.ComparisonPool(words, fixations),
+        screen=comparisons_tab.PanelScreen(400, 200, 14, "Arial"),
+        viz_settings={
+            **_viz(),
+            "x_field": "order_in_trial",
+            "y_field": "fixation_id",
+            **settings,
+        },
+    )
+
+
+@pytest.mark.parametrize("view", ["Grid", "Overlay"])
+@pytest.mark.parametrize(("reverse_x", "reverse_y"), _REVERSALS)
+def test_comparisons_follow_the_reverse_axis_switches(
+    monkeypatch, view, reverse_x, reverse_y
+):
+    from scanpath_studio.session_keys import MULTI_VIEW
+
+    shown = _figures_shown(monkeypatch)
+    at = _overlay_app(
+        _reversed_grid_app,
+        kwargs={"reverse_x_axis": reverse_x, "reverse_y_axis": reverse_y},
+        **{MULTI_VIEW: view},
+    )
+    assert not at.exception, at.exception
+    assert len(shown) == (1 if view == "Overlay" else 3)
+    for _key, fig in shown:
+        x, y = fig.layout.xaxis.range, fig.layout.yaxis.range
+        assert (x[0] > x[1], y[0] > y[1]) == (reverse_x, reverse_y)
+
+
+def test_typed_limits_stand_in_every_grid_panel(monkeypatch):
+    from scanpath_studio.session_keys import MULTI_VIEW
+
+    shown = _figures_shown(monkeypatch)
+    at = _overlay_app(
+        _reversed_grid_app,
+        kwargs={"chart_x_range": (0.0, 9.0), "reverse_x_axis": True},
+        **{MULTI_VIEW: "Grid"},
+    )
+    assert not at.exception, at.exception
+    assert [tuple(fig.layout.xaxis.range) for _key, fig in shown] == [(9.0, 0.0)] * 3
 
 
 def _two_readings():

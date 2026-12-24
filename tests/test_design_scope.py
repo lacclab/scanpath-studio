@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import controls, presets
+from scanpath_studio import context_menu, controls, presets
 from scanpath_studio import session_keys as sk
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -34,6 +34,9 @@ NOT_A_DESIGN_SETTING = {
     "plot_editor_tabs",
     # The rail's fold chevrons: how the column is laid out, not the figure.
     *(f"rail_{name}_fold" for name in controls.RAIL_SECTIONS),
+    # The right-click menus' scripts: they report a pick, they hold no setting.
+    context_menu.MENU_KEY,
+    controls.LAYER_MENU_KEY,
 }
 
 B_FILTERS = {

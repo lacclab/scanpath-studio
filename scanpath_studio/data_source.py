@@ -6,6 +6,7 @@ Compare reads the same dataset without drawing controls or starting a download.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,8 +27,9 @@ from .constants import (
     PUBLIC_DATASETS_CHOICE,
     SYNTHETIC_CHOICE,
     UPLOAD_CHOICE,
-    onestop_regime_for_choice,
 )
+from .corpora import find_dataset
+from .corpus_spec import PublicCorpus, PublicDataset
 from .data import (
     adopt_source,
     assign_derived,
@@ -97,22 +99,39 @@ class Public:
 
     def load(self, root: str) -> Frames:
         """Read the corpus without rendering or downloading."""
-        from . import datasets
+        corpus, dataset = self.found()
+        return corpus.raw_frames(root, dataset)
 
-        if regime := onestop_regime_for_choice(self.label):
-            return datasets.onestop_raw_frames(
-                root,
-                regime=regime,
-                parts=datasets.onestop_regime_parts(regime),
-                variant="public",
-            )
-        return datasets.potec_raw_frames(root)
+    def found(self) -> tuple[PublicCorpus, PublicDataset]:
+        """The corpus and its dataset the label names."""
+        if (found := find_dataset(self.label)) is None:
+            raise ValueError(f"{self.label!r} is not a public dataset.")
+        return found
 
 
-@st.cache_data(show_spinner=False)
+def _own_views(words: pd.DataFrame, fixations: pd.DataFrame) -> Frames:
+    """A caller's own frames over the shared tables' buffers.
+
+    Copy-on-write keeps a write to either out of the shared table, and each
+    carries its own `stamp_source` label for `adopt_source` to take off."""
+    return words.copy(deep=False), fixations.copy(deep=False)
+
+
+@st.cache_resource(show_spinner=False)
+def _shared_public_frames(source: Public, root: str) -> Frames:
+    """The one raw copy of a public corpus, private to `editable_public_frames`.
+
+    A resource, not `st.cache_data`: that unpickles the whole corpus on every
+    rerun, and its entry can be larger than ``server.maxCacheDataSize``, where
+    the next cached value evicts it and the next rerun reads the files again.
+    It has no entry limit: the built-in datasets are few, and an evicted one
+    that a session still shows would be read again on every rerun."""
+    return stamp_source(source.load(root))
+
+
 def editable_public_frames(source: Public, root: str) -> Frames:
     """Raw tables for the main view's mapping editor. Compare caches its normalized tables."""
-    return stamp_source(source.load(root))
+    return _own_views(*_shared_public_frames(source, root))
 
 
 @dataclass(frozen=True)
@@ -212,9 +231,15 @@ def displayed_source(requested: str, session: Mapping[Any, Any]) -> str:
     Its placeholder, including the controls and outputs for those rows,
     belongs to the sample data.
     """
+    return DEMO_CHOICE if sample_data_stands_in(session) else requested
+
+
+def sample_data_stands_in(session: Mapping[Any, Any]) -> bool:
+    """Whether the rows on screen are the sample data's, shown in place of a
+    selected corpus that isn't here."""
     from .dataset_registry import PLACEHOLDER_SHOWN_KEY
 
-    return DEMO_CHOICE if session.get(PLACEHOLDER_SHOWN_KEY) else requested
+    return bool(session.get(PLACEHOLDER_SHOWN_KEY))
 
 
 def current_dataset_token(session: Mapping[Any, Any] | None = None) -> str | None:
@@ -324,13 +349,6 @@ def forget_compare_dataset(session: MutableMapping[Any, Any], token: str) -> Non
         }
 
 
-#: Label substrings that route a registry entry to its loader. The locations
-#: come from the `<key_prefix>_dir` session keys `dataset_registry._dataset_dir_input` writes,
-#: plus the default each loader passes it. Read-only here: this module never
-#: writes a location, it only reports whether one is usable.
-_POTEC_LABEL_HINT = "PoTeC"
-
-
 @dataclass(frozen=True, eq=False)
 class SecondaryDataset:
     """One loaded comparison source: normalized frames plus what they were shown on.
@@ -360,10 +378,9 @@ class SecondaryDataset:
 def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool, str]:
     """Whether a public corpus can be loaded *silently*, and why not if it can't.
 
-    Uses the existing readiness helpers — `datasets.potec_present` /
-    `onestop_present` — so a corpus is never offered as B unless the very same
-    check the main source picker runs says its files are there. A download is
-    deliberately never triggered from here.
+    Uses the corpus' own ``<key>_present`` check, so a corpus is never offered
+    as B unless the very same check the main source picker runs says its files
+    are there. A download is deliberately never triggered from here.
 
     Cached on the resolved location + source options: this runs for *every*
     registry entry on every rerun that Compare is on. Location changes bust the
@@ -403,25 +420,16 @@ def _short_name(label: str) -> str:
 
 @st.cache_data(show_spinner=False)
 def _public_ready_cached(label: str, root: str, short: str) -> tuple[bool, str]:
-    from scanpath_studio import datasets
-
     if not root:
         return False, (
             f"{short} has no data folder yet. Open it as the main dataset once first."
         )
     hint = f"Open {short} as the main dataset once to download or locate it."
+    if (found := find_dataset(label)) is None:
+        return False, f"{short} can't be used as a comparison dataset."
+    corpus, dataset = found
     try:
-        if regime := onestop_regime_for_choice(label):
-            present = datasets.onestop_present(
-                root,
-                regime=regime,
-                parts=datasets.onestop_regime_parts(regime),
-                variant="public",
-            )
-        elif _POTEC_LABEL_HINT in label:
-            present = datasets.potec_present(root)
-        else:
-            return False, f"{short} can't be used as a comparison dataset."
+        present = corpus.present(root, dataset)
     except (OSError, ValueError, KeyError):
         # `KeyError` too: no one probe may take the whole app down through the
         # compare-B enumeration, which runs over *every* registry entry on every
@@ -482,20 +490,27 @@ def _demo_readiness() -> tuple[str, bool, str]:
     return DEMO_CHOICE, False, "The sample data isn't downloaded yet."
 
 
-@st.cache_data(show_spinner=False)
 def _comparison_frames(
     source: Demo | Example | Synthetic | Public, root: str = ""
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
-    """Normalize a comparison's tables once per source and location."""
-    from . import api, datasets
+    """A comparison's normalized tables and their column names."""
+    words, fixations, payloads = _shared_comparison_frames(source, root)
+    return *_own_views(words, fixations), copy.deepcopy(payloads)
+
+
+@st.cache_resource(show_spinner=False)
+def _shared_comparison_frames(
+    source: Demo | Example | Synthetic | Public, root: str
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
+    """Normalize a comparison's tables once per source and location, private to
+    `_comparison_frames`. A resource for `_shared_public_frames`' reason."""
+    from . import api
 
     progress.report()
     if isinstance(source, Public):
         words, fixations = source.load(root)
-        if not onestop_regime_for_choice(source.label):
-            loaded = datasets.normalize_potec(words, fixations, names="canonical")
-        else:
-            loaded = api.load_scanpath_data(words, fixations, names="canonical")
+        corpus, _ = source.found()
+        loaded = corpus.normalize(words, fixations, names="canonical")
     else:
         # The example study's own loader raises, where `Example.load` would
         # draw its message here, in a cached function.
@@ -507,6 +522,12 @@ def _comparison_frames(
         fixations,
         {table: names.to_payload() for table, names in loaded.column_names.items()},
     )
+
+
+def clear_shared_frames() -> None:
+    """Drop the corpora kept for the main view and Compare."""
+    _shared_public_frames.clear()
+    _shared_comparison_frames.clear()
 
 
 def snapshot_for(
@@ -544,7 +565,9 @@ def snapshot_for(
         canvas_width=int(width),
         canvas_height=int(height),
         screen_provenance=(
-            Provenance.MEASURED if authoritative else Provenance.ESTIMATED
+            dataset_setup.declared_screen_provenance(name)
+            if authoritative
+            else Provenance.ESTIMATED
         ),
         geometry_provenance=Provenance.ASSUMED,
         text_provenance=Provenance.ASSUMED,
@@ -568,7 +591,7 @@ def _builtin_comparison_frames(
     try:
         words, fixations, payloads = _comparison_frames(source, root)
     except FileNotFoundError as exc:
-        # `_comparison_frames` is cached, so its readers raise and this draws.
+        # The tables are read in a cached function, so it raises and this draws.
         st.error(str(exc))
         return None
     adopt_source(words, fixations)
@@ -655,7 +678,7 @@ def corpus_dataset_frames(
     download: a public corpus or the sample data not on this computer yet,
     or a dataset with no Words table, which has no reading measures to
     compare. A built-in's tables are read once per location
-    (`frame_cache`), since `_comparison_frames` hands every call a copy.
+    (`frame_cache`), since `_comparison_frames` hands every call new frames.
     """
     source = source_for(name)
     entry: Mapping[str, Any] | None = None

@@ -253,6 +253,7 @@
     "plot_frame_color": "global_plot_frame_color",
     "preproc_short_policy": "global_preproc_short_policy",
     "raw_gaze_color": "global_raw_gaze_color",
+    "raw_gaze_color_mode": "global_raw_gaze_color_mode",
     "saccade_classes": "global_saccade_classes",
     "saccade_color": "global_saccade_color",
     "saccade_color_forward": "global_saccade_class_color_forward",

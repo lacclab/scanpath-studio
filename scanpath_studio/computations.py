@@ -638,6 +638,33 @@ REGISTER: tuple[Computation, ...] = (
         tests=("tests/test_measures.py", "tests/test_synthetic.py"),
     ),
     Computation(
+        id="measure.total_skip",
+        name="Total skip flag / total skip rate",
+        category=CATEGORY_MEASURE,
+        summary="A word counts as skipped only if the reader never fixates it, on any pass.",
+        formula=(
+            "`total_skip_flag = (n_fixations == 0)`; where the fixation count is "
+            "missing, `total_fixation_duration_ms == 0`. A word first reached by "
+            "a regression has `skip_flag = True` and `total_skip_flag = False`."
+        ),
+        code="scanpath_studio/measures.py:never_fixated",
+        output="total_skip_flag",
+        unit="rate when aggregated (0–1)",
+        missing=(
+            "Neither a fixation count nor a total fixation duration for the "
+            "word ⇒ missing; a Words table with neither column has no "
+            "`total_skip_flag`."
+        ),
+        precedence=(
+            "Always follows the dataset's own fixation count or total fixation "
+            "duration when it has one."
+        ),
+        tiers="A",
+        status=STATUS_VERIFIED,
+        consumers=(_UI, _API, _CLI),
+        tests=("tests/test_measures.py", "tests/test_reading_measures.py"),
+    ),
+    Computation(
         id="measure.regressions",
         name="Regression in/out flags",
         category=CATEGORY_MEASURE,

@@ -46,6 +46,7 @@ import pandas as pd
 import streamlit as st
 
 from scanpath_studio import (
+    context_menu,
     corpus_navigation,
     corpus_overview,
     loading,
@@ -1033,12 +1034,19 @@ def _recipe_inputs(
     choices = (entry or {}).get("wizard_choices") or {}
     derivations = choices.get("filename_derive") or {}
     keep = (choices.get("keep_and_filter") or {}).get("wizard_keep_extra") or []
+    # A dataset added from a script has no import screen's choices: its
+    # recipe's own lines are the ones it was derived with.
+    derive = inputs.get("derive") or None
+    if derivations:
+        derive = (
+            derivations.get("applied")
+            if (derivations.get("widgets") or {}).get("wizard_filename_split", True)
+            else None
+        )
     return {
         "schemas": {t: schemas[t] for t in tables if schemas.get(t)},
         "steps": inputs.get("steps") or [],
-        "derive": derivations.get("applied")
-        if (derivations.get("widgets") or {}).get("wizard_filename_split", True)
-        else None,
+        "derive": derive,
         "keep_columns": keep,
     }
 
@@ -1143,7 +1151,7 @@ def _render_trials_with_open_button(
         if row is not None and 0 <= row < len(ids):
             request_trial(participant, ids[row])
 
-    shown = trials.copy()
+    shown = _with_flag_counts(trials, participant)
     shown.insert(0, "Open", _OPEN_TRIAL_LABEL)
     st.dataframe(
         shown,
@@ -1161,6 +1169,34 @@ def _render_trials_with_open_button(
             ),
         },
     )
+
+
+#: The trial table's column counting the fixations flagged for review.
+FLAGGED_COLUMN = "Flagged fixations"
+
+
+def _with_flag_counts(trials: pd.DataFrame, participant: str | None) -> pd.DataFrame:
+    """A copy of ``trials`` with how many fixations each trial has flagged for
+    review, when any of them has one. Rows are matched by their own
+    ``participant_id`` where the table has it, else by ``participant``."""
+    import scanpath_studio.annotations as ann
+
+    shown = trials.copy()
+    counts = ann.flag_counts()
+    if not counts:
+        return shown
+    readers = (
+        shown["participant_id"].astype(str)
+        if "participant_id" in shown.columns
+        else pd.Series(str(participant), index=shown.index)
+    )
+    flagged = [
+        counts.get((reader, str(trial)), 0)
+        for reader, trial in zip(readers, shown["trial_id"], strict=True)
+    ]
+    if any(flagged):
+        shown[FLAGGED_COLUMN] = flagged
+    return shown
 
 
 def _apply_min_readers(
@@ -1922,6 +1958,10 @@ class CorpusContext:
     #: The datasets the pool stacks when Groups compares datasets, the open
     #: one first (`corpus_datasets.ComparedPool.datasets`); empty otherwise.
     datasets: tuple[Mapping[str, Any], ...] = ()
+    #: The values the pool's **Narrow by** filter offers for ``"participant"``
+    #: or ``"text"`` (`analysis_pool.AnalysisPool.narrow_options`), so a view
+    #: can leave one out of the pool; ``None`` where there is no pool to narrow.
+    pool_options: Callable[[str], list[str]] | None = None
 
     @property
     def fonts(self) -> dict[str, Any]:
@@ -2065,6 +2105,7 @@ def _render_overview(ctx: CorpusContext) -> None:
         download=_download_summary,
         colors=ctx.colors,
         layout_host=ctx.layout_host,
+        pool_options=ctx.pool_options,
         **ctx.fonts,
     )
 
@@ -2198,16 +2239,72 @@ def _chart(fig: go.Figure, *, measure_label: str | None = None) -> None:
     # readers and for saved figures, which the publication editor names here.
     if measure_label:
         title = f"{measure_label} · {title}"
-    st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
+    from . import publication_ui
+
+    key = publication_ui.chart_key(fig)
+    host = st.container()
+    # A chart, no screen coordinates: not one for `render_true_scale_chart`.
+    host.plotly_chart(
         fig,
         width="stretch",
         config={**PLOTLY_CONFIG},
         alt=title,
+        key=f"corpus_{key}",
     )
-    from . import publication_ui
+    context_menu.render(
+        host, [_chart_menu(fig, f"corpus_{key}", key)], key=f"context_menu_{key}"
+    )
+    context_menu.forget_instances("context_menu_chart_", keep=_CHART_MENUS_KEPT)
+    publication_ui.render(fig, title=title, kind="chart", key=key)
 
-    publication_ui.render(
-        fig, title=title, kind="chart", key=publication_ui.chart_key(fig)
+
+#: How many Corpus charts' menus session state keeps: the charts a section
+#: draws at once, with room to spare. Each chart's menu is an instance of its
+#: own, keyed by what the chart shows, so stepping through readers adds one.
+_CHART_MENUS_KEPT = 24
+
+
+def _value_axis(fig: go.Figure) -> str | None:
+    """The axis a point's value is read on, for a chart of dots, lines or bars
+    (``"x"`` for horizontal bars); ``None`` for a distribution, whose hover
+    names several statistics at once."""
+    traces = list(fig.data)
+    if not traces or any(t.type not in {"scatter", "scattergl", "bar"} for t in traces):
+        return None
+    horizontal = all(
+        t.type == "bar" and getattr(t, "orientation", None) == "h" for t in traces
+    )
+    # A dot-and-range chart lists its rows down y by position, named by y's
+    # tick labels, and puts the value on x.
+    rows_down_y = fig.layout.yaxis.ticktext is not None
+    return "x" if horizontal or rows_down_y else "y"
+
+
+def _chart_menu(fig: go.Figure, chart_key: str, workspace: str) -> context_menu.Menu:
+    """A Corpus chart's right-click menu: copy the value under the pointer,
+    the chart's data as CSV or the chart as an image, or open its export
+    workspace (``workspace``, `publication_ui.render`'s key)."""
+
+    def prepare() -> None:
+        st.session_state[f"prepare_figure_{workspace}"] = True
+
+    axis = _value_axis(fig)
+    return context_menu.Menu(
+        chart_key,
+        "This chart",
+        [
+            context_menu.Item("copy_value", "Copy value", lambda: None, copy_point=axis)
+            if axis
+            else None,
+            None,
+            context_menu.Item(
+                "copy_csv", "Copy chart data as CSV", lambda: None, copy_chart="csv"
+            ),
+            context_menu.Item(
+                "copy_image", "Copy chart as image", lambda: None, copy_chart="image"
+            ),
+            context_menu.Item("prepare", "Prepare figure for export…", prepare),
+        ],
     )
 
 

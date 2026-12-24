@@ -2,11 +2,12 @@
 table, linked to the figure both ways.
 
 Rows picked in the table ring their fixation markers or word boxes in the
-figure; a click on a marker or box picks its row and scrolls it into view, and
-the figure's box and lasso select pick every fixation or box inside the shape
-(opening the panel when it is closed). The link is
-view-only, like the figure's zoom: it draws over the embedded figure in the
-browser and never changes the figure, its exports or its settings.
+figure; a click on a marker or box picks its row and scrolls it into view, a
+Cmd/Ctrl+click adds it to the picked rows or takes it out, and the figure's box
+and lasso select pick every fixation or box inside the shape (the last two open
+the panel when it is closed). The link is view-only, like the figure's zoom: it
+draws over the embedded figure in the browser and never changes the figure, its
+exports or its settings.
 
 The figure lives in `tabs.render_true_scale_chart`'s same-origin iframe, so a
 small v2 component on the page reaches its Plotly graph div by id, as the
@@ -19,14 +20,15 @@ drift-corrected positions included; word boxes by the data's own rectangles
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
-from typing import TYPE_CHECKING, Any, NamedTuple
+from collections.abc import Callable, Collection, MutableMapping
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-from . import chart_axes, ui_mode
+from . import chart_axes, context_menu, ui_mode
+from .annotations import fixation_key
 from .constants import WORD_KEY
 from .data import (
     PER_TRIAL_CACHE_ENTRIES,
@@ -63,8 +65,10 @@ TABLE_KEYS = {
 #: The reading the selections belong to; a new one clears them.
 _SCOPE_KEY = "_data_panel_scope"
 #: One-shot: a click or a selection in the figure picked rows, so the table
-#: scrolls to the first.
+#: scrolls to the row clicked, or to the first one a box or lasso picked.
 _SCROLL_KEY = "_data_panel_scroll"
+#: The nonce of the last pick reported from the figure.
+_PICK_NONCE_KEY = "_data_panel_pick_nonce"
 LINK_COMPONENT_KEY = "data_panel_link"
 GRID_CONTAINER_KEY = "data_panel_grid"
 
@@ -72,6 +76,11 @@ _ROW_PX = 35
 #: Narrow numeric columns, so the panel shows most of a row without scrolling.
 _COLUMN_WIDTHS = {
     "#": st.column_config.NumberColumn(width=44),
+    "Flagged": st.column_config.CheckboxColumn(
+        "⚑",
+        width=40,
+        help="Flagged for review. Right-click its marker to clear the flag.",
+    ),
     "Word": st.column_config.TextColumn(width=96),
     "Onset (ms)": st.column_config.NumberColumn(
         "Onset", width=64, help="ms from the first fixation"
@@ -128,7 +137,8 @@ def render_toggle(host: DeltaGenerator) -> None:
             if open_
             else "Show the trial’s fixations and areas of interest beside the "
             "plot. Click a row to find it in the figure, or a fixation or word "
-            "box to find its row; box or lasso select in the figure picks several."
+            "box to find its row. ⌘/Ctrl+click, box select or lasso select in "
+            "the figure picks several."
         ),
         on_click=_toggle_panel,
     )
@@ -175,13 +185,20 @@ def _placed_on_words(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFra
     return fixations.assign(word_id=_c_placed_word_ids(fixations, words, key))
 
 
-def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
+def fixation_table(
+    fixations: pd.DataFrame,
+    words: pd.DataFrame,
+    *,
+    flagged: Collection[str] = (),
+) -> pd.DataFrame:
     """The fixations in reading order, one row each.
 
     ``#`` is the displayed ``order_in_trial``;
     ``Onset (ms)`` is from the reading's first fixation (`measures.fixation_clock`).
     A fixation the data gives no word is placed in the word box it falls in,
     as the reading measures place it (`measures.assign_fixations_to_words`).
+    ``flagged`` names the ``fixation_id`` of each fixation flagged for review;
+    while any is, a ``Flagged`` column after ``#`` ticks them.
     """
     columns = ["#", "Word", "Onset (ms)", "Duration (ms)", "X", "Y", "Word ID"]
     if fixations.empty or "order_in_trial" not in fixations.columns:
@@ -222,7 +239,21 @@ def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame
     else:
         table["Word ID"] = pd.NA
         table["Word"] = pd.NA
+    if flagged:
+        table["Flagged"] = [fid in flagged for fid in _fixation_ids(ordered)]
+        columns.insert(1, "Flagged")
     return table[columns]
+
+
+def _fixation_ids(ordered: pd.DataFrame) -> list[str]:
+    """Each fixation's ``fixation_id`` as annotations key it, in the order
+    given; ``""`` where it has none."""
+    if "fixation_id" not in ordered.columns:
+        return [""] * len(ordered)
+    return [
+        "" if pd.isna(value) else fixation_key(value)
+        for value in ordered["fixation_id"].tolist()
+    ]
 
 
 def aoi_table(words: pd.DataFrame) -> pd.DataFrame:
@@ -322,7 +353,8 @@ def select_aois(rows: list[int]) -> None:
 
 
 def _on_pick() -> None:
-    """``on_pick_change``: a click or a box/lasso selection in the figure.
+    """``on_pick_change``: a click, a Cmd/Ctrl+click or a box/lasso selection
+    in the figure.
 
     The report names the table and the rows it picked (``rows``). A selection
     that picks rows while the panel is closed opens it on that table, so the
@@ -333,6 +365,8 @@ def _on_pick() -> None:
     pick = getattr(result, "pick", None)
     if pick is None and isinstance(result, dict):
         pick = result.get("pick")
+    if isinstance(pick, dict):
+        state[_PICK_NONCE_KEY] = pick.get("nonce")
     if not isinstance(pick, dict) or pick.get("table") not in PANEL_TABLES:
         return
     raw = pick.get("rows")
@@ -389,8 +423,8 @@ def _detail(table: str, frame: pd.DataFrame, rows: list[int]) -> str:
     if not rows:
         what = "a fixation" if table == PANEL_FIXATIONS else "a word box"
         return (
-            f"Click a row, or {what} in the figure. Box or lasso select in the "
-            "figure picks several."
+            f"Click a row, or {what} in the figure. ⌘/Ctrl+click, box select "
+            "or lasso select in the figure picks several."
         )
     if len(rows) > 1:
         return _detail_of_rows(table, frame.iloc[rows])
@@ -421,12 +455,30 @@ def _detail(table: str, frame: pd.DataFrame, rows: list[int]) -> str:
 _LINK_CSS = ":host { display: none; }"
 
 _LINK_JS = r"""
+// The page's shared right-click menu, installed by the rail's
+// `context_menu` component (absent until it has drawn).
+const sharedMenu = () => window.__spsMenu || null;
+
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
   const link = parentElement.__spsDataLink || (parentElement.__spsDataLink = {
-    gd: null, detach: null, retry: null, nonce: 0,
+    // Counted from the clock, so a link drawn anew never repeats a nonce the
+    // server already answered.
+    gd: null, detach: null, retry: null, nonce: Date.now(), pick: null,
   });
-  link.data = data;
+  // A run that started before the latest pick still carries the selection from
+  // before it. Keep the picked rows until a run answers that pick, so a quick
+  // second Cmd/Ctrl+click adds to the first.
+  const waiting = link.pick && link.pick.table === data.table
+    && link.pick.nonce !== data.pick_nonce;
+  if (!waiting) link.pick = null;
+  link.data = waiting ? { ...data, selected: link.pick.rows } : data;
+  // *Copy this word's measures* waits for this run's answer to its pick.
+  const answer = data.menu_word_copy;
+  if (link.wordCopy && answer && answer.nonce === link.wordCopy.nonce) {
+    link.wordCopy.resolve(answer.text);
+    link.wordCopy = null;
+  }
 
   const SVGNS = 'http://www.w3.org/2000/svg';
   const findPlot = () => {
@@ -545,6 +597,21 @@ export default function (component) {
       make('line', { class: 'sps-phrase', x1, x2, y1: line, y2: line,
                      stroke: '#0072B2', 'stroke-width': 3 });
     }
+    // Fixations flagged for review keep a dashed ring, panel open or not.
+    if ((d.menu_flagged || []).length) {
+      const flagOrders = d.menu_orders || d.orders;
+      const shown = markers(gd);
+      for (const row of d.menu_flagged) {
+        const m = shown.get(flagOrders[row]);
+        if (!m) continue;
+        const [cx, cy] = toPx(gd, m.x, m.y);
+        const r = m.r + 4;
+        make('circle', { class: 'sps-flag', cx, cy, r, fill: 'none', stroke: '#fff',
+                         'stroke-width': 5, 'stroke-opacity': 0.85 });
+        make('circle', { class: 'sps-flag', cx, cy, r, fill: 'none', stroke: '#D55E00',
+                         'stroke-width': 2.5, 'stroke-dasharray': '4 3' });
+      }
+    }
     if (!d.open) return;
     const ring = { fill: 'none', 'stroke-linejoin': 'round' };
     const drawn = d.table === 'Fixations' ? markers(gd) : null;
@@ -621,19 +688,127 @@ export default function (component) {
     return rows;
   };
 
+  // The figure's axes, and the range each was first drawn with.
+  const axesOf = (gd) => Object.entries(gd._fullLayout || {})
+    .filter(([name, ax]) => /^[xy]axis\d*$/.test(name) && ax && ax.range);
+  const initialRange = (ax) => (ax._rangeInitial0 !== undefined
+    ? [ax._rangeInitial0, ax._rangeInitial1] : ax._rangeInitial);
+  const zoomed = (gd) => axesOf(gd).some(([, ax]) => {
+    const start = initialRange(ax);
+    return Boolean(start) && (ax.range[0] !== start[0] || ax.range[1] !== start[1]);
+  });
+  const resetZoom = (gd) => {
+    const update = {};
+    for (const [name, ax] of axesOf(gd)) {
+      const start = initialRange(ax);
+      if (!start) continue;
+      update[name + '.range[0]'] = start[0];
+      update[name + '.range[1]'] = start[1];
+    }
+    const Plotly = gd.ownerDocument.defaultView.Plotly;
+    if (Plotly) Plotly.relayout(gd, update);
+  };
+  // The picker's ◀ or ▶ (`step`: prev, next), when it can be pressed.
+  const stepButton = (step) => {
+    const name = link.data.menu_steps && link.data.menu_steps[step];
+    const host = name && document.querySelector('.st-key-' + name);
+    const button = host && host.querySelector('[data-testid^="stBaseButton"]');
+    return button && !button.disabled && button.offsetParent ? button : null;
+  };
+  // A number in a copied line: one decimal at most, blank when missing.
+  const cell = (v) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) : '');
+  // Pixel distance from (px, py) to the segment a–b.
+  const toSegment = (px, py, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / len)) : 0;
+    return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
+  };
+
+  // The drawn fixation (its event key) at figure data point `xy`, if any.
+  const markerAt = (gd, xy) => {
+    const [px, py] = toPx(gd, xy[0], xy[1]);
+    for (const [key, m] of markers(gd)) {
+      const [mx, my] = toPx(gd, m.x, m.y);
+      if (Math.hypot(px - mx, py - my) <= 2) return key;
+    }
+    return null;
+  };
+
+  // The saccade line nearest (px, py), within 5 px: its two ends, in data
+  // units. A trace's lines are runs of points split by gaps; a run that only
+  // joins fixations is cut at the segment hit, an arc's run is kept whole.
+  const saccadeAt = (gd, px, py) => {
+    let best = 5, found = null;
+    for (const t of gd._fullData || []) {
+      if (!t.meta || t.meta.scanpath_layer !== 'saccades' || t.visible !== true) continue;
+      if (!String(t.mode || '').includes('lines') || t.xaxis !== 'x' || t.yaxis !== 'y') continue;
+      const xs = t.x, ys = t.y;
+      for (let k = 0; k + 1 < xs.length; k += 1) {
+        if (xs[k] == null || xs[k + 1] == null) continue;
+        const dist = toSegment(px, py, toPx(gd, xs[k], ys[k]), toPx(gd, xs[k + 1], ys[k + 1]));
+        if (dist < best) { best = dist; found = [t, k]; }
+      }
+    }
+    if (!found) return null;
+    const [t, k] = found;
+    const at = (i) => [Number(t.x[i]), Number(t.y[i])];
+    if (markerAt(gd, at(k)) !== null && markerAt(gd, at(k + 1)) !== null) return [at(k), at(k + 1)];
+    let a = k, b = k + 1;
+    while (a > 0 && t.x[a - 1] != null) a -= 1;
+    while (b + 1 < t.x.length && t.x[b + 1] != null) b += 1;
+    return [at(a), at(b)];
+  };
+
+  // Report `rows` of `table` as the new selection. `at` is the row to scroll
+  // to, the first one when not given.
+  const pickRows = (table, rows, at = null) => {
+    link.nonce += 1;
+    link.pick = { table, rows, nonce: link.nonce };
+    link.scrollTo = at;
+    setTriggerValue('pick', { table, rows, nonce: link.nonce });
+  };
+
+  // Cmd+click on a Mac, where Ctrl+click is a right click; Ctrl+click elsewhere.
+  const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+  const additive = (e) => e.metaKey || (e.ctrlKey && !isMac);
+
   const attach = (gd) => {
-    let down = null;
-    const onDown = (e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; };
+    let down = null, adding = false;
+    const onControls = (e) => Boolean(e.target.closest
+      && e.target.closest('.modebar, .legend, .updatemenu-container'));
+    const still = (e) => Boolean(down)
+      && Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) <= 4;
+    const onDown = (e) => {
+      down = e.button === 0 ? [e.clientX, e.clientY] : null;
+      adding = Boolean(down) && additive(e) && !onControls(e);
+    };
     const onClick = (e) => {
-      if (!link.data.open) return;
-      if (!down || Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) > 4) return;
-      if (e.target.closest && e.target.closest('.modebar, .legend, .updatemenu-container')) return;
+      if (!link.data.open || e.ctrlKey || e.metaKey) return;
+      if (!still(e) || onControls(e)) return;
       const row = hit(gd, e);
       if (row === null) return;
       link.data = { ...link.data, selected: [row] };
       draw();
-      link.nonce += 1;
-      setTriggerValue('pick', { table: link.data.table, rows: [row], nonce: link.nonce });
+      pickRows(link.data.table, [row]);
+    };
+    // Cmd/Ctrl+click adds a row to the selection, or takes it out. It acts as
+    // the button is released: Plotly swallows a Ctrl+click's click event. With
+    // the panel closed it opens it, as a box or lasso selection does.
+    const onUp = (e) => {
+      if (!adding || e.button !== 0) return;
+      adding = false;
+      if (!still(e)) return;
+      // A menu pick is about to switch tables: its rows are not this one's.
+      if (link.pick && link.pick.table !== link.data.table) return;
+      const row = hit(gd, e);
+      if (row === null) return;
+      const before = link.data.selected || [];
+      const rows = before.includes(row)
+        ? before.filter((r) => r !== row) : [...before, row].sort((a, b) => a - b);
+      link.data = { ...link.data, open: true, selected: rows };
+      draw();
+      pickRows(link.data.table, rows, row);
     };
     // Box and lasso are one-shot: once a shape is drawn, its rows are picked,
     // Plotly's own selection (the dimmed points, the outline) is cleared, and
@@ -645,8 +820,7 @@ export default function (component) {
       if (!ev || (!ev.range && !ev.lassoPoints)) return;
       const rows = rowsIn(gd, ev);
       link.data = { ...link.data, open: link.data.open || rows.length > 0, selected: rows };
-      link.nonce += 1;
-      setTriggerValue('pick', { table: link.data.table, rows, nonce: link.nonce });
+      pickRows(link.data.table, rows);
       const Plotly = gd.ownerDocument.defaultView.Plotly;
       if (Plotly) {
         Plotly.restyle(gd, { selectedpoints: [null] });
@@ -654,15 +828,304 @@ export default function (component) {
       }
       draw();
     };
+    // Right click (or a long press): a menu for the fixation or word box
+    // under the pointer, or for the figure as a whole.
+    const openMenu = (clientX, clientY, target) => {
+      const d = link.data;
+      if (target.closest && target.closest('.modebar, .updatemenu-container')) return false;
+      const on = (selector) => Boolean(target.closest && target.closest(selector));
+      const frame = gd.ownerDocument.defaultView.frameElement;
+      const off = frame ? frame.getBoundingClientRect() : { left: 0, top: 0 };
+      const scale = frame && frame.offsetWidth ? off.width / frame.offsetWidth : 1;
+      const e = { clientX, clientY };
+      const [px, py] = eventPx(gd, e);
+      let order = null, bestDist = Infinity;
+      for (const [key, m] of markers(gd)) {
+        const [mx, my] = toPx(gd, m.x, m.y);
+        const dist = Math.hypot(px - mx, py - my);
+        if (dist <= Math.max(m.r + 3, 7) && dist < bestDist) { order = key; bestDist = dist; }
+      }
+      const orders = d.menu_orders || d.orders;
+      const fixRow = order === null ? -1 : orders.indexOf(order);
+      // A saccade: a line the figure drew (its saccade traces, so the
+      // filter, arcs and recorded saccades are as drawn), and the fixations
+      // at its two ends when they are drawn too.
+      const sac = d.menu_saccades || {};
+      const line = fixRow < 0 && sac.live ? saccadeAt(gd, px, py) : null;
+      const ends = line ? line.map((xy) => markerAt(gd, xy)) : null;
+      const sacRows = ends && ends.every((o) => o !== null)
+        ? ends.map((o) => orders.indexOf(o)) : null;
+      let wordRow = null;
+      if (fixRow < 0 && !line && d.spatial) {
+        const fl = gd._fullLayout;
+        const x = fl.xaxis.p2d(px - fl.xaxis._offset), y = fl.yaxis.p2d(py - fl.yaxis._offset);
+        let bestArea = Infinity;
+        (d.menu_boxes || d.boxes).forEach((coords, row) => {
+          for (const b of rectangles(coords)) {
+            if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) {
+              const area = (b[2] - b[0]) * (b[3] - b[1]);
+              if (area < bestArea) { wordRow = row; bestArea = area; }
+            }
+          }
+        });
+      }
+      const items = [], picks = {};
+      let title = 'Figure';
+      const settings = (slug, label) => items.push({ action: 'settings:' + slug, label });
+      // The figure's layers as switches; `keys` picks the ones this menu shows.
+      const layers = (keys) => {
+        const shown = d.menu_layers.filter((layer) => !keys || keys.includes(layer.key));
+        if (!shown.length) return;
+        items.push('-', { header: 'Show' });
+        for (const layer of shown) {
+          items.push({ action: 'layer:' + layer.key, label: layer.label, checked: layer.on });
+        }
+      };
+      if (on('.legend')) {
+        title = 'Legend';
+        settings('legends', 'Legends…');
+        layers(null);
+      } else if (on('.xaxislayer-above, .yaxislayer-above, .g-xtitle, .g-ytitle')) {
+        title = 'Axis';
+        if (zoomed(gd)) items.push({ action: 'reset_zoom', label: 'Reset zoom' }, '-');
+        settings('axis_text', 'Titles and ticks…');
+        settings('grid', 'Coordinate grid…');
+      } else if (fixRow >= 0) {
+        const number = String(order).split(':')[0] || String(fixRow + 1);
+        const ms = (d.menu_durations || [])[fixRow];
+        title = Number.isFinite(ms) ? `Fixation ${number} · ${Math.round(ms)} ms` : `Fixation ${number}`;
+        items.push({ action: 'row', label: 'Show in the data panel' });
+        picks.row = { table: 'Fixations', rows: [fixRow] };
+        const values = [(d.menu_x || [])[fixRow], (d.menu_y || [])[fixRow], ms];
+        if (values.some(Number.isFinite)) {
+          items.push({ action: 'copy', label: 'Copy fixation values' });
+          picks.copy = `${d.menu_copy_header}\n${[number, ...values.map(cell)].join('\t')}\n`;
+        }
+        if (d.menu_flagged) {
+          items.push({
+            action: 'flag', label: 'Flagged for review',
+            checked: d.menu_flagged.includes(fixRow),
+          });
+        }
+        if (d.menu_replay) items.push({ action: 'replay', label: 'Replay from this fixation' });
+        picks.fixRow = fixRow;
+        picks.number = number;
+        items.push('-');
+        settings('fix', 'Fixation style…');
+        settings('filter', 'Filters & highlights…');
+        settings('sac', 'Saccade style…');
+        layers(['global_show_fixations', 'global_show_saccades']);
+      } else if (line) {
+        title = 'Saccade';
+        if (sacRows && sacRows.every((row) => row >= 0)) {
+          const name = (o) => String(o).split(':')[0];
+          title = `Saccade ${name(ends[0])} → ${name(ends[1])}`;
+          items.push({ action: 'row', label: 'Show its two fixations in the data panel' });
+          picks.row = { table: 'Fixations', rows: sacRows };
+          items.push('-');
+        }
+        settings('sac', 'Saccade style…');
+        if (sac.only_regressions) {
+          items.push({ action: 'saccades:all', label: 'Show every saccade' });
+        } else if (sac.regressions) {
+          items.push({ action: 'saccades:hide_regressions', label: 'Hide regressions' });
+          items.push({ action: 'saccades:only_regressions', label: 'Show only regressions' });
+          if (sac.filtered) items.push({ action: 'saccades:all', label: 'Show every saccade' });
+        } else {
+          items.push({ action: 'saccades:show_regressions', label: 'Show regressions' });
+          items.push({ action: 'saccades:all', label: 'Show every saccade' });
+        }
+        layers(['global_show_fixations', 'global_show_saccades']);
+      } else if (wordRow !== null) {
+        title = d.menu_words[wordRow] ? `Word “${d.menu_words[wordRow]}”` : 'Word box';
+        items.push({ action: 'row', label: 'Show in the AOIs table' });
+        picks.row = { table: 'AOIs', rows: [wordRow] };
+        const onWord = [];
+        (d.menu_word_fix || []).forEach((word, row) => { if (word === wordRow) onWord.push(row); });
+        if (onWord.length) {
+          items.push({
+            action: 'word_fixations',
+            label: onWord.length === 1 ? 'Select its fixation' : `Select its ${onWord.length} fixations`,
+          });
+          picks.wordFixations = { table: 'Fixations', rows: onWord };
+        }
+        items.push({ action: 'word_copy', label: 'Copy this word’s measures' });
+        picks.wordRow = wordRow;
+        if (d.menu_corpus) items.push({ action: 'word_corpus', label: 'Open this text in Corpus Analysis' });
+        items.push('-');
+        settings('boxes', 'Word box style…');
+        settings('stim', 'Text style…');
+        layers(['global_show_words', 'global_show_stimulus', 'global_show_heatmap']);
+      } else {
+        title = '';  // the section headers name what each part is about
+        if (d.menu_trial) {
+          items.push({ header: 'This trial' });
+          items.push({
+            action: 'trial:star', checked: d.menu_trial.starred,
+            label: d.menu_trial.screen ? 'Starred (this screen)' : 'Starred',
+          });
+          items.push({ action: 'trial:annotations', label: 'Add a tag or note…' });
+        }
+        if (stepButton('prev')) items.push({ action: 'step:prev', label: 'Previous trial' });
+        if (stepButton('next')) items.push({ action: 'step:next', label: 'Next trial' });
+        if (d.menu_compare) items.push({ action: 'trial:compare', label: 'Compare with another trial…' });
+        items.push('-', { header: 'Figure' });
+        if (zoomed(gd)) items.push({ action: 'reset_zoom', label: 'Reset zoom' });
+        items.push({ action: 'copy_image', label: 'Copy figure as image' });
+        if (d.menu_export) {
+          items.push({ action: 'copy_export', label: 'Copy at export size (' + d.menu_export.label + ')' });
+        }
+        if (d.menu_trial) {
+          items.push({ action: 'trial:export', label: 'Export figure…' });
+          items.push({ action: 'trial:share', label: 'Share this view…' });
+        }
+        items.push('-', { header: 'Figure settings' });
+        const layerOn = (key) => (d.menu_layers || []).some((l) => l.key === key && l.on);
+        if (layerOn('global_show_heatmap')) settings('heatmap', 'Heatmap style…');
+        if (layerOn('global_show_raw_gaze')) settings('rawgaze', 'Raw gaze style…');
+        settings('screen', 'Screen & framing…');
+        settings('axis_text', 'Titles and ticks…');
+        settings('labels', 'Title & labels…');
+        settings('legends', 'Legends…');
+        settings('hover', 'Hover fields…');
+        layers(null);
+      }
+      const menu = sharedMenu();
+      if (!menu) return false;
+      const Plotly = gd.ownerDocument.defaultView.Plotly;
+      if (Plotly && Plotly.Fx) Plotly.Fx.unhover(gd);
+      menu.show({
+        x: off.left + clientX * scale, y: off.top + clientY * scale, title, items,
+        themeFrom: parentElement, returnFocus: null, docs: [gd.ownerDocument],
+        onPick: (action) => {
+          if (action === 'row' || action === 'word_fixations') {
+            const pick = action === 'row' ? picks.row : picks.wordFixations;
+            link.data = { ...link.data, open: true, selected: pick.rows };
+            pickRows(pick.table, pick.rows);
+            return;
+          }
+          link.nonce += 1;
+          const at = [off.left + clientX * scale, off.top + clientY * scale];
+          if (action === 'copy') {
+            menu.copy(picks.copy, ...at);
+            return;
+          }
+          if (action === 'copy_image') {
+            const Plotly = gd.ownerDocument.defaultView.Plotly;
+            const png = Plotly
+              ? Plotly.toImage(gd, { format: 'png', scale: 2 }).then((url) => fetch(url)).then((r) => r.blob())
+              : Promise.reject(new Error('no figure'));
+            menu.copy(png, ...at);
+            return;
+          }
+          if (action === 'copy_export') {
+            // The PNG Export → Current figure writes: its print width at its
+            // dpi, else the figure's own size at the export scale.
+            const Plotly = gd.ownerDocument.defaultView.Plotly;
+            const size = d.menu_export;
+            const width = gd.layout.width || gd._fullLayout.width;
+            const height = gd.layout.height || gd._fullLayout.height;
+            const scale = size.px ? size.px / width : size.scale;
+            const png = Plotly
+              ? Plotly.toImage(gd, { format: 'png', width, height, scale })
+                .then((url) => fetch(url)).then((r) => r.blob())
+              : Promise.reject(new Error('no figure'));
+            menu.copy(png, ...at);
+            return;
+          }
+          if (action === 'reset_zoom') {
+            resetZoom(gd);
+            return;
+          }
+          if (action === 'flag') {
+            // Ring it (or not) now; the rerun keeps the store's answer.
+            const flagged = new Set(link.data.menu_flagged || []);
+            if (flagged.has(picks.fixRow)) flagged.delete(picks.fixRow);
+            else flagged.add(picks.fixRow);
+            link.data = { ...link.data, menu_flagged: [...flagged] };
+            draw();
+            setTriggerValue('menu', { action: 'flag', row: picks.fixRow, nonce: link.nonce });
+            return;
+          }
+          if (action === 'word_copy') {
+            const nonce = link.nonce;
+            const text = new Promise((resolve, reject) => {
+              link.wordCopy = { nonce, resolve };
+              setTimeout(() => reject(new Error('no answer')), 20000);
+            });
+            const blob = text.then((t) => new Blob([t], { type: 'text/plain' }));
+            menu.copy(blob, ...at, 'text/plain');
+            setTriggerValue('menu', { action: 'word_measures', row: picks.wordRow, nonce });
+            return;
+          }
+          if (action === 'word_corpus') {
+            setTriggerValue('menu', { action: 'word_corpus', nonce: link.nonce });
+            return;
+          }
+          if (action === 'replay') {
+            // The replay's player reads this when it starts (`player.js`).
+            window.__spsReplayFrom = { order: picks.number, at: Date.now() };
+            setTriggerValue('menu', { action: 'replay', nonce: link.nonce });
+            return;
+          }
+          if (action.startsWith('step:')) {
+            const button = stepButton(action.slice('step:'.length));
+            if (button) button.click();
+            return;
+          }
+          if (action.startsWith('saccades:')) {
+            setTriggerValue('menu', {
+              action: 'saccades', which: action.slice('saccades:'.length), nonce: link.nonce,
+            });
+            return;
+          }
+          if (action.startsWith('trial:')) {
+            setTriggerValue('menu', {
+              action: 'trial', what: action.slice('trial:'.length), nonce: link.nonce,
+            });
+            return;
+          }
+          if (action.startsWith('layer:')) {
+            setTriggerValue('menu', {
+              action: 'layer', key: action.slice('layer:'.length), nonce: link.nonce,
+            });
+            return;
+          }
+          const slug = action.slice('settings:'.length);
+          if (!menu.openSettings(slug)) {
+            setTriggerValue('menu', { action: 'settings', slug, nonce: link.nonce });
+          }
+        },
+      });
+      return true;
+    };
+    const onContext = (e) => {
+      const menu = sharedMenu();
+      if (menu && menu.justLongPressed()) { e.preventDefault(); return; }
+      if (openMenu(e.clientX, e.clientY, e.target)) e.preventDefault();
+    };
+    // Bound once the shared menu is on the page.
+    let stopLongPress = () => {};
+    let pressWait = null;
+    const bindLongPress = () => {
+      const menu = sharedMenu();
+      if (menu) stopLongPress = menu.longPress(gd, (x, y, target) => openMenu(x, y, target));
+      else pressWait = setTimeout(bindLongPress, 250);
+    };
+    bindLongPress();
     // A pointer over something clickable says so.
     const onMove = (e) => {
-      if (!link.data.open) return;
       const drag = gd.querySelector('.nsewdrag');
-      if (drag) drag.style.cursor = hit(gd, e) === null ? '' : 'pointer';
+      if (!drag) return;
+      const clickable = link.data.open || additive(e);
+      drag.style.cursor = clickable && hit(gd, e) !== null ? 'pointer' : '';
     };
     gd.addEventListener('mousedown', onDown, true);
     gd.addEventListener('click', onClick, true);
+    const page = gd.ownerDocument;
+    page.addEventListener('mouseup', onUp, true);
     gd.addEventListener('mousemove', onMove);
+    gd.addEventListener('contextmenu', onContext);
     if (gd.on) {
       gd.on('plotly_afterplot', draw);
       gd.on('plotly_selected', onSelected);
@@ -670,7 +1133,11 @@ export default function (component) {
     return () => {
       gd.removeEventListener('mousedown', onDown, true);
       gd.removeEventListener('click', onClick, true);
+      page.removeEventListener('mouseup', onUp, true);
       gd.removeEventListener('mousemove', onMove);
+      gd.removeEventListener('contextmenu', onContext);
+      clearTimeout(pressWait);
+      stopLongPress();
       if (gd.removeListener) {
         gd.removeListener('plotly_afterplot', draw);
         gd.removeListener('plotly_selected', onSelected);
@@ -702,18 +1169,22 @@ export default function (component) {
   if (link.gd && link.gd.isConnected) draw();
 
   // A row a click in the figure picked is scrolled into view in the table.
-  if (data.scroll && data.selected && data.selected.length) {
+  const chosen = link.data.selected || [];
+  if (data.scroll && chosen.length) {
+    const row = Number.isInteger(link.scrollTo) ? link.scrollTo : chosen[0];
     setTimeout(() => {
       const scroller = document.querySelector(
         `.st-key-${data.grid_key} .dvn-scroller`);
       if (!scroller) return;
-      const top = data.selected[0] * data.row_px;
+      const top = row * data.row_px;
       const room = scroller.clientHeight - data.row_px;  // under the header
       if (top < scroller.scrollTop || top + data.row_px > scroller.scrollTop + room) {
         scroller.scrollTop = Math.max(0, top - room / 2);
       }
     }, 60);
   }
+
+  if (!waiting) link.scrollTo = null;
 
   return () => {
     clearTimeout(link.retry);
@@ -781,7 +1252,7 @@ def render_panel(
     with host:
         table = panel_table() or PANEL_FIXATIONS
         frame = (
-            fixation_table(fixations, words)
+            fixation_table(fixations, words, flagged=_trial_flags(scope))
             if table == PANEL_FIXATIONS
             else aoi_table(words)
         )
@@ -830,7 +1301,15 @@ def render_panel(
         fixations_shown = table == PANEL_FIXATIONS
         orders = _fixation_orders(frame) if fixations_shown else []
         boxes = [] if fixations_shown else aoi_boxes(words)
-        _render_link(table, orders, boxes, figure, selected)
+        _render_link(
+            table,
+            orders,
+            boxes,
+            figure,
+            selected,
+            menu=_menu_targets(words, fixations, orders, boxes, spatial=figure.spatial),
+            menu_trial=_menu_trial(scope),
+        )
 
 
 def _fixation_orders(frame: pd.DataFrame) -> list[str]:
@@ -845,19 +1324,465 @@ def _reading_orders(fixations: pd.DataFrame) -> list[str]:
     return chart_axes.event_keys(in_fixation_order(fixations)["order_in_trial"])
 
 
+class _MenuTargets(NamedTuple):
+    """What the figure's right-click menu can name: every fixation's event key
+    in Fixations-table order, and every word's box and text in AOIs order."""
+
+    orders: list[str]
+    boxes: list[list[float] | None]
+    words: list[str]
+    #: Each fixation's recorded duration (ms) and position, ``None`` where the
+    #: app estimated or nobody recorded it, in ``orders``' order.
+    durations: list[float | None]
+    x: list[float | None]
+    y: list[float | None]
+    #: The figure's saccades, for the menu of a line between two fixations.
+    saccades: dict[str, object]
+    #: Each fixation's ``fixation_id`` as annotations key it, in ``orders``'
+    #: order, for flagging it.
+    ids: list[str]
+    #: Each fixation's word, as its row in the AOIs table (``-1`` for none),
+    #: in ``orders``' order.
+    word_fix: list[int]
+    #: The answer to *Copy this word's measures*: ``{"nonce", "text"}``.
+    word_copy: dict[str, object] | None
+
+
+def _recorded(frame: pd.DataFrame, column: str) -> list[float | None]:
+    """``column`` as numbers to one decimal, ``None`` where missing."""
+    if column not in frame.columns:
+        return [None] * len(frame)
+    values = pd.to_numeric(frame[column], errors="coerce").round(1)
+    return cast(
+        "list[float | None]", values.astype(object).where(values.notna(), None).tolist()
+    )
+
+
+def _fixation_facts(
+    fixations: pd.DataFrame,
+) -> tuple[list[float | None], list[float | None], list[float | None]]:
+    """Recorded durations, x and y for the figure's fixation menu, in reading
+    order. Values the app placed or filled in are left out, as in the
+    Fixations table."""
+    if fixations.empty or "order_in_trial" not in fixations.columns:
+        return [], [], []
+    ordered = recorded_fixations(in_fixation_order(fixations))
+    return (
+        _recorded(ordered, "duration_ms"),
+        _recorded(ordered, "x"),
+        _recorded(ordered, "y"),
+    )
+
+
+#: The figure layers its right-click menu can show or hide, by their
+#: ``global_show_*`` key, in the rail's order.
+MENU_LAYERS = {
+    "global_show_fixations": "Fixations",
+    "global_show_saccades": "Saccades",
+    "global_show_stimulus": "Text",
+    "global_show_words": "Word boxes",
+    "global_show_heatmap": "Heatmap",
+    "global_show_raw_gaze": "Raw gaze",
+}
+
+
+def _menu_layers() -> list[dict[str, object]]:
+    """Each layer the rail lets be switched now, and whether it is on."""
+    from .controls import layer_live
+
+    state = st.session_state
+    return [
+        {"key": key, "label": label, "on": bool(state[key])}
+        for key, label in MENU_LAYERS.items()
+        if key in state and layer_live(key)
+    ]
+
+
+#: The saccade classes the figure's saccade menu hides or keeps alone.
+_REGRESSION = "regression"
+#: Whether the figure on screen offers its saccade menu: its pick is only
+#: acted on then.
+_SACCADE_MENU_LIVE_KEY = "_data_panel_saccade_menu_live"
+
+
+def _menu_saccades(*, spatial: bool) -> dict[str, object]:
+    """Whether the figure's saccade lines get a menu, and which reading
+    classes its saccade filter keeps. A figure on chart axes draws its
+    fixation sequence, which the filter doesn't apply to, so it gets none."""
+    from .figure_style import SACCADE_CLASS_ORDER
+
+    state = st.session_state
+    shown = list(state.get("global_saccade_classes") or SACCADE_CLASS_ORDER)
+    return {
+        "live": bool(spatial and state.get("global_show_saccades", True)),
+        "filtered": set(shown) != set(SACCADE_CLASS_ORDER),
+        "regressions": _REGRESSION in shown,
+        "only_regressions": shown == [_REGRESSION],
+    }
+
+
+def _menu_targets(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    orders: list[str],
+    boxes: list[list[float] | None],
+    *,
+    spatial: bool,
+) -> _MenuTargets:
+    """The right-click menu's targets, reusing what the link already built."""
+    if not orders:
+        orders = _reading_orders(fixations)
+    if spatial and not boxes:
+        boxes = aoi_boxes(words)
+    texts = (
+        words.reset_index(drop=True)["text"].fillna("").astype(str).tolist()
+        if spatial and "text" in words.columns
+        else []
+    )
+    durations, x, y = _fixation_facts(fixations)
+    if len(durations) != len(orders):
+        durations, x, y = [], [], []
+    ids = (
+        _fixation_ids(in_fixation_order(fixations))
+        if not fixations.empty and "order_in_trial" in fixations.columns
+        else []
+    )
+    word_fix = _fixation_words(words, fixations) if spatial else []
+    return _MenuTargets(
+        orders,
+        boxes if spatial else [],
+        texts,
+        durations,
+        x,
+        y,
+        _menu_saccades(spatial=spatial),
+        ids if len(ids) == len(orders) else [],
+        word_fix if len(word_fix) == len(orders) else [],
+        _word_copy(words, fixations) if spatial else None,
+    )
+
+
+def _fixation_words(words: pd.DataFrame, fixations: pd.DataFrame) -> list[int]:
+    """Each fixation's word as its AOIs-table row, in reading order: the word
+    the data gives it, or the box it falls in. Keyed on the frames as given
+    (stamped by the view, so cheap to key), not on a sorted copy, since the
+    figure's menu asks for it on every run."""
+    if fixations.empty or "order_in_trial" not in fixations.columns:
+        return []
+    if words.empty or "word_id" not in words.columns:
+        return []
+    key = (frame_fingerprint(fixations), frame_fingerprint(words))
+    return _c_fixation_words(words, fixations, key)
+
+
+@st.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
+def _c_fixation_words(
+    _words: pd.DataFrame,
+    _fixations: pd.DataFrame,
+    cache_key: tuple[FrameKey, FrameKey],  # noqa: ARG001 — the cache key
+) -> list[int]:
+    """`_fixation_words` for one trial; ``cache_key`` is both frames'
+    `data.frame_fingerprint`."""
+    words, fixations = _words, _fixations
+    placed = _placed_on_words(in_fixation_order(fixations), words)
+    if "word_id" not in placed.columns:
+        return []
+    rows = (
+        pd.Series(range(len(words)), index=words["word_id"].to_numpy())
+        .groupby(level=0)
+        .first()
+    )
+    found = pd.to_numeric(placed["word_id"], errors="coerce").map(rows)
+    return found.fillna(-1).astype(int).tolist()
+
+
+#: The measures *Copy this word's measures* writes, tab-separated, in order.
+WORD_COPY_MEASURES = (
+    "first_fixation_ms",
+    "first_pass_gaze_duration_ms",
+    "regression_path_duration_ms",
+    "total_fixation_duration_ms",
+    "n_fixations",
+    "skip_flag",
+)
+#: A *Copy this word's measures* pick waiting for this run: ``(row, nonce)``.
+_WORD_COPY_KEY = "_data_panel_word_copy"
+
+
+def _word_copy(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> dict[str, object] | None:
+    """The asked-for word's reading measures as a header line and a value
+    line, computed only once a word's copy is picked."""
+    from .data import compute_word_metrics
+
+    asked = st.session_state.pop(_WORD_COPY_KEY, None)
+    if not (isinstance(asked, tuple) and len(asked) == 2):
+        return None
+    row, nonce = asked
+    if not (isinstance(row, int) and 0 <= row < len(words)):
+        return None
+    measured = compute_word_metrics(words, fixations).reset_index(drop=True)
+    word = measured.iloc[row]
+    shown_id = word.get(WORD_KEY, word.get("word_id"))
+    header = ["word", "word_id", *WORD_COPY_MEASURES]
+    values = [word.get("text"), shown_id, *(word.get(m) for m in WORD_COPY_MEASURES)]
+    cells = ["" if _missing_cell(v) else _cell_text(v) for v in values]
+    return {"nonce": nonce, "text": "\t".join(header) + "\n" + "\t".join(cells) + "\n"}
+
+
+def _missing_cell(value: object) -> bool:
+    try:
+        return bool(pd.isna(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _cell_text(value: object) -> str:
+    """A copied cell: whole numbers without a decimal point, others to one."""
+    if isinstance(value, (bool, np.bool_)):
+        return str(int(value))
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        number = float(value)
+        return str(int(number)) if number.is_integer() else f"{number:.1f}"
+    return str(value)
+
+
+#: The figure's settings menus its right-click menu may open
+#: (`controls._plot_menu` slugs).
+_MENU_SETTINGS = frozenset(
+    {
+        "fix",
+        "sac",
+        "filter",
+        "boxes",
+        "stim",
+        "screen",
+        "axis_text",
+        "grid",
+        "labels",
+        "legends",
+        "hover",
+        "heatmap",
+        "rawgaze",
+    }
+)
+
+
+def _saccade_filter(which: object) -> None:
+    """Hide the regressions, keep them alone, or draw every saccade again,
+    with the rail's saccade filter."""
+    from .figure_style import SACCADE_CLASS_ORDER
+
+    state = st.session_state
+    shown = list(state.get("global_saccade_classes") or SACCADE_CLASS_ORDER)
+    if which == "hide_regressions":
+        state["global_saccade_classes"] = [c for c in shown if c != _REGRESSION]
+    elif which == "show_regressions":
+        state["global_saccade_classes"] = [
+            c for c in SACCADE_CLASS_ORDER if c in shown or c == _REGRESSION
+        ]
+    elif which == "only_regressions":
+        state["global_saccade_classes"] = [_REGRESSION]
+    elif which == "all":
+        state["global_saccade_classes"] = list(SACCADE_CLASS_ORDER)
+
+
+#: The reading the figure's menu is about: ``(participant, trial, screen)``,
+#: the screen ``None`` when its annotations are for the whole trial.
+_MENU_TRIAL_KEY = "_data_panel_menu_trial"
+#: The screen the figure shows, ``None`` on a single-screen reading.
+_MENU_SCREEN_KEY = "_data_panel_menu_screen"
+#: Corpus Analysis → Texts' Screen picker.
+CORPUS_TEXT_SCREEN = "ptext_screen"
+#: The fixations the figure's menu can flag: ``(participant, trial, ids)``,
+#: ``ids`` each fixation's ``fixation_id`` in the menu's row order.
+_MENU_FLAG_KEY = "_data_panel_menu_flags"
+
+
+def _trial_flags(scope: tuple[object, ...]) -> frozenset[str]:
+    """The ``fixation_id`` of each fixation of ``scope``'s trial flagged for
+    review."""
+    from .annotations import flagged_fixations
+
+    if len(scope) < 3 or not scope[1] or not scope[2]:
+        return frozenset()
+    return frozenset(flagged_fixations(scope[1], scope[2]))
+
+
+def _menu_flags(ids: list[str]) -> list[int] | None:
+    """The menu rows flagged for review, and remember whose they are;
+    ``None`` when nothing here can be flagged (no trial or no fixation ids)."""
+    from .annotations import flagged_fixations
+
+    trial = st.session_state.get(_MENU_TRIAL_KEY)
+    if not (isinstance(trial, tuple) and len(trial) == 3 and ids):
+        st.session_state.pop(_MENU_FLAG_KEY, None)
+        return None
+    participant, trial_id = str(trial[0]), str(trial[1])
+    st.session_state[_MENU_FLAG_KEY] = (participant, trial_id, ids)
+    flagged = set(flagged_fixations(participant, trial_id))
+    return [row for row, fid in enumerate(ids) if fid and fid in flagged]
+
+
+def _toggle_flag(row: object) -> None:
+    """Flag the menu's fixation ``row`` for review, or clear its flag."""
+    from .annotations import toggle_flag
+
+    target = st.session_state.get(_MENU_FLAG_KEY)
+    if not (isinstance(target, tuple) and len(target) == 3):
+        return
+    participant, trial, ids = target
+    valid = isinstance(row, int) and not isinstance(row, bool) and 0 <= row < len(ids)
+    if valid and ids[row]:
+        toggle_flag(participant, trial, ids[row])
+
+
+def _ask_word_copy(pick: dict[str, Any]) -> None:
+    """Have this run answer *Copy this word's measures* for the word picked."""
+    row, nonce = pick.get("row"), pick.get("nonce")
+    if isinstance(row, int) and not isinstance(row, bool):
+        st.session_state[_WORD_COPY_KEY] = (row, nonce)
+
+
+def _open_text_in_corpus() -> None:
+    """Corpus Analysis → Texts, which opens on the text of the trial shown."""
+    from .constants import VIEW_CORPUS
+    from .corpus_navigation import open_profile
+
+    open_profile("text")
+    screen = st.session_state.get(_MENU_SCREEN_KEY)
+    if screen is not None:
+        # Its Screen picker opens on the screen shown, as its text does.
+        st.session_state[CORPUS_TEXT_SCREEN] = screen
+    st.session_state["main_nav"] = VIEW_CORPUS
+
+
+def _replay_from() -> None:
+    """Start the replay, which the page then moves to the fixation picked."""
+    from .controls import start_animation
+
+    start_animation()
+
+
+def _can_compare() -> bool:
+    """Whether Compare can be switched on for the figure shown: an
+    illustration has no compared form."""
+    from .controls import static_plot_view
+
+    state = st.session_state
+    return not state.get(SINGLE_COMPARE_TOGGLE) and static_plot_view() != "illustration"
+
+
+def _menu_trial(scope: tuple[object, ...]) -> dict[str, object] | None:
+    """The trial facts the figure's menu shows, and remember which trial it is.
+
+    ``scope`` is ``(dataset, participant, trial, screen, …)``, as `render_panel`
+    takes. The star follows the Annotations editor's scope: the screen's own
+    when it is set to *This screen*.
+    """
+    from .annotations import get_entry
+    from .annotations_ui import annotation_screen
+
+    if len(scope) < 3 or not scope[1] or not scope[2]:
+        st.session_state.pop(_MENU_TRIAL_KEY, None)
+        return None
+    participant, trial = str(scope[1]), str(scope[2])
+    shown = scope[3] if len(scope) > 3 else None
+    st.session_state[_MENU_SCREEN_KEY] = shown
+    screen = annotation_screen(participant, trial, shown)
+    st.session_state[_MENU_TRIAL_KEY] = (participant, trial, screen)
+    return {
+        "starred": bool(get_entry(participant, trial, screen)["star"]),
+        "screen": screen is not None,
+    }
+
+
+def _on_trial_action(what: str) -> None:
+    """A *This trial* item of the figure's menu."""
+    from .annotations_ui import toggle_star
+    from .constants import SUBTAB_ANNOTATIONS, SUBTAB_EXPORT, SUBTAB_SHARE
+
+    trial = st.session_state.get(_MENU_TRIAL_KEY)
+    subtabs = {
+        "annotations": SUBTAB_ANNOTATIONS,
+        "export": SUBTAB_EXPORT,
+        "share": SUBTAB_SHARE,
+    }
+    if what == "star" and isinstance(trial, tuple) and len(trial) == 3:
+        toggle_star(*trial)
+    elif what == "compare" and _can_compare():
+        # Compare's B row opens above the figure, its trial picker first.
+        st.session_state[SINGLE_COMPARE_TOGGLE] = True
+    elif what in subtabs:
+        context_menu.open_subtab(subtabs[what])
+
+
+def _on_menu() -> None:
+    """``on_menu_change``: a layer switched from the figure's right-click menu,
+    or a settings menu picked there that the rail does not show yet."""
+    result = st.session_state.get(LINK_COMPONENT_KEY)
+    pick = getattr(result, "menu", None)
+    if pick is None and isinstance(result, dict):
+        pick = result.get("menu")
+    if not isinstance(pick, dict):
+        return
+    handler = _MENU_ACTIONS.get(str(pick.get("action")))
+    if handler is not None:
+        handler(pick)
+    elif pick.get("slug") in _MENU_SETTINGS:
+        context_menu.open_settings(str(pick["slug"]))
+
+
+def _menu_saccade_pick(pick: dict[str, Any]) -> None:
+    if st.session_state.get(_SACCADE_MENU_LIVE_KEY):
+        _saccade_filter(pick.get("which"))
+
+
+def _menu_layer_pick(pick: dict[str, Any]) -> None:
+    from .controls import layer_live
+
+    key = pick.get("key")
+    if key in MENU_LAYERS and layer_live(str(key)):
+        st.session_state[str(key)] = not st.session_state.get(str(key), False)
+
+
+#: What each kind of pick from the figure's menu does.
+_MENU_ACTIONS: dict[str, Callable[[dict[str, Any]], None]] = {
+    "saccades": _menu_saccade_pick,
+    "trial": lambda pick: _on_trial_action(str(pick.get("what"))),
+    "flag": lambda pick: _toggle_flag(pick.get("row")),
+    "replay": lambda _pick: _replay_from(),
+    "word_measures": lambda pick: _ask_word_copy(pick),
+    "word_corpus": lambda _pick: _open_text_in_corpus(),
+    "layer": _menu_layer_pick,
+}
+
+
+#: The Scanpath view's trial picker (its ``key_prefix``), whose ◀ ▶ the
+#: figure's menu presses.
+_PICKER = "single"
+
+
 def _render_link(
     table: str,
     orders: list[str],
     boxes: list[list[float] | None],
     figure: FigureLink,
     selected: list[int],
+    *,
+    menu: _MenuTargets,
+    menu_trial: dict[str, object] | None = None,
 ) -> None:
     """The component that links ``table``'s rows to ``figure``'s graph div.
 
-    With the panel closed it draws nothing and ignores clicks; it only listens
-    for a box or lasso selection, which opens the panel on ``table`` with
-    those rows picked.
+    With the panel closed it draws nothing and ignores plain clicks; it only
+    listens for a Cmd/Ctrl+click or a box or lasso selection, which opens the
+    panel on ``table`` with those rows picked.
     """
+    from .trial_picker import step_key
+
+    st.session_state[_SACCADE_MENU_LIVE_KEY] = bool(menu.saccades.get("live"))
     _link_component()(
         key=LINK_COMPONENT_KEY,
         data={
@@ -865,6 +1790,9 @@ def _render_link(
             "table": table,
             "open": panel_table() is not None,
             "selected": selected,
+            # The last pick this run knows of, so the browser can tell a run
+            # that began before its latest one.
+            "pick_nonce": st.session_state.get(_PICK_NONCE_KEY),
             "orders": orders,
             "boxes": boxes,
             "marks": figure.marks,
@@ -872,10 +1800,59 @@ def _render_link(
             "scroll": bool(st.session_state.pop(_SCROLL_KEY, False)),
             "grid_key": GRID_CONTAINER_KEY,
             "row_px": _ROW_PX,
+            # The link's own lists when they are the same, sent once.
+            "menu_orders": None if menu.orders == orders else menu.orders,
+            "menu_boxes": None if menu.boxes == boxes else menu.boxes,
+            "menu_words": menu.words,
+            "menu_durations": menu.durations,
+            "menu_x": menu.x,
+            "menu_y": menu.y,
+            "menu_copy_header": context_menu.MENU_COPY_HEADER,
+            "menu_layers": _menu_layers(),
+            "menu_saccades": menu.saccades,
+            "menu_trial": menu_trial,
+            "menu_steps": {step: step_key(_PICKER, step) for step in ("prev", "next")},
+            "menu_flagged": _menu_flags(menu.ids),
+            "menu_replay": bool(menu.ids) and figure.spatial,
+            "menu_word_fix": menu.word_fix,
+            "menu_word_copy": menu.word_copy,
+            "menu_corpus": figure.spatial and menu_trial is not None,
+            "menu_compare": menu_trial is not None and _can_compare(),
+            "menu_export": _menu_export_size(),
         },
         on_pick_change=_on_pick,
+        on_menu_change=_on_menu,
         height=0,
     )
+
+
+def _menu_export_size() -> dict[str, Any]:
+    """Export → Current figure's PNG size, for *Copy at export size*: its
+    print width in pixels (``px``, ``None`` for the screen size) and the scale
+    used without one, with a label naming it."""
+    from .export import DEFAULT_PRINT_DPI, print_width_px
+    from .session_keys import (
+        EXPORT_FIGURE_DPI,
+        EXPORT_FIGURE_WIDTH,
+        EXPORT_FIGURE_WIDTH_UNIT,
+    )
+    from .tabs import PNG_EXPORT_SCALE
+
+    state = st.session_state
+    width = state.get(EXPORT_FIGURE_WIDTH)
+    if not width:
+        return {
+            "px": None,
+            "scale": PNG_EXPORT_SCALE,
+            "label": f"{PNG_EXPORT_SCALE}× screen",
+        }
+    unit = state.get(EXPORT_FIGURE_WIDTH_UNIT) or "mm"
+    dpi = int(state.get(EXPORT_FIGURE_DPI) or DEFAULT_PRINT_DPI)
+    return {
+        "px": print_width_px(float(width), unit, dpi),
+        "scale": PNG_EXPORT_SCALE,
+        "label": f"{float(width):g} {unit}, {dpi} dpi",
+    }
 
 
 def render_closed_link(
@@ -885,7 +1862,8 @@ def render_closed_link(
     figure: FigureLink,
     scope: tuple[object, ...],
 ) -> None:
-    """With the panel closed, listen for a box or lasso selection in the figure.
+    """With the panel closed, listen for a Cmd/Ctrl+click or a box or lasso
+    selection in the figure.
 
     The selection opens the panel on the table it last showed (Fixations
     first, and on a figure without screen axes, where word boxes can't be
@@ -902,5 +1880,8 @@ def render_closed_link(
         orders, boxes = _reading_orders(fixations), []
     else:
         orders, boxes = [], aoi_boxes(words)
+    menu = _menu_targets(words, fixations, orders, boxes, spatial=figure.spatial)
     with host:
-        _render_link(table, orders, boxes, figure, [])
+        _render_link(
+            table, orders, boxes, figure, [], menu=menu, menu_trial=_menu_trial(scope)
+        )

@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from .compared_readings import ComparedReading
 from .figure_fields import ComparisonWindow
 from .figure_mode import Mode
+from .link_defaults import expand
 from .link_names import LINK_ALIASES
 
 _LEGACY_LINK_NAMES = {name: old for old, name in LINK_ALIASES.items()}
@@ -23,10 +24,11 @@ def encode_link(params: Mapping[str, str]) -> str:
 
 
 def link_params(query: Mapping[str, str]) -> Mapping[str, str]:
-    """Read released links as written and resolve current names for the app."""
+    """Read released links as written; resolve current names for the app and
+    fill in the defaults a short link left out."""
     if query.get("v") != "2":
         return query
-    params = dict(query)
+    params = expand(query)
     for name, old in _LEGACY_LINK_NAMES.items():
         if name in params:
             params[old] = params.pop(name)

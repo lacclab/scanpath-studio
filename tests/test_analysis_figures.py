@@ -12,6 +12,7 @@ snapshots. The aggregation values themselves are pinned in
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import numpy as np
 import pandas as pd
@@ -289,7 +290,8 @@ class TestPerTextFigures:
         from scanpath_studio import corpus_tab, publication_ui
 
         names = []
-        monkeypatch.setattr(corpus_tab.st, "plotly_chart", lambda *a, **kw: None)
+        monkeypatch.setattr(corpus_tab.st, "container", lambda *a, **kw: MagicMock())
+        monkeypatch.setattr(corpus_tab.context_menu, "render", lambda *a, **kw: None)
         monkeypatch.setattr(publication_ui, "chart_key", lambda fig: "profile")
         monkeypatch.setattr(
             publication_ui, "render", lambda fig, **kw: names.append(kw["title"])

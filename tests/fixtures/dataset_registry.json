@@ -29,12 +29,12 @@
   },
   {
    "counts": {
-    "Fixations": 4585962,
+    "Fixations": 3659419,
     "Participants": 360,
-    "Screens": 136931,
+    "Screens": 112885,
     "Texts": 330,
     "Trials": 24046,
-    "Words": 5104431
+    "Words": 4006754
    },
    "counts_source": "Participants from the OneStop paper (Berzak et al. 2025). Texts are the 330 each first-reading regime covers. Trials and fixations add up the four reading regimes' own counts.",
    "download_size": "1.4 GB",
@@ -119,12 +119,12 @@
     "language": "English (L1)",
     "link": "https://github.com/lacclab/OneStop-Eye-Movements",
     "published_counts": {
-     "Fixations": 1944158,
+     "Fixations": 1568057,
      "Participants": 180,
-     "Screens": 62459,
+     "Screens": 52379,
      "Texts": 330,
      "Trials": 10080,
-     "Words": 2191989
+     "Words": 1733477
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
    },
@@ -137,12 +137,12 @@
     "language": "English (L1)",
     "link": "https://github.com/lacclab/OneStop-Eye-Movements",
     "published_counts": {
-     "Fixations": 260190,
+     "Fixations": 198015,
      "Participants": 180,
-     "Screens": 12023,
+     "Screens": 10079,
      "Texts": 324,
      "Trials": 1944,
-     "Words": 416956
+     "Words": 330519
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
    },
@@ -155,12 +155,12 @@
     "language": "English (L1)",
     "link": "https://github.com/lacclab/OneStop-Eye-Movements",
     "published_counts": {
-     "Fixations": 2085412,
+     "Fixations": 1667158,
      "Participants": 180,
-     "Screens": 52369,
+     "Screens": 42291,
      "Texts": 330,
      "Trials": 10078,
-     "Words": 2096092
+     "Words": 1631395
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
    },
@@ -173,12 +173,12 @@
     "language": "English (L1)",
     "link": "https://github.com/lacclab/OneStop-Eye-Movements",
     "published_counts": {
-     "Fixations": 296202,
+     "Fixations": 226189,
      "Participants": 180,
-     "Screens": 10080,
+     "Screens": 8136,
      "Texts": 324,
      "Trials": 1944,
-     "Words": 399394
+     "Words": 311363
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
    },
@@ -247,7 +247,7 @@
    "picker_name": "Hand-drawn sample (Hebrew)"
   }
  },
- "regime_tokens": {
+ "link_tokens": {
   "onestop_information_seeking": "OneStop — Information seeking",
   "onestop_information_seeking_repeated": "OneStop — Information seeking (repeated)",
   "onestop_ordinary": "OneStop — Ordinary reading",
@@ -270,14 +270,13 @@
     2560,
     1440
    ],
-   "onestop_regime": "information_seeking",
    "published_counts": {
-    "Fixations": 1944158,
+    "Fixations": 1568057,
     "Participants": 180,
-    "Screens": 62459,
+    "Screens": 52379,
     "Texts": 330,
     "Trials": 10080,
-    "Words": 2191989
+    "Words": 1733477
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
    "short": "OneStop · Information seeking",
@@ -300,14 +299,13 @@
     2560,
     1440
    ],
-   "onestop_regime": "information_seeking_repeated",
    "published_counts": {
-    "Fixations": 260190,
+    "Fixations": 198015,
     "Participants": 180,
-    "Screens": 12023,
+    "Screens": 10079,
     "Texts": 324,
     "Trials": 1944,
-    "Words": 416956
+    "Words": 330519
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
    "short": "OneStop · Information seeking (repeated)",
@@ -330,14 +328,13 @@
     2560,
     1440
    ],
-   "onestop_regime": "ordinary",
    "published_counts": {
-    "Fixations": 2085412,
+    "Fixations": 1667158,
     "Participants": 180,
-    "Screens": 52369,
+    "Screens": 42291,
     "Texts": 330,
     "Trials": 10078,
-    "Words": 2096092
+    "Words": 1631395
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
    "short": "OneStop · Ordinary reading",
@@ -360,14 +357,13 @@
     2560,
     1440
    ],
-   "onestop_regime": "repeated",
    "published_counts": {
-    "Fixations": 296202,
+    "Fixations": 226189,
     "Participants": 180,
-    "Screens": 10080,
+    "Screens": 8136,
     "Texts": 324,
     "Trials": 1944,
-    "Words": 399394
+    "Words": 311363
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
    "short": "OneStop · Repeated reading",

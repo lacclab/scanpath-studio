@@ -670,6 +670,43 @@ class TestLinearReadingView:
         assert arc_apex >= arc_top  # apex sits inside the view (not clipped)
         assert arc_top < straight_top  # Arc reserved extra headroom above
 
+    def test_arc_headroom_counts_only_saccades_inside_a_set_window(self):
+        # A window on the bottom line: its own saccade arches above the
+        # window's top, so the window grows a little; the wide saccade along
+        # the top line is outside it and must not stretch the window further.
+        words = pd.DataFrame(
+            {
+                "participant_id": ["p1"] * 4,
+                "trial_id": ["t1"] * 4,
+                "word_id": [1, 2, 3, 4],
+                "text": ["a", "b", "c", "d"],
+                "x": [100, 900, 100, 250],
+                "y": [50, 50, 300, 300],
+                "width": [80, 80, 80, 80],
+                "height": [40, 40, 40, 40],
+            }
+        )
+        fix = pd.DataFrame(
+            {
+                "participant_id": ["p1"] * 4,
+                "trial_id": ["t1"] * 4,
+                "x": [140.0, 940.0, 110.0, 290.0],
+                "y": [70.0, 70.0, 320.0, 320.0],
+                "duration_ms": [200.0] * 4,
+                "timestamp_ms": [0, 100, 200, 300],
+                "order_in_trial": [1, 2, 3, 4],
+            }
+        )
+        fig = make_scanpath_figure(
+            words,
+            fix,
+            **self._kwargs(
+                saccade_render_mode="Arc", x_range=(80.0, 300.0), y_range=(300.0, 360.0)
+            ),
+        )
+        top = min(fig.layout.yaxis.range)
+        assert 250 < top < 300
+
     def test_arc_mode_works_with_by_type_colouring(self):
         words, fix = self._trial()
         fig = make_scanpath_figure(

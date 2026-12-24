@@ -128,6 +128,9 @@ class ReadingFiles:
     #: ``fix_schema`` / ``raw_gaze_schema`` (in its own files' column names).
     #: Empty when its columns were auto-detected.
     schemas: Mapping[str, dict[str, object]] = field(default_factory=dict, hash=False)
+    #: The ``derive=`` rules that make the columns ``schemas`` names from its
+    #: file names, as a script writes them; applied to every table it loads.
+    derive: tuple[str | Mapping[str, object], ...] = field(default=(), hash=False)
     #: What adding its dataset did that loading its files with ``schemas``
     #: does not repeat (`upload_caveats`), said of "this dataset".
     caveats: tuple[str, ...] = ()

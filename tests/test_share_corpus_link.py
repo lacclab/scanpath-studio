@@ -23,7 +23,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, empty_corpus_folders
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -37,13 +37,7 @@ def _hide_builtin_corpus_data(monkeypatch, tmp_path) -> None:
     untracked directory. The picker entry (which is what these tests are about)
     exists either way; the loader just falls back to the demo frames.
     """
-    from scanpath_studio import dataset_registry
-
-    for const in (
-        "POTEC_DEFAULT_DIR",
-        "ONESTOP_PUBLIC_DEFAULT_DIR",
-    ):
-        monkeypatch.setattr(dataset_registry, const, str(tmp_path / const.lower()))
+    empty_corpus_folders(monkeypatch, tmp_path)
 
 
 @pytest.fixture
@@ -330,16 +324,11 @@ class TestTheCurrentLinkFollowsTheView:
         assert not at.exception, at.exception
         before, _ = at.session_state["_share_query_current"]
 
-        at.session_state["global_show_words"] = not st_value_of(at, "global_show_words")
+        at.session_state["global_show_words"] = True
         at.run(timeout=30)
         assert not at.exception, at.exception
         after, _ = at.session_state["_share_query_current"]
         assert after != before, "Refresh & Copy received stale settings"
-
-
-def st_value_of(at, key: str, default=True):
-    """A session value an AppTest may or may not have set yet."""
-    return at.session_state[key] if key in at.session_state else default
 
 
 @pytest.mark.timeout(180)
@@ -349,12 +338,12 @@ class TestRoundTripThroughTheApp:
     def test_link_reopens_b_from_local_potec_files(
         self, public_corpora, tmp_path, monkeypatch
     ):
-        from scanpath_studio import datasets
+        from scanpath_studio import potec
         from tests.test_cli import _write_tiny_potec
 
-        monkeypatch.setattr(datasets, "_POTEC_TEXTS", ("b0",))
+        monkeypatch.setattr(potec, "_POTEC_TEXTS", ("b0",))
         monkeypatch.setattr(
-            datasets,
+            potec,
             "download_potec",
             lambda *a, **kw: pytest.fail("Unexpected download"),
         )
@@ -457,10 +446,10 @@ class TestRoundTripThroughTheApp:
         emitted query alone, and what is asserted is which corpus the picker
         ends up on.
         """
-        from scanpath_studio import datasets
+        from scanpath_studio import potec
         from tests.test_cli import _write_tiny_potec
 
-        monkeypatch.setattr(datasets, "_POTEC_TEXTS", ("b0",))
+        monkeypatch.setattr(potec, "_POTEC_TEXTS", ("b0",))
         local = tmp_path / "local"
         _write_tiny_potec(local)
         label = _native_potec_label()

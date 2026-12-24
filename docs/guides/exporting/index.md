@@ -53,7 +53,7 @@ To add a visible credit to the figure, use **Figure** → **Title & labels** →
 - :material/format_quote: **Cite**, in **Export** and in
   :material/share: **Share** → **Code**, gives a one-line figure credit, the
   APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or
-  EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.
+  EndNote. For the sample data or a public dataset, it cites the corpus too.
 - Each export bundle includes `CITATION.bib` and citation instructions in `README.md`.
 - **Figure** → **Title & labels** → **Credit** adds a small *Made with Scanpath Studio*
   line under the plot, for a figure shared without its caption. In code, pass
@@ -89,6 +89,15 @@ For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or
 save each layer to a separate file with `save_figure_layers` or
 `render --separable-layers`. In the app's export bundle, this is
 **Layers as separate files**.
+
+To open the app on the view instead, choose **Open it in the app** under
+**Code**. The command starts the app if it isn't running, and the Python code
+opens the view in an app that is. Change the participant and trial to go
+through readings from a script. The compact code lists the settings you
+changed, and **Show every option** sets the others too. The code opens a dataset by
+name, so an imported dataset has to be in the app's list. A comparison opens as
+scanpath A alone; share it as a **Link** instead. See
+[`app_link`][scanpath_studio.api.app_link] and [`open`](../../cli.md#open).
 
 ## Batch export { #batch-pattern }
 

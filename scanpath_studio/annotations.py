@@ -1,4 +1,5 @@
-"""Per-trial researcher annotations: favorites (stars), tags, and free notes.
+"""Per-trial researcher annotations: favorites (stars), tags, free notes, and
+fixations flagged for review.
 
 Annotations are keyed by ``(participant_id, trial_id)`` and live in Streamlit
 session state, so they persist across reruns within a session. There is no
@@ -24,9 +25,10 @@ annotations live in :mod:`scanpath_studio.annotations_ui`.
 from __future__ import annotations
 
 import json
+import math
 import warnings
 from collections.abc import Iterable
-from typing import Any, Protocol, TypedDict, cast
+from typing import Any, NotRequired, Protocol, TypedDict, cast
 
 import numpy as np
 import pandas as pd
@@ -39,14 +41,16 @@ ANNOTATIONS_STATE_KEY = "trial_annotations"
 #: ``annotations.json``). Schema 3 adds the optional ``dataset`` the file was
 #: exported from — for the reader, not the importer: a file of any schema
 #: imports into the dataset that is open, the only one it can belong to.
-SCHEMA_VERSION = 3
+#: Schema 4 adds the optional :data:`FLAGS_FIELD` list on a record.
+SCHEMA_VERSION = 4
 _FORMAT = documents.DocumentFormat(
     name="annotations file",
     version=SCHEMA_VERSION,
     not_this="Invalid annotations format number",
     missing=SCHEMA_VERSION,
     newer_note="This annotations file uses a newer format. Scanpath Studio can read "
-    "the favorites, tags and notes it recognizes. Other fields may be missing.",
+    "the favorites, tags, notes and flagged fixations it recognizes. Other fields "
+    "may be missing.",
 )
 
 # Per-trial annotation widgets use this prefix so they can be cleared on import
@@ -55,6 +59,10 @@ WIDGET_PREFIX = "annotrial_"
 #: The trial editor's last saved edit, ``(dataset, (participant, trial,
 #: screen or None), message)``, for that reading's editor to confirm.
 RECEIPT_KEY = "_annotation_edit_receipt"
+
+#: A record's (and a table's) list of the trial's fixations flagged for
+#: review, by their ``fixation_id``.
+FLAGS_FIELD = "flagged_for_review"
 
 # Always-available tag suggestions (users can add their own on top).
 PRESET_TAGS = ["To exclude", "Review", "Good example", "Check alignment"]
@@ -71,6 +79,9 @@ class Entry(TypedDict):
     star: bool
     tags: list[str]
     note: str
+    #: The ``fixation_id`` of each fixation flagged for review, in id order;
+    #: absent when none is.
+    flags: NotRequired[list[str]]
 
 
 # ---------------------------------------------------------------------------
@@ -82,12 +93,40 @@ def default_entry() -> Entry:
     return {"star": False, "tags": [], "note": ""}
 
 
-def _normalize_entry(star: object, tags: object, note: object) -> Entry:
+def _id_order(value: str) -> tuple[int, float, str]:
+    """Fixation ids in number order where they are numbers (``2`` before
+    ``10``), then as text."""
+    try:
+        number = float(value)
+    except ValueError:
+        return (1, 0.0, value)
+    return (0, number, value) if math.isfinite(number) else (1, 0.0, value)
+
+
+def clean_flags(flags: object) -> list[str]:
+    """``flags`` as unique ``fixation_id`` texts in id order; anything but a
+    list of ids is none."""
+    if not isinstance(flags, (list, tuple, set, frozenset)):
+        return []
+    texts = {_key_text(f) for f in flags if not _missing(f)}
+    return sorted((t for t in texts if t), key=_id_order)
+
+
+def _normalize_entry(
+    star: object, tags: object, note: object, flags: object = None
+) -> Entry:
     # A recovery-cache record is not checked like an imported file is
     # (`deserialize`), so a stray scalar here is no tags rather than a crash.
     tags = tags if isinstance(tags, (list, tuple, set, frozenset)) else []
     clean_tags = sorted({str(t).strip() for t in tags if str(t).strip()})
-    return {"star": bool(star), "tags": clean_tags, "note": str(note or "").strip()}
+    entry: Entry = {
+        "star": bool(star),
+        "tags": clean_tags,
+        "note": str(note or "").strip(),
+    }
+    if clean := clean_flags(flags):
+        entry["flags"] = clean
+    return entry
 
 
 def is_empty_entry(entry: Entry) -> bool:
@@ -96,6 +135,7 @@ def is_empty_entry(entry: Entry) -> bool:
         not entry.get("star")
         and not entry.get("tags")
         and not str(entry.get("note") or "").strip()
+        and not entry.get("flags")
     )
 
 
@@ -114,7 +154,10 @@ def records_to_store(records: list[dict[str, Any]]) -> dict[Key, Entry]:
         if pid is None or tid is None:
             continue
         entry = _normalize_entry(
-            rec.get("star", False), rec.get("tags", []), rec.get("note", "")
+            rec.get("star", False),
+            rec.get("tags", []),
+            rec.get("note", ""),
+            rec.get(FLAGS_FIELD),
         )
         if not is_empty_entry(entry):
             store[_record_key(rec)] = entry
@@ -133,6 +176,8 @@ def store_to_records(store: dict[Key, Entry]) -> list[dict[str, Any]]:
             "tags": list(entry.get("tags", [])),
             "note": str(entry.get("note", "")),
         }
+        if flags := list(entry.get("flags") or []):
+            record[FLAGS_FIELD] = flags
         if screen:
             record["screen_id"] = screen[0]
         records.append(record)
@@ -207,6 +252,14 @@ def _check_record(index: int, record: object) -> None:
     note = record.get("note", "")
     if note is not None and not isinstance(note, str):
         raise AnnotationsFileError(f"{where}: note must be text")
+    flags = record.get(FLAGS_FIELD, [])
+    if flags is not None and (
+        not isinstance(flags, list)
+        or any(isinstance(f, bool) or not isinstance(f, _ID_TYPES) for f in flags)
+    ):
+        raise AnnotationsFileError(
+            f"{where}: {FLAGS_FIELD} must be a list of fixation ids"
+        )
 
 
 def deserialize(
@@ -225,7 +278,10 @@ def deserialize(
     for index, record in enumerate(records):
         key = _record_key(record)
         entry = _normalize_entry(
-            record.get("star"), record.get("tags"), record.get("note")
+            record.get("star"),
+            record.get("tags"),
+            record.get("note"),
+            record.get(FLAGS_FIELD),
         )
         if key in seen:
             first, previous = seen[key]
@@ -302,14 +358,23 @@ def drop_records(store: dict[Key, Entry], records: list[dict[str, Any]]) -> int:
 
 #: The columns of the table a script reads and writes; ``screen_id`` only on a
 #: dataset recorded over several screens.
-FRAME_COLUMNS = ("participant_id", "trial_id", "screen_id", "favorite", "tags", "note")
-#: What separates the tags in one cell of a CSV file.
+FRAME_COLUMNS = (
+    "participant_id",
+    "trial_id",
+    "screen_id",
+    "favorite",
+    "tags",
+    "note",
+    FLAGS_FIELD,
+)
+#: What separates the tags (or flagged fixation ids) in one cell of a CSV file.
 TAG_SEPARATOR = ";"
 _TRUE_TEXT = frozenset({"true", "1", "yes", "y", "t"})
 _FALSE_TEXT = frozenset({"false", "0", "no", "n", "f"})
 
 #: A reading's annotation as a script gives it: only the fields it states —
-#: ``star`` (bool), ``tags`` (list), ``note`` (non-empty text).
+#: ``star`` (bool), ``tags`` (list), ``note`` (non-empty text), ``flags``
+#: (list of fixation ids).
 Given = dict[str, object]
 
 
@@ -329,11 +394,17 @@ def store_to_frame(store: dict[Key, Entry], *, screens: bool = False) -> pd.Data
     """One row per annotated reading, in :data:`FRAME_COLUMNS` order.
 
     ``screen_id`` is a column when ``screens`` or when any entry is on a
-    screen, blank on a whole-trial entry.
+    screen, blank on a whole-trial entry; :data:`FLAGS_FIELD` when any entry
+    flags a fixation.
     """
     records = store_to_records(store)
     screens = screens or any("screen_id" in record for record in records)
-    columns = [c for c in FRAME_COLUMNS if screens or c != "screen_id"]
+    flags = any(FLAGS_FIELD in record for record in records)
+    columns = [
+        c
+        for c in FRAME_COLUMNS
+        if (screens or c != "screen_id") and (flags or c != FLAGS_FIELD)
+    ]
     rows = [
         {
             "participant_id": record["participant_id"],
@@ -342,6 +413,7 @@ def store_to_frame(store: dict[Key, Entry], *, screens: bool = False) -> pd.Data
             "favorite": record["star"],
             "tags": list(record["tags"]),
             "note": record["note"],
+            FLAGS_FIELD: list(record.get(FLAGS_FIELD, [])),
         }
         for record in records
     ]
@@ -379,25 +451,46 @@ def _given_favorite(value: object, where: str) -> bool | None:
     )
 
 
+def _cell_parts(value: object) -> list[object]:
+    """A cell holding several values: a list or array, text split at
+    :data:`TAG_SEPARATOR`, or one value (a NumPy scalar from a numeric column
+    included)."""
+    if isinstance(value, str):
+        return list(value.split(TAG_SEPARATOR))
+    if hasattr(value, "tolist"):
+        listed = cast("_HasToList", value).tolist()
+        return list(listed) if isinstance(listed, list) else [listed]
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return list(value)
+    return [value]
+
+
 def _given_tags(value: object, where: str) -> list[str]:
     if _missing(value):
         return []
-    if isinstance(value, str):
-        parts = value.split(TAG_SEPARATOR)
-    elif hasattr(value, "tolist"):
-        parts = list(cast("_HasToList", value).tolist())
-    elif isinstance(value, (list, tuple, set, frozenset)):
-        parts = list(value)
-    else:
-        parts = [value]
-    parts = [t for t in parts if not _missing(t)]
+    parts = [t for t in _cell_parts(value) if not _missing(t)]
     if any(isinstance(t, bool) or not isinstance(t, (*_ID_TYPES, str)) for t in parts):
         raise AnnotationsFileError(f"{where}: tags must be text labels")
     return sorted({str(t).strip() for t in parts if str(t).strip()})
 
 
-def _given_entry(star: object, tags: object, note: object, where: str) -> Given:
+def _given_flags(value: object, where: str) -> list[str]:
+    """A cell's flagged fixation ids: a list, or text split at
+    :data:`TAG_SEPARATOR`."""
+    if _missing(value):
+        return []
+    parts = _cell_parts(value)
+    if any(isinstance(f, bool) or not isinstance(f, _ID_TYPES) for f in parts):
+        raise AnnotationsFileError(f"{where}: {FLAGS_FIELD} must be fixation ids")
+    return clean_flags(parts)
+
+
+def _given_entry(
+    star: object, tags: object, note: object, where: str, flags: object = None
+) -> Given:
     given: Given = {"tags": _given_tags(tags, where)}
+    if found := _given_flags(flags, where):
+        given["flags"] = found
     favorite = _given_favorite(star, where)
     if favorite is not None:
         given["star"] = favorite
@@ -426,7 +519,19 @@ def _combine(entries: dict[Key, Given], key: Key, given: Given, where: str) -> N
                 *cast("list[str]", given.get("tags", [])),
             }
         ),
+        "flags": clean_flags(
+            [
+                *cast("list[str]", first.get("flags", [])),
+                *cast("list[str]", given.get("flags", [])),
+            ]
+        ),
     }
+
+
+def fixation_key(value: object) -> str:
+    """A ``fixation_id`` as a flag names it: a whole number read as a decimal
+    (``3.0``) is ``3``, as reading ids are keyed."""
+    return _key_text(value)
 
 
 def _key_text(value: object) -> str:
@@ -466,10 +571,10 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
     ``participant_id`` and ``trial_id`` name the reading — ``unique_trial_id``
     in place of ``trial_id`` when the table has one, as the trial picker lists
     it — and an optional ``screen_id`` one screen of it. ``favorite`` (or the file's ``star``),
-    ``tags`` (a list, or text split at :data:`TAG_SEPARATOR`) and ``note``
-    are each optional, and a blank cell states nothing. Rows on the same
-    reading join their tags; their favorites and notes must agree. Other
-    columns are ignored.
+    ``tags`` (a list, or text split at :data:`TAG_SEPARATOR`), ``note`` and
+    :data:`FLAGS_FIELD` (fixation ids, given as tags are) are each optional,
+    and a blank cell states nothing. Rows on the same reading join their tags
+    and flags; their favorites and notes must agree. Other columns are ignored.
     """
     if not isinstance(frame, pd.DataFrame):
         raise TypeError(f"Expected a DataFrame, got {type(frame).__name__}.")
@@ -487,9 +592,10 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
             "participant_id and trial_id to name each reading"
         )
     favorite_column = "favorite" if "favorite" in frame.columns else "star"
-    if not {favorite_column, "tags", "note"} & set(frame.columns):
+    if not {favorite_column, "tags", "note", FLAGS_FIELD} & set(frame.columns):
         raise AnnotationsFileError(
-            "the table has no favorite, tags or note column, so it annotates nothing"
+            f"the table has no favorite, tags, note or {FLAGS_FIELD} column, so it "
+            "annotates nothing"
         )
     if frame.empty:
         return {}
@@ -506,7 +612,11 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
             key = (*key, cast("str", screen))
         row = frame.loc[index]
         given = _given_entry(
-            row.get(favorite_column), row.get("tags"), row.get("note"), where
+            row.get(favorite_column),
+            row.get("tags"),
+            row.get("note"),
+            where,
+            row.get(FLAGS_FIELD),
         )
         _combine(entries, key, given, where)
     return entries
@@ -549,7 +659,10 @@ def document_records(
 def _as_read(given: Given) -> Entry:
     """A file record as :func:`deserialize` reads it: a missing star is false."""
     return _normalize_entry(
-        given.get("star", False), given.get("tags", []), given.get("note", "")
+        given.get("star", False),
+        given.get("tags", []),
+        given.get("note", ""),
+        given.get("flags"),
     )
 
 
@@ -568,6 +681,7 @@ def record_entries(document: object) -> dict[Key, Given]:
             record.get("tags"),
             record.get("note"),
             f"entry {index + 1}",
+            record.get(FLAGS_FIELD),
         )
         if key in entries and _as_read(entries[key]) != _as_read(given):
             raise AnnotationsFileError(
@@ -583,8 +697,8 @@ def apply_entries(
 ) -> dict[Key, Entry]:
     """``store`` with ``incoming`` written over it; a new store.
 
-    Merging, a reading's tags join the ones it has and a stated favorite or
-    note replaces its own; what a row leaves out stays. ``replace`` starts
+    Merging, a reading's tags and flags join the ones it has and a stated
+    favorite or note replaces its own; what a row leaves out stays. ``replace`` starts
     from nothing instead: the store becomes exactly ``incoming``. An entry
     left with nothing on it is dropped.
     """
@@ -595,6 +709,7 @@ def apply_entries(
             given.get("star", old["star"]),
             [*old["tags"], *cast("list[str]", given.get("tags", []))],
             given.get("note") or old["note"],
+            [*old.get("flags", []), *cast("list[str]", given.get("flags", []))],
         )
         if is_empty_entry(entry):
             result.pop(key, None)
@@ -1030,19 +1145,87 @@ def set_entry(
     tags: list[str],
     note: str,
     screen_id: str | None = None,
+    flags: list[str] | None = None,
 ) -> None:
-    """Upsert an annotation; empty entries are pruned to keep the store small."""
+    """Upsert an annotation; empty entries are pruned to keep the store small.
+
+    ``flags`` ``None`` keeps the reading's flagged fixations as they are."""
     key = (
         (str(participant_id), str(trial_id), str(screen_id))
         if screen_id not in (None, "")
         else (str(participant_id), str(trial_id))
     )
-    entry = _normalize_entry(star, tags, note)
     store = live_store()
+    if flags is None:
+        flags = list(store.get(key, default_entry()).get("flags", []))
+    entry = _normalize_entry(star, tags, note, flags)
     if is_empty_entry(entry):
         store.pop(key, None)
     else:
         store[key] = entry
+
+
+def flagged_fixations(participant_id: object, trial_id: object) -> list[str]:
+    """The trial's flagged fixation ids, from its own entry and its screens'."""
+    trial = (str(participant_id), str(trial_id))
+    found = [
+        flag
+        for key, entry in live_store().items()
+        if _trial_of(key) == trial
+        for flag in entry.get("flags", [])
+    ]
+    return clean_flags(found)
+
+
+def marked_trials() -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+    """The ``(participant, trial)`` of every starred trial, and of every trial
+    with a flagged fixation, from the trials' entries and their screens'."""
+    starred: set[tuple[str, str]] = set()
+    flagged: set[tuple[str, str]] = set()
+    for key, entry in live_store().items():
+        if entry.get("star"):
+            starred.add(_trial_of(key))
+        if entry.get("flags"):
+            flagged.add(_trial_of(key))
+    return starred, flagged
+
+
+def flag_counts() -> dict[tuple[str, str], int]:
+    """How many fixations each ``(participant, trial)`` has flagged for
+    review, counting a fixation flagged on the trial and a screen once."""
+    flags: dict[tuple[str, str], set[str]] = {}
+    for key, entry in live_store().items():
+        if entry.get("flags"):
+            flags.setdefault(_trial_of(key), set()).update(entry["flags"])
+    return {trial: len(fixations) for trial, fixations in flags.items()}
+
+
+def toggle_flag(participant_id: object, trial_id: object, fixation_id: object) -> bool:
+    """Flag the trial's fixation ``fixation_id`` for review, or clear its flag
+    (on the trial and any of its screens). Returns whether it is flagged now."""
+    flag = _key_text(fixation_id)
+    trial = (str(participant_id), str(trial_id))
+    store = live_store()
+    if flag in flagged_fixations(*trial):
+        for key in [k for k in store if _trial_of(k) == trial]:
+            entry = store[key]
+            if flag in entry.get("flags", []):
+                kept = _normalize_entry(
+                    entry["star"],
+                    entry["tags"],
+                    entry["note"],
+                    [f for f in entry["flags"] if f != flag],
+                )
+                if is_empty_entry(kept):
+                    store.pop(key)
+                else:
+                    store[key] = kept
+        return False
+    entry = store.get(trial, default_entry())
+    store[trial] = _normalize_entry(
+        entry["star"], entry["tags"], entry["note"], [*entry.get("flags", []), flag]
+    )
+    return True
 
 
 def known_tags(prefix: str = "", *, trial_level: bool = False) -> list[str]:

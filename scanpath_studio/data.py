@@ -78,6 +78,7 @@ from .data_fields import (
     SCREEN_SIZE_KEY,
     SCREEN_SIZE_TABLES,
     TIME_UNITS,
+    TOTAL_SKIP,
     UNFIXATED_BLANK_MEASURES,
     UNIT_KEYS,
     UNIT_SUFFIX,
@@ -320,7 +321,7 @@ def assign_fingerprint(frame: pd.DataFrame, ident: Hashable) -> None:
 
 
 #: The `DataFrame.attrs` entry a cached loader labels its frames with.
-#: Only a carrier: `st.cache_data` hands out a fresh copy per call, and `attrs`
+#: Only a carrier: the loader's cache hands out a new frame per call, and `attrs`
 #: survive the copy, so the label reaches the caller — where `adopt_source`
 #: takes it off again before the frame goes anywhere else. Never read anywhere
 #: but there: pandas copies `attrs` onto every frame derived from this one, so a
@@ -331,9 +332,10 @@ SOURCE_TOKEN_ATTR = "_sps_source_token"
 def stamp_source(value: _T) -> _T:
     """Label a loader's frames with a fresh random token, for `adopt_source`.
 
-    Call it on the return value **inside** an ``@lazy_streamlit.cache_data`` loader: the
-    token is drawn once per real load, so every cache hit carries the same one
-    and a reload — a new upload, another read plan, a cleared cache — a new one.
+    Call it on the return value **inside** a cached loader that gives each caller its own
+    frames (``st.cache_data``, or copies of a shared resource): the token is drawn
+    once per real load, so every cache hit carries the same one and a reload — a
+    new upload, another read plan, a cleared cache — a new one.
     Returns ``value``.
     """
     token = uuid.uuid4().hex
@@ -856,6 +858,26 @@ def share_dataset_fingerprint(entry: dict[str, Any]) -> str:
     return _share_dataset_digest(keys, tables)
 
 
+#: The measures `measures.never_fixated` reads.
+_TOTAL_SKIP_BASIS = frozenset({"n_fixations", "total_fixation_duration_ms"})
+
+
+def _without_derived(table: pd.DataFrame) -> pd.DataFrame:
+    """``table`` without a `total_skip_flag` derived from its other columns.
+
+    A link's digest covers what the dataset holds. The derived column adds
+    nothing to that, and a table loaded by a version that did not derive it
+    has to match."""
+    from .measures import never_fixated
+
+    if TOTAL_SKIP not in table.columns:
+        return table
+    derived = never_fixated(table)
+    if derived is None or not table[TOTAL_SKIP].equals(derived):
+        return table  # the dataset's own values
+    return table.drop(columns=TOTAL_SKIP)
+
+
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=128)
 def _share_dataset_digest(
     keys: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
@@ -864,7 +886,7 @@ def _share_dataset_digest(
     # A cache key may describe a local loader or path. Only table contents
     # belong on a link another installation must be able to verify.
     parts = [
-        _compute_frame_fingerprint(table.reset_index(drop=True))
+        _compute_frame_fingerprint(_without_derived(table).reset_index(drop=True))
         if table is not None and not table.empty
         else None
         for table in _tables
@@ -1630,23 +1652,54 @@ def _blank_unfixated_measures(df: pd.DataFrame) -> None:
         known = pd.to_numeric(df["n_fixations"], errors="coerce").notna()
         second = pd.to_numeric(df["second_pass_duration_ms"], errors="coerce")
         df["second_pass_duration_ms"] = second.mask(known & second.isna(), 0.0)
+    from .measures import never_fixated
+
     present = [column for column in UNFIXATED_BLANK_MEASURES if column in df.columns]
-    if not present:
+    never = never_fixated(df) if present else None
+    if never is None:
         return
-    unfixated = pd.Series(False, index=df.index)
-    count = (
-        pd.to_numeric(df["n_fixations"], errors="coerce")
-        if "n_fixations" in df.columns
-        else pd.Series(np.nan, index=df.index)
-    )
-    unfixated |= count.eq(0)
-    if "total_fixation_duration_ms" in df.columns:
-        total = pd.to_numeric(df["total_fixation_duration_ms"], errors="coerce")
-        unfixated |= count.isna() & total.eq(0)
+    unfixated = never.fillna(value=False).astype(bool)
     if not unfixated.any():
         return
     for column in present:
         df[column] = pd.to_numeric(df[column], errors="coerce").mask(unfixated)
+
+
+def _derive_total_skip(
+    df: pd.DataFrame,
+    source: pd.DataFrame,
+    names: dict[str, SourceName],
+    *,
+    renormalizing: bool,
+) -> None:
+    """Write ``total_skip_flag`` onto ``df`` from the measures it carries
+    (`measures.never_fixated`).
+
+    Without a count or a total, a column of that name is the dataset's own and
+    stays. A stored table being remapped (``renormalizing``) that holds either
+    measure derived it from them: the new mapping cleared them, so it goes."""
+    from .measures import never_fixated
+
+    never = never_fixated(df)
+    if never is not None:
+        df[TOTAL_SKIP] = never
+        names.pop(TOTAL_SKIP, None)
+    elif TOTAL_SKIP in df.columns:
+        if renormalizing and _TOTAL_SKIP_BASIS & set(source.columns):
+            del df[TOTAL_SKIP]
+        else:
+            df[TOTAL_SKIP] = coerce_measure_flag(df[TOTAL_SKIP])
+            names[TOTAL_SKIP] = SourceName((TOTAL_SKIP,))
+
+
+def with_total_skip(words: pd.DataFrame) -> pd.DataFrame:
+    """``words`` with ``total_skip_flag``, for a normalized table saved without
+    it; the same object when it has the column or nothing to derive it from."""
+    from .measures import never_fixated
+
+    if TOTAL_SKIP in words.columns or (never := never_fixated(words)) is None:
+        return words
+    return words.assign(**{TOTAL_SKIP: never})
 
 
 def propose_word_schema(words: pd.DataFrame) -> dict[str, str | None]:
@@ -2258,7 +2311,7 @@ def _read_by_extension(
             frame.attrs["source_worksheet"] = sheet
         return frame[[c for c in columns if c in frame.columns]] if columns else frame
     if file_columns is None:
-        # A zip member's layout was read off its first line, preamble or not.
+        # A zip member is read past its preamble already.
         buf = _without_preamble(buf, name)
     return _read_delimited(
         buf,
@@ -2422,25 +2475,12 @@ def _without_preamble(
     What follows the preamble is held in memory: with ``limit``, only that
     many bytes of it, cut at the last whole line (a header or sample pass);
     without, the rest of the file. Only a file that opens with ``#`` pays."""
-    if not _can_reread(buf):
+    if not _can_reread(buf) or not _opens_with_comment(_peek(buf, len(_UTF8_BOM) + 1)):
         return buf
-    start = _peek(buf, len(_UTF8_BOM) + 1)
-    bom = _UTF8_BOM if start.startswith(_UTF8_BOM) else b""
-    if start[len(bom) : len(bom) + 1] != b"#":
+    skip, count = _preamble_span(_peek(buf, _HEADER_MAX_BYTES), name)
+    if not count:
         return buf
-    head = _peek(buf, _HEADER_MAX_BYTES)
-    lines = head[len(bom) :].split(b"\n")
-    count = next((i for i, line in enumerate(lines) if not line.startswith(b"#")), 0)
-    if not count or (count == len(lines) - 1 and len(head) == _HEADER_MAX_BYTES):
-        return buf  # all comment, or no whole header line within reach
-    header = lines[count].rstrip(b"\r")
-    sep = _delimiter_of(header, name)
-    fields = _QUOTED.sub("", header.decode("latin-1")).count(sep)
-    if not fields or any(
-        2 * line.count(sep.encode()) >= fields for line in lines[:count]
-    ):
-        return buf
-    skip = len(bom) + sum(len(line) + 1 for line in lines[:count])
+    bom = _UTF8_BOM if _peek(buf, len(_UTF8_BOM)) == _UTF8_BOM else b""
     if limit is not None:
         data = _peek(buf, skip + limit)[skip:]
         if len(data) == limit and b"\n" in data:
@@ -2457,6 +2497,27 @@ def _without_preamble(
         _rewind(buf)
         data = (raw if isinstance(raw, bytes) else str(raw).encode())[skip:]
     return _AfterPreamble(bom + data, str(getattr(buf, "name", buf)), count)
+
+
+def _preamble_span(head: bytes, name: str) -> tuple[int, int]:
+    """How many bytes, a UTF-8 byte-order mark included, and how many lines
+    of ``head`` are a ``#`` preamble (`_without_preamble`); ``(0, 0)`` when
+    there is none, or no whole header line follows it within ``head``."""
+    bom = _UTF8_BOM if head.startswith(_UTF8_BOM) else b""
+    if head[len(bom) : len(bom) + 1] != b"#":
+        return 0, 0
+    lines = head[len(bom) :].split(b"\n")
+    count = next((i for i, line in enumerate(lines) if not line.startswith(b"#")), 0)
+    if not count or (count == len(lines) - 1 and len(head) == _HEADER_MAX_BYTES):
+        return 0, 0  # all comment, or no whole header line within reach
+    header = lines[count].rstrip(b"\r")
+    sep = _delimiter_of(header, name)
+    fields = _QUOTED.sub("", header.decode("latin-1")).count(sep)
+    if not fields or any(
+        2 * line.count(sep.encode()) >= fields for line in lines[:count]
+    ):
+        return 0, 0
+    return len(bom) + sum(len(line) + 1 for line in lines[:count]), count
 
 
 #: The first bytes of a legacy (OLE2) Excel workbook, and of a zip container —
@@ -3994,7 +4055,7 @@ def unnamed_participant_issues(
         "files are read as one participant, and files holding the same trial "
         "are read as one reading. If each file is a different participant, map "
         "Participant ID to `source_file` (each file's name), or to part of the "
-        "name (**Derive columns from text** when adding a dataset)."
+        "name (**Extract IDs from file names or columns** when adding a dataset)."
     ]
 
 
@@ -4834,16 +4895,45 @@ _HEADER_MAX_BYTES = 1024 * 1024
 _HEADER_FIRST_BYTES = 8 * 1024
 
 
-def _member_layout(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[list[Any], str]:
-    """Column names and delimiter of one delimited zip member, from its first
-    line alone, decompressed no further than that line needs.
+class _MemberLayout(NamedTuple):
+    """One delimited zip member's header, read off its header line alone."""
+
+    #: The names the parser meets, the blank one a trailing delimiter adds
+    #: included.
+    columns: list[Any]
+    sep: str
+    #: The bytes and lines of a ``#`` preamble above the header
+    #: (`_preamble_span`), which a read of the member skips first.
+    preamble_bytes: int = 0
+    preamble_lines: int = 0
+
+
+def _member_layout(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> _MemberLayout:
+    """Column names and delimiter of one delimited zip member, from its
+    header line alone (:func:`_member_header_line`).
 
     A member stream cannot be rewound, so the encoding fallback runs over just
     the header line held in memory — cut at the newline, never mid-character —
     and the delimiter is read off the same line.
     """
+    line, skip, lines = _member_header_line(zf, info)
+    sep = _delimiter_of(line, info.filename)
+    return _MemberLayout(_header(io.BytesIO(line + b"\n"), sep), sep, skip, lines)
+
+
+def _member_header_line(
+    zf: zipfile.ZipFile, info: zipfile.ZipInfo
+) -> tuple[bytes, int, int]:
+    """The header line of one delimited zip member, decompressed no further
+    than that line needs, and the bytes and lines of the ``#`` preamble above
+    it (`_preamble_span`), for which up to `_HEADER_MAX_BYTES` are read."""
+    skip = lines = 0
     with zf.open(info) as inner:
         head = inner.read(_HEADER_FIRST_BYTES)
+        if _opens_with_comment(head):
+            head += inner.read(_HEADER_MAX_BYTES - len(head))
+            skip, lines = _preamble_span(head, info.filename.lower())
+            head = head[skip:]
         line, ended = _first_line(head)
         while not ended and len(head) < _HEADER_MAX_BYTES:
             more = inner.read(min(len(head), _HEADER_MAX_BYTES - len(head)))
@@ -4853,8 +4943,20 @@ def _member_layout(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[list[Any
             line, ended = _first_line(head)
     if not line.strip():
         raise _empty_file_error(info.filename)
-    sep = _delimiter_of(line, info.filename)
-    return _header(io.BytesIO(line + b"\n"), sep), sep
+    return line, skip, lines
+
+
+def _opens_with_comment(head: bytes) -> bool:
+    """Whether a text table's opening bytes start with ``#``, past a UTF-8
+    byte-order mark: the only files that can have a preamble."""
+    return head.removeprefix(_UTF8_BOM)[:1] == b"#"
+
+
+def _named_bytes(data: bytes, name: str) -> io.BytesIO:
+    """``data`` as a buffer carrying ``name``, which the readers dispatch on."""
+    buf = io.BytesIO(data)
+    buf.name = name
+    return buf
 
 
 def _zipped_table_columns(
@@ -4887,7 +4989,7 @@ def _zipped_table_columns(
                 # under a running byte budget (declared sizes are forgeable, so
                 # the check above is not sufficient on its own).
                 return list(_read_zipped_table(file_like_or_path, kind=kind).columns)
-            names, _sep = _member_layout(zf, info)
+            names = _zip_member_columns(zf, info)
             columns.extend(c for c in names if c not in columns)
     return columns
 
@@ -5235,15 +5337,34 @@ class _BudgetedZipMember(io.RawIOBase):
         return read
 
 
+class _MemberReader(io.BufferedReader):
+    """A zip member's stream, carrying how many preamble lines its read
+    skips (as :class:`_AfterPreamble` does for a buffer)."""
+
+    def __init__(self, raw: io.RawIOBase, preamble_lines: int = 0) -> None:
+        super().__init__(raw)
+        self.preamble_lines = preamble_lines
+
+
 @contextlib.contextmanager
 def _open_member(
-    zf: zipfile.ZipFile, info: zipfile.ZipInfo, budget: int, limit_label: str
-) -> Generator[io.BufferedReader, None, None]:
-    """A fresh read of one zip member, under its byte budget."""
+    zf: zipfile.ZipFile,
+    info: zipfile.ZipInfo,
+    budget: int,
+    limit_label: str,
+    *,
+    skip: int = 0,
+    preamble_lines: int = 0,
+) -> Generator[_MemberReader, None, None]:
+    """A fresh read of one zip member, under its byte budget, past its first
+    ``skip`` bytes: a ``#`` preamble of ``preamble_lines`` lines."""
     with zf.open(info) as inner:
-        yield io.BufferedReader(
-            _BudgetedZipMember(inner, budget, info.filename, limit_label=limit_label)
+        reader = _MemberReader(
+            _BudgetedZipMember(inner, budget, info.filename, limit_label=limit_label),
+            preamble_lines,
         )
+        reader.read(skip)
+        yield reader
 
 
 #: What each table kind's members are called in the mixed-zip message.
@@ -5321,7 +5442,8 @@ def _zip_member_columns(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> list[str]
     the member read (under the per-file budget) and its schema taken."""
     name = info.filename.lower()
     if name.endswith((".tsv", ".tab", ".csv", ".txt")):
-        return cast("list[str]", _member_layout(zf, info)[0])
+        line = _member_header_line(zf, info)[0]
+        return _delimited_columns(_named_bytes(line + b"\n", name), name)
     with zf.open(info) as inner:
         stream = _BudgetedZipMember(
             inner, ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES, info.filename
@@ -5418,13 +5540,14 @@ def read_table_sample(
             )
             if info is None:
                 return pd.DataFrame()
-            sep = _member_layout(zf, info)[1]
+            layout = _member_layout(zf, info)
             with zf.open(info) as inner:
+                inner.read(layout.preamble_bytes)
                 head = inner.read(_SAMPLE_BYTES)
         # Cut at the last whole line: the read stops mid-row.
         if len(head) == _SAMPLE_BYTES and b"\n" in head:
             head = head[: head.rindex(b"\n") + 1]
-        return _read_delimited(io.BytesIO(head), sep, None, nrows=nrows)
+        return _read_delimited(io.BytesIO(head), layout.sep, None, nrows=nrows)
     except Exception:  # no evidence, not an error: the real read reports it
         return pd.DataFrame()
     finally:
@@ -5500,10 +5623,9 @@ def _read_zipped_table(
                 if name.endswith(_SEEKABLE_ONLY_SUFFIXES):
                     # Columnar/workbook readers seek, so these still land in
                     # memory whole — bounded by the same budget.
-                    buf = io.BytesIO(stream.read())
                     # The header pass dispatches on the name, and an unnamed
                     # buffer would read its binary member as CSV.
-                    buf.name = member
+                    buf = _named_bytes(stream.read(), member)
                     member_plan = plan
                     if plan is not None and plan.columns:
                         member_plan = plan.narrowed_to(read_table_columns(buf))
@@ -5515,14 +5637,18 @@ def _read_zipped_table(
                     # One archive can hold members with different
                     # columns, and the plan is built from their union — narrow
                     # it to this member's own header or `usecols` rejects it.
-                    header, sep = _member_layout(zf, info)
+                    header, sep, skip, lines = _member_layout(zf, info)
                     member_plan = plan
                     if plan is not None and plan.columns:
                         member_plan = plan.narrowed_to(header)
+                    # Past a `#` preamble, still streamed; line numbers a
+                    # read reports count from the top of the member.
+                    text = _MemberReader(stream, lines)
+                    text.read(skip)
                     try:
                         frames.append(
                             _read_by_extension(
-                                io.BufferedReader(stream),
+                                text,
                                 name,
                                 member_plan,
                                 sep=sep,
@@ -5530,7 +5656,13 @@ def _read_zipped_table(
                                 # A member stream cannot rewind: a record
                                 # scan and a second read each open it again.
                                 reopen=functools.partial(
-                                    _open_member, zf, info, member_budget, limit_label
+                                    _open_member,
+                                    zf,
+                                    info,
+                                    member_budget,
+                                    limit_label,
+                                    skip=skip,
+                                    preamble_lines=lines,
                                 ),
                                 nrows=nrows,
                             )
@@ -5543,7 +5675,9 @@ def _read_zipped_table(
                             stream = _BudgetedZipMember(
                                 again, member_budget, member, limit_label=limit_label
                             )
-                            buf = io.BytesIO(stream.read())
+                            text = io.BufferedReader(stream)
+                            text.read(skip)
+                            buf = _AfterPreamble(text.read(), member, lines)
                         frames.append(
                             _read_by_extension(
                                 buf,
@@ -9248,6 +9382,7 @@ def _normalize_words(
     # word on every measure it names.
     _apply_reading_measures(df, words, schema, names)
     _blank_unfixated_measures(df)
+    _derive_total_skip(df, words, names, renormalizing=renormalizing)
 
     df = _preserve_composite_columns(df, words, schema["trial"])
     return Normalized(df, ColumnNames(names))
@@ -11327,6 +11462,7 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
         "last_run_dwell_time_ms",
         "n_fixations",
         "skip_flag",
+        TOTAL_SKIP,
         "regression_in_count",
         "regression_out_count",
         "regression_in_flag",
@@ -11410,7 +11546,7 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
             .fillna(0)
             .astype("Int64")
         )
-    for col in ["skip_flag", "regression_in_flag", "regression_out_flag"]:
+    for col in ["skip_flag", TOTAL_SKIP, "regression_in_flag", "regression_out_flag"]:
         if col in metrics.columns:
             # Same sentinel-aware coercion as normalization — a frame can
             # reach here carrying raw `'0'` / `'.'` strings (a pre-computed IA

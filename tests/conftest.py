@@ -649,3 +649,22 @@ def answer_setup_step(at, *, screen=None, geometry=None, text=None):
     at.session_state[_SETUP_MODE_KEYS["geometry"]] = geometry or _GEOM_DEFAULT
     at.session_state[_SETUP_MODE_KEYS["text"]] = text or _TEXT_DEFAULT
     return at
+
+
+def page_shows(text: str, html: str) -> bool:
+    """``text`` is in the page, raw or as Plotly's JSON escapes it.
+
+    Plotly writes non-ASCII as ``\\u00d7`` unless ``orjson`` is installed,
+    and nothing in ``[test]`` installs it.
+    """
+    return text in html or json.dumps(text)[1:-1] in html
+
+
+def empty_corpus_folders(monkeypatch, tmp_path) -> None:
+    """Point every public corpus' default folder at one that isn't there, so
+    no test reads what this machine has downloaded."""
+    from scanpath_studio import dataset_registry
+
+    monkeypatch.setattr(
+        dataset_registry, "download_target", lambda folder: str(tmp_path / folder)
+    )

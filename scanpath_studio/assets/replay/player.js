@@ -255,6 +255,66 @@
     }
     document.addEventListener('visibilitychange', onVisibility);
 
+    // Right-click on the replay opens the app's shared menu
+    // (`context_menu.MENU_JS`), when the page holding this frame has one:
+    // play or pause, restart, copy the frame, or the Playback settings.
+    function sharedMenu() {
+      try {
+        var host = window.parent;
+        if (!host || host === window || !window.frameElement) { return null; }
+        return host.__spsMenu || null;
+      } catch (e) { return null; }
+    }
+    // The rest the app does: the Animation preset tile's menu item of the
+    // same name, picked through the app's menu (`controls._animation_tile_menu`).
+    function animationTile(action) {
+      try {
+        var state = window.parent.__spsMenuTargets;
+        var source = state && state.sources.context_menu;
+        if (!source || !source.data.targets['st-key-viz_view_animation']) { return; }
+        state.nonce += 1;
+        source.send('pick', { target: 'viz_view_animation', action: action, nonce: state.nonce });
+      } catch (e) { /* not inside the app */ }
+    }
+    if (typeof gd.addEventListener === 'function') {
+      gd.addEventListener('contextmenu', function (e) {
+        var menu = sharedMenu();
+        if (!menu) { return; }
+        if (menu.justLongPressed()) { e.preventDefault(); return; }
+        e.preventDefault();
+        var box = window.frameElement.getBoundingClientRect();
+        var x = box.left + e.clientX, y = box.top + e.clientY;
+        menu.show({
+          x: x, y: y, title: 'Replay',
+          items: [
+            { action: 'toggle', label: raf === null ? 'Play' : 'Pause' },
+            { action: 'restart', label: 'Restart' },
+            { action: 'copy_image', label: 'Copy this frame as an image' },
+            '-',
+            { action: 'settings', label: 'Playback settings…' },
+            { action: 'export', label: 'Export video…' },
+          ],
+          themeFrom: window.frameElement, returnFocus: null, docs: [document],
+          onPick: function (action) {
+            if (action === 'toggle') {
+              if (raf === null) { play(); } else { stop(); }
+            } else if (action === 'restart') {
+              seek(0);
+              play();
+            } else if (action === 'copy_image') {
+              menu.copy(Plotly.toImage(gd, { format: 'png', scale: 2 })
+                .then(function (url) { return fetch(url); })
+                .then(function (r) { return r.blob(); }), x, y);
+            } else if (action === 'settings') {
+              if (!menu.openSettings('animation')) { animationTile('settings'); }
+            } else if (action === 'export') {
+              animationTile('export');
+            }
+          },
+        });
+      });
+    }
+
     // A page whose figure has its own controls hidden (`plots.replay_page`)
     // gets this toolbar above the figure instead, in the embedder's slot
     // (`{plot_id}-transport`) when it has one.
@@ -273,9 +333,32 @@
     // the replay with ▶ or Space.
     var reduceMotion = typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var from = askedFrame();
     Promise.resolve(Plotly.relayout(gd, edit)).then(function () {
+      if (from !== null) { seek(from); }
       if (meta.scanpath_autoplay && !reduceMotion) { play(); }
     });
+
+    // The app's figure menu (*Replay from this fixation*) leaves the
+    // fixation's order label on the page that holds this replay's frame, for
+    // the replay it starts to open at. Older asks, or one for a fixation this
+    // replay doesn't draw, start from the beginning.
+    function askedFrame() {
+      var host = null, ask = null;
+      try {
+        host = window.parent;
+        if (!host || host === window) { return null; }
+        ask = host.__spsReplayFrom;
+        host.__spsReplayFrom = null;
+      } catch (e) { return null; }
+      if (!ask || !(Date.now() - ask.at < 120000)) { return null; }
+      var run = readings[0];
+      if (!run || !run.ids) { return null; }
+      for (var i = 0; i < run.ids.length; i++) {
+        if (String(run.ids[i]) === String(ask.order)) { return frameAt(run.times[i]); }
+      }
+      return null;
+    }
 
     // The colour scheme of the page showing the replay. Inside the app the
     // replay is a same-origin iframe, and Streamlit sets `color-scheme` on

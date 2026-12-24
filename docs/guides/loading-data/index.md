@@ -30,13 +30,12 @@ sample data.
 
 - **Example study** is generated data by six fictional readers. No real person's eye movements are in it; the app makes it up, the same way every time, so you can try every page on a small complete study. Three readers have English as their first language (L1) and three as their second (L2). Each reads four short texts, three in English and one in Hebrew that reads right to left, either for comprehension or skimming. Each reading is a passage screen followed by a question screen on a 1920×1080 screen, with 500 Hz gaze samples. One reading has a blink and another drifts slowly down the screen. The columns `reader_group`, `condition`, `text_title` and `text_language` carry the design, and the Words table brings its own reading measures. A link opens it with `?source=example`, the CLI with `--example` and Python with [`load_example_data`][scanpath_studio.api.load_example_data].
 - **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](public-datasets.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 7 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
-- Any **Example study** reading also opens as a drawing you can edit. With
-  Example study open, go to **Data Management** and click **Draw this reading**
-  beside its name: the drawing editor opens on the reading selected in the
-  Scanpath View, its passage laid out as the reader saw it, with their
-  fixations. You can change the text, move a fixation or add a visit, and
-  **Save dataset** saves your version as a dataset of its own. In the drawing
-  editor, **Start from an Example study reading** loads any other reading;
+- To edit an **Example study** reading, select it in Scanpath View and choose
+  **+ → Draw this reading**. The same action appears beside the dataset name in
+  **Data Management**. The editor opens the passage with the reader's fixations.
+  You can change the text, move a fixation or add a visit. **Save dataset**
+  creates a dataset of your own. In the drawing editor, **Start from an
+  Example study reading** lets you load another reading.
   **Undo** brings back the draft it replaced. In Python,
   [`example_reading_draft`][scanpath_studio.api.example_reading_draft] gives
   the same draft as JSON, which the CLI's `--authoring` renders.
@@ -49,21 +48,77 @@ sample data.
 
 ### Draw a scanpath
 
-Choose **+ → Draw a scanpath**, then type your passage. In **Draw** mode, click
-the words in reading order. Click a word twice for two visits, or click the
-space between words for a fixation without a target. For a regular sequence,
-**Reset to one fixation per word** places a 220 ms fixation on each word.
+Choose **+ → Draw a scanpath** and click **Try a sentence**. Click the first
+word, the third word, then the first again. Each click adds a fixation,
+a pause in the reader's gaze. **Play preview** shows the three visits in order.
+For your own drawing, open **Text**, paste a passage into **Stimulus text** and press
+Tab. You can also draw without text. Editing the passage keeps any fixations
+you've already placed.
 
-Use **Select & move** to drag a marker. The **Fixation** list lets you select
-visits that land on top of one another. Change **Duration (ms)** and use
-**Play preview** to check the timing. The **Fixation table** also accepts
-keyboard edits. Leaving both coordinates empty places the fixation at the
-center of its target word.
+- In **Draw** mode, click a word to add a fixation, or click between words
+  for a fixation without a target. With the keyboard, tab to the first word,
+  use the left and right arrow keys to move between words and press Enter to
+  add a fixation.
+- **Add one fixation per word** places a 220 ms fixation at the center of
+  every word. When you already have a path, **Reset to one fixation per word**
+  replaces it. **Clear fixations** removes the path and keeps the passage.
+  **Undo** restores the previous drawing after either action.
+- An existing path opens in **Select & move**. Click a marker to select it.
+  The orange outline shows its **Target word**, even if you drag the marker
+  elsewhere. Use the **Fixation** list to select overlapping visits and
+  **Duration (ms)** to adjust their timing. Choose **Draw** to add more visits.
+- To set the duration as you draw, hold on a word or an empty spot until
+  **220 ms** appears. Drag right or up to lengthen the fixation, left or down
+  to shorten it. Release to place the marker where you first pressed.
+- To adjust an existing fixation in either mode, hold the marker until its
+  duration appears, then drag the same way. The marker stays in place.
+  Press Escape to cancel a drag or **Undo** to reverse it after release.
+- Under **Fixations**, select a row to find its marker. Selecting a marker
+  on the canvas also selects its row. For exact coordinates or changes to
+  reading order, choose **Edit rows**. Leave both coordinates blank to center
+  a fixation on its target word.
+- **Words** shows how often you visited each word and the total time in
+  milliseconds. Select a word to see its box, line and assigned fixations.
+  In **Select & move**, you can also click the word on the
+  canvas. Choose a fixation number to jump to that visit. **Assign to
+  fixation** changes the selected marker's target and keeps its position.
 
-**Save dataset** opens the figure. To revise it, go to **Data Management** and
-click **Edit drawing** beside its name. **Save changes** updates the drawing, and **Save as
-copy** keeps a separate version. For another computer, download the editable
-draft from **Share** and open it with **Load a saved draft** in the drawing editor.
+Right-click a fixation to edit its duration, copy its values, replay from
+that visit or delete it. Right-click a word to add a visit or assign it to
+the selected fixation without moving the marker. Right-click empty space to
+add a fixation without a target or move the selected one there. You can also
+touch and hold, then release without dragging, or press ++shift+f10++ on a
+focused word or marker. Press
+Escape to close the menu without changing the selection.
+
+**Layers** shows or hides the lines between fixations (saccades), fixation
+numbers and word boxes. These choices affect only the editor.
+
+#### Draw several trials
+
+Use **Trial details** to name a reading, set its participant ID or record a
+condition. **Add trial** lets you reuse the passage with an empty path, copy
+the passage and fixations, or start with a new passage. For example, to draw
+another reader's path over the same text, choose **Same passage, empty path**
+and enter the second participant's ID.
+
+Switch trials above the canvas. Each has its own undo history. If you edit a
+shared passage, only the current trial's text changes. **Review** lists the
+trials and their fixation counts. To save the dataset, give every trial at
+least one fixation and every fixation a position or a valid target word.
+
+**Close** keeps a new draft in the current session. Choose **+ → Resume
+drawing** to continue. **Save dataset** opens the current trial in Scanpath
+View. To revise the dataset, click **Edit drawing** beside its name in
+Scanpath View or Data Management. **Save changes** updates the dataset.
+If you remove a saved trial or change its participant ID, use **Save as copy**
+to keep the original readings and their annotations together.
+
+To continue on another computer, choose
+**Download draft (JSON)** in the editor or download the draft from **Share**.
+Open the file under **Text → Load a saved draft**. The file keeps all trials,
+including unfinished ones. Studio still opens older drawings. Drafts with
+multiple trials or custom trial details need a version that supports them.
 
 ## What your data needs
 
@@ -107,9 +162,10 @@ then matches both IDs.
   `screen_size` in the column mapping); on the command line, `--screen-size
   1920x1080` (`render` also reads `--canvas`).
 - Times in milliseconds. A time column whose header names its unit, such as
-  `[s]`, `[μs]` or `[ns]`, is converted. For a column whose header doesn't,
-  pick its unit in the box under the column on the import screen, such as
-  **In seconds**. The unit is saved with the dataset.
+  `[s]`, `[μs]` or `[ns]`, is converted, and the field says so under the
+  column. For a column whose header doesn't, pick its unit under the table's
+  **More fields** on the import screen, such as **Seconds**. The unit is saved
+  with the dataset.
 - Choose the **Trial ID** columns that distinguish trials within a participant.
   For example, when trial numbers restart each session, map session and trial
   number together, in the same order in every table. Studio uses that choice
@@ -123,7 +179,8 @@ then matches both IDs.
   left empty, while counts, skips, regressions and landing positions are
   still computed.
 - A table that holds more than fixations, such as an export with one row per
-  gaze sample or one per eye event: map **Event type** to the column that
+  gaze sample or one per eye event: map **Event type** (under the table's
+  **More fields** unless it was detected) to the column that
   names each row's event (Tobii Pro Lab's `Eye movement type`, SMI BeGaze's
   `Category`). Only the rows that name a fixation (`Fixation`, or `0`) are
   read, and with **Fixation ID** mapped too, the rows that share one
@@ -142,7 +199,7 @@ then matches both IDs.
   fixation at the center of the word. Exports keep the recorded coordinates.
   To place each one where it landed in the word, map **Landing letter** (1 is
   the word's first letter) or **Landing offset (px)** (from the word box's
-  left edge). A blank or out-of-word value uses the center, and the import
+  left edge), under the table's **More fields**. A blank or out-of-word value uses the center, and the import
   says how many did.
 - Word boxes as `x/y/width/height` or EyeLink's `IA_LEFT/RIGHT/TOP/BOTTOM`
 - Raw gaze from a sample report with a column per eye and one for the
@@ -160,7 +217,7 @@ then matches both IDs.
   **Row order** counts the movement from 30 to 20 as forward.
 - Several files for one table, such as one file per trial, are stacked into
   one table, with each file's name in a `source_file` column. When an ID is
-  only in the file name, use **Derive columns from text** to extract it into a
+  only in the file name, use **Extract IDs from file names or columns** to extract it into a
   column you can map. When you click **Apply**, a derived column named like an
   ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it
   is empty. With no Participant ID mapped, Fixations or Raw gaze files that
@@ -196,6 +253,13 @@ Corpus Analysis uses the per-word reading measures in your Words table, such as
 first fixation duration or total fixation duration. Map them when you import.
 EyeLink's `IA_*` columns are detected.
 
+**Skip rate** counts the words your skip column flags. In EyeLink's `IA_SKIP`,
+that is every word not fixated on the first pass, including one the reader came
+back to later. **Total skip rate** counts only the words never fixated. The app
+takes it from the fixation count, or from the total fixation duration where a
+count is missing. When you map either one, it replaces a column of your own
+named `total_skip_flag`.
+
 ## Add your own data
 
 For a walkthrough inside the import wizard, choose **Setup help → Show setup guide**.
@@ -205,7 +269,8 @@ For a walkthrough inside the import wizard, choose **Setup help → Show setup g
 3. Under **Recording setup**, enter the **Screen**, **Monitor width** and
    **Text size** if you know them.
 4. Optionally, in the desktop app or a local install, attach the stimulus
-   images from a folder.
+   images: type their path in **Image files**, with the part that changes as
+   a field name in braces, such as `/path/to/images/{text_id}.png`.
 5. Click :material/check: **Add dataset**, then :material/route: **Open in
    Scanpath View** to see its first trial. You can also open the figure from
    **Data Management → Current dataset**.
@@ -291,7 +356,7 @@ the app does.
 
 When a participant or trial ID is only in the file names, such as one export
 per participant named `User 1_fixations.csv` and `User 1_all_gaze.csv`, make
-it a column with `derive=`, as **Derive columns from text** does on the import
+it a column with `derive=`, as **Extract IDs from file names or columns** does on the import
 screen. A regex's named groups become columns, read from each file's name
 (`source_file`) in the fixations and raw gaze; a table whose file names it
 matches none of is passed over. A Words file is often one for every reader,
@@ -324,8 +389,11 @@ mapping leaves it empty, and any derived column can be named in a mapping.
     `"fixations"` or `"raw_gaze"`), `"column"` and `"lower": True` set which
     table and column it reads and whether to lowercase the values. A list of
     rules applies them in order. On the CLI, `--derive-split _` splits, and
-    `--derive` takes a rule as JSON. Share → Code writes the rules of a
-    dataset that used **Derive columns from text**.
+    `--derive` takes a rule as JSON. A second dataset compared with the
+    first takes its own rules: `derive=` in its own loads, and
+    `--compare-derive` / `--compare-derive-split` beside `--compare-words`
+    (`--compare-derive-c` for C's dataset, `-d` for D's). Share → Code writes
+    the rules of each dataset that used **Extract IDs from file names or columns**.
 
 ### Add a dataset from a script
 
@@ -392,7 +460,7 @@ Management page does.
 
 ### Annotations from a script { #annotations-from-a-script }
 
-A script can also read and write the favorites, tags and notes on a dataset
+A script can also read and write the favorites, tags, notes and fixations flagged for review on a dataset
 you added. A quality-control script can tag the readings it flags, and
 reviewers find them in the app with the tag filter. An analysis can read back
 what the reviewers marked.
@@ -461,7 +529,7 @@ scanpath-studio texts --example --screen passage -o texts.csv
 ```
 
 **Annotations** lets you review, import and export the
-dataset’s favorites, tags and notes. A script can read and write them too; see
+dataset’s favorites, tags, notes and fixations flagged for review. A script can read and write them too; see
 [Annotations from a script](#annotations-from-a-script).
 
 To switch datasets, open **Dataset library**. Search by name or filter by

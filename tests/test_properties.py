@@ -30,8 +30,10 @@ from scanpath_studio import (
     aggregation,
     analysis_recipe,
     api,
+    authored_trials,
     authoring,
     cohort_audit,
+    context_menu,
     controls,
     corpus_style,
     data,
@@ -65,16 +67,17 @@ from scanpath_studio.column_names import (
 )
 from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
 from scanpath_studio.constants import (
-    RESERVED_SOURCE_NAMES,
     SWITCH_OFF,
     SWITCH_ON,
     WORD_KEY,
 )
+from scanpath_studio.corpora import RESERVED_SOURCE_NAMES
 from scanpath_studio.data_fields import (
     BOX_ROW,
     BROUGHT_MEASURES,
     FIELD,
     FIELDS,
+    TOTAL_SKIP,
     Place,
     TableKind,
 )
@@ -735,12 +738,43 @@ def test_settings_migration_is_pure_and_idempotent(config):
     json.dumps(migrated)
 
 
+@given(
+    st.lists(
+        st.tuples(
+            _ID_TEXT,
+            st.text(max_size=30),
+            st.booleans(),
+            st.lists(st.integers(1, 1000), max_size=5),
+        ),
+        min_size=1,
+        max_size=4,
+    )
+)
+def test_authored_trials_round_trip_including_unfinished_readings(readings):
+    """Equal local fixation IDs survive a round trip across several passages."""
+    trials = [
+        authored_trials.AuthoredTrial(
+            text,
+            {**authoring.DEFAULT_LAYOUT, "right_to_left": int(rtl)},
+            pd.DataFrame({"duration_ms": durations, "x": 210, "y": 40}),
+            trial_id=f"trial-{i}",
+            text_id=f"text-{i}",
+            trial_name=name,
+        )
+        for i, (name, text, rtl, durations) in enumerate(readings)
+    ]
+    payload = authored_trials.trials_json(trials)
+    restored = authored_trials.parse_trials(payload)
+    assert json.loads(authored_trials.trials_json(restored)) == json.loads(payload)
+
+
 # Every versioned JSON file a user holds, as `documents.decode` reads it.
 _DOCUMENT_FORMATS = st.sampled_from(
     [
         settings_document.SETTINGS_FILE,
         presets.DESIGNS_FILE,
         authoring.AUTHORING_FILE,
+        authored_trials.TRIALS_FILE,
         analysis_recipe.ANALYSIS_RECIPE,
         cohort_audit.COHORT_SNAPSHOT,
         persistence.RECOVERY_CACHE,
@@ -2162,6 +2196,10 @@ _ANNOTATION_ENTRY = st.fixed_dictionaries(
         "star": st.booleans(),
         "tags": st.lists(_TAG, max_size=4),
         "note": st.text(max_size=30),
+        "flags": st.lists(
+            st.one_of(st.integers(0, 999), st.text(min_size=1, max_size=6)),
+            max_size=4,
+        ),
     }
 )
 _ANNOTATION_STORE = st.dictionaries(
@@ -2192,8 +2230,9 @@ def _annotated_dataset(folder: str):
 @given(_ANNOTATION_STORE)
 def test_annotations_a_script_writes_read_back_as_written(raw):
     """Whatever a script writes as a table — favorites, any tags, any note,
-    on trials and screens — `read_annotations` gives back, normalized as the
-    app normalizes an entry (tags trimmed, sorted and deduplicated)."""
+    any flagged fixation ids, on trials and screens — `read_annotations` gives
+    back, normalized as the app normalizes an entry (tags trimmed, sorted and
+    deduplicated; flags as id text in id order)."""
     import os
     import tempfile
     from unittest import mock
@@ -2495,6 +2534,51 @@ def test_a_match_field_a_link_writes_reads_back_as_itself(
         assert spelled in (choice, names.display(choice))
     value = data.draw(_MATCH_NAME)
     assert match_from_link(value, options, names) in (None, *options)
+
+
+#: Ids that join into one another: few characters, the labels' separator too.
+_READING_ID = st.lists(st.sampled_from(["p", "1", " · ", "2"]), max_size=3).map(
+    lambda parts: "x" + "".join(parts)
+)
+
+
+@settings(max_examples=150)
+@given(
+    choice=st.sampled_from(["@same_text", "@same_participant", "condition"]),
+    readings=st.lists(
+        st.tuples(_READING_ID, _READING_ID, st.sampled_from("AB")),
+        min_size=2,
+        max_size=6,
+        unique_by=lambda reading: reading[:2],
+    ),
+)
+def test_every_reading_on_a_comparisons_page_has_its_own_name(choice, readings):
+    """The selected trial and its matches are never named alike, whichever of
+    them share a participant, a trial id or a text."""
+    from scanpath_studio.comparisons_tab import (
+        SelectedReading,
+        _panel_captions,
+        _reading_labels,
+    )
+
+    frames = {
+        (pid, trial): pd.DataFrame(
+            {"participant_id": [pid], "trial_id": [trial], "text_id": [text]}
+        )
+        for pid, trial, text in readings
+    }
+    (key, own), *matches = frames.items()
+    captions = _panel_captions(
+        choice,
+        dict(matches),
+        "text_id",
+        _reading_labels(frames),
+        SelectedReading(*key, pd.DataFrame(), own),
+    )
+    assert set(captions) == set(frames)
+    assert len(set(captions.values())) == len(frames)
+    marked = [name for name in captions.values() if name.endswith(" (selected)")]
+    assert marked == [captions[key]]
 
 
 @settings(max_examples=60)
@@ -2930,6 +3014,44 @@ def test_a_brought_measure_keeps_its_values_under_its_own_column(pick):
                 assert out[measure.column].dtype == "boolean", measure.key
         else:
             assert measure.column not in out.columns, measure.key
+
+
+_MAYBE_COUNTS = st.none() | st.lists(
+    st.none() | st.integers(0, 3), min_size=3, max_size=3
+)
+
+
+@given(counts=_MAYBE_COUNTS, totals=_MAYBE_COUNTS)
+def test_total_skip_says_what_the_brought_measures_say(counts, totals):
+    """A word is a total skip exactly when its fixation count is 0, or its
+    total fixation duration where it has no count; missing where it has
+    neither, and no column for a table with neither measure."""
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 3,
+            "trial_id": ["t1"] * 3,
+            "IA_ID": [1, 2, 3],
+            "IA_LABEL": ["a", "b", "c"],
+            "IA_LEFT": [0, 10, 20],
+            "IA_RIGHT": [10, 20, 30],
+            "IA_TOP": [0, 0, 0],
+            "IA_BOTTOM": [10, 10, 10],
+        }
+    )
+    brought = {"IA_FIXATION_COUNT": counts, "IA_DWELL_TIME": totals}
+    for column, values in brought.items():
+        if values is not None:
+            words[column] = pd.Series(values, dtype="float64")
+    out = data.normalize(TableKind.WORDS, words, data.propose_word_schema(words)).frame
+    if counts is None and totals is None:
+        assert TOTAL_SKIP not in out.columns
+        return
+    blank = [None] * 3
+    for flag, count, total in zip(
+        out[TOTAL_SKIP], counts or blank, totals or blank, strict=True
+    ):
+        value = total if count is None else count
+        assert (pd.isna(flag)) if value is None else (flag == (value == 0))
 
 
 # ---------------------------------------------------------------------------
@@ -4462,6 +4584,52 @@ def test_a_recorded_derive_line_reads_back_as_the_rule_a_script_writes(
     assert not written.recorded
 
 
+@given(
+    rules=st.lists(
+        st.one_of(
+            st.from_regex(r"\(\?P<[a-z]{1,6}>\.\+\)[-_ ]?[a-z]{0,4}", fullmatch=True),
+            st.builds(
+                lambda delimiter: {"split": delimiter},
+                st.text(st.characters(codec="ascii"), min_size=1, max_size=3),
+            ),
+            st.builds(
+                lambda table, group, lower: {
+                    "table": table,
+                    "pattern": rf"(?P<{group}>.+)",
+                    "lower": lower,
+                },
+                st.sampled_from(["words", "fixations", "raw_gaze"]),
+                st.from_regex(r"[a-z][a-z_]{0,8}", fullmatch=True),
+                st.booleans(),
+            ),
+        ),
+        min_size=1,
+        max_size=3,
+    ),
+    flag=st.sampled_from(
+        [
+            ("--derive", ""),
+            ("--compare-derive", ""),
+            ("--compare-derive", "c"),
+            ("--compare-derive", "d"),
+        ]
+    ),
+)
+def test_derive_rules_read_back_from_the_flags_share_writes(rules, flag):
+    """Share → Code writes a dataset's ``derive=`` rules as ``--derive`` (B's
+    as ``--compare-derive``, C's as ``--compare-derive-c``); ``render`` reads
+    them back as the same rules, in the same order."""
+    from scanpath_studio import cli
+    from scanpath_studio.code_snippet import _derive_cli
+    from scanpath_studio.derive_rules import parse_derive
+
+    name, letter = flag
+    argv = _derive_cli({"derive": rules}, name, letter)
+    args = cli._render_parser().parse_args(["--sample", *argv])
+    dest = name.lstrip("-").replace("-", "_") + (f"_{letter}" if letter else "")
+    assert parse_derive(getattr(args, dest)) == parse_derive(rules)
+
+
 @given(st.integers(1, 20_000), st.integers(1, 20_000))
 def test_a_screen_size_reads_back_however_it_is_written(width, height):
     for written in ([width, height], (width, height), f"{width}x{height}"):
@@ -4591,3 +4759,42 @@ def test_combined_datasets_keep_every_row_and_tell_their_readers_apart(datasets)
     for (a, ids_a), (b, ids_b) in itertools.combinations(readers_of.items(), 2):
         if datasets[0][0] not in (a, b):
             assert not ids_a & ids_b, (a, b)
+
+
+@given(st.text(max_size=40))
+def test_a_menu_targets_the_class_streamlit_puts_on_a_keyed_element(key):
+    """`context_menu.css_key` spells `st-key-<key>` as Streamlit does: every
+    character outside ``[A-Za-z0-9_-]`` becomes one ``-``, and applying it to
+    its own output's key part changes nothing."""
+    cls = context_menu.css_key(key)
+    assert cls.startswith("st-key-")
+    body = cls.removeprefix("st-key-")
+    assert len(body) == len(key.strip())
+    assert all(c.isascii() and (c.isalnum() or c in "_-") for c in body)
+    assert context_menu.css_key(body) == cls
+
+
+@given(st.text(alphabet="ab /\\{}._", max_size=30))
+def test_image_files_reads_back_what_it_wrote(path):
+    """*Image files* (`app.split_stimulus_path`) splits a path into a folder and
+    a file-name pattern; written back (`join_stimulus_path`) and split again,
+    it gives the same folder and pattern, so the field never drifts on rerun."""
+    from scanpath_studio import app
+
+    folder, pattern = app.split_stimulus_path(path)
+    again = app.split_stimulus_path(app.join_stimulus_path(folder, pattern))
+    assert app._stimulus_pair(*again) == app._stimulus_pair(folder, pattern)
+
+
+@example("/imgs/{text_id}.png")
+@example("C:\\imgs\\{trial_id}.png")
+@given(st.text(alphabet="ab/{}._", max_size=20))
+def test_a_folder_and_a_field_pattern_make_one_path(path):
+    """A path whose folder holds no ``{field}`` is the folder up to the last
+    separator before the first ``{``, and the rest is the pattern."""
+    from scanpath_studio import app
+
+    assume("{" in path)
+    folder, pattern = app.split_stimulus_path(path)
+    assert "{" in pattern
+    assert "{" not in folder

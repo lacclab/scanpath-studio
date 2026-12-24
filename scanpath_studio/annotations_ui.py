@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import html
 import json
-from collections.abc import Iterable, Mapping
-from typing import TYPE_CHECKING, cast
+from collections.abc import Iterable, Mapping, Sequence
+from functools import partial
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import streamlit as st
 
 from .annotations import (
+    FLAGS_FIELD,
     OWNER_KEY,
     RECEIPT_KEY,
     WIDGET_PREFIX,
@@ -140,6 +142,171 @@ def widget_slug(
     return json.dumps(ident, ensure_ascii=False)
 
 
+_SCOPE_SCREEN = "This screen"
+
+
+def _scope_key(participant_id: str, trial_id: str) -> str:
+    """The editor's *Annotation scope* radio for a trial with screens."""
+    return f"{WIDGET_PREFIX}scope_{widget_slug(participant_id, trial_id)}"
+
+
+def annotation_screen(
+    participant_id: str, trial_id: str, screen_id: object
+) -> str | None:
+    """The screen the trial's annotations are written for: ``screen_id`` when
+    the editor's scope is *This screen*, else ``None`` (the whole trial)."""
+    if screen_id is None:
+        return None
+    scope = st.session_state.get(_scope_key(participant_id, trial_id))
+    return str(screen_id) if scope == _SCOPE_SCREEN else None
+
+
+def toggle_star(
+    participant_id: str, trial_id: str, screen_id: str | None = None
+) -> bool:
+    """Star the trial (or only its ``screen_id``), or unstar it, keeping its
+    tags and note. Returns the new state. The editor's checkbox is re-seeded
+    from the store on its next run."""
+    entry = get_entry(participant_id, trial_id, screen_id)
+    starred = not entry["star"]
+    set_entry(
+        participant_id,
+        trial_id,
+        star=starred,
+        tags=list(entry["tags"]),
+        note=entry["note"],
+        screen_id=screen_id,
+    )
+    slug = widget_slug(participant_id, trial_id, screen_id)
+    st.session_state.pop(f"{WIDGET_PREFIX}star_{slug}", None)
+    return starred
+
+
+#: The right-click menu of the Scanpath view's trial picker.
+TRIAL_MENU_KEY = "context_menu_trial"
+
+
+def render_trial_menu(
+    host: DeltaGenerator,
+    picker_key: str,
+    participant: object,
+    trial: object,
+    *,
+    text: object = None,
+    steps: Sequence[Any] = (),
+) -> None:
+    """The right-click menu of the trial picker keyed ``picker_key``, for the
+    reading it shows: star it, tag it, copy its ids. ``steps`` are its ◀ ▶
+    buttons' menus. Drawn every run (empty with no reading), so it keeps its
+    place on the page."""
+    from . import context_menu
+    from .constants import SUBTAB_ANNOTATIONS
+
+    menus: list[context_menu.Menu] = list(steps)
+    if participant not in (None, "") and trial not in (None, ""):
+        pid, tid = str(participant), str(trial)
+        starred = bool(get_entry(pid, tid)["star"])
+        menus.append(
+            context_menu.Menu(
+                picker_key,
+                f"Trial {tid}",
+                [
+                    context_menu.Item(
+                        "star",
+                        "Unstar this trial" if starred else "Star this trial",
+                        partial(toggle_star, pid, tid),
+                    ),
+                    context_menu.Item(
+                        "annotations",
+                        "Add a tag or note…",
+                        partial(context_menu.open_subtab, SUBTAB_ANNOTATIONS),
+                    ),
+                    *_tag_items(pid, tid),
+                    None,
+                    *_narrow_items(pid, text),
+                    None,
+                    context_menu.copy_item("copy_trial", "Copy trial ID", tid),
+                    context_menu.copy_item(
+                        "copy_participant", "Copy participant ID", pid
+                    ),
+                ],
+            )
+        )
+    context_menu.render(host, menus, key=TRIAL_MENU_KEY)
+
+
+#: How many of a trial's tags its menu lists.
+_MENU_TAGS = 4
+
+
+def _tag_items(participant: str, trial: str) -> list[Any]:
+    """Per tag of the trial (its first few): show only the trials with that
+    tag, or take it off this trial."""
+    from . import context_menu
+    from .trial_filters_ui import keep_only
+
+    items: list[Any] = []
+    for tag in get_entry(participant, trial)["tags"][:_MENU_TAGS]:
+        items.append(None)
+        items.append(
+            context_menu.Item(
+                f"only_tag_{tag}",
+                f"Show only trials tagged “{tag}”",
+                partial(keep_only, "filter_req_tags", tag),
+            )
+        )
+        items.append(
+            context_menu.Item(
+                f"untag_{tag}",
+                f"Remove “{tag}” from this trial",
+                partial(remove_tag, participant, trial, tag),
+            )
+        )
+    return items
+
+
+def remove_tag(participant_id: str, trial_id: str, tag: str) -> None:
+    """Take ``tag`` off the trial, keeping its star, other tags and note. The
+    editor's tag picker is re-seeded from the store on its next run."""
+    entry = get_entry(participant_id, trial_id)
+    set_entry(
+        participant_id,
+        trial_id,
+        star=entry["star"],
+        tags=[t for t in entry["tags"] if t != tag],
+        note=entry["note"],
+    )
+    slug = widget_slug(participant_id, trial_id, None)
+    st.session_state.pop(f"{WIDGET_PREFIX}tags_{slug}", None)
+
+
+def _narrow_items(participant: str, text: object) -> list[Any]:
+    """*Show only this participant's / this text's trials*, unless the pool
+    already keeps only that one, or the list holds one participant only."""
+    from . import context_menu
+    from .readings import split_reading_key
+    from .trial_filters_ui import narrow_to, narrowed_to
+    from .trial_picker import trial_options_snapshot_key
+
+    options = st.session_state.get(trial_options_snapshot_key("single")) or []
+    readers = {split_reading_key(option)[0] for option in options}
+    if len(readers) < 2 and not narrowed_to("participant"):
+        participant = ""
+    items = []
+    for what, value, label in (
+        ("participant", participant, "Show only this participant’s trials"),
+        ("text", text, "Show only this text’s trials"),
+    ):
+        if value in (None, "") or narrowed_to(what) == [str(value)]:
+            continue
+        items.append(
+            context_menu.Item(
+                f"only_{what}", label, partial(narrow_to, what, str(value))
+            )
+        )
+    return items
+
+
 def render_trial_annotations(
     participant_id: str,
     trial_id: str,
@@ -150,14 +317,14 @@ def render_trial_annotations(
     """Render the per-trial annotations (star / tags / notes).
 
     ``bare=True`` drops the expander wrapper so it can sit inside a subtab."""
-    annotation_screen = None
+    scoped_screen = None
     if screen_id is not None:
-        scope_key = f"{WIDGET_PREFIX}scope_{widget_slug(participant_id, trial_id)}"
+        scope_key = _scope_key(participant_id, trial_id)
         scope = panel_field(
             st,
             "radio",
             "Annotation scope",
-            options=["Whole trial", "This screen"],
+            options=["Whole trial", _SCOPE_SCREEN],
             key=scope_key,
             horizontal=True,
             help=(
@@ -165,17 +332,17 @@ def render_trial_annotations(
                 "**This screen** applies it only to the screen you are viewing."
             ),
         )
-        if scope == "This screen":
-            annotation_screen = str(screen_id)
-    unit = "screen" if annotation_screen is not None else "trial"
-    entry = get_entry(participant_id, trial_id, annotation_screen)
-    slug = widget_slug(participant_id, trial_id, annotation_screen)
+        if scope == _SCOPE_SCREEN:
+            scoped_screen = str(screen_id)
+    unit = "screen" if scoped_screen is not None else "trial"
+    entry = get_entry(participant_id, trial_id, scoped_screen)
+    slug = widget_slug(participant_id, trial_id, scoped_screen)
     star_key = f"{WIDGET_PREFIX}star_{slug}"
     tags_key = f"{WIDGET_PREFIX}tags_{slug}"
     note_key = f"{WIDGET_PREFIX}note_{slug}"
     newtag_key = f"{WIDGET_PREFIX}newtag_{slug}"
     save_args = (
-        (participant_id, trial_id, annotation_screen),
+        (participant_id, trial_id, scoped_screen),
         (star_key, tags_key, note_key),
     )
 
@@ -195,7 +362,7 @@ def render_trial_annotations(
         # Said in the editor of the reading it is about, until another
         # reading's editor (or another scope's) is the one on screen.
         receipt = st.session_state.get(RECEIPT_KEY)
-        reading = _receipt_reading(participant_id, trial_id, annotation_screen)
+        reading = _receipt_reading(participant_id, trial_id, scoped_screen)
         if receipt and tuple(receipt[:2]) == (
             st.session_state.get(OWNER_KEY),
             reading,
@@ -275,7 +442,7 @@ def render_trial_annotations(
             star=star,
             tags=tags,
             note=note,
-            screen_id=annotation_screen,
+            screen_id=scoped_screen,
         )
         # The destination is a content-width button on the caption's row, not
         # a full-width one, so the sentence leads into it.
@@ -542,6 +709,9 @@ def _annotations_frame(
             "Favorite": [r["star"] for r in records],
             "Tags": [r["tags"] for r in records],
             "Note": [r["note"] for r in records],
+            "Flagged fixations": [
+                list(cast("list[str]", r.get(FLAGS_FIELD) or [])) for r in records
+            ],
             "In dataset": [
                 (str(r["participant_id"]), str(r["trial_id"])) in trials
                 for r in records
@@ -550,6 +720,8 @@ def _annotations_frame(
     )
     if not frame["Screen"].astype(bool).any():
         frame = frame.drop(columns="Screen")
+    if not frame["Flagged fixations"].astype(bool).any():
+        frame = frame.drop(columns="Flagged fixations")
     if frame["In dataset"].all():
         frame = frame.drop(columns="In dataset")
     return frame
@@ -698,6 +870,10 @@ def render_dataset_annotations(
             **column_config,
             "Favorite": st.column_config.CheckboxColumn("Favorite", width="small"),
             "Tags": st.column_config.ListColumn("Tags"),
+            "Flagged fixations": st.column_config.ListColumn(
+                "Flagged fixations",
+                help="Fixations flagged for review, by fixation ID.",
+            ),
             "Note": st.column_config.TextColumn("Note", width="large"),
             "In dataset": st.column_config.CheckboxColumn(
                 "In dataset",

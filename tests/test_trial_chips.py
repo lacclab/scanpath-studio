@@ -194,7 +194,8 @@ def test_every_summary_field_is_still_pickable():
 
 def test_a_summary_field_renders_as_a_column_not_a_popover(monkeypatch):
     """The chip table gives a computed field a column exactly as it does a data
-    column, and returns nothing for a popover to show."""
+    column, and returns the chips it drew (for their right-click menus), not
+    rows for a popover to show."""
     import pandas as pd
 
     from scanpath_studio import tabs
@@ -219,7 +220,7 @@ def test_a_summary_field_renders_as_a_column_not_a_popover(monkeypatch):
         ["@reading_time_s", "@fixation_count"],
     )
 
-    assert result is None
+    assert [entry.col for entry in result] == ["@reading_time_s", "@fixation_count"]
     table = " ".join(written)
     assert ">Total fixation time (s)</th>" in table and ">12.3</td>" in table
     assert ">Number of fixations</th>" in table and ">154</td>" in table

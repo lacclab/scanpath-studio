@@ -51,6 +51,7 @@ from tests.conftest import (
     infer_raw_gaze_schema,
     open_dataset_editor,
     pin_view,
+    widget_named,
 )
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -991,22 +992,22 @@ class TestRecoveryCachePanelFlow:
         size and folder, and its own 🗑
         deletes its files — only after a confirmation, and only its files —
         and **Select dataset** stops offering it."""
-        from scanpath_studio import datasets
+        from scanpath_studio import potec
         from scanpath_studio.constants import POTEC_CHOICE
 
-        potec = tmp_path / "downloads" / "PoTeC"
-        tsv = potec / "eyetracking_data" / "scanpaths" / "reader1.tsv"
+        folder = tmp_path / "downloads" / "PoTeC"
+        tsv = folder / "eyetracking_data" / "scanpaths" / "reader1.tsv"
         tsv.parent.mkdir(parents=True)
         tsv.write_bytes(b"x" * 2048)
-        (potec / "notes.txt").write_text("mine")
+        (folder / "notes.txt").write_text("mine")
         from scanpath_studio.persistence import save_state
         from tests.test_persistence import _dataset
 
         save_state({"_datasets": {"Corpus": _dataset()}}, tmp_path / "cache")
-        monkeypatch.setenv("SCANPATH_STUDIO_DOWNLOAD_DIR", str(potec.parent))
+        monkeypatch.setenv("SCANPATH_STUDIO_DOWNLOAD_DIR", str(folder.parent))
         monkeypatch.setenv("SCANPATH_LOCAL_FS", "1")
         monkeypatch.setattr(
-            datasets,
+            potec,
             "potec_present",
             lambda root: (Path(root) / "eyetracking_data").is_dir(),
         )
@@ -1016,7 +1017,7 @@ class TestRecoveryCachePanelFlow:
         assert {"Dataset downloads", "Your session"} <= {h.value for h in at.subheader}
         assert "**Corpus** · " in body
         assert "**PoTeC**" in body
-        assert any(f"2.0 KB · `{potec}`" in c.value for c in at.caption)
+        assert any(f"2.0 KB · `{folder}`" in c.value for c in at.caption)
         assert POTEC_CHOICE in at.session_state["_data_source_entries"]
 
         at.button(key="saved_here_delete_0").click()
@@ -1030,7 +1031,7 @@ class TestRecoveryCachePanelFlow:
         _rerun(at, view=VIEW_DATA)
         assert not at.exception, at.exception
         assert not tsv.exists()
-        assert (potec / "notes.txt").is_file()
+        assert (folder / "notes.txt").is_file()
         assert "Deleted the downloaded PoTeC (2.0 KB)" in " ".join(
             str(t.value) for t in at.toast
         )
@@ -1221,13 +1222,39 @@ class TestAddDatasetMenu:
                     if source == HEBREW_SAMPLE_CHOICE
                     else line.x.is_monotonic_increasing
                 )
-        _rerun(at, view=VIEW_DATA)
-        assert "My example" in _dataset_names(at)
-        # Editing the saved drawing, the header button discards: ✕ Cancel.
-        at.session_state["_author_editing"] = "My example"
-        at.run(timeout=60)
+        # The figure's Edit drawing action opens the saved dataset itself.
+        at.button(key="edit_drawing_btn").click().run(timeout=60)
         _clean(at)
         assert at.button(key="cancel_authoring").label == "✕ Cancel"
+        assert widget_named(at.button, "Save changes")
+        at.button(key="cancel_authoring").click().run(timeout=60)
+        _rerun(at, view=VIEW_DATA)
+        assert "My example" in _dataset_names(at)
+        assert at.button(key="data_edit_current").label == "Edit drawing"
+
+    def test_closing_a_draft_returns_to_the_sample_and_both_menus_resume_it(self):
+        at = _boot(synthetic=True)
+        assert not any(b.key == "edit_drawing_btn" for b in at.button)
+        _open_hand_drawn_sample(at, HEBREW_SAMPLE_CHOICE)
+        assert at.button(key="add_manual_dataset_btn").label == "Draw a scanpath"
+        at.button(key="add_manual_dataset_btn").click().run(timeout=60)
+        at.text_area(key=editor_key(at, "author_text")).set_value("First draft").run(
+            timeout=60
+        )
+        at.button(key="cancel_authoring").click().run(timeout=60)
+        _clean(at)
+        assert at.selectbox(key="data_source_picker").value == HEBREW_SAMPLE_CHOICE
+        assert at.button(key="add_manual_dataset_btn").label == "Resume drawing"
+        _rerun(at, view=VIEW_DATA)
+        resume = at.button(key="create_manual_scanpath_btn")
+        assert resume.label == "Resume drawing"
+        resume.click().run(timeout=60)
+        _clean(at)
+        assert at.text_area(key=editor_key(at, "author_text")).value == "First draft"
+        _rerun(at, view=VIEW_DATA)
+        _clean(at)
+        assert at.button(key="data_open_in_scanpath")
+        assert not any(b.key == "data_edit_current" for b in at.button)
 
     def test_editable_sample_and_manual_draft_are_independent(self):
         from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE
@@ -1242,8 +1269,7 @@ class TestAddDatasetMenu:
         assert not any(t.key == "author_text" for t in at.text_area)
         assert not any(b.key == "cancel_authoring" for b in at.button)
         assert any(s.label.startswith("Select trial") for s in at.selectbox)
-        at.session_state["_author_editing"] = MANUAL_SAMPLE_CHOICE
-        at.run(timeout=60)
+        at.button(key="edit_drawing_btn").click().run(timeout=60)
         _clean(at)
         assert (
             at.text_area(key=editor_key(at, "author_text")).value
@@ -1285,7 +1311,8 @@ class TestAddDatasetMenu:
             == "An edited example."
         )
 
-    def test_draw_this_reading_opens_the_selected_example_reading(self):
+    @pytest.mark.parametrize("view", [VIEW_SCANPATH, VIEW_DATA])
+    def test_draw_this_reading_opens_the_selected_example_reading(self, view):
         from scanpath_studio.constants import EXAMPLE_CHOICE
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
@@ -1295,13 +1322,54 @@ class TestAddDatasetMenu:
         at.run(timeout=60)
         _clean(at)
         assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
-        _rerun(at, view=VIEW_DATA)
-        at.button(key="data_draw_example_reading").click().run(timeout=60)
+        if view == VIEW_DATA:
+            _rerun(at, view=VIEW_DATA)
+        widget_named(at.button, "Draw this reading").click().run(timeout=60)
         _clean(at)
         assert at.session_state["data_source_choice"] == AUTHOR_CHOICE
         text = at.text_area(key=editor_key(at, "author_text")).value
         assert text.startswith("A small bakery")
         assert len(at.session_state["_authored_events_frame"]) > 10
+
+    def test_trying_a_sentence_and_clearing_its_fixations_are_undoable(self):
+        at = _boot(synthetic=True)
+        at.button(key="add_manual_dataset_btn").click().run(timeout=60)
+        _clean(at)
+
+        def passage():
+            return at.text_area(key=editor_key(at, "author_text")).value
+
+        def click(label):
+            widget_named(at.button, label).click().run(timeout=60)
+            _clean(at)
+
+        def check_without_fixations(text):
+            assert passage() == text
+            assert at.session_state["_authored_events_frame"].empty
+            assert widget_named(at.button, "Save dataset").disabled
+
+        check_without_fixations("")
+        click("Try a sentence")
+        sentence = passage()
+        assert sentence.strip()
+        assert all(b.disabled for b in at.button if b.label == "Try a sentence")
+        check_without_fixations(sentence)
+        click("Undo")
+        check_without_fixations("")
+        click("Redo")
+        check_without_fixations(sentence)
+
+        click("Add one fixation per word")
+        drawn = at.session_state["_authored_events_frame"].copy()
+        assert drawn["word_id"].tolist() == list(range(1, len(sentence.split()) + 1))
+        assert not widget_named(at.button, "Save dataset").disabled
+        click("Clear fixations")
+        check_without_fixations(sentence)
+        click("Undo")
+        pd.testing.assert_frame_equal(at.session_state["_authored_events_frame"], drawn)
+        assert not widget_named(at.button, "Save dataset").disabled
+        click("Redo")
+        check_without_fixations(sentence)
 
     def test_starting_from_an_example_reading_can_be_undone(self):
         at = _boot(synthetic=True)
@@ -1481,9 +1549,9 @@ class TestAuthoringEditorFlow:
             before[["fixation_id", "x", "y", "duration_ms"]]
         )
         assert any("target word" in str(w.value) for w in at.warning)
-        next(
-            b for b in at.button if b.label == "Reset to one fixation per word"
-        ).click().run(timeout=60)
+        widget_named(at.button, "Reset to one fixation per word").click().run(
+            timeout=60
+        )
         _clean(at, "after resetting the fixations:")
         after = at.session_state["_authored_events_frame"]
         assert len(after) == 3

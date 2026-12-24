@@ -200,8 +200,57 @@ def write_link(state: Mapping[str, Any], data_choice: str | None = None) -> str:
             "participant_id": TRIAL[0],
             "trial_id": TRIAL[1],
         }
-        query, _ = url_state._build_share_query(data_choice or DEMO_CHOICE)
+        query, _ = url_state.share_link_query(data_choice or DEMO_CHOICE)
     return query
+
+
+def current_link_defaults() -> dict[str, Any]:
+    """Today's defaults, as `link_defaults.json` holds a version: what an
+    unchanged session writes and Share leaves out, what a complete link leaves
+    out as well, each palette's own, and the trial summary's fields.
+
+    Not in it: what a gated feature owns, and the screen a dataset declares."""
+    from urllib.parse import parse_qsl
+
+    from scanpath_studio import controls, presets
+    from scanpath_studio.dataset_setup import SETUP_DEFAULTS
+    from scanpath_studio.figure_style import PALETTES
+    from scanpath_studio.trial_filters_ui import DEFAULT_SUMMARY_FIELDS
+    from scanpath_studio.view_links import GATED_URL_PARAMS, settings_params
+    from scanpath_studio.view_request import encode_link
+
+    implied_params = {*sk.SETUP_PARAMS, *sk.COMPARE_STYLE_PARAMS}
+    never = {*sk.URL_OPTIONAL_PARAMS, *GATED_URL_PARAMS} - implied_params
+
+    def written(state: Mapping[str, Any]) -> dict[str, str]:
+        params = {k: v for k, v in settings_params(state).items() if k not in never}
+        wire = dict(parse_qsl(encode_link(params), keep_blank_values=True))
+        del wire["v"]
+        return wire
+
+    with fake_streamlit():
+        settings = {
+            name: text
+            for name, text in written(controls.fresh_settings()).items()
+            if name not in implied_params
+        }
+        implied = written({**SETUP_DEFAULTS, **controls.compare_style_defaults()})
+        palettes = {
+            name: {
+                param: text
+                for param, text in written(
+                    presets.palette_state(name, include_compare=True)
+                ).items()
+                if {**settings, **implied}.get(param) != text
+            }
+            for name in PALETTES
+        }
+    return {
+        "settings": settings,
+        "implied": implied,
+        "palettes": {name: own for name, own in palettes.items() if own},
+        "summary_fields": list(DEFAULT_SUMMARY_FIELDS),
+    }
 
 
 def open_link_in_app(query: str) -> dict[str, Any]:
@@ -732,18 +781,38 @@ def format_versions() -> dict[str, int]:
     }
 
 
+def released_link_defaults() -> int:
+    """The last version of the link defaults that a release wrote into links."""
+    from urllib.parse import parse_qsl
+
+    from scanpath_studio.link_defaults import link_version
+
+    links = (
+        case["query"]
+        for path in GOLDEN.glob("v*/links.json")
+        for case in json.loads(path.read_text(encoding="utf-8")).values()
+    )
+    return max((link_version(dict(parse_qsl(q))) or 0 for q in links), default=0)
+
+
 def format_dir(name: str, version: int) -> Path:
     return FORMATS / f"{name}-v{version}"
 
 
 def write_annotations_file() -> str:
-    """The annotations file 🗂️ Data → Annotations exports: favorites, tags
-    and notes on two demo readings, one of them on a screen of its own."""
+    """The annotations file 🗂️ Data → Annotations exports: favorites, tags,
+    notes and flagged fixations on two demo readings, one of them on a screen
+    of its own."""
     import scanpath_studio.annotations as annotations_mod
     from scanpath_studio.constants import DEMO_CHOICE
 
     store = {
-        TRIAL: {"star": True, "tags": ["Review", "skim"], "note": "regression?"},
+        TRIAL: {
+            "star": True,
+            "tags": ["Review", "skim"],
+            "note": "regression?",
+            "flags": ["3", "12"],
+        },
         (*TRIAL, SCREEN): {"star": False, "tags": ["Paragraph"], "note": ""},
         OTHER: {"star": True, "tags": [], "note": "clean reading"},
     }
@@ -810,6 +879,17 @@ def read_settings_view(config: dict) -> dict[str, Any]:
 #: The per-reading fields a recipe loads a reading with: never read from or
 #: written to a settings file, so the captures leave them out of C and D.
 _RECIPE_ONLY_FIELDS = frozenset({"files", "found_in_samples"})
+#: B's `ReadingFiles` fields as the captures froze them. A field added since
+#: is not in any capture, and no settings file fills one (`saved_view` never
+#: reads B's files), so a capture has nothing to pin it to.
+_CAPTURED_FILE_FIELDS = (
+    "words",
+    "fixations",
+    "raw_gaze",
+    "schemas",
+    "caveats",
+    "samples_only",
+)
 
 
 def _flat_comparison(compare: Any) -> dict[str, Any]:
@@ -834,7 +914,7 @@ def _flat_comparison(compare: Any) -> dict[str, Any]:
         "dataset": b.dataset or "",
         "canvas": b.canvas,
         "found_in_samples": b.found_in_samples,
-        **dataclasses.asdict(b.files),
+        **{name: getattr(b.files, name) for name in _CAPTURED_FILE_FIELDS},
         "extras": [reading(extra) for extra in compare.extras],
         "layout": compare.layout,
         "compare_stimulus": compare.compare_stimulus,

@@ -42,6 +42,7 @@ from scanpath_studio.data import (
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.illustration import illustration_reasons
+from scanpath_studio.link_defaults import expand
 from scanpath_studio.readings import reading_key
 from scanpath_studio.trial_picker import combo_source
 from tests.conftest import APP_SCRIPT, editor_key
@@ -1123,7 +1124,7 @@ class TestScanpathView:
         params = dict(parse_qsl(query))
         pid, tid = _key(raw_gaze)
         assert params["trial_id"] == tid
-        assert params["show_raw_gaze"] == "0"
+        assert expand(params)["show_raw_gaze"] == "0"
 
         recipient = AppTest.from_file(APP_SCRIPT, default_timeout=180)
         for name, value in params.items():

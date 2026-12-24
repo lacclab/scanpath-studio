@@ -17,7 +17,7 @@ and manage saved work without opening the app:
 | [`recipe`](#recipe) | Recreate a Corpus Analysis table and its chart from its saved recipe |
 | [`add`](#add) | Add your tables to the app's dataset list |
 | [`remove`](#remove) | Remove a dataset you added from that list |
-| [`annotations`](#annotations) | Read or write a dataset's favorites, tags and notes |
+| [`annotations`](#annotations) | Read or write a dataset's favorites, tags, notes and fixations flagged for review |
 | [`open`](#open) | Open the app on a dataset you added, at a reading and figure |
 | [`cache`](#cache) | Show or clear the recovery cache |
 | [`version`](#version) | Show the build, and whether a newer release is out |
@@ -105,6 +105,10 @@ scanpath-studio render \
 # A draft file saved from the app's Draw a scanpath screen
 scanpath-studio render --authoring authored-scanpath.json -o authored.html
 
+# For a multi-trial draft, list the IDs and choose one reading
+scanpath-studio render --authoring readings.json --list-trials
+scanpath-studio render --authoring readings.json -p P02 -t authored-2 -o second.html
+
 # A public dataset, loaded as the app loads it (downloaded on first use)
 scanpath-studio render --potec ./potec --list-trials
 scanpath-studio render --onestop ./onestop --onestop-variant public \
@@ -113,8 +117,8 @@ scanpath-studio render --onestop ./onestop --onestop-variant public \
 ```
 
 The Python API loads the same datasets with
-[`load_potec`][scanpath_studio.datasets.load_potec] and
-[`load_onestop`][scanpath_studio.datasets.load_onestop].
+[`load_potec`][scanpath_studio.potec.load_potec] and
+[`load_onestop`][scanpath_studio.onestop.load_onestop].
 
 ### Common tasks
 
@@ -200,8 +204,9 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | leave out the A/B legend | `--no-compare-legend` |
 | give B a separate stimulus image (side by side or stacked) | `--stimulus-image-b PATH`, with `--stimulus-image-size-b WxH` / `--stimulus-image-origin-b X,Y` |
 | take B from another dataset | `--compare-words PATH… --compare-fixations PATH…`, plus `--compare-raw-gaze PATH…` and `--compare-dataset-name NAME` |
-| take C or D from another dataset | `--compare-words-c PATH… --compare-fixations-c PATH…`, plus `--compare-raw-gaze-c`, `--compare-word-schema-c` / `--compare-fix-schema-c` / `--compare-raw-gaze-schema-c`, `--compare-dataset-name-c` and `--compare-canvas-c`, read as B's are; the same with `-d` for D |
+| take C or D from another dataset | `--compare-words-c PATH… --compare-fixations-c PATH…`, plus `--compare-raw-gaze-c`, `--compare-word-schema-c` / `--compare-fix-schema-c` / `--compare-raw-gaze-schema-c`, `--compare-derive-c` / `--compare-derive-split-c`, `--compare-dataset-name-c` and `--compare-canvas-c`, read as B's are; the same with `-d` for D |
 | map B's columns yourself | `--compare-word-schema JSON`, `--compare-fix-schema JSON`, `--compare-raw-gaze-schema JSON`, as `--word-schema` and its siblings map A's |
+| read B's IDs from its file names | `--compare-derive REGEX` / `--compare-derive-split _`, as `--derive` reads A's |
 | set the two screen sizes | `--canvas WxH`, `--compare-canvas WxH` |
 | replay both on one clock | add `--animate` (an `.html`, `.gif` or `.mp4` output) |
 
@@ -264,6 +269,9 @@ generated 500 Hz samples. Add `--animate` to replay timestamped screen positions
 The current point disappears during tracking loss unless you pass `--gaze-hold`.
 `--show-raw-gaze-legend` names the samples in the legend, which they leave out by default. For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position
 reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
+
+One reading's samples are colored by time. `--raw-gaze-color-mode one-color` draws
+them all in `--raw-gaze-color`.
 
 ```bash
 scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragraph \
@@ -542,7 +550,9 @@ scanpath-studio open "Pilot 3" -p p07 -t t12
 scanpath-studio open "Pilot 3" -p p07 -t t12 --heatmap --saccade-style dash --print
 ```
 
-The link is the one :material/share: **Share** → **Link** writes for the same view.
+:material/share: **Share** → **Code** → **Open it in the app** writes this command
+for the view on screen, and names anything it leaves out. The link is the one
+**Share** → **Link** writes for the same reading and figure settings.
 Settings it leaves out keep the values the app has. It names the dataset, so a
 dataset you added opens only where it was added. A link carries no file: `render`'s
 input, output and `--stimulus-image` flags are refused, and
@@ -564,7 +574,7 @@ print(cli_reference("open"))
 
 ## annotations
 
-`annotations` reads and writes the favorites, tags and notes on a dataset: one you
+`annotations` reads and writes the favorites, tags, notes and fixations flagged for review on a dataset: one you
 added, or a built-in or public one such as `"Sample data"`. `export` writes the same `annotations.json` as **Data Management →
 Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and
 `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by

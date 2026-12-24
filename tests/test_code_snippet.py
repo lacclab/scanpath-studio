@@ -18,6 +18,7 @@ import pytest
 from scanpath_studio import api, cli, url_state
 from scanpath_studio import code_snippet as cs
 from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
+from scanpath_studio.corpora import CORPORA
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import palette_slug
 from tests.conftest import (
@@ -618,7 +619,7 @@ def test_an_animation_carries_its_playback_settings():
     [
         (cs.SnippetSource(kind=cs.SOURCE_DEMO), "load_sample_data()", "--sample"),
         (
-            cs.SnippetSource(kind=cs.SOURCE_POTEC, options={"root": "d/PoTeC"}),
+            cs.SnippetSource(kind="potec", options={"root": "d/PoTeC"}),
             "load_potec(",
             "--potec d/PoTeC",
         ),
@@ -1581,7 +1582,7 @@ def test_an_uploaded_dataset_maps_to_the_unnameable_source():
 
 def test_a_onestop_regime_carries_its_regime_and_every_part():
     """The dataset is the regime, whatever the session's leftover keys."""
-    from scanpath_studio import datasets
+    from scanpath_studio import onestop
     from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
 
     source = _resolve_source(
@@ -1592,8 +1593,7 @@ def test_a_onestop_regime_carries_its_regime_and_every_part():
     )
     assert source.kind == cs.SOURCE_ONESTOP
     assert source.options["regime"] == "repeated"
-    assert source.options["variant"] == "public"
-    assert source.options["parts"] == datasets.onestop_regime_parts("repeated")
+    assert source.options["parts"] == onestop.onestop_regime_parts("repeated")
     assert source.options["root"] == "/data/OneStop"
 
 
@@ -2240,10 +2240,10 @@ def test_a_session_set_b_says_how_to_load_it(monkeypatch):
         "session_state",
         {"_datasets": {"Set": {"source_recipe": {"multipleye": {"root": None}}}}},
     )
-    schemas, caveats = url_state.second_dataset_load("Set")
-    assert schemas == {}
-    assert "MultiplEYE session set" in caveats[0]
-    assert url_state.second_dataset_load("PoTeC") == ({}, ())
+    files = url_state.second_dataset_load("Set")
+    assert files.schemas == {}
+    assert "MultiplEYE session set" in files.caveats[0]
+    assert url_state.second_dataset_load("PoTeC") == ReadingFiles()
 
 
 def test_bs_tables_need_a_comparison(demo_trial, tmp_path):
@@ -3064,8 +3064,7 @@ def test_render_args_hand_their_schemas_to_the_snippet_source():
 
     args = argparse.Namespace(
         authoring=None,
-        potec=None,
-        onestop=None,
+        **{corpus.key: None for corpus in CORPORA},
         multipleye=None,
         words=["w.csv"],
         fixations=["f.csv"],

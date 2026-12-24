@@ -14,7 +14,7 @@ import pytest
 import scanpath_studio as sps
 from scanpath_studio import data as data_module
 from scanpath_studio import datasets as datasets_module
-from scanpath_studio import progress
+from scanpath_studio import onestop, potec, progress
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.plots import make_scanpath_figure
 from tests.multipleye_fixtures import IMAGE, MONITOR, OFF_X, OFF_Y, write_screen_config
@@ -604,9 +604,7 @@ def potec_root(tmp_path):
 
 
 def test_load_potec(potec_root):
-    words, fixations = datasets_module.load_potec(
-        potec_root, texts=["b0"], names="canonical"
-    )
+    words, fixations = potec.load_potec(potec_root, texts=["b0"], names="canonical")
 
     # stimulus words broadcast across both readers
     assert set(words["participant_id"]) == {"0", "1"}
@@ -639,7 +637,7 @@ def test_load_potec(potec_root):
 
 
 def test_load_potec_reader_subset(potec_root):
-    words, fixations = datasets_module.load_potec(
+    words, fixations = potec.load_potec(
         potec_root, readers=[1], texts=["b0"], names="canonical"
     )
     assert set(fixations["participant_id"]) == {"1"}
@@ -656,7 +654,7 @@ def test_the_app_maps_potec_trials_as_reader_and_text(potec_root, monkeypatch):
     from tests.conftest import APP_SCRIPT, pin_data_view
 
     label = next(k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
-    frames = datasets_module.potec_raw_frames(potec_root, texts=["b0"])
+    frames = potec.potec_raw_frames(potec_root, texts=["b0"])
     monkeypatch.setitem(
         dataset_registry.PUBLIC_DATASET_REGISTRY[label],
         "loader",
@@ -675,18 +673,18 @@ def test_the_app_maps_potec_trials_as_reader_and_text(potec_root, monkeypatch):
     assert at.session_state["col_map_fix_trial"] == ["reader_id", "text_id"]
     assert at.session_state["col_map_words_trial"] == ["text_id"]
     rows = at.session_state[app.DATASET_TABLE_ROWS_KEY]
-    potec = next(r for r in rows if r["_token"] == label)
-    assert (potec["Participants"], potec["Trials"], potec["Words"]) == (2, 2, 4)
+    row = next(r for r in rows if r["_token"] == label)
+    assert (row["Participants"], row["Trials"], row["Words"]) == (2, 2, 4)
 
 
 def test_load_potec_unknown_text(potec_root):
     with pytest.raises(ValueError, match="Unknown PoTeC text ids"):
-        datasets_module.load_potec(potec_root, texts=["z9"], names="canonical")
+        potec.load_potec(potec_root, texts=["z9"], names="canonical")
 
 
 def test_load_potec_missing_data_message(tmp_path):
     with pytest.raises(FileNotFoundError, match="download=True"):
-        datasets_module.load_potec(tmp_path, texts=["b0"], names="canonical")
+        potec.load_potec(tmp_path, texts=["b0"], names="canonical")
 
 
 def test_potec_reports_each_fixation_file(potec_root, monkeypatch):
@@ -696,7 +694,7 @@ def test_potec_reports_each_fixation_file(potec_root, monkeypatch):
     snapshot, since a cancel checkpoint needs the intermediate reports to
     actually have happened, in order, one per file. The first, "0 of 2", comes
     before any file is read (see the next test)."""
-    from scanpath_studio.datasets import potec_raw_frames
+    from scanpath_studio.potec import potec_raw_frames
 
     calls = []
     real_report = progress.report
@@ -726,16 +724,16 @@ def test_a_potec_load_has_reported_before_its_first_fixation_file(
     only *after* each file hides its first file — for OneStop, a whole report —
     behind the delay. So a reader reports "0 of N" before it reads anything."""
     seen = []
-    real_read = datasets_module._read_potec_tsv
+    real_read = potec._read_potec_tsv
 
     def _read(path):
         if "eyetracking_data" in Path(path).parts:
             seen.append(_state_of_the_active_task())
         return real_read(path)
 
-    monkeypatch.setattr(datasets_module, "_read_potec_tsv", _read)
+    monkeypatch.setattr(potec, "_read_potec_tsv", _read)
     with progress.task(("t", "potec-first"), title="Loading PoTeC"):
-        datasets_module.potec_raw_frames(potec_root, texts=["b0"])
+        potec.potec_raw_frames(potec_root, texts=["b0"])
     assert seen[0] == (True, 0, 2, "files")
 
 
@@ -743,15 +741,15 @@ def test_a_onestop_load_has_reported_before_its_first_report(
     onestop_offline, tmp_path, monkeypatch
 ):
     seen = []
-    real_read = datasets_module._read_onestop_part
+    real_read = onestop._read_onestop_part
 
     def _read(*args, **kwargs):
         seen.append(_state_of_the_active_task())
         return real_read(*args, **kwargs)
 
-    monkeypatch.setattr(datasets_module, "_read_onestop_part", _read)
+    monkeypatch.setattr(onestop, "_read_onestop_part", _read)
     with progress.task(("t", "onestop-first"), title="Loading OneStop"):
-        datasets_module.onestop_raw_frames(tmp_path, regime="ordinary", download=True)
+        onestop.onestop_raw_frames(tmp_path, regime="ordinary", download=True)
     assert seen[0] == (True, 0, 2, "reports")
 
 
@@ -765,15 +763,15 @@ def test_potec_present(tmp_path):
     for d in (word_dir, char_dir, scan_dir):
         d.mkdir(parents=True)
     (scan_dir / "reader0_b0_scanpath.tsv").write_text("x\n", encoding="utf-8")
-    for text_id in datasets_module._POTEC_TEXTS:
+    for text_id in potec._POTEC_TEXTS:
         (word_dir / f"word_aoi_{text_id}.tsv").write_text("x\n", encoding="utf-8")
         (char_dir / f"{text_id}.ias").write_text("x\n", encoding="utf-8")
 
-    assert datasets_module.potec_present(root) is True
-    assert datasets_module.potec_present(tmp_path / "empty") is False
+    assert potec.potec_present(root) is True
+    assert potec.potec_present(tmp_path / "empty") is False
     # Missing even one text's AOI → the full-corpus load can't run → not present.
     (word_dir / "word_aoi_b0.tsv").unlink()
-    assert datasets_module.potec_present(root) is False
+    assert potec.potec_present(root) is False
 
 
 # ---------------------------------------------------------------------------
@@ -858,15 +856,13 @@ def _fake_onestop_reports(
     root, regime, parts=("Paragraph",), variant="public", shape="public"
 ):
     """Write minimal OneStop-shaped IA + fixation reports for regime + parts."""
-    root = datasets_module.Path(root)
+    root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     for part in parts:
         la, lb = _FAKE_ONESTOP_PART_LABELS[part]
         ia, fix = _fake_onestop_part_frames(part, la, lb, shape=shape)
-        ia_path = datasets_module._onestop_part_paths(root, "ia", regime, part, variant)
-        fix_path = datasets_module._onestop_part_paths(
-            root, "fixations", regime, part, variant
-        )
+        ia_path = onestop._onestop_part_paths(root, "ia", regime, part, variant)
+        fix_path = onestop._onestop_part_paths(root, "fixations", regime, part, variant)
         _write_csv_zip_with_macosx(ia_path, ia, ia_path.name.removesuffix(".zip"))
         _write_csv_zip_with_macosx(fix_path, fix, fix_path.name.removesuffix(".zip"))
 
@@ -877,15 +873,15 @@ def onestop_offline(monkeypatch):
 
     def fake_download(root, *, regime="ordinary", parts=None):
         _fake_onestop_reports(
-            root, regime, parts or list(datasets_module.ONESTOP_DEFAULT_PARTS)
+            root, regime, parts or list(onestop.ONESTOP_DEFAULT_PARTS)
         )
-        return datasets_module.Path(root)
+        return Path(root)
 
-    monkeypatch.setattr(datasets_module, "download_onestop", fake_download)
+    monkeypatch.setattr(onestop, "download_onestop", fake_download)
 
 
 def test_onestop_raw_frames_reads_macosx_zip(onestop_offline, tmp_path):
-    words, fixations = datasets_module.onestop_raw_frames(
+    words, fixations = onestop.onestop_raw_frames(
         tmp_path, regime="ordinary", download=True
     )
     # The __MACOSX cruft member must be filtered out, leaving the real CSV only.
@@ -896,7 +892,7 @@ def test_onestop_raw_frames_reads_macosx_zip(onestop_offline, tmp_path):
 
 
 def test_onestop_raw_frames_auto_detect_and_plot(onestop_offline, tmp_path):
-    words, fixations = datasets_module.onestop_raw_frames(
+    words, fixations = onestop.onestop_raw_frames(
         tmp_path, regime="repeated", download=True
     )
     ws = data_module.propose_word_schema(words)
@@ -911,21 +907,21 @@ def test_onestop_raw_frames_auto_detect_and_plot(onestop_offline, tmp_path):
 
 
 def test_onestop_present(onestop_offline, tmp_path):
-    assert datasets_module.onestop_present(tmp_path, regime="ordinary") is False
-    datasets_module.download_onestop(tmp_path, regime="ordinary")
-    assert datasets_module.onestop_present(tmp_path, regime="ordinary") is True
+    assert onestop.onestop_present(tmp_path, regime="ordinary") is False
+    onestop.download_onestop(tmp_path, regime="ordinary")
+    assert onestop.onestop_present(tmp_path, regime="ordinary") is True
     # A different regime's reports aren't there yet.
-    assert datasets_module.onestop_present(tmp_path, regime="repeated") is False
+    assert onestop.onestop_present(tmp_path, regime="repeated") is False
 
 
 def test_onestop_bad_regime():
     with pytest.raises(ValueError, match="regime must be one of"):
-        datasets_module.onestop_raw_frames("x", regime="bogus")
+        onestop.onestop_raw_frames("x", regime="bogus")
 
 
 def test_onestop_missing_report_message(tmp_path):
     with pytest.raises(FileNotFoundError, match="download=True"):
-        datasets_module.onestop_raw_frames(tmp_path, regime="ordinary")
+        onestop.onestop_raw_frames(tmp_path, regime="ordinary")
 
 
 class TestPinnedDownloads:
@@ -938,24 +934,20 @@ class TestPinnedDownloads:
         resources = {
             *(
                 r
-                for kinds in datasets_module._ONESTOP_FULL_OSF.values()
+                for kinds in onestop._ONESTOP_FULL_OSF.values()
                 for r in kinds.values()
             ),
-            *(
-                r
-                for kinds in datasets_module._ONESTOP_REGIMES.values()
-                for r in kinds.values()
-            ),
+            *(r for kinds in onestop._ONESTOP_REGIMES.values() for r in kinds.values()),
         }
-        assert resources == set(datasets_module._ONESTOP_OSF_SIZES)
+        assert resources == set(onestop._ONESTOP_OSF_SIZES)
 
     def test_a_pinned_url_names_its_version(self):
         pin = datasets_module.OsfFile("xkgfz", 1, 177_291_322)
         assert pin.url == "https://osf.io/download/xkgfz/?version=1"
-        for pin in datasets_module._POTEC_OSF_RESOURCES.values():
+        for pin in potec._POTEC_OSF_RESOURCES.values():
             assert f"/?version={pin.version}" in pin.url
-        commit = datasets_module._POTEC_REPO_COMMIT
-        assert len(commit) == 40 and f"/{commit}/" in datasets_module._POTEC_RAW_URL
+        commit = potec._POTEC_REPO_COMMIT
+        assert len(commit) == 40 and f"/{commit}/" in potec._POTEC_RAW_URL
 
     def test_a_download_of_another_size_is_refused_and_removed(
         self, monkeypatch, tmp_path
@@ -964,19 +956,15 @@ class TestPinnedDownloads:
             assert "?version=1" in url
             Path(dest).write_bytes(b"not the pinned file")
 
-        monkeypatch.setattr(datasets_module, "_fetch_to_file", fake_fetch)
+        monkeypatch.setattr(onestop, "fetch_to_file", fake_fetch)
         with pytest.raises(OSError, match="sent a different file"):
-            datasets_module.download_onestop(
-                tmp_path, regime="ordinary", parts=["Paragraph"]
-            )
+            onestop.download_onestop(tmp_path, regime="ordinary", parts=["Paragraph"])
         assert not list(tmp_path.glob("*.csv.zip"))
 
     def test_a_potec_archive_of_another_size_is_refused(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(
-            datasets_module, "_fetch_bytes", lambda url, *, detail: b"short"
-        )
+        monkeypatch.setattr(potec, "fetch_bytes", lambda url, *, detail: b"short")
         with pytest.raises(OSError, match="sent a different file"):
-            datasets_module.download_potec(tmp_path)
+            potec.download_potec(tmp_path)
         assert not (tmp_path / "eyetracking_data" / "scanpaths").exists()
 
 
@@ -1007,24 +995,22 @@ def test_download_onestop_atomic_and_skips_existing(monkeypatch, tmp_path):
 
     monkeypatch.setattr(datasets_module.urllib.request, "urlopen", fake_urlopen)
     # The fake reports are not the pinned files (see TestPinnedDownloads).
-    monkeypatch.setattr(datasets_module, "_check_download_size", lambda *a: None)
-    datasets_module.download_onestop(tmp_path, regime="ordinary")
+    monkeypatch.setattr(onestop, "check_download_size", lambda *a: None)
+    onestop.download_onestop(tmp_path, regime="ordinary")
 
-    ia = datasets_module.onestop_report_path(tmp_path, "ia", "ordinary")
-    fix = datasets_module.onestop_report_path(tmp_path, "fixations", "ordinary")
+    ia = onestop.onestop_report_path(tmp_path, "ia", "ordinary")
+    fix = onestop.onestop_report_path(tmp_path, "fixations", "ordinary")
     assert ia.is_file() and fix.is_file()
     assert not list(tmp_path.glob("*.part"))  # temp artifact renamed, not left
     assert len(calls) == 2
 
     # Re-run skips the reports already present (no new downloads).
-    datasets_module.download_onestop(tmp_path, regime="ordinary")
+    onestop.download_onestop(tmp_path, regime="ordinary")
     assert len(calls) == 2
 
 
 def test_onestop_default_part_is_paragraph(onestop_offline, tmp_path):
-    words, _ = datasets_module.onestop_raw_frames(
-        tmp_path, regime="ordinary", download=True
-    )
+    words, _ = onestop.onestop_raw_frames(tmp_path, regime="ordinary", download=True)
     assert set(words["part"]) == {"Paragraph"}
     # Single-part load keeps the plain (unfolded) paragraph id.
     assert set(words["unique_paragraph_id"]) == {_FAKE_ONESTOP_PARAGRAPH}
@@ -1033,7 +1019,7 @@ def test_onestop_default_part_is_paragraph(onestop_offline, tmp_path):
 def test_onestop_parts_are_screens_of_one_trial(onestop_offline, tmp_path):
     """A reading's parts are the *screens* of one trial, in presentation
     order — not one trial per part."""
-    words, fixations = datasets_module.load_onestop(
+    words, fixations = onestop.load_onestop(
         tmp_path,
         regime="ordinary",
         parts=["Title", "Paragraph"],
@@ -1068,14 +1054,14 @@ def test_onestop_qa_deduplicates(tmp_path):
             "IA_BOTTOM": [110.0, 110.0, 110.0],
         }
     )
-    root = datasets_module.Path(tmp_path)
+    root = Path(tmp_path)
     _write_csv_zip_with_macosx(
-        datasets_module.onestop_report_path(root, "ia", "ordinary", "QA"),
+        onestop.onestop_report_path(root, "ia", "ordinary", "QA"),
         ia,
         "ia_QA.csv",
     )
     _write_csv_zip_with_macosx(
-        datasets_module.onestop_report_path(root, "fixations", "ordinary", "QA"),
+        onestop.onestop_report_path(root, "fixations", "ordinary", "QA"),
         pd.DataFrame(
             {
                 "participant_id": ["p1"],
@@ -1088,9 +1074,7 @@ def test_onestop_qa_deduplicates(tmp_path):
         ),
         "fixations_QA.csv",
     )
-    words, _ = datasets_module.onestop_raw_frames(
-        tmp_path, regime="ordinary", parts=["QA"]
-    )
+    words, _ = onestop.onestop_raw_frames(tmp_path, regime="ordinary", parts=["QA"])
     # The exact-duplicate IA_ID=1 row is gone → 2 unique words.
     assert len(words) == 2
     assert list(words["IA_ID"]) == [1, 2]
@@ -1098,12 +1082,12 @@ def test_onestop_qa_deduplicates(tmp_path):
 
 def test_onestop_bad_part(tmp_path):
     with pytest.raises(ValueError, match="Unknown OneStop parts"):
-        datasets_module.onestop_raw_frames(tmp_path, parts=["Bogus"])
+        onestop.onestop_raw_frames(tmp_path, parts=["Bogus"])
 
 
 def test_onestop_bad_variant(tmp_path):
     with pytest.raises(ValueError, match="variant must be one of"):
-        datasets_module.onestop_raw_frames(tmp_path, variant="bogus")
+        onestop.onestop_raw_frames(tmp_path, variant="bogus")
 
 
 def test_onestop_lacclab_variant_paths(tmp_path):
@@ -1112,10 +1096,10 @@ def test_onestop_lacclab_variant_paths(tmp_path):
     _fake_onestop_reports(tmp_path, "ordinary", parts=["Paragraph"], variant="lacclab")
     # The lacclab file name has no regime suffix.
     assert (tmp_path / "ia_Paragraph.csv.zip").is_file()
-    assert datasets_module.onestop_present(
+    assert onestop.onestop_present(
         tmp_path, regime="ordinary", parts=["Paragraph"], variant="lacclab"
     )
-    words, _fixations = datasets_module.onestop_raw_frames(
+    words, _fixations = onestop.onestop_raw_frames(
         tmp_path, regime="ordinary", parts=["Paragraph"], variant="lacclab"
     )
     assert set(words["part"]) == {"Paragraph"}
@@ -1123,19 +1107,17 @@ def test_onestop_lacclab_variant_paths(tmp_path):
 
 
 def test_onestop_present_per_part(onestop_offline, tmp_path):
-    datasets_module.download_onestop(tmp_path, regime="ordinary", parts=["Paragraph"])
-    assert datasets_module.onestop_present(
-        tmp_path, regime="ordinary", parts=["Paragraph"]
-    )
+    onestop.download_onestop(tmp_path, regime="ordinary", parts=["Paragraph"])
+    assert onestop.onestop_present(tmp_path, regime="ordinary", parts=["Paragraph"])
     # A part that wasn't downloaded is reported missing.
-    assert not datasets_module.onestop_present(
+    assert not onestop.onestop_present(
         tmp_path, regime="ordinary", parts=["Paragraph", "Title"]
     )
 
 
 def test_load_onestop_normalized(onestop_offline, tmp_path):
     """The normalized headless loader returns plot-ready frames."""
-    words, fixations = datasets_module.load_onestop(
+    words, fixations = onestop.load_onestop(
         tmp_path,
         regime="ordinary",
         parts=["Paragraph"],
@@ -1158,9 +1140,9 @@ def test_load_onestop_normalized(onestop_offline, tmp_path):
 
 def _onestop_public_report(root, ia, fix, *, regime="ordinary", part="Paragraph"):
     """Write one public-shaped (ia, fixations) pair for ``part`` under ``root``."""
-    root = datasets_module.Path(root)
+    root = Path(root)
     for kind, frame in (("ia", ia), ("fixations", fix)):
-        path = datasets_module.onestop_report_path(root, kind, regime, part)
+        path = onestop.onestop_report_path(root, kind, regime, part)
         _write_csv_zip_with_macosx(path, frame, path.name.removesuffix(".zip"))
 
 
@@ -1203,7 +1185,7 @@ def _onestop_public_fixations(**overrides):
 def test_onestop_public_composes_a_unique_paragraph_id(onestop_offline, tmp_path):
     """The public reports carry no unique_paragraph_id; the loader builds one
     out of batch + article + paragraph + level, on both frames."""
-    words, fixations = datasets_module.onestop_raw_frames(
+    words, fixations = onestop.onestop_raw_frames(
         tmp_path, regime="ordinary", download=True
     )
     assert set(words["unique_paragraph_id"]) == {_FAKE_ONESTOP_PARAGRAPH}
@@ -1213,7 +1195,7 @@ def test_onestop_public_composes_a_unique_paragraph_id(onestop_offline, tmp_path
 def test_onestop_public_composes_a_unique_trial_id(onestop_offline, tmp_path):
     """…and a trial id under it: the reader and the paragraph. A regime is one
     reading, so the reading flag adds nothing to it."""
-    words, fixations = datasets_module.onestop_raw_frames(
+    words, fixations = onestop.onestop_raw_frames(
         tmp_path, regime="ordinary", download=True
     )
     assert set(words["unique_trial_id"]) == {_FAKE_ONESTOP_TRIAL}
@@ -1226,9 +1208,7 @@ def test_onestop_composed_ids_match_the_bundled_demo(onestop_offline, tmp_path):
     change identity depending on which of the two you opened."""
     from scanpath_studio import update_sample_data
 
-    words, _ = datasets_module.onestop_raw_frames(
-        tmp_path, regime="ordinary", download=True
-    )
+    words, _ = onestop.onestop_raw_frames(tmp_path, regime="ordinary", download=True)
     demo = update_sample_data.add_unique_ids(
         _onestop_public_words().assign(
             repeated_reading_trial=[False, False],
@@ -1284,7 +1264,7 @@ def test_onestop_paragraph_three_of_two_articles_is_two_texts(tmp_path):
         _onestop_public_words(article_id=[1, 27], paragraph_id=[3, 3]),
         _onestop_public_fixations(article_id=[1, 27], paragraph_id=[3, 3]),
     )
-    words, fixations = datasets_module.load_onestop(
+    words, fixations = onestop.load_onestop(
         tmp_path, regime="ordinary", names="canonical"
     )
     assert words["text_id"].nunique() == 2
@@ -1301,7 +1281,7 @@ def test_onestop_repeated_regime_ids_carry_no_reading_suffix(tmp_path):
         _onestop_public_fixations(repeated_reading_trial=[True, True]),
         regime="repeated",
     )
-    words, fixations = datasets_module.onestop_raw_frames(tmp_path, regime="repeated")
+    words, fixations = onestop.onestop_raw_frames(tmp_path, regime="repeated")
     assert set(words["unique_trial_id"]) == {_FAKE_ONESTOP_TRIAL}
     assert set(fixations["unique_trial_id"]) == {_FAKE_ONESTOP_TRIAL}
 
@@ -1315,9 +1295,7 @@ def test_onestop_repeated_reading_is_its_own_trial(tmp_path):
         _onestop_public_words(repeated_reading_trial=[0, 1], IA_ID=[1, 1]),
         _onestop_public_fixations(repeated_reading_trial=[0, 1]),
     )
-    words, _ = datasets_module.load_onestop(
-        tmp_path, regime="ordinary", names="canonical"
-    )
+    words, _ = onestop.load_onestop(tmp_path, regime="ordinary", names="canonical")
     assert words["text_id"].nunique() == 1
     assert set(words["trial_id"]) == {
         f"p1_False_{_FAKE_ONESTOP_PARAGRAPH}",
@@ -1332,7 +1310,7 @@ def test_onestop_keeps_the_lab_exports_own_paragraph_id(tmp_path):
     _fake_onestop_reports(
         tmp_path, "ordinary", parts=["Paragraph"], variant="lacclab", shape="lacclab"
     )
-    words, _ = datasets_module.onestop_raw_frames(
+    words, _ = onestop.onestop_raw_frames(
         tmp_path, regime="ordinary", parts=["Paragraph"], variant="lacclab"
     )
     assert set(words["unique_paragraph_id"]) == {"3_2_Adv_1"}
@@ -1345,7 +1323,7 @@ def test_onestop_without_the_composing_columns_is_left_alone(tmp_path):
     words = _onestop_public_words().drop(columns=["article_batch"])
     fixations = _onestop_public_fixations().drop(columns=["article_batch"])
     _onestop_public_report(tmp_path, words, fixations)
-    loaded, _ = datasets_module.onestop_raw_frames(tmp_path, regime="ordinary")
+    loaded, _ = onestop.onestop_raw_frames(tmp_path, regime="ordinary")
     assert "unique_paragraph_id" not in loaded.columns
     assert "unique_trial_id" not in loaded.columns
 
@@ -2853,8 +2831,8 @@ def test_a_missing_public_corpus_is_offered_but_disabled_never_loaded():
     assert not at.exception, at.exception
 
     options = {name: (ready, why) for name, ready, why in at.session_state["_options"]}
-    potec = next(name for name in options if "PoTeC" in name)
-    ready, why = options[potec]
+    choice = next(name for name in options if "PoTeC" in name)
+    ready, why = options[choice]
     assert ready is False
     assert "as the main dataset" in why  # names the fix, not just the failure
     assert at.session_state["_loaded_absent"] is None
@@ -2945,17 +2923,17 @@ def test_a_stored_upload_reports_the_setup_its_wizard_captured():
 
 
 def test_a_regime_lists_every_part_it_shows():
-    assert datasets_module.onestop_regime_parts("information_seeking") == [
-        p for p in datasets_module.ONESTOP_PARTS if p != "QA"
+    assert onestop.onestop_regime_parts("information_seeking") == [
+        p for p in onestop.ONESTOP_PARTS if p != "QA"
     ]
     # QA is Questions + Answers as one interest period — not a screen, so no
     # regime's dataset loads it.
-    for regime in datasets_module._ONESTOP_REGIME_FLAGS:
-        assert "QA" not in datasets_module.onestop_regime_parts(regime)
+    for regime in onestop._ONESTOP_REGIME_FLAGS:
+        assert "QA" not in onestop.onestop_regime_parts(regime)
     # Only the information-seeking regimes show the question first.
-    assert "Question_Preview" not in datasets_module.onestop_regime_parts("ordinary")
+    assert "Question_Preview" not in onestop.onestop_regime_parts("ordinary")
     with pytest.raises(ValueError, match="regime must be one of"):
-        datasets_module.onestop_regime_parts("speed_reading")
+        onestop.onestop_regime_parts("speed_reading")
 
 
 @pytest.mark.parametrize(
@@ -2990,9 +2968,7 @@ def test_an_all_regimes_part_is_cut_to_the_regime(tmp_path, regime, kept):
         regime=regime,
         part="QA",
     )
-    words, fixations = datasets_module.onestop_raw_frames(
-        tmp_path, regime=regime, parts=["QA"]
-    )
+    words, fixations = onestop.onestop_raw_frames(tmp_path, regime=regime, parts=["QA"])
     assert set(words["participant_id"]) == {kept}
     assert set(fixations["participant_id"]) == {kept}
 
@@ -3012,7 +2988,7 @@ def test_a_screen_only_one_report_has_is_dropped_not_fatal(tmp_path, caplog):
         part="Answers",
     )
     with caplog.at_level("WARNING", logger="scanpath_studio.datasets"):
-        words, fixations = datasets_module.load_onestop(
+        words, fixations = onestop.load_onestop(
             tmp_path,
             regime="ordinary",
             parts=["Paragraph", "Answers"],

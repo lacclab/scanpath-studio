@@ -20,10 +20,10 @@ import plotly.graph_objects as go
 from .column_names import humanize_column
 from .corpus_style import TREND_TRACE
 from .figure_style import (
+    CHART_FONT_FAMILY,
     COMPARISON_PALETTE,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_HEATMAP_COLORSCALE,
-    FONT_FAMILY,
     QUALITATIVE_PALETTE,
     TRENDLINE_COLOR,
 )
@@ -85,7 +85,7 @@ def make_trend_figure(
     if x_label is None:
         x_label = x_col.replace("_", " ").capitalize()
     fig = go.Figure()
-    font_settings = dict(family=font_family or FONT_FAMILY, size=base_font_size)
+    font_settings = dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size)
     if df is None or df.empty:
         fig.update_layout(
             template="plotly_white",
@@ -167,7 +167,7 @@ def _no_data_figure(
     fig = go.Figure()
     fig.update_layout(
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{title} (no data)",
         height=height,
     )
@@ -268,7 +268,7 @@ def make_small_multiples_figure(
         autosize=False,
         margin=dict(l=55, r=10, t=margin_top, b=margin_bottom),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=title,
         legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="right", x=1),
     )
@@ -331,7 +331,7 @@ def make_word_matrix_heatmap(
         autosize=False,
         margin=dict(l=120, r=10, t=50, b=45),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{measure_label} — {row_label} × word",
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title=row_label, autorange="reversed"),
@@ -440,7 +440,7 @@ def make_word_profile_figure(
         autosize=False,
         margin=dict(l=60, r=10, t=65, b=45),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=title,
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title=measure_label),
@@ -475,7 +475,7 @@ def make_feature_scatter_figure(
             base_font_size=base_font_size,
             height=height,
         )
-    font_settings = dict(family=font_family or FONT_FAMILY, size=base_font_size)
+    font_settings = dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size)
     fig = go.Figure()
     if categorical:
         cats = sorted(df["feature"].dropna().astype(str).unique())
@@ -623,7 +623,7 @@ def make_word_rate_figure(
         autosize=False,
         margin=dict(l=55, r=10, t=45, b=45),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title="Skip / regression-in rate per word",
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title="Rate", tickformat=".0%"),
@@ -747,7 +747,7 @@ def make_corpus_overview_figure(
         width=canvas_width,
         height=max(195, 82 + 25 * len(rows)),
         margin=dict(l=10, r=25, t=34 if truncated else 12, b=40),
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=dict(
             text=f"Highest {len(rows)} of {len(measured):,} means",
             font_size=base_font_size,
@@ -830,7 +830,7 @@ def make_distribution_figure(
         autosize=False,
         margin=dict(l=60, r=10, t=45, b=40),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{metric_label} distribution",
         yaxis=dict(title=metric_label),
         showlegend=False,
@@ -879,7 +879,7 @@ def make_density_scatter_figure(
         autosize=False,
         margin=dict(l=60, r=10, t=45, b=50),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{y_label} vs {x_label} (n = {x.size})",
         xaxis=dict(title=x_label),
         yaxis=dict(title=y_label),
@@ -944,7 +944,7 @@ def make_progression_figure(
         autosize=False,
         margin=dict(l=55, r=55, t=45, b=80),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title="Progressive vs regressive saccades per trial",
         barmode="stack",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
@@ -1013,7 +1013,7 @@ def make_paired_bars_figure(
         autosize=False,
         margin=dict(l=55, r=10, t=55, b=40),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"Group {aggregate}s per measure",
         legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="right", x=1),
         barmode="group",
@@ -1066,7 +1066,7 @@ def make_landing_curve_figure(
         autosize=False,
         margin=dict(l=55, r=10, t=45, b=50),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"Landing-position curve (n = {arr.size})",
         xaxis=dict(title=x_title),
         yaxis=dict(title="Count"),
@@ -1131,7 +1131,7 @@ def make_difference_profile_figure(
         autosize=False,
         margin=dict(l=60, r=10, t=50, b=45),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{measure_label}: {label_a} − {label_b} by word",
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title=f"Δ {measure_label}"),

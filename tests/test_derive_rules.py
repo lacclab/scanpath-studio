@@ -5,6 +5,7 @@ script, and Share → Code for a dataset whose mapping names derived columns."""
 from __future__ import annotations
 
 import json
+import shlex
 import warnings
 from pathlib import Path
 
@@ -14,9 +15,11 @@ import pytest
 import scanpath_studio.api as sps
 import scanpath_studio.code_snippet as cs
 from scanpath_studio import cli, persistence
+from scanpath_studio.compared_readings import ReadingFiles
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.derive_rules import api_rule, parse_derive
 from scanpath_studio.source_tables import REGEX_MODE, SPLIT_MODE
+from tests.conftest import APP_SCRIPT
 
 #: A pattern for one export per participant, named "<participant>_<table>".
 PARTICIPANT = r"(?P<participant>.+)_(fixations|all_gaze)$"
@@ -407,6 +410,10 @@ def test_an_added_dataset_keeps_its_rules_for_edit_and_share(
     assert set(namespace["fixations"]["participant"]) == {"User 1", "User 2"}
     argv = cs._upload_cli(source)
     assert argv.count("--derive") == 2
+    # A Corpus Analysis recipe of it replays the same lines.
+    from scanpath_studio.corpus_tab import _recipe_inputs
+
+    assert _recipe_inputs(entry, {})["derive"] == recipe["derive"]
 
 
 def test_a_dataset_whose_rules_cannot_be_read_still_says_to_recreate_them():
@@ -471,3 +478,273 @@ def test_an_edited_dataset_keeps_the_lines_its_copy_derives_with():
     assert cs.replayed_derive(recipe) == [
         {"table": "fixations", "pattern": PARTICIPANT}
     ]
+
+
+# -- a dataset compared with the first ----------------------------------------
+
+
+def _render_both_from_file_names(per_participant, tmp_path, *flags):
+    """``render`` comparing User 1 of the per-participant files with User 2
+    of a second copy of them, both named only by their file names."""
+    second = tmp_path / "second"
+    second.mkdir()
+    for path in Path(per_participant["fixations"]).parent.glob("*.csv"):
+        (second / path.name).write_text(path.read_text())
+    return [
+        "render",
+        "--fixations",
+        str(per_participant["fixations"]),
+        "--derive",
+        PARTICIPANT,
+        "-p",
+        "User 1",
+        "-t",
+        "t1",
+        "--canvas",
+        "1920x1080",
+        *flags,
+        "--compare-dataset-name",
+        "Second",
+        "--compare-canvas",
+        "1920x1080",
+        "--layout",
+        "side-by-side",
+        "--print-code",
+        "both",
+    ], second / "*.csv"
+
+
+def test_render_compare_derive_reads_bs_ids_and_writes_them(
+    per_participant, tmp_path, monkeypatch, capsys
+):
+    """B from a second dataset whose participants are only in its file names:
+    ``--compare-derive`` makes the IDs, and the printed recipe loads B with the
+    same rules, in Python and on the CLI, with nothing left to recreate."""
+    drawn: list = []
+    monkeypatch.setattr(sps, "save_figure", lambda fig, *_a, **_k: drawn.append(fig))
+    argv, second = _render_both_from_file_names(per_participant, tmp_path)
+    argv += [
+        "--compare-participant",
+        "User 2",
+        "--compare-trial",
+        "t1",
+        "--compare-fixations",
+        str(second),
+        "--compare-derive-split",
+        "_",
+        "--compare-derive",
+        PARTICIPANT,
+        "-o",
+        str(tmp_path / "b.html"),
+    ]
+    cli.main(argv)
+    assert len(drawn) == 1
+    printed = capsys.readouterr().out
+    python, _, command = printed.partition("scanpath-studio render")
+    assert "derive=[" in python.split("words_b, fixations_b")[1]
+    assert "{'split': '_'}" in python and repr(PARTICIPANT) in python
+    assert "recreate" not in printed
+    # The printed command draws the same figure again.
+    again = shlex.split("render" + command.replace("\\\n", " ").split("\n")[0])
+    assert "--compare-derive-split=_" in again
+    assert f"--compare-derive={PARTICIPANT}" in again
+    # A's own rules are written too.
+    assert f"--derive={PARTICIPANT}" in again
+    assert "derive=[" in python.split("words_b, fixations_b")[0]
+    cli.main([*again, "-o", str(tmp_path / "again.html")])
+    assert len(drawn) == 2
+
+
+def test_render_compare_derive_c_reads_c_s_own_ids(
+    per_participant, tmp_path, monkeypatch, capsys
+):
+    drawn: list = []
+    monkeypatch.setattr(sps, "save_figure", lambda fig, *_a, **_k: drawn.append(fig))
+    argv, second = _render_both_from_file_names(per_participant, tmp_path)
+    argv += [
+        "--compare-participant",
+        "User 2",
+        "--compare-trial",
+        "t1",
+        "--compare-extra",
+        "User 2:t1",
+        "--compare-fixations-c",
+        str(second),
+        "--compare-derive-c",
+        PARTICIPANT,
+        "--compare-dataset-name-c",
+        "Third",
+        "--compare-canvas-c",
+        "1920x1080",
+        "-o",
+        str(tmp_path / "c.html"),
+    ]
+    cli.main(argv)
+    names = {trace.name for trace in drawn[0].data if trace.name}
+    assert any("Third" in name and "User 2" in name for name in names)
+    printed = capsys.readouterr().out
+    assert "derive=[" in printed.split("words_c, fixations_c")[1]
+    assert f"--compare-derive-c={PARTICIPANT}" in shlex.split(
+        printed.replace("\\\n", " ")
+    )
+
+
+def test_compare_derive_without_its_tables_is_refused(per_participant, tmp_path):
+    argv, _ = _render_both_from_file_names(per_participant, tmp_path)
+    argv += ["-o", str(tmp_path / "refused.html")]
+    with pytest.raises(SystemExit, match="--compare-derive reads"):
+        cli.main(
+            [
+                *argv,
+                "--compare-participant",
+                "User 2",
+                "--compare-trial",
+                "t1",
+                "--compare-derive",
+                PARTICIPANT,
+            ]
+        )
+    with pytest.raises(SystemExit, match="--compare-derive-c reads"):
+        cli.main(
+            [
+                *argv,
+                "--compare-participant",
+                "User 2",
+                "--compare-trial",
+                "t1",
+                "--compare-extra",
+                "User 2:t1",
+                "--compare-derive-c",
+                PARTICIPANT,
+            ]
+        )
+
+
+def test_a_compared_dataset_added_with_rules_loads_with_them(
+    cache_dir, per_participant, monkeypatch
+):
+    """Share → Code for a B (C, D) of a dataset added with derive rules: the
+    rules go into its loads instead of a note to recreate its columns."""
+    import streamlit as st
+
+    from scanpath_studio import url_state
+
+    sps.add_dataset(
+        "Per participant",
+        fixations=per_participant["fixations"],
+        raw_gaze=per_participant["gaze"],
+        derive=PARTICIPANT,
+    )
+    session: dict = {}
+    assert persistence.restore_state(session, cache_dir)
+    monkeypatch.setattr(st, "session_state", session)
+    files = url_state.second_dataset_load("Per participant", letter="C")
+    assert files.derive == (
+        {"table": "fixations", "pattern": PARTICIPANT},
+        {"table": "raw_gaze", "pattern": PARTICIPANT},
+    )
+    assert not any("recreate" in caveat for caveat in files.caveats)
+    assert url_state.second_dataset_load("PoTeC") == ReadingFiles()
+
+
+def test_figure_code_writes_bs_derive_rules(per_participant):
+    out = sps.figure_code(
+        kind="comparison",
+        participant="p1",
+        trial="t1",
+        compare=("User 2", "t1"),
+        compare_dataset="Pilot",
+        compare_source_options={
+            "fixations": str(per_participant["fixations"]),
+            "derive": PARTICIPANT,
+        },
+        flavor="both",
+    )
+    python = out.split("words_b, fixations_b")[1]
+    assert f"derive=[\n        {PARTICIPANT!r}," in python
+    assert f"'--compare-derive={PARTICIPANT}'" in out
+    with pytest.raises(ValueError, match="named group"):
+        sps.figure_code(
+            kind="comparison",
+            compare=("User 2", "t1"),
+            compare_source_options={"fixations": "f.csv", "derive": "(participant)"},
+        )
+
+
+@pytest.mark.timeout(300)
+def test_the_app_writes_an_uploaded_bs_derive_rules():
+    """Compare B from a dataset whose IDs came from its file names: Share →
+    Code loads B's files with the import screen's lines as ``derive=`` rules,
+    in Python and on the CLI, and says nothing is left to recreate."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+
+    words, fixations = sps.build_authored_scanpath("Read this short line")
+    line = {
+        "table": "Fixations",
+        "column": "source_file",
+        "mode": REGEX_MODE,
+        "pattern": r"(?P<session>s\d+)",
+        "delimiter": None,
+        "lower": False,
+    }
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.session_state["_datasets"] = {
+        "Pilot": {
+            "words": words.assign(participant_id="reader", trial_id="t1"),
+            "fixations": fixations.assign(participant_id="reader", trial_id="t1"),
+            "raw_gaze": pd.DataFrame(),
+            "filter_fields": [],
+            "composite_trial_columns": [],
+            "source_recipe": {
+                "schemas": {"fixations": {"participant": "session"}},
+                "derived": ["session"],
+                "derive": [line],
+            },
+        }
+    }
+    at.session_state["single_compare_toggle"] = True
+    at.session_state[COMPARE_SOURCE_STATE_KEY] = "Pilot"
+    at.run()
+    assert not at.exception, at.exception
+    state = at.session_state[cs.SNIPPET_STATE_KEY]
+    assert state.compare.b.files.derive == (
+        {"table": "fixations", "pattern": r"(?P<session>s\d+)"},
+    )
+    demo = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
+    code = cs.reproduction_code(demo, state)
+    assert "derive=[" in code.python.split("words_b, fixations_b")[1]
+    assert "--compare-derive" in code.cli
+    assert not any("recreate" in caveat for caveat in code.caveats)
+
+
+def test_a_samples_only_b_s_rules_are_written_with_its_samples(
+    per_participant, tmp_path, monkeypatch, capsys
+):
+    """B with only raw gaze, its layer hidden: the recipe still loads B's
+    samples, which its ``--compare-derive`` reads."""
+    drawn: list = []
+    monkeypatch.setattr(sps, "save_figure", lambda fig, *_a, **_k: drawn.append(fig))
+    argv, _ = _render_both_from_file_names(per_participant, tmp_path)
+    argv += [
+        "--compare-participant",
+        "User 1",
+        "--compare-trial",
+        "t1",
+        "--compare-raw-gaze",
+        str(per_participant["gaze"]),
+        "--compare-derive",
+        PARTICIPANT,
+        "--no-show-raw-gaze",
+        "-o",
+        str(tmp_path / "b.html"),
+    ]
+    cli.main(argv)
+    printed = capsys.readouterr().out
+    assert "raw_gaze_b = sps.load_raw_gaze(" in printed
+    command = printed.partition("scanpath-studio render")[2]
+    again = shlex.split("render" + command.replace("\\\n", " ").split("\n")[0])
+    assert "--compare-raw-gaze" in again
+    cli.main([*again, "-o", str(tmp_path / "again.html")])
+    assert len(drawn) == 2

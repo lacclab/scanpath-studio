@@ -81,11 +81,11 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.datasets.download_sample_data
 
-::: scanpath_studio.datasets.load_potec
+::: scanpath_studio.potec.load_potec
 
-::: scanpath_studio.datasets.load_onestop
+::: scanpath_studio.onestop.load_onestop
 
-::: scanpath_studio.datasets.load_meco
+::: scanpath_studio.meco.load_meco
 
 ## Draw a scanpath
 
@@ -159,6 +159,8 @@ The app's :material/share: **Share** tab → **Code** shows the Python or CLI
 code that rebuilds the figure on screen. Paste it into a notebook or a terminal
 to get the same figure. `figure_code` writes the same code without the app, and
 `render --print-code` prints it for a `render` command you already have.
+**Open it in the app**, on the same tab, shows the
+[`app_link`][scanpath_studio.api.app_link] call that opens the view in the app.
 
 ```python exec="true" source="above" result="python" session="api"
 print(
@@ -262,7 +264,7 @@ url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
 
 ::: scanpath_studio.api.remove_dataset
 
-A dataset's favorites, tags and notes can be read and written too, on a
+A dataset's favorites, tags, notes and fixations flagged for review can be read and written too, on a
 dataset you added and on a built-in or public one such as `"Sample data"`:
 `write_annotations` tags the readings a script flags, so reviewers find them in
 the app, and `read_annotations` gives back what they marked.

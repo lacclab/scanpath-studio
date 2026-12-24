@@ -126,6 +126,7 @@ VIZ_FIELDS = (
     "crop_margin",
     "show_coordinate_grid",
     "coordinate_grid_spacing",
+    "raw_gaze_color_mode",
     "raw_gaze_color",
     "raw_gaze_marker_size",
     "raw_gaze_opacity",
@@ -492,6 +493,7 @@ def resolve_settings(
         if ss.get("global_heatmap_sigma_auto", True)
         else float(ss.get("global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX)),
         # Raw gaze's own style.
+        raw_gaze_color_mode=ss.get("global_raw_gaze_color_mode") or "By time",
         raw_gaze_color=ss.get("global_raw_gaze_color") or "#888888",
         raw_gaze_marker_size=float(ss.get("global_raw_gaze_marker_size", 4.0)),
         raw_gaze_opacity=float(ss.get("global_raw_gaze_opacity", 0.6)),

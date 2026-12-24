@@ -179,6 +179,10 @@ class Measure:
         return f"{self.label} ({self.unit})" if self.unit else self.label
 
 
+#: Whether a word was never fixated, in any pass. ``skip_flag`` is narrower: it
+#: also marks a word first reached by a regression.
+TOTAL_SKIP = "total_skip_flag"
+
 #: Every measure, keyed by its picker key — insertion order is the picker
 #: order, and TFD is the default.
 MEASURES: Mapping[str, Measure] = MappingProxyType(
@@ -267,6 +271,18 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
                 short="Skip",
                 name="Skipped in first pass (0/1)",
                 candidates=("IA_SKIP", "skip_flag", "skipped"),
+            ),
+            # Never a field of its own on the mapping form: it follows from the
+            # fixation count (`measures.never_fixated`).
+            Measure(
+                "total_skip",
+                "Total skip rate",
+                TableKind.WORDS,
+                TOTAL_SKIP,
+                "",
+                is_rate=True,
+                short="Total skip",
+                name="Never fixated (0/1)",
             ),
             Measure(
                 "reg_in",
@@ -584,7 +600,7 @@ _WORD_FIELDS = (
     # `screen_index` is not on the form, and the form does not carry it from the
     # proposal into the schema it returns. The *column* is still load-bearing:
     # `multipart.normalize_screen_identity` derives it from first appearance,
-    # and the public corpora in `datasets.py` stamp it straight onto the frames
+    # and the public corpora's loaders stamp it straight onto the frames
     # — neither goes through a mapping.
     Field(
         TableKind.WORDS,

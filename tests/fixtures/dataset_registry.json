@@ -29,12 +29,12 @@
   },
   {
    "counts": {
-    "Fixations": 4585962,
+    "Fixations": 3659419,
     "Participants": 360,
-    "Screens": 136931,
+    "Screens": 112885,
     "Texts": 330,
     "Trials": 24046,
-    "Words": 5104431
+    "Words": 4006754
    },
    "counts_source": "Participants from the OneStop paper (Berzak et al. 2025). Texts are the 330 each first-reading regime covers. Trials and fixations add up the four reading regimes' own counts.",
    "download_size": "1.4 GB",
@@ -69,31 +69,81 @@
     "Trials": 27036,
     "Words": 4086017
    },
-   "counts_source": "Trials, words and fixations add up the four releases' own counts. Readers and texts are not added up: the same texts recur across releases, and a reader can be in more than one.",
+   "counts_source": "Trials, words and fixations add up the datasets' own counts. Readers and texts are not added up: the same texts recur across datasets, and a reader can be in more than one.",
    "download_size": "176.4 MB",
    "language": "Multilingual",
    "license": "",
    "link": "https://meco-read.com",
    "members": [
-    "MECO — L1 · Wave 1",
-    "MECO — L1 · Wave 2",
-    "MECO — L2 · Wave 1",
-    "MECO — L2 · Wave 2"
+    "MECO — Basque · Wave 2",
+    "MECO — Brazilian Portuguese · Wave 2",
+    "MECO — Chinese (simplified) · Wave 2",
+    "MECO — Chinese (traditional) · Wave 2",
+    "MECO — Danish · Wave 2",
+    "MECO — Dutch · Wave 1",
+    "MECO — English · Wave 1",
+    "MECO — English · Wave 2",
+    "MECO — Estonian · Wave 1",
+    "MECO — Finnish · Wave 1",
+    "MECO — German · Wave 1",
+    "MECO — German · Wave 2",
+    "MECO — Greek · Wave 1",
+    "MECO — Hebrew · Wave 1",
+    "MECO — Hindi · Wave 2",
+    "MECO — Icelandic · Wave 2",
+    "MECO — Italian · Wave 1",
+    "MECO — Korean · Wave 1",
+    "MECO — Norwegian · Wave 1",
+    "MECO — Norwegian · Wave 2",
+    "MECO — Russian · Wave 1",
+    "MECO — Russian · Wave 2",
+    "MECO — Serbian · Wave 2",
+    "MECO — Spanish · Wave 1",
+    "MECO — Spanish · Wave 2",
+    "MECO — Turkish · Wave 1",
+    "MECO — Turkish · Wave 2",
+    "MECO — L2 English · Wave 1",
+    "MECO — L2 English · Wave 2"
    ],
    "name": "MECO — Multilingual Eye-movement Corpus",
-   "provides": "Fixations with their recorded positions, and word boxes rebuilt from them. One dataset per reader group and wave: L1 · Wave 1, L1 · Wave 2, L2 · Wave 1, L2 · Wave 2.",
+   "provides": "Fixations with their recorded positions, and word boxes rebuilt from them. One dataset per language that native readers read (L1) and wave, and one per wave for readers of English as a second language (L2).",
    "screen": [
     1920,
     1080
    ],
    "short": "MECO",
    "token": "\u0000corpus:meco",
-   "variant_kind": "reader group and wave",
+   "variant_kind": "language and wave",
    "variants": [
-    "L1 · Wave 1",
-    "L1 · Wave 2",
-    "L2 · Wave 1",
-    "L2 · Wave 2"
+    "Basque · Wave 2",
+    "Brazilian Portuguese · Wave 2",
+    "Chinese (simplified) · Wave 2",
+    "Chinese (traditional) · Wave 2",
+    "Danish · Wave 2",
+    "Dutch · Wave 1",
+    "English · Wave 1",
+    "English · Wave 2",
+    "Estonian · Wave 1",
+    "Finnish · Wave 1",
+    "German · Wave 1",
+    "German · Wave 2",
+    "Greek · Wave 1",
+    "Hebrew · Wave 1",
+    "Hindi · Wave 2",
+    "Icelandic · Wave 2",
+    "Italian · Wave 1",
+    "Korean · Wave 1",
+    "Norwegian · Wave 1",
+    "Norwegian · Wave 2",
+    "Russian · Wave 1",
+    "Russian · Wave 2",
+    "Serbian · Wave 2",
+    "Spanish · Wave 1",
+    "Spanish · Wave 2",
+    "Turkish · Wave 1",
+    "Turkish · Wave 2",
+    "L2 English · Wave 1",
+    "L2 English · Wave 2"
    ]
   }
  ],
@@ -126,45 +176,333 @@
    "display_name": "Hand-drawn sample (English)",
    "picker_name": "Hand-drawn sample (English)"
   },
-  "MECO — L1 · Wave 1": {
+  "MECO — Basque · Wave 2": {
    "about": {
-    "description": "MECO, L1 · Wave 1: native readers in 13 labs, each reading 12 encyclopedic texts in its own language, five translated from shared English originals and seven written locally on the same topics (Dutch, English, Estonian, Finnish, German, Greek, Hebrew, Italian, Korean, Norwegian, Russian, Spanish, Turkish).",
-    "language": "Multilingual (L1)",
+    "description": "MECO, native Basque readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Basque (L1)",
     "link": "https://meco-read.com",
     "published_counts": {
-     "Fixations": 1197535,
-     "Participants": 580,
-     "Texts": 156,
-     "Trials": 5240,
-     "Words": 855425
+     "Fixations": 140498,
+     "Participants": 39,
+     "Texts": 12,
+     "Trials": 466,
+     "Words": 65910
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
     "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
-   "display_name": "MECO · L1 · Wave 1",
-   "picker_name": "MECO · L1 · Wave 1"
+   "display_name": "MECO · Basque · Wave 2",
+   "picker_name": "MECO · Basque · Wave 2"
   },
-  "MECO — L1 · Wave 2": {
+  "MECO — Brazilian Portuguese · Wave 2": {
    "about": {
-    "description": "MECO, L1 · Wave 2: native readers in 16 labs, each reading 12 encyclopedic texts in its own language, five translated from shared English originals and seven written locally on the same topics (Basque, Brazilian Portuguese, simplified and traditional Chinese, Danish, English, German, Hindi, Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
-    "language": "Multilingual (L1)",
+    "description": "MECO, native Brazilian Portuguese readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Brazilian Portuguese (L1)",
     "link": "https://meco-read.com",
     "published_counts": {
-     "Fixations": 1885819,
-     "Participants": 654,
-     "Texts": 192,
-     "Trials": 7540,
-     "Words": 1309950
+     "Fixations": 159413,
+     "Participants": 56,
+     "Texts": 12,
+     "Trials": 672,
+     "Words": 123816
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
     "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
-   "display_name": "MECO · L1 · Wave 2",
-   "picker_name": "MECO · L1 · Wave 2"
+   "display_name": "MECO · Brazilian Portuguese · Wave 2",
+   "picker_name": "MECO · Brazilian Portuguese · Wave 2"
   },
-  "MECO — L2 · Wave 1": {
+  "MECO — Chinese (simplified) · Wave 2": {
    "about": {
-    "description": "MECO, L2 · Wave 1: readers of English as a second language in 12 labs, all reading the same 12 English texts in the session where they also read MECO's L1 texts.",
+    "description": "MECO, native Chinese (simplified) readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Chinese (simplified) (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 48580,
+     "Participants": 39,
+     "Texts": 12,
+     "Trials": 325,
+     "Words": 56442
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Chinese (simplified) · Wave 2",
+   "picker_name": "MECO · Chinese (simplified) · Wave 2"
+  },
+  "MECO — Chinese (traditional) · Wave 2": {
+   "about": {
+    "description": "MECO, native Chinese (traditional) readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Chinese (traditional) (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 56254,
+     "Participants": 38,
+     "Texts": 12,
+     "Trials": 297,
+     "Words": 51891
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Chinese (traditional) · Wave 2",
+   "picker_name": "MECO · Chinese (traditional) · Wave 2"
+  },
+  "MECO — Danish · Wave 2": {
+   "about": {
+    "description": "MECO, native Danish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Danish (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 93356,
+     "Participants": 28,
+     "Texts": 12,
+     "Trials": 336,
+     "Words": 57848
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Danish · Wave 2",
+   "picker_name": "MECO · Danish · Wave 2"
+  },
+  "MECO — Dutch · Wave 1": {
+   "about": {
+    "description": "MECO, native Dutch readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Dutch (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 86241,
+     "Participants": 45,
+     "Texts": 12,
+     "Trials": 363,
+     "Words": 67595
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Dutch · Wave 1",
+   "picker_name": "MECO · Dutch · Wave 1"
+  },
+  "MECO — English · Wave 1": {
+   "about": {
+    "description": "MECO, native English readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "English (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 97736,
+     "Participants": 46,
+     "Texts": 12,
+     "Trials": 482,
+     "Words": 84610
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · English · Wave 1",
+   "picker_name": "MECO · English · Wave 1"
+  },
+  "MECO — English · Wave 2": {
+   "about": {
+    "description": "MECO, native English readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "English (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 124991,
+     "Participants": 50,
+     "Texts": 12,
+     "Trials": 598,
+     "Words": 104974
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · English · Wave 2",
+   "picker_name": "MECO · English · Wave 2"
+  },
+  "MECO — Estonian · Wave 1": {
+   "about": {
+    "description": "MECO, native Estonian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Estonian (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 109063,
+     "Participants": 52,
+     "Texts": 12,
+     "Trials": 462,
+     "Words": 60130
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Estonian · Wave 1",
+   "picker_name": "MECO · Estonian · Wave 1"
+  },
+  "MECO — Finnish · Wave 1": {
+   "about": {
+    "description": "MECO, native Finnish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Finnish (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 105984,
+     "Participants": 49,
+     "Texts": 12,
+     "Trials": 534,
+     "Words": 66151
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Finnish · Wave 1",
+   "picker_name": "MECO · Finnish · Wave 1"
+  },
+  "MECO — German · Wave 1": {
+   "about": {
+    "description": "MECO, native German readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "German (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 111555,
+     "Participants": 45,
+     "Texts": 12,
+     "Trials": 447,
+     "Words": 75631
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · German · Wave 1",
+   "picker_name": "MECO · German · Wave 1"
+  },
+  "MECO — German · Wave 2": {
+   "about": {
+    "description": "MECO, native German readers in 2 labs, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "German (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 255822,
+     "Participants": 85,
+     "Texts": 24,
+     "Trials": 1020,
+     "Words": 171530
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · German · Wave 2",
+   "picker_name": "MECO · German · Wave 2"
+  },
+  "MECO — Greek · Wave 1": {
+   "about": {
+    "description": "MECO, native Greek readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Greek (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 81401,
+     "Participants": 45,
+     "Texts": 12,
+     "Trials": 355,
+     "Words": 61578
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Greek · Wave 1",
+   "picker_name": "MECO · Greek · Wave 1"
+  },
+  "MECO — Hebrew · Wave 1": {
+   "about": {
+    "description": "MECO, native Hebrew readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Hebrew (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 95429,
+     "Participants": 47,
+     "Texts": 12,
+     "Trials": 406,
+     "Words": 66381
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Hebrew · Wave 1",
+   "picker_name": "MECO · Hebrew · Wave 1"
+  },
+  "MECO — Hindi · Wave 2": {
+   "about": {
+    "description": "MECO, native Hindi readers in 2 labs, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Hindi (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 453803,
+     "Participants": 111,
+     "Texts": 24,
+     "Trials": 1332,
+     "Words": 250860
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Hindi · Wave 2",
+   "picker_name": "MECO · Hindi · Wave 2"
+  },
+  "MECO — Icelandic · Wave 2": {
+   "about": {
+    "description": "MECO, native Icelandic readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Icelandic (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 131700,
+     "Participants": 45,
+     "Texts": 12,
+     "Trials": 539,
+     "Words": 95445
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Icelandic · Wave 2",
+   "picker_name": "MECO · Icelandic · Wave 2"
+  },
+  "MECO — Italian · Wave 1": {
+   "about": {
+    "description": "MECO, native Italian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Italian (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 122451,
+     "Participants": 54,
+     "Texts": 12,
+     "Trials": 491,
+     "Words": 86960
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Italian · Wave 1",
+   "picker_name": "MECO · Italian · Wave 1"
+  },
+  "MECO — Korean · Wave 1": {
+   "about": {
+    "description": "MECO, native Korean readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Korean (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 43713,
+     "Participants": 32,
+     "Texts": 12,
+     "Trials": 238,
+     "Words": 35548
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Korean · Wave 1",
+   "picker_name": "MECO · Korean · Wave 1"
+  },
+  "MECO — L2 English · Wave 1": {
+   "about": {
+    "description": "MECO, readers of English as a second language in 12 labs, all reading the same 12 English texts in the session where they also read MECO's texts in their own language.",
     "language": "English (L2)",
     "link": "https://meco-read.com",
     "published_counts": {
@@ -177,12 +515,12 @@
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
     "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
    },
-   "display_name": "MECO · L2 · Wave 1",
-   "picker_name": "MECO · L2 · Wave 1"
+   "display_name": "MECO · L2 English · Wave 1",
+   "picker_name": "MECO · L2 English · Wave 1"
   },
-  "MECO — L2 · Wave 2": {
+  "MECO — L2 English · Wave 2": {
    "about": {
-    "description": "MECO, L2 · Wave 2: readers of English as a second language in 16 labs, all reading the same 12 English texts in the session where they also read MECO's L1 texts.",
+    "description": "MECO, readers of English as a second language in 16 labs, all reading the same 12 English texts in the session where they also read MECO's texts in their own language.",
     "language": "English (L2)",
     "link": "https://meco-read.com",
     "published_counts": {
@@ -195,8 +533,170 @@
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
     "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one. The ch_s lab's report does not say which letter each fixation fell on, so its texts have no word boxes."
    },
-   "display_name": "MECO · L2 · Wave 2",
-   "picker_name": "MECO · L2 · Wave 2"
+   "display_name": "MECO · L2 English · Wave 2",
+   "picker_name": "MECO · L2 English · Wave 2"
+  },
+  "MECO — Norwegian · Wave 1": {
+   "about": {
+    "description": "MECO, native Norwegian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Norwegian (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 85241,
+     "Participants": 42,
+     "Texts": 12,
+     "Trials": 359,
+     "Words": 63291
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Norwegian · Wave 1",
+   "picker_name": "MECO · Norwegian · Wave 1"
+  },
+  "MECO — Norwegian · Wave 2": {
+   "about": {
+    "description": "MECO, native Norwegian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Norwegian (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 63313,
+     "Participants": 19,
+     "Texts": 12,
+     "Trials": 227,
+     "Words": 40129
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Norwegian · Wave 2",
+   "picker_name": "MECO · Norwegian · Wave 2"
+  },
+  "MECO — Russian · Wave 1": {
+   "about": {
+    "description": "MECO, native Russian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Russian (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 82222,
+     "Participants": 46,
+     "Texts": 12,
+     "Trials": 447,
+     "Words": 68331
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Russian · Wave 1",
+   "picker_name": "MECO · Russian · Wave 1"
+  },
+  "MECO — Russian · Wave 2": {
+   "about": {
+    "description": "MECO, native Russian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Russian (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 79856,
+     "Participants": 40,
+     "Texts": 12,
+     "Trials": 480,
+     "Words": 73240
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Russian · Wave 2",
+   "picker_name": "MECO · Russian · Wave 2"
+  },
+  "MECO — Serbian · Wave 2": {
+   "about": {
+    "description": "MECO, native Serbian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Serbian (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 101052,
+     "Participants": 43,
+     "Texts": 12,
+     "Trials": 516,
+     "Words": 82173
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Serbian · Wave 2",
+   "picker_name": "MECO · Serbian · Wave 2"
+  },
+  "MECO — Spanish · Wave 1": {
+   "about": {
+    "description": "MECO, native Spanish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Spanish (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 118166,
+     "Participants": 48,
+     "Texts": 12,
+     "Trials": 432,
+     "Words": 87275
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Spanish · Wave 1",
+   "picker_name": "MECO · Spanish · Wave 1"
+  },
+  "MECO — Spanish · Wave 2": {
+   "about": {
+    "description": "MECO, native Spanish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Spanish (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 138024,
+     "Participants": 45,
+     "Texts": 12,
+     "Trials": 540,
+     "Words": 108540
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Spanish · Wave 2",
+   "picker_name": "MECO · Spanish · Wave 2"
+  },
+  "MECO — Turkish · Wave 1": {
+   "about": {
+    "description": "MECO, native Turkish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Turkish (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 58333,
+     "Participants": 29,
+     "Texts": 12,
+     "Trials": 224,
+     "Words": 31944
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Turkish · Wave 1",
+   "picker_name": "MECO · Turkish · Wave 1"
+  },
+  "MECO — Turkish · Wave 2": {
+   "about": {
+    "description": "MECO, native Turkish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+    "language": "Turkish (L1)",
+    "link": "https://meco-read.com",
+    "published_counts": {
+     "Fixations": 39157,
+     "Participants": 16,
+     "Texts": 12,
+     "Trials": 192,
+     "Words": 27152
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+   },
+   "display_name": "MECO · Turkish · Wave 2",
+   "picker_name": "MECO · Turkish · Wave 2"
   },
   "My scanpath": {
    "about": {
@@ -224,12 +724,12 @@
     "language": "English (L1)",
     "link": "https://github.com/lacclab/OneStop-Eye-Movements",
     "published_counts": {
-     "Fixations": 1944158,
+     "Fixations": 1568057,
      "Participants": 180,
-     "Screens": 62459,
+     "Screens": 52379,
      "Texts": 330,
      "Trials": 10080,
-     "Words": 2191989
+     "Words": 1733477
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
    },
@@ -242,12 +742,12 @@
     "language": "English (L1)",
     "link": "https://github.com/lacclab/OneStop-Eye-Movements",
     "published_counts": {
-     "Fixations": 260190,
+     "Fixations": 198015,
      "Participants": 180,
-     "Screens": 12023,
+     "Screens": 10079,
      "Texts": 324,
      "Trials": 1944,
-     "Words": 416956
+     "Words": 330519
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
    },
@@ -260,12 +760,12 @@
     "language": "English (L1)",
     "link": "https://github.com/lacclab/OneStop-Eye-Movements",
     "published_counts": {
-     "Fixations": 2085412,
+     "Fixations": 1667158,
      "Participants": 180,
-     "Screens": 52369,
+     "Screens": 42291,
      "Texts": 330,
      "Trials": 10078,
-     "Words": 2096092
+     "Words": 1631395
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
    },
@@ -278,12 +778,12 @@
     "language": "English (L1)",
     "link": "https://github.com/lacclab/OneStop-Eye-Movements",
     "published_counts": {
-     "Fixations": 296202,
+     "Fixations": 226189,
      "Participants": 180,
-     "Screens": 10080,
+     "Screens": 8136,
      "Texts": 324,
      "Trials": 1944,
-     "Words": 399394
+     "Words": 311363
     },
     "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
    },
@@ -352,14 +852,14 @@
    "picker_name": "Hand-drawn sample (Hebrew)"
   }
  },
- "regime_tokens": {
+ "link_tokens": {
   "onestop_information_seeking": "OneStop — Information seeking",
   "onestop_information_seeking_repeated": "OneStop — Information seeking (repeated)",
   "onestop_ordinary": "OneStop — Ordinary reading",
   "onestop_repeated": "OneStop — Repeated reading"
  },
  "registry": {
-  "MECO — L1 · Wave 1": {
+  "MECO — Basque · Wave 2": {
    "callables": [
     "download_files",
     "files_present",
@@ -391,89 +891,32 @@
      "y": "ys"
     }
    ],
-   "description": "MECO, L1 · Wave 1: native readers in 13 labs, each reading 12 encyclopedic texts in its own language, five translated from shared English originals and seven written locally on the same topics (Dutch, English, Estonian, Finnish, German, Greek, Hebrew, Italian, Korean, Norwegian, Russian, Spanish, Turkish).",
-   "download_size": "36.5 MB",
-   "downloadable": true,
-   "family": "meco",
-   "language": "Multilingual (L1)",
-   "link": "https://meco-read.com",
-   "meco_release": "l1_wave1",
-   "monitor": [
-    1920,
-    1080
-   ],
-   "monitor_assumed": true,
-   "published_counts": {
-    "Fixations": 1197535,
-    "Participants": 580,
-    "Texts": 156,
-    "Trials": 5240,
-    "Words": 855425
-   },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
-   "short": "MECO · L1 · Wave 1",
-   "size": "L1 · Wave 1 · every lab, from the OSF release",
-   "variant": "L1 · Wave 1"
-  },
-  "MECO — L1 · Wave 2": {
-   "callables": [
-    "download_files",
-    "files_present",
-    "folder",
-    "loader"
-   ],
-   "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
-    {
-     "duration": "dur",
-     "fixation_id": "fixid",
-     "participant": "uniform_id",
-     "text_id": "text_id",
-     "timestamp": "start",
-     "trial": "trial",
-     "word_id": "ianum",
-     "x": "xs",
-     "y": "ys"
-    }
-   ],
-   "description": "MECO, L1 · Wave 2: native readers in 16 labs, each reading 12 encyclopedic texts in its own language, five translated from shared English originals and seven written locally on the same topics (Basque, Brazilian Portuguese, simplified and traditional Chinese, Danish, English, German, Hindi, Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
+   "description": "MECO, native Basque readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
    "download_size": "59.0 MB",
    "downloadable": true,
    "family": "meco",
-   "language": "Multilingual (L1)",
+   "language": "Basque (L1)",
    "link": "https://meco-read.com",
-   "meco_release": "l1_wave2",
    "monitor": [
     1920,
     1080
    ],
    "monitor_assumed": true,
    "published_counts": {
-    "Fixations": 1885819,
-    "Participants": 654,
-    "Texts": 192,
-    "Trials": 7540,
-    "Words": 1309950
+    "Fixations": 140498,
+    "Participants": 39,
+    "Texts": 12,
+    "Trials": 466,
+    "Words": 65910
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
-   "short": "MECO · L1 · Wave 2",
-   "size": "L1 · Wave 2 · every lab, from the OSF release",
-   "variant": "L1 · Wave 2"
+   "short": "MECO · Basque · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Basque · Wave 2"
   },
-  "MECO — L2 · Wave 1": {
+  "MECO — Brazilian Portuguese · Wave 2": {
    "callables": [
     "download_files",
     "files_present",
@@ -505,13 +948,982 @@
      "y": "ys"
     }
    ],
-   "description": "MECO, L2 · Wave 1: readers of English as a second language in 12 labs, all reading the same 12 English texts in the session where they also read MECO's L1 texts.",
+   "description": "MECO, native Brazilian Portuguese readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Brazilian Portuguese (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 159413,
+    "Participants": 56,
+    "Texts": 12,
+    "Trials": 672,
+    "Words": 123816
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Brazilian Portuguese · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Brazilian Portuguese · Wave 2"
+  },
+  "MECO — Chinese (simplified) · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Chinese (simplified) readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Chinese (simplified) (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 48580,
+    "Participants": 39,
+    "Texts": 12,
+    "Trials": 325,
+    "Words": 56442
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Chinese (simplified) · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Chinese (simplified) · Wave 2"
+  },
+  "MECO — Chinese (traditional) · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Chinese (traditional) readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Chinese (traditional) (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 56254,
+    "Participants": 38,
+    "Texts": 12,
+    "Trials": 297,
+    "Words": 51891
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Chinese (traditional) · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Chinese (traditional) · Wave 2"
+  },
+  "MECO — Danish · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Danish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Danish (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 93356,
+    "Participants": 28,
+    "Texts": 12,
+    "Trials": 336,
+    "Words": 57848
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Danish · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Danish · Wave 2"
+  },
+  "MECO — Dutch · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Dutch readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Dutch (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 86241,
+    "Participants": 45,
+    "Texts": 12,
+    "Trials": 363,
+    "Words": 67595
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Dutch · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Dutch · Wave 1"
+  },
+  "MECO — English · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native English readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "English (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 97736,
+    "Participants": 46,
+    "Texts": 12,
+    "Trials": 482,
+    "Words": 84610
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · English · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "English · Wave 1"
+  },
+  "MECO — English · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native English readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "English (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 124991,
+    "Participants": 50,
+    "Texts": 12,
+    "Trials": 598,
+    "Words": 104974
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · English · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "English · Wave 2"
+  },
+  "MECO — Estonian · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Estonian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Estonian (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 109063,
+    "Participants": 52,
+    "Texts": 12,
+    "Trials": 462,
+    "Words": 60130
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Estonian · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Estonian · Wave 1"
+  },
+  "MECO — Finnish · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Finnish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Finnish (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 105984,
+    "Participants": 49,
+    "Texts": 12,
+    "Trials": 534,
+    "Words": 66151
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Finnish · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Finnish · Wave 1"
+  },
+  "MECO — German · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native German readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "German (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 111555,
+    "Participants": 45,
+    "Texts": 12,
+    "Trials": 447,
+    "Words": 75631
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · German · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "German · Wave 1"
+  },
+  "MECO — German · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native German readers in 2 labs, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "German (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 255822,
+    "Participants": 85,
+    "Texts": 24,
+    "Trials": 1020,
+    "Words": 171530
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · German · Wave 2",
+   "size": "Native readers from 2 labs, from the OSF release",
+   "variant": "German · Wave 2"
+  },
+  "MECO — Greek · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Greek readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Greek (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 81401,
+    "Participants": 45,
+    "Texts": 12,
+    "Trials": 355,
+    "Words": 61578
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Greek · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Greek · Wave 1"
+  },
+  "MECO — Hebrew · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Hebrew readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Hebrew (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 95429,
+    "Participants": 47,
+    "Texts": 12,
+    "Trials": 406,
+    "Words": 66381
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Hebrew · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Hebrew · Wave 1"
+  },
+  "MECO — Hindi · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Hindi readers in 2 labs, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Hindi (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 453803,
+    "Participants": 111,
+    "Texts": 24,
+    "Trials": 1332,
+    "Words": 250860
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Hindi · Wave 2",
+   "size": "Native readers from 2 labs, from the OSF release",
+   "variant": "Hindi · Wave 2"
+  },
+  "MECO — Icelandic · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Icelandic readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Icelandic (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 131700,
+    "Participants": 45,
+    "Texts": 12,
+    "Trials": 539,
+    "Words": 95445
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Icelandic · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Icelandic · Wave 2"
+  },
+  "MECO — Italian · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Italian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Italian (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 122451,
+    "Participants": 54,
+    "Texts": 12,
+    "Trials": 491,
+    "Words": 86960
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Italian · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Italian · Wave 1"
+  },
+  "MECO — Korean · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Korean readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Korean (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 43713,
+    "Participants": 32,
+    "Texts": 12,
+    "Trials": 238,
+    "Words": 35548
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Korean · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Korean · Wave 1"
+  },
+  "MECO — L2 English · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, readers of English as a second language in 12 labs, all reading the same 12 English texts in the session where they also read MECO's texts in their own language.",
+   "download_name": "MECO · L2 · Wave 1",
    "download_size": "37.4 MB",
    "downloadable": true,
    "family": "meco",
    "language": "English (L2)",
    "link": "https://meco-read.com",
-   "meco_release": "l2_wave1",
    "monitor": [
     1920,
     1080
@@ -526,11 +1938,11 @@
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
-   "short": "MECO · L2 · Wave 1",
-   "size": "L2 · Wave 1 · every lab, from the OSF release",
-   "variant": "L2 · Wave 1"
+   "short": "MECO · L2 English · Wave 1",
+   "size": "Second-language readers from 12 labs, from the OSF release",
+   "variant": "L2 English · Wave 1"
   },
-  "MECO — L2 · Wave 2": {
+  "MECO — L2 English · Wave 2": {
    "callables": [
     "download_files",
     "files_present",
@@ -562,13 +1974,13 @@
      "y": "ys"
     }
    ],
-   "description": "MECO, L2 · Wave 2: readers of English as a second language in 16 labs, all reading the same 12 English texts in the session where they also read MECO's L1 texts.",
+   "description": "MECO, readers of English as a second language in 16 labs, all reading the same 12 English texts in the session where they also read MECO's texts in their own language.",
+   "download_name": "MECO · L2 · Wave 2",
    "download_size": "43.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "English (L2)",
    "link": "https://meco-read.com",
-   "meco_release": "l2_wave2",
    "monitor": [
     1920,
     1080
@@ -583,9 +1995,522 @@
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one. The ch_s lab's report does not say which letter each fixation fell on, so its texts have no word boxes.",
-   "short": "MECO · L2 · Wave 2",
-   "size": "L2 · Wave 2 · every lab, from the OSF release",
-   "variant": "L2 · Wave 2"
+   "short": "MECO · L2 English · Wave 2",
+   "size": "Second-language readers from 16 labs, from the OSF release",
+   "variant": "L2 English · Wave 2"
+  },
+  "MECO — Norwegian · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Norwegian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Norwegian (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 85241,
+    "Participants": 42,
+    "Texts": 12,
+    "Trials": 359,
+    "Words": 63291
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Norwegian · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Norwegian · Wave 1"
+  },
+  "MECO — Norwegian · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Norwegian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Norwegian (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 63313,
+    "Participants": 19,
+    "Texts": 12,
+    "Trials": 227,
+    "Words": 40129
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Norwegian · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Norwegian · Wave 2"
+  },
+  "MECO — Russian · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Russian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Russian (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 82222,
+    "Participants": 46,
+    "Texts": 12,
+    "Trials": 447,
+    "Words": 68331
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Russian · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Russian · Wave 1"
+  },
+  "MECO — Russian · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Russian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Russian (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 79856,
+    "Participants": 40,
+    "Texts": 12,
+    "Trials": 480,
+    "Words": 73240
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Russian · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Russian · Wave 2"
+  },
+  "MECO — Serbian · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Serbian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Serbian (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 101052,
+    "Participants": 43,
+    "Texts": 12,
+    "Trials": 516,
+    "Words": 82173
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Serbian · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Serbian · Wave 2"
+  },
+  "MECO — Spanish · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Spanish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Spanish (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 118166,
+    "Participants": 48,
+    "Texts": 12,
+    "Trials": 432,
+    "Words": 87275
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Spanish · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Spanish · Wave 1"
+  },
+  "MECO — Spanish · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Spanish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Spanish (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 138024,
+    "Participants": 45,
+    "Texts": 12,
+    "Trials": 540,
+    "Words": 108540
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Spanish · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Spanish · Wave 2"
+  },
+  "MECO — Turkish · Wave 1": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Turkish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 1",
+   "download_size": "36.5 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Turkish (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 58333,
+    "Participants": 29,
+    "Texts": 12,
+    "Trials": 224,
+    "Words": 31944
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Turkish · Wave 1",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Turkish · Wave 1"
+  },
+  "MECO — Turkish · Wave 2": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "bottom",
+     "left": "left",
+     "line": "line",
+     "participant": null,
+     "right": "right",
+     "text": "ia",
+     "text_id": "text_id",
+     "top": "top",
+     "trial": "text_id",
+     "word_id": "ianum"
+    },
+    {
+     "duration": "dur",
+     "fixation_id": "fixid",
+     "participant": "uniform_id",
+     "text_id": "text_id",
+     "timestamp": "start",
+     "trial": "trial",
+     "word_id": "ianum",
+     "x": "xs",
+     "y": "ys"
+    }
+   ],
+   "description": "MECO, native Turkish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
+   "download_name": "MECO · L1 · Wave 2",
+   "download_size": "59.0 MB",
+   "downloadable": true,
+   "family": "meco",
+   "language": "Turkish (L1)",
+   "link": "https://meco-read.com",
+   "monitor": [
+    1920,
+    1080
+   ],
+   "monitor_assumed": true,
+   "published_counts": {
+    "Fixations": 39157,
+    "Participants": 16,
+    "Texts": 12,
+    "Trials": 192,
+    "Words": 27152
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
+   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes none, so each word's box is placed from the letter cells its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "short": "MECO · Turkish · Wave 2",
+   "size": "Native readers from one lab, from the OSF release",
+   "variant": "Turkish · Wave 2"
   },
   "OneStop — Information seeking": {
    "callables": [
@@ -603,14 +2528,13 @@
     2560,
     1440
    ],
-   "onestop_regime": "information_seeking",
    "published_counts": {
-    "Fixations": 1944158,
+    "Fixations": 1568057,
     "Participants": 180,
-    "Screens": 62459,
+    "Screens": 52379,
     "Texts": 330,
     "Trials": 10080,
-    "Words": 2191989
+    "Words": 1733477
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
    "short": "OneStop · Information seeking",
@@ -633,14 +2557,13 @@
     2560,
     1440
    ],
-   "onestop_regime": "information_seeking_repeated",
    "published_counts": {
-    "Fixations": 260190,
+    "Fixations": 198015,
     "Participants": 180,
-    "Screens": 12023,
+    "Screens": 10079,
     "Texts": 324,
     "Trials": 1944,
-    "Words": 416956
+    "Words": 330519
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
    "short": "OneStop · Information seeking (repeated)",
@@ -663,14 +2586,13 @@
     2560,
     1440
    ],
-   "onestop_regime": "ordinary",
    "published_counts": {
-    "Fixations": 2085412,
+    "Fixations": 1667158,
     "Participants": 180,
-    "Screens": 52369,
+    "Screens": 42291,
     "Texts": 330,
     "Trials": 10078,
-    "Words": 2096092
+    "Words": 1631395
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
    "short": "OneStop · Ordinary reading",
@@ -693,14 +2615,13 @@
     2560,
     1440
    ],
-   "onestop_regime": "repeated",
    "published_counts": {
-    "Fixations": 296202,
+    "Fixations": 226189,
     "Participants": 180,
-    "Screens": 10080,
+    "Screens": 8136,
     "Texts": 324,
     "Trials": 1944,
-    "Words": 399394
+    "Words": 311363
    },
    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
    "short": "OneStop · Repeated reading",

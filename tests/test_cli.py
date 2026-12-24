@@ -697,10 +697,10 @@ def test_render_potec_conflicts_with_other_inputs():
 def test_render_potec_narrows_by_the_text_in_a_reader_text_trial(tmp_path, monkeypatch):
     """A PoTeC trial is ``<reader>_<text>``; ``-t 0_b0`` loads text b0
     and renders that reader's reading of it."""
-    from scanpath_studio import datasets
+    from scanpath_studio import potec
 
     calls = []
-    real = datasets.load_potec
+    real = potec.load_potec
 
     def fake_load_potec(root, **kwargs):
         calls.append(kwargs)
@@ -708,7 +708,7 @@ def test_render_potec_narrows_by_the_text_in_a_reader_text_trial(tmp_path, monke
 
     root = tmp_path / "potec"
     _write_tiny_potec(root)
-    monkeypatch.setattr(datasets, "load_potec", fake_load_potec)
+    monkeypatch.setattr(potec, "load_potec", fake_load_potec)
     out_file = tmp_path / "out.html"
     cli.main(
         ["render", "--potec", str(root), "-p", "0", "-t", "0_b0", "-o", str(out_file)]
@@ -2438,7 +2438,7 @@ def test_check_distinguishes_empty_unkeyed_and_clean_rows(
 def test_render_meco_loads_the_lab_of_the_participant(tmp_path, monkeypatch):
     """A MECO reader is ``<lab>_<n>``; ``-p hi_iitk_3`` loads that lab alone
     rather than every lab of the release."""
-    from scanpath_studio import datasets
+    from scanpath_studio import meco
 
     calls = []
 
@@ -2446,7 +2446,7 @@ def test_render_meco_loads_the_lab_of_the_participant(tmp_path, monkeypatch):
         calls.append(kwargs)
         raise FileNotFoundError("stop here")
 
-    monkeypatch.setattr(datasets, "load_meco", fake_load_meco)
+    monkeypatch.setattr(meco, "load_meco", fake_load_meco)
     with pytest.raises(SystemExit, match="stop here"):
         cli.main(
             [
@@ -2474,7 +2474,7 @@ def test_render_meco_conflicts_with_other_inputs():
 def test_render_meco_keeps_the_lab_of_a_compared_reader(tmp_path, monkeypatch):
     """B comes from the same load as A, so comparing readers of two labs
     loads both labs."""
-    from scanpath_studio import datasets
+    from scanpath_studio import meco
 
     calls = []
 
@@ -2482,7 +2482,7 @@ def test_render_meco_keeps_the_lab_of_a_compared_reader(tmp_path, monkeypatch):
         calls.append(kwargs)
         raise FileNotFoundError("stop here")
 
-    monkeypatch.setattr(datasets, "load_meco", fake_load_meco)
+    monkeypatch.setattr(meco, "load_meco", fake_load_meco)
     with pytest.raises(SystemExit, match="stop here"):
         cli.main(
             [

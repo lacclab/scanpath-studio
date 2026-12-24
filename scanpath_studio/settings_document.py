@@ -112,6 +112,7 @@ _SECTIONS = {
     ),
     "raw_gaze": _fields(
         "",
+        color_mode="raw_gaze_color_mode",
         color="raw_gaze_color",
         marker_size="raw_gaze_marker_size",
         opacity="raw_gaze_opacity",

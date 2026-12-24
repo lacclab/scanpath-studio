@@ -41,6 +41,7 @@ from .figure_fields import parse as parse_field
 from .figure_style import (
     CANVAS_PAD_FRACTION,
     CANVAS_PAD_MIN_PX,
+    CHART_FONT_FAMILY,
     COMPARE_FIXATION_OPACITY,
     COMPARE_SIDE_LETTERS,
     COMPARISON_PALETTE,
@@ -2529,12 +2530,14 @@ class _LegendSlots:
 
 
 def _default_legend_entries(fig: go.Figure) -> list[Any]:
-    """The names still listed in the figure's default legend."""
-    return [
+    """The names still listed in the figure's default legend, after its title."""
+    names = [
         t.name
         for t in fig.data
         if t.legend in (None, "legend") and t.showlegend is not False and t.name
     ]
+    title = fig.layout.legend.title.text
+    return [title, *names] if title and names else names
 
 
 def _default_legend_height(fig: go.Figure) -> float:
@@ -2592,7 +2595,8 @@ def _content_top_inset(fig: go.Figure) -> float:
         if not paper.empty:
             highest = float(paper.max())
             top = highest if top is None else max(top, highest)
-    if top is None:
+    # Limits that leave everything below the plot give no line to sit on.
+    if top is None or top < 0:
         return 0.0
     return float((1.0 - min(1.0, top)) * plot_h)
 
@@ -2673,6 +2677,11 @@ def apply_legend_layout(
         if legend_is_moved(specs[kind])
     }
     names = _moved_legend_names(fig, moved, comparing=comparing)
+    # The legend's title heads the readings, wherever they are listed.
+    title = fig.layout.legend.title.text if names.get("compare") else None
+    if title:
+        names["compare"].insert(0, title)
+        fig.layout.legend.title.text = None
     inset, default_h = _settle_default_legend(fig)
     slots = _LegendSlots(fig, top_start=default_h, inset=inset)
     fig._sps_legend_slots = slots
@@ -2686,6 +2695,11 @@ def apply_legend_layout(
         cfg = _moved_legend_config(
             fig, specs[kind], names[kind], slots=slots, base_font=base_font
         )
+        if title and kind == "compare":
+            cfg["title"] = {
+                "text": title,
+                "font": {"size": specs[kind]["size"] or base_font},
+            }
         fig.update_layout({_LEGEND_IDS[kind]: cfg})
     return fig
 
@@ -5088,42 +5102,37 @@ def _add_raw_gaze_layer(
     settings: FigureSettings,
     fixations: pd.DataFrame | None = None,
 ) -> bool:
-    """Add the raw-gaze sample-point scatter (time-coloured when available).
+    """Add the raw-gaze sample-point scatter, coloured by ``raw_gaze_color_mode``.
 
     Returns ``True`` if the trace was added with a legend entry
     (``show_raw_gaze_legend``), so the caller can mark the legend active (it
     reserves margin for the legend). ``raw_gaze`` is ``None`` when
-    the samples are not drawn. ``raw_gaze_color`` is the flat colour used when
-    the data carries no ``timestamp_ms`` — when it does, the samples stay
-    time-mapped (Viridis) since that is the more informative default and a
-    flat colour would throw it away. Samples imported without a clock carry
-    ``sample_index`` instead: coloured by that order, with the legend titled
-    *Sample order* and the hover saying ``sample n`` — never milliseconds.
+    the samples are not drawn. *One color* draws every sample in
+    ``raw_gaze_color``. *By time* maps ``timestamp_ms`` onto Viridis; samples
+    imported without a clock carry ``sample_index`` instead and are coloured by
+    that order, with the legend titled *Sample order*. Samples with neither take
+    ``raw_gaze_color``. The hover names the time or the sample number in either
+    mode, and never gives a sample number in milliseconds.
     """
     fields = (settings.x_field, settings.y_field)
     if raw_gaze is None or not chart_axes.drawable_raw_samples(
         fields, raw_gaze, fixations
     ):
         return False
-    legend_title = None
+    # What a sample is ordered by, which its hover says in either mode.
+    order: pd.Series | None = None
+    when = ""
     if "timestamp_ms" in raw_gaze.columns:
-        color_vals = raw_gaze["timestamp_ms"]
-        colorscale = "Viridis"
-        customdata = raw_gaze["timestamp_ms"]
+        order = raw_gaze["timestamp_ms"]
         when = "<br>Timestamp: %{customdata} ms"
     elif SAMPLE_INDEX in raw_gaze.columns:
-        # No clock (the import mapped none): coloured by the samples' order,
-        # and said so — a ramp with no title would read as time.
-        color_vals = raw_gaze[SAMPLE_INDEX]
-        colorscale = "Viridis"
-        customdata = raw_gaze[SAMPLE_INDEX]
+        order = raw_gaze[SAMPLE_INDEX]
         when = "<br>Sample #: %{customdata}"
-        legend_title = "Sample order"
-    else:
-        color_vals = settings.raw_gaze_color
-        colorscale = None
-        customdata = None
-        when = ""
+    on_scale = order is not None and settings.raw_gaze_color_mode != "One color"
+    # A scale over the samples' order is named: untitled it would read as time.
+    legend_title = (
+        "Sample order" if on_scale and "timestamp_ms" not in raw_gaze else None
+    )
     fig.add_trace(
         go.Scatter(
             x=raw_gaze[fields[0]],
@@ -5131,8 +5140,8 @@ def _add_raw_gaze_layer(
             mode="markers",
             marker=dict(
                 size=settings.raw_gaze_marker_size,
-                color=color_vals,
-                colorscale=colorscale,
+                color=order if on_scale else settings.raw_gaze_color,
+                colorscale="Viridis" if on_scale else None,
                 opacity=settings.raw_gaze_opacity,
                 showscale=False,
             ),
@@ -5142,7 +5151,7 @@ def _add_raw_gaze_layer(
                 + when
                 + "<extra></extra>"
             ),
-            customdata=customdata,
+            customdata=order,
             legendgroup="raw_gaze" if legend_title else None,
             legendgrouptitle_text=legend_title,
             name="Raw gaze",
@@ -5537,7 +5546,10 @@ def _snapped_fixations(
 
 
 def _arc_headroom(
-    drawn: pd.DataFrame, fields: tuple[str, str], y_range: list[Any]
+    drawn: pd.DataFrame,
+    fields: tuple[str, str],
+    y_range: list[Any],
+    window: tuple[tuple[float, float] | None, tuple[float, float] | None] | None = None,
 ) -> list[Any]:
     """``y_range`` grown upward to hold the tallest saccade arch over
     ``drawn``, plus 2% of the view.
@@ -5549,7 +5561,13 @@ def _arc_headroom(
     endpoints (to a line's top edge, by default), so arcs over the recorded
     positions would under-reserve. The range only ever grows — past the
     screen's top edge, in the whole-monitor view, when an arc reaches it — so
-    the screen is always shown whole and a schematic arc is never cut off."""
+    without a set window the screen is always shown whole and a schematic arc
+    is never cut off.
+
+    ``window`` is an axis range the user set, ``(x_limits, y_limits)``: then
+    only the saccades with both ends inside it count, so a window on part of
+    the text is not stretched to hold arcs drawn outside it. The window acts
+    as a crop: an arc that crosses its edge is clipped there."""
     if len(drawn) <= 1:
         return y_range
     fo = in_fixation_order(drawn)
@@ -5560,6 +5578,13 @@ def _arc_headroom(
         x0, y0, x1, y1 = fxv[i], fyv[i], fxv[i + 1], fyv[i + 1]
         if not np.isfinite((x0, y0, x1, y1)).all():
             continue
+        if window is not None and not (
+            _in_limits(x0, window[0])
+            and _in_limits(x1, window[0])
+            and _in_limits(y0, window[1])
+            and _in_limits(y1, window[1])
+        ):
+            continue
         # The curve's true peak, not its t=0.5 point — for endpoints that
         # differ in y the parabola crests higher than the midpoint sample.
         apex = min(apex, _arch_apex_y(x0, y0, x1, y1, _ARCH_FRAC))
@@ -5567,6 +5592,14 @@ def _arc_headroom(
         return y_range
     margin = 0.02 * abs(y_range[0] - y_range[1])
     return [y_range[0], min(y_range[1], apex - margin)]
+
+
+def _in_limits(value: float, limits: tuple[float, float] | None) -> bool:
+    """Whether ``value`` lies within ``limits`` (``None`` = no limit set)."""
+    if limits is None:
+        return True
+    lo, hi = sorted(float(v) for v in limits)
+    return lo <= value <= hi
 
 
 def _static_view(
@@ -5592,7 +5625,12 @@ def _static_view(
     headroom = 0
     if spatial and settings.show_saccades and settings.saccade_render_mode == "Arc":
         plain = fit_display_size(*size, x_range, y_range, spatial_axes=True)
-        y_range = _arc_headroom(drawn, fields, y_range)
+        window = (
+            (settings.x_range, settings.y_range)
+            if settings.x_range is not None or settings.y_range is not None
+            else None
+        )
+        y_range = _arc_headroom(drawn, fields, y_range, window)
         roomy = fit_display_size(*size, x_range, y_range, spatial_axes=True)
         # Only while the room grows the figure downward at the same width.
         if roomy[0] == plain[0]:
@@ -8534,6 +8572,8 @@ def _add_replay_legend_entries(
                 style.get("raw_gaze_color") or style["fix_color"]
                 if dual
                 else _RAW_GAZE_LEGEND_COLOR
+                if _samples_by_time(settings, dual=dual)
+                else settings.raw_gaze_color
             )
             fig.add_trace(_raw_gaze_legend_entry(trace, color, settings))
     if (
@@ -8619,7 +8659,7 @@ def _replay_readings(
         samples_for_side = cast("pd.DataFrame", scene.canvas.samples[clock["side"]])
         readings.append(_sample_reading(scene, clock))
         layers.traces.append(dict(x=[], y=[]))
-        if not dual and not samples_for_side.empty:
+        if _samples_by_time(settings, dual=dual) and not samples_for_side.empty:
             fig.data[idx].marker.update(
                 cmin=float(samples_for_side["timestamp_ms"].iloc[0]),
                 cmax=float(samples_for_side["timestamp_ms"].iloc[-1]),
@@ -8641,6 +8681,12 @@ def _replay_readings(
     return readings
 
 
+def _samples_by_time(settings: FigureSettings, *, dual: bool) -> bool:
+    """Whether a replay colours its samples by time: one reading's do in *By
+    time*; two readings' samples take their scanpath's colour."""
+    return not dual and settings.raw_gaze_color_mode != "One color"
+
+
 def _sample_reading(scene: _ReplayCast, clock: Mapping[str, Any]) -> dict[str, Any]:
     """The replay script of one scanpath's raw gaze samples."""
     settings, dual = scene.canvas.settings, scene.dual
@@ -8658,7 +8704,7 @@ def _sample_reading(scene: _ReplayCast, clock: Mapping[str, Any]) -> dict[str, A
         timestamps=samples_for_side["timestamp_ms"].tolist(),
         x=samples_for_side["x"].tolist(),
         y=samples_for_side["y"].tolist(),
-        time_color=not dual,
+        time_color=_samples_by_time(settings, dual=dual),
     )
     missing, missing_times = replay_frames.missing_steps(samples_for_side)
     if missing.size:
@@ -9129,8 +9175,7 @@ def _add_track_raw_gaze(
     )
 
 
-# A single reading's samples are coloured by time on Viridis; their legend
-# swatch takes the ramp's middle.
+# The legend swatch of samples coloured by time on Viridis: the ramp's middle.
 _RAW_GAZE_LEGEND_COLOR = "#21918c"
 
 
@@ -10557,7 +10602,7 @@ def make_metric_convergence_figure(
     Optionally shades ``highlight_x_range`` (e.g. the selected fixation window).
     """
     fig = go.Figure()
-    font_settings = dict(family=font_family or FONT_FAMILY, size=base_font_size)
+    font_settings = dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size)
     has_data = False
     for i, (name, xy) in enumerate(series.items()):
         xs, ys = xy
@@ -10903,10 +10948,27 @@ def overlay_reading_color(idx: int) -> str:
     return OVERLAY_SELECTED_COLOR if idx == 0 else _CATEGORY_PALETTE[idx - 1]
 
 
+def _fit_overlay_axes(fig: go.Figure, settings: FigureSettings) -> None:
+    """Limit an overlay chart's axes to the readings on it, or to the limits
+    the settings give, each running the way it does on a single trial's chart."""
+    for coordinate, field, typed, update in (
+        ("x", settings.x_field, settings.chart_x_range, fig.update_xaxes),
+        ("y", settings.y_field, settings.chart_y_range, fig.update_yaxes),
+    ):
+        reverse = _chart_axis_reversed(settings, coordinate, field)
+        if typed is None:
+            limits = _chart_axis_range(fig.data, coordinate, reverse=reverse)
+        else:
+            low, high = sorted(float(v) for v in typed)
+            limits = (high, low) if reverse else (low, high)
+        update(range=limits)
+
+
 def make_readings_overlay_figure(
     words: pd.DataFrame,
     readings: Sequence[tuple[str, pd.DataFrame]],
     *,
+    legend_title: str | None = None,
     settings: FigureSettings | Mapping[str, Any] | None = None,
     **overrides: object,
 ) -> go.Figure:
@@ -10920,6 +10982,7 @@ def make_readings_overlay_figure(
     duration scale, so a size means one duration across the figure. The figure's
     own layers that belong to one reading (heatmap, raw gaze, colour by line or
     by a category) are left off: here colour says which reading a fixation is.
+    ``legend_title`` heads the legend, for names that don't say what they are.
 
     Raises ``ValueError`` for more than :data:`OVERLAY_MAX_READINGS` readings.
     """
@@ -11007,7 +11070,12 @@ def make_readings_overlay_figure(
             added = fig.data[first_trace:]
             if added and not any(trace.showlegend for trace in added):
                 added[0].update(name=track.name, showlegend=True)
-    fig.update_layout(showlegend=True)
+    if fields != ("x", "y"):
+        _fit_overlay_axes(fig, resolved)
+    fig.update_layout(
+        showlegend=True,
+        legend_title=dict(text=legend_title, font=dict(size=resolved.base_font_size)),
+    )
     if scales.colorbar_track is not None and fields == ("x", "y"):
         # Room for the bar beside or below the plot, as the static figure
         # keeps it, so the plot and its true-to-scale text keep their size.

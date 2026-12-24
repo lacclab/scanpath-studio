@@ -26,8 +26,8 @@ from scanpath_studio import (
     data_source,
     dataset_registry,
     dataset_setup,
-    datasets,
     loading,
+    potec,
     progress,
     tabs,
     trial_picker,
@@ -292,7 +292,7 @@ def test_a_filter_changes_default_filters_report_on_a_miss():
 
 def test_compares_second_dataset_reports_on_a_miss():
     # The Corpus view computes no measures, so it has no miss to report.
-    data_source._comparison_frames.clear()
+    data_source.clear_shared_frames()
     assert _reports_on_a_miss(
         lambda: data_source._comparison_frames(data_source.Synthetic())
     )
@@ -476,7 +476,7 @@ def test_the_editors_download_releases_the_page_first(at, monkeypatch, tmp_path)
         raise OSError("offline")  # the run carries on, no rerun
 
     monkeypatch.setattr(loading, "DELAY_S", 0)
-    monkeypatch.setattr(datasets, "download_potec", _download)
+    monkeypatch.setattr(potec, "download_potec", _download)
     at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
     at.session_state["public_dataset_choice"] = "PoTeC — Potsdam Textbook Corpus"
     at.session_state["potec_dir"] = str(tmp_path)  # empty dir → not present yet

@@ -15,19 +15,21 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import app, dataset_registry, datasets, dialogs
+from scanpath_studio import app, dataset_registry, datasets, dialogs, onestop, potec
 from scanpath_studio.constants import (
     DATA_LIBRARY,
     DATA_STORAGE,
     DATA_WORKSPACE_KEY,
     DATASET_ALIASES_KEY,
     DEMO_CHOICE,
-    MECO_RELEASE_CHOICES,
     ONESTOP_REGIME_CHOICES,
     POTEC_CHOICE,
 )
+from scanpath_studio.corpora import CORPORA
 from scanpath_studio.dataset_table import corpus_row_token
 from scanpath_studio.icons import md_literal
+from scanpath_studio.meco import MECO
+from scanpath_studio.onestop import ONESTOP
 from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
 from tests.conftest import (
     APP_SCRIPT,
@@ -35,6 +37,7 @@ from tests.conftest import (
     VIEW_DATA,
     armed_dialog,
     editor_key,
+    empty_corpus_folders,
     pin_data_view,
 )
 
@@ -50,15 +53,7 @@ SEEKING = ONESTOP_REGIME_CHOICES["information_seeking"]
 def nothing_downloaded(monkeypatch, tmp_path):
     """No public corpus on this computer, whatever the machine has fetched."""
     monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
-    for const in (
-        "POTEC_DEFAULT_DIR",
-        "ONESTOP_PUBLIC_DEFAULT_DIR",
-        "MECO_PUBLIC_DEFAULT_DIR",
-    ):
-        monkeypatch.setattr(dataset_registry, const, str(tmp_path / const.lower()))
-    monkeypatch.setattr(datasets, "potec_present", lambda root: False)
-    monkeypatch.setattr(datasets, "onestop_present", lambda *a, **k: False)
-    monkeypatch.setattr(datasets, "meco_present", lambda *a, **k: False)
+    empty_corpus_folders(monkeypatch, tmp_path)
 
 
 def _hosted(monkeypatch) -> None:
@@ -122,7 +117,7 @@ class TestThePickerListsWhatIsHere:
         self, nothing_downloaded, monkeypatch
     ):
         monkeypatch.setattr(
-            datasets,
+            onestop,
             "onestop_present",
             lambda root, *, regime="ordinary", **k: regime == "ordinary",
         )
@@ -161,13 +156,13 @@ class TestThePickerListsWhatIsHere:
 
     def test_a_server_holding_a_corpus_offers_it(self, nothing_downloaded, monkeypatch):
         _hosted(monkeypatch)
-        monkeypatch.setattr(datasets, "potec_present", lambda root: True)
+        monkeypatch.setattr(potec, "potec_present", lambda root: True)
         at = _boot()
         assert "🌐 PoTeC" in _picker(at)
 
     def test_switched_off_they_are_nowhere(self, monkeypatch):
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "0")
-        monkeypatch.setattr(datasets, "potec_present", lambda root: True)
+        monkeypatch.setattr(potec, "potec_present", lambda root: True)
         at = _boot(view_library=True)
         entries = set(at.session_state["_data_source_entries"])
         assert not entries & set(dataset_registry.public_dataset_registry())
@@ -189,9 +184,12 @@ class TestOpenAPublicDataset:
         assert at.session_state[app.DATASET_KIND_FILTER_KEY] == ["Public"]
         shown = {b.key for b in at.button if str(b.key).startswith("dataset_open_")}
         assert shown == {
-            _open_key(POTEC_CHOICE),
-            _open_key(ONESTOP_ROW),
-            _open_key(MECO_ROW),
+            _open_key(
+                corpus_row_token(corpus.key)
+                if corpus.family
+                else corpus.datasets[0].choice
+            )
+            for corpus in CORPORA
         }
 
     def test_the_data_page_menu_has_it_too(self, nothing_downloaded):
@@ -215,24 +213,22 @@ class TestOpenAPublicDataset:
 
 
 class TestOneMecoRow:
-    def test_the_library_lists_meco_once_and_asks_for_the_release(
+    def test_the_library_lists_meco_once_and_asks_for_the_language(
         self, nothing_downloaded
     ):
         at = _boot(view_library=True)
         rows = _rows(at)
         assert MECO_ROW in rows.index
-        for label in MECO_RELEASE_CHOICES.values():
-            assert label not in rows.index
+        for dataset in MECO.datasets:
+            assert dataset.choice not in rows.index
         assert rows.loc[MECO_ROW, "Trials"] == sum(
-            counts["Trials"]
-            for counts in dataset_registry._MECO_RELEASE_COUNTS.values()
+            dataset.published_counts["Trials"] for dataset in MECO.datasets
         )
         _click(at, _open_key(MECO_ROW))
         assert armed_dialog(at) == dialogs.ChooseVariant(MECO_ROW)
         labels = [b.label for b in at.button if str(b.key).startswith("variant_open_")]
         assert labels == [
-            md_literal(dataset_registry.picker_name_for(token))
-            for token in MECO_RELEASE_CHOICES.values()
+            md_literal(dataset.variant_label) for dataset in MECO.datasets
         ]
 
 
@@ -250,8 +246,7 @@ class TestOneOneStopRow:
         # The release's readers; trials are the regimes' own, added up.
         assert row["Participants"] == 360
         assert row["Trials"] == sum(
-            counts["Trials"]
-            for counts in dataset_registry._ONESTOP_REGIME_COUNTS.values()
+            dataset.published_counts["Trials"] for dataset in ONESTOP.datasets
         )
 
     def test_opening_it_asks_for_the_regime(self, nothing_downloaded):
@@ -259,10 +254,9 @@ class TestOneOneStopRow:
         _click(at, _open_key(ONESTOP_ROW))
         assert armed_dialog(at) == dialogs.ChooseVariant(ONESTOP_ROW)
         labels = [b.label for b in at.button if str(b.key).startswith("variant_open_")]
-        # Each regime's dataset, under the name the picker gives it.
+        # Each regime's dataset, under the picker's name less the corpus'.
         assert labels == [
-            md_literal(dataset_registry.picker_name_for(token))
-            for token in ONESTOP_REGIME_CHOICES.values()
+            md_literal(dataset.variant_label) for dataset in ONESTOP.datasets
         ]
         # Nothing opened yet.
         assert at.session_state["data_source_choice"] == DEMO_CHOICE
@@ -387,7 +381,7 @@ class TestFilesAreAskedAfterOnce:
     def test_a_rerun_does_not_ask_again(self, nothing_downloaded, monkeypatch):
         asked: list[str] = []
         monkeypatch.setattr(
-            datasets, "potec_present", lambda root: asked.append(root) or False
+            potec, "potec_present", lambda root: asked.append(root) or False
         )
         at = _boot(view_library=True)
         assert len(asked) == 1
@@ -400,7 +394,7 @@ class TestFilesAreAskedAfterOnce:
     ):
         at = _boot()
         assert POTEC_CHOICE not in at.session_state["_data_source_entries"]
-        monkeypatch.setattr(datasets, "potec_present", lambda root: True)
+        monkeypatch.setattr(potec, "potec_present", lambda root: True)
         monkeypatch.setattr(
             app.data_source,
             "editable_public_frames",
@@ -425,9 +419,9 @@ class TestFilesAreAskedAfterOnce:
         monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "1")
         fetched: list[str] = []
         monkeypatch.setattr(
-            datasets, "download_onestop", lambda root, **k: fetched.append(root)
+            onestop, "download_onestop", lambda root, **k: fetched.append(root)
         )
-        monkeypatch.setattr(datasets, "onestop_present", lambda *a, **k: bool(fetched))
+        monkeypatch.setattr(onestop, "onestop_present", lambda *a, **k: bool(fetched))
         monkeypatch.setattr(
             app.data_source,
             "editable_public_frames",
@@ -456,7 +450,7 @@ class TestFilesAreAskedAfterOnce:
         rerun while it is open."""
         asked: list[str] = []
         monkeypatch.setattr(
-            datasets, "potec_present", lambda root: asked.append(root) or False
+            potec, "potec_present", lambda root: asked.append(root) or False
         )
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         if section is not None:
@@ -502,7 +496,7 @@ class TestCompareOffersWhatIsHere:
         assert "PoTeC" not in options and "OneStop" not in options
 
     def test_a_downloaded_corpus_is(self, nothing_downloaded, monkeypatch):
-        monkeypatch.setattr(datasets, "potec_present", lambda root: True)
+        monkeypatch.setattr(potec, "potec_present", lambda root: True)
         at = _boot(single_compare_toggle=True)
         assert any("PoTeC" in option for option in self._options(at))
 
@@ -521,9 +515,9 @@ class TestCompareOffersWhatIsHere:
         monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "1")
         fetched: list[str] = []
         monkeypatch.setattr(
-            datasets, "download_onestop", lambda root, **k: fetched.append(root)
+            onestop, "download_onestop", lambda root, **k: fetched.append(root)
         )
-        monkeypatch.setattr(datasets, "onestop_present", lambda *a, **k: bool(fetched))
+        monkeypatch.setattr(onestop, "onestop_present", lambda *a, **k: bool(fetched))
         monkeypatch.setattr(
             app.data_source,
             "editable_public_frames",

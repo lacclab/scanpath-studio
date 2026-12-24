@@ -41,7 +41,9 @@ the trial summary table with its pencil, which are in Full.
 | Control | What it does |
 | --- | --- |
 | **Select dataset** | The dataset the view shows. |
-| :material/add: → :material/draw: **Draw a scanpath** | Write a text and place its fixations by hand, as a new dataset. |
+| :material/add: → :material/draw: **Draw a scanpath** | [Draw a scanpath](../loading-data/index.md#draw-a-scanpath) with or without text. If you closed an unfinished drawing, choose **Resume drawing** here. |
+| :material/add: → :material/draw: **Draw this reading** | Open the selected **Example study** passage and its fixations in the editor. Saving creates your own dataset. |
+| :material/draw: **Edit drawing** | Reopen a hand-drawn scanpath. You can also right-click **Select dataset** to open it. |
 | :material/add: → :material/upload: **Import files** | Upload your own Fixations and Words tables as a new dataset. |
 | **Select trial** | The trial to show. Click it and type to narrow the list. |
 | Slider | Move through the trials in the list. |
@@ -61,7 +63,7 @@ the trial summary table with its pencil, which are in Full.
 | :material/edit: → **Field colors** | Give a field a highlight color. Its **✕** puts it back to the default gray. |
 | :material/edit: → :material/refresh: **Refresh fields** | Check again which fields have one value per trial. |
 | **Screen** and its **◀ ▶** | On a trial recorded over several screens: the screen to show. |
-| :material/left_panel_open: **Data panel**, at the figure's top-left corner | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw (opening the panel if it is closed), and the line above the table sums them up: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
+| :material/left_panel_open: **Data panel**, at the figure's top-left corner | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. **⌘+click** (Mac) or **Ctrl+click** (Windows, Linux) adds a fixation or word box to the selection, or takes it out again. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw. Both open the panel if it is closed, and the line above the table sums up the selection: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
 
 ## Plot controls
 
@@ -155,7 +157,7 @@ saved:
 | :material/timeline: **Scanpath** / :material/local_fire_department: **Heatmap** / :material/draw: **Illustration** | Ready-made presets: fixations and saccades over the text, a word-box heatmap, or a clean schematic. |
 | :material/show_chart: **Gaze over time** | Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). The line stays flat for each fixation's duration, then jumps to the next fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation. |
 | :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. Before you have edited any setting, or while Custom is already selected, it opens a dialog that points to **Customize** (**Show the settings**, or **Switch to Full** in Essentials) and, in Full with a hand-edited figure selected, offers **Save as a preset**. |
-| :material/palette: **My presets** | Your saved presets. Click one to apply it. :material/edit: renames it and :material/delete: deletes it. |
+| :material/palette: **My presets** | Your saved presets. Click one to apply it. Its :material/more_horiz: menu (or a right-click) applies, updates, renames, duplicates, exports or deletes it. |
 | :material/palette: **My presets** → :material/save: | Save the settings on screen as a named preset, to apply again later in one click. |
 | :material/palette: **My presets** → **Export** / **Import** | Download your presets as a file, or load a file of presets, to share a look with co-authors or move your presets to another computer. A preset in the file replaces yours of the same name. |
 | **Palette** | Choose **Colorblind-safe**, **Grayscale** for print, or **High contrast**. The swatches preview each palette’s colors. For a grayscale comparison, A has filled markers and solid lines, and B has hollow markers and dashed lines. |
@@ -224,7 +226,7 @@ Recording setup. Click **Stimulus** to adjust the text or image for this figure.
 | **Text appearance** → **Font** | Choose the stimulus text font (typeface). *Other font…* takes any font name. |
 | **Text appearance** → **Color** → text color | Choose the stimulus text color. |
 | **Word highlights** → **Highlight words** | Highlight words in the stimulus text, such as the answer span. |
-| **Word highlights** → word column | Choose which words to highlight: a true/false word column, such as the critical span. |
+| **Word highlights** → word column | Choose which words to highlight: a true/false word column, such as the critical span. **Never fixated** (`total_skip_flag`) marks the words the reader never fixated. It is listed when the Words table has a fixation count or a total fixation duration. A first-pass skip column, such as `IA_SKIP`, also marks words the reader came back to later. |
 | **Word highlights** → **Style** | **Mark text** changes the color of the selected words. **Mark border** outlines the span. Both have a color picker. **Underline** draws a line beneath each selected word in the current text color. A border can stay visible with text and ordinary word boxes hidden. Each split panel outlines its own stimulus. |
 | **Word highlights** → **Select highlighted AOIs** | Open the AOI table with the words flagged by the selected column. To give a continuous span a name, choose **Mark as phrase** below the table. |
 | **Word highlights** → **Passage phrases** | Select a saved phrase to underline it, choose **No phrase** to hide it or use **Select in AOIs** to see its rows. You can also open the AOI table and select the words yourself. |
@@ -275,7 +277,7 @@ The **Raw gaze** switch draws the recorded gaze samples. Click **Raw gaze** to s
 
 | Control | What it does |
 | --- | --- |
-| **Sample color** | A single reading uses sample time, or sample order when timestamps are missing. Choose the fallback color here. In Compare, each reading has its own color. |
+| **Sample color** | **By time** (the default) colors one reading’s samples by recorded time, or by sample order when timestamps are missing. **One color** draws every sample in the color you pick, which samples with neither timestamps nor an order always use. In Compare, each reading has its own color. |
 | **Dot size** | Set the raw gaze sample marker size. |
 | **Opacity** | Set the raw gaze sample opacity. |
 | **Legend** → **Show** | Name the samples in the plot's legend. Off by default. In playback the entry stays through blinks and tracking loss. |
@@ -397,7 +399,7 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 | | :material/settings: **Fields** → **Highlighted spans** | Choose true/false word columns to highlight in the text, each with a summary line. |
 | | **Mark a phrase** | In Full, choose the first and last words and name the phrase. You can also select consecutive rows in the **AOIs** table and choose **Mark as phrase**. The underline follows the same words on the same screen across readers. It appears in this panel and on single static plots with visible words. Marks stay in this session and are omitted from links and exports. |
 | :material/difference: **Comparisons** | **Match field** | Compare with other trials: show the trials that share this trial's value of a field, such as the same text (offered when the dataset maps a Text ID). A Share link copied after opening this tab reopens it on the same field (`match=same_text`, `match=same_participant` or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range. |
-| | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). When the words or screen layout differ, the grid keeps the readings separate. A word-number axis also needs corresponding words. |
+| | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table, the selected one marked *(selected)*. A Share link copied from Comparisons keeps it (`match_view=overlay`). When the words or screen layout differ, the grid keeps the readings separate. A word-number axis also needs corresponding words. |
 | | **Columns** | Set how many comparison panels per row, from 1 to 4. A Share link copied from Comparisons keeps it (`match_columns=3`). |
 | :material/file_export: **Export** | **Download format** | Export (download) the figure on screen as PNG, SVG, PDF, TIFF or HTML, or the animation as an HTML, GIF or MP4 video. |
 | | **Width**, unit, **DPI** | Set the print width (mm or in) and resolution (DPI) for PNG or TIFF. A blank width writes the figure at three times its screen size. |
@@ -407,6 +409,6 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 | | **Annotations (JSON)** / **Settings file (JSON)** | **Settings file**: beside each trial's figure, a `plot_config.json` recording how it was drawn (layers, colors, sizes, screen, title and caption), so the figures are documented. **Annotations**: one `annotations.json` with the exported trials' favorites, tags and notes, which :material/database: **Data Management** → **Current dataset → Annotations** can import again. |
 | | **File path pattern** | Set the file names inside the export bundle. |
 | | **Build export** | Build the export bundle (a zip) to download. |
-| :material/share: **Share** | **Link** | Copy a link that reopens this trial and its settings. The sample data works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (**Current dataset** → :material/edit: **Edit dataset** → **Download setup file**) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A `localhost` link opens where the app runs at the same address. |
+| :material/share: **Share** | **Link** | Copy a link that reopens this trial and its settings. The link names only the settings you changed and the version of the defaults behind the rest, so it opens the same figure after an update changes a default. **Show full link** wraps a long link so you can read all of it. The sample data works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (**Current dataset** → :material/edit: **Edit dataset** → **Download setup file**) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A `localhost` link opens where the app runs at the same address. |
 | | **Code** → **Python** / **CLI**, **Show every option** | Get the Python or command-line code that redraws this figure, for scripts and reproduction. |
-| | **Settings file** → **Download settings** / **Restore settings** | Save the plot settings to a file, or load (restore) a saved settings file. |
+| | **Settings file** → **Download settings** / **Restore settings** | Read the current plot settings in **Settings preview**, save them to a file, or load (restore) a saved settings file. |

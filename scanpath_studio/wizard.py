@@ -18,7 +18,7 @@ import json
 import math
 import os
 import re
-from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -104,8 +104,10 @@ from .data_fields import (
     ALTERNATIVES,
     PARTICIPANT_CANDIDATES,
     SCREEN_SIZE_KEY,
+    UNIT_KEYS,
     TableKind,
     TableName,
+    unit_key,
 )
 from .dataset_identity import (
     dataset_share_id,
@@ -131,7 +133,7 @@ from .experimental_setup import (
     font_other_text,
     font_size_px,
 )
-from .fields import row_label, switch, tooltip
+from .fields import row_label, switch, title_parts, tooltip
 from .figure_style import DEFAULT_FIGURE_SIZE, DEFAULT_LINE_SPACING, FONT_FAMILY
 from .html_embed import embed_html_iframe
 from .icons import ICONS, md_literal, spoken
@@ -139,21 +141,24 @@ from .mapping_document import MappingDocument
 from .mapping_ui import (
     ADD_ATTEMPTED_KEY,
     FIX_FIELD_SPECS,
-    GRID_LABEL_W,
+    NONE_OPTION,
     RAW_GAZE_FIELD_SPECS,
     TOUCHED_FIELDS_KEY,
     UNMAPPED_PLACEHOLDER,
     WORD_FIELD_SPECS,
     claim_mapping,
     column_mapping_ui,
+    field_head,
     forget_mapping_for_other_table,
     mapping_choices,
     mapping_editor,
     mapping_sources,
     mark_cells,
     mark_field_touched,
+    more_fields_title,
     multi_field_flag,
     render_mapping_copy,
+    time_unit_picker,
     upload_file_ids,
     value_preview_tip,
 )
@@ -193,7 +198,6 @@ from .tour import (
 from .url_state import seed_column_mapping
 from .widget_model import (
     ModelMenu,
-    commit_deferred_edits,
     dataset_owner,
     discard_editor_value,
     edit_model,
@@ -244,7 +248,7 @@ class _TableSpec:
 
     #: ``col_map_<slug>`` names the table's widgets; `MAP_LINES` its lines.
     slug: str
-    #: Its name in *Derive columns from text* (saved setups name a line's
+    #: Its name in *Extract IDs* (saved setups name a line's
     #: table by it) and in the messages above ✅ Add dataset.
     title: str
     #: The row's own name, beside its uploader.
@@ -324,7 +328,7 @@ _TABLES = {
         propose=propose_raw_gaze_schema,
     ),
 }
-#: The order the add screen draws them in, and *Derive columns from text*
+#: The order the add screen draws them in, and *Extract IDs*
 #: offers them in.
 _SCREEN_ORDER = (TableKind.FIXATIONS, TableKind.WORDS, TableKind.RAW_GAZE)
 _KIND_BY_TITLE = {_TABLES[kind].title: kind for kind in _SCREEN_ORDER}
@@ -348,7 +352,7 @@ class TableDraft:
     present: bool
     proposal: _Proposal
     schema: _Schema
-    #: The *Derive columns from text* lines that made columns of ``raw``.
+    #: The *Extract IDs* lines that made columns of ``raw``.
     derive: tuple[DeriveLine, ...] = ()
 
     @property
@@ -437,6 +441,10 @@ class _TableRows:
     #: The Words table's two reading-measure lines, and its character-box line.
     measures: tuple[list[DeltaGenerator], ...] = ()
     extra: DeltaGenerator | None = None
+    #: Its *More fields* fold (`MORE_FIELD_LINES`, time units), when it has one,
+    #: and the fields of `MORE_FIELD_LINES` drawn on its lines instead.
+    more: DeltaGenerator | None = None
+    shown: frozenset[str] = frozenset()
 
 
 #: The dataset the wizard's `col_map_*` mapping describes. The 🗂️ Data
@@ -626,7 +634,7 @@ def _finalize_wizard_dataset() -> None:
     prescriptions are opposite and both correct; what decides is only whether
     the button sits in a dialog/fragment or on an ordinary page beside an
     uploader."""
-    commit_deferred_edits(WIZARD_IMAGES_FOLDER_KEY, WIZARD_IMAGES_PATTERN_KEY)
+    app.commit_stimulus_path(WIZARD_IMAGES_FOLDER_KEY, WIZARD_IMAGES_PATTERN_KEY)
     payload = st.session_state.pop("_wizard_finalize_payload", None)
     if payload is None:
         return
@@ -943,6 +951,7 @@ def _map_section(
         columns_per_row=per_row,
         stack_labels=stacked,
         dataset=WIZARD_MAPPING_DATASET,
+        unit_picker=False,
     )
 
 
@@ -1070,7 +1079,7 @@ def case_only_hint(
     """The note above ✅ Add dataset when the two tables' Trial IDs (else their
     Text IDs) differ only in upper and lower case (`case_only_matches`).
 
-    ``lowercase_offered`` is whether *Derive columns from text* has a regex
+    ``lowercase_offered`` is whether *Extract IDs* has a regex
     line applied, whose **Lowercase** is then the fix to name."""
     for field, label in (("trial", "Trial ID"), ("text_id", "Text ID")):
         fixation_ids = _id_values(fixations.raw, fixations.schema.get(field))
@@ -1081,11 +1090,11 @@ def case_only_hint(
         if not count or example is None:
             continue
         fix = (
-            "Turn on **Lowercase** on each *Derive columns from text* line that "
+            "Turn on **Lowercase** on each *Extract IDs from file names or columns* line that "
             "makes them, then click **Apply**."
             if lowercase_offered
             else "Make both tables spell them the same way, for example with "
-            "*Derive columns from text* and its **Lowercase**."
+            "*Extract IDs from file names or columns* and its **Lowercase**."
         )
         verb = "matches" if count == 1 else "match"
         return (
@@ -1427,10 +1436,7 @@ def _render_identity_field(
         # at its head, so repeating it on all three fields would say the same
         # thing three times. The title shares its line with the ✨ flag, as a
         # select's does, so an auto-detected id can be seen and confirmed.
-        label_col, flag_col = cell.container().columns(
-            GRID_LABEL_W, gap=None, vertical_alignment="center"
-        )
-        row_label(label_col, label, f"{help_text} ({table_label} table)")
+        flag_col = field_head(cell, key, label, f"{help_text} ({table_label} table)")
         # A keyed wrapper so an empty *required* picker can be tinted the red
         # every other required field turns after a failed add. These
         # multiselects are the wizard's own — they do not go through
@@ -1929,17 +1935,18 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     new columns; a no-op while the toggle is off.
     """
     toggle_col, controls_col = body.columns(
-        [0.26, 0.74], gap="small", vertical_alignment="center"
+        [0.34, 0.66], gap="small", vertical_alignment="center"
     )
     editor = ModelMenu(owner=dataset_owner)
     enabled = switch(
         toggle_col,
         "toggle",
-        "Derive columns from text",
+        "Extract IDs from file names or columns",
         key="wizard_filename_split",
         editor=editor,
         help=(
-            "Extract IDs from filenames or another text column. Choose a table "
+            "Pull IDs, such as a participant or a text, out of the file names "
+            "or another text column. Choose a table "
             "and column, then split the values using a delimiter or a regular "
             "expression with named groups. Click Apply to create the columns, "
             "then select them in the mappings below. "
@@ -2015,7 +2022,7 @@ _DERIVED_ID_PROPOSALS_KEY = "_wizard_derived_id_proposals"
 
 
 def _regex_derive_applied() -> bool:
-    """Whether *Derive columns from text* is on with a regex line applied —
+    """Whether *Extract IDs* is on with a regex line applied —
     the lines that carry a **Lowercase** switch."""
     if not st.session_state.get("wizard_filename_split"):
         return False
@@ -2144,7 +2151,9 @@ def _wizard_trial_step(
     for draft in core:
         values = _trial_id_values(draft.raw, draft.schema)
         if values is not None:
-            rows[draft.kind].cells["trial"].caption(plural(len(values), "Trial ID"))
+            rows[draft.kind].cells["trial"].caption(
+                f"{plural(len(values), 'trial')} found"
+            )
             present[_TRIAL_COUNT_NAMES[draft.kind]] = values
     # Only a real problem gets a box, and it renders with the other blockers:
     # directly above **Add dataset**.
@@ -2205,7 +2214,7 @@ def _wizard_participant_text_step(
         if n is not None:
             # Under the picker that produced it, as small text
             # rather than a banner.
-            rows[draft.kind].cells[field_key].caption(plural(n, noun))
+            rows[draft.kind].cells[field_key].caption(f"{plural(n, noun)} found")
 
 
 def _clean_multiselect_state(key: str, valid: Iterable[Any]) -> None:
@@ -4744,8 +4753,7 @@ MAP_LINES = {
     "fix": (
         ("trial", "participant", "text_id", "screen_id"),
         ("x", "y", "word_id"),
-        ("timestamp", "duration", "fixation_id", "event_type"),
-        ("landing_letter", "landing_offset"),
+        ("timestamp", "duration", "fixation_id"),
     ),
     "words": (
         ("trial", "participant", "text_id", "screen_id"),
@@ -4760,6 +4768,53 @@ MAP_LINES = {
         ("screen_index", "canvas_width", "canvas_height"),
     ),
 }
+
+#: Fields few datasets need, by table, and the `MAP_LINES` line each joins when
+#: it is in use: the event column of a table that holds more than fixations,
+#: and the letter or offset a fixation placed by Word ID landed on. Otherwise
+#: they wait under the table's *More fields*, with its time units.
+MORE_FIELD_LINES: dict[str, dict[str, int]] = {
+    "fix": {"event_type": 2, "landing_letter": 3, "landing_offset": 3},
+}
+
+
+def map_lines(slug: str, shown: Collection[str]) -> tuple[tuple[str, ...], ...]:
+    """``MAP_LINES[slug]`` with the `MORE_FIELD_LINES` fields in ``shown``
+    added to the lines they belong on."""
+    lines = [list(line) for line in MAP_LINES[slug]]
+    for key, index in MORE_FIELD_LINES.get(slug, {}).items():
+        if key in shown:
+            lines.extend([] for _ in range(index + 1 - len(lines)))
+            lines[index].append(key)
+    return tuple(tuple(line) for line in lines if line)
+
+
+def more_fields_shown(
+    slug: str, prefix: str, proposal: Mapping[str, Any]
+) -> frozenset[str]:
+    """The `MORE_FIELD_LINES` fields to draw on the table's own lines: those
+    detection (or a saved mapping) filled, and those a restored setup holds.
+
+    A field the person picked under *More fields* stays there, so it does not
+    jump out from under the pointer once picked.
+    """
+    touched = st.session_state.get(TOUCHED_FIELDS_KEY, ())
+    shown = set()
+    for key in MORE_FIELD_LINES.get(slug, {}):
+        state_key = f"{prefix}_{key}"
+        held = st.session_state.get(state_key)
+        if proposal.get(key) or (
+            held not in (None, "", NONE_OPTION) and state_key not in touched
+        ):
+            shown.add(key)
+    return frozenset(shown)
+
+
+def more_fields_label(slug: str, shown: Collection[str], *, units: bool) -> str:
+    """The *More fields* fold's title: what is under it."""
+    folded = [key for key in MORE_FIELD_LINES.get(slug, {}) if key not in shown]
+    return more_fields_title(folded, time_fields=(2 if slug == "fix" else 1) * units)
+
 
 #: The AOI block's reading measures, seven to a line under the same
 #: name column (thirteen fields on one line would leave each select a
@@ -4788,10 +4843,13 @@ def _map_cells(
     """
     cells = dict(zip(lines[0], first_row[1:]))
     for keys in lines[1:]:
+        # Top-aligned, like line 1: every title line is one height
+        # (`mapping_ui.field_head`), so the selects line up and a caption under
+        # one hangs below it instead of pushing its neighbours' selects down.
         row = block.columns(
             META_ROW_W if keys == ("box",) else MAP_ROW_W,
             gap="small",
-            vertical_alignment="bottom",
+            vertical_alignment="top",
         )
         cells.update(zip(keys, row[1:]))
     return cells
@@ -5002,7 +5060,8 @@ def _upload_box(
     # row-name column is too tight for "Fixations table(s)", which would
     # ellipsise. The accessible name and the uploader's own tooltip still carry
     # the full label and help.
-    row_label(host, spec.label, help_text, emphasis=True)
+    name, subtitle = title_parts(spec.label)
+    row_label(host, name, help_text, emphasis=True, subtitle=subtitle)
     frame = uploads.read_uploaded_frame(
         uploader_label=spec.upload_label,
         upload_help=help_text,
@@ -5075,7 +5134,7 @@ def _render_table_rows(
     adjacent, not batched by kind) before the next table's begin; screen order
     is creation order, so they stay there whatever fills them first.
 
-    All three uploads are read here, before *Derive columns from text*
+    All three uploads are read here, before *Extract IDs*
     (reserved at the top of ``s2``) fills in, so its Table picker can offer
     each table that holds a file. Fixations and Words go in ``s2``; Raw gaze's
     block follows it in ``sections_host``, the container ``s2`` sits in.
@@ -5100,7 +5159,7 @@ def _render_table_rows(
         # Which export goes in this row.
         note = _row_note(block, spec)
         # Line 1: the identity line every table opens with (`MAP_LINES`).
-        first_row = block.columns(MAP_ROW_W, gap="small", vertical_alignment="center")
+        first_row = block.columns(MAP_ROW_W, gap="small", vertical_alignment="top")
         raw = _upload_box(
             first_row[0].container(key=f"wiz_map_upload_{spec.prefix}"),
             spec,
@@ -5112,19 +5171,29 @@ def _render_table_rows(
         )
         if raw.empty:
             continue
-        cells = _map_cells(block, first_row, MAP_LINES[spec.slug])
+        shown = more_fields_shown(
+            spec.slug, spec.prefix, _proposed(tables[kind]).proposal
+        )
+        cells = _map_cells(block, first_row, map_lines(spec.slug, shown))
         measures, extra = (), None
         if kind is TableKind.WORDS:
             # The two measure lines and the character-box line, reserved here
             # so they sit under the box row, whatever fills first.
             measures = tuple(
-                block.columns(MEASURE_ROW_W, gap="small", vertical_alignment="bottom")
+                block.columns(MEASURE_ROW_W, gap="small", vertical_alignment="top")
                 for _ in MEASURE_ROWS
             )
             extra = block.container()
+        more = _more_fields_fold(block, spec, shown, active=active)
         # Last, the table's "Extra fields to keep" picker.
         rows[kind] = _TableRows(
-            block, cells, keep=block.container(), measures=measures, extra=extra
+            block,
+            cells,
+            keep=block.container(),
+            measures=measures,
+            extra=extra,
+            more=more,
+            shown=shown,
         )
     draft = WizardDraft(
         words=tables[TableKind.WORDS],
@@ -5132,6 +5201,78 @@ def _render_table_rows(
         raw_gaze=tables[TableKind.RAW_GAZE],
     )
     return draft, rows
+
+
+def _time_fields(spec: _TableSpec) -> list[tuple[str, str]]:
+    """``(field, label)`` of each of the table's time fields, in the order its
+    lines draw them."""
+    units = UNIT_KEYS[TableKind(spec.read_kind or spec.slug)]
+    order = [key for line in MAP_LINES[spec.slug] for key in line]
+    timed = [
+        (str(field["key"]), str(field["label"]))
+        for field in spec.field_specs
+        if unit_key(str(field["key"])) in units
+    ]
+    return sorted(
+        timed, key=lambda item: order.index(item[0]) if item[0] in order else len(order)
+    )
+
+
+def _more_fields_fold(
+    block: DeltaGenerator,
+    spec: _TableSpec,
+    shown: Collection[str],
+    *,
+    active: bool,
+) -> DeltaGenerator | None:
+    """The table's *More fields* fold, under its lines and level with its
+    pickers, or ``None`` when it has nothing for one. A plain container in the
+    collapsed review panel, which is an expander already."""
+    hidden = [key for key in MORE_FIELD_LINES.get(spec.slug, {}) if key not in shown]
+    units = bool(_time_fields(spec))
+    if not hidden and not units:
+        return None
+    _, body = block.columns(
+        [MAP_ROW_W[0], 1 - MAP_ROW_W[0]], gap="small", vertical_alignment="top"
+    )
+    label = more_fields_label(spec.slug, shown, units=units)
+    return body.expander(label) if active else body.container()
+
+
+def _map_more_fields(table: TableDraft, rows: _TableRows) -> None:
+    """Fill the table's *More fields*: the `MORE_FIELD_LINES` fields not on its
+    lines, then the unit of each time field it maps."""
+    if rows.more is None:
+        return
+    spec = table.spec
+    hidden = [
+        key for key in MORE_FIELD_LINES.get(spec.slug, {}) if key not in rows.shown
+    ]
+    timed = [
+        (key, label)
+        for key, label in _time_fields(spec)
+        if isinstance(table.schema.get(key), str)
+    ]
+    slots = len(hidden) + len(timed)
+    if not slots:
+        rows.more.caption("Map a time column to set its unit here.")
+        return
+    cells = [
+        cell
+        for _ in range(-(-slots // 4))
+        for cell in rows.more.columns(4, gap="small", vertical_alignment="top")
+    ]
+    for cell, key in zip(cells, hidden):
+        table.map_fields(cell, [key])
+    for cell, (key, label) in zip(cells[len(hidden) :], timed):
+        time_unit_picker(
+            cell,
+            prefix=spec.prefix,
+            field_key=key,
+            field_label=label.split(" (")[0],
+            column=str(table.schema[key]),
+            proposed=table.proposal,
+        )
 
 
 def _render_metadata_uploads(meta_host: DeltaGenerator, *, active: bool) -> None:
@@ -5272,7 +5413,9 @@ def _map_core_tables(
         counts_host.warning(disjoint_trials)
     for table in core:
         for key in _OWN_FIELDS[table.kind]:
-            table.map_fields(rows[table.kind].cells[key], [key])
+            if key in rows[table.kind].cells:
+                table.map_fields(rows[table.kind].cells[key], [key])
+        _map_more_fields(table, rows[table.kind])
     if draft.words.present:
         _map_word_extras(draft.words, rows[TableKind.WORDS])
 
@@ -5670,7 +5813,7 @@ class _MappedTables(NamedTuple):
 
 
 def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTables:
-    """The per-table upload and mapping rows, with *Derive columns from text*
+    """The per-table upload and mapping rows, with *Extract IDs*
     above them."""
     # === Data tables & column mapping: per-table upload + mapping rows ================
 
@@ -5689,7 +5832,7 @@ def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTa
     # No heading: the part title above already says what this is.
     s2 = sections_host.container()
 
-    # "Derive columns from text" is the first thing in this part — reserved
+    # *Extract IDs* is the first thing in this part — reserved
     # here (screen order is creation order) and filled in further down, once
     # the uploads below it have actually run and there is something to derive
     # from.
@@ -5705,7 +5848,7 @@ def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTa
     # raw-gaze-only path needs), so there is nothing to special-case.
     #
     # Fixations and Words are proposed from the files as uploaded: the columns
-    # *Derive columns from text* makes reach their identity fields through
+    # *Extract IDs* makes reach their identity fields through
     # `_derived_id_proposals`.
     draft = draft.with_table(_proposed(draft.words))
     draft = draft.with_table(_proposed(draft.fixations))
@@ -5722,7 +5865,7 @@ def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTa
     # puts it first regardless of fill order.
     if not draft.nothing_uploaded:
         # The same nudge the top of the part shows before anything is
-        # uploaded, repeated here above "Derive columns from text" — once one
+        # uploaded, repeated here above *Extract IDs* — once one
         # table is in, this is the next thing on
         # screen, and a reader who uploaded only one of the three tables
         # still benefits from the reminder that each is optional on its own
@@ -5743,6 +5886,7 @@ def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTa
         # Its lines (`MAP_LINES`), with no Duration: raw gaze has no such concept.
         for key, cell in rows[TableKind.RAW_GAZE].cells.items():
             draft.raw_gaze.map_fields(cell, [key])
+        _map_more_fields(draft.raw_gaze, rows[TableKind.RAW_GAZE])
     return _MappedTables(draft, rows, uploaded_columns, meta_host)
 
 

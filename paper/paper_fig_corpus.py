@@ -10,7 +10,7 @@ so the cohort views are populated:
 
 Run from the repo root:  uv run python paper/paper_fig_corpus.py
 
-Needs the full OneStop reports under ``ONESTOP_ROOT`` (see datasets.download_onestop).
+Needs the full OneStop reports under ``ONESTOP_ROOT`` (see onestop.download_onestop).
 """
 
 from __future__ import annotations
@@ -26,9 +26,10 @@ from PIL.PngImagePlugin import PngInfo
 from scanpath_studio import (
     aggregation,
     citation,
+    corpora,
     corpus_figures,
-    datasets,
     figure_style,
+    onestop,
 )
 from scanpath_studio.api import save_figure
 
@@ -98,7 +99,7 @@ def _drop_boundary_words(
 
 
 def main() -> None:
-    words, _ = datasets.load_onestop(ONESTOP_ROOT, regime="ordinary", names="canonical")
+    words, _ = onestop.load_onestop(ONESTOP_ROOT, regime="ordinary", names="canonical")
     text_col = "text_id"
     text_id, n_readers = _busiest_text(words)
     n_words = words.loc[words[text_col] == text_id, "word_id"].nunique()
@@ -174,7 +175,7 @@ def main() -> None:
     metadata = PngInfo()
     for field, value in citation.file_metadata().items():
         metadata.add_itxt(field, value)
-    corpus = citation.CORPORA["onestop"]
+    corpus = corpora.CITATIONS["onestop"]
     metadata.add_itxt("Dataset", f"{corpus.credit()} https://doi.org/{corpus.doi}")
     montage.convert("RGB").save(FIGS / "fig_corpus.png", pnginfo=metadata)
     for _, p in paths:

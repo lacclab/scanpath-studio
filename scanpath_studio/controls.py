@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import html
 import math
 from collections.abc import (
@@ -31,7 +32,7 @@ from streamlit.errors import StreamlitAPIException
 
 from . import chart_axes as charts
 from . import column_names as cn
-from . import dialogs, presets, rail_settings
+from . import context_menu, dialogs, presets, rail_settings
 from .alignment import OPTIONS as ALIGN_OPTIONS
 from .alignment import method_label as align_method_label
 from .constants import (
@@ -85,6 +86,7 @@ from .figure_style import (
     COMPARE_SIDE_LETTERS,
     CROP_MARGIN_BOUNDS,
     CUSTOM_PALETTE,
+    DEFAULT_BACKGROUND_COLOR,
     DEFAULT_CAPTION_COLOR,
     DEFAULT_CAPTION_FONT_SIZE,
     DEFAULT_COLORBAR_LENGTH,
@@ -105,6 +107,7 @@ from .figure_style import (
     DEFAULT_HEATMAP_COLORSCALE,
     DEFAULT_HEATMAP_OPACITY,
     DEFAULT_HEATMAP_SIGMA_PX,
+    DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_MARKER_SIZE_SCALE,
@@ -123,6 +126,7 @@ from .figure_style import (
     FIXATION_FLAG_THRESHOLD_BOUNDS,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
+    FONT_FAMILY,
     GRID_FONT_SIZE_BOUNDS,
     HEATMAP_OPACITY_BOUNDS,
     HEATMAP_SIGMA_BOUNDS,
@@ -138,6 +142,7 @@ from .figure_style import (
     ORDER_FONT_SIZE_BOUNDS,
     OUT_OF_TEXT_COLOR,
     PALETTES,
+    RAW_GAZE_COLOR_MODES,
     SACCADE_ARROW_SIZE_BOUNDS,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
@@ -158,6 +163,7 @@ from .figure_style import (
     WORD_BOX_FILL_COLOR,
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
+    WORD_LABEL_COLOR,
     Y_TITLE_POSITIONS,
     compare_palette_color,
     default_word_hover_fields,
@@ -196,6 +202,7 @@ from .session_keys import (
     GLOBAL_ORDER_LABEL_POSITION,
     GLOBAL_SACCADE_OPACITY,
     LEGEND_PARAMS,
+    PARAM_LINK_DEFAULTS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_FIX_RANGE,
@@ -214,7 +221,7 @@ from .ui_mode import (
     switch_to_full,
 )
 from .view_request import LINK_ALIASES
-from .viz_history import Design, PlotHistory
+from .viz_history import Design, Edit, PlotHistory
 from .widget_model import (
     ModelMenu,
     begin_widget_render,
@@ -751,6 +758,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_heatmap_sigma_px": DEFAULT_HEATMAP_SIGMA_PX,
     "global_show_raw_gaze": False,
     # Raw gaze's own style.
+    "global_raw_gaze_color_mode": "By time",
     "global_raw_gaze_color": "#888888",
     "global_raw_gaze_marker_size": 4.0,
     "global_raw_gaze_opacity": 0.6,
@@ -1084,10 +1092,15 @@ _DESIGN_EDIT_KEY = "_design_preset_editing"
 #: The 💾 dialog's two ways of saving, and the radio that picks between them.
 _SAVE_MODE_NEW = "new"
 _SAVE_MODE_REPLACE = "replace"
+#: The longest name a saved design keeps.
+_DESIGN_NAME_CHARS = 60
 _DESIGN_SAVE_MODE_KEY = "design_save_mode"
 #: `[name | ✏️ | 🗑️]` — the shared column split, so the rename field lands
 #: exactly where the name it replaces was.
 _DESIGN_ROW_W = (0.62, 0.19, 0.19)
+_DESIGN_ROW_PREFIX = "design_row_"
+#: A saved preset's row: its name, then its ⋯ menu.
+_DESIGN_ITEM_W = (0.78, 0.22)
 #: A selection of `design:<name>`, kept in the same slot as the built-ins so
 #: `_active_quick_view`'s drift detection applies to saved designs too —
 #: touch any control and the highlight drops, exactly as for a built-in.
@@ -1119,7 +1132,7 @@ def save_design_preset(name: str) -> str | None:
     to current settings* means; the caller is what distinguishes saving a new
     design from updating one, because only it knows which the user asked for.
     """
-    clean = " ".join(str(name).split())[:60]
+    clean = " ".join(str(name).split())[:_DESIGN_NAME_CHARS]
     if not clean:
         return None
     presets = dict(design_presets())
@@ -1140,7 +1153,7 @@ def save_design_preset(name: str) -> str | None:
 
 def rename_design_preset(old: str, new: str) -> str | None:
     """Rename a saved design in place, keeping its position in the list."""
-    clean = " ".join(str(new).split())[:60]
+    clean = " ".join(str(new).split())[:_DESIGN_NAME_CHARS]
     presets = design_presets()
     if not clean or old not in presets or clean == old:
         return None
@@ -1242,6 +1255,57 @@ def _render_design_file_row(
         )
 
 
+def _design_more_menu(
+    host: DeltaGenerator, name: str, saved: dict[str, dict[str, Any]]
+) -> None:
+    """A saved preset's ⋯: what its right-click menu offers, and *Export this
+    preset*, which downloads it as a designs file of its own."""
+    digest = design_row_key(name).removeprefix(_DESIGN_ROW_PREFIX)
+    # Material icons rather than emoji: emoji render at whatever size and
+    # baseline the platform font decides, which sits them high and unaligned
+    # in their buttons. The label names the icon for screen readers; the
+    # ``iconpop_`` key has `styles.py` clip it off screen.
+    with (
+        host.popover(
+            f"More for preset {name}",
+            icon=ICONS["more"],
+            key=f"iconpop_design_more_{digest}",
+            width="stretch",
+            help="Apply, update, rename, duplicate, export or delete this preset.",
+        ),
+        st.container(key=f"design_more_rows_{digest}"),
+    ):
+        for item in context_menu.tidy(_design_items(name)):
+            if item is None:
+                st.divider()
+                continue
+            if item.action == "delete":
+                # Export sits with the other keep-it actions, above Delete.
+                st.download_button(
+                    "Export this preset",
+                    data=partial(presets.designs_to_json, {name: saved.get(name, {})}),
+                    file_name=f"{_file_stem(name)}.json",
+                    mime="application/json",
+                    key=f"design_more_export_{digest}",
+                    type="tertiary",
+                    width="stretch",
+                    on_click="ignore",
+                )
+            st.button(
+                item.label,
+                key=f"design_more_{item.action}_{digest}",
+                type="tertiary",
+                width="stretch",
+                on_click=cast("Callable[[], None]", item.run),
+            )
+
+
+def _file_stem(name: str) -> str:
+    """A preset's name as a file name: letters, digits, ``-`` and ``_``."""
+    stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in name).strip("_")
+    return f"scanpath_studio_preset_{stem or 'preset'}"
+
+
 def _toggle_design_editor(name: str) -> None:
     """✏️ opens the inline editor for one design, and closes any other."""
     current = st.session_state.get(_DESIGN_EDIT_KEY)
@@ -1263,7 +1327,12 @@ def _forget_raw_gaze_default(ss: MutableMapping[Any, Any]) -> None:
     ss.pop(RAW_GAZE_LINK_FOR_KEY, None)
 
 
-_PLOT_LINK_PARAMS = URL_PRESET_PARAMS | set(LEGEND_PARAMS) | set(LINK_ALIASES.values())
+_PLOT_LINK_PARAMS = (
+    URL_PRESET_PARAMS
+    | set(LEGEND_PARAMS)
+    | set(LINK_ALIASES.values())
+    | {PARAM_LINK_DEFAULTS}
+)
 
 
 def _drop_linked_view_params() -> None:
@@ -1375,45 +1444,21 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
         for name in saved:
             # One bordered container per design, so a design reads as one object
             # rather than as three buttons that happen to be adjacent.
-            row = st.container(border=True, key=f"design_row_{name}")
+            row = st.container(border=True, key=design_row_key(name))
             if st.session_state.get(_DESIGN_EDIT_KEY) == name:
                 _render_design_rename(row, name)
                 continue
-            cells = row.columns(_DESIGN_ROW_W, vertical_alignment="center")
+            cells = row.columns(_DESIGN_ITEM_W, vertical_alignment="center")
             cells[0].button(
                 name,
                 key=f"design_apply_{name}",
                 type="primary" if active == name else "tertiary",
                 width="stretch",
-                help=f"Apply “{name}”.",
+                help=f"Apply “{name}”. Right-click, or ⋯, for more.",
                 on_click=_apply_view_preset,
                 args=(name,),
             )
-            # Material icons rather than emoji: emoji render at whatever size and
-            # baseline the platform font decides, which sits them high and unaligned
-            # in their buttons. `spoken` names each icon for screen readers.
-            cells[1].button(
-                spoken(f"Rename preset {name}"),
-                icon=ICONS["edit"],
-                wrap=True,
-                key=f"design_edit_{name}",
-                type="tertiary",
-                width="stretch",
-                help="Rename this preset.",
-                on_click=_toggle_design_editor,
-                args=(name,),
-            )
-            cells[2].button(
-                spoken(f"Delete preset {name}"),
-                icon=ICONS["delete"],
-                wrap=True,
-                key=f"design_delete_{name}",
-                type="tertiary",
-                width="stretch",
-                help="Delete this preset.",
-                on_click=_ask_delete_design,
-                args=(name,),
-            )
+            _design_more_menu(cells[1], name, saved)
         _render_design_file_row(st, saved)
     shell.button(
         spoken("Save the plot settings as a preset"),
@@ -1436,6 +1481,14 @@ def _ask_save_design() -> None:
     """💾 arms the name-it dialog; it opens beside the button."""
     dialogs.arm(dialogs.SavePreset())
     st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_NEW
+
+
+def _ask_replace_design(name: str) -> None:
+    """Open the save dialog set to replace ``name``, with its warning that the
+    old settings can't be recovered."""
+    dialogs.arm(dialogs.SavePreset())
+    st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_REPLACE
+    st.session_state[_DESIGN_REPLACE_TARGET_KEY] = name
 
 
 def _ask_delete_design(name: str) -> None:
@@ -1611,7 +1664,7 @@ def _custom_preset_dialog() -> None:
         icon=ICONS["plot_controls"],
         type="primary",
     ):
-        _show_plot_settings()
+        show_plot_settings()
         dialogs.close()
         st.rerun(scope="app")
     if (
@@ -1626,7 +1679,7 @@ def _custom_preset_dialog() -> None:
         st.rerun(scope="app")
 
 
-def _show_plot_settings() -> None:
+def show_plot_settings() -> None:
     """Open the rail's Customize section, in Full, and scroll the rail to it."""
     if current_mode() != ADVANCED:
         switch_to_full()
@@ -1867,6 +1920,43 @@ def forget_design_selection(state: MutableMapping[Any, Any]) -> None:
         state.pop(key, None)
 
 
+#: The figure's text and background defaults: constants, unlike the canvas
+#: size and the screen `app.seed_canvas_state` resolves from the dataset.
+FIGURE_TEXT_DEFAULTS: dict[str, Any] = {
+    "global_scale_text_to_boxes": True,
+    "global_line_spacing": float(DEFAULT_LINE_SPACING),
+    "global_font_family": FONT_FAMILY,
+    "global_text_color": WORD_LABEL_COLOR,
+    "global_bg_choice": BG_CHOICES[0],
+    # No widget owns this key (the swatch is a shadow of it), so it is
+    # pinned here: without this a custom background is lost the first time
+    # the user opens Corpus Analysis and the choice falls back to a preset.
+    "global_bg_custom": DEFAULT_BACKGROUND_COLOR,
+}
+
+
+def fresh_settings(palette: str | None = None) -> dict[str, object]:
+    """What a session that has changed nothing holds for the figure settings, as
+    ``{session key: value}``: the rail's defaults under ``palette``'s colours, and
+    what the app itself chose for this dataset."""
+    fresh: dict[str, object] = {
+        **_VIZ_WIDGET_DEFAULTS,
+        **FIGURE_TEXT_DEFAULTS,
+        "single_playback_speed": 1.0,
+        "global_word_hover_fields": default_word_hover_fields(),
+        "global_fixation_hover_fields": list(DEFAULT_FIXATION_HOVER_FIELDS),
+    }
+    if palette in PALETTES:
+        fresh.update(presets.palette_state(palette))
+        fresh["global_palette"] = DEFAULT_PALETTE
+    if seeded := st.session_state.get(_HIGHLIGHT_SEEDED_KEY):
+        fresh["global_highlight_column"] = seeded
+    # A dataset of gaze samples alone opens with them shown.
+    if isinstance(st.session_state.get(RAW_GAZE_SNAP_RESTORE_KEY), dict):
+        fresh[_RAW_GAZE_LAYER] = True
+    return fresh
+
+
 def _initial_plot_design(current: dict[str, Any]) -> str:
     """Recognize the same stock figure on first visit, Share link or file restore."""
     ss = st.session_state
@@ -2088,6 +2178,13 @@ def _choose_animation(design: str | None) -> None:
     on_animation_change()
 
 
+def start_animation() -> None:
+    """Replay the figure on screen, as the Animation tile does; a replay
+    already on stays on."""
+    if not st.session_state.get(SINGLE_ANIMATE):
+        _choose_animation(static_plot_view())
+
+
 def _choose_plot_view(name: str, current: str | None) -> None:
     """A static view ends the replay. Custom brings back its own palette too,
     and opens its dialog when it has no other figure to bring back."""
@@ -2163,15 +2260,7 @@ def _draw_view_grid(
     for index, (name, (label, icon, help_text)) in enumerate(_VIEW_TILES.items(), 1):
         if index % 2 == 0:
             row = grid.columns(2, gap="small", wrap=False)
-        reason = None
-        if name == "illustration" and comparing:
-            reason = f"Turn off Compare trials to use {label}."
-        elif name == "gaze_over_time" and not has_time:
-            reason = (
-                "Both readings need recorded fixation onsets to compare gaze over time."
-                if comparing
-                else "This reading needs recorded fixation onsets to plot gaze over time."
-            )
+        reason = _tile_unavailable(name, label, comparing=comparing, has_time=has_time)
         row[index % 2].button(
             label,
             key=f"viz_view_{name}",
@@ -2179,10 +2268,182 @@ def _draw_view_grid(
             type="primary" if current == name else "secondary",
             width="stretch",
             disabled=reason is not None,
-            help=reason or help_text,
+            help=reason or f"{help_text} Right-click for more.",
             on_click=_choose_plot_view,
             args=(name, design),
         )
+    context_menu.render(
+        grid,
+        [
+            _animation_tile_menu(),
+            *(
+                _tile_menu(name, label, design, comparing=comparing, has_time=has_time)
+                for name, (label, _icon, _help) in _VIEW_TILES.items()
+            ),
+            *(_design_menu(name) for name in design_presets()),
+        ],
+    )
+
+
+def _tile_unavailable(
+    name: str, label: str, *, comparing: bool, has_time: bool
+) -> str | None:
+    """Why the ``name`` preset tile can't be used now, or ``None``."""
+    if name == "illustration" and comparing:
+        return f"Turn off Compare trials to use {label}."
+    if name == "gaze_over_time" and not has_time:
+        return (
+            "Both readings need recorded fixation onsets to compare gaze over time."
+            if comparing
+            else "This reading needs recorded fixation onsets to plot gaze over time."
+        )
+    return None
+
+
+def _save_tile_as_design(name: str, current: str | None) -> None:
+    """Apply the ``name`` tile, then ask for a name to save it under."""
+    if name not in (current, _CUSTOM_VIEW):
+        _choose_plot_view(name, current)
+    if current_mode() != ADVANCED:
+        switch_to_full()
+    _ask_save_design()
+
+
+def _tile_menu(
+    name: str, label: str, current: str | None, *, comparing: bool, has_time: bool
+) -> context_menu.Menu:
+    """The right-click menu of one preset tile."""
+    usable = (
+        _tile_unavailable(name, label, comparing=comparing, has_time=has_time) is None
+    )
+    items: list[context_menu.Item | None] = []
+    if usable and name != current:
+        items.append(
+            context_menu.Item(
+                "apply", f"Apply {label}", partial(_choose_plot_view, name, current)
+            )
+        )
+    # Custom is saved only while it is the figure on screen: applying it
+    # first would ask about its settings rather than show them.
+    if usable and (name != _CUSTOM_VIEW or name == current):
+        items.append(
+            context_menu.Item(
+                "save",
+                "Save as my preset…",
+                partial(_save_tile_as_design, name, current),
+            )
+        )
+    if name == _CUSTOM_VIEW:
+        items.append(
+            context_menu.Item("settings", "Show the settings", show_plot_settings)
+        )
+        # Offered whenever a hand-set figure is kept: comparing it with the
+        # figure on screen takes a snapshot of every setting, too dear for
+        # every run.
+        if current != _CUSTOM_VIEW and isinstance(
+            st.session_state.get(_QUICK_VIEW_CUSTOM_STATE), dict
+        ):
+            items.append(None)
+            items.append(
+                context_menu.Item(
+                    "forget", "Forget my custom figure", forget_custom_figure
+                )
+            )
+    return context_menu.Menu(f"viz_view_{name}", f"{label} preset", items)
+
+
+def _animation_tile_menu() -> context_menu.Menu:
+    """The Animation tile's right-click menu: its Playback settings (speed,
+    trail), and the replay's video export."""
+    return context_menu.Menu(
+        "viz_view_animation",
+        "Animation",
+        [
+            context_menu.settings_item("settings", "Playback settings…", "animation"),
+            context_menu.Item("export", "Export video…", _export_video),
+        ],
+    )
+
+
+def _export_video() -> None:
+    """Start the replay and open Export, where its video is saved."""
+    from .constants import SUBTAB_EXPORT
+
+    start_animation()
+    context_menu.open_subtab(SUBTAB_EXPORT)
+
+
+def forget_custom_figure() -> None:
+    """Drop the hand-set figure 🛠️ Custom would bring back; the figure on
+    screen stays as it is."""
+    st.session_state.pop(_QUICK_VIEW_CUSTOM_STATE, None)
+
+
+def duplicate_design_preset(name: str) -> str | None:
+    """Save a copy of the ``name`` design as "<name> copy" (or "copy 2", …),
+    right after it in the list. Returns the copy's name."""
+    saved = design_presets()
+    if name not in saved:
+        return None
+
+    def named(suffix: str) -> str:
+        # Within the 60 characters a saved or renamed name keeps.
+        return name[: _DESIGN_NAME_CHARS - len(suffix)].rstrip() + suffix
+
+    copy, n = named(" copy"), 2
+    while copy in saved:
+        copy = named(f" copy {n}")
+        n += 1
+    out: dict[str, dict[str, Any]] = {}
+    for key, value in saved.items():
+        out[key] = value
+        if key == name:
+            out[copy] = deepcopy(value)
+    st.session_state[DESIGN_PRESETS_KEY] = out
+    return copy
+
+
+def design_row_key(name: str) -> str:
+    """The widget key of the *My presets* row of the design ``name``.
+
+    The browser finds a row by its ``st-key-`` class, which keeps only ASCII
+    letters, digits, ``_`` and ``-``, so the name itself can't be the key: "My
+    preset" and "My-preset", or two Hebrew names, would share a class and a
+    right click could act on the other one. A position can't be either: a pick
+    made while a delete or duplicate shifts the rows would land on a neighbour.
+    A digest of the name is a valid class, differs per name, and a stale pick
+    finds no menu instead of the wrong one.
+    """
+    digest = hashlib.sha256(name.encode()).hexdigest()[:16]
+    return f"{_DESIGN_ROW_PREFIX}{digest}"
+
+
+def _design_items(name: str) -> list[context_menu.Item | None]:
+    """What a saved design's right-click menu and its ⋯ offer, ``None`` a
+    divider."""
+    return [
+        # The preset on screen has nothing to apply.
+        None
+        if selected_design_name() == name
+        else context_menu.Item("apply", "Apply", partial(_apply_view_preset, name)),
+        context_menu.Item(
+            "update",
+            "Update with current settings…",
+            partial(_ask_replace_design, name),
+        ),
+        None,
+        context_menu.Item("rename", "Rename…", partial(_toggle_design_editor, name)),
+        context_menu.Item(
+            "duplicate", "Duplicate", partial(duplicate_design_preset, name)
+        ),
+        None,
+        context_menu.Item("delete", "Delete…", partial(_ask_delete_design, name)),
+    ]
+
+
+def _design_menu(name: str) -> context_menu.Menu:
+    """The right-click menu of the saved design ``name`` in *My presets*."""
+    return context_menu.Menu(design_row_key(name), name, _design_items(name))
 
 
 #: The rail's foldable sections, top to bottom.
@@ -4955,6 +5216,51 @@ def _details_drawn(menu: PopoverContainer, section: ExpanderContainer) -> bool:
     return bool(menu.open or section.open)
 
 
+#: Each layer row of the rail: its settings menu's slug, its name, and the
+#: ``global_show_*`` switch it carries, top to bottom.
+RAIL_LAYERS = (
+    ("fix", "Fixations", "global_show_fixations"),
+    ("sac", "Saccades", "global_show_saccades"),
+    ("stim", "Stimulus", "global_show_stimulus"),
+    ("boxes", "Word boxes", "global_show_words"),
+    ("heatmap", "Heatmap", "global_show_heatmap"),
+    ("rawgaze", "Raw gaze", "global_show_raw_gaze"),
+)
+#: Whether each layer switch (by key) is greyed on this run, for the menus
+#: that switch layers from elsewhere (the figure's, the layer rows').
+LAYER_GATES_KEY = "_rail_layer_gates"
+#: The right-click menus of the layer rows.
+LAYER_MENU_KEY = "context_menu_layers"
+
+
+def layer_live(visibility_key: str) -> bool:
+    """Whether the rail lets the ``visibility_key`` layer be switched now."""
+    gates = st.session_state.get(LAYER_GATES_KEY) or {}
+    return visibility_key in gates and not gates[visibility_key]
+
+
+def show_only_layer(visibility_key: str) -> None:
+    """Switch on the ``visibility_key`` layer and every other live one off."""
+    state = st.session_state
+    for _slug, _label, key in RAIL_LAYERS:
+        if key == visibility_key or layer_live(key):
+            state[key] = key == visibility_key
+
+
+def _layer_menu(slug: str, label: str, visibility_key: str) -> context_menu.Menu:
+    """The right-click menu of one layer row."""
+    items: list[context_menu.Item | None] = [
+        context_menu.settings_item("settings", f"{label} settings…", slug)
+    ]
+    if layer_live(visibility_key):
+        items.append(
+            context_menu.Item(
+                "only", f"Show only {label}", partial(show_only_layer, visibility_key)
+            )
+        )
+    return context_menu.Menu(f"plot_layer_{slug}", label, items)
+
+
 def _layer_row(
     host: DeltaGenerator,
     label: str,
@@ -4968,6 +5274,8 @@ def _layer_row(
     on_change: Callable[[], None] | None = None,
 ) -> tuple[bool, PopoverContainer]:
     """Open a layer's settings by name, or change visibility with its switch."""
+    gates = st.session_state.setdefault(LAYER_GATES_KEY, {})
+    gates[visibility_key] = disabled
     row = host.container(
         horizontal=True,
         wrap=False,
@@ -5168,10 +5476,38 @@ def _restore_history_design(design: Design) -> None:
             ss.pop(key, None)
 
 
+HISTORY_MENU_KEY = "context_menu_history"
+#: How many steps back (or forward) the Undo and Redo menus list.
+_HISTORY_MENU_STEPS = 10
+
+
+def _jump_plot_history(steps: int, *, redo: bool) -> None:
+    """Undo (or redo) ``steps`` plot changes at once."""
+    for _ in range(steps):
+        _step_plot_history(redo=redo)
+
+
+def _history_menu(action: str, stack: Sequence[Edit]) -> context_menu.Menu:
+    """The Undo or Redo button's right-click menu: its last steps, newest
+    first, each going back (or forward) to just before that change."""
+    redo = action == "Redo"
+    shown = list(reversed(stack))[:_HISTORY_MENU_STEPS]
+    items: list[context_menu.Item | None] = [
+        context_menu.Item(
+            f"{action.lower()}_{count}",
+            edit.action_label(redo=redo) + (f" · {count} steps" if count > 1 else ""),
+            partial(_jump_plot_history, count, redo=redo),
+        )
+        for count, edit in enumerate(shown, start=1)
+    ]
+    return context_menu.Menu(f"viz_{action.lower()}", f"{action} history", items)
+
+
 def render_viz_reset(host: DeltaGenerator) -> None:
     """Undo, redo, or reset the plot from the foot of the rail."""
     history = _record_plot_edit()
     row = host.container(horizontal=True, gap="xsmall", key="plot_history_actions")
+    menus: list[context_menu.Menu] = []
     for action, stack in (("Undo", history.past), ("Redo", history.future)):
         label = stack[-1].action_label(redo=action == "Redo") if stack else action
         row.button(
@@ -5184,6 +5520,9 @@ def render_viz_reset(host: DeltaGenerator) -> None:
             on_click=_step_plot_history,
             kwargs={"redo": action == "Redo"},
         )
+        if len(stack) > 1:
+            menus.append(_history_menu(action, stack))
+    context_menu.render(host, menus, key=HISTORY_MENU_KEY)
     row.button(
         f"{ICONS['reset']} Reset",
         key="reset_viz_settings_btn",
@@ -5875,6 +6214,11 @@ def _draw_layer_rows(
             else f"{ICONS['warning']} No raw gaze samples to show.",
             raw.reason,
         ),
+    )
+    context_menu.render(
+        layers,
+        [_layer_menu(*layer) for layer in RAIL_LAYERS],
+        key=LAYER_MENU_KEY,
     )
     return _LayerRows(
         _Layer(show_fix, fix_grp),
@@ -7432,23 +7776,44 @@ def _draw_raw_gaze_color_rows(
             )
     else:
         with sample_color:
-            st.caption(
-                "A single reading colors samples by recorded time or, when it has no timestamps, by sample order."
-            )
-            color_text = gated_help(
-                "The flat color for samples that have neither timestamps nor sample order.",
+            mode_text = gated_help(
+                "By time: samples run along a color scale by recorded time, or by "
+                "sample order when they have no timestamps. One color: every "
+                "sample alike.",
                 gate.reason,
             )
-            color_disabled, color_help = form.grey(gate.disabled, color_text)
-            edit_model(
-                form.row("Fallback color", color_text)[0].color_picker,
-                "Color",
-                key="global_raw_gaze_color",
-                disabled=color_disabled
-                or facts.trial_samples is None
+            mode_disabled, mode_help = form.grey(gate.disabled, mode_text)
+            mode_col, swatch_col = split_row(form.sub("Color", mode_text), 0.6, 0.4)
+            color_mode = edit_model(
+                mode_col.selectbox,
+                "Raw gaze color",
+                options=RAW_GAZE_COLOR_MODES,
+                key="global_raw_gaze_color_mode",
+                disabled=mode_disabled,
+                help=mode_help,
+                label_visibility="collapsed",
+            )
+            # Samples with neither a clock nor an order have no scale to run
+            # along, so they are drawn in this color in either mode.
+            on_scale = color_mode != "One color" and (
+                facts.trial_samples is None
                 or bool(
                     {"timestamp_ms", "sample_index"}.intersection(facts.trial_samples)
+                )
+            )
+            color_disabled, color_help = form.grey(
+                gate.disabled,
+                gated_help(
+                    "The color of every sample in One color, and of samples with "
+                    "neither timestamps nor a sample order.",
+                    gate.reason,
                 ),
+            )
+            edit_model(
+                swatch_col.color_picker,
+                "Color",
+                key="global_raw_gaze_color",
+                disabled=color_disabled or on_scale,
                 help=color_help,
                 label_visibility="collapsed",
             )

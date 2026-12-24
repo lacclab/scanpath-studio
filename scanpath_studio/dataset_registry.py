@@ -44,35 +44,17 @@ from scanpath_studio.constants import (
     EXAMPLE_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
-    MECO_PUBLIC_DEFAULT_DIR,
-    MECO_RELEASE_CHOICES,
-    MECO_RELEASE_LABELS,
     ONESTOP_CHOICE,
-    ONESTOP_PUBLIC_DEFAULT_DIR,
-    ONESTOP_REGIME_CHOICES,
-    ONESTOP_REGIME_LABELS,
-    ONESTOP_REGIME_SOURCE_TOKENS,
-    POTEC_CHOICE,
-    POTEC_DEFAULT_DIR,
     SYNTHETIC_CHOICE,
     env_switch,
 )
+from scanpath_studio.corpora import CORPORA
+from scanpath_studio.corpus_spec import CorpusFamily, PublicCorpus, PublicDataset
 from scanpath_studio.data import (
     load_sample_data,
 )
 from scanpath_studio.dataset_table import (
     CatalogueEntry,
-)
-from scanpath_studio.datasets import (
-    MECO_CANVAS,
-    MECO_FIX_SCHEMA,
-    MECO_WORD_SCHEMA,
-    ONESTOP_MONITOR,
-    POTEC_FIX_SCHEMA,
-    POTEC_MONITOR,
-    POTEC_WORD_SCHEMA,
-    meco_download_bytes,
-    onestop_download_bytes,
 )
 from scanpath_studio.icons import ICONS, spoken
 from scanpath_studio.persistence import (
@@ -80,7 +62,6 @@ from scanpath_studio.persistence import (
     server_bound_to_loopback,
 )
 
-from .constants import PUBLIC_CORPUS_NAMES
 from .widget_model import (
     edit_model,
 )
@@ -90,68 +71,11 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 
 def public_datasets_enabled() -> bool:
-    """Whether the "Public datasets" source (PoTeC, OneStop) is offered.
+    """Whether the "Public datasets" source is offered.
 
     Enabled unless ``SCANPATH_PUBLIC_DATASETS`` is off (`constants.SWITCH_OFF`).
     Read at call time so tests can toggle the env var."""
     return env_switch("SCANPATH_PUBLIC_DATASETS") is not False
-
-
-_POTEC_STRUCTURE_MD = """\
-**Expected layout**: a clone of
-[DiLi-Lab/PoTeC](https://github.com/DiLi-Lab/PoTeC) with its data files, or a
-folder that **Download** fills:
-```
-<dir>/
-├─ eyetracking_data/
-│  └─ scanpaths/              # per-trial fixation TSVs (or fixations/)
-│     └─ *.tsv
-└─ stimuli/
-   ├─ word_aoi_texts/         # word boxes, one file per text
-   │  └─ word_aoi_<text>.tsv   (texts b0–b5, p0–p5)
-   └─ aoi_texts/              # character AOIs, one file per text
-      └─ <text>.ias
-```
-"""
-
-
-def _onestop_structure_md(regime: str) -> str:
-    """Expected-files note for one OneStop regime's dataset."""
-    from scanpath_studio import datasets
-
-    listing = "\n".join(
-        f"├─ {datasets.onestop_report_path(Path('<dir>'), kind, regime, part).name}"
-        for part in datasets.onestop_regime_parts(regime)
-        for kind in ("ia", "fixations")
-    )
-    return f"""\
-**Expected files**: this dataset's OSF reports, two per screen, directly in
-the folder or fetched by **Download**. Only the *Paragraph* reports are
-published per reading regime. The other screens' reports are shared by the four
-OneStop datasets, and the app reads only this dataset's part of them:
-```
-<dir>/
-{listing}
-```
-"""
-
-
-def _meco_structure_md(release: str) -> str:
-    """Expected-files note for one MECO release's dataset."""
-    from scanpath_studio import datasets
-
-    spec = datasets.MECO_RELEASES[release]
-    return f"""\
-**Expected files**: this release's two OSF reports, directly in the folder or
-fetched by **Download**. The four MECO datasets can share the folder. The
-first load builds this release's tables from them and saves them beside the
-reports, as `meco_{release}_*.parquet`:
-```
-<dir>/
-├─ {spec.fixations_file}
-└─ {spec.words_file}
-```
-"""
 
 
 def _project_root() -> Path:
@@ -474,59 +398,17 @@ def _dataset_folder(key_prefix: str, default_dir: str) -> str:
     return resolve_data_dir(typed)
 
 
-def _potec_folder() -> str:
-    return _dataset_folder("potec", download_target(POTEC_DEFAULT_DIR))
+def _corpus_folder_of(corpus: PublicCorpus) -> str:
+    """The folder ``corpus`` is in, which its datasets share."""
+    return _dataset_folder(corpus.folder_prefix, download_target(corpus.folder))
 
 
-def _onestop_public_folder() -> str:
-    """The OSF OneStop folder, which every regime's dataset shares."""
-    return _dataset_folder(
-        "onestop_public", download_target(ONESTOP_PUBLIC_DEFAULT_DIR)
-    )
+def _files_present(corpus: PublicCorpus, dataset: PublicDataset) -> bool:
+    return corpus.present(_corpus_folder_of(corpus), dataset)
 
 
-def _meco_folder() -> str:
-    """The MECO folder, which every release's dataset shares."""
-    return _dataset_folder("meco", download_target(MECO_PUBLIC_DEFAULT_DIR))
-
-
-def _meco_files_present(release: str) -> bool:
-    from scanpath_studio import datasets
-
-    return datasets.meco_present(_meco_folder(), release=release)
-
-
-def _meco_download_files(release: str) -> list[Path]:
-    from scanpath_studio import datasets
-
-    return datasets.meco_files(_meco_folder(), release=release)
-
-
-def _potec_files_present() -> bool:
-    from scanpath_studio import datasets
-
-    return datasets.potec_present(_potec_folder())
-
-
-def _onestop_files_present(regime: str) -> bool:
-    from scanpath_studio import datasets
-
-    root = _onestop_public_folder()
-    parts = datasets.onestop_regime_parts(regime)
-    return datasets.onestop_present(root, regime=regime, parts=parts)
-
-
-def _potec_download_files() -> list[Path]:
-    from scanpath_studio import datasets
-
-    return datasets.potec_files(_potec_folder())
-
-
-def _onestop_download_files(regime: str) -> list[Path]:
-    from scanpath_studio import datasets
-
-    parts = datasets.onestop_regime_parts(regime)
-    return datasets.onestop_files(_onestop_public_folder(), regime=regime, parts=parts)
+def _download_files(corpus: PublicCorpus, dataset: PublicDataset) -> list[Path]:
+    return corpus.files(_corpus_folder_of(corpus), dataset)
 
 
 # Session slot describing a data source the user selected but that
@@ -768,157 +650,51 @@ def _dataset_access_status(
     return False
 
 
-def _load_potec_source(
+def _load_public_source(
     location_host: DeltaGenerator | None = None,
+    *,
+    corpus: PublicCorpus,
+    dataset: PublicDataset,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Location controls + loader for the PoTeC corpus data source.
+    """Location controls + loader for one public dataset.
 
-    PoTeC can't be loaded through the generic Upload flow (trial/word ids live
-    in filenames, fixation coordinates come from a separate character-AoI
-    file), so this dedicated source wraps ``datasets.potec_raw_frames``. The
-    returned raw frames go through the same normalization as an upload, so the
-    Column-mapping panels still appear and stay overridable. The whole
-    corpus loads — narrow it with the **Narrow by** trial filters.
+    The raw tables go through the same normalization as an upload's, so the
+    column mapping still appears and stays editable. The whole dataset loads;
+    the **Narrow by** trial filters narrow it.
 
     ``location_host`` is the data-location sub-slot (a plain container when
     called without one).
     """
-    from scanpath_studio import datasets
-
     loc = location_host if location_host is not None else st.container()
-    root = _dataset_dir_input(
-        loc,
-        default_dir=download_target(POTEC_DEFAULT_DIR),
-        dir_help="The folder that holds the PoTeC files, or that **Download** "
-        "fills. A clone of github.com/DiLi-Lab/PoTeC works.",
-        structure_md=_POTEC_STRUCTURE_MD,
-        key_prefix="potec",
-    )
-    present = datasets.potec_present(root)
-    _remember_files_present(POTEC_CHOICE, root, present=present)
-    ready = _dataset_access_status(
-        loc,
-        root=root,
-        present=present,
-        download=datasets.download_potec,
-        size_hint=_POTEC_DOWNLOAD_SIZE,
-        key_prefix="potec",
-        label=POTEC_CHOICE,
-    )
-    if not ready:
-        return load_sample_data()
-    try:
-        return data_source.editable_public_frames(
-            data_source.Public(POTEC_CHOICE), root
-        )
-    except (FileNotFoundError, ValueError, OSError) as exc:
-        loc.error(
-            f"Couldn't load PoTeC from `{root}`: {exc}. Check it holds the "
-            "**Expected files**."
-        )
-        return pd.DataFrame(), pd.DataFrame()
-
-
-def _load_onestop_regime_source(
-    location_host: DeltaGenerator | None = None, *, regime: str
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Loader for one OneStop regime's dataset — every part, from OSF.
-
-    Each reading regime is its own entry in the dataset table, so there are no
-    source options to pick: the regime is the dataset, and it holds all of that
-    regime's parts (`datasets.onestop_regime_parts`), each part its own trial.
-    The reports are the public OSF release, downloaded once into one folder the
-    four regimes share (the parts other than Paragraph are the same files for
-    all of them). They share the bundled demo's schema, so the raw frames go
-    through the normal normalization pipeline and the Column-mapping panels
-    still appear. Distinct from the env-var "OneStop (local export)" source.
-
-    ``location_host`` is the data-location sub-slot.
-    """
-    from scanpath_studio import datasets
-
-    loc = location_host if location_host is not None else st.container()
-    parts = datasets.onestop_regime_parts(regime)
     root = _dataset_dir_input(
         loc,
         # Under the one Download folder every public corpus shares.
-        default_dir=download_target(ONESTOP_PUBLIC_DEFAULT_DIR),
-        dir_help="The folder to download the OneStop reports into. They stay "
-        "there, so only the first load downloads them. The four OneStop datasets "
-        "can share it.",
-        structure_md=_onestop_structure_md(regime),
-        key_prefix="onestop_public",
+        default_dir=download_target(corpus.folder),
+        dir_help=corpus.folder_help,
+        structure_md=corpus.expected_files(**dataset.options),
+        key_prefix=corpus.folder_prefix,
     )
-    present = datasets.onestop_present(root, regime=regime, parts=parts)
-    _remember_files_present(ONESTOP_REGIME_CHOICES[regime], root, present=present)
+    present = corpus.present(root, dataset)
+    _remember_files_present(dataset.choice, root, present=present)
     ready = _dataset_access_status(
         loc,
         root=root,
         present=present,
-        download=lambda r: datasets.download_onestop(r, regime=regime, parts=parts),
-        size_hint=f"{2 * len(parts)} OSF reports, hundreds of MB each",
-        # Per regime: two regimes' Download buttons must not share a key.
-        key_prefix=f"onestop_{regime}",
-        label=picker_name_for(ONESTOP_REGIME_CHOICES[regime]),
+        download=lambda folder: corpus.download(folder, dataset),
+        size_hint=dataset.download_hint or _size_text(dataset.download_size),
+        # Per dataset: two Download buttons must not share a key.
+        key_prefix="_".join(filter(None, (corpus.key, dataset.variant))),
+        label=picker_name_for(dataset.choice),
     )
     if not ready:
         return load_sample_data()
     try:
         return data_source.editable_public_frames(
-            data_source.Public(ONESTOP_REGIME_CHOICES[regime]), root
+            data_source.Public(dataset.choice), root
         )
     except (FileNotFoundError, ValueError, OSError) as exc:
         loc.error(
-            f"Couldn't load OneStop from `{root}`: {exc}. Check it holds the "
-            "**Expected files**."
-        )
-        return pd.DataFrame(), pd.DataFrame()
-
-
-def _load_meco_release_source(
-    location_host: DeltaGenerator | None = None, *, release: str
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Loader for one MECO release's dataset, from OSF.
-
-    Each release (reader group and wave) is its own entry in the dataset
-    table, holding every lab of that release. Its two reports download once
-    into one folder the four releases share; the first load builds the tables
-    from them (`datasets.meco_raw_frames`).
-
-    ``location_host`` is the data-location sub-slot.
-    """
-    from scanpath_studio import datasets
-
-    loc = location_host if location_host is not None else st.container()
-    choice = MECO_RELEASE_CHOICES[release]
-    root = _dataset_dir_input(
-        loc,
-        default_dir=download_target(MECO_PUBLIC_DEFAULT_DIR),
-        dir_help="The folder to download the MECO reports into. They stay "
-        "there, so only the first load downloads them. The four MECO datasets "
-        "can share it.",
-        structure_md=_meco_structure_md(release),
-        key_prefix="meco",
-    )
-    present = datasets.meco_present(root, release=release)
-    _remember_files_present(choice, root, present=present)
-    ready = _dataset_access_status(
-        loc,
-        root=root,
-        present=present,
-        download=lambda r: datasets.download_meco(r, release=release),
-        size_hint=human_size(meco_download_bytes([release])),
-        # Per release: two releases' Download buttons must not share a key.
-        key_prefix=f"meco_{release}",
-        label=picker_name_for(choice),
-    )
-    if not ready:
-        return load_sample_data()
-    try:
-        return data_source.editable_public_frames(data_source.Public(choice), root)
-    except (FileNotFoundError, ValueError, OSError) as exc:
-        loc.error(
-            f"Couldn't load MECO from `{root}`: {exc}. Check it holds the "
+            f"Couldn't load {corpus.short} from `{root}`: {exc}. Check it holds the "
             "**Expected files**."
         )
         return pd.DataFrame(), pd.DataFrame()
@@ -951,237 +727,58 @@ def picker_name_for(choice: str, registry: dict[str, Any] | None = None) -> str:
     return str(spec.get("short") or choice)
 
 
-# Registry behind the "Public datasets" source: label → loader (renders its own
-# data-location controls and returns raw, pre-normalization frames), the corpus'
-# presentation-monitor size (canvas default for true-to-scale rendering; None to
-# estimate from data extents), and a little presentation metadata (a short name
-# for the picker, plus language / size / description / home link shown as a
-# caption). To add a corpus: write a loader in datasets.py, wrap it in a
-# `_load_*_source` function above, and add one entry here — the
-# searchable picker scales as the catalogue grows.
-
-#: A regime dataset's ``?source=`` token → its registry label.
-ONESTOP_REGIME_TOKEN_CHOICES = {
-    token: ONESTOP_REGIME_CHOICES[regime]
-    for regime, token in ONESTOP_REGIME_SOURCE_TOKENS.items()
-}
+def _size_text(size: int | str) -> str:
+    """A download size as shown: bytes in readable units, text as it is."""
+    return human_size(size) if isinstance(size, int) else size
 
 
-#: What each OneStop regime's dataset says about itself.
-_ONESTOP_REGIME_DESCRIPTIONS = {
-    "ordinary": "native English speakers reading Guardian articles for "
-    "comprehension, without seeing the question first.",
-    "information_seeking": "native English speakers reading Guardian articles "
-    "after seeing the question they will answer.",
-    "repeated": "native English speakers reading a paragraph for the second "
-    "time, without seeing the question first.",
-    "information_seeking_repeated": "native English speakers reading a "
-    "paragraph for the second time, after seeing the question.",
-}
-
-
-#: Each regime's figures, counted from the reports at the OSF version
-#: `datasets` pins, through this app's own load (every part, as the regime's
-#: dataset loads them) and `_dataset_counts`. The corpus
-#: publishes figures for the whole release only, so these are measured, not
-#: quoted; the pin is what makes them stay true. A regime not listed has not been
-#: counted yet and fills in once it is opened. Recount after a pipeline change
-#: that moves trials, texts or screens.
-_ONESTOP_REGIME_COUNTS: dict[str, dict[str, int]] = {
-    "ordinary": {
-        "Participants": 180,
-        "Texts": 330,
-        "Trials": 10078,
-        "Screens": 52369,
-        "Words": 2096092,
-        "Fixations": 2085412,
-    },
-    "information_seeking": {
-        "Participants": 180,
-        "Texts": 330,
-        "Trials": 10080,
-        "Screens": 62459,
-        "Words": 2191989,
-        "Fixations": 1944158,
-    },
-    "repeated": {
-        "Participants": 180,
-        "Texts": 324,
-        "Trials": 1944,
-        "Screens": 10080,
-        "Words": 399394,
-        "Fixations": 296202,
-    },
-    "information_seeking_repeated": {
-        "Participants": 180,
-        "Texts": 324,
-        "Trials": 1944,
-        "Screens": 12023,
-        "Words": 416956,
-        "Fixations": 260190,
-    },
-}
-
-
-def _onestop_regime_entry(regime: str) -> dict[str, Any]:
-    """The registry entry for one OneStop regime's dataset.
-
-    ``published_counts`` are this regime's own, measured
-    (:data:`_ONESTOP_REGIME_COUNTS`) — never the whole release's, which no single
-    regime holds.
-    """
-    label = ONESTOP_REGIME_LABELS[regime]
-    counts = _ONESTOP_REGIME_COUNTS.get(regime)
-    extra = (
-        dict(
-            published_counts=counts,
-            published_counts_source=(
-                "Counted from the OSF reports at the version this release pins, "
-                "by this app's own load of every part of the regime."
-            ),
-        )
-        if counts
-        else {}
-    )
-    return dict(
-        **extra,
-        loader=partial(_load_onestop_regime_source, regime=regime),
-        # One of OneStop's datasets, listed as one corpus in the library.
-        family="onestop",
-        variant=label,
+def _registry_entry(corpus: PublicCorpus, dataset: PublicDataset) -> dict[str, Any]:
+    """One public dataset as the app's pages read it. A fact the corpus does
+    not give is left out."""
+    entry: dict[str, Any] = dict(
+        loader=partial(_load_public_source, corpus=corpus, dataset=dataset),
         # The dataset table's Status, for a row that is not open.
-        files_present=partial(_onestop_files_present, regime),
-        # Where those files are, and which they are: *Saved work*
-        # lists the download and can delete it.
-        folder=_onestop_public_folder,
-        download_files=partial(_onestop_download_files, regime),
+        files_present=partial(_files_present, corpus, dataset),
+        # Where those files are, and which they are: *Saved work* lists the
+        # download and can delete it.
+        folder=partial(_corpus_folder_of, corpus),
+        download_files=partial(_download_files, corpus, dataset),
         downloadable=True,
-        # OneStop presentation monitor (full-screen px coords).
-        monitor=ONESTOP_MONITOR,
-        # Distinct per regime: `short` is the stable identifier a Share link's
-        # corpus slug and the code snippet are derived from.
-        short=PUBLIC_CORPUS_NAMES[ONESTOP_REGIME_CHOICES[regime]],
-        onestop_regime=regime,
-        language="English (L1)",
-        size=f"{label} · all screens, from the OSF release",
-        description=f"OneStop Eye Movements, {label.lower()}: "
-        f"{_ONESTOP_REGIME_DESCRIPTIONS[regime]}",
-        link="https://github.com/lacclab/OneStop-Eye-Movements",
+        download_size=_size_text(dataset.download_size),
+        download_name=dataset.download_name,
+        declared_schemas=corpus.schemas,
+        monitor=corpus.screen,
+        monitor_assumed=corpus.screen_assumed,
+        short=dataset.short,
+        language=dataset.language,
+        size=dataset.size,
+        description=dataset.description,
+        link=corpus.link,
+        reading_note=dataset.reading_note,
+        published_counts=dict(dataset.published_counts),
+        published_counts_source=dataset.published_counts_source,
     )
+    if corpus.family is None:
+        entry.update(provides=corpus.provides, license=corpus.license)
+    else:
+        entry.update(family=corpus.key, variant=dataset.variant_label)
+    return {key: value for key, value in entry.items() if value}
 
 
-#: What each MECO release's dataset says about itself.
-_MECO_RELEASE_DESCRIPTIONS = {
-    "l1_wave1": "native readers in 13 labs, each reading 12 encyclopedic texts in "
-    "its own language, five translated from shared English originals and seven "
-    "written locally on the same topics (Dutch, English, Estonian, Finnish, "
-    "German, Greek, Hebrew, Italian, Korean, Norwegian, Russian, Spanish, "
-    "Turkish).",
-    "l1_wave2": "native readers in 16 labs, each reading 12 encyclopedic texts in "
-    "its own language, five translated from shared English originals and seven "
-    "written locally on the same topics (Basque, Brazilian Portuguese, "
-    "simplified and traditional Chinese, Danish, English, German, Hindi, "
-    "Icelandic, Norwegian, Russian, Serbian, Spanish, Turkish).",
-    "l2_wave1": "readers of English as a second language in 12 labs, all reading "
-    "the same 12 English texts in the session where they also read MECO's L1 "
-    "texts.",
-    "l2_wave2": "readers of English as a second language in 16 labs, all reading "
-    "the same 12 English texts in the session where they also read MECO's L1 "
-    "texts.",
-}
-
-#: The labs a release's word boxes cannot be rebuilt for: their reports do
-#: not say which letter or line each fixation fell on.
-_MECO_LABS_WITHOUT_BOXES = {"l2_wave2": "ch_s"}
-
-
-def _meco_release_entry(release: str) -> dict[str, Any]:
-    """The registry entry for one MECO release's dataset."""
-    label = MECO_RELEASE_LABELS[release]
-    note = (
-        "Word boxes are rebuilt, not recorded: MECO publishes none, so each "
-        "word's box is placed from the letter cells its readers' fixations "
-        "were assigned to. Fixations are drawn where they were recorded, on a "
-        "1920 × 1080 px screen: the reports don't record each lab's monitor, "
-        "and every lab's text fits that one."
+def _family_entry(corpus: PublicCorpus, family: CorpusFamily) -> dict[str, object]:
+    entry: dict[str, object] = dict(
+        name=family.name,
+        short=corpus.short,
+        variant_kind=family.variant_kind,
+        language=family.language,
+        link=corpus.link,
+        license=corpus.license,
+        provides=corpus.provides,
+        download_size=_size_text(family.download_size),
+        published_counts=dict(family.published_counts),
+        published_counts_source=family.published_counts_source,
     )
-    if lab := _MECO_LABS_WITHOUT_BOXES.get(release):
-        note += (
-            f" The {lab} lab's report does not say which letter each fixation "
-            "fell on, so its texts have no word boxes."
-        )
-    counts = _MECO_RELEASE_COUNTS.get(release)
-    extra = (
-        dict(
-            published_counts=counts,
-            published_counts_source=(
-                "Counted from the OSF reports at the version this release pins, "
-                "by this app's own load."
-            ),
-        )
-        if counts
-        else {}
-    )
-    return dict(
-        **extra,
-        loader=partial(_load_meco_release_source, release=release),
-        family="meco",
-        variant=label,
-        files_present=partial(_meco_files_present, release),
-        folder=_meco_folder,
-        download_files=partial(_meco_download_files, release),
-        downloadable=True,
-        download_size=human_size(meco_download_bytes([release])),
-        # The schema `load_meco` uses, so the app's Trial ID is the headless
-        # one: reader + text.
-        declared_schemas=(MECO_WORD_SCHEMA, MECO_FIX_SCHEMA),
-        # Not a recorded monitor: the canvas every lab's text fits, so the
-        # screen reads as assumed (an overlay of two MECO readings is
-        # cautioned like any two assumed screens).
-        monitor=MECO_CANVAS,
-        monitor_assumed=True,
-        short=PUBLIC_CORPUS_NAMES[MECO_RELEASE_CHOICES[release]],
-        meco_release=release,
-        language="Multilingual (L1)" if release.startswith("l1") else "English (L2)",
-        size=f"{label} · every lab, from the OSF release",
-        description=f"MECO, {label}: {_MECO_RELEASE_DESCRIPTIONS[release]}",
-        link="https://meco-read.com",
-        reading_note=note,
-    )
-
-
-#: Each release's figures, counted from the reports at the OSF version
-#: `datasets` pins, through this app's own load and `_dataset_counts`.
-_MECO_RELEASE_COUNTS: dict[str, dict[str, int]] = {
-    "l1_wave1": {
-        "Participants": 580,
-        "Texts": 156,
-        "Trials": 5240,
-        "Words": 855425,
-        "Fixations": 1197535,
-    },
-    "l1_wave2": {
-        "Participants": 654,
-        "Texts": 192,
-        "Trials": 7540,
-        "Words": 1309950,
-        "Fixations": 1885819,
-    },
-    "l2_wave1": {
-        "Participants": 542,
-        "Texts": 144,
-        "Trials": 6501,
-        "Words": 898129,
-        "Fixations": 1211338,
-    },
-    "l2_wave2": {
-        "Participants": 663,
-        "Texts": 192,
-        "Trials": 7755,
-        "Words": 1022513,
-        "Fixations": 1415138,
-    },
-}
+    return {key: value for key, value in entry.items() if value}
 
 
 #: Corpora published as several datasets, one per variant. A registry entry
@@ -1192,100 +789,19 @@ _MECO_RELEASE_COUNTS: dict[str, dict[str, int]] = {
 #: ``published_counts`` holds what does not add up over the variants;
 #: `dataset_table.catalogue_entries` sums the rest.
 PUBLIC_DATASET_FAMILIES: dict[str, dict[str, object]] = {
-    "onestop": dict(
-        name="OneStop Eye Movements",
-        short="OneStop",
-        variant_kind="reading regime",
-        language="English (L1)",
-        link="https://github.com/lacclab/OneStop-Eye-Movements",
-        license="CC BY 4.0 (texts: CC BY-SA 4.0)",
-        provides="Fixations, word boxes, per-word reading measures and "
-        "linguistic annotations, for every screen of a trial. One dataset per "
-        "reading regime: " + ", ".join(ONESTOP_REGIME_LABELS.values()) + ".",
-        download_size=human_size(onestop_download_bytes(ONESTOP_REGIME_CHOICES)),
-        published_counts={"Participants": 360, "Texts": 330},
-        published_counts_source=(
-            "Participants from the OneStop paper (Berzak et al. 2025). Texts are "
-            "the 330 each first-reading regime covers. Trials and fixations add "
-            "up the four reading regimes' own counts."
-        ),
-    ),
-    "meco": dict(
-        name="MECO — Multilingual Eye-movement Corpus",
-        short="MECO",
-        variant_kind="reader group and wave",
-        language="Multilingual",
-        link="https://meco-read.com",
-        provides="Fixations with their recorded positions, and word boxes "
-        "rebuilt from them. One dataset per reader group and wave: "
-        + ", ".join(MECO_RELEASE_LABELS.values())
-        + ".",
-        download_size=human_size(meco_download_bytes(MECO_RELEASE_CHOICES)),
-        published_counts_source=(
-            "Trials, words and fixations add up the four releases' own counts. "
-            "Readers and texts are not added up: the same texts recur across "
-            "releases, and a reader can be in more than one."
-        ),
-    ),
+    corpus.key: _family_entry(corpus, corpus.family)
+    for corpus in CORPORA
+    if corpus.family is not None
 }
 
 
-#: PoTeC's files on disk once downloaded: the OSF archive, extracted, and the
-#: AOI files from its repository.
-_POTEC_DOWNLOAD_SIZE = "~45 MB"
-
-
+#: The "Public datasets" source: label → loader (which draws the data-location
+#: controls and returns raw, pre-normalization frames), file checks and what
+#: the pages say about it. Worked out from `corpora.CORPORA`; add a corpus there.
 PUBLIC_DATASET_REGISTRY: dict[str, Any] = {
-    POTEC_CHOICE: dict(
-        loader=_load_potec_source,
-        files_present=_potec_files_present,  # the dataset table's Status
-        folder=_potec_folder,  # where those files are
-        download_files=_potec_download_files,  # and which they are
-        downloadable=True,
-        download_size=_POTEC_DOWNLOAD_SIZE,
-        provides="Fixations and word boxes. Fixation positions are "
-        "reconstructed from the character each fixation landed on.",
-        # The schema `load_potec` uses, so the app's Trial ID is the headless
-        # one: reader + text, not the text name every reader shares.
-        declared_schemas=(POTEC_WORD_SCHEMA, POTEC_FIX_SCHEMA),
-        monitor=POTEC_MONITOR,
-        short=PUBLIC_CORPUS_NAMES[POTEC_CHOICE],
-        language="German",
-        size="75 participants · 12 texts",
-        description="Potsdam Textbook Corpus: German experts and novices "
-        "reading biology and physics textbook passages.",
-        link="https://github.com/DiLi-Lab/PoTeC",
-        # What the row shows before anyone opens it.
-        published_counts={
-            "Participants": 75,
-            "Texts": 12,
-            "Trials": 900,
-            "Words": 142125,
-            "Fixations": 404420,
-        },
-        published_counts_source=(
-            "PoTeC's README for participants, texts and trials. Words and "
-            "fixations were measured from the released corpus."
-        ),
-        # Word boxes come from the corpus' own `.ias` character files, but the
-        # release discards the recorded screen (x, y) — `datasets._potec_fixations`
-        # places each fixation at the centre of the character it names. That is
-        # the one provenance fact that changes how a figure is read, so it is
-        # the one said on the Data page.
-        reading_note="Fixation positions are reconstructed, not recorded: "
-        "PoTeC's release keeps no screen coordinates, so each fixation is drawn "
-        "at the center of the character it landed on.",
-    ),
-    # One dataset per reading regime, each holding every part.
-    **{
-        ONESTOP_REGIME_CHOICES[regime]: _onestop_regime_entry(regime)
-        for regime in ONESTOP_REGIME_CHOICES
-    },
-    # One dataset per reader group and wave, each holding every lab.
-    **{
-        MECO_RELEASE_CHOICES[release]: _meco_release_entry(release)
-        for release in MECO_RELEASE_CHOICES
-    },
+    dataset.choice: _registry_entry(corpus, dataset)
+    for corpus in CORPORA
+    for dataset in corpus.datasets
 }
 
 

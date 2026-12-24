@@ -178,7 +178,19 @@ def _draws_the_author_editor(at: AppTest) -> None:
 
 
 def _draws_the_data_page(at: AppTest) -> None:
-    assert len(at.tabs) == 3, "Current dataset, Library and Storage"
+    # AppTest lists nested tabs immediately after their parent. A drawing
+    # has its own three inspector tabs inside Current dataset.
+    inspector = (
+        ["Text", "Fixations", "Words"]
+        if at.session_state["data_source_choice"] == AUTHOR_CHOICE
+        else []
+    )
+    assert [tab.label for tab in at.tabs] == [
+        "Current dataset",
+        *inspector,
+        "Dataset library",
+        "Saved work",
+    ]
     assert not _rail_drawn(at)
 
 

@@ -9,8 +9,11 @@ sweep (`settings_params`) spells the params. So a link written here
 and one copied from 🔗 Share are the same link for the same view, and the reader
 (`url_state.apply_url_preset`) needs nothing new.
 
-The way back — session keys → figure keywords — is the app's own
-(`controls._collect_viz_settings` → `rail_settings.build_figure_settings`).
+The way back for a figure the app draws — session keys → figure keywords — is
+the app's own (`controls._collect_viz_settings` →
+`rail_settings.build_figure_settings`). :func:`state_options` is the way back
+for the code Share → Code writes to open the app: the keywords that name the
+rail as it is set, whether or not the figure draws with each.
 `tests/test_app_link.py` holds the two to each other; `tests/test_properties.py`
 holds that every session key a link carries is the one the reader seeds.
 """
@@ -30,18 +33,17 @@ from .constants import (
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     ONESTOP_CHOICE,
-    ONESTOP_REGIME_CHOICES,
-    ONESTOP_REGIME_SOURCE_TOKENS,
-    PUBLIC_CORPUS_NAMES,
     SYNTHETIC_CHOICE,
     drift_correction_enabled,
 )
+from .corpora import LINK_TOKENS, PUBLIC_DATASET_NAMES
 from .figure_fields import BY_NAME, Context
 from .figure_style import (
     BACKGROUND_PRESETS,
     BG_CUSTOM_CHOICE,
     FIXATION_FLAG_CATEGORIES,
     NO_SACCADE_TYPES,
+    PALETTES,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
@@ -377,6 +379,115 @@ def options_state(options: Mapping[str, Any]) -> dict[str, Any]:
     return state
 
 
+def _state_fixation_flags(state: Mapping[Any, Any]) -> dict[str, dict[str, Any]]:
+    """The categories that are on, each as the API spells it."""
+    flags = {}
+    for cat in FIXATION_FLAG_CATEGORIES:
+        prefix = f"global_fixclass_{cat}"
+        mode = state.get(f"{prefix}_mode", "Off")
+        if mode == "Off":
+            continue
+        flags[cat] = {"mode": mode} | {
+            part: state[f"{prefix}_{part}"]
+            for part in ("threshold_ms", "symbol", "color")
+            if state.get(f"{prefix}_{part}") is not None
+        }
+    return flags
+
+
+def _state_legend_layout(state: Mapping[Any, Any]) -> dict[str, dict[str, Any]]:
+    """The legends moved off *Auto*."""
+    from .plots import legend_is_moved, normalize_legend_layout
+
+    layout = normalize_legend_layout(
+        {
+            kind: {
+                "position": state.get(f"global_legend_{kind}_position") or "auto",
+                "arrangement": state.get(f"global_legend_{kind}_arrangement") or "auto",
+                "size": state.get(f"global_legend_{kind}_size"),
+            }
+            for kind in LEGEND_PARAMS.values()
+        }
+    )
+    return {kind: spec for kind, spec in layout.items() if legend_is_moved(spec)}
+
+
+def _state_axis_title(state: Mapping[Any, Any], axis: str) -> str | None:
+    """``""`` for a title switched off, ``None`` for the field's own name."""
+    if state.get(f"global_show_{axis}_axis_title") is False:
+        return ""
+    title = state.get(f"global_{axis}_axis_title")
+    return str(title) if title else None
+
+
+def _state_stimulus(state: Mapping[Any, Any]) -> dict[str, Any]:
+    """What is drawn only under the 📄 Stimulus switch, which no keyword names."""
+    on = state.get("global_show_stimulus") is not False
+    out: dict[str, Any] = {} if on else {"critical_span_style": "None"}
+    for name in ("show_word_labels", "show_stimulus_image"):
+        if (shown := state.get(f"global_{name}")) is not None:
+            out[name] = bool(shown and on)
+    return out
+
+
+def _state_converted(state: Mapping[Any, Any]) -> dict[str, Any]:
+    """The `_CONVERTED` keywords the rail's ``state`` stands for, but for the
+    fixation window, which belongs to one reading."""
+    out: dict[str, Any] = {
+        "fixation_flags": _state_fixation_flags(state),
+        "legend_layout": _state_legend_layout(state),
+    }
+    for axis in ("x", "y"):
+        if (title := _state_axis_title(state, axis)) is not None:
+            out[f"{axis}_axis_title"] = title
+    if style := state.get("global_saccade_style"):
+        out["saccade_style"] = SACCADE_DASH_OPTIONS.get(style, style)
+    if metric := state.get("global_heatmap_metric"):
+        out["heatmap_metric"] = None if metric == "counts" else metric
+    if choice := state.get("global_bg_choice"):
+        out["background_color"] = BACKGROUND_PRESETS.get(
+            choice, state.get("global_bg_custom")
+        )
+    if label := state.get("global_illustration_label"):
+        out["illustration_label"] = str(label).lower()
+    classes = state.get("global_saccade_classes")
+    if classes is not None:
+        out["saccade_classes"] = [c for c in classes if c != NO_SACCADE_TYPES]
+    out["saccade_class_colors"] = {
+        cls: state[key]
+        for cls in SACCADE_CLASS_EDITABLE
+        if (key := f"global_saccade_color_{cls}") in state
+    }
+    out.update(_state_stimulus(state))
+    return out
+
+
+def state_options(state: Mapping[Any, Any]) -> dict[str, Any]:
+    """The figure keywords for the rail's session keys: `options_state`'s way
+    back, so code can name the view that is open.
+
+    A key ``state`` lacks, or one holding no value, names no keyword. The
+    fixation window is left out: it belongs to the reading, and only the caller
+    knows whether it was chosen."""
+    out = {
+        name: state[key]
+        for name, key in _SAME_VALUE.items()
+        if state.get(key) not in (None, "")
+    }
+    if out.get("palette") not in PALETTES:
+        out.pop("palette", None)  # *Custom*: the colours name themselves
+    for name, (auto_key, value_key) in _AUTO_VALUE.items():
+        if auto_key in state:
+            out[name] = None if state[auto_key] else state.get(value_key)
+    out.update(_state_converted(state))
+    color_by = state.get("global_color_by")
+    if color_by == "line":
+        out["color_by_line"] = True
+    elif color_by:
+        out["color_by"] = color_by
+    return out
+
+
 def _check_link_values(params: Mapping[str, str]) -> None:
     """Refuse a value the app would ignore or clamp when it reads the link."""
     from .settings_kinds import (
@@ -491,7 +602,9 @@ def link_query(
 ) -> str:
     """The query string of a link to ``dataset``'s reading, URL-encoded, no ``?``.
 
-    The params are the ones 🔗 Share → Link writes for the same view: the
+    The params are the ones 🔗 Share → Link writes for the same view, but only
+    for the settings given (Share also names the version of the defaults behind
+    the rest, `link_defaults`): the
     dataset by name (with its share ID and the digest of its tables, when
     given; a dataset the app has itself by its ``?source=``, see
     `builtin_source_params`), the reading, the Comparisons subtab's *Match
@@ -562,12 +675,7 @@ SHAREABLE_SOURCES = {
     **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
     **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},
     ONESTOP_CHOICE: "onestop",
-    # The public OneStop corpus (OSF download-on-demand) is shareable too: one
-    # dataset per regime, each its own token (`onestop_<regime>`).
-    **{
-        ONESTOP_REGIME_CHOICES[regime]: token
-        for regime, token in ONESTOP_REGIME_SOURCE_TOKENS.items()
-    },
+    **{choice: token for token, choice in LINK_TOKENS.items()},
 }
 
 
@@ -677,14 +785,14 @@ def builtin_source_params(
     (``{source: name}``); its full registry label is accepted too.
     """
     registry = {
-        choice: {"short": short} for choice, short in PUBLIC_CORPUS_NAMES.items()
+        choice: {"short": short} for choice, short in PUBLIC_DATASET_NAMES.items()
     }
     wanted = name.casefold()
 
     def named(choice: str) -> bool:
         shown = (
             choice,
-            PUBLIC_CORPUS_NAMES.get(choice, BUILTIN_SHOWN_NAMES.get(choice, choice)),
+            PUBLIC_DATASET_NAMES.get(choice, BUILTIN_SHOWN_NAMES.get(choice, choice)),
             aliases.get(choice) if aliases else None,
         )
         return any(str(n).casefold() == wanted for n in shown if n)

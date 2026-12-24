@@ -106,6 +106,7 @@ from scanpath_studio.data_fields import (
     FIELD,
     ROW_WORD_ORDER,
     SCREEN_SIZE_KEY,
+    UNIT_KEYS,
     TableKind,
     TableName,
     column_fields,
@@ -114,6 +115,7 @@ from scanpath_studio.data_fields import (
 from scanpath_studio.dataset_registry import dataset_display_name
 from scanpath_studio.fields import (
     switch,
+    title_parts,
 )
 from scanpath_studio.icons import ICONS, md_literal
 from scanpath_studio.mapping_document import MappingDocument
@@ -127,6 +129,7 @@ from scanpath_studio.mapping_ui import (
     mapping_choices,
     mapping_sources,
     render_mapping_copy,
+    time_unit_picker,
 )
 from scanpath_studio.multipart import (
     ScreensWithoutFixationsWarning,
@@ -1293,16 +1296,17 @@ def _aggregating(name: str, stored: dict[str, Any]) -> bool:
 #: question, under the word box as on the add screen). A blank label continues
 #: the block above it.
 #:
-#: Whatever a table's specs carry beyond these still lands on a trailing *More*
-#: line, so a field can never be dropped by this list falling behind
-#: ``*_FIELD_SPECS``.
-def _edit_rows() -> tuple[Any, ...]:
+#: Whatever a table's specs carry beyond these still lands under a trailing
+#: *More fields* fold, so a field can never be dropped by this list falling
+#: behind ``*_FIELD_SPECS``. ``shown`` names, per table slug, the fields of
+#: `wizard.MORE_FIELD_LINES` that join their table's lines.
+def _edit_rows(shown: Mapping[str, Collection[str]] | None = None) -> tuple[Any, ...]:
     from scanpath_studio.wizard import (
-        MAP_LINES,
         MAP_ROW_W,
         MEASURE_ROW_W,
         MEASURE_ROWS,
         META_ROW_W,
+        map_lines,
     )
 
     def block(table: str, slug: str) -> tuple[Any, ...]:
@@ -1313,7 +1317,7 @@ def _edit_rows() -> tuple[Any, ...]:
                 tuple((table, key) for key in keys),
                 "aggregate" if keys == ("box",) else "",
             )
-            for index, keys in enumerate(MAP_LINES[slug])
+            for index, keys in enumerate(map_lines(slug, (shown or {}).get(slug, ())))
         )
 
     return (
@@ -1912,6 +1916,8 @@ def _remap_cell(
         header=False,
         columns_per_row=1,
         stack_labels=True,
+        # The unit is set under *More fields* (`_draw_leftover_fields`).
+        unit_picker=False,
         # For a table already in the dataset `proposed` is its saved
         # mapping, not a fresh auto-detect — say so. A table being added
         # *is* auto-detected.
@@ -1933,11 +1939,20 @@ def _draw_edit_rows(
 ) -> tuple[dict[str, Any], set[Any]]:
     """The add screen's mapping lines (`_edit_rows`), each with the fields
     its tables have; returns the pending mapping and the fields drawn."""
+    from scanpath_studio.wizard import more_fields_shown
+
     frames = grid.frames
     pending: dict[str, Any] = {table: {} for table in frames}
     seen: set[Any] = set()
     drawn: set[Any] = set()
-    for label, widths, fields, extra in _edit_rows():
+    shown = {
+        "fix": more_fields_shown(
+            "fix", grid.prefixes["fixations"], grid.proposals["fixations"]
+        )
+        if "fixations" in frames
+        else frozenset()
+    }
+    for label, widths, fields, extra in _edit_rows(shown):
         live = [
             (table, field)
             for table, field in fields
@@ -1954,9 +1969,13 @@ def _draw_edit_rows(
         drawn.add(label or "-")
         # The line's whole grid, filled from the left, so a line with fewer
         # fields keeps its cells under the ones above it.
-        row = st.columns(list(widths), gap="small", vertical_alignment="bottom")
+        # Top-aligned: every title line is one height (`mapping_ui.field_head`),
+        # so the selects line up and a caption under one hangs below it.
+        row = st.columns(list(widths), gap="small", vertical_alignment="top")
+        title, subtitle = title_parts(label)
+        sub = f'<span class="sps-flabel-sub">{subtitle}</span>' if subtitle else ""
         row[0].markdown(
-            f'<div class="sps-id-row-name sps-geo-row-name">{label}</div>',
+            f'<div class="sps-id-row-name sps-geo-row-name">{title}{sub}</div>',
             unsafe_allow_html=True,
         )
         for cell, (table, field) in zip(row[1:], live):
@@ -1993,17 +2012,43 @@ def _draw_leftover_fields(
         )
         for table in grid.frames
     ]
-    leftovers = [(table, rest) for table, rest in leftovers if rest]
-    if leftovers:
-        st.markdown('<div class="sps-wiz-subhead">More</div>', unsafe_allow_html=True)
-    for table, rest in leftovers:
-        row = st.columns(_EDIT_ROW_W, gap="small", vertical_alignment="bottom")
-        row[0].markdown(
+    timed = {
+        table: [
+            (str(spec["key"]), str(spec["label"]).split(" (")[0])
+            for spec in grid.specs_by_table[table]
+            if unit_key(str(spec["key"])) in UNIT_KEYS[TableKind(table)]
+            and isinstance(pending[table].get(spec["key"]), str)
+        ]
+        for table in grid.frames
+    }
+    leftovers = [
+        (table, rest, timed[table]) for table, rest in leftovers if rest or timed[table]
+    ]
+    if not leftovers:
+        return
+    fold = st.expander("More fields")
+    for table, rest, units in leftovers:
+        slots = len(rest) + len(units)
+        rows = [
+            fold.columns(_EDIT_ROW_W, gap="small", vertical_alignment="top")
+            for _ in range(-(-slots // 5))
+        ]
+        rows[0][0].markdown(
             f'<div class="sps-id-row-name sps-geo-row-name">{TABLE_LABELS[table]}</div>',
             unsafe_allow_html=True,
         )
-        for index, field in enumerate(rest):
-            pending[table].update(_remap_cell(grid, row[1 + index % 5], table, field))
+        cells = [row[1 + index] for row in rows for index in range(5)]
+        for cell, field in zip(cells, rest):
+            pending[table].update(_remap_cell(grid, cell, table, field))
+        for cell, (field, label) in zip(cells[len(rest) :], units):
+            time_unit_picker(
+                cell,
+                prefix=grid.prefixes[table],
+                field_key=field,
+                field_label=label,
+                column=pending[table][field],
+                proposed=grid.proposals[table],
+            )
 
 
 def _kept_frames(
@@ -3555,7 +3600,7 @@ def _setup_file_mapping(
         if from_file_names:
             notes.append(
                 f"{label}: {', '.join(sorted(from_file_names))} came from "
-                "*Derive columns from text*. Set it up again after restoring."
+                "*Extract IDs from file names or columns*. Set it up again after restoring."
             )
     return document.keys_for_setup(), notes
 

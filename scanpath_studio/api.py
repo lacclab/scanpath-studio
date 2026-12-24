@@ -167,6 +167,7 @@ from .figure_output import (  # noqa: E402
     figure_output,
 )
 from .figure_style import (  # noqa: E402
+    CHART_FONT_FAMILY,
     COMPARE_SIDE_LETTERS,
     FONT_FAMILY,
     MAX_COMPARE_SCANPATHS,
@@ -307,28 +308,32 @@ def example_reading_draft(participant_id: str, trial_id: str) -> str:
 def load_authored_scanpath(
     source: str | Path,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Load a draft file as normalized Words and Fixations frames.
+    """Load every trial in a drawing draft as normalized Words and Fixations.
+
+    Use `list_trials(words, fixations)` to see the participant and trial IDs.
+    Pass `participant=` and `trial=` to `plot_scanpath` to draw one reading.
 
     Args:
         source: The JSON the app's **Download draft (JSON)** saves on *Draw a
             scanpath*: its path, or its text.
 
     Returns:
-        The ``(words, fixations)`` frames, ready to plot.
+        The ``(words, fixations)`` frames. Each trial's timestamps start at zero.
+        The optional ``trial_name`` and ``condition`` columns appear when supplied.
     """
-    from .authoring import parse_authoring_document
+    from .authored_trials import parse_trials, trial_canvas, trial_frames
 
     raw = str(source)
     if raw.lstrip().startswith("{"):
         payload = raw
     else:
         payload = Path(source).read_text(encoding="utf-8")
-    document = parse_authoring_document(payload)
-    return build_authored_scanpath(
-        document.text,
-        document.events,
-        **document.layout,
-    )
+    trials = parse_trials(payload)
+    frames = trial_frames(trials)
+    screen = trial_canvas(trials)
+    for frame in frames:
+        frame.attrs[RECORDED_SCREEN_ATTR] = screen
+    return frames
 
 
 # ---------------------------------------------------------------------------
@@ -841,7 +846,7 @@ def load_scanpath_data(
             ``"Both"`` keeps every eye. The app's *Eye* trial filter; ``render --eye``.
         derive: Columns to make from each file's name (its ``source_file``) before
             the columns are mapped, for IDs that are only in the file names: the
-            import screen's *Derive columns from text*; ``render --derive``. A regex
+            import screen's *Extract IDs*; ``render --derive``. A regex
             whose named groups become columns,
             ``r"(?P<participant>[^_]+)_fixations"``, reads the fixations' and raw
             gaze's file names, and passes over one it matches none of (with a
@@ -873,7 +878,7 @@ def load_scanpath_data(
             its path, or its contents as a dict. It loads the tables as that import
             did: each table's column mapping (where ``word_schema`` /
             ``fix_schema`` is not given; fields it leaves out are auto-detected),
-            its *Derive columns from text* lines (before ``derive``'s rules), its
+            its *Extract IDs* lines (before ``derive``'s rules), its
             kept fields (with ``keep_columns``, kept from whichever table has
             them) and its character-box merge, which ``merge_character_boxes``
             cannot turn off. ``render --setup-file``.
@@ -1027,7 +1032,7 @@ class _LoadOptions:
 
 
 def _setup_derive(setup: ImportSetup | None) -> tuple[Derivation, ...]:
-    """The setup file's *Derive columns from text* lines, as rules."""
+    """The setup file's *Extract IDs* lines, as rules."""
     return () if setup is None else parse_derive(list(setup.derive))
 
 
@@ -1509,7 +1514,7 @@ def load_raw_gaze(
         setup_file: A setup saved with the import screen's *Download setup file*,
             as [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]
             takes it: its Raw gaze mapping (where ``raw_gaze_schema`` is not
-            given) and its *Derive columns from text* lines.
+            given) and its *Extract IDs* lines.
         names: ``"source"`` keeps the table's column names; ``"canonical"`` returns the
             internal ones.
 
@@ -2292,7 +2297,7 @@ def plot_corpus_figure(
     colors: Sequence[str] | None = None,
     canvas_width: int = 1000,
     base_font_size: int = 14,
-    font_family: str = FONT_FAMILY,
+    font_family: str = CHART_FONT_FAMILY,
     group_labels: Sequence[str] | None = None,
     feature_label: str = "Feature",
     categorical: bool = False,
@@ -2353,7 +2358,9 @@ def plot_corpus_figure(
         colors: The series' colors, in order. Left out, the app's palette.
         canvas_width: The figure's width in px.
         base_font_size: The base font size in px, for tick labels, titles and legend.
-        font_family: The font family.
+        font_family: The font family, as CSS names it. Left out, the app's
+            own font, Source Sans (the system's sans-serif where it is not
+            installed), not the stimulus font.
         group_labels: A difference's two groups, A then B, as its color bar names them.
         feature_label: A measure vs feature chart's feature, as its x axis names it.
         categorical: Draw a measure vs feature chart's feature as categories
@@ -2634,7 +2641,8 @@ _COLUMN_OPTIONS = {
         "words",
         "--highlight-column",
         (),
-        "It names the boolean words column marking the text to highlight; pass "
+        "It names the boolean words column marking the text to highlight "
+        "(total_skip_flag marks the words never fixated); pass "
         "None ('' on the CLI) to highlight nothing.",
     ),
 }
@@ -6420,8 +6428,9 @@ def _bundle_canvas(
     return int(canvas_size[0]), int(canvas_size[1])
 
 
-#: What ``figure_code``'s ``compare_source_options`` takes: B's table paths and
-#: their mappings, as ``source_options`` takes A's.
+#: What ``figure_code``'s ``compare_source_options`` takes: B's table paths,
+#: their mappings and the rules deriving columns from their file names, as
+#: ``source_options`` takes A's.
 _COMPARE_SOURCE_KEYS = (
     "words",
     "fixations",
@@ -6429,6 +6438,7 @@ _COMPARE_SOURCE_KEYS = (
     "word_schema",
     "fix_schema",
     "raw_gaze_schema",
+    "derive",
 )
 
 
@@ -6469,6 +6479,10 @@ def _snippet_compare_tables(
             if options.get(option)
         },
     }
+    if derive := options.get("derive"):
+        parse_derive(derive)  # a malformed rule is said here, not in the script
+        rules = [derive] if isinstance(derive, (str, Mapping)) else list(derive)
+        fields["derive"] = tuple(rules)
     if options.get("raw_gaze") or options.get("raw_gaze_schema"):
         fields["samples_only"] = not (fields["words"] or fields["fixations"])
         fields["raw_gaze"] = paths("raw_gaze")  # () keeps B's placeholder
@@ -6558,8 +6572,10 @@ def figure_code(
             ``source_options`` says it for A's files: ``"words"`` / ``"fixations"``
             / ``"raw_gaze"`` paths in place of the placeholders, and
             ``"word_schema"`` / ``"fix_schema"`` / ``"raw_gaze_schema"`` mappings
-            (``--compare-word-schema`` and its siblings). Without
-            ``compare_dataset``, B is named ``"Dataset B"``, as ``render`` names it.
+            (``--compare-word-schema`` and its siblings), and ``"derive"``, the
+            rules that make columns from B's file names (``derive=`` in its
+            loads, ``--compare-derive``). Without ``compare_dataset``, B is named
+            ``"Dataset B"``, as ``render`` names it.
         canvas_size: The monitor size. Defaults to the screen ``render`` assumes for the
             source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the
             same figure.
@@ -7392,7 +7408,7 @@ def _builtin_readings(
 
 
 def read_annotations(dataset: str) -> pd.DataFrame:
-    """Read the favorites, tags and notes saved on a dataset's readings.
+    """Read the favorites, tags, notes and flagged fixations saved on a dataset's readings.
 
     What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from
     the app's saved work on this computer: what reviewers marked in the app,
@@ -7409,7 +7425,9 @@ def read_annotations(dataset: str) -> pd.DataFrame:
         One row per annotated reading: ``participant_id``, ``trial_id``,
         ``screen_id`` on a dataset recorded over several screens (blank on an
         annotation of the whole trial), ``favorite`` (bool), ``tags`` (a list of
-        text) and ``note`` (text, ``""`` when none). Ids are text, spelled as the
+        text), ``note`` (text, ``""`` when none) and, once any reading has one,
+        ``flagged_for_review`` (the ``fixation_id`` of each fixation flagged for
+        review, as a list of text). Ids are text, spelled as the
         app's trial picker lists them. The columns carry these names whatever the
         dataset calls its own, as the app's ``annotations.json`` does. Empty, with
         the same columns, when the dataset has no annotations.
@@ -7438,7 +7456,7 @@ def write_annotations(
     *,
     mode: str = "merge",
 ) -> AnnotationsWriteResult:
-    """Save favorites, tags and notes on a dataset's readings from a script.
+    """Save favorites, tags, notes and flagged fixations on a dataset's readings from a script.
 
     A quality-control script can tag the readings it flags, and reviewers find
     them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial
@@ -7448,7 +7466,8 @@ def write_annotations(
     computer, as the 🗂️ **Data** page's **Annotations → Import** saves an
     imported file.
 
-    In ``"merge"`` mode a reading's tags are added to the ones it has, and a
+    In ``"merge"`` mode a reading's tags and flagged fixations are added to the
+    ones it has, and a
     favorite or note you give replaces its own; what a row leaves blank, an empty
     note included, stays as it was. This differs from the app's **Import**, which
     adds new readings and keeps or swaps a reading's whole entry. ``"replace"``
@@ -7470,7 +7489,8 @@ def write_annotations(
         annotations: A table with ``participant_id``, ``trial_id`` (or
             ``unique_trial_id``, which wins when there are both, as the trial
             picker lists it), optionally ``screen_id``, and any of ``favorite`` (true/false), ``tags`` (a list,
-            or text with tags separated by ``;``) and ``note`` — what
+            or text with tags separated by ``;``), ``note`` and
+            ``flagged_for_review`` (``fixation_id`` values, given as tags are) — what
             [`read_annotations`][scanpath_studio.api.read_annotations] returns.
             Rows on the same reading add their tags together. Or the app's
             exported ``annotations.json``: its records, the parsed file, or the
@@ -7770,9 +7790,9 @@ def cite(format: str = "bibtex", corpus: str | None = None) -> str:
         format: ``"bibtex"``, ``"apa"``, ``"ris"`` (Zotero, Mendeley, EndNote),
             ``"csl-json"``, or ``"credit"`` — one sentence to paste into a figure
             caption.
-        corpus: ``"onestop"``, ``"potec"`` or a MECO release (``"meco_l1_wave1"``,
-            ``"meco_l1_wave2"``, ``"meco_l2_wave1"``, ``"meco_l2_wave2"``) to add that
-            corpus's citation after the software's; ``None`` for the software alone.
+        corpus: A public corpus, such as ``"onestop"`` or ``"meco_l1_wave1"``, to add
+            its citation after the software's; ``None`` for the software alone. An
+            unknown name's error lists them all.
 
     Returns:
         The citation as text (APA without Markdown).

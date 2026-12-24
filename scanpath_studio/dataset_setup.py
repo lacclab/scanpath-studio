@@ -126,9 +126,9 @@ def _declared_monitor(data_choice: str | None) -> tuple[int, int] | None:
     """The presentation monitor a built-in or public source declares, or
     ``None`` when it declares none."""
     # OneStop local export + bundled demo share the same experimental setup,
-    # cited once at `datasets.ONESTOP_MONITOR`.
+    # cited once at `onestop.ONESTOP_MONITOR`.
     if data_choice in (ONESTOP_CHOICE, DEMO_CHOICE):
-        from .datasets import ONESTOP_MONITOR
+        from .onestop import ONESTOP_MONITOR
 
         return ONESTOP_MONITOR[0], ONESTOP_MONITOR[1]
     if data_choice == EXAMPLE_CHOICE:

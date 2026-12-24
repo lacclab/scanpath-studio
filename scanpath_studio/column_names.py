@@ -26,6 +26,7 @@ from .data_fields import (
     READING_MEASURE_COLUMNS,
     ROW_WORD_ORDER,
     SETTING_KEYS,
+    TOTAL_SKIP,
     TableKind,
     unit_key,
 )
@@ -78,6 +79,7 @@ COMPUTED_COLUMNS: frozenset[str] = frozenset(
         "right_to_left",
         # measures.compute_per_word_measures
         *READING_MEASURE_COLUMNS,
+        TOTAL_SKIP,
         "gaze_duration_ms",
         "first_fix_x",
         "first_fix_y",
@@ -143,6 +145,7 @@ _CANONICAL_LABELS: dict[str, str] = {
     "first_fix_x": "First fixation X",
     "first_fix_y": "First fixation Y",
     "gaze_duration_ms": "Gaze duration (ms)",
+    TOTAL_SKIP: "Never fixated",
     "run": "Run",
     "linerun": "Line run",
     "word_runid": "Word run ID",
@@ -212,6 +215,7 @@ DEMO_COLUMN_NOTES: dict[str, str] = {
 HIGHLIGHT_NOTES: dict[str, str] = {
     "is_in_aspan": "answer span",
     "is_in_dspan": "distractor span",
+    TOTAL_SKIP: "never fixated",
 }
 
 

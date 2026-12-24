@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import streamlit as st
 
 from scanpath_studio import data_panel
 from scanpath_studio.session_keys import SINGLE_DATA_PANEL
@@ -140,6 +141,8 @@ def test_a_figure_click_selects_its_row_and_scrolls_to_it(monkeypatch):
     data_panel._on_pick()
     assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
     assert state[data_panel._SCROLL_KEY] is True
+    # The next run tells the browser which pick it knows of.
+    assert state[data_panel._PICK_NONCE_KEY] == 1
     # A malformed report changes nothing.
     for pick in (
         {"table": "Saccades", "row": 1},
@@ -251,3 +254,35 @@ def test_frames_that_cannot_be_matched_up_leave_the_word_blank(fixation_ids, wor
     table = data_panel.fixation_table(fix, _words().assign(**word_ids))
     assert len(table) == 3
     assert table["Word"].isna().all()
+
+
+def test_a_flagged_fixation_is_ticked_in_a_column_after_its_number():
+    fixations = _fixations().assign(fixation_id=[20.0, 10.0, 30.0])
+    plain = data_panel.fixation_table(fixations, _words())
+    assert "Flagged" not in plain.columns
+    table = data_panel.fixation_table(fixations, _words(), flagged={"20"})
+    assert list(table.columns[:2]) == ["#", "Flagged"]
+    # Reading order: fixation 10 first, then 20.
+    assert list(table["Flagged"]) == [False, True, False]
+
+
+def test_each_fixation_names_its_word_as_an_aoi_row():
+    # Reading order: order 1 is on word 1, order 2 on word 2, order 3 on none.
+    words = _words().iloc[[1, 0, 2]].reset_index(drop=True)
+    assert data_panel._fixation_words(words, _fixations()) == [1, 0, -1]
+
+
+def test_a_copied_word_s_measures_come_only_when_asked(monkeypatch):
+    state: dict = {}
+    monkeypatch.setattr(st, "session_state", state)
+    assert data_panel._word_copy(_words(), _fixations()) is None
+    state[data_panel._WORD_COPY_KEY] = (1, 7)
+    reading = {"participant_id": "p", "trial_id": "t", "text_id": "x"}
+    answer = data_panel._word_copy(
+        _words().assign(**reading), _fixations().assign(**reading)
+    )
+    assert answer is not None and answer["nonce"] == 7
+    header, values, _ = str(answer["text"]).split("\n")
+    row = dict(zip(header.split("\t"), values.split("\t"), strict=True))
+    assert row["word"] == "cat" and row["n_fixations"] == "1"
+    assert data_panel._WORD_COPY_KEY not in state

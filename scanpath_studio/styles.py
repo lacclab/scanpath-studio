@@ -128,6 +128,14 @@ def get_app_css() -> str:
         position: absolute !important; width: 1px; height: 1px;
         overflow: hidden; clip-path: inset(50%); margin: 0 !important;
     }
+    /* Share link: its frame grows to show the whole link
+       (`url_state._render_share_link_widget`), and Streamlit holds the
+       frame's container at the embedded height. */
+    [data-testid="stElementContainer"]:has(> iframe[title="Shareable link with a copy button"]) {
+        height: auto !important;
+    }
+    /* Closed, the frame keeps the height it was embedded at. */
+    iframe[title="Shareable link with a copy button"] {height: 76px;}
     .stPlotlyChart {margin: 0 !important; padding: 0 !important;}
     /* Target parent containers */
     div[data-testid="stVerticalBlock"] > div:has(> div[data-testid="stPlotlyChart"]) {padding: 0 !important; margin: 0 !important; gap: 0 !important;}
@@ -239,6 +247,11 @@ def get_app_css() -> str:
     /* The add-dataset wizard's watcher (`wizard_watch`): a script with
        nothing to show, drawn on every run at the top of the page's notices. */
     .st-key-wizard_watch { display: none !important; }
+
+    /* The right-click menus' scripts (`context_menu` under the preset
+       tiles, `context_menu_<part>` elsewhere): nothing to show, so they take
+       no room. */
+    [class*="st-key-context_menu"] { display: none !important; }
 
     /* 📂 Available datasets as a focused table, built from keyed
        containers (`app.render_dataset_table`): `dsrow_head` + one
@@ -520,6 +533,30 @@ def get_app_css() -> str:
         background: var(--sps-hover-soft);
     }
     [class*="st-key-more_to_advanced_"] { margin-top: 0.35rem; }
+    /* A saved preset's ⋯: the same narrow menu of one-line rows as its
+       right-click menu. */
+    [data-testid="stPopoverBody"]:has([class*="st-key-design_more_rows_"]) {
+        width: 17rem !important;
+        min-width: 0 !important;
+    }
+    [class*="st-key-design_more_rows_"] { gap: 0.1rem; }
+    [class*="st-key-design_more_rows_"] button,
+    [class*="st-key-design_more_rows_"] button > div {
+        justify-content: flex-start;
+    }
+    [class*="st-key-design_more_rows_"] button {
+        padding: 0.3rem 0.5rem;
+        min-height: 0;
+        border-radius: 0.5rem;
+        text-align: left;
+    }
+    [class*="st-key-design_more_rows_"] [data-testid="stElementContainer"] {
+        margin: 0;
+    }
+    [class*="st-key-design_more_rows_"] button:hover {
+        background: var(--sps-hover-soft);
+    }
+    [class*="st-key-design_more_rows_"] hr { margin: 0.25rem 0; }
     /* The data panel's figure link draws over the figure from script and has
        no box of its own; without this its empty element would still take a
        block gap under the figure while the panel is closed. */
@@ -1277,6 +1314,12 @@ def get_app_css() -> str:
        picker and the tables button. */
     .st-key-tour_grp_data_source [data-testid="stVerticalBlock"] > div:last-child {
         margin-bottom: 0 !important;
+    }
+    /* Edit drawing sits on the dataset label line, above + and Tables. */
+    .st-key-edit_drawing_btn button {
+        color: var(--sps-accent);
+        min-height: 1.5rem;
+        padding: 0 .125rem;
     }
     /* The picker and rail-switch names are bold here, not as `**`
        in the label string: Streamlit reads a label verbatim as the widget's
@@ -2112,7 +2155,10 @@ def get_app_css() -> str:
         padding-right: 0.65rem;
         display: flex;
         flex-direction: column;
-        justify-content: center;
+        /* The table's name at the top, level with its first line of titles,
+           so it reads as the head of the block rather than floating beside
+           its middle. */
+        justify-content: flex-start;
         overflow: hidden;
     }
     /* The title's own `.sps-fhelp` tooltip (the row's `emphasis=True`
@@ -2316,6 +2362,29 @@ def get_app_css() -> str:
     }
     [class*="st-key-"][class*="_cell_confirm"] button p { font-size: 0.95rem; }
 
+    /* A mapping field's title line (`mapping_ui.field_head`): one height
+       whether its flag slot holds the ✨ button, a plain ✨ or nothing, so
+       across a top-aligned line every select starts at the same height. */
+    [class*="st-key-sps_mhead_"] {
+        min-height: 1.6rem;
+        justify-content: center;
+    }
+    [class*="st-key-sps_mhead_"] [data-testid="stHorizontalBlock"] {
+        min-height: 1.6rem;
+        flex-wrap: nowrap;
+    }
+
+    /* A table name's parenthetical — "(interest areas)" under "Words" — on a
+       line of its own, smaller, so the name is never cut off in its narrow
+       column. */
+    .sps-flabel-sub {
+        display: block;
+        font-size: 0.78rem;
+        font-weight: 400;
+        opacity: 0.75;
+        white-space: normal;
+    }
+
     /* The hairline between the Fixations block and the AOI block, and
        every other block boundary in the mapping part (filename-derive vs.
        Fixations, Raw gaze vs. whatever sits above it). The mapping is grouped
@@ -2340,7 +2409,7 @@ def get_app_css() -> str:
         border-bottom: 1px solid var(--sps-line, rgba(128, 128, 128, 0.22));
         opacity: 0.45;
         pointer-events: none;
-        user-select: none;
+        -webkit-user-select: none; user-select: none;
     }
 
     /* The filename-derive row's Apply button: a gentle tint of the
@@ -2395,7 +2464,7 @@ def get_app_css() -> str:
         direction: ltr;
         font-feature-settings: "liga";
         vertical-align: -0.2em;
-        user-select: none;
+        -webkit-user-select: none; user-select: none;
     }
     /* The auto-detection flag beside a mapping row is the ✨ and
        nothing else; which column was detected is on its tooltip. An inline

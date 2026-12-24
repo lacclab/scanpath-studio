@@ -51,6 +51,7 @@ GLOBAL_FIXATION_SNAP_TO_LINE = "global_fixation_snap_to_line"
 GLOBAL_GROW_START = "global_grow_start"
 GLOBAL_FADE_OPACITY = "global_fade_opacity"
 # Raw gaze's own style.
+GLOBAL_RAW_GAZE_COLOR_MODE = "global_raw_gaze_color_mode"
 GLOBAL_RAW_GAZE_COLOR = "global_raw_gaze_color"
 GLOBAL_RAW_GAZE_MARKER_SIZE = "global_raw_gaze_marker_size"
 GLOBAL_RAW_GAZE_OPACITY = "global_raw_gaze_opacity"
@@ -182,6 +183,8 @@ SINGLE_DATA_PANEL = "single_data_panel"
 #: The fields the trial summary above the plot shows, in order: the ✏️
 #: menu's *Shown* list (`trial_filters_ui.render_trial_chip_picker`).
 TRIAL_SUMMARY_FIELDS = "trial_chip_fields"
+#: The fields the open dataset starts with, to tell a chosen list from it.
+TRIAL_SUMMARY_SEEDED = "_trial_summary_seeded"
 #: Panels per row in the Comparisons grid, and the link param that sets it.
 MULTI_N_COLS = "multi_n_cols"
 MATCH_COLUMNS_PARAM = "match_columns"
@@ -302,6 +305,9 @@ PARAM_TAB = "tab"
 # preference, so it is read from a link but never written by Share.
 PARAM_UI = "ui"
 PARAM_PREPARE = "prepare"
+# Which version of the default settings a Share link leaves out
+# (`link_defaults`).
+PARAM_LINK_DEFAULTS = "defaults"
 # Opens the Comparisons subtab on this *Match field*: a column as the dataset
 # names it, or `same_text` / `same_participant`
 # (`comparisons_tab.match_from_link`). Where to look, not a figure setting, so
@@ -455,6 +461,9 @@ AUTO_REPLAY_FIXATIONS = "_auto_replay_fixations"
 #: The picker's own key holds a *label* built at render time, so a link can't
 #: seed it directly — the same problem `PENDING_TRIAL_KEY` solves for A.
 PENDING_COMPARE_STATE_KEY = "_pending_compare"
+#: ``{part of a link: what the link said there}`` for the parts a link hands
+#: over once per session (`url_state._link_handed_over`).
+LINK_HANDED_OVER_STATE_KEY = "_link_handed_over"
 #: A link's ``match=``, read once: ``{"value": …}`` until the Comparisons subtab
 #: checks it against the dataset's *Match* options, which marks it ``done`` (and
 #: ``rejected`` when it names none of them).
@@ -665,6 +674,7 @@ LEGEND_PARAMS: Mapping[str, str] = MappingProxyType(
 URL_OPTIONAL_PARAMS = frozenset(
     {
         PARAM_PREPARE,
+        PARAM_LINK_DEFAULTS,
         PARAM_MATCH,
         PARAM_MATCH_VIEW,
         "word_hover_fields_json",
@@ -725,6 +735,8 @@ URL_SEEDED_STATE_KEYS = frozenset(
         # its candidate labels exist. Pinned because a deep link writes it, so a
         # rename here silently breaks `?compare=`.
         PENDING_COMPARE_STATE_KEY,
+        # Which of the link's one-time parts this session has taken.
+        LINK_HANDED_OVER_STATE_KEY,
         DEEPLINK_PARTICIPANT,
         # The one-shot "leave these alone" handoff to the source snap.
         LINK_SETUP_STATE_KEY,

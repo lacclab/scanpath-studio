@@ -53,6 +53,8 @@ from typing import Any, SupportsFloat, SupportsInt, assert_never, cast, overload
 
 from .column_names import encode_field_list
 from .compared_readings import ComparedReading
+from .corpora import CORPORA, find_corpus
+from .corpus_spec import LoaderOption, PublicCorpus
 from .figure_defaults import expand_palette, figure_options
 from .figure_fields import (
     BY_NAME,
@@ -123,15 +125,14 @@ _API_FUNCTION = {
 # ---------------------------------------------------------------------------
 #: Source kinds. Each one knows how to write *both* halves of its loader — the
 #: Python call and the CLI flags — so a new data source is one entry in
-#: `_SOURCE_WRITERS` rather than a branch in each emitter.
+#: `_SOURCE_WRITERS` rather than a branch in each emitter. A public corpus is a
+#: kind too, named by its `corpora.CORPORA` key.
 SOURCE_DEMO = "demo"
 SOURCE_EXAMPLE = "example"
 SOURCE_SYNTHETIC = "synthetic"
 SOURCE_FILES = "files"
 SOURCE_AUTHOR = "author"
-SOURCE_POTEC = "potec"
 SOURCE_ONESTOP = "onestop"
-SOURCE_MECO = "meco"
 SOURCE_MULTIPLEYE = "multipleye"
 #: A dataset recorded as raw gaze alone — no words or fixations table,
 #: so its data half is the samples (``options["raw_gaze"]``, the paths) and the
@@ -186,23 +187,15 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
     2560×1440 monitor, and the Python snippet ``api.figure_code`` writes must
     too, rather than estimate a screen from the data extents. ``None`` means
     the screen is read off the data."""
-    if kind in (SOURCE_DEMO, SOURCE_ONESTOP):
+    if kind == SOURCE_DEMO:
         # The demo is a subset of OneStop, so it shares OneStop's monitor.
-        from .datasets import ONESTOP_MONITOR
-
-        return ONESTOP_MONITOR
+        kind = SOURCE_ONESTOP
+    if (corpus := find_corpus(kind)) is not None:
+        return corpus.screen
     if kind == SOURCE_EXAMPLE:
         from .example_study import SCREEN_SIZE
 
         return SCREEN_SIZE
-    if kind == SOURCE_POTEC:
-        from .datasets import POTEC_MONITOR
-
-        return POTEC_MONITOR
-    if kind == SOURCE_MECO:
-        from .datasets import MECO_CANVAS
-
-        return MECO_CANVAS
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None
@@ -321,6 +314,7 @@ def _files_python(source: SnippetSource) -> list[str]:
         f"    {_py(_one_or_list(words) if words else None)},",
         f"    {_py(_one_or_list(fixations) if fixations else None)},",
         *_schema_python(source.options),
+        *_derive_python(source.options),
         *_keep_python(source),
         ")",
     ]
@@ -344,45 +338,41 @@ def _author_python(source: SnippetSource) -> list[str]:
     return [f"words, fixations = sps.load_authored_scanpath({_py(str(path))})"]
 
 
-def _potec_python(source: SnippetSource) -> list[str]:
+def _corpus_options(
+    corpus: PublicCorpus, source: SnippetSource
+) -> list[tuple[LoaderOption, str | list[str]]]:
+    """The loader options a public corpus' snippet states: the ones chosen, and
+    the default of each other one that has one."""
+    stated: list[tuple[LoaderOption, str | list[str]]] = []
+    for option in corpus.options:
+        if value := source.options.get(option.keyword) or option.default:
+            stated.append(
+                (option, list(map(str, value)) if option.repeatable else str(value))
+            )
+    return stated
+
+
+def _corpus_python(corpus: PublicCorpus, source: SnippetSource) -> list[str]:
+    options = _corpus_options(corpus, source)
+    arguments = [
+        _py(_root(source, corpus.folder)),
+        *(f"{option.keyword}={_py(value)}" for option, value in options),
+    ]
+    if corpus.downloads(source.options):
+        arguments.append("download=True")
     return [
-        "words, fixations = sps.load_potec(",
-        f"    {_py(_root(source, 'data/PoTeC'))}, download=True",
+        f"words, fixations = sps.load_{corpus.key}(",
+        *(f"    {argument}," for argument in arguments),
         ")",
     ]
 
 
-def _onestop_python(source: SnippetSource) -> list[str]:
-    lines = [
-        "words, fixations = sps.load_onestop(",
-        f"    {_py(_root(source, 'data/OneStop'))},",
-    ]
-    for name, default in (("regime", "ordinary"), ("variant", "public")):
-        value = source.options.get(name)
-        if value:
-            lines.append(f"    {name}={_py(str(value))},")
-        else:
-            lines.append(f"    {name}={_py(default)},")
-    parts = source.options.get("parts") or ["Paragraph"]
-    lines.append(f"    parts={_py([str(p) for p in parts])},")
-    # The public reports are an OSF download; the lacclab variant reads a local
-    # export and rejects `download=True`, so it is written per variant.
-    if str(source.options.get("variant") or "public") == "public":
-        lines.append("    download=True,")
-    lines.append(")")
-    return lines
-
-
-def _meco_python(source: SnippetSource) -> list[str]:
-    release = str(source.options.get("release") or "l1_wave1")
-    lines = [
-        "words, fixations = sps.load_meco(",
-        f"    {_py(_root(source, 'data/MECO'))},",
-        f"    release={_py(release)},",
-    ]
-    if labs := source.options.get("labs"):
-        lines.append(f"    labs={_py([str(lab) for lab in labs])},")
-    return [*lines, "    download=True,", ")"]
+def _corpus_cli(corpus: PublicCorpus, source: SnippetSource) -> list[str]:
+    argv: list[str] = [f"--{corpus.key}", _root(source, corpus.folder)]
+    for option, value in _corpus_options(corpus, source):
+        for one in value if isinstance(value, list) else [value]:
+            argv += [f"--{corpus.key}-{option.flag}", one]
+    return argv
 
 
 #: The folder a MultiplEYE snippet loads when the dataset was uploaded, and so
@@ -431,32 +421,11 @@ def _files_cli(source: SnippetSource) -> list[str]:
         argv += ["--fixations", *map(str, fixations)]
     if schema := source.options.get("fix_schema"):
         argv += ["--fix-schema", json.dumps(schema, separators=(",", ":"))]
-    return argv + _keep_cli(source)
+    return argv + _derive_cli(source.options) + _keep_cli(source)
 
 
 def _author_cli(source: SnippetSource) -> list[str]:
     return ["--authoring", str(source.options.get("path") or "scanpath.json")]
-
-
-def _potec_cli(source: SnippetSource) -> list[str]:
-    return ["--potec", _root(source, "data/PoTeC")]
-
-
-def _onestop_cli(source: SnippetSource) -> list[str]:
-    argv = ["--onestop", _root(source, "data/OneStop")]
-    argv += ["--onestop-regime", str(source.options.get("regime") or "ordinary")]
-    argv += ["--onestop-variant", str(source.options.get("variant") or "public")]
-    for part in source.options.get("parts") or ["Paragraph"]:
-        argv += ["--onestop-part", str(part)]
-    return argv
-
-
-def _meco_cli(source: SnippetSource) -> list[str]:
-    argv = ["--meco", _root(source, "data/MECO")]
-    argv += ["--meco-release", str(source.options.get("release") or "l1_wave1")]
-    for lab in source.options.get("labs") or []:
-        argv += ["--meco-lab", str(lab)]
-    return argv
 
 
 def _multipleye_cli(source: SnippetSource) -> list[str]:
@@ -722,18 +691,23 @@ def _derive_python(options: Mapping[str, Any]) -> list[str]:
     return ["    derive=[", *(f"        {_py(rule)}," for rule in rules), "    ],"]
 
 
-def _derive_cli(options: Mapping[str, Any]) -> list[str]:
+def _derive_cli(
+    options: Mapping[str, Any], flag: str = "--derive", letter: str = ""
+) -> list[str]:
     """``render --derive`` for each rule: a bare pattern or delimiter when that
-    is all the rule says, else the rule as JSON."""
+    is all the rule says, else the rule as JSON. ``flag`` and ``letter`` name
+    another dataset's twin (``--compare-derive``, ``--compare-derive-c``)."""
+    suffix = f"-{letter}" if letter else ""
     argv: list[str] = []
-    for rule in options.get("derive") or ():
+    for given in options.get("derive") or ():
+        rule = {"pattern": given} if isinstance(given, str) else given
         # Joined with `=`, so a value starting with "-" is not read as a flag.
         if set(rule) == {"pattern"}:
-            argv.append(f"--derive={rule['pattern']}")
+            argv.append(f"{flag}{suffix}={rule['pattern']}")
         elif set(rule) == {"split"}:
-            argv.append(f"--derive-split={rule['split']}")
+            argv.append(f"{flag}-split{suffix}={rule['split']}")
         else:
-            argv += ["--derive", json.dumps(rule, separators=(",", ":"))]
+            argv += [f"{flag}{suffix}", json.dumps(rule, separators=(",", ":"))]
     return argv
 
 
@@ -812,9 +786,10 @@ _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
     SOURCE_SYNTHETIC: (_synthetic_python, None),
     SOURCE_FILES: (_files_python, _files_cli),
     SOURCE_AUTHOR: (_author_python, _author_cli),
-    SOURCE_POTEC: (_potec_python, _potec_cli),
-    SOURCE_ONESTOP: (_onestop_python, _onestop_cli),
-    SOURCE_MECO: (_meco_python, _meco_cli),
+    **{
+        corpus.key: (partial(_corpus_python, corpus), partial(_corpus_cli, corpus))
+        for corpus in CORPORA
+    },
     SOURCE_MULTIPLEYE: (_multipleye_python, _multipleye_cli),
     SOURCE_RAW_GAZE: (_raw_gaze_only_python, _raw_gaze_only_cli),
     SOURCE_UPLOAD: (_upload_python, _upload_cli),
@@ -1893,10 +1868,13 @@ B_RAW_GAZE_PLACEHOLDER = "B_RAW_GAZE"
 
 
 def _second_raw_gaze(state: ViewRequest) -> list[str] | None:
-    """B's raw-gaze paths when the comparison draws a second dataset's samples
-    its placeholder when they can't be named, else ``None``."""
+    """B's raw-gaze paths when the comparison draws a second dataset's samples,
+    or B has nothing else (as `_extra_sources` passes C's and D's), or its
+    placeholder when they can't be named, else ``None``."""
     other = second_dataset(state)
-    if other is None or other.files.raw_gaze is None or not draws_raw_gaze(state):
+    if other is None or other.files.raw_gaze is None:
+        return None
+    if not (other.files.samples_only or draws_raw_gaze(state)):
         return None
     return list(other.files.raw_gaze) or [B_RAW_GAZE_PLACEHOLDER]
 
@@ -2065,6 +2043,7 @@ def _tables_key(reading: ComparedReading) -> tuple[object, ...]:
         files.fixations,
         files.samples_only,
         json.dumps(dict(files.schemas), sort_keys=True, default=str),
+        json.dumps(list(files.derive), sort_keys=True, default=str),
     )
 
 
@@ -2128,6 +2107,8 @@ def _raw_gaze_load_python(name: str, paths: list[str], reading: ComparedReading)
     """``name = sps.load_raw_gaze(…)`` for a reading of another dataset."""
     schema = reading.files.schemas.get("raw_gaze_schema")
     extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
+    if derive := reading.files.derive:
+        extra += f", derive={_py(list(derive))}"
     return f"{name} = sps.load_raw_gaze({_py(_one_or_list(paths))}{extra})"
 
 
@@ -2162,6 +2143,7 @@ def _dataset_python(reading: ComparedReading, keep: list[str]) -> list[str]:
             f"    {_py(_one_or_list(words) if words else None)},",
             f"    {_py(_one_or_list(fixations) if fixations else None)},",
             *_schema_python(reading.files.schemas),
+            *_derive_python({"derive": reading.files.derive}),
             *([f"    keep_columns={_py(keep)},"] if keep else []),
             ")",
         ]
@@ -2209,6 +2191,8 @@ def _second_dataset_cli(reading: ComparedReading, *, explicit: bool) -> list[str
         argv += [flag, *paths]
         if schema := reading.files.schemas.get(option):
             argv += [schema_flag, json.dumps(schema, separators=(",", ":"))]
+    # One set of rules for every table of B's, its samples included.
+    argv += _derive_cli({"derive": reading.files.derive}, "--compare-derive")
     if explicit or reading.dataset != DEFAULT_DATASET_B:
         argv += ["--compare-dataset-name", str(reading.dataset)]
     if reading.canvas:
@@ -2591,6 +2575,7 @@ def _extra_dataset_cli(reading: ComparedReading, loaded: _ExtraSource) -> list[s
                 f"--compare-{option.replace('_', '-')}-{letter}",
                 json.dumps(schema, separators=(",", ":")),
             ]
+    argv += _derive_cli({"derive": reading.files.derive}, "--compare-derive", letter)
     if reading.dataset != f"Dataset {letter.upper()}":
         argv += [f"--compare-dataset-name-{letter}", str(reading.dataset)]
     if reading.canvas:
@@ -3131,3 +3116,140 @@ def reproduction_code(
         cli_unsupported=tuple(unsupported),
         caveats=tuple(state_caveats(source, state)) + tuple(extra_caveats),
     )
+
+
+# ---------------------------------------------------------------------------
+# The code that opens the app
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class AppCode:
+    """The code that opens the app on a view: `api.app_link` in Python, and
+    ``scanpath-studio open``, which also starts the app.
+
+    ``cli_unsupported`` names the settings the command has no flag for at the
+    values the Python code gives them."""
+
+    python: str
+    cli: str
+    cli_unsupported: tuple[str, ...] = ()
+
+
+def app_code(
+    dataset: str, view: ViewRequest, page: Mapping[str, object] | None = None
+) -> AppCode:
+    """The code that opens the app on ``view`` of the dataset it lists as
+    ``dataset``.
+
+    ``view.settings`` holds the keywords `api.app_link` takes
+    (`view_links.state_options`), not a figure's. ``page`` holds the ones for
+    the page around the figure: ``trial_summary_fields``, and ``match``,
+    ``match_view`` and ``match_columns`` for the Comparisons subtab."""
+    named: dict[str, object] = {
+        "screen": view.screen if view.trial else None,
+        "eye": view.eye,
+        **(page or {}),
+    }
+    named = {name: value for name, value in named.items() if value is not None}
+    flags, unsupported = _app_option_args(view.settings)
+    return AppCode(
+        python=_app_code_python(dataset, view, named),
+        cli=_app_code_cli(dataset, view, named, flags),
+        cli_unsupported=unsupported,
+    )
+
+
+def _app_code_python(
+    dataset: str, view: ViewRequest, named: Mapping[str, object]
+) -> str:
+    args = [_py(dataset)]
+    args += [
+        f"{name}={_py(value)}"
+        for name, value in (("participant", view.participant), ("trial", view.trial))
+        if value
+    ]
+    if view.mode.animates:
+        args.append("animate=True")
+    args += [
+        f"{name}={_py(value)}" for name, value in {**named, **view.settings}.items()
+    ]
+    return "\n".join(
+        [
+            "import webbrowser",
+            "",
+            "import scanpath_studio as sps",
+            "",
+            "# The app must be running on port 8501: start it with `scanpath-studio`.",
+            "url = sps.app_link(",
+            *(f"    {arg}," for arg in args),
+            ")",
+            "webbrowser.open(url)",
+        ]
+    )
+
+
+def _app_code_cli(
+    dataset: str, view: ViewRequest, named: Mapping[str, object], flags: list[str]
+) -> str:
+    # `--` keeps a name that starts with a hyphen from reading as a flag, and
+    # everything after it is positional, so the name then goes last.
+    dashed = dataset.startswith("-")
+    argv = ["scanpath-studio", "open", *([] if dashed else [dataset])]
+    if view.participant:
+        argv += _id_argument("-p", view.participant)
+    if view.trial:
+        argv += _id_argument("-t", view.trial)
+    if view.mode.animates:
+        argv.append("--animate")
+    for name, value in named.items():
+        if name == "trial_summary_fields":
+            # One word, so a field that starts with a hyphen is no flag.
+            argv.append("=".join(_hover_fields(field_flag(name))(value)))
+        else:
+            argv += _id_argument(field_flag(name), str(value))
+    argv += flags
+    return _wrap_command([*argv, "--", dataset] if dashed else argv)
+
+
+def _app_option_args(options: Mapping[str, Any]) -> tuple[list[str], tuple[str, ...]]:
+    """`open`'s flags for `api.app_link`'s figure keywords, and the keywords no
+    flag can give their value (an *Auto* box ticked again, say)."""
+    argv: list[str] = []
+    unsupported = []
+    for name, value in options.items():
+        if flags := _app_flags(name, value, options):
+            argv += flags
+        elif name != "legend_layout":  # empty, it sets nothing in Python either
+            unsupported.append(name)
+    return argv, tuple(unsupported)
+
+
+def _app_flags(name: str, value: Any, options: Mapping[str, Any]) -> list[str]:  # noqa: ANN401 — an option's value has the option's own type
+    """One keyword's flags."""
+    flag = field_flag(name)
+    flags: list[str]
+    match name:
+        case "palette":
+            from .plots import palette_slug
+
+            flags = [flag, palette_slug(value)]
+        case "fix_index_range":
+            flags = [flag, f"{value[0]}:{value[1]}"]
+        case "illustration_label":
+            flags = [flag, str(value)]
+        case "playback_speed":
+            flags = [flag, _num(value)]
+        case "autoplay" | "show_raw_gaze":
+            flags = [flag if value else f"--no-{flag[2:]}"]
+        case "fixation_flags" if not value:
+            # Naming one category switches the others off.
+            flags = [flag, "short=off"]
+        case "saccade_class_colors":
+            palette = options.get("palette")
+            stock = _palette_colors(palette).get(name) if palette else None
+            # The flag switches the colours by class on.
+            coloured = _classes_coloured(dict(options))
+            flags = _saccade_class_colors(value, stock) if coloured else []
+        case _:
+            emit: _Emit = _CLI_EMITTERS[name]
+            flags = emit(value)
+    return flags

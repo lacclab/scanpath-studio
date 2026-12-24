@@ -2409,7 +2409,7 @@ def get_app_css() -> str:
         border-bottom: 1px solid var(--sps-line, rgba(128, 128, 128, 0.22));
         opacity: 0.45;
         pointer-events: none;
-        user-select: none;
+        -webkit-user-select: none; user-select: none;
     }
 
     /* The filename-derive row's Apply button: a gentle tint of the
@@ -2464,7 +2464,7 @@ def get_app_css() -> str:
         direction: ltr;
         font-feature-settings: "liga";
         vertical-align: -0.2em;
-        user-select: none;
+        -webkit-user-select: none; user-select: none;
     }
     /* The auto-detection flag beside a mapping row is the ✨ and
        nothing else; which column was detected is on its tooltip. An inline

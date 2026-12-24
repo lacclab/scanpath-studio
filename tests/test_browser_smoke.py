@@ -2300,11 +2300,18 @@ def test_draw_canvas_escape_cancels_a_hold_and_immediate_drag_moves(drawing_page
     assert page.locator(".target").input_value() == "1"
 
 
-def test_draw_canvas_download_immediately_after_a_duration_drag(drawing_page):
+@pytest.mark.parametrize("delay_ms", [0, 150])
+def test_draw_canvas_download_immediately_after_a_duration_drag(drawing_page, delay_ms):
     import json
 
     page = drawing_page
     second = page.locator('.fixation[data-fixation-id="2"]')
+    # Raw clicks at the button's place: a locator's click would wait until the
+    # button is ready, which a person does not.
+    button = page.get_by_role("button", name="Download draft (JSON)")
+    button.scroll_into_view_if_needed()
+    _next_frame(page)
+    target = _marker_center(button)
     x, y = _marker_center(second)
     page.mouse.move(x, y)
     page.mouse.down()
@@ -2313,7 +2320,35 @@ def test_draw_canvas_download_immediately_after_a_duration_drag(drawing_page):
     sync_api.expect(page.locator(".duration")).to_have_value("120")
     page.mouse.up()
     with page.expect_download() as download:
-        page.get_by_role("button", name="Download draft (JSON)").click()
+        page.wait_for_timeout(delay_ms)
+        page.mouse.click(*target)
+    events = json.loads(download.value.path().read_text())["fixations"]
+    assert [e["duration_ms"] for e in events] == [220, 120]
+
+
+def test_draw_canvas_download_press_can_span_the_redraw(drawing_page):
+    """The button that took the press is the one still there on release."""
+    import json
+
+    page = drawing_page
+    button = page.get_by_role("button", name="Download draft (JSON)")
+    button.scroll_into_view_if_needed()
+    _next_frame(page)
+    target = _marker_center(button)
+    drawn = page.locator('[class*="st-key-author_draft_r"]')
+    before = drawn.get_attribute("class")
+    assert before is not None
+    x, y = _marker_center(page.locator('.fixation[data-fixation-id="2"]'))
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.locator(".duration-popover").wait_for()
+    page.mouse.move(x - 50, y)
+    page.mouse.up()
+    page.mouse.move(*target)
+    page.mouse.down()
+    sync_api.expect(drawn).not_to_have_class(before)
+    with page.expect_download() as download:
+        page.mouse.up()
     events = json.loads(download.value.path().read_text())["fixations"]
     assert [e["duration_ms"] for e in events] == [220, 120]
 

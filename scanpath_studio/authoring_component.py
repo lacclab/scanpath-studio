@@ -93,7 +93,7 @@ button:disabled,input:disabled,select:disabled {opacity:.55;cursor:default}
 .empty svg {margin-bottom:.45rem;flex-shrink:0}
 .board:has(.placement) .empty {display:none}
 .placement {pointer-events:none}
-.authoring-canvas {display:block;user-select:none;cursor:crosshair}
+.authoring-canvas {display:block;-webkit-user-select:none; user-select:none;cursor:crosshair}
 .authoring-canvas.edit-mode {cursor:default}
 .authoring-canvas.locked {cursor:default}
 .authoring-canvas:not(.locked) .fixation {-webkit-touch-callout:none}
@@ -161,11 +161,36 @@ export default function (component) {
         // Wait for the new selection and coordinates before editing them.
         // Further clicks on the canvas can still queue up.
         get('.selection').inert = state.sent !== null;
-        // A download is served directly by the browser. While an edit is
-        // pending its URL still points to the previous draft.
-        const download = document.querySelector('[class*="st-key-author_download_"]');
-        if (download) download.inert = state.sent !== null;
+        syncDownload();
     };
+    // The download button is drawn after this canvas, in the same script run.
+    // Until its own update arrives it still asks for the previous draft, whose
+    // file the server may already have dropped. The note drawn right after the
+    // button names the revision both were drawn for: a click before that matches
+    // the canvas is kept, and made once it does and every queued edit is in. A
+    // click kept for long is dropped, so it can't save a file after the user has
+    // moved on.
+    const DOWNLOAD = '[class*="st-key-author_download_"]';
+    const downloadReady = () => state.sent === null
+        && [...document.querySelectorAll('[class*="st-key-author_draft_r"]')].some(note =>
+            note.classList.contains('st-key-author_draft_r' + data.revision));
+    const holdDownload = ev => {
+        if (!ev.target.closest?.(DOWNLOAD) || downloadReady()) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        state.downloadHeld = performance.now();
+    };
+    const syncDownload = () => {
+        if (!state.downloadHeld || !downloadReady()) return;
+        const recent = performance.now() - state.downloadHeld < 10000;
+        state.downloadHeld = null;
+        if (recent) document.querySelector(DOWNLOAD + ' button')?.click();
+    };
+    document.addEventListener('click', holdDownload, true);
+    const downloadWatch = new MutationObserver(syncDownload);
+    downloadWatch.observe(document.body, {
+        subtree: true, childList: true, attributes: true, attributeFilter: ['class'],
+    });
     if (state.sent !== data.revision)
         state.sent = null;
     const emit = event => { state.pending.push(event); sendNext(); };
@@ -538,6 +563,8 @@ export default function (component) {
         cancelAnimationFrame(frame);
         clearTimeout(state.timer);
         observer.disconnect();
+        downloadWatch.disconnect();
+        document.removeEventListener('click', holdDownload, true);
         menus.dispose();
     };
     return state.dispose;

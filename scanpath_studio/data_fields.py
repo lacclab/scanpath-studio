@@ -1122,8 +1122,25 @@ ALL_UNIT_KEYS = frozenset(key for keys in UNIT_KEYS.values() for key in keys)
 SCREEN_SIZE_KEY = "screen_size"
 #: The tables whose X/Y may be screen fractions: gaze positions, not boxes.
 SCREEN_SIZE_TABLES = frozenset({TableKind.FIXATIONS, TableKind.RAW_GAZE})
+#: The mapping entry listing the numbers a table writes for a missing value
+#: (``[-99]``), and the one that removes rows repeating an earlier one. How a
+#: table is cleaned before it is read (`table_cleaning`), stored with its
+#: mapping like a unit.
+MISSING_CODES_KEY = "missing_codes"
+DROP_REPEATED_KEY = "drop_repeated_rows"
+#: The mapping entries stating how a table's text file is written, where the
+#: file alone does not say (`text_files`): its encoding, its separator, and
+#: whether its first row holds the column names.
+ENCODING_KEY = "encoding"
+DELIMITER_KEY = "delimiter"
+HEADER_KEY = "first_row_names"
+TEXT_FORMAT_KEYS = (ENCODING_KEY, DELIMITER_KEY, HEADER_KEY)
+#: The settings every table's mapping can hold.
+TABLE_SETTING_KEYS = frozenset(
+    {MISSING_CODES_KEY, DROP_REPEATED_KEY, *TEXT_FORMAT_KEYS}
+)
 #: Mapping entries that set how columns are read rather than name a column.
-SETTING_KEYS = ALL_UNIT_KEYS | {SCREEN_SIZE_KEY}
+SETTING_KEYS = ALL_UNIT_KEYS | {SCREEN_SIZE_KEY} | TABLE_SETTING_KEYS
 
 
 # An explicit choice in the Words mapping, independent of the file's headers.
@@ -1131,7 +1148,7 @@ ROW_WORD_ORDER = "@rows"
 
 
 def column_fields(schema: Mapping[str, Any]) -> dict[str, Any]:
-    """``schema`` without its declared units and screen size: the entries
+    """``schema`` without its settings (:data:`SETTING_KEYS`): the entries
     that name columns."""
     return {
         k: v

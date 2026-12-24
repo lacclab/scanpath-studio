@@ -609,13 +609,12 @@ def _onestop_drop_unmatched_screens(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Keep only the screens both reports have, loudly.
 
-    Several parts make each part a screen, and ``multipart.validate_matching_parts``
-    rejects fixations on a screen the interest-area report has no boxes for —
-    which the OSF release has: its *Answers* fixation report holds 31 fixations of
+    Several parts make each part a screen, and the OSF release has screens in
+    one report only: its *Answers* fixation report holds 31 fixations of
     ``l55_519``'s first reading of ``2_9_2_Ele`` that its interest-area report
-    has no row for. One such gap would otherwise abort the whole load, as
-    ``_multipleye_drop_screens_without_boxes`` already guards against for
-    MultiplEYE. A frame without the identity columns is returned untouched.
+    has no row for. They are left out, so every screen of the corpus has its
+    words and its fixations, and `report_missing_screens` names them. A frame
+    without the identity columns is returned untouched.
     """
     keys = ["participant_id", "unique_trial_id", "part"]
     if not (set(keys) <= set(words.columns) and set(keys) <= set(fixations.columns)):

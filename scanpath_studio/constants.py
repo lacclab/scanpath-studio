@@ -263,7 +263,17 @@ UPLOAD_LIMIT_ENV = "SCANPATH_MAX_UPLOAD_MB"
 #: The file types every table upload box accepts (``zip`` wraps any of the
 #: others; ``txt`` is a tab-separated report; ``xls`` is a legacy workbook or
 #: EyeLink Data Viewer's text-in-an-``.xls`` export).
-UPLOAD_FILE_TYPES = ("csv", "tsv", "txt", "parquet", "feather", "zip", "xlsx", "xls")
+UPLOAD_FILE_TYPES = (
+    "csv",
+    "tsv",
+    "txt",
+    "dat",
+    "parquet",
+    "feather",
+    "zip",
+    "xlsx",
+    "xls",
+)
 
 
 def configured_upload_limit_mb() -> int | None:

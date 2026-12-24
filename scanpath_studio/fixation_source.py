@@ -72,6 +72,9 @@ def record_cells(
 ) -> None:
     """Retain only cells that normalization might change or replace."""
     from .data import declared_unit, time_unit_ms
+    from .table_cleaning import missing_codes
+
+    coded = bool(missing_codes(schema))
 
     for column, role in ROLES.items():
         original = INPUT_CELLS[column]
@@ -90,6 +93,7 @@ def record_cells(
         elif (
             not pd.api.types.is_numeric_dtype(values)
             or values.hasnans
+            or coded
             or (
                 role in ("duration", "timestamp")
                 and time_unit_ms(mapped, declared_unit(schema, role)) != 1

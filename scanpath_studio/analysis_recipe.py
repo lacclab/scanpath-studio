@@ -1216,6 +1216,7 @@ def _source_frames(
     """The supplied source tables read as they were uploaded."""
     from . import data
     from .caller_frames import as_dataframe
+    from .text_files import text_format
 
     frames = {}
     if fixations is not None:
@@ -1223,6 +1224,7 @@ def _source_frames(
             fixations,
             "fixations",
             kind="fixations",
+            text_format=text_format(fix_schema),
             plan_for=lambda header: data.identity_text_plan(
                 header, fix_schema, word_schema=word_schema
             ),
@@ -1231,12 +1233,14 @@ def _source_frames(
         words,
         "words",
         kind="words",
+        text_format=text_format(word_schema),
         plan_for=lambda header: data.verbatim_text_plan(header, word_schema),
     )
     if raw_gaze is not None:
         frames[TableKind.RAW_GAZE] = as_dataframe(
             raw_gaze,
             "raw gaze",
+            text_format=text_format(gaze_schema),
             plan_for=lambda header: data.identity_text_plan(
                 header, gaze_schema, kind="raw_gaze"
             ),

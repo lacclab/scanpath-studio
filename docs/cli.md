@@ -134,6 +134,8 @@ The Python API loads the same datasets with
 | read IDs from the file names | `--derive '(?P<participant>[^_]+)_fixations'` (a regex whose named groups become columns), `--derive-split _`, or a JSON rule; see [IDs in the file names](guides/loading-data/index.md#ids-in-file-names) |
 | load tables as a saved import did | `--setup-file setup.json`, a file saved with the import screen's **Download setup file**: its mapping, column derivation, extra fields, character-box merge and screen |
 | merge character boxes into word boxes | `--merge-character-boxes`, for a `--words` table of one box per character |
+| read `-99` as missing, or leave out repeated rows | `--missing-code -99` (repeat it for several codes), `--drop-repeated-rows` |
+| read a text file that isn't recognized | `--delimiter space`, `--encoding cp1255`, `--no-header` ([text files](guides/loading-data/index.md#text-files)) |
 | color fixations | `--color-by FIELD`, including a column of your own once `--keep-columns COLUMN…` carries it through loading |
 | size fixations by duration | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--duration-size-legend` (show the optional size key) |
 | draw only part of a trial | `--fix-index-range START:END` (1-based, both inclusive; `--animate` and comparisons honor it too) |

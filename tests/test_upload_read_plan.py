@@ -183,7 +183,7 @@ class TestTheHeaderPassReadsEachFileOnce:
     def test_a_rerun_does_not_parse_the_file_again(self, monkeypatch):
         calls = []
 
-        def fake_columns(source, kind=None):
+        def fake_columns(source, kind=None, **_format):
             calls.append(source.name)
             return ["a", "b"]
 
@@ -196,7 +196,9 @@ class TestTheHeaderPassReadsEachFileOnce:
 
     def test_a_new_file_is_read(self, monkeypatch):
         monkeypatch.setattr(
-            uploads, "read_table_columns", lambda source, kind=None: [source.name]
+            uploads,
+            "read_table_columns",
+            lambda source, kind=None, **_format: [source.name],
         )
         uploads._upload_columns_cached.clear()
         first = uploads.upload_header(

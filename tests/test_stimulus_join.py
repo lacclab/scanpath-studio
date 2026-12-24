@@ -779,7 +779,7 @@ class TestMultipartScreens:
         fixations = _fix(["r1", "r1"], ["A", "A"], ["tA", "tA"]).assign(
             page=["p1", "p9"]
         )
-        with pytest.raises(StimulusJoinError) as err:
+        with pytest.warns(data_module.StimulusJoinWarning) as caught:
             sps.load_scanpath_data(
                 words=words,
                 fixations=fixations,
@@ -787,7 +787,7 @@ class TestMultipartScreens:
                 fix_schema=self._FS,
                 names="canonical",
             )
-        text = str(err.value)
+        text = str(caught[0].message)
         assert "with no boxes for that screen ('p9')" in text
         assert "neither a Trial ID nor a Text ID" not in text
 
@@ -892,15 +892,15 @@ class TestMessages:
         )
         assert "'X'" in text and "cannot tell which trial's boxes" in text
 
-    def test_a_multipart_partial_join_is_refused_up_front(self):
-        """Every screen a reading has fixations on needs its boxes, so a
-        multipart partial join is refused here, not later as "orphan screens"."""
+    def test_a_multipart_partial_join_loads_and_warns_once(self):
+        """A screen the shared Words table has no boxes for keeps its
+        fixations, and one warning says so, not a second for the same screen."""
         words = _aoi(["A", "A"], ["tA", "tA"], ["one", "two"]).assign(page=["p1", "p2"])
         fixations = _fix(["r1", "r1"], ["r1_A", "r1_A"], ["tA", "tA"]).assign(
             page=["p1", "p3"]
         )
-        with pytest.raises(StimulusJoinError, match="1 of 2 trial screens") as err:
-            sps.load_scanpath_data(
+        with pytest.warns(UserWarning) as caught:
+            w, f = sps.load_scanpath_data(
                 words=words,
                 fixations=fixations,
                 word_schema={
@@ -912,8 +912,11 @@ class TestMessages:
                 fix_schema={**_FIX_SCHEMA, "text_id": "text", "screen_id": "page"},
                 names="canonical",
             )
-        assert "multipart dataset needs boxes for every screen" in str(err.value)
-        assert "orphan" not in str(err.value)
+        (said,) = [str(c.message) for c in caught]
+        assert "1 of 2 trial screens have word boxes" in said
+        assert "no boxes for that screen ('p3')" in said
+        assert set(f["screen_id"]) == {"p1", "p3"}
+        assert set(w["screen_id"]) == {"p1"}
 
 
 class TestInternalColumns:

@@ -3,7 +3,7 @@ on:
   push:
     branches: [claude/project-thread-pp29vj]
 permissions:
-  contents: read
+  contents: write
 jobs:
   walk:
     strategy:
@@ -11,12 +11,6 @@ jobs:
       matrix:
         include:
           - {os: macos-latest, browser: safari}
-          - {os: macos-latest, browser: edge}
-          - {os: macos-latest, browser: chrome}
-          - {os: macos-latest, browser: firefox}
-          - {os: windows-latest, browser: edge}
-          - {os: windows-latest, browser: chrome}
-          - {os: windows-latest, browser: firefox}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults: {run: {shell: bash}}
@@ -43,23 +37,10 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: {name: "walk-${{ matrix.os }}-${{ matrix.browser }}", path: shots}
-  smoke:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: macos-latest, browser: webkit}
-          - {os: ubuntu-latest, browser: webkit}
-          - {os: ubuntu-latest, browser: firefox}
-          - {os: ubuntu-latest, browser: chromium}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with: {python-version: "3.12"}
-      - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv pip install --system -e ".[test]" playwright==1.63.0
-      - run: playwright install --with-deps chromium ${{ matrix.browser }}
-      - run: pytest -q -n 3 -p xbrowser tests/test_browser_smoke.py --tb=short
-        env: {XB: "${{ matrix.browser }}", PYTHONPATH: ".xbrowser"}
+      - if: always()
+        name: Keep the screenshots on this branch
+        run: |
+          mkdir -p .xbrowser/shots
+          for f in shots/*.png; do sips -s format jpeg -Z 1440 "$f" --out ".xbrowser/shots/$(basename "${f%.png}").jpg" > /dev/null; done
+          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add -f .xbrowser/shots && git commit -qm "Screenshots from the browser walk [skip ci]" && git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q

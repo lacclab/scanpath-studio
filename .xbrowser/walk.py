@@ -93,6 +93,14 @@ def clean():
     over = js("const m=document.querySelector('[data-testid=\"stMain\"]');return m.scrollWidth-m.clientWidth")
     assert over <= 1, f"page is {over}px wider than the window"
 
+def at(el, act="move"):
+    x, y = js("const r=arguments[0].getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)]", el)
+    a = ActionChains(d); a.w3c_actions.pointer_action.move_to_location(x, y)
+    if act == "click": a.w3c_actions.pointer_action.click()
+    if act == "menu": a.w3c_actions.pointer_action.context_click()
+    if act == "move": a.w3c_actions.pointer_action.move_to_location(x + 1, y + 1)
+    a.perform()
+
 def step(title):
     def deco(fn):
         if os.environ.get('ONLY') and not any(o in title for o in os.environ['ONLY'].split('|')): return fn
@@ -100,7 +108,7 @@ def step(title):
             d.switch_to.default_content(); note = fn() or ""
             clean(); results.append((title, "ok", str(note)))
         except Exception as e:
-            results.append((title, "FAIL", f"{type(e).__name__}: {e}"[:500]))
+            results.append((title, "FAIL", f"{type(e).__name__}: {e}"[:900]))
             try: shot("FAIL-" + title.split(":")[0].replace(" ", "-").replace("/", "-"))
             except Exception: pass
         print(*results[-1], sep=" | ", flush=True)
@@ -149,8 +157,7 @@ def _():
 def _():
     frame(); e = until(lambda: js("return [...document.querySelectorAll('.scatterlayer .points path')].filter(p=>{const r=p.getBoundingClientRect();return r.width>4&&r.top>0&&r.bottom<innerHeight&&r.right<innerWidth})"), 10, "markers")
     d.switch_to.default_content(); js("document.querySelector('[data-testid=\"stMain\"]').scrollTop=0"); frame()
-    ActionChains(d).move_to_element(e[len(e)//2]).perform()
-    ActionChains(d).move_by_offset(1, 1).perform()
+    at(e[len(e)//2])
     return until(lambda: js("const h=document.querySelector('.hoverlayer .hovertext');return h&&h.textContent.slice(0,80)"), 8, "hovertext")
 
 @step("Click a fixation: the data panel selects its row")
@@ -158,13 +165,13 @@ def _():
     goto("/?ui=full&source=synthetic&animate=0&data_panel=fixations"); until(lambda: visible(".st-key-data_panel_grid"), 20, "panel"); frame()
     until(lambda: js("return !!document.querySelector('g.sps-data-link')"), 15, "table link")
     e = js("return [...document.querySelectorAll('.scatterlayer .points path')].filter(p=>{const r=p.getBoundingClientRect();return r.width>4&&r.top>0&&r.bottom<innerHeight})")
-    ActionChains(d).move_to_element(e[6]).click().perform(); d.switch_to.default_content(); time.sleep(1); settle()
+    at(e[6], "click"); d.switch_to.default_content(); time.sleep(1); settle()
     r = until(lambda: js("const m=document.body.innerText.match(/Fixation 7 · onset/);return m&&m[0]"), 15, "selected row"); shot("4-data-panel"); return r
 
 @step("Right-click a fixation: the menu opens")
 def _():
     frame(); e = js("return [...document.querySelectorAll('.scatterlayer .points path')].filter(p=>{const r=p.getBoundingClientRect();return r.width>4&&r.top>0&&r.bottom<innerHeight})")
-    ActionChains(d).move_to_element(e[len(e)//3]).context_click().perform(); d.switch_to.default_content()
+    at(e[len(e)//3], "menu"); d.switch_to.default_content()
     m = until(lambda: visible('[role="menu"]'), 10, "menu")[0]; items = [x.text for x in m.find_elements(By.CSS_SELECTOR, '[role^="menuitem"]')]; shot("5-menu")
     ActionChains(d).send_keys(Keys.ESCAPE).perform(); until(lambda: not visible('[role="menu"]'), 8, "menu closes"); return f"{len(items)} items"
 
@@ -234,9 +241,28 @@ def _():
 @step("Prepare figure for export: the workspace draws")
 def _():
     goto("/?ui=full&prepare=1&source=demo"); f = until(lambda: visible('iframe[title="Publication figure workspace"]'), 40, "workspace")[0]
-    d.switch_to.frame(f); until(lambda: js("return !!document.querySelector('#sheet > svg')"), 30, "sheet"); d.switch_to.default_content(); js("arguments[0].scrollIntoView()", f); shot("12-prepare")
+    d.switch_to.frame(f); until(lambda: js("return !!document.querySelector('#sheet > svg')"), 30, "sheet"); d.switch_to.default_content(); js("arguments[0].scrollIntoView({block:'center'})", f); shot("12-prepare")
     d.switch_to.frame(f); before = set(dl.iterdir()); [b for b in d.find_elements(By.TAG_NAME, "button") if "Download PNG" in (b.text + (b.get_attribute("aria-label") or ""))][0].click()
     x = until(lambda: [x for x in set(dl.iterdir()) - before if x.suffix == ".png"], 30, "png")[0]; return f"{x.stat().st_size} bytes"
+
+@step("DEBUG workspace files")
+def _():
+    goto("/?ui=full&prepare=1&source=demo"); f = until(lambda: visible('iframe[title="Publication figure workspace"]'), 40, "workspace")[0]
+    js("arguments[0].scrollIntoView({block:'center'})", f); time.sleep(1)
+    d.switch_to.frame(f); until(lambda: js("return !!document.querySelector('#sheet > svg')"), 30, "sheet"); d.set_script_timeout(60); out = []
+    for fmt in ("svg", "png", "tiff"):
+        out.append(d.execute_async_script("const [f,done]=arguments;const t=performance.now();window.publicationBytes(f).then(b=>done([f,'ok',b.length,Math.round(performance.now()-t)]),e=>done([f,'error',e.name+': '+e.message]))", fmt))
+    out.append(js("return [location.href.slice(0,40), window.origin, window.frameElement&&window.frameElement.getAttribute('sandbox')]"))
+    js("window.__c=[];const o=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){window.__c.push([this.download,this.href.slice(0,30),navigator.userActivation&&navigator.userActivation.isActive]);return o.call(this)}")
+    for fmt in ("SVG", "PNG"):
+        before = set(dl.iterdir())
+        B = "const t=arguments[0];return [...document.querySelectorAll('button')].filter(b=>[b.getAttribute('aria-label'),b.title,b.textContent.trim()].includes(t))[0]"
+        b = js(B, f"File format: {fmt}") or js(B, fmt); b.click(); time.sleep(1.5)
+        b = js(B, f"Download {fmt}")
+        if not b: out.append([fmt, "no button", js("return [...document.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.textContent.trim())")]); continue
+        b.click(); time.sleep(10)
+        out.append([fmt, [x.name for x in set(dl.iterdir()) - before], js("return window.__c.splice(0)"), js("return [...document.querySelectorAll('#message,[role=status],[role=alert]')].map(e=>e.innerText)")])
+    shot("12b-debug"); return out
 
 @step("Corpus Analysis: charts draw")
 def _():

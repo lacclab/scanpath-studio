@@ -40,6 +40,9 @@
 - Share → Settings file shows the settings in the app, so you can read or copy them without downloading the file.
 - Select several fixations or word boxes in the Scanpath figure one at a time: ⌘+click (Mac) or Ctrl+click (Windows, Linux) adds one to the data panel's selection, or takes it out again, and opens the panel if it is closed.
 - Annotate single fixations and words with a flag and tags: right-click one in the figure, or pick several rows in the data panel and choose Annotate. A word's annotation can be applied to all readers of the text. Data Management → Annotations lists them in their own tables, exports each as CSV and imports them back; `read_annotations`, `write_annotations` and `scanpath-studio annotations export --table` do the same from a script, and the Export bundle's fixation and word tables gain `annotation_flagged` and `annotation_tags` columns. Annotation files from earlier versions still load; earlier versions read a new file without its fixation and word annotations.
+- Numbers a table writes for "no value", such as -99, can be read as missing: the import names a code it finds, and *Missing-value codes*, `missing_codes=` and `--missing-code` set them.
+- The import says how many rows are exact copies of earlier ones and can leave them out (*Remove repeated rows*, `drop_repeated_rows=True`, `--drop-repeated-rows`); the trial check no longer blames the Trial ID for them.
+- Text files separated by spaces, without column names, or in another encoding can be imported: *File format* under each upload sets this with a preview, as do `delimiter=`, `header=`, `encoding=` and `--delimiter`, `--no-header`, `--encoding`; `.dat` files are accepted, and a file that is not UTF-8 is pointed out.
 
 ### Changed
 
@@ -108,6 +111,7 @@
 - A settings menu closed right after opening it no longer opens again by itself on a slow connection or computer.
 - Download draft on Draw a scanpath saves the drawing even when clicked right after an edit on the canvas, where the click could do nothing.
 - Dragging on the drawing canvas in Safari no longer highlights the words as selected text.
+- A dataset with several screens per trial loads when some screens have fixations but no word boxes; the import names those screens instead of refusing the dataset.
 
 ## Release v0.53.0
 

@@ -2453,6 +2453,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#text-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Text files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cleaning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Missing values and repeated rows
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#multipart-logical-trials" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2793,7 +2815,9 @@ reader column under <strong>Participant ID for this trial (optional)</strong>. T
 then matches both IDs.</p>
 <h3 id="tables">Files and units<a class="headerlink" href="#tables" title="Permanent link">&para;</a></h3>
 <ul>
-<li>CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files</li>
+<li>CSV, TSV, TXT, DAT, Parquet, Feather, Excel, or a ZIP of these files. When a
+  text file's columns, letters or column names come out wrong, see
+  <a href="#text-files">Text files</a>.</li>
 <li>Positions in pixels. Positions recorded as fractions of the screen, such
   as Gazepoint's <code>FPOGX</code>/<code>FPOGY</code> or Pupil Labs' normalized positions, are
   scaled to the screen under <strong>Recording setup</strong>, or to 2560 × 1440 px when
@@ -2881,11 +2905,51 @@ then matches both IDs.</p>
   copy of its files, <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> can turn it on or off.
   In code, pass <code>merge_character_boxes=True</code> (<code>--merge-character-boxes</code>).</li>
 </ul>
+<h3 id="text-files">Text files<a class="headerlink" href="#text-files" title="Permanent link">&para;</a></h3>
+<p>Commas, tabs, semicolons, vertical bars and spaces between columns are
+recognized. When the first rows look wrong, open <strong>File format</strong> under the
+upload and watch the preview change as you set:</p>
+<ul>
+<li><strong>Columns are separated by</strong>: the character between two columns. <strong>Spaces</strong>
+  is any number of spaces, as R's <code>write.table</code> writes.</li>
+<li><strong>Text encoding</strong>: a file that isn't UTF-8 is read as Western European, and
+  the import says so. Choose the encoding when letters look wrong, such as
+  Hebrew (Windows-1255) for Hebrew words that read <code>ñôø</code>.</li>
+<li><strong>First row has the column names</strong>: turn it off for a file that starts with
+  data. The columns are then named <code>column_1</code>, <code>column_2</code> and so on for you to
+  map. The import suggests this when the column names are numbers.</li>
+</ul>
+<p>In code, pass <code>delimiter=</code>, <code>encoding=</code> or <code>header=False</code> to
+<code>load_scanpath_data</code>, <code>load_raw_gaze</code> or <code>add_dataset</code>; on the command line,
+<code>--delimiter</code>, <code>--encoding</code> or <code>--no-header</code>. When only one table needs a
+setting, put it in that table's mapping: <code>{"encoding": "cp1255"}</code>,
+<code>{"delimiter": "space"}</code> or <code>{"first_row_names": false}</code>.</p>
+<h3 id="cleaning">Missing values and repeated rows<a class="headerlink" href="#cleaning" title="Permanent link">&para;</a></h3>
+<p>Blank cells, <code>.</code> and <code>NA</code> in a number column are read as missing. Many tables
+also write a number for "no value", such as <code>-99</code>. When a number column repeats
+one, the import names it and offers <strong>Read -99 as missing</strong>. To list codes
+yourself, use <strong>Missing-value codes</strong> under the table's <strong>More fields</strong>. Codes
+apply to number columns only. Word text and participant, trial, text and screen
+IDs are left alone.</p>
+<p>When rows are exact copies of earlier ones, each copy adds to reading times and
+counts. The import says how many there are, and <strong>Remove repeated rows</strong> leaves
+them out. Two rows are copies when they agree in every column the dataset
+reads. Two real fixations can agree in place and duration, so a Fixations table
+needs a <strong>Timestamp</strong> or a <strong>Fixation ID</strong> for its copies to be removed. Without
+either, the import only says how many rows are alike.</p>
+<p><span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> can change both for a dataset that kept a copy
+of its files. In code, pass <code>missing_codes=[-99]</code> and <code>drop_repeated_rows=True</code>;
+on the command line, <code>--missing-code -99</code> and <code>--drop-repeated-rows</code>. For one
+table only, put <code>"missing_codes": [-99]</code> or <code>"drop_repeated_rows": true</code> in its
+mapping. Setup files hold all of these settings.</p>
 <h3 id="multipart-logical-trials">Trials over several screens<a class="headerlink" href="#multipart-logical-trials" title="Permanent link">&para;</a></h3>
 <p>Map the <strong>Screen ID</strong> field in your tables. A column named <code>screen_index</code> sets
 the order of the screens. Without one, the screens are ordered by where they
 first appear, using the Fixations table if available. The app draws one
 screen at a time.</p>
+<p>A screen can be in one table only, such as a question screen nobody made word
+boxes for. It loads with what it has, and the import names it. When no screen
+is in both tables, check that <strong>Screen ID</strong> is mapped to the same screens.</p>
 <h3 id="reading-measures">Reading measures<a class="headerlink" href="#reading-measures" title="Permanent link">&para;</a></h3>
 <p>Corpus Analysis uses the per-word reading measures in your Words table, such as
 first fixation duration or total fixation duration. Map them when you import.

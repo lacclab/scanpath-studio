@@ -3666,6 +3666,14 @@ has a flag.</p>
 <td><code>--merge-character-boxes</code>, for a <code>--words</code> table of one box per character</td>
 </tr>
 <tr>
+<td>read <code>-99</code> as missing, or leave out repeated rows</td>
+<td><code>--missing-code -99</code> (repeat it for several codes), <code>--drop-repeated-rows</code></td>
+</tr>
+<tr>
+<td>read a text file that isn't recognized</td>
+<td><code>--delimiter space</code>, <code>--encoding cp1255</code>, <code>--no-header</code> (<a href="../guides/loading-data/#text-files">text files</a>)</td>
+</tr>
+<tr>
 <td>color fixations</td>
 <td><code>--color-by FIELD</code>, including a column of your own once <code>--keep-columns COLUMN…</code> carries it through loading</td>
 </tr>
@@ -4169,6 +4177,36 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>WxH</code></td>
 <td>—</td>
 <td>The screen in px, e.g. 1920x1080, that gaze positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, unless the column mapping gives a screen_size. Default: <code>--canvas</code> where the command has it, else 2560x1440. Pixel positions are read as they are. Same as screen_size= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--missing-code</code></td>
+<td><code>NUMBER</code></td>
+<td>—</td>
+<td>A number your tables write for a missing value, e.g. -99: every cell of a number column holding it is read as missing. Repeat it for several. Word text and participant, trial, text and screen IDs are left alone. For one table only, put "missing_codes": [-99] in its <code>--word-schema</code>, <code>--fix-schema</code> or <code>--raw-gaze-schema</code>. Same as missing_codes= in api.load_scanpath_data and the app's Missing-value codes.</td>
+</tr>
+<tr>
+<td><code>--drop-repeated-rows</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Leave out each row that repeats an earlier one of its table in every column loaded. Fixations need a Timestamp or Fixation ID column to tell a copy from an alike fixation. For scanpath B's tables, <code>--compare-word-schema</code> and <code>--compare-fix-schema</code> take these settings, e.g. {"drop_repeated_rows": true}. Same as drop_repeated_rows=True in api.load_scanpath_data and the app's Remove repeated rows.</td>
+</tr>
+<tr>
+<td><code>--encoding</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>The encoding of your text files, when they are not UTF-8, e.g. cp1255 (Hebrew) or cp1251 (Cyrillic). Without it such a file is read as Western European. Same as encoding= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--delimiter</code></td>
+<td><code>CHARACTER</code></td>
+<td>—</td>
+<td>What separates the columns of your text files, when it is not found: a character, or one of comma, tab, semicolon, pipe and space (any run of spaces). Same as delimiter= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--no-header</code></td>
+<td>switch</td>
+<td>—</td>
+<td>The first row of your text files holds data, not column names. The columns are named column_1, column_2, …, for <code>--word-schema</code> and <code>--fix-schema</code> to map. Same as header=False in api.load_scanpath_data.</td>
 </tr>
 <tr>
 <td><code>--merge-character-boxes</code></td>
@@ -6134,6 +6172,36 @@ and the command exits with an error that names it.</p>
 <td>The screen in px, e.g. 1920x1080, that gaze positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, unless the column mapping gives a screen_size. Default: <code>--canvas</code> where the command has it, else 2560x1440. Pixel positions are read as they are. Same as screen_size= in api.load_scanpath_data.</td>
 </tr>
 <tr>
+<td><code>--missing-code</code></td>
+<td><code>NUMBER</code></td>
+<td>—</td>
+<td>A number your tables write for a missing value, e.g. -99: every cell of a number column holding it is read as missing. Repeat it for several. Word text and participant, trial, text and screen IDs are left alone. For one table only, put "missing_codes": [-99] in its <code>--word-schema</code>, <code>--fix-schema</code> or <code>--raw-gaze-schema</code>. Same as missing_codes= in api.load_scanpath_data and the app's Missing-value codes.</td>
+</tr>
+<tr>
+<td><code>--drop-repeated-rows</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Leave out each row that repeats an earlier one of its table in every column loaded. Fixations need a Timestamp or Fixation ID column to tell a copy from an alike fixation. For scanpath B's tables, <code>--compare-word-schema</code> and <code>--compare-fix-schema</code> take these settings, e.g. {"drop_repeated_rows": true}. Same as drop_repeated_rows=True in api.load_scanpath_data and the app's Remove repeated rows.</td>
+</tr>
+<tr>
+<td><code>--encoding</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>The encoding of your text files, when they are not UTF-8, e.g. cp1255 (Hebrew) or cp1251 (Cyrillic). Without it such a file is read as Western European. Same as encoding= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--delimiter</code></td>
+<td><code>CHARACTER</code></td>
+<td>—</td>
+<td>What separates the columns of your text files, when it is not found: a character, or one of comma, tab, semicolon, pipe and space (any run of spaces). Same as delimiter= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--no-header</code></td>
+<td>switch</td>
+<td>—</td>
+<td>The first row of your text files holds data, not column names. The columns are named column_1, column_2, …, for <code>--word-schema</code> and <code>--fix-schema</code> to map. Same as header=False in api.load_scanpath_data.</td>
+</tr>
+<tr>
 <td><code>--merge-character-boxes</code></td>
 <td>switch</td>
 <td>—</td>
@@ -6893,6 +6961,36 @@ table's <strong>Screen</strong> picker does. In Python, use
 <td>The screen in px, e.g. 1920x1080, that gaze positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, unless the column mapping gives a screen_size. Default: <code>--canvas</code> where the command has it, else 2560x1440. Pixel positions are read as they are. Same as screen_size= in api.load_scanpath_data.</td>
 </tr>
 <tr>
+<td><code>--missing-code</code></td>
+<td><code>NUMBER</code></td>
+<td>—</td>
+<td>A number your tables write for a missing value, e.g. -99: every cell of a number column holding it is read as missing. Repeat it for several. Word text and participant, trial, text and screen IDs are left alone. For one table only, put "missing_codes": [-99] in its <code>--word-schema</code>, <code>--fix-schema</code> or <code>--raw-gaze-schema</code>. Same as missing_codes= in api.load_scanpath_data and the app's Missing-value codes.</td>
+</tr>
+<tr>
+<td><code>--drop-repeated-rows</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Leave out each row that repeats an earlier one of its table in every column loaded. Fixations need a Timestamp or Fixation ID column to tell a copy from an alike fixation. For scanpath B's tables, <code>--compare-word-schema</code> and <code>--compare-fix-schema</code> take these settings, e.g. {"drop_repeated_rows": true}. Same as drop_repeated_rows=True in api.load_scanpath_data and the app's Remove repeated rows.</td>
+</tr>
+<tr>
+<td><code>--encoding</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>The encoding of your text files, when they are not UTF-8, e.g. cp1255 (Hebrew) or cp1251 (Cyrillic). Without it such a file is read as Western European. Same as encoding= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--delimiter</code></td>
+<td><code>CHARACTER</code></td>
+<td>—</td>
+<td>What separates the columns of your text files, when it is not found: a character, or one of comma, tab, semicolon, pipe and space (any run of spaces). Same as delimiter= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--no-header</code></td>
+<td>switch</td>
+<td>—</td>
+<td>The first row of your text files holds data, not column names. The columns are named column_1, column_2, …, for <code>--word-schema</code> and <code>--fix-schema</code> to map. Same as header=False in api.load_scanpath_data.</td>
+</tr>
+<tr>
 <td><code>--merge-character-boxes</code></td>
 <td>switch</td>
 <td>—</td>
@@ -7043,6 +7141,36 @@ links and setup files never include it. A dataset added with
 <td><code>DELIMITER</code></td>
 <td>—</td>
 <td>Split each file's name on DELIMITER into columns source_file_1, source_file_2, … that the mapping can name. Applied in order with <code>--derive</code>. Same as derive={'split': DELIMITER}.</td>
+</tr>
+<tr>
+<td><code>--missing-code</code></td>
+<td><code>NUMBER</code></td>
+<td>—</td>
+<td>A number your tables write for a missing value, e.g. -99: every cell of a number column holding it is read as missing. Repeat it for several. Word text and participant, trial, text and screen IDs are left alone. For one table only, put "missing_codes": [-99] in its <code>--word-schema</code>, <code>--fix-schema</code> or <code>--raw-gaze-schema</code>. Same as missing_codes= in api.load_scanpath_data and the app's Missing-value codes.</td>
+</tr>
+<tr>
+<td><code>--drop-repeated-rows</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Leave out each row that repeats an earlier one of its table in every column loaded. Fixations need a Timestamp or Fixation ID column to tell a copy from an alike fixation. For scanpath B's tables, <code>--compare-word-schema</code> and <code>--compare-fix-schema</code> take these settings, e.g. {"drop_repeated_rows": true}. Same as drop_repeated_rows=True in api.load_scanpath_data and the app's Remove repeated rows.</td>
+</tr>
+<tr>
+<td><code>--encoding</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>The encoding of your text files, when they are not UTF-8, e.g. cp1255 (Hebrew) or cp1251 (Cyrillic). Without it such a file is read as Western European. Same as encoding= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--delimiter</code></td>
+<td><code>CHARACTER</code></td>
+<td>—</td>
+<td>What separates the columns of your text files, when it is not found: a character, or one of comma, tab, semicolon, pipe and space (any run of spaces). Same as delimiter= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--no-header</code></td>
+<td>switch</td>
+<td>—</td>
+<td>The first row of your text files holds data, not column names. The columns are named column_1, column_2, …, for <code>--word-schema</code> and <code>--fix-schema</code> to map. Same as header=False in api.load_scanpath_data.</td>
 </tr>
 <tr>
 <td><code>--merge-character-boxes</code></td>

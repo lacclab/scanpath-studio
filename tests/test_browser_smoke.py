@@ -699,16 +699,14 @@ def test_grid_box_layout_and_undo(app_url, browser):
         page.context.close()
 
 
-def _answered(messages: list[bytes | str]) -> bool:
-    """Whether the server's messages include the end of a script run."""
+def _ends_a_run(message: bytes | str) -> bool:
+    """Whether the server's message is the end of a script run."""
     from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
 
-    kinds = (
-        ForwardMsg.FromString(message).WhichOneof("type")
-        for message in messages
-        if isinstance(message, bytes)
+    return (
+        isinstance(message, bytes)
+        and ForwardMsg.FromString(message).WhichOneof("type") == "script_finished"
     )
-    return "script_finished" in kinds
 
 
 class _HeldLine:
@@ -729,18 +727,22 @@ class _HeldLine:
             )
         )
 
-    def wait_for_answer(self) -> None:
-        """Wait until the held replies include the end of a script run."""
+    def wait_for_answer(self, runs: int = 1) -> None:
+        """Wait until the held replies include the end of ``runs`` script runs."""
         for _ in range(300):
-            if _answered(self.held):
+            if sum(map(_ends_a_run, self.held)) >= runs:
                 return
             self.page.wait_for_timeout(100)
         pytest.fail("the server never answered")
 
     def release(self) -> None:
-        # In order: a reply that arrives meanwhile joins the end.
+        """Let the replies through in order, and the page show each run before
+        the next one's. A reply that arrives meanwhile joins the end."""
         while self.held:
-            self.socket.send(self.held.pop(0))
+            message = self.held.pop(0)
+            self.socket.send(message)
+            if _ends_a_run(message):
+                self.page.wait_for_timeout(1000)
         self.holding = False
 
 
@@ -792,6 +794,21 @@ def test_a_menu_closed_before_the_server_answers_stays_closed(held_line):
         )
         assert not seen
         assert menu.get_attribute("aria-expanded") == "false"
+
+
+def test_a_menu_opened_again_before_the_server_answers_stays_open(held_line):
+    """The late replies say open, closed and open: the reader's last word."""
+    page = held_line.page
+    menu = page.locator(".st-key-plot_menu_fix button").first
+    held_line.holding = True
+    for runs, act in enumerate(
+        (menu.click, lambda: page.keyboard.press("Escape"), menu.click), start=1
+    ):
+        act()
+        held_line.wait_for_answer(runs)
+    held_line.release()
+    _settle(page)
+    assert menu.get_attribute("aria-expanded") == "true"
 
 
 def test_a_menu_opened_after_another_stays_open(held_line):

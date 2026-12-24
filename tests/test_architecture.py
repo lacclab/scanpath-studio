@@ -326,6 +326,7 @@ STREAMLIT_FREE = frozenset(
         "fixation_source",
         "icons",
         "illustration",
+        "item_annotations",
         "js_assets",
         "keyword_check",
         "lazy_streamlit",

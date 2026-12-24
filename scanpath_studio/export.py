@@ -52,6 +52,7 @@ from .aggregation import (
     derived_tables,
     reader_summary_table,
 )
+from .annotations import records_in, records_to_store, serialize
 from .citation import CREDIT_LINE, cite, software_apa
 from .column_names import (
     ColumnNames,
@@ -94,6 +95,12 @@ from .figure_style import (
 from .file_citation import stamp as stamp_citation
 from .file_citation import stamp_html
 from .illustration import illustration_reasons, resolve_label_reasons
+from .item_annotations import (
+    FLAGGED_COLUMN,
+    KINDS,
+    TAGS_COLUMN,
+    with_annotation_columns,
+)
 from .metadata import Grain
 from .multipart import (
     SCREEN_ID,
@@ -332,8 +339,11 @@ class ExportOptions:
             Edge.
         include_plot_config: Each figure's settings file, ``plot_config.json``,
             which reopens the figure in the app.
-        include_annotations: The exported trials' favorites, tags and notes as
-            one ``annotations.json``, the file 🗂️ Data → Annotations imports.
+        include_annotations: The exported trials' annotations, and those on
+            their fixations and words, as one ``annotations.json``, the file
+            🗂️ Data → Annotations imports. The fixations and word tables then
+            say what is annotated on each row (``annotation_flagged``,
+            ``annotation_tags``).
             Off by default, since notes can be personal.
         include_fixations: Each trial's fixations table.
         include_raw_gaze: Each trial's raw gaze samples, as recorded.
@@ -2455,6 +2465,14 @@ class _BundlePreview:
             )
             if (names := self.maps.get(table)) and names.entries and frame is not None
         }
+        self.annotations_kept = (
+            _annotations_in_scope(
+                self.units, options.screens, request.annotation_records
+            )
+            if options.include_annotations
+            else []
+        )
+        self.annotated_kinds = _annotated_kinds(self.annotations_kept)
 
     def add(
         self,
@@ -2510,8 +2528,11 @@ class _BundlePreview:
         if text_metadata is not None and not text_metadata.empty:
             self.texts.update(_unit_text_ids(row, *frames))
         headers = {}
-        for artifact, frame in _plain_tables(self.options, *frames).items():
+        for artifact, plain in _plain_tables(self.options, *frames).items():
             table = _ARTIFACT_TABLE[artifact]
+            frame = plain
+            if table in self.annotated_kinds:
+                frame = plain.assign(**{FLAGGED_COLUMN: False, TAGS_COLUMN: ""})
             if table == "words" and "text" in frame.columns:
                 self.includes_word_text = True
             headers[artifact] = as_written(
@@ -2545,14 +2566,7 @@ class _BundlePreview:
                 self.wrote_table = True
 
     def add_notes(self) -> None:
-        notes = (
-            _annotations_in_scope(
-                self.units, self.options.screens, self.request.annotation_records
-            )
-            if self.options.include_annotations
-            else []
-        )
-        if notes:
+        if notes := self.annotations_kept:
             self.add("annotations.json", _plural(len(notes), "annotation record"))
         if self.wrote_table and (
             "csv" in self.options.table_formats()
@@ -2594,6 +2608,11 @@ def _picked_metadata(
     }
 
 
+def _annotated_kinds(records: Iterable[Mapping[str, Any]]) -> set[str]:
+    """The kinds of item (fixations, words) that ``records`` annotate."""
+    return {kind for record in records for kind in KINDS if kind in record}
+
+
 def _annotations_in_scope(
     units: pd.DataFrame,
     screens: tuple[str, ...] | None,
@@ -2601,8 +2620,6 @@ def _annotations_in_scope(
 ) -> list[dict[str, Any]]:
     annotations_kept: list[dict[str, Any]] = []
     if annotation_records and not units.empty:
-        from .annotations import records_in, records_to_store
-
         trials = zip(units["participant_id"], units["trial_id"], strict=True)
         annotations_kept = records_in(
             records_to_store(list(annotation_records)), trials
@@ -2753,8 +2770,10 @@ def _bundle_readme_lines(facts: _ReadmeFacts) -> list[str]:
         ),
         *(
             [
-                "- `annotations.json` holds the favorites, tags and notes on "
-                "these trials; import it on the app's Data Management page → Annotations."
+                "- `annotations.json` holds the annotations on these trials, "
+                "fixations and words; import it on the app's Data Management page → "
+                "Annotations. When fixations or words are annotated, their tables have "
+                f"`{FLAGGED_COLUMN}` and `{TAGS_COLUMN}` columns."
             ]
             if facts.has_annotations
             else []
@@ -2897,6 +2916,9 @@ class _BundleWriter:
             if options.include_annotations
             else []
         )
+        self.annotation_store = records_to_store(self.annotations_kept)
+        #: The tables that gain annotation columns in every trial's file.
+        self.annotated_kinds = _annotated_kinds(self.annotations_kept)
         self.whole = self.prepare_columns()
         self.progress = ExportProgress(total_trials=len(self.units))
         self.started = perf_counter()
@@ -3377,10 +3399,8 @@ class _BundleWriter:
         # The exported trials' annotations, in the Data → Annotations file
         # format, so the bundle's notes can be imported back into the app.
         if self.annotations_kept:
-            from .annotations import records_to_store, serialize
-
             data = serialize(
-                records_to_store(self.annotations_kept),
+                self.annotation_store,
                 dataset=self.request.annotation_dataset,
             ).encode("utf-8")
             path = self.members.own("annotations.json")
@@ -3752,6 +3772,19 @@ class _ReadingWriter:
         }
         return family
 
+    def with_annotations(self, artifact: str, frame: pd.DataFrame) -> pd.DataFrame:
+        """A fixations or word table with the flag and tags on each row, while
+        the bundle's annotations have any of that kind."""
+        kind = _ARTIFACT_TABLE.get(artifact)
+        if kind not in self.bundle.annotated_kinds:
+            return frame
+        return with_annotation_columns(
+            kind,
+            frame,
+            self.bundle.annotation_store,
+            (self.unit_ids["participant_id"], self.unit_ids["trial_id"]),
+        )
+
     def write_tables(self) -> None:
         trial_words, trial_fix, _ = self.reading.frames
         family = self.analysis_tables()
@@ -3765,6 +3798,10 @@ class _ReadingWriter:
                 for name, frame in family.items()
                 if frame is not None and not frame.empty
             },
+        }
+        tables = {
+            artifact: self.with_annotations(artifact, frame)
+            for artifact, frame in tables.items()
         }
         if self.options.combine_trials:
             for artifact, table in tables.items():

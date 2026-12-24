@@ -41,6 +41,8 @@ from scanpath_studio import (
     corpus_tab,
     data,
     dataset_editor,
+    dialogs,
+    item_annotations,
     measures,
     persistence,
     plots,
@@ -63,6 +65,7 @@ from scanpath_studio.constants import (
 )
 from scanpath_studio.corpora import CORPORA
 from scanpath_studio.corpus_datasets import _filter_key
+from scanpath_studio.item_annotations import Item
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_SOURCE_STATE_KEY,
@@ -103,6 +106,10 @@ DATA_WORK = [
     (aggregation, "saccade_vs_duration"),
     (aggregation, "progressive_regressive_counts"),
     (aggregation, "landing_positions"),
+    # The annotated fixations' and words' rows of the dataset's tables.
+    (item_annotations, "readings_of_words"),
+    (item_annotations, "place_marks"),
+    (item_annotations, "item_table"),
     # The Comparisons subtab's options and matches, each a pass over the pool.
     (comparisons_tab, "_generation_column_options"),
     (comparisons_tab, "_collect_generations"),
@@ -138,6 +145,27 @@ _STAR = {"star": True, "tags": [], "note": ""}
 
 def _demo_reading(row: int = 0) -> tuple[str, str]:
     return tuple(map(str, api.list_trials(_WORDS, _FIXATIONS).iloc[row, :2]))
+
+
+_ANNOTATED_SCREEN = (*_demo_reading(), "Paragraph")
+#: A static figure whose reading has an annotated fixation and word.
+_ANNOTATED = {
+    "single_animate": False,
+    "trial_annotations": {
+        _ANNOTATED_SCREEN: {
+            **_STAR,
+            "fixations": [
+                {"fixation_id": "3", "eye": "R", "flagged": True, "tags": []}
+            ],
+            "words": [{"word_id": "4", "flagged": False, "tags": ["Rare"]}],
+        },
+        # On no item of the demo, so it is looked up once and stays as it is.
+        _demo_reading(): {
+            **_STAR,
+            "fixations": [{"fixation_id": "9999", "flagged": True, "tags": []}],
+        },
+    },
+}
 
 
 def _trial_halves():
@@ -292,6 +320,30 @@ VIEWS = {
     **{
         f"data · {name}": (VIEW_DATA, {DATA_INSPECTION_KEY: name})
         for name in ("Overview", "Tables", "Data checks", "Annotations")
+    },
+    # Annotated fixations and words, which the static figure outlines.
+    **{
+        f"scanpath · annotated, {name}": (VIEW_SCANPATH, {**_ANNOTATED, **state})
+        for name, state in {
+            "panel closed": {},
+            "fixations panel": {"single_data_panel": "Fixations"},
+            "word dialog": {
+                dialogs.OPEN_DIALOG_KEY: dialogs.AnnotateItems(
+                    "words", _ANNOTATED_SCREEN, (Item("4"),), "Word"
+                )
+            },
+        }.items()
+    },
+    **{
+        f"data · Annotations · {part}": (
+            VIEW_DATA,
+            {
+                **_ANNOTATED,
+                DATA_INSPECTION_KEY: "Annotations",
+                "dataset_annotations_part": part,
+            },
+        )
+        for part in ("fixations", "words")
     },
     # The example study: its own samples, its design's groups, and as B.
     "example · scanpath · raw gaze": (

@@ -118,6 +118,7 @@ from scanpath_studio.fields import (
     title_parts,
 )
 from scanpath_studio.icons import ICONS, md_literal
+from scanpath_studio.item_annotations import KINDS
 from scanpath_studio.mapping_document import MappingDocument
 from scanpath_studio.mapping_ui import (
     FIX_FIELD_SPECS,
@@ -2668,6 +2669,19 @@ def converted_reading_pairs(
     return pairs[~(left_out & old.isin(kept))].reset_index(drop=True)
 
 
+def _annotation_summary(entry: Mapping[str, Any]) -> str:
+    """What a reading's annotation says: its note, else its tags, its star and
+    how many fixations and words it marks."""
+    said = entry.get("note") or ", ".join(entry.get("tags", []))
+    counts = [
+        f"{len(marks)} annotated {kind if len(marks) != 1 else kind.removesuffix('s')}"
+        for kind in KINDS
+        if (marks := entry.get(kind))
+    ]
+    own = said or ("Favorite" if entry.get("star") else "")
+    return " · ".join([*([own] if own else []), *counts])
+
+
 def reading_changes(pairs: pd.DataFrame, annotations: dict[Any, Any]) -> pd.DataFrame:
     """The reading keys a remap renames, splits or merges — from the distinct
     ``old_``/``new_`` key pairs — with the annotations whose reading no key
@@ -2687,7 +2701,7 @@ def reading_changes(pairs: pd.DataFrame, annotations: dict[Any, Any]) -> pd.Data
         if key[:2] not in remaining:
             label = "Whole trial" if len(key) == 2 else f"Screen {key[2]}"
             notes.setdefault(key[:2], []).append(
-                f"{label} · {entry.get('note') or ', '.join(entry.get('tags', [])) or 'Favorite'}"
+                f"{label} · {_annotation_summary(entry)}"
             )
     changes = []
     for p, t, new_p, new_t in pairs.itertuples(index=False, name=None):

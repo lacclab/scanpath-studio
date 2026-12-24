@@ -6352,7 +6352,7 @@ def _bundle_annotations(annotations: object) -> list[dict[str, Any]] | None:
         return None
     from .annotations import store_to_records
 
-    return store_to_records(_annotation_entries(annotations))
+    return store_to_records(_annotation_entries(annotations)[0])
 
 
 def _check_metadata_fields(
@@ -7346,69 +7346,74 @@ class AnnotationsWriteResult:
         unknown: The readings the dataset does not have, which were left out:
             ``participant_id``, ``trial_id`` and ``screen_id`` (blank on a whole
             trial). Empty when every reading was found.
+        unknown_items: The fixations and words the dataset does not have on a
+            reading it does, which were left out: ``participant_id``,
+            ``trial_id``, ``screen_id``, and ``fixation_id`` and ``eye``, or
+            ``word_id``. Empty when every one was found.
     """
 
     dataset: str
     written: int
     annotated: int
     unknown: pd.DataFrame
+    unknown_items: pd.DataFrame
 
 
-def _annotation_entries(annotations: object) -> dict[Any, Any]:
+def _annotation_entries(annotations: object) -> tuple[dict[Any, Any], tuple[str, ...]]:
     """What ``write_annotations`` was given, as `annotations.frame_entries` /
-    `record_entries` read it."""
+    `record_entries` read it, and the `annotations.PARTS` it speaks for: a
+    table one of them, a file's records all."""
     import scanpath_studio.annotations as _annotations
 
+    def table_entries(
+        table: pd.DataFrame,
+    ) -> tuple[dict[Any, Any], tuple[str, ...]]:
+        entries = _annotations.frame_entries(table)
+        return entries, (_annotations.table_part(table.columns),)
+
     if isinstance(annotations, pd.DataFrame):
-        return _annotations.frame_entries(_cn.to_canonical_frame(annotations))
+        return table_entries(_cn.to_canonical_frame(annotations))
     if isinstance(annotations, (str, Path)):
         path = Path(annotations).expanduser()
         if path.suffix.lower() == ".csv":
-            table = pd.read_csv(
-                path,
-                dtype=str,
-                keep_default_na=False,
-                encoding="utf-8-sig",
-            )
-            return _annotations.frame_entries(table)
+            return table_entries(_annotations.read_csv(path))
         document = _annotations.json_document(path.read_bytes())
-        return _annotations.record_entries(document)
+        return _annotations.record_entries(document), _annotations.PARTS
     if isinstance(annotations, dict):
-        return _annotations.record_entries(annotations)
+        return _annotations.record_entries(annotations), _annotations.PARTS
     if isinstance(annotations, (list, tuple)):
-        return _annotations.record_entries(list(annotations))
+        return _annotations.record_entries(list(annotations)), _annotations.PARTS
     raise TypeError(
         "annotations must be a DataFrame, a list of annotation records, an "
         f"annotations file's contents or a path to one, not {type(annotations).__name__}."
     )
 
 
-def _builtin_readings(
-    token: str,
-) -> tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str, str]]] | None:
-    """A built-in dataset's readings, for ``write_annotations`` to check
-    against: the demo's (its sample data downloaded on first use) and the
-    synthetic trial's. A public corpus is not loaded (it may not be
-    downloaded, and is large), and a hand-drawn sample's readings are whatever
-    the app's editor made of it, so those give ``None``."""
-    from .annotations import frame_readings
+def _builtin_frames(token: str) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+    """A built-in dataset's words and fixations, for its annotations to be
+    checked against and described from: the demo's (its sample data downloaded
+    on first use) and the synthetic trial's. A public corpus is not loaded (it
+    may not be downloaded, and is large), and a hand-drawn sample's readings
+    are whatever the app's editor made of it, so those give ``None``."""
     from .constants import DEMO_CHOICE, EXAMPLE_CHOICE, SYNTHETIC_CHOICE
 
     if token == DEMO_CHOICE:
-        return frame_readings(*load_sample_data(names=NAMES_CANONICAL))
-    if token == EXAMPLE_CHOICE:
-        return frame_readings(*load_example_data(names=NAMES_CANONICAL))
-    if token == SYNTHETIC_CHOICE:
+        words, fixations = load_sample_data(names=NAMES_CANONICAL)
+    elif token == EXAMPLE_CHOICE:
+        words, fixations = load_example_data(names=NAMES_CANONICAL)
+    elif token == SYNTHETIC_CHOICE:
         from .synthetic import load_synthetic_data
 
-        return frame_readings(
-            *load_scanpath_data(*load_synthetic_data(), names=NAMES_CANONICAL)
+        words, fixations = load_scanpath_data(
+            *load_synthetic_data(), names=NAMES_CANONICAL
         )
-    return None
+    else:
+        return None
+    return words, fixations
 
 
-def read_annotations(dataset: str) -> pd.DataFrame:
-    """Read the favorites, tags, notes and flagged fixations saved on a dataset's readings.
+def read_annotations(dataset: str, table: str = "trials") -> pd.DataFrame:
+    """Read what was annotated on a dataset: its trials, fixations or words.
 
     What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from
     the app's saved work on this computer: what reviewers marked in the app,
@@ -7420,32 +7425,51 @@ def read_annotations(dataset: str) -> pd.DataFrame:
     Args:
         dataset: The name the dataset list shows, ignoring case. The sample
             data is also found by its token, ``"Bundled demo"``.
+        table: ``"trials"`` (the default) for the favorites, tags and notes on
+            readings, ``"fixations"`` or ``"words"`` for the flags and tags on
+            single fixations or words.
 
     Returns:
-        One row per annotated reading: ``participant_id``, ``trial_id``,
-        ``screen_id`` on a dataset recorded over several screens (blank on an
-        annotation of the whole trial), ``favorite`` (bool), ``tags`` (a list of
-        text), ``note`` (text, ``""`` when none) and, once any reading has one,
-        ``flagged_for_review`` (the ``fixation_id`` of each fixation flagged for
-        review, as a list of text). Ids are text, spelled as the
-        app's trial picker lists them. The columns carry these names whatever the
-        dataset calls its own, as the app's ``annotations.json`` does. Empty, with
-        the same columns, when the dataset has no annotations.
+        One row per annotated reading, fixation or word. Every table has
+            ``participant_id``, ``trial_id`` and, on a dataset recorded over
+            several screens, ``screen_id`` (blank on an annotation of the whole
+            trial). Trials add ``favorite`` (bool), ``tags`` (a list of text)
+            and ``note`` (text, ``""`` when none). Fixations add
+            ``fixation_id``, ``eye``, ``flagged`` (bool) and ``tags``, then the
+            fixation's ``order_in_trial``, ``timestamp_ms``, ``duration_ms``,
+            ``x``, ``y``, and the ``word_id`` and ``text`` of its word. Words
+            add ``word_id``, ``flagged`` and ``tags``, then the ``text_id`` and
+            the word's ``text``. What describes the fixation or word comes from
+            the dataset, and is blank where it doesn't record it, and on a
+            public corpus, which is not loaded. Ids are text, spelled as the
+            app lists them. The columns carry these names whatever the dataset
+            calls its own, as the app's ``annotations.json`` does. Empty, with
+            the same columns, when nothing is annotated.
 
     Raises:
         StoredDatasetNotFoundError: No saved, built-in or public dataset has
             this name. A ``LookupError``.
-        ValueError: The saved work can't be read or was written by another version.
+        ValueError: ``table`` is none of the three, or the saved work can't be
+            read or was written by another version.
 
     Examples:
         ```python
         marked = sps.read_annotations("Pilot 3")
         excluded = marked[marked["tags"].map(lambda tags: "To exclude" in tags)]
+
+        fixations = sps.read_annotations("Pilot 3", table="fixations")
+        to_check = fixations[fixations["flagged"]]
         ```
     """
     from . import persistence as _persistence
-    from .annotations import store_to_frame
+    from .annotations import PARTS, TRIALS, store_to_frame
 
+    if table not in PARTS:
+        raise ValueError(f"table must be one of {', '.join(PARTS)}, not {table!r}.")
+    if table != TRIALS:
+        return _persistence.stored_item_table(
+            dataset, table, builtin_frames=_builtin_frames
+        )[1]
     _, store, multipart = _persistence.stored_annotations(dataset)
     return store_to_frame(store, screens=multipart)
 
@@ -7456,7 +7480,7 @@ def write_annotations(
     *,
     mode: str = "merge",
 ) -> AnnotationsWriteResult:
-    """Save favorites, tags, notes and flagged fixations on a dataset's readings from a script.
+    """Save annotations on a dataset's trials, fixations or words from a script.
 
     A quality-control script can tag the readings it flags, and reviewers find
     them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial
@@ -7466,18 +7490,20 @@ def write_annotations(
     computer, as the 🗂️ **Data** page's **Annotations → Import** saves an
     imported file.
 
-    In ``"merge"`` mode a reading's tags and flagged fixations are added to the
-    ones it has, and a
-    favorite or note you give replaces its own; what a row leaves blank, an empty
-    note included, stays as it was. This differs from the app's **Import**, which
-    adds new readings and keeps or swaps a reading's whole entry. ``"replace"``
-    makes the dataset's annotations exactly the ones given, and is refused when
-    none of the given readings is in the dataset, so a file made for another
+    In ``"merge"`` mode the tags you give are added to the ones a reading,
+    fixation or word has, and a favorite, note or flag replaces its own; what a
+    row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which
+    adds new annotations and keeps or swaps one that differs. ``"replace"``
+    makes the dataset's annotations exactly the ones given (a table replaces
+    only its own kind: trials, fixations or words), and is refused when
+    none of the ones given is in the dataset, so a file made for another
     dataset deletes nothing.
 
     Each reading is looked up in the dataset's tables, as the trial picker lists
     it. One the dataset does not have is left out and listed in the result's
-    ``unknown``. A public corpus, and a hand-drawn sample you may have edited,
+    ``unknown``; a fixation or word it does not have is listed in
+    ``unknown_items``. One given without its ``screen_id`` or ``eye`` is
+    annotated on each screen and eye with that ID. A public corpus, and a hand-drawn sample you may have edited,
     are not loaded to check: every reading given is saved, and one the dataset
     lacks is never shown. A browser tab that has the app open shows the new annotations
     once reloaded. Edits made in it in the meantime are kept beside them, except
@@ -7489,10 +7515,12 @@ def write_annotations(
         annotations: A table with ``participant_id``, ``trial_id`` (or
             ``unique_trial_id``, which wins when there are both, as the trial
             picker lists it), optionally ``screen_id``, and any of ``favorite`` (true/false), ``tags`` (a list,
-            or text with tags separated by ``;``), ``note`` and
-            ``flagged_for_review`` (``fixation_id`` values, given as tags are) — what
+            or text with tags separated by ``;``) and ``note``. With a
+            ``fixation_id`` column (and an optional ``eye``), or else a
+            ``word_id`` one, each row annotates that fixation or word instead,
+            with ``flagged`` (true/false) and ``tags``. These are the tables
             [`read_annotations`][scanpath_studio.api.read_annotations] returns.
-            Rows on the same reading add their tags together. Or the app's
+            Rows on the same reading or item add their tags together. Or the app's
             exported ``annotations.json``: its records, the parsed file, or the
             path to it, where two records on one reading must agree. A path
             ending in ``.csv`` is read as a table.
@@ -7541,28 +7569,44 @@ def write_annotations(
             f"Saving is turned off ({_persistence.PERSIST_ENV_VAR}=0), so the app "
             "would not see the annotations. Unset it to write them."
         )
-    incoming = _annotation_entries(annotations)
-    shown, written, unknown, after = _persistence.write_stored_annotations(
+    incoming, parts = _annotation_entries(annotations)
+    done = _persistence.write_stored_annotations(
         dataset,
         incoming,
-        replace=mode == "replace",
-        builtin_readings=_builtin_readings,
-    )
-    unknown_frame = pd.DataFrame(
-        [
-            {
-                "participant_id": key[0],
-                "trial_id": key[1],
-                "screen_id": key[2] if len(key) > 2 else None,
-            }
-            for key in unknown
-        ],
-        columns=["participant_id", "trial_id", "screen_id"],
-        dtype=object,
+        replace=parts if mode == "replace" else (),
+        builtin_frames=_builtin_frames,
     )
     return AnnotationsWriteResult(
-        dataset=shown, written=written, annotated=len(after), unknown=unknown_frame
+        dataset=done.shown,
+        written=len(done.known),
+        annotated=len(done.after),
+        unknown=pd.DataFrame(
+            [_reading_ids(key) for key in done.unknown],
+            columns=["participant_id", "trial_id", "screen_id"],
+            dtype=object,
+        ),
+        unknown_items=pd.DataFrame(
+            [{**_reading_ids(item.key), **item.mark} for item in done.left_out],
+            columns=[
+                "participant_id",
+                "trial_id",
+                "screen_id",
+                "fixation_id",
+                "eye",
+                "word_id",
+            ],
+            dtype=object,
+        ),
     )
+
+
+def _reading_ids(key: tuple[str, ...]) -> dict[str, str | None]:
+    """An annotation's reading key by column, the screen blank on a trial."""
+    return {
+        "participant_id": key[0],
+        "trial_id": key[1],
+        "screen_id": key[2] if len(key) > 2 else None,
+    }
 
 
 def app_link(

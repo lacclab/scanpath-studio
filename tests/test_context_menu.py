@@ -15,6 +15,7 @@ import pytest
 import streamlit as st
 
 from scanpath_studio import annotations_ui, context_menu, controls, data_panel
+from scanpath_studio.item_annotations import Item
 
 
 class _Drawn:
@@ -376,21 +377,61 @@ def test_each_saved_preset_row_carries_its_menu_key():
     assert keys(at._tree) == [controls._design_menu(n).key for n in _CLASHING_NAMES]
 
 
+def _menu_items(ids: list[str]) -> dict[str, Any]:
+    """The figure's menu on a trial of fixations ``ids``, as a run draws it."""
+    menu = data_panel._MenuTargets(
+        orders=[f"{n}: a fixation" for n in range(1, len(ids) + 1)],
+        boxes=[None],
+        words=["the"],
+        durations=[None] * len(ids),
+        x=[None] * len(ids),
+        y=[None] * len(ids),
+        saccades={},
+        fixation_items=[Item(i, "L") for i in ids],
+        word_items=[Item("")],
+        word_fix=[-1] * len(ids),
+        word_copy=None,
+    )
+    return data_panel._menu_marks(menu, ("p1", "t1", "s1"))
+
+
 def test_flagging_from_the_figure_names_the_fixation_by_its_id(state):
     store: dict = {}
-    state[data_panel._MENU_TRIAL_KEY] = ("p1", "t1", None)
     with patch("scanpath_studio.annotations.live_store", return_value=store):
-        assert data_panel._menu_flags(["5", "9"]) == []
-        _menu(state, action="flag", row=1)
-        assert store == {
-            ("p1", "t1"): {"star": False, "tags": [], "note": "", "flags": ["9"]}
+        assert _menu_items(["5", "9"]) == {
+            "fixations": {"flagged": [], "tagged": []},
+            # No word here has an id, so its menu offers no annotation.
+            "words": None,
         }
-        assert data_panel._menu_flags(["5", "9"]) == [1]
-        # A row past the menu's list, or not a row, flags nothing.
-        _menu(state, action="flag", row=2)
-        _menu(state, action="flag", row=True)
-        _menu(state, action="flag", row=1)
+        _menu(state, action="flag", kind="fixations", rows=[1])
+        assert store == {
+            ("p1", "t1", "s1"): {
+                "star": False,
+                "tags": [],
+                "note": "",
+                "fixations": [
+                    {"fixation_id": "9", "eye": "L", "flagged": True, "tags": []}
+                ],
+            }
+        }
+        assert _menu_items(["5", "9"])["fixations"]["flagged"] == [1]
+        # A row past the menu's list, not a row, or another kind flags nothing.
+        _menu(state, action="flag", kind="fixations", rows=[2])
+        _menu(state, action="flag", kind="fixations", rows=[True])
+        _menu(state, action="flag", kind="trials", rows=[1])
+        _menu(state, action="flag", kind="fixations", rows=[1])
     assert store == {}
+
+
+def test_a_menu_pick_opens_the_annotation_dialog_for_the_picked_rows(state):
+    from scanpath_studio import dialogs
+
+    _menu_items(["5", "9", "11"])
+    _menu(state, action="annotate", kind="fixations", rows=[0, 2])
+    asked = dialogs.armed()
+    assert isinstance(asked, dialogs.AnnotateItems)
+    assert asked.items == (Item("5", "L"), Item("11", "L"))
+    assert (asked.reading, asked.title) == (("p1", "t1", "s1"), "2 fixations")
 
 
 def test_replay_from_a_fixation_starts_the_replay(state):
@@ -451,7 +492,12 @@ def test_the_step_menus_jump_to_the_ends_and_the_nearest_marked_trial(state):
     store = {
         ("p", "t0"): {"star": True, "tags": [], "note": ""},
         ("p", "t1"): {"star": True, "tags": [], "note": ""},
-        ("p", "t5", "s2"): {"star": False, "tags": [], "note": "", "flags": ["7"]},
+        ("p", "t5", "s2"): {
+            "star": False,
+            "tags": [],
+            "note": "",
+            "fixations": [{"fixation_id": "7", "flagged": True, "tags": []}],
+        },
     }
     with patch("scanpath_studio.annotations.live_store", return_value=store):
         prev, nxt = trial_picker.step_menus("single")

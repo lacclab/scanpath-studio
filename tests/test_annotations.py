@@ -187,30 +187,28 @@ def test_records_in_keeps_this_datasets_trials_and_their_screens():
     assert {r.get("screen_id") for r in records} == {None, "s2"}
 
 
-def test_merge_records_adds_matches_replaces_and_skips_the_rest():
+def test_an_import_keeps_this_datasets_trials_and_skips_the_rest():
     store = _store_of_two_datasets()
-    applied, skipped = annotations_mod.merge_records(
-        store,
-        [
-            {"participant_id": "p1", "trial_id": "t1", "note": "Newer."},
-            {"participant_id": "p1", "trial_id": "t2", "star": True},
-            {"participant_id": "elsewhere", "trial_id": "t1", "star": True},
-        ],
-        {("p1", "t1"), ("p1", "t2")},
+    units, skipped = annotations_mod.dataset_units(
+        records_to_store(
+            [
+                {"participant_id": "p1", "trial_id": "t1", "note": "Newer."},
+                {"participant_id": "p1", "trial_id": "t2", "star": True},
+                {"participant_id": "elsewhere", "trial_id": "t1", "star": True},
+            ]
+        ),
+        frozenset({("p1", "t1"), ("p1", "t2")}),
     )
-    assert (applied, skipped) == (2, 1)
+    assert (len(units), skipped) == (2, 1)
+    annotations_mod.write_units(store, units)
     assert store[("p1", "t1")] == {"star": False, "tags": [], "note": "Newer."}
     assert store[("p1", "t2")]["star"] is True
     assert ("elsewhere", "t1") not in store
 
 
-def test_drop_records_removes_exactly_the_named_entries():
+def test_writing_a_unit_as_none_removes_exactly_it():
     store = _store_of_two_datasets()
-    removed = annotations_mod.drop_records(
-        store,
-        [{"participant_id": "p1", "trial_id": "t1", "screen_id": "s2"}],
-    )
-    assert removed == 1
+    annotations_mod.write_units(store, {annotations_mod.Unit(("p1", "t1", "s2")): None})
     assert set(store) == {("p1", "t1"), ("p9", "t9")}
 
 
@@ -506,7 +504,6 @@ class TestCachePayload:
     def _restored_with_upload() -> dict:
         """A cache with an unassigned star restored beside upload ``U``, whose
         trials do not include it — so it is the demo's (or a corpus')."""
-        import pandas as pd
 
         session: dict = {
             "_datasets": {
@@ -558,7 +555,6 @@ class TestCachePayload:
     def test_an_unassigned_entry_goes_to_the_uploads_whose_trials_have_it(self):
         """Unassigned entries go by trial membership: to every upload that has
         the trial, and only the unclaimed rest to the first dataset opened."""
-        import pandas as pd
 
         def upload(*pairs, trial_column="trial_id"):
             return {
@@ -654,7 +650,7 @@ class TestAnnotationsFile:
     def test_the_file_names_its_dataset_and_imports_without_it(self):
         store = {("p1", "t1"): dict(STAR)}
         text = serialize(store, dataset="Pilot")
-        assert json.loads(text)["schema"] == annotations_mod.SCHEMA_VERSION == 4
+        assert json.loads(text)["schema"] == annotations_mod.SCHEMA_VERSION == 5
         assert annotations_mod.file_dataset(text) == "Pilot"
         assert deserialize(text) == store
 
@@ -668,11 +664,10 @@ class TestAnnotationsFile:
             }
         )
         assert annotations_mod.file_dataset(old) is None
-        store: dict = {}
-        applied, skipped = annotations_mod.merge_records(
-            store, store_to_records(deserialize(old)), {("p1", "t1")}
+        units, skipped = annotations_mod.dataset_units(
+            deserialize(old), frozenset({("p1", "t1")})
         )
-        assert (applied, skipped) == (1, 0)
+        assert (len(units), skipped) == (1, 0)
         assert annotations_mod.file_dataset("not json") is None
 
     @pytest.mark.parametrize(
@@ -814,7 +809,7 @@ def test_importing_a_malformed_file_reports_it_and_keeps_the_store(payload):
     at.run()
     assert not at.exception, at.exception
     note = at.session_state["_dataset_annotations_note"]
-    assert note.startswith("error:That file is not an annotations JSON file")
+    assert note.startswith("error:That file is not an annotations file")
     assert at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY] == {
         ("p", "t"): {"star": True, "tags": ["keep"], "note": ""}
     }
@@ -1019,101 +1014,3 @@ class TestOpenAnAnnotatedReading:
         state = self._click(2)
         assert PENDING_TRIAL_KEY not in state
         assert "hasn't loaded that trial" in state["_dataset_annotations_note"]
-
-
-class TestFlaggedFixations:
-    """Fixations flagged for review, from the figure's right-click menu."""
-
-    def test_a_file_keeps_its_flags_and_an_older_file_reads_without_them(self):
-        store = {("p1", "t1"): {**STAR, "flags": ["12", "3"]}}
-        back = deserialize(serialize(store))
-        # Ids in number order, not text order.
-        assert back == {("p1", "t1"): {**STAR, "flags": ["3", "12"]}}
-        assert (
-            "flags"
-            not in deserialize(serialize({("p1", "t1"): dict(STAR)}))[("p1", "t1")]
-        )
-
-    def test_a_file_with_flags_that_are_not_ids_is_refused(self):
-        bad = {
-            "annotations": [
-                {
-                    "participant_id": "p",
-                    "trial_id": "t",
-                    annotations_mod.FLAGS_FIELD: "3",
-                }
-            ]
-        }
-        with pytest.raises(annotations_mod.AnnotationsFileError):
-            deserialize(json.dumps(bad))
-
-    def test_toggling_flags_then_clears_and_drops_an_empty_entry(self, monkeypatch):
-        store: dict = {}
-        monkeypatch.setattr(annotations_mod, "live_store", lambda: store)
-        assert annotations_mod.toggle_flag("p", "t", 7.0) is True
-        assert store == {
-            ("p", "t"): {"star": False, "tags": [], "note": "", "flags": ["7"]}
-        }
-        # A tag or note edit in the editor leaves the flags alone.
-        annotations_mod.set_entry("p", "t", star=True, tags=[], note="")
-        assert store[("p", "t")]["flags"] == ["7"]
-        assert annotations_mod.toggle_flag("p", "t", "7") is False
-        assert store == {("p", "t"): {"star": True, "tags": [], "note": ""}}
-        annotations_mod.set_entry("p", "t", star=False, tags=[], note="")
-        assert store == {}
-
-    def test_a_flag_on_a_screen_counts_for_its_trial(self, monkeypatch):
-        store = {
-            ("p", "t", "s2"): {"star": False, "tags": [], "note": "", "flags": ["4"]}
-        }
-        monkeypatch.setattr(annotations_mod, "live_store", lambda: store)
-        assert annotations_mod.flagged_fixations("p", "t") == ["4"]
-        assert annotations_mod.toggle_flag("p", "t", "4") is False
-        assert store == {}
-
-    def test_flag_counts_count_each_fixation_once_per_trial(self, monkeypatch):
-        entry = {"star": False, "tags": [], "note": ""}
-        store = {
-            ("p", "t"): {**entry, "flags": ["1", "2"]},
-            ("p", "t", "s2"): {**entry, "flags": ["2", "9"]},
-            ("q", "t"): {**entry, "star": True},
-        }
-        monkeypatch.setattr(annotations_mod, "live_store", lambda: store)
-        assert annotations_mod.flag_counts() == {("p", "t"): 3}
-
-    def test_a_table_gives_flags_as_text_or_lists_and_merges_them(self):
-        frame = pd.DataFrame(
-            {
-                "participant_id": ["p", "p"],
-                "trial_id": ["t", "t"],
-                annotations_mod.FLAGS_FIELD: ["3; 12", ["5"]],
-            }
-        )
-        given = annotations_mod.frame_entries(frame)
-        assert given == {("p", "t"): {"tags": [], "flags": ["3", "5", "12"]}}
-        old = {("p", "t"): {"star": True, "tags": [], "note": "", "flags": ["1"]}}
-        merged = annotations_mod.apply_entries(old, given)
-        assert merged[("p", "t")]["flags"] == ["1", "3", "5", "12"]
-
-    def test_the_table_has_a_flags_column_only_once_a_fixation_is_flagged(self):
-        plain = annotations_mod.store_to_frame({("p", "t"): dict(STAR)})
-        assert annotations_mod.FLAGS_FIELD not in plain.columns
-        flagged = annotations_mod.store_to_frame({("p", "t"): {**STAR, "flags": ["2"]}})
-        assert flagged[annotations_mod.FLAGS_FIELD].tolist() == [["2"]]
-
-
-def test_a_script_may_give_one_fixation_id_per_cell():
-    """A numeric ``flagged_for_review`` column (one fixation per row) reads as
-    one flag each, as text or a list would."""
-    frame = pd.DataFrame(
-        {
-            "participant_id": ["p1", "p2", "p3"],
-            "trial_id": ["t1", "t1", "t1"],
-            annotations_mod.FLAGS_FIELD: [3, 5.0, None],
-        }
-    )
-    entries = annotations_mod.frame_entries(frame)
-    flags = {key: entry.get("flags", []) for key, entry in entries.items()}
-    assert flags[("p1", "t1")] == ["3"]
-    assert flags[("p2", "t1")] == ["5"]
-    assert flags.get(("p3", "t1"), []) == []

@@ -40,6 +40,7 @@ from scanpath_studio import (
     chart_axes,
     context_menu,
     data_panel,
+    item_annotations_ui,
     loading,
     overlay,
     progress,
@@ -11631,6 +11632,7 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
             scope,
             head=layout.data_panel_head,
         )
+    item_annotations_ui.render_dialog(ctx.inputs.frames.words_all)
 
 
 def _render_view_subtabs(

@@ -1833,7 +1833,13 @@ def test_handoff_plan_matches_collision_paths_and_discloses_stimulus_text(
             )
         },
         annotation_records=[
-            {"participant_id": "p1", "trial_id": "t2", "note": "review"}
+            {
+                "participant_id": "p1",
+                "trial_id": "t2",
+                "note": "review",
+                "fixations": [{"fixation_id": 1, "flagged": True}],
+                "words": [{"word_id": 1, "tags": ["rare"]}],
+            }
         ],
     )
     planned = bundle_contents(request, options)
@@ -1845,6 +1851,7 @@ def test_handoff_plan_matches_collision_paths_and_discloses_stimulus_text(
                 assert row["Table columns"] == ", ".join(
                     pd.read_csv(archive.open(row["Path"])).columns
                 )
+        assert "annotation_flagged" in pd.read_csv(archive.open("measures-2.csv"))
         assert pd.read_csv(archive.open("measures-2.csv"))["text"].tolist() == [
             "Juniper",
             "Juniper",

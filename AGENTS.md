@@ -140,6 +140,8 @@ scanpath_studio/
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset
 │  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
+│  ├─ item_annotations.py     the flag and tags on one fixation or word: matching, tables
+│  ├─ item_annotations_ui.py  the dialog that flags and tags them
 │  ├─ phrases.py, phrases_ui.py  session-local phrase underlines for matching passages
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
 │  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
@@ -369,10 +371,11 @@ taking the first. The tables belong to a dataset: the session keys hold the
 selected dataset's, and `metadata.activate_dataset` swaps them when the
 selection changes.
 
-### Trial annotations & filtering
+### Annotations & trial filtering
 
 `annotations.py` keeps favorites / tags / notes keyed by
-`(participant_id, trial_id)` (or with `screen_id`), **one store per dataset**,
+`(participant_id, trial_id)` (or with `screen_id`), and in the same entries the
+flag and tags on single fixations and words, **one store per dataset**,
 swapped by `annotations.activate_dataset` through the same
 `dataset_store.DatasetStore` as the metadata tables. Import it as
 `import scanpath_studio.annotations as …` — `from scanpath_studio import
@@ -381,6 +384,13 @@ feature instead. Its widgets — the per-trial editor and 🗂️ Data → Annot
 (export, import review, delete) — are in `annotations_ui.py`, which reads and
 writes the store only through `annotations.py`. The Export bundle can
 carry the same `annotations.json`.
+
+`item_annotations.py` holds what the fixation and word marks are: a fixation is
+named by its `fixation_id` and eye, a word by its `word_key` or else `word_id`,
+always on its screen, since a trial's IDs may restart on each screen. A mark
+from a file that names no screen or eye is on every item it matches;
+`place_marks` puts it on the exact ones. The menu and the data panel
+(`data_panel.py`) edit them, with the dialog in `item_annotations_ui.py`.
 
 `trial_filters_ui.render_trial_filters` (read back via `trial_filters_ui.read_trial_filters` as a
 `trial_filters.TrialFilters`) and `data.filter_trials` / `data.filter_to_keys`

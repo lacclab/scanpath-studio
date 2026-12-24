@@ -6931,9 +6931,9 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--annotations",
         metavar="FILE",
-        help="An annotations.json (or CSV) of favorites, tags, notes and flagged "
-        "fixations to write "
-        "into the bundle, for the exported trials.",
+        help="An annotations.json (or CSV) to write into the bundle, for the "
+        "exported trials. The fixations and word-measures tables then say which "
+        "of their rows are flagged and tagged.",
     )
     scope = parser.add_argument_group(
         "trials (every trial by default; the app's Trials to include)"
@@ -7349,7 +7349,7 @@ def _annotations_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio annotations",
         description="Read or write the favorites, tags, notes and flagged "
-        "fixations saved on a "
+        "fixations and words saved on a "
         "dataset, one you added or a built-in or public one such as 'Sample "
         "data', without opening the app. Same as "
         "api.read_annotations and api.write_annotations.",
@@ -7361,9 +7361,9 @@ def _annotations_parser() -> argparse.ArgumentParser:
         prog="scanpath-studio annotations export",
         help="write a dataset's annotations to a file",
         description="Write a dataset's annotations to a file: .json is the "
-        "file the app's Data Management → Annotations → Export saves, .csv a "
-        "table with one row per annotated reading (tags and flagged fixation "
-        "ids separated by ';').",
+        "file the app's Data Management → Annotations → Export saves, with "
+        "every annotation; .csv the table --table names, with one row per "
+        "annotated trial, fixation or word (tags separated by ';').",
     )
     export.add_argument(
         "name", help="The name the dataset list shows (case does not matter)."
@@ -7376,16 +7376,23 @@ def _annotations_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="The file to write, .json or .csv.",
     )
+    export.add_argument(
+        "--table",
+        choices=("trials", "fixations", "words"),
+        help="What a .csv lists: the annotated trials (the default), or the "
+        "flagged and tagged fixations or words. A .json always holds all three.",
+    )
     import_ = commands.add_parser(
         "import",
         prog="scanpath-studio annotations import",
         help="save annotations from a file on a dataset",
         description="Save annotations from a file on a dataset: the app's "
         "exported .json, or a .csv with participant_id, trial_id, optional "
-        "screen_id, and any of favorite, tags (separated by ';'), note and "
-        "flagged_for_review (fixation ids, separated by ';'). Tags and flags are "
-        "added to a reading's own, and a favorite or note given "
-        "replaces its own. Readings the dataset does not have are listed and "
+        "screen_id, and any of favorite, tags (separated by ';') and note. A "
+        ".csv with a fixation_id column (and optional eye), or else a word_id "
+        "one, annotates those fixations or words, with flagged and tags. Tags are "
+        "added to the ones already there, and a favorite, note or flag given "
+        "replaces its own. What the dataset does not have is listed and "
         "left out. An app already open shows them once its tab is reloaded.",
     )
     import_.add_argument(
@@ -7396,7 +7403,8 @@ def _annotations_parser() -> argparse.ArgumentParser:
         "--replace",
         action="store_true",
         help="Make the dataset's annotations exactly the file's, instead of "
-        "adding the file's to them. Refused when none of the file's readings "
+        "adding the file's to them; a .csv replaces only its own kind (trials, "
+        "fixations or words). Refused when nothing the file names "
         "is in the dataset, so a file made for another dataset deletes nothing.",
     )
     return parser
@@ -7412,19 +7420,55 @@ def _annotations_action_parser(action: str) -> argparse.ArgumentParser:
     return cast("argparse.ArgumentParser", commands.choices[action])
 
 
-def _annotations_csv(table: pd.DataFrame) -> str:
-    """An annotations table as CSV, each list cell joined at the separator
-    `annotations.frame_entries` splits it at."""
+def _write_annotations_file(
+    name: str, path: Path, table: str | None
+) -> tuple[str, str]:
+    """Write ``name``'s annotations to ``path``: ``(what was written, the
+    dataset's shown name)``."""
     import scanpath_studio.annotations as annotations_mod
 
-    for column in ("tags", annotations_mod.FLAGS_FIELD):
-        if column in table.columns:
-            table[column] = table[column].map(
-                lambda values: f"{annotations_mod.TAG_SEPARATOR} ".join(
-                    cast("list[str]", values)
-                )
-            )
-    return table.to_csv(index=False, lineterminator="\n")
+    from . import api, persistence
+
+    shown, store, multipart = persistence.stored_annotations(name)
+    if path.suffix.lower() == ".json":
+        if table is not None:
+            raise ValueError("--table is for a .csv file; a .json holds every table.")
+        text = annotations_mod.serialize(store, dataset=shown)
+        count, noun = len(store), "reading"
+    else:
+        table = table or annotations_mod.TRIALS
+        frame = (
+            annotations_mod.store_to_frame(store, screens=multipart)
+            if table == annotations_mod.TRIALS
+            else api.read_annotations(name, table)
+        )
+        text = annotations_mod.frame_csv(frame)
+        count = len(frame)
+        noun = "reading" if table == annotations_mod.TRIALS else table.removesuffix("s")
+    path.write_text(text, encoding="utf-8")
+    return f"{count} annotated {noun}{'' if count == 1 else 's'}", shown
+
+
+def _print_left_out(items: pd.DataFrame) -> None:
+    """List the fixations and words a file annotates that the dataset lacks."""
+    if items.empty:
+        return
+    one = len(items) == 1
+    print(
+        f"{len(items)} fixation{'' if one else 's'} or word{'' if one else 's'} "
+        f"{'is' if one else 'are'} not in the dataset and "
+        f"{'was' if one else 'were'} left out:"
+    )
+    for row in items.head(10).itertuples(index=False):
+        screen = f" / screen {row.screen_id}" if isinstance(row.screen_id, str) else ""
+        what = (
+            f"fixation {row.fixation_id}"
+            if isinstance(row.fixation_id, str)
+            else f"word {row.word_id}"
+        )
+        print(f"  {row.participant_id} / {row.trial_id}{screen} / {what}")
+    if len(items) > 10:
+        print(f"  … and {len(items) - 10} more")
 
 
 def annotations(argv: list[str]) -> None:
@@ -7440,23 +7484,11 @@ def annotations(argv: list[str]) -> None:
             raise SystemExit(
                 f"Can't write {args.output.name!r}: name a .json or .csv file."
             )
-        import scanpath_studio.annotations as annotations_mod
-
-        from . import persistence
-
         try:
-            shown, store, multipart = persistence.stored_annotations(args.name)
-            if suffix == ".json":
-                text = annotations_mod.serialize(store, dataset=shown)
-            else:
-                text = _annotations_csv(
-                    annotations_mod.store_to_frame(store, screens=multipart)
-                )
-            args.output.write_text(text, encoding="utf-8")
+            written, shown = _write_annotations_file(args.name, args.output, args.table)
         except (LookupError, ValueError, OSError) as exc:
             raise SystemExit(str(exc)) from exc
-        noun = "annotated reading" if len(store) == 1 else "annotated readings"
-        print(f"Wrote {len(store)} {noun} of {shown!r} to {args.output}.")
+        print(f"Wrote {written} of {shown!r} to {args.output}.")
         return
 
     try:
@@ -7484,6 +7516,7 @@ def annotations(argv: list[str]) -> None:
             print(f"  {row.participant_id} / {row.trial_id}{screen}")
         if len(result.unknown) > len(shown_rows):
             print(f"  … and {len(result.unknown) - len(shown_rows)} more")
+    _print_left_out(result.unknown_items)
     print("If the app is already open, reload its browser tab to see them.")
 
 

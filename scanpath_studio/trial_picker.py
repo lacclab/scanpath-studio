@@ -1373,7 +1373,7 @@ def _nearest_marked(
 def step_menus(key_prefix: str) -> list[Any]:
     """The ◀ and ▶ right-click menus of the picker ``key_prefix``: the first
     or last trial, and the nearest starred trial or trial with a flagged
-    fixation in that direction, over the list as last drawn (sorted, filtered).
+    fixation or word in that direction, over the list as last drawn (sorted, filtered).
     Only the moves that land somewhere else are offered."""
     from . import context_menu
     from .annotations import marked_trials

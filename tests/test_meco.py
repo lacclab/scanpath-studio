@@ -224,9 +224,7 @@ class TestLetterGrids:
 
     def test_a_line_too_sparsely_read_to_measure_still_has_boxes(self, meco_root):
         """One fixation says which line a word is on; the grid does the rest."""
-        fixations = pd.concat(
-            [meco.meco_raw_frames(meco_root, release=RELEASE)[1]], ignore_index=True
-        )
+        _, fixations = meco.meco_raw_frames(meco_root, release=RELEASE)
         kept = (fixations["line"] == 1) | (
             (fixations["word.land"] == 1) & (fixations["ianum"] >= 7)
         )
@@ -238,6 +236,59 @@ class TestLetterGrids:
         )
         assert _box(words, "en-1", "fun") == pytest.approx(
             (_center(8) - CELL / 2, _center(10) + CELL / 2)
+        )
+
+    @staticmethod
+    def _boxes(fixations: pd.DataFrame, items: int = 1) -> pd.DataFrame:
+        """The boxes of a lab's texts, from its fixation report alone."""
+        fixations = fixations.assign(
+            text_id="xx-" + fixations["itemid"].astype(str), item=fixations["itemid"]
+        ).reset_index(drop=True)
+        report = pd.concat(
+            [_word_report("xx", first_item=item) for item in range(1, items + 1)],
+            ignore_index=True,
+        )
+        return meco._meco_word_boxes(fixations, report, pd.Series({"xx": 1}))
+
+    def test_a_right_to_left_word_runs_left_from_its_first_letter(self):
+        fixations = _report("xx", ["xx_1"], first_item=1)
+        words = self._boxes(fixations.assign(xn=1000 - fixations["xn"]))
+        assert _box(words, "xx-1", "cat") == pytest.approx(
+            (1000 - _center(7) - CELL / 2, 1000 - _center(5) + CELL / 2)
+        )
+
+    def test_letters_of_different_widths_are_measured(self):
+        """Letters 1-12 are 6 px wide and the rest 24 px: no one grid fits."""
+        fixations = _report("xx", ["xx_1"], first_item=1)
+        letter = fixations["line.let"]
+        width = np.where(letter > 12, 24.0, 6.0)
+        left = 100 + 6.0 * (letter - 1) + 18.0 * (letter - 13).clip(lower=0)
+        within = (fixations["xn"] - _center(1)) / CELL - (letter - 1) + 0.5
+        words = self._boxes(fixations.assign(xn=left + within * width))
+        assert _box(words, "xx-1", "cat") == pytest.approx((124, 142), abs=1)
+        assert _box(words, "xx-1", "the") == pytest.approx((244, 316), abs=1)
+
+    def test_a_line_that_leaves_the_grid_is_measured(self):
+        """In one text of twenty, narrow characters before letter 10 move the
+        rest of the line back by 9 px; its boxes move, and only its."""
+        items = 20
+        fixations = pd.concat(
+            [_report("xx", ["xx_1"], first_item=i) for i in range(1, items + 1)],
+            ignore_index=True,
+        )
+        moved = (
+            (fixations["itemid"] == 1)
+            & (fixations["line"] == 1)
+            & (fixations["line.let"] >= 10)
+        )
+        words = self._boxes(
+            fixations.assign(xn=fixations["xn"].where(~moved, fixations["xn"] - 9)),
+            items,
+        )
+        on_grid = (_center(16) - CELL / 2, _center(18) + CELL / 2)
+        assert _box(words, "xx-2", "the") == pytest.approx(on_grid)
+        assert _box(words, "xx-1", "the") == pytest.approx(
+            tuple(edge - 9 for edge in on_grid), abs=1
         )
 
 

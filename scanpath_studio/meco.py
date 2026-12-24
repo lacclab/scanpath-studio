@@ -101,7 +101,7 @@ MECO_RELEASES: dict[str, MecoRelease] = {
 #: changed with anything that changes the tables, and the package release) and
 #: the reports' sizes and modification times, so a newer app or a replaced
 #: report builds them again.
-_MECO_TABLES_VERSION = 2
+_MECO_TABLES_VERSION = 3
 
 #: The fixation report's columns a load keeps, under their popEye names.
 _MECO_FIXATION_COLUMNS = (
@@ -482,6 +482,17 @@ def _meco_letter_grids(
     return grids
 
 
+def _meco_off_grid(edges: pd.DataFrame, grid: tuple[float, float]) -> bool:
+    """Whether a line of a lab with a letter ``grid`` leaves it: a character
+    narrower than the font's cell (the digits in a Chinese text) moves every
+    letter after it. Boundaries off by half a letter over five in a row are
+    such a shift, where one alone is a letter few readers fixated."""
+    margin, width = grid
+    on_line = edges.sort_values("at")
+    off = on_line["x"] - (margin + width * (on_line["at"] - 0.5))
+    return bool((off.rolling(5).median().abs() > abs(width) / 2).any())
+
+
 def _meco_edge_x(edges: pd.DataFrame, at: np.ndarray) -> np.ndarray | None:
     """x of the letter boundaries ``at`` on one line, from that line's
     ``edges``: between two measured boundaries, on the line through them; past
@@ -503,13 +514,15 @@ def _meco_edge_x(edges: pd.DataFrame, at: np.ndarray) -> np.ndarray | None:
 def _meco_word_boxes(
     fixations: pd.DataFrame, word_report: pd.DataFrame, first_items: pd.Series
 ) -> pd.DataFrame:
-    """The Words table: every word of every text, with the box popEye drew.
+    """The Words table: every word of every text, with its rebuilt box.
 
     A word's box spans its letters' cells, from the edge before its first
     letter to the edge after its last, and its line's height: the distance
     between the text's lines, centered on the line's y (``ym``). The cells are
-    the lab's letter grid (`_meco_letter_grids`); without one they are measured
-    line by line, and a word on a line too sparsely read has no box.
+    the lab's letter grid (`_meco_letter_grids`). Without one, and on a line that
+    leaves it, they are measured, and a word on a line too sparsely read has no
+    box. A word split over two lines (Chinese) is boxed on the line that holds
+    its fixations, from that line's first letter.
     """
     words = _meco_word_list(fixations, word_report, first_items)
     words = words.merge(
@@ -537,12 +550,15 @@ def _meco_word_boxes(
     for key, rows in words.groupby(["text_id", "line"]).groups.items():
         first = words.loc[rows, "first"].to_numpy(dtype=float)
         last = first + words.loc[rows, "letters"].to_numpy(dtype=float) - 1
+        first = np.maximum(first, 1)
+        found = by_line.get(key)
+        grid = grids.get(words.loc[rows[0], "lang"])
         start: np.ndarray | None
         end: np.ndarray | None
-        if (grid := grids.get(words.loc[rows[0], "lang"])) is not None:
+        if grid is not None and (found is None or not _meco_off_grid(found, grid)):
             margin, width = grid
             start, end = margin + width * (first - 1), margin + width * last
-        elif (found := by_line.get(key)) is not None:
+        elif found is not None:
             start = _meco_edge_x(found, first - 0.5)
             end = _meco_edge_x(found, last + 0.5)
         else:
@@ -704,10 +720,11 @@ def load_meco(
 
     MECO publishes no word positions, so the word boxes are rebuilt from the
     letter popEye assigned each fixation to. Where a lab used a fixed-width font,
-    they follow its letter grid; for Korean, Hindi and Serbian texts, whose
-    letters differ in width, they are estimates. Fixations are drawn where they were recorded
-    (``xs``, ``ys``); popEye's drift-corrected positions are kept as ``xn`` and
-    ``yn``.
+    they follow its letter grid; where letters differ in width (Korean, Hindi and
+    Serbian texts, and the Serbian lab's English ones in L2 wave 2), they are
+    estimates. L2 wave 2's ``ch_s`` report names no letters, so its texts have no
+    boxes. Fixations are drawn where they were recorded (``xs``, ``ys``);
+    popEye's drift-corrected positions are kept as ``xn`` and ``yn``.
 
     The app lists each language of an L1 release as a dataset of its own, which
     is that language's ``labs`` here.
@@ -1091,8 +1108,9 @@ _COUNTS: dict[str, tuple[int, int, int, int, int]] = {
 
 _GRID_NOTE = (
     "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The "
-    "text was in a fixed-width font, so each box follows the letter grid that "
-    "the fixation report's letters lie on."
+    "text was in a fixed-width font, so boxes follow the letter grid that the "
+    "fixation report's letters lie on, or the letters themselves on the odd line "
+    "that leaves it."
 )
 _MEASURED_NOTE = (
     "Word boxes are estimates: MECO publishes no word positions, and this "

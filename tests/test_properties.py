@@ -4968,3 +4968,21 @@ def test_cleaning_a_cleaned_table_changes_nothing(rows, codes, drop):
         assert not once.duplicated().any()
     else:
         assert len(once) == len(frame)
+
+
+@given(
+    quoted=st.text("ab\"' .~", max_size=6),
+    bare=st.text("ab\"'.", max_size=5),
+    number=st.integers(0, 99),
+    sep=st.sampled_from([" ", "~"]),
+)
+def test_cells_read_back_whatever_quotes_they_hold(quoted, bare, number, sep):
+    """A quote inside a quoted cell is doubled, and one inside a cell written
+    without quotes is part of its text."""
+    from scanpath_studio.text_files import _Separator
+
+    written = '"' + quoted.replace('"', '""') + '"'
+    line = sep.join([written, "x" + bare, str(number)])
+    cells = _Separator(sep).cells(line)
+    read = [c[1:-1].replace('""', '"') if c[:1] == '"' else c for c in cells]
+    assert read == [quoted, "x" + bare, str(number)]

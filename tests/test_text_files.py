@@ -286,6 +286,38 @@ class TestQuotes:
         assert table.loc[0, "word"] == 'a~b "c"'
 
 
+class TestQuotesInTheText:
+    def test_as_r_writes_a_table(self):
+        text = (
+            '"participant" "trial" "word" "id"\n'
+            '"1" "s 1" "t1" "the" 1\n'
+            '"2" "s 1" "t1" "\\"" 2\n'
+            '"3" "s 1" "t1" "\\"Hello there" 3\n'
+            '"4" "s 1" "t1" "dog" 4\n'
+        )
+        table = read_table(_file(text), plan=None)
+        assert list(table["word"]) == ["the", '"', '"Hello there', "dog"]
+        assert set(table["participant"]) == {"s 1"}
+
+    @pytest.mark.parametrize("sep", [" ", "~"])
+    def test_two_cells_that_end_in_a_quote(self, sep):
+        rows = ["p word label x", 's1 dog." dog." 60', "s1 a b 70"]
+        text = "\n".join(rows).replace(" ", sep) + "\n"
+        table = _read(_file(text), TextFormat(delimiter=sep))
+        assert table.iloc[0].tolist() == ["s1", 'dog."', 'dog."', 60]
+
+    @pytest.mark.parametrize("cell", ["one\ntwo", "one\ntwo\nthree ~"])
+    @pytest.mark.parametrize("last", [False, True])
+    def test_a_line_break_in_a_quoted_cell(self, cell, last):
+        note, x = f'"{cell}"', "5"
+        cells = [x, note] if last else [note, x]
+        names = ["x", "note"] if last else ["note", "x"]
+        text = "\n".join("~".join(c) for c in (names, cells, cells)) + "\n"
+        table = _read(_file(text), TextFormat(delimiter="~"))
+        assert list(table["note"]) == [cell, cell]
+        assert list(table["x"]) == [5, 5]
+
+
 def test_a_column_filled_only_further_down_is_named():
     rows = [f"p1,{i},{'' if i < 80 else i}" for i in range(100)]
     table = _read(_file("\n".join(rows), "t.csv"), TextFormat(header=False))

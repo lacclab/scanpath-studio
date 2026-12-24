@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import app
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.wizard import _wizard_setup_config
 from tests.conftest import (
     APP_SCRIPT,
@@ -280,9 +281,11 @@ def test_the_code_keeps_the_columns_copies_are_told_by():
     from scanpath_studio.source_tables import kept_for_copies
 
     schema = {"trial": "t", "x": "x", "drop_repeated_rows": True}
-    keep = kept_for_copies({"fixations": schema}, {"pupil", "x"})
+    words, fixations = TableKind.WORDS, TableKind.FIXATIONS
+    schemas = {words: {"trial": "t", "line_idx": "pupil"}, fixations: schema}
+    keep = kept_for_copies(schemas, {fixations: {"pupil", "x"}})
     assert keep == ["pupil"]
-    assert kept_for_copies({"fixations": {"trial": "t"}}, {"pupil"}) == []
+    assert kept_for_copies({fixations: {"trial": "t"}}, {fixations: ["pupil"]}) == []
     recipe = {"schemas": {"fixations": schema}, "keep": keep}
     source = upload_source("Mine", recipe, words=False, fixations=True)
     assert source.options["keep_columns"] == ["pupil"]

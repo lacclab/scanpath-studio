@@ -322,3 +322,9 @@ def test_the_screen_is_not_estimated_from_a_code():
     schema = {"x": "x", "y": "y", "missing_codes": [9999]}
     _words, geometry = canvas_geometry_frames(None, None, fixations, schema)
     assert geometry["x"].max() == 500
+
+
+def test_a_code_is_found_in_a_column_of_text_and_numbers():
+    fixations = pd.DataFrame({"t": ["t1"] * 6, "x": [".", -99, -99, -99, 5, 6]})
+    (found,) = suspected_codes(TableKind.FIXATIONS, fixations, {"trial": "t", "x": "x"})
+    assert found.code == -99

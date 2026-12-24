@@ -7166,7 +7166,10 @@ def add_dataset(
         *(["trial_parts_manifest"] if trial_parts_manifest else []),
     ]
     recipe.update(_derive_recipe(derived, schemas))
-    if keep := kept_for_copies(schemas, keep_columns or ()):
+    if keep := kept_for_copies(
+        {kind: schemas.get(kind) for kind in TableKind},
+        dict.fromkeys((TableKind.WORDS, TableKind.FIXATIONS), keep_columns or ()),
+    ):
         recipe["keep"] = keep
     payload = {
         "words": words_df,

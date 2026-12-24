@@ -22,7 +22,7 @@ import re
 import zipfile
 from collections.abc import Iterable, Mapping, Sequence
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from .data_fields import DELIMITER_KEY, ENCODING_KEY, HEADER_KEY
 
@@ -102,9 +102,46 @@ _LOOK_LINES = 50
 COLUMN_STEM = "column_"
 
 _QUOTED = re.compile(r'"[^"]*"')
-_SPACES = re.compile(r"[ \t]+")
 _LINE_MARGIN = re.compile(r"(?m)^[ \t]+|[ \t]+$")
 _LINE_ENDS = re.compile(r"\r\n?")
+
+
+class _Separator:
+    """One separator, as the lines it divides are matched."""
+
+    def __init__(self, sep: str) -> None:
+        self.spaces = sep == " "
+        between = r"[ \t]+" if self.spaces else re.escape(sep)
+        within = r"[^ \t{}]*" if self.spaces else f"[^{re.escape(sep)}{{}}]*"
+        self.pattern = re.compile(between)
+        #: A cell in quotes, a quote inside it doubled or, as R writes one,
+        #: after a backslash. A quote ends the cell only before a separator.
+        self.quoted = re.compile(rf'"((?:\\"|""|[^"])*)"(?={between}|\Z)')
+        self.plain = re.compile(within.format(""))
+        cell = rf'(?:"[^"\\]*"|{within.format(chr(34))})'
+        #: A line whose every quote opens or closes a cell and nothing else.
+        self.simple = re.compile(f"{cell}(?:{between}{cell})*")
+
+    def cells(self, line: str) -> list[str]:
+        """A line's cells, one that holds a quote written so that it reads as
+        that text."""
+        cells: list[str] = []
+        at = 0
+        while True:
+            if match := self.quoted.match(line, at):
+                text = _INNER_QUOTE.sub('"', match[1])
+            else:
+                match = cast("re.Match[str]", self.plain.match(line, at))
+                text = match[0]
+            quote = '"' in match[0]
+            cells.append('"' + text.replace('"', '""') + '"' if quote else text)
+            if not (gap := self.pattern.match(line, match.end())):
+                return cells
+            at = gap.end()
+
+
+_SPACES = _Separator(" ")
+_INNER_QUOTE = re.compile(r'\\"|""')
 
 
 class TextFormat(NamedTuple):
@@ -300,7 +337,7 @@ def _header_separator(line: str, name: str) -> str:
 
 def _space_cells(line: str) -> list[str]:
     """A line's cells between runs of spaces, a quoted one kept whole."""
-    return _with_tabs(line, _SPACES).split("\t")
+    return _SPACES.cells(line.strip(" \t"))
 
 
 def _spaced(lines: Sequence[str]) -> bool:
@@ -406,8 +443,7 @@ def _rewritten(data: bytes, name: str, form: TextFormat, *, cut: bool) -> Standa
     # line, which is where the readers take it from.
     out = sep if _header_separator(_name_line(["a", "b"], sep), lower) == sep else "\t"
     if out != sep:
-        pattern = _SPACES if sep == " " else re.compile(re.escape(sep))
-        text = _with_tabs(text, pattern)
+        text = _with_tabs(text, _SPACES if sep == " " else _Separator(sep))
     if form.header:
         names, text = _names_and_rest(text, out)
     else:
@@ -449,10 +485,10 @@ def _past_comments(text: str, name: str) -> tuple[str, int]:
     return "\n".join(lines[count:]), count
 
 
-def _with_tabs(text: str, separator: re.Pattern[str]) -> str:
+def _with_tabs(text: str, separator: _Separator) -> str:
     """``text`` with a tab for each ``separator`` outside quotes, and none at
     the ends of its lines where runs of spaces separate."""
-    if separator is not _SPACES:
+    if not separator.spaces:
         text = text.replace("\t", " ")
     elif text != text.strip(" \t") or any(
         margin in text for margin in ("\n ", "\n\t", " \n", "\t\n")
@@ -460,32 +496,57 @@ def _with_tabs(text: str, separator: re.Pattern[str]) -> str:
         text = _LINE_MARGIN.sub("", text)
     if '"' not in text:
         return _tabs_for(separator, text)
-    if any(line.count('"') % 2 for line in text.split("\n")):
-        text = "\n".join(
-            _quotes_as_text(line, separator) if line.count('"') % 2 else line
-            for line in text.split("\n")
-        )
-    # Every line's quotes pair up now, so each second piece is inside a pair.
-    pieces = text.split('"')
+    # Once every line is a simple one each second piece between quotes is
+    # inside a pair, which replaces a whole file's separators at a time.
+    pieces = _simple_lines(text, separator).split('"')
     outside = "\x00".join(pieces[::2])
     pieces[::2] = _tabs_for(separator, outside).split("\x00")
     return '"'.join(pieces)
 
 
-def _tabs_for(separator: re.Pattern[str], text: str) -> str:
+def _tabs_for(separator: _Separator, text: str) -> str:
     # Single spaces, the usual case, are far quicker replaced than matched.
-    if separator is _SPACES and "  " not in text and "\t" not in text:
+    if separator.spaces and "  " not in text and "\t" not in text:
         return text.replace(" ", "\t")
-    return separator.sub("\t", text)
+    return separator.pattern.sub("\t", text)
 
 
-def _quotes_as_text(line: str, separator: re.Pattern[str]) -> str:
-    """A line whose quotes do not pair up (one is a word of the text, or part
-    of one), each cell that holds a quote written so that it reads as text."""
-    parts = re.split(f"({separator.pattern})", line)
-    return "".join(
-        '"' + part.replace('"', '""') + '"' if '"' in part else part for part in parts
-    )
+def _simple_lines(text: str, separator: _Separator) -> str:
+    """``text`` with the cells of each line that uses quotes in another way
+    than around a cell written out again (:meth:`_Separator.cells`)."""
+    lines = text.split("\n")
+    out: list[str] = []
+    width = len(separator.cells(lines[0]))
+    at = 0
+    while at < len(lines):
+        line = lines[at]
+        at += 1
+        if '"' in line and not separator.simple.fullmatch(line):
+            taken = _lines_of_record(lines, at - 1, separator, width)
+            line = "\n".join(lines[at - 1 : at - 1 + taken])
+            at += taken - 1
+            line = "\t".join(separator.cells(line))
+        out.append(line)
+    return "\n".join(out)
+
+
+def _lines_of_record(
+    lines: list[str], at: int, separator: _Separator, width: int
+) -> int:
+    """How many lines the record that starts at ``lines[at]`` takes: more than
+    one where a cell in quotes holds line breaks. A line that is a whole record
+    by itself, and is followed by another, has a stray quote instead; so has any
+    line of a file separated by spaces, where a lone quote is a word."""
+    if separator.spaces:
+        return 1
+    both = lines[at : at + 2]
+    if all(len(separator.cells(line)) == width for line in both if line):
+        return 1
+    for taken in range(2, _LOOK_LINES):
+        record = "\n".join(lines[at : at + taken])
+        if record.count('"') % 2 == 0 and len(separator.cells(record)) == width:
+            return taken
+    return 1
 
 
 def _names_and_rest(text: str, sep: str) -> tuple[list[str], str]:

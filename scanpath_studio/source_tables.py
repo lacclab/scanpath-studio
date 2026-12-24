@@ -844,7 +844,7 @@ def source_recipe(
         if table.derive
     }
     keep = kept_for_copies(
-        schemas, {c for table in sources.tables.values() for c in table.keep or ()}
+        schemas, {kind: table.keep or () for kind, table in sources.tables.items()}
     )
     return {
         "schemas": {str(kind): dict(s) if s else None for kind, s in schemas.items()},
@@ -855,12 +855,19 @@ def source_recipe(
     }
 
 
-def kept_for_copies(schemas: Schemas, keep: Iterable[object]) -> list[str]:
-    """The columns ``keep`` a script must keep too, to remove the repeated rows
+def kept_for_copies(
+    schemas: Schemas, keep: Mapping[TableKind, Iterable[object]]
+) -> list[str]:
+    """The columns each table's ``keep`` names that a script must keep too, to remove the repeated rows
     the dataset did: two rows that differ in one of them are not copies."""
     from .table_cleaning import drops_repeated_rows
 
     if not any(drops_repeated_rows(schema) for schema in schemas.values()):
         return []
-    mapped = {c for s in schemas.values() if s for c in schema_source_columns(s)}
-    return sorted({str(c) for c in keep if c not in mapped})
+    return sorted(
+        {
+            str(column)
+            for kind, columns in keep.items()
+            for column in set(columns) - schema_source_columns(schemas.get(kind) or {})
+        }
+    )

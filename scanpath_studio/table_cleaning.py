@@ -282,11 +282,11 @@ def _repeats_as_code(values: pd.Series, code: float) -> int:
 
 
 def _may_hold_code(column: pd.Series) -> bool:
-    """Whether a column of text has a cell spelled as one of
-    :data:`COMMON_CODES`: reading every cell as a number takes far longer."""
+    """Whether a column that is not all numbers has a cell that is or spells
+    one of :data:`COMMON_CODES`: reading every cell as a number takes far longer."""
     if pd.api.types.is_numeric_dtype(column.dtype):
         return True
-    return bool(column.isin(_CODE_SPELLINGS).any())
+    return bool(column.isin([*_CODE_SPELLINGS, *COMMON_CODES]).any())
 
 
 def suspected_codes(

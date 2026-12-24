@@ -38,6 +38,7 @@
 - In Draw a scanpath, hold and drag to set a fixation’s duration as you place it or adjust an existing fixation without moving it.
 - Draw a scanpath links the Fixations and Words tables to the canvas. You can draw several trials, add participant IDs, trial names and conditions, and save them together as one editable dataset.
 - Share → Settings file shows the settings in the app, so you can read or copy them without downloading the file.
+- Select several fixations or word boxes in the Scanpath figure one at a time: ⌘+click (Mac) or Ctrl+click (Windows, Linux) adds one to the data panel's selection, or takes it out again, and opens the panel if it is closed.
 
 ### Changed
 

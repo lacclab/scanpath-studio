@@ -179,19 +179,22 @@ DEFAULT_OUTPUT = {
 }
 
 
-def source_canvas(kind: str) -> tuple[int, int] | None:
+def source_canvas(
+    kind: str, options: Mapping[str, Any] | None = None
+) -> tuple[int, int] | None:
     """The screen ``render`` assumes for a source when ``--canvas`` is omitted.
 
     One table for both surfaces, so the two flavors of one recipe frame a
     source on the same screen: `render --sample` draws the demo at its real
     2560×1440 monitor, and the Python snippet ``api.figure_code`` writes must
     too, rather than estimate a screen from the data extents. ``None`` means
-    the screen is read off the data."""
+    the screen is read off the data. ``options`` are the source's loader
+    keywords, which a corpus of several screens tells them apart by."""
     if kind == SOURCE_DEMO:
         # The demo is a subset of OneStop, so it shares OneStop's monitor.
         kind = SOURCE_ONESTOP
     if (corpus := find_corpus(kind)) is not None:
-        return corpus.screen
+        return corpus.screen_for(options or {})
     if kind == SOURCE_EXAMPLE:
         from .example_study import SCREEN_SIZE
 

@@ -498,7 +498,7 @@ class TestWhatTheDataPageSays:
         }
         assert noted == {
             "PoTeC — Potsdam Textbook Corpus",
-            # MECO publishes no word boxes; the note says they are rebuilt.
+            # MECO publishes no word positions; the note says its text isn't drawn.
             *(dataset.choice for dataset in MECO.datasets),
             DEMO_CHOICE,
             EXAMPLE_CHOICE,

@@ -6646,7 +6646,7 @@ def figure_code(
         # `render` snaps these sources to their recorded screen while
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
-        canvas_size = _snippet.source_canvas(source)
+        canvas_size = _snippet.source_canvas(source, source_options)
     primary_raw_gaze = compare_tables.pop("primary_raw_gaze", True)
     target = (
         _snippet.Comparison(

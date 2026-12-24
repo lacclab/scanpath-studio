@@ -75,6 +75,9 @@ class PublicDataset:
     reading_note: str = ""
     published_counts: Mapping[str, int] = field(default_factory=dict)
     published_counts_source: str = ""
+    #: The recorded monitor in px, where the corpus' datasets had different
+    #: ones. The corpus' ``screen`` when ``None``.
+    screen: tuple[int, int] | None = None
     #: On disk once downloaded: bytes, or text where they aren't pinned.
     download_size: int | str = ""
     #: What the Download button says instead of ``download_size``.
@@ -113,8 +116,9 @@ class PublicCorpus:
     short: str
     datasets: tuple[PublicDataset, ...]
     link: str
-    #: The presentation monitor in px. ``screen_assumed`` marks a canvas the
-    #: data fits, for a corpus that does not record its monitor.
+    #: The presentation monitor in px, of every dataset that names none of its
+    #: own. ``screen_assumed`` marks a canvas the data fits, for a corpus that
+    #: does not record its monitor.
     screen: tuple[int, int]
     #: The default folder, ``data/<corpus>``.
     folder: str
@@ -124,6 +128,8 @@ class PublicCorpus:
     #: The ``render --<key>`` flag's help.
     cli_help: str
     screen_assumed: bool = False
+    #: The screen of a load with the given options, where datasets differ.
+    screen_of: Callable[..., tuple[int, int]] | None = None
     provides: str = ""
     license: str = ""
     family: CorpusFamily | None = None
@@ -146,6 +152,13 @@ class PublicCorpus:
     def folder_prefix(self) -> str:
         """The prefix of the folder box's session keys."""
         return self.folder_key or self.key
+
+    def screen_for(self, options: Mapping[str, Any]) -> tuple[int, int]:
+        """The screen a load with these loader keywords is drawn on."""
+        if self.screen_of is None:
+            return self.screen
+        keywords = {option.keyword for option in self.options}
+        return self.screen_of(**{k: v for k, v in options.items() if k in keywords})
 
     def _function(self, name: str) -> Callable[..., Any]:
         module = import_module(f"{__package__}.{self.key}")

@@ -66,11 +66,10 @@
   {
    "counts": {
     "Fixations": 5709830,
-    "Trials": 27036,
-    "Words": 4086076
+    "Trials": 27036
    },
-   "counts_source": "Trials, words and fixations add up the datasets' own counts. Readers and texts are not added up: the same texts recur across datasets, and a reader can be in more than one.",
-   "download_size": "176.4 MB",
+   "counts_source": "Trials and fixations add up the datasets' own counts. Readers and texts are not added up: the same texts recur across datasets, and a reader can be in more than one.",
+   "download_size": "145.8 MB",
    "language": "Multilingual",
    "license": "",
    "link": "https://meco-read.com",
@@ -106,11 +105,8 @@
     "MECO — L2 English · Wave 2"
    ],
    "name": "MECO — Multilingual Eye-movement Corpus",
-   "provides": "Fixations with their recorded positions, and word boxes rebuilt from them. One dataset per language that native readers read (L1) and wave, and one per wave for readers of English as a second language (L2).",
-   "screen": [
-    1920,
-    1080
-   ],
+   "provides": "Fixations with their recorded positions, and the word and line each is on. MECO publishes no word positions, so the text is not drawn. One dataset per language that native readers read (L1) and wave, and one per wave for readers of English as a second language (L2).",
+   "screen": null,
    "short": "MECO",
    "token": "\u0000corpus:meco",
    "variant_kind": "language and wave",
@@ -185,11 +181,10 @@
      "Fixations": 140498,
      "Participants": 39,
      "Texts": 12,
-     "Trials": 466,
-     "Words": 65910
+     "Trials": 466
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on a 1920 × 1080 px screen: the 1600 × 1024 px its paper gives is narrower than the recorded text."
    },
    "display_name": "MECO · Basque · Wave 2",
    "picker_name": "MECO · Basque · Wave 2"
@@ -203,11 +198,10 @@
      "Fixations": 159413,
      "Participants": 56,
      "Texts": 12,
-     "Trials": 672,
-     "Words": 123816
+     "Trials": 672
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Brazilian Portuguese · Wave 2",
    "picker_name": "MECO · Brazilian Portuguese · Wave 2"
@@ -221,11 +215,10 @@
      "Fixations": 48580,
      "Participants": 39,
      "Texts": 12,
-     "Trials": 325,
-     "Words": 56461
+     "Trials": 325
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Chinese (simplified) · Wave 2",
    "picker_name": "MECO · Chinese (simplified) · Wave 2"
@@ -239,11 +232,10 @@
      "Fixations": 56254,
      "Participants": 38,
      "Texts": 12,
-     "Trials": 297,
-     "Words": 51931
+     "Trials": 297
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Chinese (traditional) · Wave 2",
    "picker_name": "MECO · Chinese (traditional) · Wave 2"
@@ -257,11 +249,10 @@
      "Fixations": 93356,
      "Participants": 28,
      "Texts": 12,
-     "Trials": 336,
-     "Words": 57848
+     "Trials": 336
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Danish · Wave 2",
    "picker_name": "MECO · Danish · Wave 2"
@@ -275,11 +266,10 @@
      "Fixations": 86241,
      "Participants": 45,
      "Texts": 12,
-     "Trials": 363,
-     "Words": 67595
+     "Trials": 363
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Dutch · Wave 1",
    "picker_name": "MECO · Dutch · Wave 1"
@@ -293,11 +283,10 @@
      "Fixations": 97736,
      "Participants": 46,
      "Texts": 12,
-     "Trials": 482,
-     "Words": 84610
+     "Trials": 482
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · English · Wave 1",
    "picker_name": "MECO · English · Wave 1"
@@ -311,11 +300,10 @@
      "Fixations": 124991,
      "Participants": 50,
      "Texts": 12,
-     "Trials": 598,
-     "Words": 104974
+     "Trials": 598
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · English · Wave 2",
    "picker_name": "MECO · English · Wave 2"
@@ -329,11 +317,10 @@
      "Fixations": 109063,
      "Participants": 52,
      "Texts": 12,
-     "Trials": 462,
-     "Words": 60130
+     "Trials": 462
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Estonian · Wave 1",
    "picker_name": "MECO · Estonian · Wave 1"
@@ -347,11 +334,10 @@
      "Fixations": 105984,
      "Participants": 49,
      "Texts": 12,
-     "Trials": 534,
-     "Words": 66151
+     "Trials": 534
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Finnish · Wave 1",
    "picker_name": "MECO · Finnish · Wave 1"
@@ -365,11 +351,10 @@
      "Fixations": 111555,
      "Participants": 45,
      "Texts": 12,
-     "Trials": 447,
-     "Words": 75631
+     "Trials": 447
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · German · Wave 1",
    "picker_name": "MECO · German · Wave 1"
@@ -383,11 +368,10 @@
      "Fixations": 255822,
      "Participants": 85,
      "Texts": 24,
-     "Trials": 1020,
-     "Words": 171530
+     "Trials": 1020
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on Potsdam's 1920 × 1080 px screen; Zurich's (ge_zu) was 1280 × 1024 px."
    },
    "display_name": "MECO · German · Wave 2",
    "picker_name": "MECO · German · Wave 2"
@@ -401,11 +385,10 @@
      "Fixations": 81401,
      "Participants": 45,
      "Texts": 12,
-     "Trials": 355,
-     "Words": 61578
+     "Trials": 355
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Greek · Wave 1",
    "picker_name": "MECO · Greek · Wave 1"
@@ -419,11 +402,10 @@
      "Fixations": 95429,
      "Participants": 47,
      "Texts": 12,
-     "Trials": 406,
-     "Words": 66381
+     "Trials": 406
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Hebrew · Wave 1",
    "picker_name": "MECO · Hebrew · Wave 1"
@@ -437,11 +419,10 @@
      "Fixations": 453803,
      "Participants": 111,
      "Texts": 24,
-     "Trials": 1332,
-     "Words": 250860
+     "Trials": 1332
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Hindi · Wave 2",
    "picker_name": "MECO · Hindi · Wave 2"
@@ -455,11 +436,10 @@
      "Fixations": 131700,
      "Participants": 45,
      "Texts": 12,
-     "Trials": 539,
-     "Words": 95445
+     "Trials": 539
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Icelandic · Wave 2",
    "picker_name": "MECO · Icelandic · Wave 2"
@@ -473,11 +453,10 @@
      "Fixations": 122451,
      "Participants": 54,
      "Texts": 12,
-     "Trials": 491,
-     "Words": 86960
+     "Trials": 491
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Italian · Wave 1",
    "picker_name": "MECO · Italian · Wave 1"
@@ -491,11 +470,10 @@
      "Fixations": 43713,
      "Participants": 32,
      "Texts": 12,
-     "Trials": 238,
-     "Words": 35548
+     "Trials": 238
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Korean · Wave 1",
    "picker_name": "MECO · Korean · Wave 1"
@@ -509,11 +487,10 @@
      "Fixations": 1211338,
      "Participants": 542,
      "Texts": 144,
-     "Trials": 6501,
-     "Words": 898129
+     "Trials": 6501
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on the 1920 × 1080 px screen of every lab but the Russian one, whose was 1600 × 1024 px."
    },
    "display_name": "MECO · L2 English · Wave 1",
    "picker_name": "MECO · L2 English · Wave 1"
@@ -527,11 +504,10 @@
      "Fixations": 1415138,
      "Participants": 663,
      "Texts": 192,
-     "Trials": 7755,
-     "Words": 1022513
+     "Trials": 7755
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. The se lab's letters differ in width, so its boxes are estimates. The ch_s lab's report does not say which letter each fixation fell on, so its texts have no word boxes. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on a 1920 × 1080 px screen, which most labs had; the papers give smaller ones for ba, ch_s, ge_zu and se."
    },
    "display_name": "MECO · L2 English · Wave 2",
    "picker_name": "MECO · L2 English · Wave 2"
@@ -545,11 +521,10 @@
      "Fixations": 85241,
      "Participants": 42,
      "Texts": 12,
-     "Trials": 359,
-     "Words": 63291
+     "Trials": 359
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Norwegian · Wave 1",
    "picker_name": "MECO · Norwegian · Wave 1"
@@ -563,11 +538,10 @@
      "Fixations": 63313,
      "Participants": 19,
      "Texts": 12,
-     "Trials": 227,
-     "Words": 40129
+     "Trials": 227
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Norwegian · Wave 2",
    "picker_name": "MECO · Norwegian · Wave 2"
@@ -581,11 +555,10 @@
      "Fixations": 82222,
      "Participants": 46,
      "Texts": 12,
-     "Trials": 447,
-     "Words": 68331
+     "Trials": 447
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Russian · Wave 1",
    "picker_name": "MECO · Russian · Wave 1"
@@ -599,11 +572,10 @@
      "Fixations": 79856,
      "Participants": 40,
      "Texts": 12,
-     "Trials": 480,
-     "Words": 73240
+     "Trials": 480
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Russian · Wave 2",
    "picker_name": "MECO · Russian · Wave 2"
@@ -617,11 +589,10 @@
      "Fixations": 101052,
      "Participants": 43,
      "Texts": 12,
-     "Trials": 516,
-     "Words": 82173
+     "Trials": 516
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Serbian · Wave 2",
    "picker_name": "MECO · Serbian · Wave 2"
@@ -635,11 +606,10 @@
      "Fixations": 118166,
      "Participants": 48,
      "Texts": 12,
-     "Trials": 432,
-     "Words": 87275
+     "Trials": 432
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Spanish · Wave 1",
    "picker_name": "MECO · Spanish · Wave 1"
@@ -653,11 +623,10 @@
      "Fixations": 138024,
      "Participants": 45,
      "Texts": 12,
-     "Trials": 540,
-     "Words": 108540
+     "Trials": 540
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Spanish · Wave 2",
    "picker_name": "MECO · Spanish · Wave 2"
@@ -671,11 +640,10 @@
      "Fixations": 58333,
      "Participants": 29,
      "Texts": 12,
-     "Trials": 224,
-     "Words": 31944
+     "Trials": 224
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Turkish · Wave 1",
    "picker_name": "MECO · Turkish · Wave 1"
@@ -689,11 +657,10 @@
      "Fixations": 39157,
      "Participants": 16,
      "Texts": 12,
-     "Trials": 192,
-     "Words": 27152
+     "Trials": 192
     },
-    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-    "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one."
+    "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+    "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to."
    },
    "display_name": "MECO · Turkish · Wave 2",
    "picker_name": "MECO · Turkish · Wave 2"
@@ -867,18 +834,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -893,7 +849,7 @@
    ],
    "description": "MECO, native Basque readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Basque (L1)",
@@ -907,11 +863,10 @@
     "Fixations": 140498,
     "Participants": 39,
     "Texts": 12,
-    "Trials": 466,
-    "Words": 65910
+    "Trials": 466
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on a 1920 × 1080 px screen: the 1600 × 1024 px its paper gives is narrower than the recorded text.",
    "short": "MECO · Basque · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Basque · Wave 2"
@@ -924,18 +879,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -950,7 +894,7 @@
    ],
    "description": "MECO, native Brazilian Portuguese readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Brazilian Portuguese (L1)",
@@ -959,16 +903,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 159413,
     "Participants": 56,
     "Texts": 12,
-    "Trials": 672,
-    "Words": 123816
+    "Trials": 672
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Brazilian Portuguese · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Brazilian Portuguese · Wave 2"
@@ -981,18 +923,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1007,25 +938,23 @@
    ],
    "description": "MECO, native Chinese (simplified) readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Chinese (simplified) (L1)",
    "link": "https://meco-read.com",
    "monitor": [
-    1920,
-    1080
+    1024,
+    768
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 48580,
     "Participants": 39,
     "Texts": 12,
-    "Trials": 325,
-    "Words": 56461
+    "Trials": 325
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Chinese (simplified) · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Chinese (simplified) · Wave 2"
@@ -1038,18 +967,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1064,7 +982,7 @@
    ],
    "description": "MECO, native Chinese (traditional) readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Chinese (traditional) (L1)",
@@ -1073,16 +991,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 56254,
     "Participants": 38,
     "Texts": 12,
-    "Trials": 297,
-    "Words": 51931
+    "Trials": 297
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Chinese (traditional) · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Chinese (traditional) · Wave 2"
@@ -1095,18 +1011,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1121,7 +1026,7 @@
    ],
    "description": "MECO, native Danish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Danish (L1)",
@@ -1130,16 +1035,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 93356,
     "Participants": 28,
     "Texts": 12,
-    "Trials": 336,
-    "Words": 57848
+    "Trials": 336
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Danish · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Danish · Wave 2"
@@ -1152,18 +1055,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1178,7 +1070,7 @@
    ],
    "description": "MECO, native Dutch readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Dutch (L1)",
@@ -1187,16 +1079,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 86241,
     "Participants": 45,
     "Texts": 12,
-    "Trials": 363,
-    "Words": 67595
+    "Trials": 363
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Dutch · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Dutch · Wave 1"
@@ -1209,18 +1099,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1235,7 +1114,7 @@
    ],
    "description": "MECO, native English readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "English (L1)",
@@ -1244,16 +1123,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 97736,
     "Participants": 46,
     "Texts": 12,
-    "Trials": 482,
-    "Words": 84610
+    "Trials": 482
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · English · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "English · Wave 1"
@@ -1266,18 +1143,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1292,7 +1158,7 @@
    ],
    "description": "MECO, native English readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "English (L1)",
@@ -1301,16 +1167,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 124991,
     "Participants": 50,
     "Texts": 12,
-    "Trials": 598,
-    "Words": 104974
+    "Trials": 598
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · English · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "English · Wave 2"
@@ -1323,18 +1187,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1349,7 +1202,7 @@
    ],
    "description": "MECO, native Estonian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Estonian (L1)",
@@ -1358,16 +1211,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 109063,
     "Participants": 52,
     "Texts": 12,
-    "Trials": 462,
-    "Words": 60130
+    "Trials": 462
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Estonian · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Estonian · Wave 1"
@@ -1380,18 +1231,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1406,7 +1246,7 @@
    ],
    "description": "MECO, native Finnish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Finnish (L1)",
@@ -1415,16 +1255,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 105984,
     "Participants": 49,
     "Texts": 12,
-    "Trials": 534,
-    "Words": 66151
+    "Trials": 534
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Finnish · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Finnish · Wave 1"
@@ -1437,18 +1275,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1463,7 +1290,7 @@
    ],
    "description": "MECO, native German readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "German (L1)",
@@ -1472,16 +1299,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 111555,
     "Participants": 45,
     "Texts": 12,
-    "Trials": 447,
-    "Words": 75631
+    "Trials": 447
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · German · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "German · Wave 1"
@@ -1494,18 +1319,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1520,7 +1334,7 @@
    ],
    "description": "MECO, native German readers in 2 labs, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "German (L1)",
@@ -1534,11 +1348,10 @@
     "Fixations": 255822,
     "Participants": 85,
     "Texts": 24,
-    "Trials": 1020,
-    "Words": 171530
+    "Trials": 1020
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on Potsdam's 1920 × 1080 px screen; Zurich's (ge_zu) was 1280 × 1024 px.",
    "short": "MECO · German · Wave 2",
    "size": "Native readers from 2 labs, from the OSF release",
    "variant": "German · Wave 2"
@@ -1551,18 +1364,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1577,7 +1379,7 @@
    ],
    "description": "MECO, native Greek readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Greek (L1)",
@@ -1586,16 +1388,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 81401,
     "Participants": 45,
     "Texts": 12,
-    "Trials": 355,
-    "Words": 61578
+    "Trials": 355
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Greek · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Greek · Wave 1"
@@ -1608,18 +1408,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1634,7 +1423,7 @@
    ],
    "description": "MECO, native Hebrew readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Hebrew (L1)",
@@ -1643,16 +1432,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 95429,
     "Participants": 47,
     "Texts": 12,
-    "Trials": 406,
-    "Words": 66381
+    "Trials": 406
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Hebrew · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Hebrew · Wave 1"
@@ -1665,18 +1452,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1691,7 +1467,7 @@
    ],
    "description": "MECO, native Hindi readers in 2 labs, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Hindi (L1)",
@@ -1700,16 +1476,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 453803,
     "Participants": 111,
     "Texts": 24,
-    "Trials": 1332,
-    "Words": 250860
+    "Trials": 1332
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Hindi · Wave 2",
    "size": "Native readers from 2 labs, from the OSF release",
    "variant": "Hindi · Wave 2"
@@ -1722,18 +1496,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1748,7 +1511,7 @@
    ],
    "description": "MECO, native Icelandic readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Icelandic (L1)",
@@ -1757,16 +1520,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 131700,
     "Participants": 45,
     "Texts": 12,
-    "Trials": 539,
-    "Words": 95445
+    "Trials": 539
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Icelandic · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Icelandic · Wave 2"
@@ -1779,18 +1540,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1805,7 +1555,7 @@
    ],
    "description": "MECO, native Italian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Italian (L1)",
@@ -1814,16 +1564,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 122451,
     "Participants": 54,
     "Texts": 12,
-    "Trials": 491,
-    "Words": 86960
+    "Trials": 491
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Italian · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Italian · Wave 1"
@@ -1836,18 +1584,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1862,7 +1599,7 @@
    ],
    "description": "MECO, native Korean readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Korean (L1)",
@@ -1871,16 +1608,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 43713,
     "Participants": 32,
     "Texts": 12,
-    "Trials": 238,
-    "Words": 35548
+    "Trials": 238
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Korean · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Korean · Wave 1"
@@ -1893,18 +1628,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1919,7 +1643,7 @@
    ],
    "description": "MECO, readers of English as a second language in 12 labs, all reading the same 12 English texts in the session where they also read MECO's texts in their own language.",
    "download_name": "MECO · L2 · Wave 1",
-   "download_size": "37.4 MB",
+   "download_size": "31.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "English (L2)",
@@ -1933,11 +1657,10 @@
     "Fixations": 1211338,
     "Participants": 542,
     "Texts": 144,
-    "Trials": 6501,
-    "Words": 898129
+    "Trials": 6501
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on the 1920 × 1080 px screen of every lab but the Russian one, whose was 1600 × 1024 px.",
    "short": "MECO · L2 English · Wave 1",
    "size": "Second-language readers from 12 labs, from the OSF release",
    "variant": "L2 English · Wave 1"
@@ -1950,18 +1673,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -1976,7 +1688,7 @@
    ],
    "description": "MECO, readers of English as a second language in 16 labs, all reading the same 12 English texts in the session where they also read MECO's texts in their own language.",
    "download_name": "MECO · L2 · Wave 2",
-   "download_size": "43.6 MB",
+   "download_size": "36.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "English (L2)",
@@ -1990,11 +1702,10 @@
     "Fixations": 1415138,
     "Participants": 663,
     "Texts": 192,
-    "Trials": 7755,
-    "Words": 1022513
+    "Trials": 7755
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. The se lab's letters differ in width, so its boxes are estimates. The ch_s lab's report does not say which letter each fixation fell on, so its texts have no word boxes. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to. They are drawn on a 1920 × 1080 px screen, which most labs had; the papers give smaller ones for ba, ch_s, ge_zu and se.",
    "short": "MECO · L2 English · Wave 2",
    "size": "Second-language readers from 16 labs, from the OSF release",
    "variant": "L2 English · Wave 2"
@@ -2007,18 +1718,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -2033,7 +1733,7 @@
    ],
    "description": "MECO, native Norwegian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Norwegian (L1)",
@@ -2042,16 +1742,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 85241,
     "Participants": 42,
     "Texts": 12,
-    "Trials": 359,
-    "Words": 63291
+    "Trials": 359
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Norwegian · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Norwegian · Wave 1"
@@ -2064,18 +1762,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -2090,7 +1777,7 @@
    ],
    "description": "MECO, native Norwegian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Norwegian (L1)",
@@ -2099,16 +1786,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 63313,
     "Participants": 19,
     "Texts": 12,
-    "Trials": 227,
-    "Words": 40129
+    "Trials": 227
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Norwegian · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Norwegian · Wave 2"
@@ -2121,18 +1806,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -2147,25 +1821,23 @@
    ],
    "description": "MECO, native Russian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Russian (L1)",
    "link": "https://meco-read.com",
    "monitor": [
-    1920,
-    1080
+    1600,
+    1024
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 82222,
     "Participants": 46,
     "Texts": 12,
-    "Trials": 447,
-    "Words": 68331
+    "Trials": 447
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Russian · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Russian · Wave 1"
@@ -2178,18 +1850,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -2204,7 +1865,7 @@
    ],
    "description": "MECO, native Russian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Russian (L1)",
@@ -2213,16 +1874,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 79856,
     "Participants": 40,
     "Texts": 12,
-    "Trials": 480,
-    "Words": 73240
+    "Trials": 480
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Russian · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Russian · Wave 2"
@@ -2235,18 +1894,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -2261,25 +1909,23 @@
    ],
    "description": "MECO, native Serbian readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Serbian (L1)",
    "link": "https://meco-read.com",
    "monitor": [
-    1920,
-    1080
+    1280,
+    1024
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 101052,
     "Participants": 43,
     "Texts": 12,
-    "Trials": 516,
-    "Words": 82173
+    "Trials": 516
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are estimates: MECO publishes no word positions, and this text's letters differ in width, so each box is placed from the letters its readers' fixations were assigned to. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Serbian · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Serbian · Wave 2"
@@ -2292,18 +1938,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -2318,7 +1953,7 @@
    ],
    "description": "MECO, native Spanish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Spanish (L1)",
@@ -2327,16 +1962,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 118166,
     "Participants": 48,
     "Texts": 12,
-    "Trials": 432,
-    "Words": 87275
+    "Trials": 432
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Spanish · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Spanish · Wave 1"
@@ -2349,18 +1982,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -2375,7 +1997,7 @@
    ],
    "description": "MECO, native Spanish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Spanish (L1)",
@@ -2384,16 +2006,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 138024,
     "Participants": 45,
     "Texts": 12,
-    "Trials": 540,
-    "Words": 108540
+    "Trials": 540
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Spanish · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Spanish · Wave 2"
@@ -2406,18 +2026,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -2432,7 +2041,7 @@
    ],
    "description": "MECO, native Turkish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 1",
-   "download_size": "36.5 MB",
+   "download_size": "28.3 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Turkish (L1)",
@@ -2441,16 +2050,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 58333,
     "Participants": 29,
     "Texts": 12,
-    "Trials": 224,
-    "Words": 31944
+    "Trials": 224
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Turkish · Wave 1",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Turkish · Wave 1"
@@ -2463,18 +2070,7 @@
     "loader"
    ],
    "declared_schemas": [
-    {
-     "bottom": "bottom",
-     "left": "left",
-     "line": "line",
-     "participant": null,
-     "right": "right",
-     "text": "ia",
-     "text_id": "text_id",
-     "top": "top",
-     "trial": "text_id",
-     "word_id": "ianum"
-    },
+    {},
     {
      "duration": "dur",
      "fixation_id": "fixid",
@@ -2489,7 +2085,7 @@
    ],
    "description": "MECO, native Turkish readers in one lab, each reading up to 12 encyclopedic texts: five are the same in every language, seven were written locally on the same topics.",
    "download_name": "MECO · L1 · Wave 2",
-   "download_size": "59.0 MB",
+   "download_size": "49.6 MB",
    "downloadable": true,
    "family": "meco",
    "language": "Turkish (L1)",
@@ -2498,16 +2094,14 @@
     1920,
     1080
    ],
-   "monitor_assumed": true,
    "published_counts": {
     "Fixations": 39157,
     "Participants": 16,
     "Texts": 12,
-    "Trials": 192,
-    "Words": 27152
+    "Trials": 192
    },
-   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load.",
-   "reading_note": "Word boxes are rebuilt, not recorded: MECO publishes no word positions. The text was in a fixed-width font, so boxes follow the letter grid that the fixation report's letters lie on, or the letters themselves on the odd line that leaves it. Fixations are drawn where they were recorded, on a 1920 × 1080 px screen: the reports don't record each lab's monitor, and every lab's text fits that one.",
+   "published_counts_source": "Counted from the OSF report at the version this release pins, by this app's own load.",
+   "reading_note": "MECO publishes no word positions, so the text and word boxes are not drawn. Fixations are drawn where they were recorded, and each keeps the word and line popEye assigned it to.",
    "short": "MECO · Turkish · Wave 2",
    "size": "Native readers from one lab, from the OSF release",
    "variant": "Turkish · Wave 2"

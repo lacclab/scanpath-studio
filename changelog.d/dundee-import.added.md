@@ -1,1 +1,1 @@
-A repository script, scripts/dundee_to_studio.py, turns the reading files of your own copy of the Dundee eye-tracking corpus into a fixations table and a setup file, which the import screen's Start from → A setup file loads as a dataset drawn on reading charts.
+A repository script, scripts/dundee_to_studio.py, turns your own copy of the Dundee eye-tracking corpus into a words table, a fixations table and a setup file, which the import screen's Start from → A setup file loads as a dataset with scanpaths drawn over the text.

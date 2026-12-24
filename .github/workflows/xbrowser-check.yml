@@ -3,44 +3,19 @@ on:
   push:
     branches: [claude/project-thread-pp29vj]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  walk:
+  control:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: macos-latest, browser: safari}
+        os: [macos-latest, macos-15-intel, macos-14]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    defaults: {run: {shell: bash}}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
-      - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv pip install --system -e ".[test]" selenium
-      - if: matrix.browser == 'safari'
-        run: sudo safaridriver --enable
-      - name: Start the app
-        env: {SCANPATH_STUDIO_PERSIST: "0", SCANPATH_OPEN_EMPTY: "0"}
-        run: |
-          python -m streamlit run streamlit_app.py --server.port 8702 --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false > app.log 2>&1 &
-          for i in $(seq 60); do curl -sf http://127.0.0.1:8702/_stcore/health && break; sleep 1; done
-      - name: Walk
-        env: {PYTHONIOENCODING: utf-8, PYTHONUTF8: "1"}
-        run: |
-          [ -n "$EDGEWEBDRIVER" ] && [ "${{ matrix.browser }}" = edge ] && export CR_DRIVER="$EDGEWEBDRIVER/msedgedriver$([ "$RUNNER_OS" = Windows ] && echo .exe)"
-          python -u .xbrowser/walk.py ${{ matrix.browser }} http://127.0.0.1:8702 shots
-      - if: always()
-        run: tail -50 app.log
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with: {name: "walk-${{ matrix.os }}-${{ matrix.browser }}", path: shots}
-      - if: always()
-        name: Keep the screenshots on this branch
-        run: |
-          mkdir -p .xbrowser/shots
-          for f in shots/*.png; do sips -s format jpeg -Z 1440 "$f" --out ".xbrowser/shots/$(basename "${f%.png}").jpg" > /dev/null; done
-          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add -f .xbrowser/shots && git commit -qm "Screenshots from the browser walk [skip ci]" && git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q
+      - run: pip install -q selenium pillow
+      - run: sudo safaridriver --enable
+      - run: python -u .xbrowser/control.py

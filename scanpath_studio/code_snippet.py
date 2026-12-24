@@ -55,6 +55,7 @@ from .column_names import encode_field_list
 from .compared_readings import ComparedReading
 from .corpora import CORPORA, find_corpus
 from .corpus_spec import LoaderOption, PublicCorpus
+from .data_fields import HEADER_KEY
 from .figure_defaults import expand_palette, figure_options
 from .figure_fields import (
     BY_NAME,
@@ -269,9 +270,10 @@ def _with_kept_columns(source: SnippetSource, state: ViewRequest) -> SnippetSour
     loader would otherwise drop them."""
     if source.kind not in _KEEPING_SOURCES:
         return source
-    keep = kept_columns(state.settings)
-    if not keep:
+    named = kept_columns(state.settings)
+    if not named:
         return source
+    keep = list(dict.fromkeys([*source.options.get("keep_columns", ()), *named]))
     return replace(source, options={**source.options, "keep_columns": keep})
 
 
@@ -500,7 +502,12 @@ def upload_source(
 
     derive = replayed_derive(recipe)
     merge = words and AGGREGATE_STEP in (recipe.get("steps") or ())
-    notes += upload_caveats(recipe, derive_replayed=bool(derive), merge_replayed=merge)
+    notes += upload_caveats(
+        recipe,
+        derive_replayed=bool(derive),
+        merge_replayed=merge,
+        keep_replayed=True,
+    )
     options: dict[str, Any] = {
         "words": UPLOAD_WORDS_PLACEHOLDER if words else None,
         "fixations": UPLOAD_FIXATIONS_PLACEHOLDER if fixations else None,
@@ -509,6 +516,8 @@ def upload_source(
         options["derive"] = derive
     if merge:
         options["merge_character_boxes"] = True
+    if keep := recipe.get("keep"):
+        options["keep_columns"] = [str(c) for c in keep]
     if samples_only:
         options["raw_gaze"] = [_RAW_GAZE_PLACEHOLDER]
     for table, option in (
@@ -551,12 +560,14 @@ def upload_caveats(
     *,
     derive_replayed: bool = False,
     merge_replayed: bool = False,
+    keep_replayed: bool = False,
 ) -> list[str]:
     """What adding a dataset did that loading its files with its mapping does
     not repeat: the add's own ``steps`` (but the character-box merge when the
     snippet's ``merge_character_boxes=`` does it, ``merge_replayed``), columns
     ``derived`` from the file names unless the snippet's ``derive=`` makes
-    them (``derive_replayed``), and fields an edit left ``unresolved``. Said
+    them (``derive_replayed``), columns its repeated rows are told by unless
+    the snippet keeps them (``keep_replayed``), and fields an edit left ``unresolved``. Said
     of "this dataset", for A's snippet and, prefixed, for a second dataset's
     B."""
     from .source_tables import AGGREGATE_STEP
@@ -573,6 +584,11 @@ def upload_caveats(
         )
         for step in steps
     ]
+    if (keep := recipe.get("keep")) and not keep_replayed:
+        notes.append(
+            f"Pass keep_columns={_py([str(c) for c in keep])} when loading it, so that "
+            "the same repeated rows are left out."
+        )
     derived = [str(c) for c in recipe.get("derived") or ()]
     if derived and not derive_replayed:
         fields = ", ".join(f"`{c}`" for c in derived)
@@ -664,7 +680,9 @@ def _compact_schema(schema: dict[str, Any]) -> dict[str, Any]:
     return {
         str(key): value
         for key, value in schema.items()
-        if value or str(key).startswith("measure_")
+        if value
+        or str(key).startswith("measure_")
+        or (key == HEADER_KEY and value is False)
     }
 
 

@@ -2467,9 +2467,9 @@ def shared_screens(
     fixations: pd.DataFrame,
     raw_gaze: pd.DataFrame | None = None,
 ) -> SharedScreens:
-    """The rows of the screens both ``words`` and ``fixations`` have, as the
-    app shows a screen only when both tables do; ``raw_gaze`` keeps the
-    samples of those screens.  When either table is empty, everything is kept
+    """The rows of the screens both ``words`` and ``fixations`` have, so every
+    screen shows its text and its fixations; ``raw_gaze`` keeps the samples of
+    those screens.  When either table is empty, everything is kept
     (a study without word boxes loads its fixations alone).  A frame nothing
     is left out of is returned as it is, not copied.
     """

@@ -246,9 +246,9 @@ REGISTER: tuple[Computation, ...] = (
         code="scanpath_studio/data.py:broadcast_stimulus_words",
         missing=(
             "No fixations for a text ⇒ its words are not broadcast. Some "
-            "readings unmatched ⇒ StimulusJoinWarning with the counts; none "
-            "matched, or any multipart screen unmatched ⇒ StimulusJoinError, "
-            "never an empty table."
+            "readings (or screens of a multipart trial) unmatched ⇒ "
+            "StimulusJoinWarning with the counts; none matched ⇒ "
+            "StimulusJoinError, never an empty table."
         ),
         tiers="C",
         status=STATUS_PARTIAL,

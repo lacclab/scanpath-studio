@@ -403,8 +403,7 @@ def remove_downloaded_files(root: str | Path, files: Iterable[Path]) -> int:
 #   from the screen name: reading pages are shown in page order but the question
 #   order is *shuffled per reader*. ``screen_kind`` (``reading`` | ``question``)
 #   labels the two. ``familiarity_rating_screen_*`` / ``subject_difficulty_screen``
-#   stay out: the corpus ships no AOI file for them, and
-#   ``multipart.validate_matching_parts`` rejects word-box-less screens by design.
+#   stay out: the corpus ships no AOI file for them, so they hold no words.
 # * **Word boxes ship once per stimulus** (no participant) as *character*-level
 #   AOI files ``stimuli_*/aoi_stimuli_*/<stimulus>_aoi.csv``. We aggregate chars
 #   to one bounding box per (page, word_idx). ``word_idx`` is unique within a
@@ -638,8 +637,8 @@ def _multipleye_screen_kind(page: object) -> str:
     """``"reading"`` / ``"question"`` for a corpus ``page`` value, else ``""``.
 
     The empty string is what excludes a screen from the load — the rating and
-    difficulty screens ship no AOI file, so they would be word-box-less screens
-    and ``multipart.validate_matching_parts`` rejects those by design."""
+    difficulty screens ship no AOI file, so they would be screens without
+    words."""
     text = str(page)
     if text.startswith("page_"):
         return "reading"
@@ -1630,11 +1629,9 @@ def _multipleye_drop_screens_without_boxes(
 ) -> pd.DataFrame:
     """Drop fixations on screens that have no word boxes, loudly.
 
-    ``multipart.validate_matching_parts`` rejects fixations on a screen with no
-    word boxes, so a screen we could not build boxes for (a
-    question screen whose layout version is unknown, a stimulus whose AOI file
-    was not uploaded) must be dropped here rather than crashing the whole load
-    inside ``data.harmonize_frames``."""
+    A screen we could not build boxes for (a question screen whose layout
+    version is unknown, a stimulus whose AOI file was not uploaded) is left out
+    of the corpus, and `report_missing_screens` names it."""
     if words.empty or fixations.empty or "page" not in words.columns:
         return fixations
     keys = ["trial_id", "page"]

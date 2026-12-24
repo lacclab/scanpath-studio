@@ -61,6 +61,7 @@ from .data import (
     trial_mapping_columns,
 )
 from .data_fields import TableKind, TableName, column_fields
+from .text_files import AUTOMATIC, TextFormat, text_format
 
 if TYPE_CHECKING:
     from _typeshed import WriteableBuffer
@@ -497,15 +498,19 @@ class _Unpacking(io.RawIOBase):
 
 
 def file_columns(
-    files: Iterable[KeptFile], read_kind: TableName | None
+    files: Iterable[KeptFile],
+    read_kind: TableName | None,
+    form: TextFormat = AUTOMATIC,
 ) -> tuple[str, ...]:
     """Every column the files' headers name, in first-seen order
-    (:attr:`KeptTable.columns`)."""
+    (:attr:`KeptTable.columns`), their text written as ``form`` says."""
     return tuple(
         dict.fromkeys(
             str(column)
             for file in files
-            for column in read_table_columns(_NamedBytes(file), kind=read_kind)
+            for column in read_table_columns(
+                _NamedBytes(file), kind=read_kind, text_format=form
+            )
         )
     )
 
@@ -598,6 +603,7 @@ def read_kept_table(
     # for the file a head streams, which `_Unpacking` reads from as it parses.
     del packed
     nrows = HEAD_ROWS if head else None
+    form = text_format(schema)
 
     def plan_for(header: Sequence[str]) -> ReadPlan:
         return table.read_plan(kind, header, schema)
@@ -609,14 +615,19 @@ def read_kept_table(
             plan_for=plan_for,
             kind=table.read_kind,
             nrows=nrows,
+            text_format=form,
         )
         if head and SOURCE_FILE_COLUMN not in frame:
             frame[SOURCE_FILE_COLUMN] = source_labels(names)[0]
     else:
         (file,) = files
-        header = read_table_columns(file, kind=table.read_kind)
+        header = read_table_columns(file, kind=table.read_kind, text_format=form)
         frame = read_table(
-            file, plan=plan_for(header), kind=table.read_kind, nrows=nrows
+            file,
+            plan=plan_for(header),
+            kind=table.read_kind,
+            nrows=nrows,
+            text_format=form,
         )
     if head:
         planned = table.read_plan(kind, table.columns, schema).columns or table.columns
@@ -640,6 +651,7 @@ def plan_key(table: KeptTable, kind: TableKind, schema: Schema) -> Hashable:
         tuple(sorted((k, tuple(v)) for k, v in plan.na_values.items())),
         plan.verbatim,
         plan.identity,
+        text_format(schema),
     )
 
 
@@ -831,9 +843,31 @@ def source_recipe(
         for kind, table in (kept.tables.items() if kept is not None else ())
         if table.derive
     }
+    keep = kept_for_copies(
+        schemas, {kind: table.keep or () for kind, table in sources.tables.items()}
+    )
     return {
         "schemas": {str(kind): dict(s) if s else None for kind, s in schemas.items()},
         "steps": [AGGREGATE_STEP] if sources.aggregate_char_boxes else [],
         "derived": sorted(derived),
         **({"derive": recorded_lines(lines)} if lines else {}),
+        **({"keep": keep} if keep else {}),
     }
+
+
+def kept_for_copies(
+    schemas: Schemas, keep: Mapping[TableKind, Iterable[object]]
+) -> list[str]:
+    """The columns each table's ``keep`` names that a script must keep too, to remove the repeated rows
+    the dataset did: two rows that differ in one of them are not copies."""
+    from .table_cleaning import drops_repeated_rows
+
+    if not any(drops_repeated_rows(schema) for schema in schemas.values()):
+        return []
+    return sorted(
+        {
+            str(column)
+            for kind, columns in keep.items()
+            for column in set(columns) - schema_source_columns(schemas.get(kind) or {})
+        }
+    )

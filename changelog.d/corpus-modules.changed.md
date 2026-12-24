@@ -1,1 +1,1 @@
-In scripts, import `load_potec` and `load_onestop` from `scanpath_studio`, as the docs' examples do: they moved out of `scanpath_studio.datasets`, along with the rest of each corpus' loader.
+Each public corpus' loader now lives in its own module. `load_potec` and `load_onestop` are imported from `scanpath_studio`, as the docs' examples do; importing them (or the rest of a corpus' loader) from `scanpath_studio.datasets` still works but warns that they moved.

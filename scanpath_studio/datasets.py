@@ -2233,3 +2233,55 @@ def load_multipleye_uploads(
         fix_schema=multipleye_fix_schema(fix_raw) if not fix_raw.empty else None,
         names=names,
     )
+
+
+#: Names that moved out of this module into each corpus's own, kept importable
+#: from here for code written against earlier releases.
+_MOVED: dict[str, str] = {
+    **dict.fromkeys(
+        (
+            "download_potec",
+            "potec_present",
+            "potec_files",
+            "potec_raw_frames",
+            "load_potec",
+            "normalize_potec",
+        ),
+        "potec",
+    ),
+    **dict.fromkeys(
+        (
+            "onestop_regime_parts",
+            "onestop_report_path",
+            "onestop_present",
+            "onestop_files",
+            "onestop_download_bytes",
+            "download_onestop",
+            "compose_onestop_ids",
+            "onestop_parts_as_screens",
+            "onestop_raw_frames",
+            "load_onestop",
+        ),
+        "onestop",
+    ),
+}
+
+
+def __getattr__(name: str) -> object:
+    """Forward a moved name to its corpus module, with a deprecation warning."""
+    module = _MOVED.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    import importlib
+
+    replacement = (
+        f"scanpath_studio.{name}"
+        if name in ("load_potec", "load_onestop")
+        else f"scanpath_studio.{module}.{name}"
+    )
+    warnings.warn(
+        f"scanpath_studio.datasets.{name} has moved; use {replacement}.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return getattr(importlib.import_module(f"{__package__}.{module}"), name)

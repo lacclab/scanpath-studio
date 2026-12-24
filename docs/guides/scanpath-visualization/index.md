@@ -143,7 +143,7 @@ setting in each menu.
 | **Stimulus & context** | The trial's context, such as its title, question and answers, and its highlighted word spans. |
 | **Comparisons** | Show the other trials that share a field with this one, such as other readings of the same text, in a grid of small figures. |
 | **Export** | Download the figure on screen (PNG, SVG, PDF, TIFF or HTML) or its replay (HTML, GIF or MP4), or build a zip bundle of figures and data for many trials. |
-| **Share** | **Link** reopens this trial with these settings for anyone who has the same dataset. **Code** gives the Python or CLI code that redraws the figure. **Settings file** saves the plot settings and restores them. |
+| **Share** | **Link** reopens this trial with these settings for anyone who has the same dataset. **Code** gives the Python or CLI code that redraws the figure. **Settings file** shows the plot settings, saves them and restores them. |
 
 [All controls → Under the plot](controls.md#under-the-plot) lists each tab's
 controls.

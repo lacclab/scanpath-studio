@@ -110,6 +110,7 @@ Annotations, Stimulus & context and Comparisons are absent in Essentials.
 | Large export download | Download a bundle over 32 MiB, open the ZIP and check its figures against `index.csv`. A browser with service workers disabled offers numbered parts that join into the same ZIP. |
 | Export retry | Fail one layer format and one whole layer set in a multi-reading bundle. Retry lists just the remaining failures in `index.csv` and preserves the contents and names of every successful file. |
 | Show the whole link | Share → Link → **Show full link** / **Show less**; page chrome, kept in the browser tab's `sessionStorage`. A link cut off by its box wraps under the buttons, in a box that scrolls past 20rem, and the note below moves down. It stays open when a setting changes the link. Enter on the button toggles it and keeps the focus there; Copy link copies the whole link either way |
+| Settings preview | Share → Settings file → **Settings preview** shows the JSON that **Download settings** writes, in a box that scrolls and has a copy button. Changing a figure setting changes its line in the preview |
 | Share → Link / Code / File | The link reopens both readings from uploads or locally available public corpora. Missing B leaves A open with recovery instructions. The code reproduces the figure (`test_render_every_option`) and the settings file restores it. Python `figure_from_settings` and CLI `render --settings FILE` reproduce the saved figure against the supplied data (`test_render_saved_settings`). |
 
 ## Corpus Analysis

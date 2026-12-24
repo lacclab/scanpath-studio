@@ -11,6 +11,7 @@ jobs:
       matrix:
         include:
           - {os: macos-15-intel, browser: safari}
+          - {os: macos-15-intel, browser: chrome}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults: {run: {shell: bash}}
@@ -28,7 +29,7 @@ jobs:
           python -m streamlit run streamlit_app.py --server.port 8702 --server.address 127.0.0.1 --server.headless true --browser.gatherUsageStats false > app.log 2>&1 &
           for i in $(seq 60); do curl -sf http://127.0.0.1:8702/_stcore/health && break; sleep 1; done
       - name: Walk
-        env: {PYTHONIOENCODING: utf-8, PYTHONUTF8: "1"}
+        env: {PYTHONIOENCODING: utf-8, PYTHONUTF8: "1", ONLY: "Repeat"}
         run: |
           [ -n "$EDGEWEBDRIVER" ] && [ "${{ matrix.browser }}" = edge ] && export CR_DRIVER="$EDGEWEBDRIVER/msedgedriver$([ "$RUNNER_OS" = Windows ] && echo .exe)"
           python -u .xbrowser/walk.py ${{ matrix.browser }} http://127.0.0.1:8702 shots
@@ -37,10 +38,3 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: {name: "walk-${{ matrix.os }}-${{ matrix.browser }}", path: shots}
-      - if: always()
-        name: Keep the screenshots on this branch
-        run: |
-          mkdir -p .xbrowser/shots
-          for f in shots/*.png; do sips -s format jpeg -Z 1440 "$f" --out ".xbrowser/shots/$(basename "${f%.png}").jpg" > /dev/null; done
-          git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
-          git add -f .xbrowser/shots && git commit -qm "Screenshots from the browser walk [skip ci]" && git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q

@@ -314,6 +314,32 @@ def _():
 def _():
     d.set_window_size(500, 900); goto("/?animate=0&source=demo"); frame(); shot("19-narrow"); return js("return [innerWidth,document.documentElement.scrollWidth]")
 
+@step("Repeat: Escape closes a layer menu")
+def _():
+    goto("/?ui=full&animate=0&source=demo"); frame(); d.switch_to.default_content(); res = []
+    opened = lambda: bool(visible('[data-testid="stPopoverBody"]'))
+    ACT = "const a=document.activeElement;return a.tagName+' '+(a.dataset.testid||a.className||'').toString().slice(0,40)"
+    for i in range(24):
+        b = visible('.st-key-plot_editor_tabs button[data-testid="stPopoverButton"]')[i % 3]
+        js("arguments[0].scrollIntoView({block:'center'})", b); time.sleep(.3); b.click(); until(opened, 10, "opens"); time.sleep([.1, .5, 1.5][i // 3 % 3])
+        focus = js(ACT); ActionChains(d).send_keys(Keys.ESCAPE).perform(); t = time.time(); how = "esc"
+        while opened() and time.time() - t < 3: time.sleep(.05)
+        took = round(time.time() - t, 2)
+        if opened(): ActionChains(d).send_keys(Keys.ESCAPE).perform(); time.sleep(1); how = "2nd esc"
+        if opened(): js("arguments[0].scrollIntoView({block:'center'})", visible('.st-key-viz_undo')[0]); d.find_element(By.TAG_NAME, "h1").click() if visible("h1") else b.click(); time.sleep(1); how = "click"
+        if opened(): how = "STUCK"
+        res.append((i, how, took, focus)); settle(.4)
+    for r in res: print("ESC", *r, sep=" | ")
+    return {h: sum(r[1] == h for r in res) for h in ("esc", "2nd esc", "click", "STUCK")}
+
+@step("Repeat: Compare on and off")
+def _():
+    ns = []
+    for i in range(5):
+        d.switch_to.default_content(); click(".st-key-single_compare_toggle label"); settle(); frame("compare"); ns.append(len(js(TRACES % "compare")))
+        d.switch_to.default_content(); click(".st-key-single_compare_toggle label"); settle(); frame()
+    return ns
+
 caps = d.capabilities; print("BROWSER", caps.get("browserName"), caps.get("browserVersion"), caps.get("platformName"))
 (out / f"{name}.json").write_text(json.dumps({"browser": [caps.get("browserName"), caps.get("browserVersion"), str(caps.get("platformName"))], "results": results}, indent=1, ensure_ascii=False))
 d.quit()

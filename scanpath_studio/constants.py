@@ -507,9 +507,15 @@ FIXED_SOURCE_NAMES = frozenset(
 _Name = TypeVar("_Name")
 
 
-def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
+def is_listed(name: str, names: Iterable[str]) -> bool:
+    """Whether ``name``, in any case, is one of the dataset ``names``."""
+    wanted = name.strip().casefold()
+    return any(wanted == str(listed).strip().casefold() for listed in names)
+
+
+def builtin_source(name: object, own: Callable[[], Iterable[str]]) -> str | None:
     """The token of the built-in source a dataset name read from a file names,
-    else ``name`` itself.
+    else ``None``.
 
     A file a user saved names its dataset as the app showed it when it was
     saved: the settings file's ``data_source``, an export bundle's dataset
@@ -517,16 +523,16 @@ def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
     (`BUILTIN_SHOWN_NAMES`); either, in any case, is read as the source.
 
     ``own`` returns the names the user's own datasets are listed under. One of
-    them may hold a shown name, saved before the name was reserved, and then
-    a file naming it means that dataset, as an annotation file naming a saved
-    dataset means it (`persistence._annotation_dataset`): ``name`` is
-    returned as it is. ``own`` is called only for a name a built-in source
-    goes by, so a name that is no built-in's never reads the saved work. A
-    name the app itself holds (``data_source_choice``) is already a token and
-    is compared as it is, never through this.
+    them may hold a token or a shown name, saved before the name was reserved,
+    and then a file naming it means that dataset, as an annotation file naming
+    a saved dataset means it (`persistence._annotation_dataset`). ``own`` is
+    called only for a name a built-in source goes by, so a name that is no
+    built-in's never reads the saved work. A name the app itself holds
+    (``data_source_choice``) is already a token and is compared as it is,
+    never through this.
     """
     if not isinstance(name, str):
-        return name
+        return None
     wanted = name.strip().casefold()
     token = next(
         (
@@ -536,9 +542,18 @@ def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
         ),
         None,
     )
-    if token is None or any(wanted == str(mine).strip().casefold() for mine in own()):
-        return name
+    if token is None or is_listed(name, own()):
+        return None
     return token
+
+
+def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
+    """`builtin_source`, or ``name`` itself when it names none.
+
+    A dataset of the user's own can be named exactly as a token, so whether
+    the result *is* a built-in source is asked of `builtin_source`.
+    """
+    return builtin_source(name, own) or name
 
 
 VIEW_SCANPATH = "Scanpath Visualization"

@@ -2499,6 +2499,7 @@ def _sample_data_names() -> st.SearchStrategy[str]:
 )
 @example(name="sample data", padded=False, yours=True)
 @example(name="Sample data", padded=False, yours=False)
+@example(name="Bundled demo", padded=False, yours=True)
 @example(name="Bundled demo", padded=True, yours=False)
 def test_a_settings_file_from_the_sample_data_reads_back_as_the_sample_data(
     name, padded, yours

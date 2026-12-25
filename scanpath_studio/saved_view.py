@@ -23,7 +23,7 @@ from .constants import (
     BUILTIN_SHOWN_NAMES,
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
-    builtin_token,
+    builtin_source,
     preprocessing_enabled,
 )
 from .figure_defaults import expand_palette
@@ -365,7 +365,7 @@ class _SavedDatasets:
     """How the dataset names in a settings file read here.
 
     A file names a built-in source by its token or by the name the app showed
-    when it was saved (`constants.builtin_token`). A dataset saved on this
+    when it was saved (`constants.builtin_source`). A dataset saved on this
     computer under that name is the user's own, and then the name means it:
     ``own`` holds the names their datasets are listed under.
     """
@@ -387,18 +387,19 @@ class _SavedDatasets:
 
     def is_demo(self, name: object) -> bool:
         """Whether ``name`` is the sample data."""
-        return builtin_token(name, lambda: self.own) == DEMO_CHOICE
+        return builtin_source(name, lambda: self.own) == DEMO_CHOICE
 
     def is_example(self, name: object) -> bool:
         """Whether ``name`` is the example study."""
-        return builtin_token(name, lambda: self.own) == EXAMPLE_CHOICE
+        return builtin_source(name, lambda: self.own) == EXAMPLE_CHOICE
 
     def shown(self, name: object) -> str:
         """``name`` as the app lists that dataset now: a built-in source's
         token or earlier shown name becomes its `BUILTIN_SHOWN_NAMES` entry,
         so ``{dataset_name}`` expands as it does in the app."""
         text = str(name or "")
-        return BUILTIN_SHOWN_NAMES.get(builtin_token(text, lambda: self.own), text)
+        source = builtin_source(text, lambda: self.own)
+        return text if source is None else BUILTIN_SHOWN_NAMES[source]
 
 
 def _saved_target(

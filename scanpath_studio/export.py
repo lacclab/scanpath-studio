@@ -63,7 +63,7 @@ from .column_names import (
     table_figure_labels,
     written_columns,
 )
-from .constants import CITATION, builtin_token
+from .constants import CITATION, builtin_token, is_listed
 from .corpora import CITATIONS, citation_key
 from .data import (
     brought_reading_measures,
@@ -2287,7 +2287,11 @@ def _bundle_corpus(settings: Mapping[str, Any], dataset_name: str) -> str | None
         return None
     from .persistence import stored_dataset_names
 
-    return citation_key(builtin_token(dataset_name, stored_dataset_names))
+    corpus = citation_key(builtin_token(dataset_name, stored_dataset_names))
+    # The saved work is read only for a name that would cite a corpus.
+    if corpus is None or is_listed(dataset_name, stored_dataset_names()):
+        return None
+    return corpus
 
 
 def _cite_lines(corpus: str | None) -> list[str]:

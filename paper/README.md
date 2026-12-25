@@ -43,10 +43,10 @@ uv run --with pymupdf --with matplotlib --with wordfreq==3.0.2 --with 'setuptool
 ```
 
 The script supplies each word's Zipf frequency in the passage language
-(English or Hebrew) in the `wordfreq_frequency` column. It plots the two
-Figure 1 recipes and the word-level means for Text 3 without fitted lines or
-correlations. The last panel uses `texts_table(screen="passage")` for word
-counts and means, with the language from the Words table.
+(English or Hebrew) in the `wordfreq_frequency` column. The first row is the two
+Figure 1 recipes. The second is Corpus Analysis's Text characteristics of the
+passages: their number of words and mean word frequency. The third plots the
+word-level means for Text 3 without fitted lines or correlations.
 
 The PoTeC and OneStop scripts look for their inputs relative to the working directory.
 From the repository root, put the PoTeC checkout at `data/PoTeC/` and the two

@@ -263,7 +263,7 @@ on first use elsewhere; `scripts/build_sample_data_archive.py` builds the archiv
 and smoke tests, and `desktop_update.py`, the desktop app's own *Update &
 restart*, which only the bundle ships, so the app imports it inside a `try`;
 `paper/` the scripts that make the manuscript's figures;
-`scripts/` docs, release and recording helpers, and `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`).
+`scripts/` docs, release and recording helpers, `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`), and `dundee_to_studio.py`, which turns a user's own copy of the Dundee corpus into a words table, a fixations table and a setup file (it may not be redistributed, so the app never downloads it).
 
 ### Pipeline
 

@@ -12,6 +12,7 @@ off with it.
 
 from __future__ import annotations
 
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -20,11 +21,17 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio.api import SchemaError
-from scanpath_studio.data import read_table, read_table_columns, read_table_sample
+from scanpath_studio.data import (
+    propose_fix_schema,
+    read_table,
+    read_table_columns,
+    read_table_sample,
+)
 
 EXPORTS = Path(__file__).parent / "fixtures" / "vendor_exports"
 
 TOBII = EXPORTS / "tobii_pro_lab" / "data_export.tsv"
+TOBII_GLASSES = EXPORTS / "tobii_pro_lab" / "glasses_export.tsv"
 BEGAZE_EVENTS = EXPORTS / "smi_begaze" / "event_statistics.txt"
 BEGAZE_FIXATIONS = EXPORTS / "smi_begaze" / "fixations_right_eye.txt"
 GAZEPOINT_FIXATIONS = sorted((EXPORTS / "gazepoint").glob("User *_fixations.csv"))
@@ -49,6 +56,7 @@ def _per_reading(fixations: pd.DataFrame) -> dict[tuple[str, str], int]:
     "path",
     [
         TOBII,
+        TOBII_GLASSES,
         BEGAZE_EVENTS,
         BEGAZE_FIXATIONS,
         *GAZEPOINT_FIXATIONS,
@@ -85,6 +93,31 @@ class TestTobiiProLab:
         assert fixations["x"].tolist() == [412, 530, 601]
         assert fixations["duration_ms"].tolist() == [68, 85, 68]
         assert fixations["timestamp_ms"].tolist() == [1051, 1153, 1255]
+
+    def test_a_glasses_recording_says_its_clock_is_in_microseconds(self):
+        # An older export: `Recording timestamp` in microseconds beside
+        # durations in milliseconds, with no unit in either name, and a scene
+        # video in place of a presented stimulus.
+        schema = propose_fix_schema(read_table(TOBII_GLASSES))
+        schema["trial"] = "Recording name"
+        with pytest.warns(UserWarning, match="'Recording timestamp' looks like micro"):
+            sps.load_scanpath_data(None, TOBII_GLASSES, fix_schema=schema)
+
+        schema["timestamp_unit"] = "us"
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fixations = sps.load_scanpath_data(
+                None, TOBII_GLASSES, fix_schema=schema, names="canonical"
+            ).fixations
+        assert not [w for w in caught if "same unit" in str(w.message)]
+        assert _per_reading(fixations) == {
+            ("Y1", "Recording 16"): 4,
+            ("K1", "Recording 17"): 4,
+        }
+        first = fixations[fixations["participant_id"] == "Y1"]
+        assert (first["timestamp_ms"] - first["timestamp_ms"].iloc[0]).tolist() == (
+            pytest.approx([0, 280, 540, 840])
+        )
 
 
 class TestSmiBeGaze:
@@ -323,8 +356,6 @@ def test_varjo_gaze_has_no_screen_positions_to_draw():
 
 
 def test_editing_a_dataset_read_as_one_participant_does_not_warn_again():
-    import warnings
-
     from scanpath_studio import data
 
     with pytest.warns(UserWarning):

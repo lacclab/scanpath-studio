@@ -97,10 +97,12 @@ LOCK = "update.lock"
 #: The archive the updater installs per (platform, machine) — the names
 #: ``.github/workflows/desktop.yml`` gives them. Windows takes the ``.zip``,
 #: not the installer *Download* offers: the updater swaps files itself.
+#: Windows on ARM runs the x64 build, and names itself ARM64 to it.
 UPDATE_ARCHIVES = {
     ("darwin", "arm64"): "ScanpathStudio-macos-arm64.dmg",
     ("win32", "amd64"): "ScanpathStudio-windows-x86_64.zip",
     ("win32", "x86_64"): "ScanpathStudio-windows-x86_64.zip",
+    ("win32", "arm64"): "ScanpathStudio-windows-x86_64.zip",
     ("linux", "x86_64"): "ScanpathStudio-linux-x86_64.tar.gz",
 }
 

@@ -290,6 +290,7 @@ def test_a_computer_with_no_desktop_build_is_told_so(monkeypatch):
         ("darwin", "arm64", "ScanpathStudio-macos-arm64.dmg"),
         ("darwin", "x86_64", None),
         ("win32", "AMD64", "ScanpathStudio-windows-x86_64-setup.exe"),
+        ("win32", "ARM64", "ScanpathStudio-windows-x86_64-setup.exe"),
         ("linux", "x86_64", "ScanpathStudio-linux-x86_64.tar.gz"),
         ("linux", "aarch64", None),
     ],

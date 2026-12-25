@@ -3732,6 +3732,118 @@ def value_range_issues(
     return issues
 
 
+#: Consecutive fixations start about one fixation apart. A start-time gap this
+#: many times the fixation's duration (or this small a part of it) is a unit.
+_UNIT_MISMATCH = 300.0
+#: The median duration, in ms, of a table whose durations are in the unit read.
+_PLAUSIBLE_MEDIAN_MS = (10.0, 5_000.0)
+#: A usual fixation's duration, which an implausible median is measured against.
+_TYPICAL_FIXATION_MS = 220.0
+#: Fewer gaps between fixations than this say nothing about the unit.
+_MIN_UNIT_GAPS = 3
+
+
+def _fixation_gaps(
+    raw: pd.DataFrame, schema: dict[str, Any], starts: np.ndarray, lasts: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The time from each fixation's start to the next one's in its reading,
+    and the fixation's duration. Fixations without a start time or a positive
+    duration are left out.
+
+    Empty when the times cannot say what unit they are in: rows numbered 0, 1,
+    2 … in place of start times, or one row per gaze sample, whose rows mostly
+    repeat the duration before them."""
+    columns = [c for c in _identity_columns(raw, schema) if c in raw.columns]
+    reading = (
+        raw.groupby(columns, sort=False, dropna=False).ngroup().to_numpy()
+        if columns
+        else np.zeros(len(raw), dtype=int)
+    )
+    usable = np.isfinite(starts) & np.isfinite(lasts) & (lasts > 0)
+    reading, starts, lasts = reading[usable], starts[usable], lasts[usable]
+    order = np.lexsort((starts, reading))
+    reading, starts, lasts = reading[order], starts[order], lasts[order]
+    gaps = np.diff(starts)
+    follows = (np.diff(reading) == 0) & (gaps > 0)
+    none = np.empty(0)
+    if (
+        not follows.any()
+        or np.median(gaps[follows]) == 1
+        or (np.diff(lasts)[follows] == 0).mean() > 0.5
+    ):
+        return none, none
+    return gaps[follows], lasts[:-1][follows]
+
+
+def _likely_time_unit(factor: float, off_by: float) -> str | None:
+    """The unit a time column is in when read at ``factor`` ms per unit its
+    values come out ``off_by`` times too large; ``None`` past the units known."""
+    wanted = round(np.log10(factor / off_by) / 3)
+    return next(
+        (u for u in TIME_UNITS if round(np.log10(_TIME_UNIT_MS[u]) / 3) == wanted),
+        None,
+    )
+
+
+def time_unit_issues(
+    raw: pd.DataFrame,
+    schema: dict[str, Any],
+    *,
+    table: str,
+    parses: dict[str, Any] | None = None,
+    keep: pd.Series | None = None,
+) -> list[str]:
+    """A warning when the fixations' start times and durations are read in
+    units a thousandfold or more apart.
+
+    Older Tobii Pro Lab exports write ``Recording timestamp`` in microseconds
+    beside durations in milliseconds, and name neither unit. Of the two
+    columns, the start times are named as the wrong one while the durations
+    read as fixations last."""
+    onset, duration = schema.get("timestamp"), schema.get("duration")
+    parses = _parses_for(raw, schema, parses)
+    if (
+        not isinstance(onset, str)
+        or not isinstance(duration, str)
+        or onset not in parses
+        or duration not in parses
+    ):
+        return []
+    onset_unit = declared_unit(schema, "timestamp")
+    duration_unit = declared_unit(schema, "duration")
+    starts = _as_ms(parses[onset].parsed, onset, onset_unit).astype(float)
+    lasts = _as_ms(parses[duration].parsed, duration, duration_unit).astype(float)
+    if keep is not None:
+        raw, starts, lasts = raw[keep], starts[keep], lasts[keep]
+    gaps, lasts_ms = _fixation_gaps(raw, schema, starts.to_numpy(), lasts.to_numpy())
+    if len(gaps) < _MIN_UNIT_GAPS:
+        return []
+    ratio = float(np.median(gaps / lasts_ms))
+    if 1 / _UNIT_MISMATCH < ratio < _UNIT_MISMATCH:
+        return []
+    low, high = _PLAUSIBLE_MEDIAN_MS
+    typical = float(np.median(lasts_ms))
+    if low <= typical <= high:
+        name, column, off_by = "Timestamp", onset, ratio
+        factor = time_unit_ms(onset, onset_unit)
+    else:
+        name, column, off_by = "Duration", duration, typical / _TYPICAL_FIXATION_MS
+        factor = time_unit_ms(duration, duration_unit)
+    unit = _likely_time_unit(factor, off_by)
+    apart = f"{ratio:,.0f} times as long as" if ratio > 1 else f"1/{1 / ratio:,.0f} of"
+    line = (
+        f"{table}: start times (`{onset}`) and durations (`{duration}`) don't "
+        "seem to be in the same unit: the time from one fixation to the next is "
+        f"{apart} a fixation."
+    )
+    if unit is not None and _TIME_UNIT_MS[unit] != factor:
+        line += (
+            f" `{column}` looks like {TIME_UNITS[unit]}: choose that unit for "
+            f'**{name}** (`"{unit_key(name.lower())}": "{unit}"` in a mapping).'
+        )
+    return [line]
+
+
 def _masked_parts(
     parsed: pd.Series, masks: Iterable[tuple[pd.Series, str]]
 ) -> tuple[list[tuple[int, str]], list[pd.Series]]:
@@ -4388,6 +4500,8 @@ def normalization_issues(
     issues += value_range_issues(
         raw, schema, table=table, fixations=fixations, parses=parses, keep=keep
     )
+    if fixations:
+        issues += time_unit_issues(raw, schema, table=table, parses=parses, keep=keep)
     if fixations and scaling:
         issues += screen_fraction_issues(raw, schema, table=table, parses=parses)
     return issues
@@ -8754,6 +8868,10 @@ FIX_OPTIONAL_FIELDS = [
     ("blink", "is_blink", "boolean", "fixation"),
     ("blink_flag", "is_blink", "boolean", "fixation"),
     ("BLINK", "is_blink", "boolean", "fixation"),
+    # A blink right after / right before the fixation, for a table that leaves
+    # the blinks themselves out.
+    ("blink_before", "blink_before", "boolean", "fixation"),
+    ("blink_after", "blink_after", "boolean", "fixation"),
     # MultiplEYE trial-level facets + side-data → Trial Info chips / filter
     # facets / the comprehension panel / the stimulus-image layer. All are
     # MultiplEYE-specific source names (carried only when the loader emits them),

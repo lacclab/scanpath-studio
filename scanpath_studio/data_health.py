@@ -47,7 +47,8 @@ class HealthFinding:
     examples: tuple[dict[str, Any], ...] = ()
     consequence: str = ""
     #: ``"warning"``, or ``"note"`` for what is ordinary in such data (raw-gaze
-    #: samples whose only gap is a missing position: blinks, track loss).
+    #: samples whose only gap is a missing position: blinks, track loss; a
+    #: fixations table recorded by word, with no position on any row).
     severity: str = "warning"
 
     def to_record(self) -> dict[str, Any]:
@@ -438,7 +439,7 @@ def check_data_health(
             len(frame.loc[union, trial_keys].drop_duplicates()) if trial_keys else 0
         )
         breakdown = {k: int(m.sum()) for k, m in masks.items() if m.any()}
-        ordinary = check.table == "raw_gaze" and set(breakdown) == {"missing"}
+        ordinary = _ordinary_gap(check.key, breakdown, len(frame), words)
         findings.append(
             HealthFinding(
                 check=check.key,
@@ -455,6 +456,24 @@ def check_data_health(
             )
         )
     return findings
+
+
+def _ordinary_gap(
+    check: str, breakdown: dict[str, int], total: int, words: pd.DataFrame | None
+) -> bool:
+    """Whether a position finding is ordinary for such data, not a fault.
+
+    Raw-gaze samples whose only gap is a missing position are blinks and track
+    loss. A fixations table where no row has a position and no Words table
+    gives one was recorded by word, not by pixel: the corpus has no positions,
+    and the reading charts draw it without them.
+    """
+    if set(breakdown) != {"missing"}:
+        return False
+    if check == "raw_gaze_position":
+        return True
+    no_boxes = words is None or words.empty
+    return check == "fixation_position" and no_boxes and breakdown["missing"] == total
 
 
 def findings_frame(findings: list[HealthFinding]) -> pd.DataFrame:

@@ -70,6 +70,50 @@ def test_blink_adjacent_rows_are_soft_excluded(normalized_words_df):
     assert set(processed["excluded_reason"]) == {"blink_adjacent"}
 
 
+def test_recorded_blink_neighbours_are_soft_excluded(
+    normalized_words_df, normalized_fixations_df
+):
+    """A table that leaves its blinks out can still flag the fixations beside
+    them, and those flags stand."""
+    fixations = normalized_fixations_df.assign(
+        blink_before=[True, False, False], blink_after=[False, True, False]
+    )
+    processed, report = preprocess_fixations(
+        fixations,
+        normalized_words_df,
+        settings={"enabled": True, "discard_blink_adjacent": True},
+    )
+    assert list(processed["blink_before"]) == [True, False, False]
+    assert list(processed["blink_after"]) == [False, True, False]
+    assert list(processed["excluded"]) == [True, True, False]
+    assert report["n_blink_adjacent"].sum() == 2
+
+
+def test_text_blink_flags_read_as_flags():
+    """An export writing its flags as text ("." for missing) marks only the
+    rows that say yes, not every row holding some text."""
+    from scanpath_studio.data import normalize, propose_fix_schema
+    from scanpath_studio.data_fields import TableKind
+
+    raw = pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 3,
+            "trial_id": ["t1"] * 3,
+            "duration_ms": [100, 100, 100],
+            "x": [100, 110, 120],
+            "y": [60, 60, 60],
+            "blink_before": [".", "0", "1"],
+        }
+    )
+    fixations = normalize(TableKind.FIXATIONS, raw, propose_fix_schema(raw)).frame
+    processed, _ = preprocess_fixations(
+        fixations,
+        pd.DataFrame(),
+        settings={"enabled": True, "discard_blink_adjacent": True},
+    )
+    assert list(processed["excluded"]) == [False, False, True]
+
+
 def test_run_structure_marks_word_revisits(normalized_fixations_df):
     fixations = normalized_fixations_df.copy()
     fixations["word_id"] = [1, 2, 1]

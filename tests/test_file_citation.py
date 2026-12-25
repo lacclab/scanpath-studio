@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -15,9 +16,10 @@ from scanpath_studio import __release__
 from scanpath_studio.citation import FORMATS, cite, file_metadata
 from scanpath_studio.constants import CITATION
 from scanpath_studio.corpora import CITATIONS
-from scanpath_studio.file_citation import stamp
+from scanpath_studio.file_citation import HTML_PERMISSION, stamp
 
 DOI = CITATION["doi"]
+REPO = Path(__file__).resolve().parent.parent
 
 
 @pytest.mark.parametrize("fmt", FORMATS)
@@ -103,6 +105,13 @@ def test_html_gains_a_generator_meta(figure):
     head = stamped[: stamped.index("</head>")]
     assert f'<meta name="generator" content="Scanpath Studio {__release__}">' in head
     assert DOI in head
+
+
+def test_an_exported_page_points_to_the_permission_in_notice(figure):
+    page = stamp(figure.to_html(include_plotlyjs=False).encode(), "html").decode()
+    assert f"<!-- {HTML_PERMISSION} -->" in page[: page.index("</head>")]
+    heading = re.search(r'"(.+)"', HTML_PERMISSION).group(1)
+    assert f"\n{heading}\n" in (REPO / "NOTICE").read_text(encoding="utf-8")
 
 
 def test_gif_gains_a_comment_and_keeps_its_frames():

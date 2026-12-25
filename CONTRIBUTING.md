@@ -240,4 +240,5 @@ script, pin the SHA-256 and size it prints, and publish that release as above.
 
 By contributing, you agree your contributions are licensed under the
 [GNU General Public License](LICENSE), version 3 only
-(`GPL-3.0-only`).
+(`GPL-3.0-only`), with the additional permission for exported files in
+[NOTICE](NOTICE).

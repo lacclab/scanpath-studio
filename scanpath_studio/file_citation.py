@@ -11,7 +11,8 @@ Each format is stamped by editing its bytes, never by re-encoding them:
 - **SVG** — a ``<metadata>`` element as the root's first child;
 - **PDF** — an incremental update whose new document-info dictionary keeps the
   old one's entries and adds ``Creator`` / ``Subject`` / ``Keywords``;
-- **HTML** — ``<meta name="generator">`` and a citation comment in ``<head>``;
+- **HTML** — ``<meta name="generator">``, a citation comment and
+  :data:`HTML_PERMISSION` in ``<head>``;
 - **GIF** — a comment extension after the global colour table.
 
 MP4 has no byte-level stamp here: ``animation_export`` passes the same text to
@@ -31,6 +32,14 @@ from html import escape
 from typing import cast
 
 from scanpath_studio.citation import file_metadata
+
+#: What a page says of the app's own code in it: ``NOTICE`` exempts exported
+#: files from the GPL's conditions, and the page is often all a reader has.
+HTML_PERMISSION = (
+    "Scanpath Studio's code in this exported file may be shared under any terms: "
+    'see "Additional permission for exported files" in '
+    "https://github.com/lacclab/scanpath-studio/blob/main/NOTICE"
+)
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -217,6 +226,7 @@ def _stamp_html(data: bytes, meta: dict[str, str]) -> bytes:
     tags = (
         f'<meta name="generator" content="{escape(meta["Software"])}">\n'
         f"<!-- {meta['Comment'].replace('--', '-')} -->\n"
+        f"<!-- {HTML_PERMISSION} -->\n"
     )
     head = re.search(r"<head\b[^>]*>", text, re.IGNORECASE)
     if head is None:

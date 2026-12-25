@@ -13,6 +13,10 @@
  * `plots.animation_player_post_script` documents what it does on the page.
  *
  * `__FRAME_AT_TIME__` becomes `frame_at_time.js`.
+ *
+ * Scanpath Studio's code in an exported file may be shared under any terms: see
+ * "Additional permission for exported files" in NOTICE,
+ * https://github.com/lacclab/scanpath-studio/blob/main/NOTICE
  */
 (function () {
   var gd = document.getElementById('{plot_id}');

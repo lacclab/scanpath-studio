@@ -41,10 +41,18 @@ in Python to get the citation. Both also offer RIS and CSL-JSON formats.
 
 Scanpath Studio is free software under the
 [GNU General Public License](https://github.com/lacclab/scanpath-studio/blob/main/LICENSE),
-version 3 (`GPL-3.0-only`). You can use, change and share it, also commercially. If you
-distribute a program that includes its code, that program must come with its
-source code under the same license. Version 0.53.0 and earlier were released
-under the MIT License and stay available under it. The sample data has
+version 3 (`GPL-3.0-only`). You can use, change and share it, also commercially.
+If you distribute a program that includes its code, that program must come with
+its source code under the same license.
+
+**The files you export can be shared under any terms**, for example as a paper's
+supplement. HTML replays and the offline figure editor contain some of the
+app's own code, and an
+[additional permission](https://github.com/lacclab/scanpath-studio/blob/main/NOTICE)
+covers it there. Data, texts and images from others keep their own licenses.
+
+Version 0.53.0 and earlier were released under the MIT License and stay
+available under it. The sample data has
 [its own licenses](https://github.com/lacclab/scanpath-studio/blob/main/NOTICE).
 
 ## Sample data

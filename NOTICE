@@ -13,6 +13,26 @@ details.
 Source code: https://github.com/lacclab/scanpath-studio
 
 -------------------------------------------------------------------------------
+Additional permission for exported files
+-------------------------------------------------------------------------------
+
+Some files that Scanpath Studio exports, such as an HTML replay or the
+offline figure editor, contain parts of Scanpath Studio itself: the scripts,
+styles, markup and text that the program writes into them. An exported file here
+is one that Scanpath Studio writes to present, edit or reuse a user's figures or
+data, and it stays one after you edit it.
+
+As an additional permission under section 7 of the GNU General Public License,
+version 3, the copyright holders of Scanpath Studio permit you to use, modify
+and convey those parts, as part of an exported file, under terms of your choice
+and without following the conditions of that License.
+
+This permission does not cover Scanpath Studio itself, or using those parts in
+or as another program, such as a general-purpose figure editor or replay player.
+It does not change the terms of other people's work in an exported file, such as
+the Plotly.js library (MIT License), the data, the texts and the images.
+
+-------------------------------------------------------------------------------
 Code first released under the MIT License
 -------------------------------------------------------------------------------
 

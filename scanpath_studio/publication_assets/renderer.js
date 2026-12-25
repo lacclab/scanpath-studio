@@ -1,3 +1,7 @@
+// Scanpath Studio's code in an exported file may be shared under any terms: see
+// "Additional permission for exported files" in NOTICE,
+// https://github.com/lacclab/scanpath-studio/blob/main/NOTICE
+
 // All geometry inside the assembled SVG is in PostScript points. A panel crop
 // stays in its source SVG's coordinates, including the original plot margins.
 const input = JSON.parse(document.getElementById("project-data").textContent);

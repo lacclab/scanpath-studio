@@ -1,3 +1,7 @@
+// Scanpath Studio's code in an exported file may be shared under any terms: see
+// "Additional permission for exported files" in NOTICE,
+// https://github.com/lacclab/scanpath-studio/blob/main/NOTICE
+
 // PNG physical dimensions and citation chunks are recorded without resampling.
 function pngMetadata(raw, dpi, metadata) {
   const enc = new TextEncoder(),

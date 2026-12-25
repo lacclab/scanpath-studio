@@ -8868,6 +8868,10 @@ FIX_OPTIONAL_FIELDS = [
     ("blink", "is_blink", "boolean", "fixation"),
     ("blink_flag", "is_blink", "boolean", "fixation"),
     ("BLINK", "is_blink", "boolean", "fixation"),
+    # A blink right after / right before the fixation, for a table that leaves
+    # the blinks themselves out.
+    ("blink_before", "blink_before", "boolean", "fixation"),
+    ("blink_after", "blink_after", "boolean", "fixation"),
     # MultiplEYE trial-level facets + side-data → Trial Info chips / filter
     # facets / the comprehension panel / the stimulus-image layer. All are
     # MultiplEYE-specific source names (carried only when the loader emits them),

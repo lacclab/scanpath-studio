@@ -902,9 +902,12 @@ REGISTER: tuple[Computation, ...] = (
         name="Blink-adjacent exclusion",
         category=CATEGORY_PREPROCESSING,
         summary="Drop fixations immediately before/after a blink.",
-        formula="Exclude the fixations neighbouring any row flagged `is_blink`.",
+        formula=(
+            "Exclude the rows flagged `is_blink`, the fixations beside them, and "
+            "those the table itself flags `blink_before` or `blink_after`."
+        ),
         code="scanpath_studio/preprocessing.py:preprocess_fixations",
-        missing="No blink column ⇒ the option has no effect.",
+        missing="None of these columns ⇒ the option has no effect.",
         tiers="C",
         status=STATUS_PARTIAL,
         consumers=(_UI_PREPROCESSING, _API, _CLI, _EXPORT),

@@ -1550,11 +1550,9 @@ export default function (component) {
     try {
       // `imageDataOnly` hands back the SVG markup or the PNG's base64 rather
       // than a data URL, so neither is percent-encoded only to be decoded again.
-      let figure = plot.gd;
-      if (data.figure) {
-        figure = JSON.parse(data.figure);
-        figure.layout.images = plot.gd.layout.images;
-      }
+      // With the selection marked, when exports include it (`data_panel`).
+      const marks = window.__spsDataLink;
+      const figure = marks && marks.marked ? marks.marked(plot.gd) : plot.gd;
       const image = await plot.Plotly.toImage(figure, {
         format: data.format, width: data.width, height: data.height, scale: data.scale,
         imageDataOnly: true,
@@ -1672,7 +1670,6 @@ def _render_save_plot_button(
     slug: str,
     key_prefix: str,
     plot_key: str = "single",
-    on_screen: bool = True,
 ) -> None:
     """Download the currently displayed figure in one click.
 
@@ -1681,8 +1678,7 @@ def _render_save_plot_button(
     camera saves one — instantly, and with no Chrome needed on the server. The
     image is the reader's browser's own drawing of the figure, so it is what they
     see; it can differ from Kaleido's (the API, the CLI and the bundles) wherever
-    the fonts differ, or the browser is not Chromium-based. When ``fig`` is not
-    the plot on screen (``on_screen``), the browser is sent it to draw.
+    the fonts differ, or the browser is not Chromium-based.
 
     PDF, TIFF and HTML use a `st.download_button` whose ``data`` is a callable
     (`_figure_download_data`), which Streamlit runs only when the button is
@@ -1719,7 +1715,6 @@ def _render_save_plot_button(
             key=f"{key_prefix}_save_image",
             data={
                 "plot_id": _true_scale_plot_id(plot_key),
-                "figure": None if on_screen else _figure_without_images(fig),
                 "format": fmt.lower(),
                 "filename": f"{file_stem}.{fmt.lower()}",
                 "width": fig_width,
@@ -1783,14 +1778,6 @@ def _render_save_plot_button(
         else f"Draws the {fmt} with Chrome when you click (the first export can "
         "take a few seconds). If it fails, choose **PNG**, **SVG** or **HTML**.",
     )
-
-
-def _figure_without_images(fig: go.Figure) -> str:
-    """``fig`` as JSON for the browser, which adds the images of the plot on
-    screen: a stimulus page can run to megabytes, on every run."""
-    figure = fig.to_dict()
-    figure["layout"].pop("images", None)
-    return cast("str", pio.to_json(figure, validate=False))
 
 
 def _html_self_contained() -> bool:
@@ -11891,7 +11878,6 @@ def _render_view_export(
                 slug=drawn.save_slug,
                 key_prefix="single",
                 plot_key=drawn.plot_key,
-                on_screen=exported is None,
             )
 
     reading = f"Participant {selected_participant} · Trial {selected_trial}"

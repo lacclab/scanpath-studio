@@ -8,7 +8,8 @@ and lasso select pick every fixation or box inside the shape (the last two open
 the panel when it is closed). The link is view-only, like the figure's zoom: it
 draws over the embedded figure in the browser and never changes the figure. The Export
 subtab marks the picked items in the figure it saves, as do links, code and
-settings files (`selection.included_selection`).
+settings files (`selection.included_selection`), and the images the browser
+copies or its toolbar's camera saves (``link.marked``).
 
 The figure lives in `tabs.render_true_scale_chart`'s same-origin iframe, so a
 small v2 component on the page reaches its Plotly graph div by id, as the
@@ -68,6 +69,7 @@ from .multipart import SCREEN_ID, grouping_columns
 from .phrases_ui import render_aoi_phrase
 from .selection import fixation_names, names_of_words
 from .session_keys import (
+    EXPORT_SELECTION,
     SELECTION_READING,
     SELECTION_STATE_KEYS,
     SINGLE_COMPARE_TOGGLE,
@@ -96,8 +98,7 @@ TABLE_KEYS = {
     PANEL_AOIS: "data_panel_aoi_rows",
 }
 #: Each table's kept selection: the names (`selection`) of its picked rows,
-#: which outlive the table being closed or switched, and the figure option
-#: that marks them.
+#: which outlive the table being closed or switched.
 _PICKED_KEYS = {
     PANEL_FIXATIONS: SELECTION_STATE_KEYS["selected_fixations"],
     PANEL_AOIS: SELECTION_STATE_KEYS["selected_words"],
@@ -814,17 +815,22 @@ export default function (component) {
     return '';
   };
 
+  // How wide a fixation's mark is: an open shape clears the marker it goes round.
+  const markSize = (shape, m) => {
+    const scale = link.data.ring_scales[shape];
+    return scale ? Math.max(13, (m.r * 2 + 10) * scale) : 13;
+  };
+
   const drawFixation = (gd, { shape, color }, m, make) => {
     if (!m) return;
     const [cx, cy] = toPx(gd, m.x, m.y);
-    const scale = link.data.ring_scales[shape];
+    const size = markSize(shape, m);
     const at = { transform: `translate(${cx},${cy})`, 'stroke-linejoin': 'round' };
-    if (!scale) {
-      make('path', { ...at, d: shapePath(shape, 13), fill: color, stroke: '#111',
+    if (!link.data.ring_scales[shape]) {
+      make('path', { ...at, d: shapePath(shape, size), fill: color, stroke: '#111',
                      'stroke-width': 2, 'stroke-opacity': 0.55 });
       return;
     }
-    const size = Math.max(13, (m.r * 2 + 10) * scale);
     const [tag, ring] = shape === 'circle-open'
       ? ['circle', { cx, cy, r: size / 2, fill: 'none' }]
       : ['path', { ...at, d: shapePath(shape, size), fill: 'none' }];
@@ -868,6 +874,66 @@ export default function (component) {
                      stroke: '#111', 'stroke-width': 5, 'stroke-opacity': 0.55 });
       make('rect', { ...rect, fill: 'none', stroke: color, 'stroke-width': 2.5 });
     }
+  };
+
+  // The figure `gd` shows, with the selection marked in it as the builder
+  // marks it (`plots._add_selected_fixations`, `_selected_word_shapes`), for the
+  // images the browser saves or copies: they leave the page's own marks out.
+  link.marked = (gd) => {
+    const d = link.data;
+    if (gd !== link.gd || !d.include) return gd;
+    const edge = 'rgba(17,17,17,0.55)', clear = 'rgba(0,0,0,0)';
+    const data = [...gd.data], shapes = [...(gd.layout.shapes || [])];
+    const fixations = (rows, orders, { shape, color }) => {
+      const drawn = markers(gd);
+      const marks = rows.map((row) => drawn.get(orders[row])).filter(Boolean);
+      if (!marks.length) return;
+      const lines = d.ring_scales[shape]
+        ? [{ color: edge, line: { width: 6 } }, { color, line: { width: 3 } }]
+        : [{ color, line: { color: edge, width: 2 } }];
+      for (const line of lines) {
+        data.push({
+          type: 'scatter', mode: 'markers', name: 'Selected', showlegend: false,
+          x: marks.map((m) => m.x), y: marks.map((m) => m.y),
+          marker: { symbol: shape, size: marks.map((m) => markSize(shape, m)), opacity: 1, ...line },
+        });
+      }
+    };
+    const words = (rows, boxes, { shape, color }) => {
+      const at = shape === 'Mark text' ? data.findIndex((trace) => trace.meta
+        && trace.meta.scanpath_role === 'word' && trace.mode === 'text'
+        && trace.visible !== false) : -1;  // redacted words have no text to color
+      if (at >= 0) {
+        const trace = data[at], own = (trace.textfont || {}).color;
+        const colors = Array.from(trace.text, (_, i) =>
+          (rows.includes(i) ? color : typeof own === 'string' ? own : own[i]));
+        data[at] = { ...trace, textfont: { ...trace.textfont, color: colors } };
+        return;
+      }
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+      const tint = `rgba(${r},${g},${b},${shape === 'Shade box' ? 0.22 : 0})`;
+      for (const row of rows) {
+        for (const [x0, y0, x1, y1] of rectangles(boxes[row])) {
+          const box = { type: 'rect', layer: 'above', x0, y0, x1, y1 };
+          if (shape === 'Underline') {
+            shapes.push({ ...box, type: 'line', y0: y1, line: { color, width: 3 } });
+            continue;
+          }
+          shapes.push({ ...box, fillcolor: tint, line: { color: edge, width: 5 } });
+          shapes.push({ ...box, fillcolor: clear, line: { color, width: 2.5 } });
+        }
+      }
+    };
+    for (const { table, selected, style } of [d, d.other]) {
+      if (!selected || !selected.length) continue;
+      const own = table === d.table;
+      if (table === 'Fixations') {
+        fixations(selected, own ? d.orders : d.menu_orders || d.orders, style);
+      } else if (d.spatial) {
+        words(selected, own ? d.boxes : d.menu_boxes || d.boxes, style);
+      }
+    }
+    return { data, layout: { ...gd.layout, shapes } };
   };
 
   // The rows a box or lasso selection encloses, in table order: a fixation
@@ -1257,7 +1323,7 @@ export default function (component) {
           if (action === 'copy_image') {
             const Plotly = gd.ownerDocument.defaultView.Plotly;
             const png = Plotly
-              ? Plotly.toImage(gd, { format: 'png', scale: 2 }).then((url) => fetch(url)).then((r) => r.blob())
+              ? Plotly.toImage(link.marked(gd), { format: 'png', scale: 2 }).then((url) => fetch(url)).then((r) => r.blob())
               : Promise.reject(new Error('no figure'));
             menu.copy(png, ...at);
             return;
@@ -1271,7 +1337,7 @@ export default function (component) {
             const height = gd.layout.height || gd._fullLayout.height;
             const scale = size.px ? size.px / width : size.scale;
             const png = Plotly
-              ? Plotly.toImage(gd, { format: 'png', width, height, scale })
+              ? Plotly.toImage(link.marked(gd), { format: 'png', width, height, scale })
                 .then((url) => fetch(url)).then((r) => r.blob())
               : Promise.reject(new Error('no figure'));
             menu.copy(png, ...at);
@@ -1374,6 +1440,18 @@ export default function (component) {
       const clickable = link.data.open || additive(e);
       drag.style.cursor = clickable && hit(gd, e) !== null ? 'pointer' : '';
     };
+    // The toolbar's camera saves the figure without what the page draws over
+    // it: with a selection to include, save the marked one in its place.
+    const onCamera = (e) => {
+      const button = e.target.closest && e.target.closest('.modebar-btn');
+      if (!button || !/^Download plot/.test(button.dataset.title || '')) return;
+      const figure = link.marked(gd);
+      if (figure === gd) return;
+      e.stopPropagation();
+      gd.ownerDocument.defaultView.Plotly.downloadImage(
+        figure, { ...gd._context.toImageButtonOptions });
+    };
+    gd.addEventListener('click', onCamera, true);
     gd.addEventListener('mousedown', onDown, true);
     gd.addEventListener('click', onClick, true);
     const page = gd.ownerDocument;
@@ -1387,6 +1465,7 @@ export default function (component) {
     return () => {
       gd.removeEventListener('mousedown', onDown, true);
       gd.removeEventListener('click', onClick, true);
+      gd.removeEventListener('click', onCamera, true);
       page.removeEventListener('mouseup', onUp, true);
       gd.removeEventListener('mousemove', onMove);
       gd.removeEventListener('contextmenu', onContext);
@@ -2228,6 +2307,7 @@ def _render_link(
             "boxes": boxes,
             "marks": figure.marks,
             "style": figure.styles[table]._asdict(),
+            "include": bool(st.session_state.get(EXPORT_SELECTION, True)),
             # The other table's selection is marked too: exports carry both.
             "other": {
                 "table": other,

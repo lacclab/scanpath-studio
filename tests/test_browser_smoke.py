@@ -2142,6 +2142,8 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
         page.get_by_role("button", name="Select & move").click()
         page.get_by_role("button", name="Delete selected").click()
         empty.wait_for()
+        # The app redraws the text field once it hears of the deletion.
+        _settle(page)
         draw = page.get_by_role("button", name="Draw", exact=True)
         assert draw.get_attribute("aria-pressed") == "true"
         page.get_by_label("Stimulus text").fill("The quick brown fox.")
@@ -2787,6 +2789,115 @@ def test_fixation_click_selects_the_matching_table_row(app_url, browser):
         page.context.close()
 
 
+@pytest.mark.parametrize(
+    ("symbol", "style", "redact"),
+    [
+        ("circle-open", "Shade box", False),
+        ("star", "Underline", False),
+        ("square-open", "Mark border", False),
+        ("triangle-up-open", "Mark text", False),
+        ("x", "Mark text", True),
+    ],
+)
+def test_the_browser_saves_the_marks_the_builder_draws(
+    app_url, browser, symbol, style, redact
+):
+    """The figure the browser saves or copies has the marks of the one the
+    Python side writes, for each kind of mark."""
+    from scanpath_studio import api
+    from scanpath_studio.synthetic import load_synthetic_data
+
+    picked = {
+        "selected_fixations": ["2", "7"],
+        "selected_words": ["2", "4"],
+        "selected_fixation_symbol": symbol,
+        "selected_word_style": style,
+    }
+    drawn = api.plot_scanpath(*load_synthetic_data(), **picked, redact_text=redact)
+    traces = [t for t in drawn.data if t.name == "Selected"]
+    labels = next(
+        t for t in drawn.data if (t.meta or {}).get("scanpath_role") == "word"
+    )
+    link = "&".join(
+        f"{name}={value if isinstance(value, str) else ','.join(value)}"
+        for name, value in picked.items()
+    )
+    link += f"&redact_text={int(redact)}"
+    page = _open(browser, f"{app_url}/?ui=full&source=synthetic&animate=0&{link}")
+    try:
+        frame = _plot_frame(page, "single")
+        frame.locator("g.sps-data-link > *").first.wait_for(
+            state="attached", timeout=30000
+        )
+        saved = frame.evaluate(
+            """() => {
+              const gd = document.getElementById('truescale-single');
+              const { data, layout } = parent.__spsDataLink.marked(gd);
+              const label = data.find((t) => t.meta && t.meta.scanpath_role === 'word');
+              return {
+                traces: data.filter((t) => t.name === 'Selected'),
+                shapes: layout.shapes.slice((gd.layout.shapes || []).length),
+                color: (label.textfont || {}).color,
+              };
+            }"""
+        )
+        assert page.errors == []
+    finally:
+        page.context.close()
+    assert len(saved["traces"]) == len(traces) > 0
+    for ours, theirs in zip(saved["traces"], traces, strict=True):
+        assert ours["x"] == pytest.approx(list(theirs.x))
+        assert ours["y"] == pytest.approx(list(theirs.y))
+        marker = theirs.marker
+        assert ours["marker"]["symbol"] == marker.symbol
+        assert ours["marker"]["color"] == marker.color
+        assert ours["marker"]["line"] == marker.line.to_plotly_json()
+        sizes = marker.size if isinstance(marker.size, tuple) else [marker.size] * 2
+        assert ours["marker"]["size"] == pytest.approx(list(sizes), abs=0.02)
+    if style == "Mark text" and not redact:
+        assert saved["shapes"] == []
+        assert saved["color"] == list(labels.textfont.color)
+        return
+    boxes = [s.to_plotly_json() for s in drawn.layout.shapes]
+    marks = [
+        {k: v for k, v in box.items() if k not in ("name", "xref", "yref")}
+        for box in boxes
+        if box["line"]["width"] in (2.5, 3, 5)
+    ]
+    assert saved["shapes"] == marks != []
+
+
+def test_the_export_button_saves_the_selection_unless_it_is_left_out(app_url, browser):
+    page = _open(
+        browser,
+        f"{app_url}/?ui=full&source=synthetic&animate=0&selected_fixations=2,7"
+        "&selected_fixation_color=%23ffc400",
+    )
+
+    def saved() -> str:
+        button = page.locator(".sps-image-download")
+        button.wait_for(timeout=30000)
+        with page.expect_download() as download:
+            button.click()
+        return download.value.path().read_text(encoding="utf-8")
+
+    try:
+        _plot_frame(page, "single").locator("g.sps-data-link > *").first.wait_for(
+            state="attached", timeout=30000
+        )
+        page.get_by_role("tab", name=re.compile("Export")).click()
+        _settle(page)
+        page.get_by_role("radio", name="SVG", exact=True).click(force=True)
+        _settle(page)
+        assert "rgb(255, 196, 0)" in saved()
+        page.get_by_text("Include the selection", exact=True).click()
+        _settle(page)
+        assert "rgb(255, 196, 0)" not in saved()
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
 def test_marked_words_get_their_color_back_as_they_are_deselected(app_url, browser):
     """Words marked by text color are the figure's own text, tinted: closing the
     panel keeps them marked, and taking one out restores it."""
@@ -2917,7 +3028,7 @@ def _link_picks(browser, steps: str) -> Any:
                 data: { plot_id: 'plot', table: 'Fixations', open, orders: ['1', '2', '3'], selected, pick_nonce,
                         style: { shape: 'circle-open', color: '#FFC400' }, ring_scales: { 'circle-open': 1 },
                         boxes: [], menu_boxes: [[10, 40, 30, 60], [50, 40, 70, 60]], spatial: true,
-                        other: { table: 'AOIs', selected: other, style: { shape: 'Mark border', color: '#FFC400' } } },
+                        include: true, other: { table: 'AOIs', selected: other, style: { shape: 'Mark border', color: '#FFC400' } } },
                 parentElement, setTriggerValue: (_, value) => picks.push(value),
               });
               const click = (x) => {

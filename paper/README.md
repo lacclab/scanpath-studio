@@ -37,7 +37,7 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 
-To reproduce the reading measures and text characteristics in Figure 7, use
+To reproduce `fig_corpus_features`, use
 the [same fonts and Chromium setup as Figure 1](figure1/README.md).
 
 ```bash

@@ -149,6 +149,8 @@ def test_a_link_opens_c_and_d_beside_any_b(kind):
     assert _b(at) == b
     extras = at.session_state["_share_selection"]["compare_extras"]
     assert [reading.ids for reading in extras] == [DEMO_C, d]
+    # Named without a screen, a sample-data reading opens on its paragraph.
+    assert [reading.screen for reading in extras] == ["Paragraph", "Paragraph"]
     assert _state(at, "cmp2_box_fill_opacity") == 0.7
     at.session_state[COMPARE_EXTRA_COUNT] = 1
     assert _run(_run(at)).session_state[COMPARE_EXTRA_COUNT] == 1

@@ -2178,6 +2178,20 @@ def _raw_gaze_load_python(name: str, paths: list[str], reading: ComparedReading)
     return f"{name} = sps.load_raw_gaze({_py(_one_or_list(paths))}{extra})"
 
 
+def dataset_loaders() -> dict[str, tuple[str, ...]]:
+    """The options of each loader that reads a dataset by name: the built-in
+    ones take none, a public corpus its folder and its own."""
+    return {
+        SOURCE_DEMO: (),
+        SOURCE_EXAMPLE: (),
+        SOURCE_SYNTHETIC: (),
+        **{
+            corpus.key: ("root", *(option.keyword for option in corpus.options))
+            for corpus in CORPORA
+        },
+    }
+
+
 def _bundles_raw_gaze(reading: ComparedReading) -> bool:
     """Whether a script loads a reading's samples from its built-in dataset."""
     return not reading.files.raw_gaze and reading.files.loader in _BUNDLED_RAW_GAZE
@@ -3143,7 +3157,7 @@ def _second_dataset_note(state: ViewRequest) -> str:
         pass
     elif other.files.loader:
         note += (
-            " The Python code loads it as is. The command line reads it from "
+            " The Python code calls its own loader. The command line reads it from "
             f"`{B_WORDS_PLACEHOLDER}` / `{B_FIXATIONS_PLACEHOLDER}` "
             "(`--compare-words` / `--compare-fixations`). Point those at its tables."
         )
@@ -3189,7 +3203,7 @@ def _extra_dataset_notes(state: ViewRequest) -> list[str]:
         flag = loaded.flag_letter
         if loads and files.loader and not _names_its_tables(reading):
             note += (
-                " The Python code loads it as is. The command line reads it from "
+                " The Python code calls its own loader. The command line reads it from "
                 f"`{letter}_WORDS` / `{letter}_FIXATIONS` (`--compare-words-{flag}` "
                 f"/ `--compare-fixations-{flag}`). Point those at its tables."
             )

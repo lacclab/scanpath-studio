@@ -6702,6 +6702,31 @@ _COMPARE_SOURCE_KEYS = (
 )
 
 
+def _named_loader(loader: str, options: dict[str, Any], param: str) -> ReadingFiles:
+    """The `ReadingFiles` of a built-in or public dataset, which ``param`` names
+    by ``source`` as ``figure_code`` names A's, with its loader's options."""
+    from .code_snippet import dataset_loaders
+
+    loaders = dataset_loaders()
+    if loader not in loaders:
+        raise ValueError(
+            f"{param}['source'] must be one of {', '.join(loaders)}; got {loader!r}."
+        )
+    unknown = sorted(set(options) - set(loaders[loader]))
+    if unknown:
+        takes = ", ".join(loaders[loader]) or "no other option"
+        raise ValueError(
+            f"{param} with source={loader!r} takes {takes}; got "
+            f"{', '.join(map(repr, unknown))}."
+        )
+    return ReadingFiles(
+        loader=loader,
+        loader_options=options,
+        # The sample data and the example study have samples of their own.
+        raw_gaze=() if loader in ("demo", "example") else None,
+    )
+
+
 def _snippet_compare_tables(
     options: Mapping[str, Any] | None,
     dataset: str,
@@ -6719,10 +6744,12 @@ def _snippet_compare_tables(
     options = dict(options or {})
     if not options:
         return dataset, ReadingFiles()
+    if (loader := options.pop("source", None)) is not None:
+        return dataset or f"Dataset {letter}", _named_loader(loader, options, param)
     unknown = sorted(set(options) - set(_COMPARE_SOURCE_KEYS))
     if unknown:
         raise ValueError(
-            f"{param} takes {', '.join(_COMPARE_SOURCE_KEYS)}; got "
+            f"{param} takes source or {', '.join(_COMPARE_SOURCE_KEYS)}; got "
             f"{', '.join(map(repr, unknown))}."
         )
 
@@ -6802,12 +6829,12 @@ def _snippet_extra(
     return ComparedReading(
         participant=participant,
         trial=trial,
-        screen=None if screen is None else str(screen),
+        screen=str(screen) if screen else None,
         dataset=dataset or None,
         canvas=(int(canvas[0]), int(canvas[1])) if canvas else None,
         window=_requested_window(given.get("fix_index_range")),
         slot=slot,
-        label=None if label is None else str(label),
+        label=str(label) if label else None,
         style=style,
         files=files,
     )
@@ -6906,8 +6933,11 @@ def figure_code(
             ``"word_schema"`` / ``"fix_schema"`` / ``"raw_gaze_schema"`` mappings
             (``--compare-word-schema`` and its siblings), and ``"derive"``, the
             rules that make columns from B's file names (``derive=`` in its
-            loads, ``--compare-derive``). Without ``compare_dataset``, B is named
-            ``"Dataset B"``, as ``render`` names it.
+            loads, ``--compare-derive``). For a built-in or public dataset, give
+            ``"source"`` and its loader's options instead, as for A
+            (``{"source": "potec", "root": …}``); the command still reads B from
+            tables, so it keeps the placeholders. Without ``compare_dataset``, B is
+            named ``"Dataset B"``, as ``render`` names it.
         compare_extras: Scanpaths C and D (at most two), drawn or co-animated after B
             (``extra_scanpaths=``, ``--compare-extra``). Each is a ``(participant,
             trial)`` pair, or a dict with that pair under ``"trial"`` and any of
@@ -6916,7 +6946,9 @@ def figure_code(
             [`CompareScanpath`][scanpath_studio.api.CompareScanpath] takes them. For
             one of another dataset, ``"dataset"`` names it, ``"canvas"`` is its screen
             and ``"source_options"`` says how its tables load, as ``compare_dataset``,
-            ``compare_canvas`` and ``compare_source_options`` do for B.
+            ``compare_canvas`` and ``compare_source_options`` do for B (repeat B's to
+            take C from B's dataset). One recorded as raw gaze alone is drawn unless
+            ``show_raw_gaze=False``; other samples need ``show_raw_gaze=True``.
         canvas_size: The monitor size. Defaults to the screen ``render`` assumes for the
             source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the
             same figure.
@@ -6953,7 +6985,8 @@ def figure_code(
 
     Raises:
         ValueError: An unknown ``flavor``, a key ``compare_source_options`` or one of
-            ``compare_extras`` does not take, or ``compare_extras`` without a B.
+            ``compare_extras`` does not take, or ``compare_extras`` for a figure that
+            draws no B.
         TypeError: An option the builder does not take.
 
     Examples:
@@ -6981,6 +7014,15 @@ def figure_code(
         compare_source_options, compare_dataset
     )
     extras = _snippet_extras(compare_extras)
+    # `compare_scanpaths` draws the samples of a C or D that has nothing else,
+    # unless told not to.
+    draws_extra_samples = (
+        kind == "comparison"
+        and "show_raw_gaze" not in figure_overrides
+        and any(extra.files.samples_only for extra in extras)
+    )
+    if draws_extra_samples:
+        figure_overrides["show_raw_gaze"] = True
     palette = figure_overrides.get("palette")
     if canvas_size is None:
         # `render` snaps these sources to their recorded screen while
@@ -7009,8 +7051,9 @@ def figure_code(
                 if compare_labels
                 else None
             ),
-            # Another dataset's samples alone do not say that A has any.
-            primary_raw_gaze=source in ("demo", "example")
+            # Another dataset's samples alone do not say that A has any, nor
+            # ask for the ones a built-in A brings.
+            primary_raw_gaze=(source in ("demo", "example") and not draws_extra_samples)
             or bool((source_options or {}).get("raw_gaze"))
             or all(
                 files.raw_gaze is None

@@ -2318,7 +2318,9 @@ def test_a_comparison_across_public_datasets_runs_unedited(monkeypatch, kind, da
     # `render` reads B, C and D from tables, so that half still names them.
     assert "--compare-words B_WORDS" in _one_line(code.cli)
     note = next(n for n in code.caveats if n.startswith("Scanpath B comes from"))
-    assert "The Python code loads it as is. The command line reads it from" in note
+    assert (
+        "The Python code calls its own loader. The command line reads it from" in note
+    )
 
 
 @pytest.mark.parametrize("choice", list(url_state._BUILTIN_SNIPPET_SOURCES))
@@ -3247,6 +3249,38 @@ def test_figure_code_gives_a_replays_c_its_flags_apart():
     assert "sps.CompareScanpath(('p3', 't3'), fixation_flags=" in code
 
 
+def test_figure_code_loads_c_and_b_from_a_named_dataset():
+    code = api.figure_code(
+        kind="comparison",
+        compare=("p2", "t2"),
+        compare_dataset="PoTeC",
+        compare_source_options={"source": "potec", "root": "data/mine"},
+        compare_extras=[
+            {"trial": ("p3", "t3"), "source_options": {"source": "example"}}
+        ],
+        show_raw_gaze=True,
+        flavor="both",
+    )
+    python, command = code.split("\n\nscanpath-studio render", 1)
+    assert "words_b, fixations_b = sps.load_potec(\n    'data/mine'," in python
+    assert "words_c, fixations_c = sps.load_example_data()" in python
+    assert "raw_gaze_c = sps.load_example_raw_gaze()" in python
+    assert "B_WORDS" not in python
+    assert "--compare-words B_WORDS" in _one_line(command)
+    assert "--compare-raw-gaze-c C_RAW_GAZE" in _one_line(command)
+
+
+def test_figure_code_draws_a_c_that_has_only_samples():
+    """As `render` draws it, and without the samples A has beside its fixations."""
+    c = {"trial": ("p3", "t3"), "source_options": {"raw_gaze": "c_gaze.csv"}}
+    options = {"kind": "comparison", "compare": ("p2", "t2"), "compare_extras": [c]}
+    code = api.figure_code(**options, flavor="both")
+    assert "raw_gaze=raw_gaze_c" in code
+    assert "show_raw_gaze=False" not in code and "--no-show-raw-gaze" not in code
+    assert "load_sample_raw_gaze" not in code and "--sample-raw-gaze" not in code
+    assert "show_raw_gaze=False" in api.figure_code(**options, show_raw_gaze=False)
+
+
 def test_figure_code_does_not_give_a_the_samples_only_c_has():
     code = api.figure_code(
         kind="comparison",
@@ -3266,6 +3300,14 @@ def test_figure_code_does_not_give_a_the_samples_only_c_has():
     [
         ({"compare_extras": [("p", "t")]}, "needs kind=.comparison"),
         ({"compare_extras": [("p", "t")] * 3}, "at most 2; got 3"),
+        (
+            {"compare_source_options": {"source": "nowhere"}},
+            r"compare_source_options\['source'\] must be one of demo",
+        ),
+        (
+            {"compare_source_options": {"source": "potec", "words": "w.csv"}},
+            "with source='potec' takes root",
+        ),
         ({"compare_extras": ["p:t"]}, r"compare_extras\[0\]\['trial'\]"),
         ({"compare_extras": [{"screen": "s"}]}, r"compare_extras\[0\]\['trial'\]"),
         (

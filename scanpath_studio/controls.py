@@ -4035,8 +4035,9 @@ def _render_heatmap_blur_row(
 
     The box always shows the σ in use: on Auto, the one the figure computes
     from this trial's ``fixations``, ``words`` and shown raw gaze ``samples``
-    (`plots.interpolated_sigma_px`, greyed); off, the fixed one, ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's
-    value is never written over the user's own."""
+    (`plots.interpolated_sigma_px`, greyed); off, the fixed one,
+    ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's value is
+    never written over the user's own."""
     from scanpath_studio.plots import heatmap_data_extent, interpolated_sigma_px
 
     auto, rest = current_form().check(

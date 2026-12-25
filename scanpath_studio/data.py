@@ -3393,6 +3393,9 @@ _UNPARSED_WORD_CONSEQUENCE = dict.fromkeys(
     _BOX_FIELDS, "those word boxes have no position"
 )
 
+#: What an event export writes as the position of a saccade or a blink.
+_NO_POSITION = "-"
+
 #: More than this share of a column's values unreadable reads as the wrong
 #: column rather than a few bad cells, and the warning says to choose another.
 WRONG_COLUMN_SHARE = 0.5
@@ -3646,7 +3649,19 @@ def numeric_parse_issues(
             issues.append(line)
             continue
         line += f"; {consequence}."
-        if found.thousands:
+        if (
+            fixations
+            and key in ("x", "y")
+            and found.examples == (_NO_POSITION,)
+            and not schema.get("event_type")
+        ):
+            line += (
+                f" A row with '{_NO_POSITION}' for its position is usually a "
+                "saccade or a blink, not a fixation. Export the table again with "
+                "the column that names each event (such as Category) and choose "
+                "it as Event type: those rows are then left out."
+            )
+        elif found.thousands:
             line += (
                 " The comma could be a decimal comma or a thousands separator, so "
                 "they were not converted. Re-export the table with a '.' decimal "

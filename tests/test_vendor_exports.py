@@ -136,6 +136,25 @@ class TestSmiBeGaze:
         assert _per_reading(fixations) == {("P01", "Trial001"): 6}
         assert fixations["x"].notna().all()
 
+    @pytest.mark.parametrize("event_type", [None, "Event"], ids=["unmapped", "mapped"])
+    def test_without_its_event_column_the_warning_names_the_fix(self, event_type):
+        from scanpath_studio.data import numeric_parse_issues
+
+        table = pd.read_csv(BEGAZE_EVENTS, sep="\t").rename(
+            columns={"Category": "Event"}
+        )
+        x = "Fixation Position X [px]"
+        issues = numeric_parse_issues(
+            table, {"x": x, "event_type": event_type}, table="Fixations"
+        )
+        assert len(issues) == 1
+        assert ("usually a saccade or a blink" in issues[0]) is (event_type is None)
+        assert ("correct those cells" in issues[0]) is (event_type is not None)
+        # Another text among them is not that: the cells are what is wrong.
+        table.loc[0, x] = "n/a?"
+        (issue,) = numeric_parse_issues(table, {"x": x}, table="Fixations")
+        assert "saccade" not in issue
+
     def test_each_eye_reads_as_its_own_scanpath(self):
         with pytest.warns(UserWarning, match="not fixations"):
             data = sps.load_scanpath_data(

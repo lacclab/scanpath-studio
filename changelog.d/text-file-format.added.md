@@ -1,0 +1,1 @@
+Text files separated by spaces, without column names, or in another encoding can be imported: *File format* under each upload sets this with a preview, as do `delimiter=`, `header=`, `encoding=` and `--delimiter`, `--no-header`, `--encoding`; `.dat` files are accepted, and a file that is not UTF-8 is pointed out.

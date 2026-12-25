@@ -86,6 +86,7 @@ scanpath_studio/
 │  │                     and normalizing a mapped (words, fixations) pair (`normalize_pair`)
 │  ├─ fields.py          the `label | field` row primitive shared by the rail, the wizard and the subtabs
 │  ├─ wizard.py          the ➕ Add-dataset wizard (and dataset naming, rename, removal)
+│  ├─ table_options_ui.py *File format*, *Missing-value codes* and *Remove repeated rows*, for Add and Edit
 │  ├─ wizard_shell.py    the wizard's part registry (`STEPS`) and ✏️ Edit dataset's (`EDITOR_STEPS`)
 │  ├─ dataset_table.py   the pure row model behind 📂 Available datasets
 │  ├─ empty_start.py     the desktop's first visit with no dataset open: `opens_empty()` and the "Open your recordings" panel
@@ -132,6 +133,12 @@ scanpath_studio/
 │  ├─ column_names.py    the dataset's own column names behind the canonical ones
 │  ├─ source_tables.py   the copy of the files a dataset was added from, which ✏️ Edit dataset
 │  │                     reads again, and the one conversion (normalize + harmonize) Add and Edit run
+│  ├─ text_files.py      how a text table is written (encoding, separator, a row of names or not), and
+│  │                     rewriting one the readers would misread
+│  ├─ r_files.py         an R data file's tables as the readers take them: which one a read is for, and
+│  │                     the last files' tables kept so one import parses a file once
+│  ├─ rda.py             the R serialization reader behind it, in place of AGPL pyreadr
+│  ├─ table_cleaning.py  missing-value codes and repeated rows: finding them, and cleaning a table
 │  ├─ derive_rules.py    *Extract IDs from file names or columns* as code writes it: the `derive=` / `--derive`
 │  │                     rules, read into the import screen's own lines and applied the same way
 │  ├─ setup_file.py      the import screen's *Download setup file*, read for `setup_file=` /

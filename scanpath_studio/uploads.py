@@ -52,7 +52,13 @@ from scanpath_studio.data import (
     uploaded_files_total_bytes,
     zip_member_split,
 )
-from scanpath_studio.data_fields import FIELD, Place, TableKind, TableName
+from scanpath_studio.data_fields import (
+    FIELD,
+    TEXT_FORMAT_KEYS,
+    Place,
+    TableKind,
+    TableName,
+)
 from scanpath_studio.debug_log import timed
 from scanpath_studio.icons import md_literal
 from scanpath_studio.keyword_check import check_keywords
@@ -68,7 +74,9 @@ from scanpath_studio.source_tables import (
     converted,
     read_as_text,
 )
-from scanpath_studio.upload_ui import say_read_error
+from scanpath_studio.text_files import AUTOMATIC, TextFormat, text_format
+from scanpath_studio.upload_ui import say_read_error, say_read_note
+from scanpath_studio.widget_model import discard_editor_value
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from streamlit.delta_generator import DeltaGenerator
@@ -310,25 +318,29 @@ def _read_uploaded_table_cached(
     chosen: tuple[Any, ...] = (),
     text_column: str | None = None,
     identity: tuple[Any, ...] = (),
+    *,
+    form: TextFormat = AUTOMATIC,
 ) -> pd.DataFrame:
     try:
         _uploaded.seek(0)
     except Exception:
         pass
     if kind is None:
-        return stamp_source(read_table(_uploaded))
+        return stamp_source(read_table(_uploaded, text_format=form))
     if kind == "raw_gaze":
         # Every column, ``identity`` as text (`_upload_read`).
-        return stamp_source(read_table(_uploaded, plan=ReadPlan(identity=identity)))
+        return stamp_source(
+            read_table(_uploaded, plan=ReadPlan(identity=identity), text_format=form)
+        )
     # Parse only the columns the mapping, the registry and the user's
     # own picks need. `kind` and `chosen` are part of the cache key, so naming
     # a new column simply re-reads the file under the new plan. `kind` also
     # picks a mixed zip's members.
-    header = read_table_columns(_uploaded, kind=kind)
+    header = read_table_columns(_uploaded, kind=kind, text_format=form)
     plan = upload_read_plan(
         header, kind, chosen=chosen, text_column=text_column, identity=identity
     )
-    return stamp_source(read_table(_uploaded, plan=plan, kind=kind))
+    return stamp_source(read_table(_uploaded, plan=plan, kind=kind, text_format=form))
 
 
 @st.cache_data(
@@ -341,6 +353,8 @@ def _read_uploaded_tables_cached(
     chosen: tuple[Any, ...] = (),
     text_column: str | None = None,
     identity: tuple[Any, ...] = (),
+    *,
+    form: TextFormat = AUTOMATIC,
 ) -> pd.DataFrame:
     for f in _uploaded_list:
         try:
@@ -355,7 +369,11 @@ def _read_uploaded_tables_cached(
                 header, kind, chosen=chosen, text_column=text_column, identity=identity
             )
 
-    return stamp_source(read_tables(list(_uploaded_list), plan_for=plan_for, kind=kind))
+    return stamp_source(
+        read_tables(
+            list(_uploaded_list), plan_for=plan_for, kind=kind, text_format=form
+        )
+    )
 
 
 #: Session keys naming a source column the user has picked: every mapping
@@ -423,6 +441,7 @@ def upload_header(
     *,
     multi: bool,
     kind: TableName | None = None,
+    form: TextFormat = AUTOMATIC,
 ) -> list[str]:
     """Every column name across an upload, in first-seen order.
 
@@ -437,7 +456,7 @@ def upload_header(
     header: list[str] = []
     for source in sources:
         columns = _upload_columns_cached(
-            source, _uploaded_file_key(source), _cache_kind(kind)
+            source, _uploaded_file_key(source), _cache_kind(kind), form
         )
         header.extend(c for c in columns if c not in header)
     return header
@@ -454,13 +473,14 @@ def _upload_columns_cached(
     _uploaded: UploadedFile,
     file_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
     kind: TableName | None = None,
+    form: TextFormat = AUTOMATIC,
 ) -> list[str]:
     """One uploaded file's column names, read once per file (the header pass).
 
     Archives may need to decompress a member to inspect its schema. Keep that
     work, and the workbook header pass, off subsequent mapping reruns.
     """
-    return read_table_columns(_uploaded, kind=kind)
+    return read_table_columns(_uploaded, kind=kind, text_format=form)
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
@@ -468,12 +488,13 @@ def _zip_split_cached(
     _uploaded: UploadedFile,
     file_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
     kind: TableName | None,
+    form: TextFormat = AUTOMATIC,
 ) -> str:
     """The note an upload row shows when its zip mixes fixation and
     interest-area reports: which members it used, which it left out.
     Empty for anything else."""
     try:
-        return zip_member_split(_uploaded, kind).message()
+        return zip_member_split(_uploaded, kind, text_format=form).message()
     except Exception:  # the read itself reports an unreadable archive
         return ""
 
@@ -483,9 +504,10 @@ def _upload_sample_cached(
     _uploaded: UploadedFile,
     file_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
     kind: TableName | None,
+    form: TextFormat = AUTOMATIC,
 ) -> pd.DataFrame:
     """The first rows of one upload, every column parsed."""
-    return read_table_sample(_uploaded, kind=kind)
+    return read_table_sample(_uploaded, kind=kind, text_format=form)
 
 
 def upload_sample(state_prefix: str, kind: TableName | None) -> pd.DataFrame:
@@ -496,11 +518,18 @@ def upload_sample(state_prefix: str, kind: TableName | None) -> pd.DataFrame:
     first = next((f for f in files if f is not None), None)
     if first is None or not hasattr(first, "read"):
         return pd.DataFrame()
-    return _upload_sample_cached(first, _uploaded_file_key(first), _cache_kind(kind))
+    return _upload_sample_cached(
+        first,
+        _uploaded_file_key(first),
+        _cache_kind(kind),
+        upload_text_format(state_prefix),
+    )
 
 
 def upload_zip_notes(
-    uploaded: UploadedFile | Sequence[UploadedFile] | None, kind: TableName | None
+    uploaded: UploadedFile | Sequence[UploadedFile] | None,
+    kind: TableName | None,
+    form: TextFormat = AUTOMATIC,
 ) -> list[str]:
     """One note per zip in an upload that left members out for ``kind``."""
     if kind is None or not uploaded:
@@ -509,10 +538,31 @@ def upload_zip_notes(
     notes = []
     for f in files:
         if str(getattr(f, "name", "")).lower().endswith(".zip"):
-            note = _zip_split_cached(f, _uploaded_file_key(f), _cache_kind(kind))
+            note = _zip_split_cached(f, _uploaded_file_key(f), _cache_kind(kind), form)
             if note:
                 notes.append(note)
     return notes
+
+
+def upload_text_format(state_prefix: str) -> TextFormat:
+    """How the text files in the upload box ``state_prefix`` are written, as
+    its *File format* settings say. Raises ``ValueError`` for a setting, as a
+    setup file may hold one, that names no format."""
+    return text_format(
+        {key: st.session_state.get(f"{state_prefix}_{key}") for key in TEXT_FORMAT_KEYS}
+    )
+
+
+def forget_removed_file_format(state_prefix: str, *, holds_files: bool) -> None:
+    """Drop the *File format* settings of a box whose files were all removed:
+    they describe those files, not the next ones. Settings a setup filled in
+    before any file was added stay."""
+    marker = f"_{state_prefix}_held_files"
+    if holds_files:
+        st.session_state[marker] = True
+    elif st.session_state.pop(marker, False):
+        for key in TEXT_FORMAT_KEYS:
+            discard_editor_value(f"{state_prefix}_{key}")
 
 
 def uploaded_header(state_prefix: str) -> list[Any]:
@@ -594,6 +644,7 @@ def read_uploaded_frame(**box: Unpack[UploadBox]) -> pd.DataFrame:
         label_visibility=box.get("label_visibility", "visible"),
         max_upload_size=upload_limit_mb(),
     )
+    forget_removed_file_format(state_prefix, holds_files=bool(uploaded))
     if not uploaded or _large_upload_declined(uploaded, messages, state_prefix):
         return pd.DataFrame()
     files = _files(uploaded, multi=multi)
@@ -627,6 +678,19 @@ def read_uploaded_frame(**box: Unpack[UploadBox]) -> pd.DataFrame:
     return frame
 
 
+def _large_for_host(uploaded: UploadedFile | Sequence[UploadedFile]) -> bool:
+    """Whether an upload is read only once the user opts in to it."""
+    return upload_exceeds_limit(uploaded) and not is_loopback_url(
+        str(st.context.url or "")
+    )
+
+
+def large_upload_waits(files: Sequence[UploadedFile], state_prefix: str) -> bool:
+    """Whether a table's large files are unread, *Load it anyway* not ticked."""
+    ticked = st.session_state.get(f"{state_prefix}_load_large") is True
+    return not ticked and _large_for_host(files)
+
+
 def _large_upload_declined(
     uploaded: UploadedFile | Sequence[UploadedFile],
     messages: DeltaGenerator,
@@ -640,7 +704,7 @@ def _large_upload_declined(
     locally there is no such ceiling, and the "Load it anyway" tick would be
     a step between the user and their own data on their own machine. Same
     loopback test the wizard's "run locally" tip uses."""
-    if not upload_exceeds_limit(uploaded) or is_loopback_url(str(st.context.url or "")):
+    if not _large_for_host(uploaded):
         return False
     mb = uploaded_files_total_bytes(uploaded) / (1024 * 1024)
     messages.warning(
@@ -692,7 +756,10 @@ def _warn_of_mapping_drift(
     differences = []
     for source in files:
         header = _upload_columns_cached(
-            source, _uploaded_file_key(source), _cache_kind(kind)
+            source,
+            _uploaded_file_key(source),
+            _cache_kind(kind),
+            upload_text_format(state_prefix),
         )
         differences.extend(compare_file_mapping(source.name, header, mapping))
     if differences:
@@ -715,7 +782,7 @@ def _say_read_notes(
     if sheet := frame.attrs.get("source_worksheet"):
         messages.caption(f"Read worksheet {md_literal(str(sheet))}.")
     for note in pop_read_notes(frame):
-        messages.warning(f"**{named}**: {note}" if named else note)
+        say_read_note(messages, note, named)
     if frame.empty and len(frame.columns):
         # Readable, so no error; but with no rows the table counts as not
         # uploaded, and the footer's reason for a disabled ✅ Add dataset
@@ -748,16 +815,17 @@ def _upload_read(
     raw_gaze: bool = False,
 ) -> _UploadRead:
     """What the upload box ``state_prefix`` reads its files for now."""
+    form = upload_text_format(state_prefix)
     if raw_gaze:
         # The ids picked and those auto-detection proposes, resolved here, so
         # fields that come to hold the proposals read nothing again.
-        header = upload_header(uploaded, multi=False, kind=kind)
+        header = upload_header(uploaded, multi=False, kind=kind, form=form)
         proposed = identity_text_plan(header, kind="raw_gaze").identity
         picked = _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header)
         return _UploadRead([], (), None, tuple(sorted({*proposed, *picked})))
     if kind is None:
         return _UploadRead([], (), None, ())
-    header = upload_header(uploaded, multi=multi, kind=kind)
+    header = upload_header(uploaded, multi=multi, kind=kind, form=form)
     # The word-text column the user mapped by hand (the mapping widget's own
     # key) is the one to read verbatim, not the proposed one.
     picked = st.session_state.get(f"{state_prefix}_text")
@@ -793,9 +861,10 @@ def upload_text_columns(
     if raw_gaze or kind is None:
         return frozenset(read.identity)
     files = _files(uploaded, multi=multi)
+    form = upload_text_format(state_prefix)
     return read_as_text(
         upload_read_plan(
-            _upload_columns_cached(f, _uploaded_file_key(f), _cache_kind(kind)),
+            _upload_columns_cached(f, _uploaded_file_key(f), _cache_kind(kind), form),
             kind,
             chosen=read.chosen,
             text_column=read.text_column,
@@ -825,9 +894,14 @@ def _read_upload(
     header, chosen, text_column, identity = read
     st.session_state[f"{state_prefix}_header"] = header
     files = _files(uploaded, multi=multi)
+    form = upload_text_format(state_prefix)
     if raw_gaze:
         return _read_uploaded_table_cached(
-            files[0], _uploaded_file_key(files[0]), kind="raw_gaze", identity=identity
+            files[0],
+            _uploaded_file_key(files[0]),
+            kind="raw_gaze",
+            identity=identity,
+            form=form,
         )
     if multi:
         return _read_uploaded_tables_cached(
@@ -837,6 +911,7 @@ def _read_upload(
             chosen=chosen,
             text_column=text_column,
             identity=identity,
+            form=form,
         )
     return _read_uploaded_table_cached(
         files[0],
@@ -845,6 +920,7 @@ def _read_upload(
         chosen=chosen,
         text_column=text_column,
         identity=identity,
+        form=form,
     )
 
 

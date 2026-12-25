@@ -436,8 +436,7 @@ def test_inline_imgload_outside_the_experiment_is_refused(tmp_path):
 
 def test_frames_load_in_the_app_pipeline(tmp_path):
     t = _tables(write_experiment(tmp_path), tmp_path)
-    # The app's multipart check refuses a screen that is in one table only, so
-    # the question screen (fixations, no words) is left out here.
+    # Only the screens in both tables: the question screen has no words.
     worded = t.fixations.merge(
         t.words[["trial_id", "screen_id"]].drop_duplicates(), how="inner"
     )

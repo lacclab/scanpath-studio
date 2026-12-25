@@ -36,6 +36,7 @@ from scanpath_studio import (
     dialogs,
     loading,
     progress,
+    table_options_ui,
 )
 from scanpath_studio.column_names import (
     CONVERTED,
@@ -81,6 +82,7 @@ from scanpath_studio.data import (
     identity_text_plan,
     normalize,
     note_reading_texts,
+    pop_read_notes,
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
@@ -91,6 +93,7 @@ from scanpath_studio.data import (
     screen_fractions,
     trial_id_series,
     trial_identity_scope,
+    trial_identity_warning,
     trial_mapping_columns,
     unplaced_fixations_issue,
     user_columns,
@@ -106,6 +109,7 @@ from scanpath_studio.data_fields import (
     FIELD,
     ROW_WORD_ORDER,
     SCREEN_SIZE_KEY,
+    TABLE_SETTING_KEYS,
     UNIT_KEYS,
     TableKind,
     TableName,
@@ -127,15 +131,15 @@ from scanpath_studio.mapping_ui import (
     WORD_FIELD_SPECS,
     column_mapping_in_state,
     column_mapping_ui,
+    field_head,
     mapping_choices,
     mapping_sources,
     render_mapping_copy,
     time_unit_picker,
 )
 from scanpath_studio.multipart import (
-    ScreensWithoutFixationsWarning,
-    screens_without_fixations,
-    screens_without_fixations_notice,
+    ScreenGapWarning,
+    screen_gap_warnings,
 )
 from scanpath_studio.session_keys import (
     SETUP_PROVENANCE_STATE_KEY,
@@ -163,6 +167,13 @@ from scanpath_studio.source_tables import (
     stored_entry,
 )
 from scanpath_studio.styles import mapping_menu_css
+from scanpath_studio.table_cleaning import mapped_without_codes
+from scanpath_studio.text_files import TextFormat, format_settings
+from scanpath_studio.upload_ui import say_read_note
+from scanpath_studio.uploads import (
+    forget_removed_file_format,
+    upload_text_format,
+)
 from scanpath_studio.widget_model import (
     discard_editor_value,
 )
@@ -172,6 +183,7 @@ if TYPE_CHECKING:
     from types import ModuleType
 
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.runtime.uploaded_file_manager import UploadedFile
 
     from scanpath_studio.experimental_setup import SetupSnapshot
 
@@ -427,8 +439,7 @@ def _harmonize_noting_join(
     rewrites: list[Any] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``harmonize_frames``, keeping its ``StimulusJoinWarning`` and
-    ``ScreensWithoutFixationsWarning`` for the page
-    (`_noting_join`). The columns whose values it changed (``data.Rewrite``)
+    ``ScreenGapWarning`` for the page (`_noting_join`). The columns whose values it changed (``data.Rewrite``)
     go into ``rewrites``."""
     words, fixations, _join, changed = _noting_join(
         lambda: harmonize_frames_reporting(words, fixations)
@@ -439,8 +450,8 @@ def _harmonize_noting_join(
 
 
 def _noting_join(build: Callable[[], _Built]) -> _Built:
-    """``build()``, keeping a ``StimulusJoinWarning`` or
-    ``ScreensWithoutFixationsWarning`` it raises for the page.
+    """``build()``, keeping a ``StimulusJoinWarning`` or ``ScreenGapWarning``
+    it raises for the page.
 
     ✅ Save changes reruns as soon as it saves, so a warning would only reach
     the server's terminal; this parks its text under
@@ -451,9 +462,7 @@ def _noting_join(build: Callable[[], _Built]) -> _Built:
         result = build()
     notices = []
     for record in caught:
-        if issubclass(
-            record.category, (StimulusJoinWarning, ScreensWithoutFixationsWarning)
-        ):
+        if issubclass(record.category, (StimulusJoinWarning, ScreenGapWarning)):
             notices.append(str(record.message))
         else:
             warnings.warn_explicit(
@@ -823,7 +832,11 @@ def _with_dataset_screen(
         if table_key in added:
             raw = st.session_state.get(_added_raw_key(name, table_key))
             fractional = isinstance(raw, pd.DataFrame) and (
-                screen_fractions(raw, schema) is not None
+                screen_fractions(
+                    mapped_without_codes(TableKind(table_key), raw, schema, ("x", "y")),
+                    schema,
+                )
+                is not None
             )
         else:
             fractional = SCREEN_SIZE_KEY in (saved.get(table_key) or {})
@@ -904,7 +917,7 @@ def _remapped_entry(
         )
         earlier = ColumnNames.from_payload(new_names.get(table_key))
         recipe_schemas[table_key], missing = source_schema(schema, earlier)
-        new_schemas[table_key], recipe_schemas[table_key] = _kept_event_type(
+        new_schemas[table_key], recipe_schemas[table_key] = _kept_read_settings(
             schema,
             recipe_schemas[table_key],
             (stored.get("schemas") or {}).get(table_key),
@@ -989,18 +1002,28 @@ def _remapped_entry(
     return new_entry
 
 
-def _kept_event_type(
+def _reading_settings(schema: Mapping[str, Any] | None) -> dict[str, Any]:
+    """How ``schema`` says its table's files are read and cleaned."""
+    return {k: v for k, v in (schema or {}).items() if k in TABLE_SETTING_KEYS}
+
+
+def _kept_read_settings(
     schema: dict[str, Any],
     recipe_schema: dict[str, Any] | None,
     stored_schema: dict[str, Any] | None,
     stored_recipe: dict[str, Any] | None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """``schema`` and its ``recipe_schema`` with the *Event type* the dataset
-    was loaded with, when the edit left it blank.
+    was loaded with, when the edit left it blank, and with how its files were
+    read and cleaned (`data_fields.TABLE_SETTING_KEYS`).
 
     The stored frame holds only the rows that mapping kept, and not its
     column, so the edit cannot show it; it still applies, and a script
     reading the files (Share → Code) needs it to read the same rows."""
+    settings = _reading_settings(stored_schema)
+    schema = {**schema, **settings}
+    if recipe_schema is not None:
+        recipe_schema = {**recipe_schema, **settings}
     applied = (stored_schema or {}).get("event_type")
     if schema.get("event_type") or not applied:
         return schema, recipe_schema
@@ -1094,8 +1117,14 @@ def _converted_entry(
     notices = []
     if result.join is not None and result.join.needs_warning:
         notices.append(result.join.describe())
-    if missing := screens_without_fixations(result.words, result.fixations):
-        notices.append(screens_without_fixations_notice(missing))
+    notices += [
+        str(said)
+        for said in screen_gap_warnings(
+            result.words,
+            result.fixations,
+            words_noted=result.join is not None and bool(result.join.unmatched),
+        )
+    ]
     if notices:
         st.session_state[STIMULUS_JOIN_NOTICE_KEY] = notices
     if "raw_gaze" in added and (
@@ -1123,15 +1152,16 @@ def _added_kept_table(name: str, table_key: TableName) -> KeptTable | None:
         return None
     read_kind = table_key if table_key in ("words", "fixations") else None
     files = [KeptFile(str(f.name), f.getvalue()) for f in uploads]
+    form = upload_text_format(f"remap_{name}_{table_key}_add")
     return KeptTable(
         token=new_token(),
-        columns=file_columns(files, read_kind),
+        columns=file_columns(files, read_kind, form),
         # `_render_missing_table_uploads` reads even one file as several.
         multi=True,
         read_kind=read_kind,
         # What the upload box read as text, each file planned over its header.
         as_text=read_as_text(
-            _added_table_plan(name, table_key, file_columns((f,), read_kind))
+            _added_table_plan(name, table_key, file_columns((f,), read_kind, form))
             for f in files
         ),
         files=pack_files(files),
@@ -1202,8 +1232,8 @@ def _kept_head(
     (`source_tables.read_kept_table`'s head), kept while the editor is open:
     what its fields and the preview's rows read, for the edited mapping and
     the one in force. A read reports, which shows the loading card around it
-    (`_copy_card`): a zip, a workbook or a Parquet or Feather file is
-    decompressed whole."""
+    (`_copy_card`): a zip, a workbook or a Parquet, Feather or R data
+    file is decompressed whole."""
 
     def read() -> SourceTable:
         progress.report(detail=TABLE_LABELS.get(str(kind), str(kind)))
@@ -1426,6 +1456,8 @@ def _render_missing_table_uploads(
             max_upload_size=upload_limit_mb(),
         )
         signature_key = f"_remap_add_file_{name}_{table_key}"
+        prefix = f"remap_{name}_{table_key}_add"
+        forget_removed_file_format(prefix, holds_files=bool(uploads))
         if not uploads:
             # Clearing the uploader clears what it produced, or Save would
             # attach a table the user has just taken off the screen.
@@ -1443,11 +1475,12 @@ def _render_missing_table_uploads(
             or (upload.name, getattr(upload, "size", None))
             for upload in uploads
         )
+        form = upload_text_format(prefix)
         held = st.session_state.get(signature_key)
         current = st.session_state.get(raw_key)
         stale = not (
             isinstance(held, tuple)
-            and held[0] == files
+            and held[0] == (files, form)
             and isinstance(current, pd.DataFrame)
             and held[1] == _literal_columns(name, table_key, current.columns)
         )
@@ -1460,28 +1493,54 @@ def _render_missing_table_uploads(
                     ),
                     # A zip of both EyeLink reports, read for one.
                     kind=table_key if table_key in ("words", "fixations") else None,
+                    text_format=form,
                 )
                 literal = _literal_columns(name, table_key, fresh.columns)
                 # Named by what decides re-reading it, so the per-rerun
                 # fingerprints (the editor's *Estimate from my data* above all)
                 # never hash a table that can run to millions of rows.
                 assign_fingerprint(
-                    fresh, ("editor-added", name, table_key, files, literal)
+                    fresh, ("editor-added", name, table_key, files, form, literal)
                 )
                 st.session_state[raw_key] = fresh
-                st.session_state[signature_key] = (files, literal)
+                notes = pop_read_notes(fresh)
+                st.session_state[signature_key] = ((files, form), literal, notes)
             except Exception as exc:  # unreadable file — say so, keep the page
                 st.session_state.pop(raw_key, None)
                 box.error(
                     "Could not read that file. Check that it is a CSV, TSV, "
-                    f"Parquet or Excel table with one header row. ({exc})"
+                    f"Parquet, Excel or R data table. ({exc})"
                 )
+                _added_file_format(box, prefix, table_key, uploads, form)
                 continue
         raw = st.session_state.get(raw_key)
         if isinstance(raw, pd.DataFrame) and not raw.empty:
             box.caption(f"{len(raw):,} rows · {plural(len(raw.columns), 'column')}.")
+            for note in st.session_state[signature_key][2]:
+                say_read_note(box, note)
+            _added_file_format(box, prefix, table_key, uploads, form)
+            table_options_ui.file_format_hints(
+                box, prefix, uploads, columns=list(raw.columns), form=form
+            )
             added[table_key] = raw
     return added
+
+
+def _added_file_format(
+    box: DeltaGenerator,
+    prefix: str,
+    table_key: TableName,
+    files: Sequence[UploadedFile],
+    form: TextFormat,
+) -> None:
+    """The *File format* menu of a table being added."""
+    table_options_ui.file_format_menu(
+        box,
+        prefix,
+        files,
+        kind=None if table_key == "raw_gaze" else table_key,
+        form=form,
+    )
 
 
 #: The mapping fields whose source columns are read as literal text: the ids
@@ -1734,11 +1793,16 @@ def _copy_table_mapping(
             target.names is None or target.names.kind_of(mapped[0]) != CONVERTED
         ):
             matched[unit] = schema[unit]
+    if target.names is None:
+        # Over the files themselves, what cleaned the other dataset's rows
+        # cleans these; how its files were written says nothing of these.
+        matched.update(table_options_ui.cleaning_settings(schema))
     if kind is TableKind.WORDS:
         _match_word_box(schema, matched, skipped, normalized=target.names is not None)
     if not any(matched.values()):
         return {}, skipped
-    return mapping_choices(kind, matched, wizard=False), skipped
+    picks = mapping_choices(kind, matched, wizard=False)
+    return {**picks, **table_options_ui.cleaning_settings(matched)}, skipped
 
 
 def _match_word_box(
@@ -2022,14 +2086,19 @@ def _draw_leftover_fields(
         ]
         for table in grid.frames
     }
+    # How a table's rows are cleaned applies to its files, so a table stored
+    # without them has nothing left to clean.
+    cleaned = {table: 0 if table in grid.normalized else 2 for table in grid.frames}
     leftovers = [
-        (table, rest, timed[table]) for table, rest in leftovers if rest or timed[table]
+        (table, rest, timed[table])
+        for table, rest in leftovers
+        if rest or timed[table] or cleaned[table]
     ]
     if not leftovers:
         return
     fold = st.expander("More fields")
     for table, rest, units in leftovers:
-        slots = len(rest) + len(units)
+        slots = len(rest) + len(units) + cleaned[table]
         rows = [
             fold.columns(_EDIT_ROW_W, gap="small", vertical_alignment="top")
             for _ in range(-(-slots // 5))
@@ -2050,6 +2119,31 @@ def _draw_leftover_fields(
                 column=pending[table][field],
                 proposed=grid.proposals[table],
             )
+        if cleaned[table]:
+            pending[table].update(
+                _cleaning_cells(
+                    cells[slots - 2 : slots],
+                    grid.prefixes[table],
+                    grid.proposals[table],
+                )
+            )
+        if table in grid.added:
+            # A table already here keeps the format it was added with.
+            pending[table].update(
+                format_settings(upload_text_format(grid.prefixes[table]))
+            )
+
+
+def _cleaning_cells(
+    cells: Sequence[DeltaGenerator], prefix: str, saved: Mapping[str, Any]
+) -> dict[str, Any]:
+    """A table's *Missing-value codes* and *Remove repeated rows*, starting
+    from its ``saved`` mapping; returns the settings they hold."""
+    codes, repeated = cells
+    table_options_ui.missing_codes_field(codes, prefix, saved)
+    field_head(repeated, f"{prefix}_repeated_head", "Repeated rows", None)
+    table_options_ui.repeated_rows_box(repeated, prefix, saved)
+    return table_options_ui.cleaning_in_state(prefix, saved)
 
 
 def _kept_frames(
@@ -3588,13 +3682,16 @@ def _setup_file_mapping(
         if not isinstance(schema, dict):
             continue
         label = _SETUP_TABLE_NAMES[table]
+        # How the files were read, which the editor shows but does not map.
+        stored_settings = _reading_settings((stored.get("schemas") or {}).get(table))
         if table in from_files:
-            source: dict[str, Any] = dict(schema)
+            source: dict[str, Any] = {**stored_settings, **schema}
         else:
             source, table_notes = _restated_in_file_names(
                 label, schema, names_by_table.get(table), field_specs
             )
             notes.extend(table_notes)
+            source = {**source, **stored_settings}
         if (
             table == "words"
             and box_formats.get(table)
@@ -3853,6 +3950,8 @@ def render_trial_identity_section() -> None:
             f"Checked {scope}. No signs of merged readings were found.",
             icon=ICONS["success"],
         )
+    elif report.get("copied_rows"):
+        st.warning(trial_identity_warning(report), icon=ICONS["warning"])
     else:
         st.warning(
             f"**{affected:,} of {scope} {'looks' if affected == 1 else 'look'} like more than one reading.** "

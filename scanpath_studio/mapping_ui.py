@@ -36,6 +36,7 @@ from .data_fields import (
     FIELD,
     FORM_ORDER,
     ROW_WORD_ORDER,
+    TABLE_SETTING_KEYS,
     TIME_UNITS,
     UNIT_SUFFIX,
     Place,
@@ -184,6 +185,8 @@ def mapping_choices(
             choices[unit_key(key)] = str(unit).lower() if unit else None
     if kind is TableKind.WORDS and any(choices.get(k) for k in _ALL_BOX_KEYS):
         choices["box_format"] = _default_box_format(choices)
+    if wizard:
+        choices.update({key: schema.get(key) for key in sorted(TABLE_SETTING_KEYS)})
     return choices
 
 
@@ -533,7 +536,10 @@ def forget_mapping_for_other_table(
         return
     keys = _mapping_state_keys(state_key_prefix, field_specs)
     if previous[0] != dataset:
-        for key in keys:
+        # How the table's files are written and cleaned names no column, so it
+        # stays when only the columns change.
+        settings = [f"{state_key_prefix}_{key}" for key in sorted(TABLE_SETTING_KEYS)]
+        for key in (*keys, *settings):
             st.session_state.pop(key, None)
             st.session_state.get(TOUCHED_FIELDS_KEY, set()).discard(key)
         # The stashed upload header is the other dataset's file too, and
@@ -944,12 +950,16 @@ MORE_FIELD_NAMES = {
 }
 
 
-def more_fields_title(keys: Collection[str], *, time_fields: int) -> str:
+def more_fields_title(
+    keys: Collection[str], *, time_fields: int, missing_codes: bool = False
+) -> str:
     """The *More fields* fold's title: the fields under it, then the time
-    units when the table has a time field."""
+    units when the table has a time field, then the missing-value codes."""
     names = dict.fromkeys(MORE_FIELD_NAMES[key] for key in keys)
     if time_fields:
         names["time units" if time_fields > 1 else "time unit"] = None
+    if missing_codes:
+        names["missing-value codes"] = None
     return "More fields: " + ", ".join(names) if names else "More fields"
 
 

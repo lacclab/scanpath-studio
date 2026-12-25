@@ -86,8 +86,8 @@ def _set_screen_ids(out: pd.DataFrame, *, has_id: bool) -> None:
     # `stable_id`, not a plain `.astype(str)`: a whole-number screen_id
     # reads as float64 the moment any OTHER row anywhere in that column is
     # missing, so one report's `"1"` becomes another's `"1.0"` and
-    # `validate_matching_parts` below rejects every screen as an orphan
-    # even though both sides recorded the same one.
+    # `validate_matching_parts` below finds no screen in common even though
+    # both sides recorded the same one.
     # Imported locally — `data.py` imports from this module, so a
     # module-level import would cycle.
     from .data import stable_id
@@ -375,14 +375,28 @@ def part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
     )
 
 
-class ScreensWithoutFixationsWarning(UserWarning):
+class ScreenGapWarning(UserWarning):
+    """Some screens are in one table only, and load as they are.
+
+    A ``UserWarning``, so the API and the CLI see it; its own class so the
+    add-dataset wizard and ✏️ Edit dataset can show it on the page."""
+
+
+class ScreensWithoutFixationsWarning(ScreenGapWarning):
     """Some screens have word boxes but no fixations.
 
-    A screen the eye tracker did not record — or one the reader never looked
-    at — is a gap in the data, not a mapping mistake: the screen loads with its
+    A screen the eye tracker did not record, or one the reader never looked
+    at, is a gap in the data, not a mapping mistake: the screen loads with its
     word boxes and an empty fixation layer, as a trial only the Words table has
-    does. A ``UserWarning``, so the API and the CLI see it; its own class so
-    the add-dataset wizard and ✏️ Edit dataset can show it on the page."""
+    does."""
+
+
+class ScreensWithoutWordsWarning(ScreenGapWarning):
+    """Some screens have fixations but no word boxes.
+
+    Word boxes are often made for the passage and not for the question or
+    rating screens around it. Such a screen loads with its fixations and no
+    words, as a trial only the Fixations table has does."""
 
 
 #: A screen's ``(participant, trial, screen)`` key.
@@ -419,47 +433,96 @@ def screens_without_fixations(
     return found[1] if found else []
 
 
+def _gap_notice(parts: list[Part], *, has: str, lacks: str) -> str:
+    """What the load says about ``parts``, screens that have ``has`` in one
+    table and no ``lacks`` in the other."""
+    count = len(parts)
+    more = f" and {count - 3:,} more" if count > 3 else ""
+    noun, loads = (
+        ("screen has", "It loads with its")
+        if count == 1
+        else ("screens have", "They load with their")
+    )
+    return (
+        f"{count:,} {noun} {has} but no {lacks} ({_screens(parts)}{more}). "
+        f"{loads} {has} and no {lacks}."
+    )
+
+
 def screens_without_fixations_notice(parts: list[Part]) -> str:
     """What the load says about screens with word boxes but no fixations."""
-    more = f" and {len(parts) - 3} more" if len(parts) > 3 else ""
-    if len(parts) == 1:
-        noun, loads, recorded = "screen has", "It loads with its", "that screen was"
-    else:
-        noun, loads, recorded = (
-            "screens have",
-            "They load with their",
-            "those screens were",
-        )
+    recorded = "that screen was" if len(parts) == 1 else "those screens were"
     return (
-        f"{len(parts)} {noun} word boxes but no fixations "
-        f"({_screens(parts)}{more}). {loads} word boxes and no fixations. If "
-        f"{recorded} recorded, check that **Screen ID** names the same screens "
+        f"{_gap_notice(parts, has='word boxes', lacks='fixations')} If {recorded} "
+        "recorded, check that **Screen ID** names the same screens in both tables."
+    )
+
+
+def screens_without_words_notice(parts: list[Part]) -> str:
+    """What the load says about screens with fixations but no word boxes."""
+    return (
+        f"{_gap_notice(parts, has='fixations', lacks='word boxes')} If the Words "
+        "table has their boxes, check that **Screen ID** names the same screens "
         "in both tables."
     )
 
 
-def validate_matching_parts(words: pd.DataFrame, fixations: pd.DataFrame) -> None:
-    """Reject fixations on a screen the Words table has no boxes for.
+def screen_gap_warnings(
+    words: pd.DataFrame, fixations: pd.DataFrame, *, words_noted: bool = False
+) -> list[ScreenGapWarning]:
+    """What to say about the screens only one table has.
 
-    Such fixations have no stimulus to land on, so they mean the two tables'
-    Screen IDs do not line up. A screen with boxes but no fixations is a gap in
-    the recording instead: it loads, with a
-    :class:`ScreensWithoutFixationsWarning`."""
+    ``words_noted`` leaves out the screens without word boxes: a Words table
+    shared across readers already counts them where it says how it attached
+    (``data.StimulusJoin.describe``)."""
+    found = _matching_parts(words, fixations)
+    return _gap_warnings(*found, words_noted=words_noted) if found else []
+
+
+def _gap_warnings(
+    without_words: list[Part], without_fixations: list[Part], *, words_noted: bool
+) -> list[ScreenGapWarning]:
+    said: list[ScreenGapWarning] = []
+    if without_words and not words_noted:
+        said.append(
+            ScreensWithoutWordsWarning(screens_without_words_notice(without_words))
+        )
+    if without_fixations:
+        said.append(
+            ScreensWithoutFixationsWarning(
+                screens_without_fixations_notice(without_fixations)
+            )
+        )
+    return said
+
+
+def validate_matching_parts(
+    words: pd.DataFrame, fixations: pd.DataFrame, *, words_noted: bool = False
+) -> None:
+    """Reject two tables that share no screen, and warn about the screens only
+    one of them has.
+
+    No shared screen means the two tables' Screen IDs do not line up. Otherwise
+    a screen in one table only is a gap in the data, and loads with a
+    :class:`ScreenGapWarning` (``words_noted``: :func:`screen_gap_warnings`)."""
     found = _matching_parts(words, fixations)
     if found is None:
         return
-    missing_words, missing_fix = found
-    if missing_words:
-        details = [f"no words for {_screens(missing_words)}"]
-        if missing_fix:
-            details.append(f"no fixations for {_screens(missing_fix)}")
-        raise ValueError("Some screens are in one table only: " + "; ".join(details))
-    if missing_fix:
-        warnings.warn(
-            screens_without_fixations_notice(missing_fix),
-            ScreensWithoutFixationsWarning,
-            stacklevel=3,
+    without_words, without_fixations = found
+    if without_words and not _parts(words) & _parts(fixations):
+        details = [f"no words for {_screens(without_words)}"]
+        if without_fixations:
+            details.append(f"no fixations for {_screens(without_fixations)}")
+        raise ValueError(
+            "The Words and Fixations tables have no screen in common: "
+            + "; ".join(details)
+            + ". Check that Participant ID, Trial ID and Screen ID name the same "
+            "screens in both tables."
         )
+    for said in _gap_warnings(
+        without_words, without_fixations, words_noted=words_noted
+    ):
+        warnings.warn(said, stacklevel=3)
 
 
 def extract_part(

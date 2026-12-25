@@ -1639,7 +1639,9 @@ def seed_column_mapping(
     written: set[str] = set()
     # Add draws participant and text as multiselects. The per-table mapping
     # form uses a single column for these choices.
-    values = MappingDocument.read(mapping).keys_for_setup(for_add=for_add)
+    values = MappingDocument.read(mapping).keys_for_setup(
+        for_add=for_add, clear=overwrite
+    )
     for key, value in values.items():
         if overwrite or key not in st.session_state:
             st.session_state[key] = value

@@ -431,6 +431,8 @@ PARTICIPANT_CANDIDATES = (
     "recording_name",  # Tobii Pro Lab — one recording per participant session
     "recording_id",  # Pupil Labs Neon
     "subject_name",  # OGAMA
+    "uniform_id",  # MECO's popEye reports: a reader's id across labs
+    "subid",  # popEye
 )
 TRIAL_CANDIDATES = (
     "unique_trial_id",
@@ -486,6 +488,7 @@ FIX_WORD_ID_CANDIDATES = (
     "word_index",
     "word_idx",  # MultiplEYE word index (resets per page)
     "char_idx",  # MultiplEYE character index
+    "ianum",  # popEye
 )
 
 _TRIAL_HELP = (
@@ -787,6 +790,7 @@ _FIX_FIELDS = (
             "eye_movement_type_index",  # Tobii Pro Lab
             "FPOGID",  # Gazepoint
             "count_in_trial",  # OGAMA
+            "fixid",  # popEye
         ),
         Value.NUMBERED,
         "Sequential fixation number within a trial. Defaults to row order.",
@@ -809,6 +813,7 @@ _FIX_FIELDS = (
             "recording_timestamp",  # Tobii Pro Lab `Recording timestamp [ms]` / Studio `RecordingTimestamp`
             "FPOGS",  # Gazepoint — seconds
             "start_time",  # OGAMA `StartTime`
+            "start",  # popEye
         ),
         Value.TIME,
         "Fixation start time (ms), on one clock for the whole trial. Orders "
@@ -829,6 +834,7 @@ _FIX_FIELDS = (
             "eye_movement_event_duration",  # Tobii Pro Lab (current name)
             "gaze_event_duration",  # Tobii Pro Lab (older) / Tobii Studio `GazeEventDuration`
             "FPOGD",  # Gazepoint — seconds, not ms (`time_unit_ms` converts)
+            "dur",  # popEye
         ),
         Value.TIME,
         "Fixation length in milliseconds; sets marker size and the dwell-time heatmap."
@@ -850,6 +856,7 @@ _FIX_FIELDS = (
             "position_x",
             "fixation_position_x",
             "norm_pos_x",
+            "xs",  # popEye: as recorded (`xn` is after its drift correction)
         ),
         Value.PIXELS,
         "Horizontal fixation position in pixels. If your data has word IDs but no"
@@ -870,6 +877,7 @@ _FIX_FIELDS = (
             "position_y",
             "fixation_position_y",
             "norm_pos_y",
+            "ys",  # popEye
         ),
         Value.PIXELS,
         "Vertical fixation position in pixels. If your data has word IDs but no "
@@ -1122,8 +1130,25 @@ ALL_UNIT_KEYS = frozenset(key for keys in UNIT_KEYS.values() for key in keys)
 SCREEN_SIZE_KEY = "screen_size"
 #: The tables whose X/Y may be screen fractions: gaze positions, not boxes.
 SCREEN_SIZE_TABLES = frozenset({TableKind.FIXATIONS, TableKind.RAW_GAZE})
+#: The mapping entry listing the numbers a table writes for a missing value
+#: (``[-99]``), and the one that removes rows repeating an earlier one. How a
+#: table is cleaned before it is read (`table_cleaning`), stored with its
+#: mapping like a unit.
+MISSING_CODES_KEY = "missing_codes"
+DROP_REPEATED_KEY = "drop_repeated_rows"
+#: The mapping entries stating how a table's text file is written, where the
+#: file alone does not say (`text_files`): its encoding, its separator, and
+#: whether its first row holds the column names.
+ENCODING_KEY = "encoding"
+DELIMITER_KEY = "delimiter"
+HEADER_KEY = "first_row_names"
+TEXT_FORMAT_KEYS = (ENCODING_KEY, DELIMITER_KEY, HEADER_KEY)
+#: The settings every table's mapping can hold.
+TABLE_SETTING_KEYS = frozenset(
+    {MISSING_CODES_KEY, DROP_REPEATED_KEY, *TEXT_FORMAT_KEYS}
+)
 #: Mapping entries that set how columns are read rather than name a column.
-SETTING_KEYS = ALL_UNIT_KEYS | {SCREEN_SIZE_KEY}
+SETTING_KEYS = ALL_UNIT_KEYS | {SCREEN_SIZE_KEY} | TABLE_SETTING_KEYS
 
 
 # An explicit choice in the Words mapping, independent of the file's headers.
@@ -1131,7 +1156,7 @@ ROW_WORD_ORDER = "@rows"
 
 
 def column_fields(schema: Mapping[str, Any]) -> dict[str, Any]:
-    """``schema`` without its declared units and screen size: the entries
+    """``schema`` without its settings (:data:`SETTING_KEYS`): the entries
     that name columns."""
     return {
         k: v

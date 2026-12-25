@@ -592,7 +592,76 @@ def _add_schema_flags(
             "screen_size= in api.load_scanpath_data.",
         )
     if setup_file:
+        _add_file_format_flags(group)
         _add_setup_file_flags(group)
+
+
+def _add_file_format_flags(group: argparse._ActionsContainer) -> None:
+    """How your own files are written and cleaned before their columns are
+    read. Not on ``recipe``, whose mappings hold their own, and not for the
+    ``--compare-*`` tables, whose mappings take the same settings."""
+    group.add_argument(
+        "--missing-code",
+        dest="missing_codes",
+        action="append",
+        type=float,
+        metavar="NUMBER",
+        default=None,
+        help="A number your tables write for a missing value, e.g. -99: every "
+        "cell of a number column holding it is read as missing. Repeat it for "
+        "several. Word text and participant, trial, text and screen IDs are "
+        'left alone. For one table only, put "missing_codes": [-99] in its '
+        "--word-schema, --fix-schema or --raw-gaze-schema. Same as "
+        "missing_codes= in api.load_scanpath_data and the app's Missing-value "
+        "codes.",
+    )
+    group.add_argument(
+        "--drop-repeated-rows",
+        action="store_true",
+        default=False,
+        help="Leave out each row that repeats an earlier one of its table in "
+        "every column loaded. Fixations need a Timestamp or Fixation ID column "
+        "to tell a copy from an alike fixation. For scanpath B's "
+        "tables, --compare-word-schema and --compare-fix-schema take these "
+        'settings, e.g. {"drop_repeated_rows": true}. '
+        "Same as drop_repeated_rows=True "
+        "in api.load_scanpath_data and the app's Remove repeated rows.",
+    )
+    group.add_argument(
+        "--encoding",
+        metavar="NAME",
+        default=None,
+        help="The encoding of your text files, when they are not UTF-8, e.g. "
+        "cp1255 (Hebrew) or cp1251 (Cyrillic). Without it such a file is read "
+        "as Western European. Same as encoding= in api.load_scanpath_data.",
+    )
+    group.add_argument(
+        "--delimiter",
+        metavar="CHARACTER",
+        default=None,
+        help="What separates the columns of your text files, when it is not "
+        "found: a character, or one of comma, tab, semicolon, pipe and space "
+        "(any run of spaces). Same as delimiter= in api.load_scanpath_data.",
+    )
+    group.add_argument(
+        "--no-header",
+        action="store_true",
+        default=False,
+        help="The first row of your text files holds data, not column names. "
+        "The columns are named column_1, column_2, …, for --word-schema and "
+        "--fix-schema to map. Same as header=False in api.load_scanpath_data.",
+    )
+
+
+def _file_format_options(args: argparse.Namespace) -> dict[str, Any]:
+    """`_add_file_format_flags`'s flags as the loaders' keywords."""
+    return {
+        "missing_codes": args.missing_codes,
+        "drop_repeated_rows": args.drop_repeated_rows,
+        "encoding": args.encoding,
+        "delimiter": args.delimiter,
+        "header": not args.no_header,
+    }
 
 
 def _screen_size(args: argparse.Namespace) -> tuple[int, int] | None:
@@ -655,6 +724,11 @@ _OWN_FILE_FLAGS = (
     ("derive", "--derive"),
     ("setup_file", "--setup-file"),
     ("merge_character_boxes", "--merge-character-boxes"),
+    ("missing_codes", "--missing-code"),
+    ("drop_repeated_rows", "--drop-repeated-rows"),
+    ("encoding", "--encoding"),
+    ("delimiter", "--delimiter"),
+    ("no_header", "--no-header"),
 )
 
 
@@ -1151,10 +1225,10 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
         "--words",
         metavar="PATH",
         nargs="+",
-        help="The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX or XLS, "
-        "or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, "
-        "Tobii, SMI, Pupil Labs and snake_case names. Several paths, or a "
-        "quoted glob, are stacked into one table.",
+        help="The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX, XLS "
+        "or R data (.rda, .RData, .rds), or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, "
+        "Tobii, SMI, Pupil Labs, popEye and snake_case names. Several paths, or "
+        "a quoted glob, are stacked into one table.",
     )
     src.add_argument(
         "--fixations",
@@ -4139,6 +4213,7 @@ def _render_own_tables(
             screen_size=_screen_size(args),
             merge_character_boxes=args.merge_character_boxes,
             setup_file=args.setup_file,
+            **_file_format_options(args),
             names="canonical",
         )
     except (ValueError, OSError) as exc:
@@ -5382,6 +5457,7 @@ def analyze(argv: list[str]) -> None:
             screen_size=_screen_size(args),
             merge_character_boxes=args.merge_character_boxes,
             setup_file=args.setup_file,
+            **_file_format_options(args),
         )
     except (ValueError, OSError) as exc:
         raise SystemExit(_load_error_message(exc)) from exc
@@ -5531,6 +5607,7 @@ def texts(argv: list[str]) -> None:
                 screen_size=_screen_size(args),
                 merge_character_boxes=args.merge_character_boxes,
                 setup_file=args.setup_file,
+                **_file_format_options(args),
             )
         raw_gaze = (
             api.load_raw_gaze(
@@ -5538,6 +5615,7 @@ def texts(argv: list[str]) -> None:
                 derive=args.derive,
                 screen_size=_screen_size(args),
                 setup_file=args.setup_file,
+                **_file_format_options(args),
             )
             if args.raw_gaze
             else None
@@ -6259,6 +6337,7 @@ def add(argv: list[str]) -> None:
             derive=args.derive,
             merge_character_boxes=args.merge_character_boxes,
             setup_file=args.setup_file,
+            **_file_format_options(args),
             canvas_size=canvas,
             description=args.description,
             select=not args.no_select,
@@ -7217,6 +7296,7 @@ def _load_raw_gaze_input(
             derive=args.derive,
             screen_size=_screen_size(args),
             setup_file=args.setup_file,
+            **_file_format_options(args),
         )
     except (ValueError, OSError) as exc:
         raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
@@ -7259,6 +7339,7 @@ def _export_frames(
                 screen_size=_screen_size(args),
                 merge_character_boxes=args.merge_character_boxes,
                 setup_file=args.setup_file,
+                **_file_format_options(args),
             )
         if args.image_root and builtin:
             words, fixations = api.attach_stimulus_images(
@@ -7836,6 +7917,10 @@ def _row_count_lines(name: str, row: dict[str, Any]) -> list[str]:
             "  Rows left out as further gaze samples of one fixation: "
             f"{row['repeated_samples']:,}."
         )
+    if row.get("repeated_rows"):
+        lines.append(
+            f"  Rows left out as copies of an earlier row: {row['repeated_rows']:,}."
+        )
     return lines
 
 
@@ -7912,6 +7997,7 @@ def check(argv: list[str]) -> None:
                 derive=args.derive,
                 screen_size=_screen_size(args),
                 setup_file=args.setup_file,
+                **_file_format_options(args),
                 _row_counts=counts,
             )
         except (ValueError, OSError) as exc:
@@ -7961,6 +8047,7 @@ def _checked_tables(
                 screen_size=_screen_size(args),
                 merge_character_boxes=args.merge_character_boxes,
                 setup_file=args.setup_file,
+                **_file_format_options(args),
                 _row_counts=counts,
             )
         except (ValueError, OSError) as exc:

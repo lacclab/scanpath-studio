@@ -9,6 +9,7 @@ blind spots; these do not.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import functools
 import io
@@ -4864,3 +4865,158 @@ def test_a_folder_and_a_field_pattern_make_one_path(path):
     folder, pattern = app.split_stimulus_path(path)
     assert "{" in pattern
     assert "{" not in folder
+
+
+_TABLE_SETTINGS = st.fixed_dictionaries(
+    {},
+    optional={
+        "missing_codes": st.lists(
+            st.integers(-99999, 99999)
+            | st.floats(-1e6, 1e6, allow_nan=False).filter(lambda x: x != int(x)),
+            max_size=4,
+            unique=True,
+        ),
+        "drop_repeated_rows": st.booleans(),
+        "encoding": st.sampled_from([None, "utf-8", "cp1255", "gb18030"]),
+        "delimiter": st.sampled_from([None, " ", "\t", ";", "~"]),
+        "first_row_names": st.booleans(),
+    },
+)
+
+
+@given(settings=_TABLE_SETTINGS, kind=st.sampled_from(list(TableKind)))
+def test_table_settings_survive_a_setup_file(settings, kind):
+    """How a table is read and cleaned comes back from a setup file as it was
+    set, and a setting that changes nothing is not written."""
+    from scanpath_studio.mapping_document import MappingDocument
+    from scanpath_studio.table_cleaning import missing_codes
+    from scanpath_studio.text_files import text_format
+
+    schema = {"trial": "t", **settings}
+    written = MappingDocument.from_schemas({kind.value: schema}).keys_for_setup()
+    back = MappingDocument.read(json.loads(json.dumps(written))).tables[kind]
+    assert missing_codes(back) == missing_codes(schema)
+    assert text_format(back) == text_format(schema)
+    assert back.get("drop_repeated_rows", False) == schema.get(
+        "drop_repeated_rows", False
+    )
+    assert None not in back.values() and False not in [
+        v for k, v in back.items() if k == "drop_repeated_rows"
+    ]
+
+
+@given(
+    rows=st.lists(
+        st.tuples(
+            st.text("אבגדשabcXYZ'-", min_size=1, max_size=6),
+            st.integers(-500, 500),
+            st.integers(0, 9),
+        ),
+        min_size=2,
+        max_size=8,
+    ),
+    sep=st.sampled_from([",", "\t", ";", "|", " "]),
+    encoding=st.sampled_from(["utf-8", "cp1255", "utf-16"]),
+    header=st.booleans(),
+    name=st.sampled_from(["t.csv", "t.txt", "t.dat", "t.tsv"]),
+)
+def test_a_text_table_reads_back_however_it_is_written(
+    rows, sep, encoding, header, name
+):
+    from scanpath_studio.data import ReadPlan, read_table
+    from scanpath_studio.text_files import TextFormat
+
+    names = ["word", "x", "n"]
+    lines = [names, *rows] if header else rows
+    text = "".join(sep.join(map(str, line)) + "\n" for line in lines)
+    file = io.BytesIO(text.encode(encoding))
+    file.name = name
+    columns = names if header else ["column_1", "column_2", "column_3"]
+    table = read_table(
+        file,
+        plan=ReadPlan(verbatim=frozenset(columns[:1])),
+        text_format=TextFormat(encoding, sep, header),
+    )
+    assert list(table.columns) == columns
+    assert list(table.itertuples(index=False, name=None)) == rows
+
+
+@given(
+    rows=st.lists(
+        st.tuples(
+            st.sampled_from(["p1", "p2"]),
+            st.integers(1, 3),
+            st.sampled_from([-99, 10, 20]),
+            st.sampled_from([-99, 150]),
+        ),
+        min_size=1,
+        max_size=12,
+    ),
+    codes=st.sampled_from([[], [-99], [-99, 10]]),
+    drop=st.booleans(),
+)
+def test_cleaning_a_cleaned_table_changes_nothing(rows, codes, drop):
+    from scanpath_studio.table_cleaning import clean
+
+    frame = pd.DataFrame(rows, columns=["p", "n", "x", "d"]).assign(t="t1")
+    schema = {
+        "participant": "p",
+        "trial": "t",
+        "fixation_id": "n",
+        "x": "x",
+        "duration": "d",
+        "missing_codes": codes,
+        "drop_repeated_rows": drop,
+    }
+    once = clean(TableKind.FIXATIONS, frame, schema).frame
+    twice = clean(TableKind.FIXATIONS, once, schema).frame
+    pd.testing.assert_frame_equal(once, twice)
+    assert not once[["n", "x", "d"]].isin(codes).any(axis=None)
+    if drop:
+        assert not once.duplicated().any()
+    else:
+        assert len(once) == len(frame)
+
+
+@given(
+    quoted=st.text("ab\"' .~", max_size=6),
+    bare=st.text("ab\"'.", max_size=5),
+    number=st.integers(0, 99),
+    sep=st.sampled_from([" ", "~"]),
+)
+def test_cells_read_back_whatever_quotes_they_hold(quoted, bare, number, sep):
+    """A quote inside a quoted cell is doubled, and one inside a cell written
+    without quotes is part of its text."""
+    from scanpath_studio.text_files import _Separator
+
+    written = '"' + quoted.replace('"', '""') + '"'
+    line = sep.join([written, "x" + bare, str(number)])
+    cells = _Separator(sep).cells(line)
+    read = [c[1:-1].replace('""', '"') if c[:1] == '"' else c for c in cells]
+    assert read == [quoted, "x" + bare, str(number)]
+
+
+@settings(deadline=None)
+@given(
+    name=st.sampled_from(["workspace.RData", "nested.rds", "list.rds"]),
+    changes=st.lists(
+        st.tuples(st.floats(0, 1, exclude_max=True), st.integers(0, 255)),
+        min_size=1,
+        max_size=4,
+    ),
+)
+def test_a_damaged_r_file_reads_or_is_refused(name, changes):
+    """Whatever bytes an R file holds, it gives tables or an `RDataError`."""
+    import gzip
+
+    from scanpath_studio.data import read_table
+    from scanpath_studio.rda import RDataError
+
+    whole = Path(__file__).parent / "fixtures" / "r" / name
+    data = bytearray(gzip.decompress(whole.read_bytes()))
+    for where, value in changes:
+        data[int(where * len(data))] = value
+    file = io.BytesIO(bytes(data))
+    file.name = name
+    with contextlib.suppress(RDataError):
+        assert read_table(file, kind="fixations").columns.is_unique

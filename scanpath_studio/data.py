@@ -5,6 +5,7 @@ import functools
 import glob
 import hashlib
 import io
+import itertools
 import json
 import logging
 import os
@@ -61,6 +62,7 @@ from .constants import (
     ONESTOP_FONT_PX,
     RECORDED_SACCADE_COLUMNS,
     SAMPLE_INDEX,
+    SOURCE_FILE_COLUMN,
     UPLOAD_FILE_TYPES,
     WORD_KEY,
     plural,
@@ -104,12 +106,31 @@ from .multipart import (
     part_catalog,
     validate_matching_parts,
 )
+from .r_files import (
+    R_SUFFIXES,
+    TableFile,
+    is_r_file,
+    table_columns,
+    table_kinds,
+    table_source,
+)
+from .rda import RDataError
+from .text_files import (
+    AUTOMATIC,
+    FALLBACK_ENCODINGS,
+    TEXT_SUFFIXES,
+    TextFormat,
+    format_problems,
+    guessed_encoding_note,
+    standard_source,
+)
 
 if TYPE_CHECKING:
     from typing import NoReturn, Protocol, SupportsIndex, TypeAlias
 
     from _typeshed import WriteableBuffer
 
+    from .table_cleaning import Cleaned
     from .trial_filters import TrialFilters
 
     #: A table to read: a path (``str`` or ``os.PathLike``), or an open binary
@@ -1298,7 +1319,13 @@ def _unit_problems(
     table: str, schema: Mapping[str, Any] | None
 ) -> list[tuple[str, str]]:
     """:func:`check_declared_units`, each message with its unit key."""
-    problems = _screen_size_problems(table, schema)
+    from .table_cleaning import setting_problems
+
+    problems = [
+        *_screen_size_problems(table, schema),
+        *format_problems(schema),
+        *setting_problems(schema),
+    ]
     for key, unit in (schema or {}).items():
         if key not in ALL_UNIT_KEYS or not unit:
             continue
@@ -1902,13 +1929,6 @@ def validate_raw_gaze_schema(schema: dict[str, str | None]) -> list[str]:
     return [issue.message for issue in mapping_blockers("raw_gaze", schema)]
 
 
-# Column added when concatenating several files (multi-file upload, glob, or a
-# multi-member zip): the source file's stem. Lets datasets that key metadata in
-# the *filename* (one file per participant and/or per text, e.g. PoTeC's
-# `reader0_b0_scanpath.tsv`) recover it after concatenation — map it as (part
-# of) the Trial/Participant ID.
-SOURCE_FILE_COLUMN = "source_file"
-
 # Prefix for the positional columns split out of `source_file` by
 # `split_source_file` (file_part_1, file_part_2, …).
 FILE_PART_PREFIX = "file_part_"
@@ -2194,6 +2214,8 @@ def aggregate_char_boxes(
     if not has_xywh and not has_edges:
         return df
 
+    # A code for "missing" would become an edge of its word's box.
+    df = _cleaned(TableKind.WORDS, df, schema)
     df, group_cols = _char_box_groups(df, schema)
     if not group_cols:
         return df
@@ -2398,6 +2420,12 @@ def _delimiter_of(header_line: bytes, name: str) -> str:
     return best if counts[best] > counts[default] else default
 
 
+def header_delimiter(header_line: bytes, name: str) -> str:
+    """The delimiter the readers take from a text table's header line
+    (:func:`_delimiter_of`), for a file rewritten before they read it."""
+    return _delimiter_of(header_line, name)
+
+
 def _first_line(head: bytes) -> tuple[bytes, bool]:
     """The header line of a text table's opening bytes, and whether they hold
     its end.
@@ -2528,7 +2556,7 @@ _ZIP_MAGIC = b"PK\x03\x04"
 #: Tried in order when a delimited file is not UTF-8: Windows' default
 #: for Western European text first, since that is what Excel writes there, then
 #: Latin-1, which decodes any byte and so always ends the search.
-_TEXT_ENCODINGS = ("utf-8", "cp1252", "latin-1")
+_TEXT_ENCODINGS = FALLBACK_ENCODINGS
 
 #: Byte-order marks, longest first (UTF-32 LE's begins with UTF-16 LE's). A
 #: file that opens with one is read in that encoding alone: the fallback above
@@ -2762,7 +2790,7 @@ def _read_scanned(
             kwargs["skiprows"] = [record for record, _, _ in scan.overlong]
         frame = _parse_delimited(source, sep, bom, kwargs, filter_chunk)
     if scan.overlong and not scan.row_labels:
-        frame.attrs[READ_NOTES_ATTR] = [_skipped_rows_note(scan)]
+        _add_read_note(frame, _skipped_rows_note(scan))
     return frame
 
 
@@ -2830,6 +2858,8 @@ def _parse_delimited(
                 encoding,
             )
             continue
+        if not bom and encoding != _TEXT_ENCODINGS[0]:
+            _add_read_note(frame, guessed_encoding_note(encoding))
         return _without_trailing_blank(frame)
     raise AssertionError("unreachable: latin-1 decodes every byte")
 
@@ -3985,10 +4015,45 @@ def _rows_missing_identity(
     return blank, missing & ~blank
 
 
+def _cleaned(
+    kind: TableKind,
+    raw: pd.DataFrame,
+    schema: dict[str, Any],
+    keep_columns: set[Any] | None = None,
+) -> pd.DataFrame:
+    """``raw`` cleaned as its mapping says (:func:`table_cleaning.clean`)."""
+    from .table_cleaning import clean
+
+    return clean(kind, raw, schema, keep_columns).frame
+
+
+def _warn_cleaning(
+    kind: TableKind,
+    raw: pd.DataFrame,
+    schema: dict[str, Any],
+    keep_columns: set[Any] | None,
+    *,
+    table: str,
+) -> None:
+    """Say which codes and repeated rows ``raw`` still holds, as
+    ``UserWarning`` s; the import screen offers to clean them instead."""
+    from .table_cleaning import cleaning_issues
+
+    for issue in cleaning_issues(kind, raw, schema, table=table, keep=keep_columns):
+        warnings.warn(issue.replace("`", "'"), UserWarning, stacklevel=5)
+
+
 def input_row_counts(
-    source: pd.DataFrame, schema: dict[str, Any], normalized_rows: int
+    kind: TableKind,
+    source: pd.DataFrame,
+    schema: dict[str, Any],
+    normalized_rows: int,
+    *,
+    keep_columns: set[Any] | None = None,
 ) -> dict[str, Any]:
     """Rows supplied and rows usable before stimulus words expand across readings."""
+    from .table_cleaning import clean
+
     counts = {
         "read": len(source),
         "eligible": normalized_rows,
@@ -3997,16 +4062,20 @@ def input_row_counts(
         "missing_id_columns": [],
         "not_fixations": 0,
         "repeated_samples": 0,
+        "repeated_rows": 0,
     }
     if normalized_rows != len(source):
         blank, unkeyed = _rows_missing_identity(source, schema)
         keyed = ~(blank | unkeyed)
         events = fixation_events(source, schema, table="")
+        kept = pd.Series(False, index=source.index)
+        kept.iloc[clean(kind, source, schema, keep_columns).rows] = True
         counts.update(
             blank=int(blank.sum()),
             missing_identity=int(unkeyed.sum()),
             not_fixations=int((keyed & ~events.fixation).sum()),
             repeated_samples=int((keyed & events.fixation & ~events.keep).sum()),
+            repeated_rows=int((~kept & ~(blank | unkeyed)).sum()),
             missing_id_columns=[
                 c
                 for c in _identity_columns(source, schema)
@@ -4635,8 +4704,34 @@ def _schema_identity_columns(schema: dict[str, Any]) -> list[str]:
     return columns
 
 
+def _unpacked_limit(size: int) -> int:
+    """The most bytes a compressed file of ``size`` bytes may unpack to: the
+    limits a zip's member is held to."""
+    by_ratio = max(ZIP_RATIO_CHECK_MIN_BYTES, int(size * ZIP_MAX_COMPRESSION_RATIO))
+    return min(by_ratio, ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES)
+
+
+def _readable_source(
+    source: _TableSource,
+    kind: TableName | None,
+    text_format: TextFormat,
+    *,
+    limit: int | None = None,
+) -> _TableSource:
+    """``source`` as the readers below take it: the ``kind`` table of an R file
+    as a Feather file (:mod:`r_files`), a text table written in a way they would
+    misread as one they read (:func:`text_files.standard_source`, which rewrites
+    about ``limit`` bytes), and any other file as it is."""
+    if not is_r_file(str(getattr(source, "name", source))):
+        return standard_source(source, text_format, limit=limit)
+    return table_source(source, kind, table_kind_of_columns, _unpacked_limit)
+
+
 def read_table_columns(
-    file_like_or_path: _TableSource, *, kind: TableName | None = None
+    file_like_or_path: _TableSource,
+    *,
+    kind: TableName | None = None,
+    text_format: TextFormat = AUTOMATIC,
 ) -> list[str]:
     """A table's column names, without parsing its rows.
 
@@ -4644,24 +4739,30 @@ def read_table_columns(
     and workbooks read zero rows; a text table's ``#`` preamble is skipped
     (`_without_preamble`) and the blank column a trailing delimiter adds is
     left out (`_delimited_columns`). Parquet and Feather V2 expose their schema
-    directly. ``kind`` picks a mixed zip's members as :func:`zip_member_split` does.
+    directly; an R file is read whole. ``kind`` picks a mixed zip's members as
+    :func:`zip_member_split` does, and the table of an R file that holds several.
+    ``text_format`` is how a text table is written, where the file alone does
+    not say (:mod:`text_files`).
     """
+    if is_r_file(str(getattr(file_like_or_path, "name", file_like_or_path))):
+        return table_columns(
+            file_like_or_path, kind, table_kind_of_columns, _unpacked_limit
+        )
+    file_like_or_path = standard_source(
+        file_like_or_path, text_format, limit=_HEADER_MAX_BYTES
+    )
     name = getattr(file_like_or_path, "name", str(file_like_or_path)).lower()
     _rewind(file_like_or_path)
     try:
         if name.endswith(".zip"):
             return _zipped_table_columns(file_like_or_path, kind=kind)
-        if name.endswith(".parquet"):
-            import pyarrow.parquet as pq
-
-            return list(pq.read_schema(file_like_or_path).names)
-        if name.endswith(".feather"):
-            return _feather_columns(file_like_or_path)
+        if name.endswith((".parquet", ".feather")):
+            return _columnar_columns(file_like_or_path, name)
         if name.endswith((".xlsx", ".xls")) and _is_workbook(file_like_or_path):
             return list(
                 pd.read_excel(file_like_or_path, nrows=0, engine=EXCEL_ENGINE).columns
             )
-        if name.endswith((".tsv", ".tab", ".csv", ".txt", ".xls", ".xlsx")):
+        if name.endswith((*TEXT_SUFFIXES, ".xls", ".xlsx")):
             return _delimited_columns(
                 _without_preamble(file_like_or_path, name, limit=_HEADER_MAX_BYTES),
                 name,
@@ -4675,9 +4776,13 @@ def read_table_columns(
         _rewind(file_like_or_path)
 
 
-def _feather_columns(file_like_or_path: _TableSource) -> list[str]:
-    """A Feather file's column names, from its schema."""
+def _columnar_columns(file_like_or_path: _TableSource, name: str) -> list[str]:
+    """A Parquet or Feather file's column names, from its schema."""
     import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    if name.endswith(".parquet"):
+        return list(pq.read_schema(file_like_or_path).names)
 
     try:
         return list(pa.ipc.open_file(file_like_or_path).schema.names)
@@ -4768,7 +4873,7 @@ _FILE_SIGNATURES = (
     (b"PAR1", "a Parquet file"),
     (b"ARROW1", "a Feather file"),
 )
-_TABLE_FORMATS = "CSV, TSV, Excel, Parquet or Feather"
+_TABLE_FORMATS = "CSV, TSV, Excel, Parquet, Feather or R data"
 
 
 def _not_text_error(name: str, head: bytes) -> TableReadError:
@@ -4803,9 +4908,9 @@ def explain_read_error(name: str, exc: BaseException) -> TableReadError:
         explained = _format_read_error(name, detail)
     if explained is not None:
         return explained
-    if type(exc) is ValueError and detail:
+    if type(exc) in (ValueError, RDataError) and detail:
         # The package's own refusals (an empty zip, a zip over its size
-        # limits) are already written for the user.
+        # limits, an R file without a table) are already written for the user.
         return TableReadError(name, f"couldn't be read: {detail.rstrip('.')}")
     return TableReadError(
         name,
@@ -4879,6 +4984,13 @@ def _format_read_error(name: str, detail: str) -> TableReadError | None:
 #: more fields than the header — for the upload box to say. Taken off by the
 #: reader of the notes (`pop_read_notes`), like `SOURCE_TOKEN_ATTR`.
 READ_NOTES_ATTR = "_sps_read_notes"
+
+
+def _add_read_note(frame: pd.DataFrame, note: str) -> None:
+    """Leave ``note`` on ``frame`` for the upload box to say."""
+    notes = frame.attrs.get(READ_NOTES_ATTR) or []
+    if note not in notes:
+        frame.attrs[READ_NOTES_ATTR] = [*notes, note]
 
 
 def pop_read_notes(frame: pd.DataFrame) -> list[str]:
@@ -4974,7 +5086,8 @@ def _zipped_table_columns(
         infos = _zip_table_members(zf)
         if not infos:
             raise ValueError(
-                "the zip holds no table file (CSV, TSV, TXT, Excel, Parquet or Feather)"
+                "the zip holds no table file (CSV, TSV, TXT, DAT, Excel, Parquet, "
+                "Feather or R data)"
             )
         # The same declared-size guard the full read applies. A
         # cheaper way to learn an archive's columns must not also be a way
@@ -4983,13 +5096,13 @@ def _zipped_table_columns(
         infos = _zip_split(zf, infos, kind).used_infos
         for info in infos:
             name = info.filename.lower()
-            if not name.endswith((".tsv", ".tab", ".csv", ".txt")):
+            if not name.endswith((*TEXT_SUFFIXES, *R_SUFFIXES)):
                 # Columnar/workbook members seek, so there is no header-only
                 # read: defer to `_read_zipped_table`, which reads every member
                 # under a running byte budget (declared sizes are forgeable, so
                 # the check above is not sufficient on its own).
                 return list(_read_zipped_table(file_like_or_path, kind=kind).columns)
-            names = _zip_member_columns(zf, info)
+            names = _zip_member_columns(zf, info, kind)
             columns.extend(c for c in names if c not in columns)
     return columns
 
@@ -5100,6 +5213,11 @@ def source_file_name(label: str) -> str:
     return stem if Path(name).suffix.lower().lstrip(".") in UPLOAD_FILE_TYPES else name
 
 
+#: The `DataFrame.attrs` entry of a read that made one table of several in an R
+#: file, whose rows name theirs in ``source_file``.
+_STACKED_ATTR = "_sps_stacked"
+
+
 def _tag_and_concat(
     frames: list[pd.DataFrame],
     labels: list[str],
@@ -5122,6 +5240,9 @@ def _tag_and_concat(
         for df, label in zip(frames, labels):
             if source_column not in df.columns:
                 df[source_column] = label
+            elif df.attrs.pop(_STACKED_ATTR, False) and len(frames) > 1:
+                # Two files can both hold a table of this name.
+                df[source_column] = f"{label}/" + df[source_column].astype(str)
     # Store per-file record counts once, without adding a column to every raw
     # words/sample table. Nested archives already know their member names.
     spans = []
@@ -5145,7 +5266,7 @@ def _tag_and_concat(
     # Each part's read notes, named by the file they are about (``names``,
     # where ``labels`` are the shortened source labels).
     notes = [
-        f"{Path(str(name)).name}: {note}"
+        type(note)(f"{Path(str(name)).name}: {note}")
         for df, name in zip(frames, names or labels)
         for note in pop_read_notes(df)
     ]
@@ -5265,11 +5386,11 @@ def _check_zip_limits(infos: list[zipfile.ZipInfo]) -> None:
             )
 
 
-#: Formats whose pandas reader seeks (columnar footers, zip-container
-#: workbooks), so their member can't be streamed and is read into memory whole.
-_SEEKABLE_ONLY_SUFFIXES = (".parquet", ".feather", ".xlsx", ".xls")
+#: Formats whose reader seeks or takes the file whole (columnar footers,
+#: zip-container workbooks, R data), so their member can't be streamed and is read into memory whole.
+_SEEKABLE_ONLY_SUFFIXES = (".parquet", ".feather", ".xlsx", ".xls", *R_SUFFIXES)
 #: What a zip member must be called to be read as a table.
-_TABLE_MEMBER_SUFFIXES = (".csv", ".tsv", ".tab", ".txt", *_SEEKABLE_ONLY_SUFFIXES)
+_TABLE_MEMBER_SUFFIXES = (*TEXT_SUFFIXES, *_SEEKABLE_ONLY_SUFFIXES)
 
 
 def _zip_table_members(zf: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
@@ -5287,6 +5408,36 @@ def _zip_table_members(zf: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
         and not Path(info.filename).name.startswith((".", "__"))
         and info.filename.lower().endswith(_TABLE_MEMBER_SUFFIXES)
     ]
+
+
+@contextlib.contextmanager
+def _naming_member(name: str) -> Generator[None, None, None]:
+    """Say which R file of a zip can't be read."""
+    try:
+        yield
+    except RDataError as exc:
+        raise RDataError(f"{Path(name).name} in it: {exc}") from exc
+
+
+def zip_table_members(zf: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+    """A zip's table files, refused when they would unpack past the limits."""
+    infos = _zip_table_members(zf)
+    _check_zip_limits(infos)
+    return infos
+
+
+def read_zip_text(
+    zf: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int | None, *, unpacked: int = 0
+) -> bytes:
+    """A zip member's bytes, the first ``limit`` of them when given, unpacked
+    no further than the per-file budget, nor, after the ``unpacked`` bytes of
+    the members before it, than the archive's."""
+    remaining = ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES - unpacked
+    budget = min(remaining, ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES)
+    label = "per-file limit" if budget < remaining else "archive decompression limit"
+    with zf.open(info) as inner:
+        stream = _BudgetedZipMember(inner, budget, info.filename, limit_label=label)
+        return io.BufferedReader(stream).read(-1 if limit is None else limit)
 
 
 class _BudgetedZipMember(io.RawIOBase):
@@ -5383,12 +5534,14 @@ def table_kind_of_columns(columns: Iterable[str]) -> str | None:
     Reuses the mapping's own detection: a fixation table has a duration column
     — or, without durations (a predicted scanpath), a fixation number — and no
     word box; a word table has a word box and no fixation duration. An EyeLink
-    Fixation Report and Interest Area Report land on opposite sides.
+    Fixation Report and Interest Area Report land on opposite sides. A column
+    named ``dur`` says nothing here: word tables hold one too.
     """
     frame = pd.DataFrame(columns=list(dict.fromkeys(map(str, columns))))
     has_box = _WORD_BOX.met_by(propose_word_schema(frame))
     proposed = propose_fix_schema(frame)
-    has_duration = bool(proposed.get("duration"))
+    duration = str(proposed.get("duration") or "")
+    has_duration = duration.strip().lower() not in ("", "dur")
     if (has_duration or proposed.get("fixation_id")) and not has_box:
         return "fixations"
     if has_box and not has_duration:
@@ -5437,11 +5590,13 @@ class ZipMemberSplit:
         )
 
 
-def _zip_member_columns(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> list[str]:
+def _zip_member_columns(
+    zf: zipfile.ZipFile, info: zipfile.ZipInfo, kind: TableName | None = None
+) -> list[str]:
     """One member's column names — the header line for delimited text, else
     the member read (under the per-file budget) and its schema taken."""
     name = info.filename.lower()
-    if name.endswith((".tsv", ".tab", ".csv", ".txt")):
+    if name.endswith(TEXT_SUFFIXES):
         line = _member_header_line(zf, info)[0]
         return _delimited_columns(_named_bytes(line + b"\n", name), name)
     with zf.open(info) as inner:
@@ -5450,13 +5605,62 @@ def _zip_member_columns(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> list[str]
         )
         buf = io.BytesIO(stream.read())
     buf.name = info.filename
-    return read_table_columns(buf)
+    with _naming_member(info.filename):
+        return read_table_columns(buf, kind=kind)
 
 
 def _zip_split(
     zf: zipfile.ZipFile, infos: list[zipfile.ZipInfo], kind: TableName | None
 ) -> ZipMemberSplit:
     """Split ``infos`` into the members ``kind`` reads and those it leaves out."""
+    kept = _without_unused_r_members(zf, infos, kind)
+    split = _split_by_kind(zf, kept, kind)
+    if len(kept) == len(infos):
+        return split
+    dropped = {i.filename for i in infos} - {i.filename for i in kept}
+    left_out = {*split.left_out, *dropped}
+    return replace(
+        split,
+        left_out=tuple(i.filename for i in infos if i.filename in left_out),
+        left_out_kind=None,
+    )
+
+
+def _without_unused_r_members(
+    zf: zipfile.ZipFile, infos: list[zipfile.ZipInfo], kind: TableName | None
+) -> list[zipfile.ZipInfo]:
+    """``infos`` without the R files, or without the rest.
+
+    An R file beside other tables commonly holds an analysis of them or a second
+    copy, so it is read only when none of them is a ``kind`` table and it holds
+    one: a README or a codebook can be the only other file."""
+    r_files = [i for i in infos if is_r_file(i.filename)]
+    if not r_files:
+        return infos
+    others = [i for i in infos if not is_r_file(i.filename)]
+    if kind in _ZIP_KIND_NOUNS:
+        for info in others:
+            if table_kind_of_columns(_zip_member_columns(zf, info)) == kind:
+                return others
+        if fitting := [i for i in r_files if kind in _r_member_kinds(zf, i)]:
+            return fitting
+    return others or r_files
+
+
+def _r_member_kinds(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> set[str | None]:
+    """The kinds of the tables a zip's R file holds; none for one that can't be
+    read, which is an error only if it is needed."""
+    buf = _named_bytes(read_zip_text(zf, info, None), info.filename)
+    try:
+        return table_kinds(buf, table_kind_of_columns, _unpacked_limit)
+    except RDataError:
+        return set()
+
+
+def _split_by_kind(
+    zf: zipfile.ZipFile, infos: list[zipfile.ZipInfo], kind: TableName | None
+) -> ZipMemberSplit:
+    """:func:`_zip_split` by each member's columns."""
     every = ZipMemberSplit(
         used=tuple(i.filename for i in infos), kind=kind, used_infos=tuple(infos)
     )
@@ -5465,7 +5669,7 @@ def _zip_split(
     by_columns: dict[tuple[Any, ...], str | None] = {}
     kinds = []
     for info in infos:
-        columns = tuple(_zip_member_columns(zf, info))
+        columns = tuple(_zip_member_columns(zf, info, kind))
         if columns not in by_columns:
             by_columns[columns] = table_kind_of_columns(columns)
         kinds.append(by_columns[columns])
@@ -5484,7 +5688,10 @@ def _zip_split(
 
 
 def zip_member_split(
-    file_like_or_path: _TableSource, kind: TableName | None
+    file_like_or_path: _TableSource,
+    kind: TableName | None,
+    *,
+    text_format: TextFormat = AUTOMATIC,
 ) -> ZipMemberSplit:
     """Which members of a ``.zip`` the ``kind`` table reads, and which it
     leaves out — what the upload row reports. A non-zip, or a zip
@@ -5492,6 +5699,9 @@ def zip_member_split(
     name = getattr(file_like_or_path, "name", str(file_like_or_path))
     if not name.lower().endswith(".zip"):
         return ZipMemberSplit(used=(name,), kind=kind)
+    file_like_or_path = standard_source(
+        file_like_or_path, text_format, limit=_HEADER_MAX_BYTES
+    )
     _rewind(file_like_or_path)
     try:
         with zipfile.ZipFile(file_like_or_path) as zf:
@@ -5512,6 +5722,7 @@ def read_table_sample(
     *,
     kind: TableName | None = None,
     nrows: int = _SAMPLE_ROWS,
+    text_format: TextFormat = AUTOMATIC,
 ) -> pd.DataFrame:
     """The first rows of a delimited table, every column parsed.
 
@@ -5522,7 +5733,10 @@ def read_table_sample(
     as "no evidence".
     """
     name = getattr(file_like_or_path, "name", str(file_like_or_path)).lower()
-    delimited = (".tsv", ".tab", ".csv", ".txt")
+    delimited = TEXT_SUFFIXES
+    file_like_or_path = standard_source(
+        file_like_or_path, text_format, limit=_SAMPLE_BYTES
+    )
     _rewind(file_like_or_path)
     try:
         if name.endswith(delimited):
@@ -5596,7 +5810,8 @@ def _read_zipped_table(
         infos = _zip_table_members(zf)
         if not infos:
             raise ValueError(
-                "the zip holds no table file (CSV, TSV, TXT, Excel, Parquet or Feather)"
+                "the zip holds no table file (CSV, TSV, TXT, DAT, Excel, Parquet, "
+                "Feather or R data)"
             )
         _check_zip_limits(infos)
         infos = _zip_split(zf, infos, kind).used_infos
@@ -5627,12 +5842,15 @@ def _read_zipped_table(
                     # buffer would read its binary member as CSV.
                     buf = _named_bytes(stream.read(), member)
                     member_plan = plan
-                    if plan is not None and plan.columns:
-                        member_plan = plan.narrowed_to(read_table_columns(buf))
-                        buf.seek(0)
-                    frames.append(
-                        _read_by_extension(buf, name, member_plan, nrows=nrows)
-                    )
+                    with _naming_member(member):
+                        if plan is not None and plan.columns:
+                            member_plan = plan.narrowed_to(
+                                read_table_columns(buf, kind=kind)
+                            )
+                            buf.seek(0)
+                        frames.append(
+                            read_table(buf, plan=member_plan, kind=kind, nrows=nrows)
+                        )
                 else:
                     # One archive can hold members with different
                     # columns, and the plan is built from their union — narrow
@@ -5734,28 +5952,43 @@ def read_table(
     plan: ReadPlan | None = None,
     kind: TableName | None = None,
     nrows: int | None = None,
+    text_format: TextFormat = AUTOMATIC,
 ) -> pd.DataFrame:
-    """Read a tabular file by extension: csv, tsv, parquet, feather, or a
-    ``.zip`` wrapping one or more of those (e.g. ``data.csv.zip``). A
+    """Read a tabular file by extension: csv, tsv, parquet, feather, an R data
+    file (rda, RData, rds), or a ``.zip`` wrapping one or more of those (e.g. ``data.csv.zip``). A
     multi-member zip is concatenated like a multi-file upload.
 
     ``plan`` is a :class:`ReadPlan` from :func:`plan_table_read`,
     narrowing the read to the columns normalization keeps. ``kind``
     (``"words"`` / ``"fixations"``) is the table being read: a zip that mixes
-    the two keeps only the members that fit it (:func:`zip_member_split`).
+    the two keeps only the members that fit it (:func:`zip_member_split`), and
+    of an R file's data frames the one that fits is read (:mod:`r_files`).
     ``nrows`` stops the read after that many records: a zip's members are read
     until their rows reach it, and a Parquet or Feather file reads the row
     groups or record batches that hold them (a version-1 Feather file, which
-    has none, is read whole)."""
-    name = getattr(file_like_or_path, "name", str(file_like_or_path)).lower()
+    has none, is read whole). ``text_format`` is how a text table is written,
+    where the file alone does not say (:mod:`text_files`)."""
+    few = nrows is not None and nrows <= _SAMPLE_ROWS
+    source = _readable_source(
+        file_like_or_path, kind, text_format, limit=_SAMPLE_BYTES if few else None
+    )
+    name = getattr(source, "name", str(source)).lower()
+    stacked = isinstance(source, TableFile) and source.stacked
+    if stacked and plan is not None and plan.columns:
+        columns = dict.fromkeys((*plan.columns, SOURCE_FILE_COLUMN))
+        plan = replace(plan, columns=tuple(columns))
     try:
         if name.endswith(".zip"):
-            return _read_zipped_table(
-                file_like_or_path, plan=plan, kind=kind, nrows=nrows
-            )
-        return _read_by_extension(file_like_or_path, name, plan, nrows=nrows)
+            frame = _read_zipped_table(source, plan=plan, kind=kind, nrows=nrows)
+        else:
+            frame = _read_by_extension(source, name, plan, nrows=nrows)
     except pd.errors.EmptyDataError as exc:
         raise _empty_file_error(name) from exc
+    for note in getattr(source, "read_notes", ()):
+        _add_read_note(frame, note)
+    if stacked:
+        frame.attrs[_STACKED_ATTR] = True
+    return frame
 
 
 def expand_table_inputs(inputs: TablesInput) -> list[Any]:
@@ -5797,6 +6030,7 @@ def read_tables(
     plan_for: Callable[[list[str]], ReadPlan | None] | None = None,
     kind: TableName | None = None,
     nrows: int | None = None,
+    text_format: TextFormat = AUTOMATIC,
 ) -> pd.DataFrame:
     """Read one or many tabular files and concatenate them into one frame.
 
@@ -5811,7 +6045,8 @@ def read_tables(
     maps ``source_file`` as the trial / participant id). Columns are aligned by
     name across files; fields absent from a file become NaN for its rows.
     ``kind`` picks a mixed zip's members (:func:`zip_member_split`), and
-    ``nrows`` limits each file's read (:func:`read_table`)."""
+    ``nrows`` and ``text_format`` apply to each file's read
+    (:func:`read_table`)."""
     items = expand_table_inputs(inputs)
     frames, labels = [], []
     for item in items:
@@ -5822,11 +6057,15 @@ def read_tables(
         label = table_input_label(item)
         try:
             plan = (
-                plan_for(read_table_columns(item, kind=kind))
+                plan_for(read_table_columns(item, kind=kind, text_format=text_format))
                 if plan_for is not None
                 else None
             )
-            frames.append(read_table(item, plan=plan, kind=kind, nrows=nrows))
+            frames.append(
+                read_table(
+                    item, plan=plan, kind=kind, nrows=nrows, text_format=text_format
+                )
+            )
         except (ValueError, zipfile.BadZipFile) as exc:
             # Name the one file of several that failed.
             raise explain_read_error(label, exc) from exc
@@ -6426,6 +6665,11 @@ def _normalize_raw_gaze(
     retain their recorded units."""
     # Samples with no participant or trial id belong to no trial (the rule
     # the other two tables follow).
+    if not renormalizing:
+        raw_gaze = _cleaned(TableKind.RAW_GAZE, raw_gaze, schema, keep_columns)
+        _warn_cleaning(
+            TableKind.RAW_GAZE, raw_gaze, schema, keep_columns, table="Raw gaze"
+        )
     blank, unkeyed = _rows_missing_identity(raw_gaze, schema)
     for issue in identity_issues(raw_gaze, schema, table="Raw gaze", unkeyed=unkeyed):
         warnings.warn(issue.replace("`", "'"), UserWarning, stacklevel=3)
@@ -6687,9 +6931,8 @@ class StimulusJoinError(ValueError):
 
     Raised by :func:`broadcast_stimulus_words` — so by ``harmonize_frames`` and
     every loader built on it — instead of returning a dataset with no word
-    boxes (or, on a multipart dataset, with screens that have none): the
-    add-dataset wizard and ✏️ Edit dataset block on it, the headless API raises
-    it, and the CLI prints it."""
+    boxes: the add-dataset wizard and ✏️ Edit dataset block on it, the headless
+    API raises it, and the CLI prints it."""
 
 
 class StimulusJoinWarning(UserWarning):
@@ -6822,7 +7065,7 @@ class StimulusJoin:
 
     def describe(self) -> str:
         """One sentence for the wizard and the log: the route and its coverage."""
-        if self.key is None or (self.multipart and self.unmatched):
+        if self.key is None:
             return self.problem()
         unit = "trial screens" if self.multipart else "trials"
         lead = f"Words attach to {unit} by {self.label}"
@@ -6842,16 +7085,6 @@ class StimulusJoin:
             " Map **Text ID** in both tables to the column that names each "
             "row's text, or give the Words table the fixations' Trial IDs."
         )
-        if self.matched:
-            # Only a multipart dataset refuses a partial join: every screen a
-            # reading has fixations on needs its boxes (`validate_matching_parts`).
-            return (
-                "The Words table has no Participant ID, so its word boxes are shared "
-                f"by every trial of a text. Only {self.matched:,} of "
-                f"{self._unit(self.readings)} find theirs, and a multipart dataset "
-                "needs boxes for every screen it has fixations on."
-                f"{self._why_unmatched()}{advice}"
-            )
         return (
             "The Words table has no Participant ID, so its word boxes are shared by "
             f"every trial of a text. None of the {self._unit(self.readings)} "
@@ -7223,10 +7456,7 @@ def _broadcast_stimulus_words(
             words[ANONYMOUS_READER] = True
         return words, None
     join, readings, reading_key = _plan_stimulus_join(words, fixations)
-    # A multipart dataset needs boxes for every screen it has fixations on
-    # (`validate_matching_parts` would reject it a step later as "orphan
-    # screens"), so a partial join is refused here, with the reasons.
-    if join.key is None or (join.multipart and join.unmatched):
+    if join.key is None:
         raise StimulusJoinError(join.problem())
     if join.needs_warning:
         # The API and the CLI have no page to put this on, and a script would
@@ -7285,8 +7515,7 @@ def broadcast_stimulus_words(
     the trial-id fallback — ``_text_id_mapped``), and never uses one the AOI
     table gives to several trials. A trial-id match always stands; mapped Text
     IDs that disagree with it are counted and warned about, never redirected.
-    When no reading finds any — or, on a multipart dataset, when any
-    reading screen finds none — it raises :class:`StimulusJoinError` rather than
+    When no reading finds any it raises :class:`StimulusJoinError` rather than
     return a dataset without them, and when only some do it warns
     (:class:`StimulusJoinWarning`). One vectorised merge — it runs on
     million-row corpora.
@@ -8183,7 +8412,10 @@ def harmonize_frames_reporting(
     words = normalize_screen_identity(words)
     fixations = normalize_screen_identity(fixations)
     words, fixations = _align_derived_screen_order(words, fixations)
-    validate_matching_parts(words, fixations)
+    # A partial join has counted the screens without boxes in its own warning.
+    validate_matching_parts(
+        words, fixations, words_noted=join is not None and bool(join.unmatched)
+    )
     fixations, _adopted = adopt_reading_texts(words, fixations)
     fixations, keyed = match_text_word_ids(words, fixations)
     rewrites += keyed
@@ -9331,6 +9563,10 @@ def _normalize_words(
     """:func:`normalize` for a Words table."""
     if not renormalizing:
         words = _drop_reserved_columns(words, schema, table="Words table")
+        words = _cleaned(TableKind.WORDS, words, schema, keep_columns)
+        _warn_cleaning(
+            TableKind.WORDS, words, schema, keep_columns, table="Words table"
+        )
     _warn_normalization_issues(words, schema, table="Words table")
     words = _drop_rows_missing_identity(words, schema)
     # The explicit index makes scalar assignments (e.g. the stimulus-level
@@ -9554,6 +9790,22 @@ def _fixation_rows_read(fixations: pd.DataFrame, schema: dict[str, Any]) -> pd.S
     )
 
 
+def _cleaned_fixations(
+    raw: pd.DataFrame, schema: dict[str, Any], keep_columns: set[Any] | None
+) -> tuple[pd.DataFrame, Cleaned]:
+    """A Fixations table as uploaded, without the pipeline's own columns, and
+    cleaned as its mapping says; what is left to say of it is warned."""
+    from .table_cleaning import clean
+
+    raw = _drop_reserved_columns(raw, schema, table="Fixations")
+    _warn_unnamed_participants(raw, schema, table="Fixations")
+    cleaned = clean(TableKind.FIXATIONS, raw, schema, keep_columns)
+    _warn_cleaning(
+        TableKind.FIXATIONS, cleaned.frame, schema, keep_columns, table="Fixations"
+    )
+    return raw, cleaned
+
+
 def _normalize_fixations(
     fixations: pd.DataFrame,
     schema: dict[str, Any],
@@ -9563,9 +9815,10 @@ def _normalize_fixations(
     renormalizing: bool,
 ) -> Normalized:
     """:func:`normalize` for a Fixations table."""
+    source, rows = fixations, np.arange(len(fixations))
     if not renormalizing:
-        fixations = _drop_reserved_columns(fixations, schema, table="Fixations")
-        _warn_unnamed_participants(fixations, schema, table="Fixations")
+        source, cleaned = _cleaned_fixations(fixations, schema, keep_columns)
+        fixations, rows = cleaned.frame, cleaned.rows
     _warn_normalization_issues(
         fixations,
         schema,
@@ -9574,15 +9827,13 @@ def _normalize_fixations(
         scaling=not renormalizing,
     )
     keep = _fixation_rows_read(fixations, schema)
-    source = fixations
     if not keep.all():
-        fixations = source.loc[keep]
+        rows = rows[keep.to_numpy()]
+        fixations = fixations.loc[keep]
     # Explicit index so a constant participant placeholder fills every row.
     df = pd.DataFrame(index=fixations.index)
     if keep_source_cells:
-        fixation_source.record_rows(
-            df, source, np.flatnonzero(keep), remap=renormalizing
-        )
+        fixation_source.record_rows(df, source, rows, remap=renormalizing)
     df, names = _read_identity(
         df, fixations, schema, kind=TableKind.FIXATIONS, renormalizing=renormalizing
     )
@@ -9627,7 +9878,7 @@ def _normalize_fixations(
         )
 
     if keep_source_cells:
-        fixation_source.record_cells(df, fixations, schema, remap=renormalizing)
+        fixation_source.record_cells(df, source.iloc[rows], schema, remap=renormalizing)
     df = _preserve_composite_columns(df, fixations, schema["trial"])
     word_source = schema.get("word_id")
     if renormalizing and word_source == "word_id" and FIX_WORD_ID_MAPPED in fixations:
@@ -10878,6 +11129,7 @@ class TrialIdentityReport(TypedDict):
     backwards_clock_trials: int
     multi_valued_columns: dict[str, int]
     mixed_source_shapes: bool
+    copied_rows: int
     sampled_from: int | None
 
 
@@ -10910,6 +11162,8 @@ def diagnose_trial_identity(
     - ``multi_valued_columns`` — ``column → number of trials in which it takes
       more than one value``, over :data:`_TRIAL_WITNESS_COLUMNS`. The most
       diagnostic, because the column name is the remedy.
+    - ``copied_rows`` — rows that repeat an earlier one exactly, when they are
+      all that is wrong: the files hold them twice, and no reading is merged.
     - ``trials`` / ``affected_trials`` — the denominator, and how many readings
       any signal implicates.
 
@@ -10925,6 +11179,7 @@ def diagnose_trial_identity(
         "backwards_clock_trials": 0,
         "multi_valued_columns": {},
         "mixed_source_shapes": False,
+        "copied_rows": 0,
         "sampled_from": None,
     }
     key_frame = fixations if fixations is not None and not fixations.empty else words
@@ -10978,7 +11233,32 @@ def diagnose_trial_identity(
         _mixed_source_shapes(frame) for frame in (words, fixations)
     )
     report["affected_trials"] = len(flagged)
+    if flagged:
+        report["copied_rows"] = _copies_behind(words, fixations)
     return report
+
+
+def _copies_behind(words: pd.DataFrame, fixations: pd.DataFrame) -> int:
+    """How many rows repeat an earlier row of their table exactly, when leaving
+    them out would clear every sign that readings are merged; else 0.
+
+    Equal fixations from two files are one file added twice, so the file's name
+    is not compared. Equal words from two files may be the text of two readers
+    whom only the file names tell apart, so there it is."""
+    from .table_cleaning import equal_rows
+
+    copies = 0
+    without = []
+    for frame, unread in ((words, []), (fixations, [SOURCE_FILE_COLUMN])):
+        if frame is None or frame.empty:
+            without.append(frame)
+            continue
+        repeats = equal_rows(frame.drop(columns=unread, errors="ignore"))
+        copies += int(repeats.sum())
+        without.append(frame.loc[~repeats])
+    if not copies or diagnose_trial_identity(*without)["affected_trials"]:
+        return 0
+    return copies
 
 
 def _all_trial_keys(
@@ -11116,6 +11396,14 @@ def trial_identity_warning(report: TrialIdentityReport | None) -> str | None:
         return None
     affected = int(report["affected_trials"])
     unit = "screen" if report.get("parent_trials") is not None else "trial"
+    if copies := report.get("copied_rows"):
+        return (
+            f"**{plural(copies, 'row')} {'repeats' if copies == 1 else 'repeat'} an "
+            f"earlier row exactly**, in {affected:,} of {trial_identity_scope(report)}, "
+            "so reading times and counts there are too high. Tick **Remove repeated "
+            "rows** when adding the dataset, or under **More fields** when editing one "
+            "that kept a copy of its files."
+        )
     lead = (
         f"**{affected:,} of {trial_identity_scope(report)} "
         f"{'looks' if affected == 1 else 'look'} like several trials merged "
@@ -11282,11 +11570,19 @@ def canvas_geometry_frames(
     to the size estimated without them.
     """
 
+    from .table_cleaning import mapped_without_codes
+
     word_geometry = pd.DataFrame()
     if words is not None and not words.empty and word_schema:
+        boxes = itertools.chain(*ALTERNATIVES[TableKind.WORDS].groups.values())
+        words = mapped_without_codes(TableKind.WORDS, words, word_schema, boxes)
         word_geometry = _word_box_geometry(words, word_schema)
 
     fixation_geometry = pd.DataFrame()
+    if fixations is not None and fixation_schema:
+        fixations = mapped_without_codes(
+            TableKind.FIXATIONS, fixations, fixation_schema, ("x", "y")
+        )
     if (
         fixations is not None
         and not fixations.empty

@@ -1,0 +1,1 @@
+The import says how many rows are exact copies of earlier ones and can leave them out (*Remove repeated rows*, `drop_repeated_rows=True`, `--drop-repeated-rows`); the trial check no longer blames the Trial ID for them.

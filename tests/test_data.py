@@ -2994,6 +2994,26 @@ class TestTimeUnitIssues:
         raw["dur"] += 200
         raw["t"] = raw.groupby("trial").cumcount()
         assert self._issues(raw) == []
+        # A fixation left out leaves a hole in the numbering.
+        raw.loc[4, "dur"] = np.nan
+        assert self._issues(raw) == []
+
+    def test_one_very_long_pause_is_not_a_unit(self):
+        raw = self._table(trials=1)
+        raw.loc[10:, "t"] += 1e8
+        assert self._issues(raw) == []
+
+    def test_the_time_between_trials_does_not_count(self):
+        raw = self._table(trials=10, fixations=1, session_clock=True)
+        raw["t"] *= 10
+        assert self._issues(raw) == []
+
+    def test_the_unit_already_read_is_not_advised(self):
+        raw = self._table()
+        raw["t"] *= 1e6
+        raw["dur"] *= 25
+        (issue,) = self._issues(raw)
+        assert "looks like" not in issue
 
     def test_one_row_per_gaze_sample_says_nothing(self):
         raw = self._table(trials=1).loc[lambda d: d.index.repeat(300)]

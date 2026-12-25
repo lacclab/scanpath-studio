@@ -3766,7 +3766,11 @@ def _fixation_gaps(
     gaps = np.diff(starts)
     follows = (np.diff(reading) == 0) & (gaps > 0)
     none = np.empty(0)
-    if (gaps[follows] == 1).all() or (np.diff(lasts)[follows] == 0).mean() > 0.5:
+    if (
+        not follows.any()
+        or np.median(gaps[follows]) == 1
+        or (np.diff(lasts)[follows] == 0).mean() > 0.5
+    ):
         return none, none
     return gaps[follows], lasts[:-1][follows]
 
@@ -3820,20 +3824,19 @@ def time_unit_issues(
     low, high = _PLAUSIBLE_MEDIAN_MS
     typical = float(np.median(lasts_ms))
     if low <= typical <= high:
-        name, column = "Timestamp", onset
-        unit = _likely_time_unit(time_unit_ms(onset, onset_unit), ratio)
+        name, column, off_by = "Timestamp", onset, ratio
+        factor = time_unit_ms(onset, onset_unit)
     else:
-        name, column = "Duration", duration
-        unit = _likely_time_unit(
-            time_unit_ms(duration, duration_unit), typical / _TYPICAL_FIXATION_MS
-        )
+        name, column, off_by = "Duration", duration, typical / _TYPICAL_FIXATION_MS
+        factor = time_unit_ms(duration, duration_unit)
+    unit = _likely_time_unit(factor, off_by)
     apart = f"{ratio:,.0f} times as long as" if ratio > 1 else f"1/{1 / ratio:,.0f} of"
     line = (
         f"{table}: start times (`{onset}`) and durations (`{duration}`) don't "
         "seem to be in the same unit: the time from one fixation to the next is "
         f"{apart} a fixation."
     )
-    if unit is not None:
+    if unit is not None and _TIME_UNIT_MS[unit] != factor:
         line += (
             f" `{column}` looks like {TIME_UNITS[unit]}: choose that unit for "
             f'**{name}** (`"{unit_key(name.lower())}": "{unit}"` in a mapping).'

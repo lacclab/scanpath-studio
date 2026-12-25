@@ -274,8 +274,10 @@ The current point disappears during tracking loss unless you pass `--gaze-hold`.
 `--show-raw-gaze-legend` names the samples in the legend, which they leave out by default. For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position
 reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
 
-One reading's samples are colored by time. `--raw-gaze-color-mode one-color` draws
-them all in `--raw-gaze-color`.
+One reading's samples are colored by time, with a color bar in seconds since the
+first sample. `--no-raw-gaze-colorbar` leaves the bar out, and the
+`--raw-gaze-colorbar-…` flags set its look. `--raw-gaze-color-mode one-color` draws
+all samples in `--raw-gaze-color`.
 
 ```bash
 scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragraph \

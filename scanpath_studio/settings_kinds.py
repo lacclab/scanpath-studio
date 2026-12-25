@@ -31,6 +31,7 @@ from .column_names import encode_field_list, json_field_list, split_field_list
 from .constants import EYE_CHOICES, parse_switch
 from .figure_style import (
     BG_CHOICES,
+    COLOR_BARS,
     COLORSCALES,
     CROP_MARGIN_BOUNDS,
     CUSTOM_PALETTE,
@@ -531,7 +532,6 @@ def _words(name: str, what: str) -> Choice:
 
 #: Each comparison scanpath's own keys, A to D.
 _SIDES = ("cmp0", "cmp1", "cmp2", "cmp3")
-_BARS = ("fixation", "heatmap")
 
 
 def _settings() -> dict[str, Setting | None]:
@@ -551,6 +551,7 @@ def _settings() -> dict[str, Setting | None]:
                     "heatmap_opacity_auto",
                     "fixation_colorbar_length_auto",
                     "heatmap_colorbar_length_auto",
+                    "raw_gaze_colorbar_length_auto",
                     "show_stimulus",
                     "drift_connectors",
                     "heatmap_sigma_auto",
@@ -763,7 +764,7 @@ def _settings() -> dict[str, Setting | None]:
             f"global_{bar}_colorbar_orientation": _words(
                 f"{bar}_colorbar_orientation", "color bar orientation"
             )
-            for bar in _BARS
+            for bar in COLOR_BARS
         },
         "global_heatmap_metric": Choice(("duration_ms", "counts")),
         # The controls' own ranges, for numbers the figure takes unbounded.
@@ -775,7 +776,10 @@ def _settings() -> dict[str, Setting | None]:
         "global_fixation_snap_position": Bounded(SNAP_POSITION_BOUNDS),
         "global_coordinate_grid_spacing": Bounded((10.0, 5000.0)),
         "global_crop_margin": Bounded(CROP_MARGIN_BOUNDS),
-        **{f"global_{bar}_colorbar_tickfont_size": Bounded((6, 20)) for bar in _BARS},
+        **{
+            f"global_{bar}_colorbar_tickfont_size": Bounded((6, 20))
+            for bar in COLOR_BARS
+        },
         "global_marker_size_range": Range(_MARKER_BOUNDS),
         "global_marker_duration_range": Range(MARKER_DURATION_BOUNDS),
         "global_fixation_color_range": Range(),

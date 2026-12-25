@@ -1,0 +1,1 @@
+Colors that looked alike with a color-vision deficiency are now different: scanpaths C and D in a comparison, the groups of Corpus Analysis, the High contrast palette's saccade types and the unclassified saccades. Share links from version 0.53 or earlier that compare three or four scanpaths open with the new C and D colors.

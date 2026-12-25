@@ -419,7 +419,14 @@ def test_every_picker_tool_opens_full_mode(index):
     assert at.segmented_control(key=editor_key(at, SWITCH)).value == "full"
 
 
-def test_heatmap_range_follows_the_selected_reading(monkeypatch):
+@pytest.mark.parametrize(
+    ("style", "name", "limits"),
+    [
+        ("Word boxes", "heatmap colorbar", "word_heatmap_range"),
+        ("Smoothed", "Fixation heatmap", "smoothed_heatmap_range"),
+    ],
+)
+def test_heatmap_range_follows_the_selected_reading(monkeypatch, style, name, limits):
     charts = {}
 
     def chart(fig, *, key, **kwargs):
@@ -428,13 +435,16 @@ def test_heatmap_range_follows_the_selected_reading(monkeypatch):
     monkeypatch.setattr(tabs, "render_true_scale_chart", chart)
     at = _boot(mode="full", menus=("heatmap",))
     at.button(key="viz_view_heatmap").click().run()
-    bar = next(t for t in charts["single"].data if t.name == "heatmap colorbar")
+    at.session_state["global_heatmap_style"] = style
+    at.run()
+    bar = next(t for t in charts["single"].data if t.name == name)
     at.button(key="pin_word_heatmap_range").click().run()
     at.button(key="single_next_trial").click().run()
     assert not at.exception
-    pinned = next(t for t in charts["single"].data if t.name == "heatmap colorbar")
-    assert pinned.meta["word_heatmap_range"] == bar.meta["word_heatmap_range"]
-    assert "fixed range" in pinned.marker.colorbar.title.text
+    pinned = next(t for t in charts["single"].data if t.name == name)
+    assert pinned.meta[limits] == bar.meta[limits]
+    colorbar = (pinned if style == "Smoothed" else pinned.marker).colorbar
+    assert "fixed range" in colorbar.title.text
 
 
 def test_simple_picker_keeps_every_widget_alive():

@@ -10,7 +10,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots
+from scanpath_studio import api, plots
+from scanpath_studio.figure_fields import FigureSettings
 from scanpath_studio.plots import _COLORBAR_RESERVE_PX, _colorbar_owners
 
 
@@ -367,3 +368,112 @@ class TestEachBarIsItsOwn:
         sizes = sorted(int(bar.tickfont.size) for bar in _bars(fig))
         assert angles == [0, 45]
         assert sizes == [9, 12]
+
+
+SAMPLES = pd.DataFrame(
+    {
+        "participant_id": "p",
+        "trial_id": "t",
+        "text_id": "text",
+        "x": [100.0, 140.0, 180.0, 220.0],
+        "y": [110.0] * 4,
+        "timestamp_ms": [5000.0, 5400.0, 6100.0, 7000.0],
+    }
+)
+
+
+class TestTheRawGazeBar:
+    """The samples' time has a colour bar, wherever nothing else shows it."""
+
+    @staticmethod
+    def _figure(samples: pd.DataFrame = SAMPLES, **options):
+        words, fixations = _frames()
+        settings = {
+            "canvas_width": 800,
+            "canvas_height": 600,
+            "base_font_size": 16,
+            "show_raw_gaze": True,
+            **options,
+        }
+        return plots.make_scanpath_figure(
+            words, fixations, raw_gaze=samples, settings=FigureSettings(**settings)
+        )
+
+    def test_it_counts_seconds_from_the_first_sample(self):
+        fig = self._figure()
+        (bar,) = _bars(fig)
+        assert bar.title.text.replace("<br>", " ") == "Time since first sample (s)"
+        assert list(bar.ticktext) == ["0", "0.5", "1", "1.5", "2"]
+        assert list(bar.tickvals) == [5000, 5500, 6000, 6500, 7000]
+        (samples,) = (t for t in fig.data if t.name == "Raw gaze")
+        assert (samples.marker.cmin, samples.marker.cmax) == (5000, 7000)
+        assert fig.layout.margin.r == _COLORBAR_RESERVE_PX
+
+    def test_samples_without_a_clock_are_on_their_order(self):
+        samples = SAMPLES.drop(columns="timestamp_ms").assign(sample_index=range(4))
+        (bar,) = _bars(self._figure(samples))
+        assert bar.title.text == "Sample order"
+
+    @pytest.mark.parametrize(
+        ("samples", "options"),
+        [
+            (SAMPLES, {"raw_gaze_color_mode": "One color"}),
+            (SAMPLES, {"show_raw_gaze_colorbar": False}),
+            (SAMPLES, {"show_raw_gaze": False}),
+            # The axis is the samples' time already.
+            (SAMPLES, {"x_field": "timestamp_ms"}),
+            # One moment has no range.
+            (SAMPLES.assign(timestamp_ms=5000.0), {}),
+        ],
+        ids=["one color", "switched off", "no samples", "time axis", "one moment"],
+    )
+    def test_no_scale_draws_no_bar_and_keeps_no_room(self, samples, options):
+        fig = self._figure(samples, **options)
+        assert not _bars(fig)
+        assert (fig.layout.margin.r or 0) < _COLORBAR_RESERVE_PX
+
+    @pytest.mark.parametrize("orientation", ["Vertical", "Horizontal"])
+    def test_it_stands_beside_the_fixations_bar(self, orientation):
+        both = {
+            "color_by": "duration_ms",
+            "fixation_colorscale": "Plasma",
+            "fixation_colorbar_orientation": orientation,
+            "raw_gaze_colorbar_orientation": orientation,
+        }
+        fig = self._figure(**both)
+        bars = _bars(fig)
+        assert len(bars) == 2
+        assert len({(bar.x, bar.y) for bar in bars}) == 2
+        alone = self._figure(raw_gaze_colorbar_orientation=orientation)
+        assert _plot_size(fig) == _plot_size(alone)
+
+    @pytest.mark.parametrize("orientation", ["Vertical", "Horizontal"])
+    def test_a_replay_draws_it_on_the_whole_readings_scale(self, orientation):
+        words, fixations = _frames()
+        style = {
+            "color_by": "duration_ms",
+            "fixation_colorbar_orientation": orientation,
+            "raw_gaze_colorbar_orientation": orientation,
+        }
+        fig = api.animate_scanpath(
+            words, fixations, raw_gaze=SAMPLES, gaze_history="all", **style
+        )
+        gaze = [t for t in fig.data if t.name == "Raw gaze" and t.marker.showscale]
+        assert [(t.marker.cmin, t.marker.cmax) for t in gaze] == [(5000, 7000)]
+        bars = _bars(fig)
+        assert len(bars) == 2
+        assert len({(bar.x, bar.y) for bar in bars}) == 2
+
+    def test_a_comparison_draws_none(self):
+        words, fixations = _frames()
+        other_words, other_fixations = _frames("q")
+        fig = api.compare_scanpaths(
+            pd.concat([words, other_words]),
+            pd.concat([fixations, other_fixations]),
+            ("p", "t"),
+            ("q", "t"),
+            raw_gaze=SAMPLES,
+            show_raw_gaze=True,
+        )
+        assert any(t.name and "aw gaze" in t.name for t in fig.data)
+        assert not _bars(fig)

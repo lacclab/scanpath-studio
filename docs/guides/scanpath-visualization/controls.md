@@ -265,7 +265,7 @@ The **Heatmap** switch shows where reading concentrated. Click **Heatmap** to ch
 | **Measure** | Choose what the heatmap measures: total fixation duration (dwell time), or **Fixation count**. |
 | **Colors** | Choose the heatmap colors (color scale). |
 | **Smoothing and scale** → **Scale** | Choose a linear or log heatmap scale. |
-| **Smoothing and scale** → **Range** | A word-box legend gives the reading’s dwell-time or count limits. Choose **Use this heatmap range for other trials** under the plot to keep those limits. Smoothed heatmaps scale to each figure’s peak. |
+| **Smoothing and scale** → **Range** | The values at the two ends of the color scale: dwell time (ms) or fixation count. **Auto** runs from 0 to the trial’s highest value. Set the range, or choose **Use this heatmap range for other trials** under the plot, to compare trials on one scale. With **Smoothed**, one fixation counts in full where it landed and fades with distance, and nearby fixations add up. |
 | **Opacity** | Set the heatmap opacity. **Auto** uses 0.5 for word boxes and 0.45 for smoothed. |
 | **Color bar** → **Show**, orientation, **Angle**, **Size**, **Thickness**, **Length** | Show the heatmap color bar, and set its orientation, label angle and size, thickness and length. |
 
@@ -281,6 +281,7 @@ The **Raw gaze** switch draws the recorded gaze samples. Click **Raw gaze** to s
 | **Sample color** | **By time** (the default) colors one reading’s samples by recorded time, or by sample order when timestamps are missing. **One color** draws every sample in the color you pick, which samples with neither timestamps nor an order always use. In Compare, each reading has its own color. |
 | **Dot size** | Set the raw gaze sample marker size. |
 | **Opacity** | Set the raw gaze sample opacity. |
+| **Color bar** → **Show**, orientation, **Angle**, **Size**, **Thickness**, **Length** | With **By time**: show the color bar, in seconds since the reading’s first sample, or in sample order when timestamps are missing. Set its orientation, label angle and size, thickness and length. A chart whose axis is already the time draws none. |
 | **Legend** → **Show** | Name the samples in the plot's legend. Off by default. In playback the entry stays through blinks and tracking loss. |
 
 To inspect samples from one reading, open **Axes → Axis layout**. Choose **Horizontal gaze position over recorded time**, **Vertical gaze position over recorded time**, or a recorded pupil measurement. These presets turn on **Raw gaze**. A recording without timestamps offers sample number on the horizontal axis.

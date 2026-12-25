@@ -182,7 +182,7 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
         (
             "rawgaze",
             ("global_raw_gaze_marker_size", "global_raw_gaze_opacity"),
-            ("plot_detail_raw_color",),
+            ("plot_detail_raw_color", "plot_detail_raw_bar"),
         ),
         ("boxes", ("global_word_box_color", "global_word_box_fill_color"), ()),
     ):

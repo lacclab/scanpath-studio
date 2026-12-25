@@ -21,6 +21,12 @@ The chart starts with the 12 highest means. Select a dot to see the exact mean, 
 
 Text summaries use the Text ID mapped in the Words table. Without one, **Participants** opens first and **Texts** lets you inspect a single reading. A saved dataset without this mapping information uses its stored text IDs. Shared word boxes can carry a value for the stimulus. It can tint the word but contributes no participant measurements. A measure calculated separately for each reading still counts.
 
+## Compare the texts themselves
+
+Beside **Texts**, choose **Text characteristics** to compare the texts in your selection by their own properties instead of how they were read. **Text characteristic** picks the number of words, or the mean of a word feature in your data over each text's words, such as word length or word frequency. Words without a value are left out of the mean. For texts with several screens, **Screen** keeps one of them, such as the passage without its question.
+
+**Table and downloads** holds every characteristic of every text, and a recipe that redraws the chart. **Back to reading measures** returns to the comparison of reading measures.
+
 ## Choose a view
 
 Beside **Texts**, choose **Open word profile** to see where in a passage the measure changes. Beside **Participants**, **Open participant profile** compares one reader’s word values with the rest of the selected participants. If you selected a dot or used the search box, the profile opens for that text or participant. It uses the measure shown in the summary. Use **Back to texts** or **Back to participants** to return to the comparison.
@@ -65,7 +71,7 @@ A cohort profile's **Methods draft** records its measure, grouping, normalizatio
 
 ### Rerun an overview or word profile
 
-Save the recipe alongside the CSV from a text or participant summary, a **Cohort profile**, **Measure vs feature**, or **Groups → Difference word profile** or **Overlaid word profiles**. For two groups, the recipe records each group’s name and constraints, and for a difference which group was subtracted. Add `--figure profile.pdf` to draw the chart as Corpus Analysis drew it, with its **Chart layout**. New recipes save the column mappings, filename-derived columns and character-box merges used at import. Supply the original files to reproduce the CSV.
+Save the recipe alongside the CSV from a text or participant summary, **Text characteristics**, a **Cohort profile**, **Measure vs feature**, or **Groups → Difference word profile** or **Overlaid word profiles**. For two groups, the recipe records each group’s name and constraints, and for a difference which group was subtracted. Add `--figure profile.pdf` to draw the chart as Corpus Analysis drew it, with its **Chart layout**. New recipes save the column mappings, filename-derived columns and character-box merges used at import. Supply the original files to reproduce the CSV.
 
 ```
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
@@ -75,7 +81,7 @@ For the sample data, use `--sample` in place of the table paths, and for the exa
 
 ## Plot a summary in code
 
-Start from a tidy summary table, such as a **Cohort profile** table downloaded from Corpus Analysis. A word profile needs `word_id` and `value` columns, with optional `lo` and `hi` for a band. The downloaded table names the word ID column as your data does, so rename it to `word_id` if needed. For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with `as_percent=True` in Python, or `--kind overview --percent` with the CLI. Set `series_col` or `--series-col` to the CSV’s text or participant ID column. For a summary with an `sd` column, set `overview_spread="sd"` in Python or add `--overview-spread sd` on the command line. For a trend over trial order, see [Across the experiment](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/index.md).
+Start from a tidy summary table, such as a **Cohort profile** table downloaded from Corpus Analysis. A word profile needs `word_id` and `value` columns, with optional `lo` and `hi` for a band. The downloaded table names the word ID column as your data does, so rename it to `word_id` if needed. For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with `as_percent=True` in Python, or `--kind overview --percent` with the CLI. Set `series_col` or `--series-col` to the CSV’s text or participant ID column. For a summary with an `sd` column, set `overview_spread="sd"` in Python or add `--overview-spread sd` on the command line. For one value per text, such as its number of words, set it to `none`. For a trend over trial order, see [Across the experiment](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/index.md).
 
 Python and CLI: word profile
 

@@ -2396,6 +2396,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#compare-the-texts-themselves" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare the texts themselves
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#choose-a-view" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2624,6 +2635,16 @@ A saved dataset without this mapping information uses its stored text IDs.
 Shared word boxes can carry a value for the stimulus. It can tint the word
 but contributes no participant measurements. A measure calculated separately
 for each reading still counts.</p>
+<h2 id="compare-the-texts-themselves">Compare the texts themselves<a class="headerlink" href="#compare-the-texts-themselves" title="Permanent link">&para;</a></h2>
+<p>Beside <strong>Texts</strong>, choose <strong>Text characteristics</strong> to compare the texts in your
+selection by their own properties instead of how they were read. <strong>Text
+characteristic</strong> picks the number of words, or the mean of a word feature in
+your data over each text's words, such as word length or word frequency. Words
+without a value are left out of the mean. For texts with several screens,
+<strong>Screen</strong> keeps one of them, such as the passage without its question.</p>
+<p><strong>Table and downloads</strong> holds every characteristic of every text, and a recipe
+that redraws the chart. <strong>Back to reading measures</strong> returns to the comparison
+of reading measures.</p>
 <h2 id="choose-a-view">Choose a view<a class="headerlink" href="#choose-a-view" title="Permanent link">&para;</a></h2>
 <p>Beside <strong>Texts</strong>, choose <strong>Open word profile</strong> to see where in a passage the
 measure changes. Beside <strong>Participants</strong>, <strong>Open participant profile</strong> compares
@@ -2715,7 +2736,7 @@ snapshot there to see which readings or word values changed.
 Each finite observation, including a repeated row, contributes to the
 reader’s value for that word. Each reader contributes once to the profile.</p>
 <h3 id="rerun-a-cohort-or-group-difference-profile">Rerun an overview or word profile<a class="headerlink" href="#rerun-a-cohort-or-group-difference-profile" title="Permanent link">&para;</a></h3>
-<p>Save the recipe alongside the CSV from a text or participant summary, a <strong>Cohort profile</strong>,
+<p>Save the recipe alongside the CSV from a text or participant summary, <strong>Text characteristics</strong>, a <strong>Cohort profile</strong>,
 <strong>Measure vs feature</strong>, or <strong>Groups → Difference word profile</strong> or <strong>Overlaid word profiles</strong>. For two
 groups, the recipe records each group’s name and constraints, and for a
 difference which group was subtracted. Add <code>--figure profile.pdf</code> to draw the
@@ -2750,7 +2771,8 @@ For a text or participant summary CSV of skip or regression rates, use <code>kin
 <code>as_percent=True</code> in Python, or <code>--kind overview --percent</code> with the CLI.
 Set <code>series_col</code> or <code>--series-col</code> to the CSV’s text or participant ID column.
 For a summary with an <code>sd</code> column, set <code>overview_spread="sd"</code> in Python or
-add <code>--overview-spread sd</code> on the command line.
+add <code>--overview-spread sd</code> on the command line. For one value per text, such as
+its number of words, set it to <code>none</code>.
 For a trend over trial order, see <a href="../../gallery/across-experiment/">Across the experiment</a>.</p>
 <details class="example">
 <summary>Python and CLI: word profile</summary>

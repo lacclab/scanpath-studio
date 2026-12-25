@@ -46,7 +46,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | list_trials                                                                                                   | List every plottable trial: one row per participant and trial.                                                                                                                                                                                                                                                                              |
 | list_parts                                                                                                    | List the ordered screens of multipart data, optionally for one trial.                                                                                                                                                                                                                                                                       |
 | texts_table                                                                                                   | The Texts table of 🗂️ Data Management, built from the recordings: one row per text, with its readers (*# Participants*), its words (*# Words*), the mean of each word feature over those words (*Mean word length (letters)*, counted from the words, and any feature the words bring, such as *Mean GPT-2 surprisal*) and the text itself. |
-| run_analysis_recipe                                                                                           | Recreate a corpus overview, per-word cohort profile, measure vs feature table or two-group word profile.                                                                                                                                                                                                                                    |
+| run_analysis_recipe                                                                                           | Recreate a corpus overview, text characteristics, per-word cohort profile, measure vs feature table or two-group word profile.                                                                                                                                                                                                              |
 | combine_datasets                                                                                              | Stack several datasets into one pool to compare, as Corpus Analysis' Groups → **Compare with datasets** stacks them.                                                                                                                                                                                                                        |
 | **Plot**                                                                                                      |                                                                                                                                                                                                                                                                                                                                             |
 | figure_from_settings                                                                                          | Draw the reading saved by Share → Settings file or an export bundle.                                                                                                                                                                                                                                                                        |
@@ -802,7 +802,7 @@ run_analysis_recipe(
 )
 ```
 
-Recreate a corpus overview, per-word cohort profile, measure vs feature table or two-group word profile.
+Recreate a corpus overview, text characteristics, per-word cohort profile, measure vs feature table or two-group word profile.
 
 A two-group word profile whose groups came from several datasets (Groups → **Compare with datasets**) needs each other dataset's tables too, under the name the recipe's `compared_datasets` records.
 
@@ -1296,13 +1296,13 @@ The headless form of Corpus Analysis's figures, in the same colors. The style op
 
 Parameters:
 
-- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd. It plots the 12 highest means. "feature" reads each word's feature and its value in value_col (and optional word_text for the hover).
+- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd (neither with overview_spread="none"). It plots the 12 highest means. "feature" reads each word's feature and its value in value_col (and optional word_text for the hover).
 - **`kind`** (`str`) – "overview", "profile", "distribution", "difference" or "feature" (Per text's Measure vs feature: a numeric feature as a scatter with its trend line and Pearson r, a categorical one as a box per category).
 - **`measure_label`** (`str`, default: `'Value'` ) – The measure's label, and the series' name when the table has no series_col.
 - **`series_col`** (`str`, default: `'series'` ) – The group ID for an overview, or the column naming each overlaid series.
 - **`value_col`** (`str`, default: `'value'` ) – The column holding the values.
 - **`as_percent`** (`bool`, default: `False` ) – Display overview proportions as percentages on the axis and in hover labels. Supply values and bounds on the 0–1 scale.
-- **`overview_spread`** (`str`, default: `'range'` ) – "range" draws the observed minimum to maximum. "sd" draws mean ± one standard deviation from the sd column. Leave SD blank for a single observation.
+- **`overview_spread`** (`str`, default: `'range'` ) – "range" draws the observed minimum to maximum. "sd" draws mean ± one standard deviation from the sd column. Leave SD blank for a single observation. "none" draws the values alone, for a table with one value per group, such as the number of words in each text.
 - **`colors`** (`Sequence[str] | None`, default: `None` ) – The series' colors, in order. Left out, the app's palette.
 - **`canvas_width`** (`int`, default: `1000` ) – The figure's width in px.
 - **`base_font_size`** (`int`, default: `14` ) – The base font size in px, for tick labels, titles and legend.
@@ -1349,7 +1349,7 @@ plot_analysis_recipe(recipe, table)
 
 Redraw the chart a Corpus Analysis recipe was saved beside, from its table.
 
-The recipe's `figure` entry holds the chart's kind, colors, fonts and its :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword arguments, so the figure matches the one on screen. Recipes from the Overview, a Cohort profile, Measure vs feature, a Difference word profile and Overlaid word profiles carry one.
+The recipe's `figure` entry holds the chart's kind, colors, fonts and its :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword arguments, so the figure matches the one on screen. Recipes from the Overview, Text characteristics, a Cohort profile, Measure vs feature, a Difference word profile and Overlaid word profiles carry one.
 
 Parameters:
 

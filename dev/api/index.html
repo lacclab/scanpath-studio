@@ -4705,7 +4705,7 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;run_analysis_recipe&lt;/span&gt;" href="#scanpath_studio.api.run_analysis_recipe"><code>run_analysis_recipe</code></a></td>
-<td>Recreate a corpus overview, per-word cohort profile, measure vs feature table or two-group word profile.</td>
+<td>Recreate a corpus overview, text characteristics, per-word cohort profile, measure vs feature table or two-group word profile.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;combine_datasets&lt;/span&gt;" href="#scanpath_studio.api.combine_datasets"><code>combine_datasets</code></a></td>
@@ -7201,8 +7201,8 @@ without that screen keeps its row, with no words. <code>fixations</code> and
 
     <div class="doc doc-contents first">
 
-        <p>Recreate a corpus overview, per-word cohort profile, measure vs feature
-table or two-group word profile.</p>
+        <p>Recreate a corpus overview, text characteristics, per-word cohort
+profile, measure vs feature table or two-group word profile.</p>
 <p>A two-group word profile whose groups came from several datasets (Groups →
 <strong>Compare with datasets</strong>) needs each other dataset's tables too, under
 the name the recipe's <code>compared_datasets</code> records.</p>
@@ -9178,7 +9178,8 @@ figure's own choice.</p>
 (and optional <code>lo</code> / <code>hi</code>), <code>"distribution"</code> reads <code>value_col</code>, and
 <code>"difference"</code> reads <code>word_id</code> and <code>diff</code>. An <code>"overview"</code> reads the
 group ID in <code>series_col</code>, the mean in <code>value_col</code>, and its observed
-minimum and maximum in <code>lo</code> and <code>hi</code> or sample SD in <code>sd</code>.
+minimum and maximum in <code>lo</code> and <code>hi</code> or sample SD in <code>sd</code>
+(neither with <code>overview_spread="none"</code>).
 It plots the 12 highest means. <code>"feature"</code> reads each word's
 <code>feature</code> and its value in <code>value_col</code> (and optional <code>word_text</code>
 for the hover).</p>
@@ -9246,7 +9247,9 @@ hover labels. Supply values and bounds on the 0–1 scale.</p>
           <div class="doc-md-description">
             <p><code>"range"</code> draws the observed minimum to maximum.
 <code>"sd"</code> draws mean ± one standard deviation from the <code>sd</code> column.
-Leave SD blank for a single observation.</p>
+Leave SD blank for a single observation. <code>"none"</code> draws the values
+alone, for a table with one value per group, such as the number of
+words in each text.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -9600,7 +9603,7 @@ value it does not take.</p>
 <p>The recipe's <code>figure</code> entry holds the chart's kind, colors, fonts and its
 :material/grid_on: <strong>Chart layout</strong> style, as <code>plot_corpus_figure</code>'s keyword
 arguments, so the figure matches the one on screen. Recipes from the
-Overview, a Cohort profile, Measure vs feature, a Difference word profile
+Overview, Text characteristics, a Cohort profile, Measure vs feature, a Difference word profile
 and Overlaid word profiles carry one.</p>
 
 

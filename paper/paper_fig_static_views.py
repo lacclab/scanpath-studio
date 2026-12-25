@@ -44,7 +44,7 @@ TITLES = {
     "a": "Over the text",
     "b": "Position over time",
     "c": "Whole text",
-    "d": "Part of the text",
+    "d": "Part of the text (Illustration view)",
     "e": "Continuous",
     "f": "By word",
 }
@@ -133,8 +133,6 @@ def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any
         "show_fixations": True,
         "show_saccades": True,
         "show_order": True,
-        "fixation_snap_to_line": True,
-        "fixation_snap_position": -0.3,
         "order_font_size": 17,
     }
     return {
@@ -155,6 +153,8 @@ def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any
         "d": {
             **sequence,
             **part.ranges(),
+            "fixation_snap_to_line": True,
+            "fixation_snap_position": -0.3,
             "order_font_size": 27,
             "marker_size_range": (10, 30),
             "saccade_width": 3.0,

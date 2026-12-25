@@ -8,8 +8,8 @@ pixels on a 2560 × 1440 screen; times are in ms from the trial's start.
 
 The word boxes and fixations are the report rows of that trial, with the columns
 renamed. The gaze samples were read with `extract_raw_gaze` from
-`scanpath_studio/update_sample_data.py`. The figure's fixation row aligns the
-fixations to the text lines; the other two rows use the recorded positions.
+`scanpath_studio/update_sample_data.py`. The figure's Illustration view snaps the
+fixations to the text line; the other panels use the recorded positions.
 
 The eye-tracking data are released under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and the question's text,

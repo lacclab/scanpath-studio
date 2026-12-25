@@ -9,6 +9,12 @@ page load for opening a dataset:
 - open the dataset (its files are on disk; the server is already running);
 - go to the next trial, the mean of consecutive trials nobody has opened yet.
 
+Launching the app is timed apart from the datasets, from the command that
+starts it until its start page stands in a browser that is already open. An
+untimed launch comes first, so the files are compiled and in the disk cache.
+The first dataset opened after a launch also imports modules, which neither
+time includes.
+
 The figure export runs through the Python API, which writes the bundle the
 app's Export button does. Its runs share one process, after an untimed export
 that starts what draws the figures. Memory is the server process's resident
@@ -61,6 +67,8 @@ TIMEOUT_S = 600
 #: How long the app must stay idle to count as finished.
 QUIET_S = 1.5
 MEMORY_SAMPLE_S = 0.05
+#: How often a starting server is asked whether it is up.
+START_POLL_S = 0.02
 EXPORT_TRIALS = 100
 
 
@@ -107,6 +115,15 @@ window.__figure = () => {
 window.__trial = () =>
   document.querySelector('.st-key-single_trial_id input')?.value;
 """
+
+#: Whether the page an installed copy opens on stands: its panel is on screen
+#: and the app's first run is over.
+START_PAGE_JS = """() => {
+  const button = document.querySelector('.st-key-open_recordings_import button');
+  return button?.getBoundingClientRect().width > 0
+    && document.querySelector('[data-testid="stApp"]')
+      ?.getAttribute('data-test-script-state') === 'notRunning';
+}"""
 
 #: Go to the next trial and time until its figure stands.
 NEXT_TRIAL_JS = """async timeout => {
@@ -159,9 +176,12 @@ class PeakMemory:
 
 
 @contextlib.contextmanager
-def app_server(data_dir: Path) -> Iterator[tuple[str, psutil.Process]]:
+def app_server(
+    data_dir: Path, *, open_empty: bool = False
+) -> Iterator[tuple[str, psutil.Process]]:
     """A fresh app server, started as an installed copy is: from another folder,
-    so the checkout's `.streamlit/config.toml` does not apply."""
+    so the checkout's `.streamlit/config.toml` does not apply. ``open_empty``
+    opens it on the start page, with no dataset."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -178,7 +198,7 @@ def app_server(data_dir: Path) -> Iterator[tuple[str, psutil.Process]]:
                 "SCANPATH_STUDIO_PERSIST": "0",
                 "SCANPATH_STUDIO_STATE_DIR": scratch,
                 "SCANPATH_STUDIO_DOWNLOAD_DIR": str(data_dir),
-                "SCANPATH_OPEN_EMPTY": "0",
+                "SCANPATH_OPEN_EMPTY": "1" if open_empty else "0",
             },
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -193,7 +213,7 @@ def app_server(data_dir: Path) -> Iterator[tuple[str, psutil.Process]]:
                 except OSError as error:
                     if process.poll() is not None or time.monotonic() > deadline:
                         raise RuntimeError("the app did not start") from error
-                    time.sleep(0.2)
+                    time.sleep(START_POLL_S)
             yield url, psutil.Process(process.pid)
         finally:
             process.terminate()
@@ -223,6 +243,19 @@ def open_dataset(browser: Browser, url: str, token: str) -> tuple[Page, float]:
     page.goto(f"{url}/?{token}&ui=full")
     page.wait_for_function("() => window.__figure()", timeout=TIMEOUT_S * 1000)
     return page, time.perf_counter() - start
+
+
+def launch_app(browser: Browser, data_dir: Path) -> float:
+    """Seconds from the app's command until its start page stands."""
+    page = browser.new_context(viewport=VIEWPORT).new_page()
+    start = time.perf_counter()
+    with app_server(data_dir, open_empty=True) as (url, _process):
+        page.goto(url)
+        page.wait_for_function(START_PAGE_JS, timeout=TIMEOUT_S * 1000)
+        seconds = time.perf_counter() - start
+        settle(page)
+        page.context.close()
+    return seconds
 
 
 def measure_interface(
@@ -375,19 +408,40 @@ def machine() -> dict[str, Any]:
     }
 
 
+def summary(name: str, values: list[float]) -> str:
+    """One measurement's line in the printed output."""
+    spread = statistics.stdev(values) if len(values) > 1 else math.nan
+    return (
+        f"  {name:11s} mean {statistics.mean(values):6.2f}   SD {spread:.2f}"
+        f"   range {min(values):.2f} to {max(values):.2f} (n={len(values)})"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
-    parser.add_argument("--json", type=Path, help="Write the results here.")
+    parser.add_argument(
+        "--json",
+        type=Path,
+        help="Write the results here, replacing what the file holds.",
+    )
     parser.add_argument("--runs", type=int, default=10, help="Runs of everything.")
     parser.add_argument("--trials", type=int, default=10, help="Trial changes a run.")
-    parser.add_argument("--only", help="Measure the datasets whose name holds this.")
+    parser.add_argument(
+        "--only", help="Measure only the datasets whose name holds this, or 'launch'."
+    )
     args = parser.parse_args()
     data_dir = args.data_dir.resolve()
 
     report: dict[str, Any] = {"machine": machine(), "datasets": {}}
     with sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path=CHROME)
+        if not args.only or args.only.lower() == "launch":
+            launches = [launch_app(browser, data_dir) for _ in range(args.runs + 1)]
+            report["launch"] = launches[1:]
+            print(f"Launch the app\n{summary('launch', launches[1:])}")
+            if args.json:
+                args.json.write_text(json.dumps(report, indent=2), encoding="utf-8")
         for dataset in DATASETS:
             if args.only and args.only.lower() not in dataset.name.lower():
                 continue
@@ -410,11 +464,7 @@ def main() -> None:
             report["datasets"][dataset.name] = {**facts, **vars(timings)}
             print(f"\n{dataset.name}: {facts}")
             for name, values in vars(timings).items():
-                spread = statistics.stdev(values) if len(values) > 1 else math.nan
-                print(
-                    f"  {name:11s} mean {statistics.mean(values):6.2f}   SD {spread:.2f}"
-                    f"   range {min(values):.2f} to {max(values):.2f} (n={len(values)})"
-                )
+                print(summary(name, values))
             if args.json:
                 args.json.write_text(json.dumps(report, indent=2), encoding="utf-8")
         browser.close()

@@ -2567,7 +2567,8 @@ def _extra_style_delta(
     state: ViewRequest, style: dict[str, Any], idx: int
 ) -> dict[str, Any] | None:
     """What ``style`` changes for the reading the recipe draws as scanpath
-    ``idx``, against its palette colours there."""
+    ``idx``, against its palette colours there, which it keeps where it names
+    none of its own."""
     if not style:
         return None
     from .figure_style import DEFAULT_PALETTE, comparison_palette_style
@@ -2583,7 +2584,7 @@ def _extra_style_delta(
     kwargs = {"default_marker_size_range": tuple(msr)} if msr else {}
     baseline = comparison_palette_style(palette, idx) if palette else None
     base = comparison_scanpath_style(idx, baseline, **kwargs)
-    drawn = comparison_scanpath_style(idx, style, **kwargs)
+    drawn = comparison_scanpath_style(idx, {**(baseline or {}), **style}, **kwargs)
     delta = {
         key: drawn[key]
         for key in drawn

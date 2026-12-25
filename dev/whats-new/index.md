@@ -45,6 +45,7 @@
 - Text files separated by spaces, without column names, or in another encoding can be imported: *File format* under each upload sets this with a preview, as do `delimiter=`, `header=`, `encoding=` and `--delimiter`, `--no-header`, `--encoding`; `.dat` files are accepted, and a file that is not UTF-8 is pointed out.
 - The columns of popEye's fixation report (`uniform_id`, `trialid`, `itemid`, `fixid`, `start`, `dur`, `xs`, `ys`, `ianum`) are recognized on import.
 - R data files (`.rda`, `.RData`, `.rds`) can be imported directly, in the app, Python and the command line: from a saved workspace each row reads its own table, and a list of tables with the same columns is read as one.
+- The import warns when fixation start times and durations are not in the same unit, as in older Tobii Pro Lab exports whose `Recording timestamp` is in microseconds, and names the unit to choose.
 
 ### Changed
 

@@ -3157,7 +3157,7 @@ def _second_dataset_note(state: ViewRequest) -> str:
         pass
     elif other.files.loader:
         note += (
-            " The Python code calls its own loader. The command line reads it from "
+            " The Python code calls that dataset's own loader. The command line reads it from "
             f"`{B_WORDS_PLACEHOLDER}` / `{B_FIXATIONS_PLACEHOLDER}` "
             "(`--compare-words` / `--compare-fixations`). Point those at its tables."
         )
@@ -3203,7 +3203,7 @@ def _extra_dataset_notes(state: ViewRequest) -> list[str]:
         flag = loaded.flag_letter
         if loads and files.loader and not _names_its_tables(reading):
             note += (
-                " The Python code calls its own loader. The command line reads it from "
+                " The Python code calls that dataset's own loader. The command line reads it from "
                 f"`{letter}_WORDS` / `{letter}_FIXATIONS` (`--compare-words-{flag}` "
                 f"/ `--compare-fixations-{flag}`). Point those at its tables."
             )

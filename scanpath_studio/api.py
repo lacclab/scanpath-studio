@@ -6708,7 +6708,7 @@ def _named_loader(loader: str, options: dict[str, Any], param: str) -> ReadingFi
     from .code_snippet import dataset_loaders
 
     loaders = dataset_loaders()
-    if loader not in loaders:
+    if not isinstance(loader, str) or loader not in loaders:
         raise ValueError(
             f"{param}['source'] must be one of {', '.join(loaders)}; got {loader!r}."
         )
@@ -6831,12 +6831,49 @@ def _snippet_extra(
         trial=trial,
         screen=str(screen) if screen else None,
         dataset=dataset or None,
-        canvas=(int(canvas[0]), int(canvas[1])) if canvas else None,
+        canvas=_snippet_canvas(canvas, files),
         window=_requested_window(given.get("fix_index_range")),
         slot=slot,
         label=str(label) if label else None,
         style=style,
         files=files,
+    )
+
+
+def _snippet_canvas(
+    canvas: tuple[int, int] | None, files: ReadingFiles
+) -> tuple[int, int] | None:
+    """The screen of a reading of another dataset: the one given, else the one
+    its dataset was recorded on, when ``figure_code`` names it by ``source``."""
+    from .code_snippet import source_canvas
+
+    canvas = canvas or source_canvas(files.loader)
+    return (int(canvas[0]), int(canvas[1])) if canvas else None
+
+
+def _only_needed_samples(files: ReadingFiles) -> ReadingFiles:
+    """``files`` without samples that lie beside words or fixations, which a
+    figure draws only when asked to."""
+    return files if files.samples_only else replace(files, raw_gaze=None)
+
+
+def _a_draws_samples(
+    source: str,
+    source_options: Mapping[str, Any] | None,
+    others: Iterable[ReadingFiles],
+    *,
+    only_needed: bool,
+) -> bool:
+    """Whether a comparison's raw-gaze layer loads A's samples too.
+
+    Another dataset's samples alone do not say that A has any, and with
+    ``only_needed`` A's are drawn only when they are all it has."""
+    if only_needed:
+        return source == "raw_gaze"
+    return (
+        source in ("demo", "example")
+        or bool((source_options or {}).get("raw_gaze"))
+        or all(files.raw_gaze is None for files in others)
     )
 
 
@@ -6947,8 +6984,9 @@ def figure_code(
             one of another dataset, ``"dataset"`` names it, ``"canvas"`` is its screen
             and ``"source_options"`` says how its tables load, as ``compare_dataset``,
             ``compare_canvas`` and ``compare_source_options`` do for B (repeat B's to
-            take C from B's dataset). One recorded as raw gaze alone is drawn unless
-            ``show_raw_gaze=False``; other samples need ``show_raw_gaze=True``.
+            take C from B's dataset). A comparison draws one recorded as raw gaze
+            alone unless ``show_raw_gaze=False``; other samples need
+            ``show_raw_gaze=True``.
         canvas_size: The monitor size. Defaults to the screen ``render`` assumes for the
             source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the
             same figure.
@@ -7023,6 +7061,13 @@ def figure_code(
     )
     if draws_extra_samples:
         figure_overrides["show_raw_gaze"] = True
+        files_b, *files_extra = map(
+            _only_needed_samples, (files_b, *(extra.files for extra in extras))
+        )
+        extras = tuple(
+            replace(extra, files=files)
+            for extra, files in zip(extras, files_extra, strict=True)
+        )
     palette = figure_overrides.get("palette")
     if canvas_size is None:
         # `render` snaps these sources to their recorded screen while
@@ -7036,11 +7081,9 @@ def figure_code(
                 trial=str(compare[1]) if compare is not None else "",
                 screen=None if compare_screen is None else str(compare_screen),
                 dataset=str(compare_dataset) or None,
-                canvas=(
-                    (int(compare_canvas[0]), int(compare_canvas[1]))
-                    if compare_canvas and compare_dataset
-                    else None
-                ),
+                canvas=_snippet_canvas(compare_canvas, files_b)
+                if compare_dataset
+                else None,
                 files=files_b,
             ),
             extras=extras,
@@ -7051,13 +7094,11 @@ def figure_code(
                 if compare_labels
                 else None
             ),
-            # Another dataset's samples alone do not say that A has any, nor
-            # ask for the ones a built-in A brings.
-            primary_raw_gaze=(source in ("demo", "example") and not draws_extra_samples)
-            or bool((source_options or {}).get("raw_gaze"))
-            or all(
-                files.raw_gaze is None
-                for files in (files_b, *(extra.files for extra in extras))
+            primary_raw_gaze=_a_draws_samples(
+                source,
+                source_options,
+                (files_b, *(extra.files for extra in extras)),
+                only_needed=draws_extra_samples,
             ),
             palette=resolve_palette(palette) if extras and palette else None,
         )

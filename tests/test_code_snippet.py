@@ -2319,7 +2319,8 @@ def test_a_comparison_across_public_datasets_runs_unedited(monkeypatch, kind, da
     assert "--compare-words B_WORDS" in _one_line(code.cli)
     note = next(n for n in code.caveats if n.startswith("Scanpath B comes from"))
     assert (
-        "The Python code calls its own loader. The command line reads it from" in note
+        "The Python code calls that dataset's own loader. The command line reads it from"
+        in note
     )
 
 
@@ -3266,6 +3267,9 @@ def test_figure_code_loads_c_and_b_from_a_named_dataset():
     assert "words_c, fixations_c = sps.load_example_data()" in python
     assert "raw_gaze_c = sps.load_example_raw_gaze()" in python
     assert "B_WORDS" not in python
+    # Each is on the screen its dataset was recorded on.
+    assert "canvas_width=1680,\n    canvas_height=1050," in python
+    assert "canvas_width=1920,\n    canvas_height=1080," in python
     assert "--compare-words B_WORDS" in _one_line(command)
     assert "--compare-raw-gaze-c C_RAW_GAZE" in _one_line(command)
 
@@ -3279,6 +3283,11 @@ def test_figure_code_draws_a_c_that_has_only_samples():
     assert "show_raw_gaze=False" not in code and "--no-show-raw-gaze" not in code
     assert "load_sample_raw_gaze" not in code and "--sample-raw-gaze" not in code
     assert "show_raw_gaze=False" in api.figure_code(**options, show_raw_gaze=False)
+    b = api.figure_code(
+        **options, compare_source_options={"source": "demo"}, flavor="both"
+    )
+    assert "raw_gaze=raw_gaze_c" in b
+    assert "raw_gaze_b" not in b and "--compare-raw-gaze " not in b
 
 
 def test_figure_code_does_not_give_a_the_samples_only_c_has():

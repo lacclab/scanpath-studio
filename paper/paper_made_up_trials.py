@@ -10,7 +10,12 @@ section. The script
 3. reads the shapes back from the SVG and compares them with the made-up values.
 
 Nothing here imports Scanpath Studio: the expected values are calculated below
-from the made-up tables, and the drawn ones are read from the saved file.
+from the made-up tables, and the drawn ones are read from the saved file. The
+words' text, and the colors of the circles and lines, are not compared.
+
+The heatmap is drawn opaque, and the word boxes as outlines, so that a word has
+the color of its value on the color bar. The app's default heatmap is half
+transparent, which makes every word lighter than its value on the bar.
 
 Run from the repo root:
 
@@ -50,6 +55,7 @@ DIAMETERS = (8, 24)
 RENDER = [
     *("--word-boxes", "--fixation-index", "--heatmap", "--no-plot-frame"),
     *("--heatmap-style", "word-boxes", "--heatmap-metric", "duration_ms"),
+    *("--heatmap-opacity", "1", "--word-box-fill-opacity", "0"),
     *("--marker-size-scale", "sqrt"),
     *("--marker-duration-range", *map(str, DURATIONS)),
     *("--marker-size-range", *map(str, DIAMETERS)),
@@ -73,6 +79,7 @@ RECTANGLE = re.compile(
     rf' d="M{NUMBER},{NUMBER}H{NUMBER}V{NUMBER}H[^"]*Z" style="([^"]*)"'
 )
 FILL = re.compile(r"fill: rgb\((\d+), (\d+), (\d+)\)")
+OPACITY = re.compile(r"(?<![-\w])opacity: ([\d.]+)")
 # The color bar: its colors from bottom to top, its box, and its tick labels.
 STOP = re.compile(r'<stop offset="([\d.]+)%" stop-color="rgb\((\d+), (\d+), (\d+)\)"')
 BAR = re.compile(rf'class="cboutline" x="{NUMBER}" y="{NUMBER}"[^>]*height="{NUMBER}"')
@@ -129,7 +136,6 @@ def made_up_fixations(
     start = np.cumsum(duration + random.integers(15, 80, FIXATIONS)) - duration
     return pd.DataFrame(
         {
-            "fixation_id": range(1, FIXATIONS + 1),
             "x": np.where(on_word, word["x"] + across * word["width"], across * width),
             "y": np.where(on_word, word["y"] + down * word["height"], down * height),
             "duration_ms": duration,
@@ -194,7 +200,7 @@ def check_count(part: str, drawn: int, known: int) -> None:
 
 
 class Drawn(NamedTuple):
-    """What the saved figure shows, one row per drawn shape.
+    """The shapes in the saved figure, one row per shape.
 
     Positions are in screen pixels; `diameters` and `gaps` are in pixels of the
     figure.
@@ -219,7 +225,8 @@ def read_figure(svg: str, screen_width: int) -> Drawn:
 
     circles = numbers(CIRCLE.findall(svg))
     labels = numbers(LABEL.findall(svg))
-    check_count("Fixation numbers", len(labels), len(circles))
+    if len(labels) != len(circles):
+        raise ValueError(f"{len(circles)} fixations but {len(labels)} numbers drawn")
     circle_top = circles[:, 1] - circles[:, 2]
 
     # The heatmap's rectangles have no outline; the word boxes have one.
@@ -227,6 +234,10 @@ def read_figure(svg: str, screen_width: int) -> Drawn:
     is_tint = np.array(["stroke-width: 0px" in style for *_, style in rectangles])
     edges = numbers([edge for *edge, _ in rectangles]) - [left, top, left, top]
     colors = numbers([FILL.findall(style)[0] for *_, style in rectangles])
+    if min(map(float, OPACITY.findall(svg))) == 0:
+        raise ValueError("The figure has an invisible shape.")
+    if any(float(OPACITY.findall(style)[0]) != 1 for *_, style in rectangles):
+        raise ValueError("A transparent color can't be read off the color bar.")
     return Drawn(
         centers=circles[:, :2] * scale,
         diameters=2 * circles[:, 2],

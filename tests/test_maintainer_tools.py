@@ -187,7 +187,8 @@ def test_made_up_trials_are_drawn_as_made_up_and_a_change_is_noticed(tmp_path):
     assert tables["fixation_numbers"]["gap_above_circle"].between(0, 10).all()
     assert off(tables["word_boxes"], edges) < 0.02
     heatmap = tables["heatmap"]
-    # Colors are saved in whole RGB steps, up to 0.35% of the bar apart.
+    assert off(heatmap, edges) < 0.02
+    # Colors are saved as whole RGB values, so one reads back slightly off.
     assert off(heatmap, ["dwell_ms"]) < 0.004 * heatmap["color_bar_top_ms"].iloc[0]
 
     trial = ("reader1", "trial1")
@@ -206,6 +207,8 @@ def test_made_up_trials_are_drawn_as_made_up_and_a_change_is_noticed(tmp_path):
     assert off(longer["heatmap"], ["dwell_ms"]) > 90
     wider = check.compare(words.assign(width=words["width"] + 1), fixations, drawn)
     assert off(wider["word_boxes"], edges) == pytest.approx(1, abs=0.02)
+    with pytest.raises(ValueError, match="transparent"):
+        check.read_figure(svg.replace("opacity: 1; stroke", "opacity: 0.5; stroke"), 1)
     with pytest.raises(ValueError, match="Fixations: 29 made up, 30 drawn"):
         check.compare(words, fixations.iloc[1:], drawn)
 

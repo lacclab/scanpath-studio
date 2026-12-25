@@ -2912,3 +2912,47 @@ class TestScreenFractions:
         with pytest.warns(UserWarning, match="fractions of the screen"):
             frame = self._load(raw, x="FPOGX", y="FPOGY", screen_size="100x50").frame
         assert frame["x"].tolist() == [0, 100]
+
+
+class TestTimeUnitIssues:
+    """Start times and durations a thousandfold apart are said at import."""
+
+    ONSETS_MS = (0.0, 280.0, 540.0, 840.0, 1100.0)
+    DURATIONS_MS = (240.0, 200.0, 260.0, 220.0, 300.0)
+
+    def _issues(self, onset_scale=1.0, duration_scale=1.0, **units):
+        raw = pd.DataFrame(
+            {
+                "t": [v * onset_scale for v in self.ONSETS_MS],
+                "dur": [v * duration_scale for v in self.DURATIONS_MS],
+            }
+        )
+        schema = {"timestamp": "t", "duration": "dur", **units}
+        return data_module.time_unit_issues(raw, schema, table="Fixations")
+
+    @pytest.mark.parametrize(
+        ("onset_scale", "duration_scale", "units", "named"),
+        [
+            (1e3, 1, {}, "`t` looks like microseconds"),
+            (1e-3, 1, {}, "`t` looks like seconds"),
+            (1, 1e-3, {}, "`dur` looks like seconds"),
+            (1, 1e3, {}, "`dur` looks like microseconds"),
+            (1e6, 1, {"timestamp_unit": "us"}, "`t` looks like nanoseconds"),
+        ],
+    )
+    def test_the_column_in_the_wrong_unit_is_named(
+        self, onset_scale, duration_scale, units, named
+    ):
+        (issue,) = self._issues(onset_scale, duration_scale, **units)
+        assert named in issue
+
+    @pytest.mark.parametrize(
+        ("onset_scale", "duration_scale", "units"),
+        [
+            (1, 1, {}),
+            (1e3, 1, {"timestamp_unit": "us"}),
+            (1e-3, 1e-3, {"timestamp_unit": "s", "duration_unit": "s"}),
+        ],
+    )
+    def test_matching_units_say_nothing(self, onset_scale, duration_scale, units):
+        assert self._issues(onset_scale, duration_scale, **units) == []

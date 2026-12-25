@@ -3732,6 +3732,84 @@ def value_range_issues(
     return issues
 
 
+#: The time units a mapping can declare, longest first: what a time unit is
+#: mistaken for is its neighbour here.
+_UNITS_BY_LENGTH = ("s", "ms", "us", "ns")
+#: Consecutive fixations start about one fixation apart. A start-time gap this
+#: many times the fixation's duration (or this small a part of it) is a unit.
+_UNIT_MISMATCH = 300.0
+#: The median duration, in ms, of a table whose durations are in the unit read.
+_PLAUSIBLE_MEDIAN_MS = (10.0, 5_000.0)
+#: Fewer gaps between fixations than this say nothing about the unit.
+_MIN_UNIT_GAPS = 3
+
+
+def time_unit_issues(
+    raw: pd.DataFrame,
+    schema: dict[str, Any],
+    *,
+    table: str,
+    parses: dict[str, Any] | None = None,
+    keep: pd.Series | None = None,
+) -> list[str]:
+    """A warning when the fixations' start times and durations are read in
+    units about a thousandfold apart.
+
+    Older Tobii Pro Lab exports write ``Recording timestamp`` in microseconds
+    beside durations in milliseconds, and name neither unit. Of the two
+    columns, the start times are named as the wrong one while the durations
+    read as fixations last."""
+    onset, duration = schema.get("timestamp"), schema.get("duration")
+    parses = _parses_for(raw, schema, parses)
+    if (
+        not isinstance(onset, str)
+        or not isinstance(duration, str)
+        or onset not in parses
+        or duration not in parses
+    ):
+        return []
+    onset_unit = declared_unit(schema, "timestamp")
+    duration_unit = declared_unit(schema, "duration")
+    starts = _as_ms(parses[onset].parsed, onset, onset_unit).astype(float)
+    lasts = _as_ms(parses[duration].parsed, duration, duration_unit).astype(float)
+    if keep is not None:
+        starts, lasts = starts[keep], lasts[keep]
+    gaps = starts.diff().shift(-1)
+    ratios = (gaps / lasts)[(gaps > 0) & (lasts > 0) & np.isfinite(gaps)]
+    if len(ratios) < _MIN_UNIT_GAPS:
+        return []
+    ratio = float(ratios.median())
+    if 1 / _UNIT_MISMATCH < ratio < _UNIT_MISMATCH:
+        return []
+    low, high = _PLAUSIBLE_MEDIAN_MS
+    onsets_off = low <= float(lasts[lasts > 0].median()) <= high
+    if onsets_off:
+        name, column, declared, step = "Timestamp", onset, onset_unit, 1
+    else:
+        name, column, declared, step = "Duration", duration, duration_unit, -1
+    if ratio < 1:
+        step = -step
+    factor = time_unit_ms(column, declared)
+    now = min(
+        range(len(_UNITS_BY_LENGTH)),
+        key=lambda i: abs(np.log10(_TIME_UNIT_MS[_UNITS_BY_LENGTH[i]] / factor)),
+    )
+    better = now + step
+    apart = f"{ratio:,.0f} times as long as" if ratio > 1 else f"1/{1 / ratio:,.0f} of"
+    line = (
+        f"{table}: start times (`{onset}`) and durations (`{duration}`) don't "
+        "seem to be in the same unit: the time from one fixation to the next is "
+        f"{apart} a fixation."
+    )
+    if 0 <= better < len(_UNITS_BY_LENGTH):
+        unit = _UNITS_BY_LENGTH[better]
+        line += (
+            f" `{column}` looks like {TIME_UNITS[unit]}: choose that unit for "
+            f'**{name}** (`"{unit_key(name.lower())}": "{unit}"` in a mapping).'
+        )
+    return [line]
+
+
 def _masked_parts(
     parsed: pd.Series, masks: Iterable[tuple[pd.Series, str]]
 ) -> tuple[list[tuple[int, str]], list[pd.Series]]:
@@ -4388,6 +4466,8 @@ def normalization_issues(
     issues += value_range_issues(
         raw, schema, table=table, fixations=fixations, parses=parses, keep=keep
     )
+    if fixations:
+        issues += time_unit_issues(raw, schema, table=table, parses=parses, keep=keep)
     if fixations and scaling:
         issues += screen_fraction_issues(raw, schema, table=table, parses=parses)
     return issues

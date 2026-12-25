@@ -545,6 +545,32 @@ class TestACommentPreambleAboveTheHeader:
         )
         assert len(source.getvalue()) <= data_module._HEADER_MAX_BYTES
 
+    @pytest.mark.parametrize("upload", [False, True], ids=["path", "upload"])
+    @pytest.mark.parametrize("bom", ["", "\ufeff"], ids=["plain", "bom"])
+    def test_the_first_rows_are_read_without_the_rest(self, tmp_path, upload, bom):
+        import tracemalloc
+
+        path = tmp_path / "fixations.txt"
+        rows = "".join(f"{i}\t{i}\t{i}\n" for i in range(800_000))
+        path.write_text(bom + self.PREAMBLE + "id\tx\ty\n" + rows, encoding="utf-8")
+        size = path.stat().st_size
+        with open(path, "rb") as file:
+            tracemalloc.start()
+            try:
+                frame = read_table(file if upload else path, nrows=200)
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            assert not file.closed
+        assert frame["x"].tolist() == list(range(200))
+        assert peak < size / 2
+
+    def test_an_encoding_fallback_reads_from_the_header_again(self, tmp_path):
+        path = tmp_path / "fixations.txt"
+        table = "id\tname\n1\tM\u00fcller\n"
+        path.write_bytes((self.PREAMBLE + table).encode("cp1252"))
+        assert read_table(path)["name"].tolist() == ["M\u00fcller"]
+
 
 class TestATrailingDelimiter:
     """A delimiter at the end of every line (Tobii Pro Lab, Gazepoint, OGAMA)

@@ -2469,6 +2469,36 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
 
 
 # ---------------------------------------------------------------------------
+# A text table read past the `#` lines above its header
+# ---------------------------------------------------------------------------
+@settings(max_examples=200)
+@given(
+    above=st.binary(max_size=20),
+    rest=st.binary(max_size=60),
+    mark=st.sampled_from([b"", b"\xef\xbb\xbf"]),
+    steps=st.lists(
+        st.tuples(st.sampled_from(["seek", "read"]), st.integers(0, 70)), max_size=12
+    ),
+)
+def test_a_stream_past_a_preamble_reads_as_the_bytes_after_it(above, rest, mark, steps):
+    """Whatever is read and sought, and wherever else the upload's own
+    position is moved meanwhile."""
+    upload = io.BytesIO(mark + above + rest)
+    past = data._TextReader(data._PastPreamble(upload, len(mark + above), mark))
+    plain = io.BytesIO(mark + rest)
+    for step, n in steps:
+        upload.seek(n)
+        if step == "seek":
+            assert past.seek(n) == plain.seek(n)
+        else:
+            assert past.read(n) == plain.read(n)
+    assert past.seek(0, io.SEEK_END) == plain.seek(0, io.SEEK_END)
+    past.close()
+    assert not upload.closed
+    assert upload.tell() == 0
+
+
+# ---------------------------------------------------------------------------
 # The sample data's name in a saved settings file
 # ---------------------------------------------------------------------------
 def _any_case(name: str) -> st.SearchStrategy[str]:

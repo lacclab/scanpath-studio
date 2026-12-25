@@ -8,13 +8,14 @@ The frequency column comes from wordfreq, as it would in an imported Words table
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 import kaleido
 import pandas as pd
 import plotly.graph_objects as go
 import pymupdf
-from paper_fig_workflow import TEXTS_DIR, WIDTH, _carlito, _figures_dir, _panel_page
+from paper_fig_workflow import WIDTH, _carlito, _figures_dir, _panel_page
 from wordfreq import zipf_frequency
 
 import scanpath_studio as sps
@@ -24,7 +25,9 @@ from scanpath_studio.corpus_figures import CORRELATION_ANNOTATION
 from scanpath_studio.dataset_overview import text_characteristics
 from scanpath_studio.file_citation import stamp
 
-LANGUAGES = {"English": "en", "Hebrew": "he"}
+DATA = Path(__file__).resolve().parent / "corpus_texts"
+#: The question that `static_views/` also holds.
+TEXT = "Text 4"
 PAGE_W = WIDTH * 72
 GAP = 14
 PANEL_W = (PAGE_W - GAP) / 2
@@ -46,24 +49,19 @@ STYLE: dict[str, Any] = {
 READING_TIME = {"y_axis_title": "Reading time (ms)", "y_axis_title_position": "above"}
 
 
-def _passages() -> tuple[pd.DataFrame, pd.DataFrame]:
+def _questions() -> tuple[pd.DataFrame, pd.DataFrame]:
     words, fixations = sps.load_scanpath_data(
-        TEXTS_DIR / "words.csv", TEXTS_DIR / "fixations.csv"
+        DATA / "words.csv", DATA / "fixations.csv"
     )
-    if any(set(frame["screen_id"]) != {"passage"} for frame in (words, fixations)):
-        raise ValueError("Use the passage-only figure tables from figure1_inputs.py.")
-    words["wordfreq_frequency"] = [
-        zipf_frequency(word, LANGUAGES[language])
-        for word, language in zip(words["text"], words["text_language"], strict=True)
-    ]
+    words["wordfreq_frequency"] = [zipf_frequency(word, "en") for word in words["text"]]
     return words, fixations
 
 
 def _reading_measure(
     name: str, words: pd.DataFrame, fixations: pd.DataFrame, height: int
 ) -> go.Figure:
-    """One of Figure 1's two recipes at this figure's size."""
-    recipe = json.loads((TEXTS_DIR / "recipes" / f"{name}.json").read_text())
+    """One of the two saved recipes at this figure's size."""
+    recipe = json.loads((DATA / "recipes" / f"{name}.json").read_text())
     recipe["figure"] |= STYLE | {"height": height}
     if name == "two_groups":
         recipe["figure"].pop("marker_size")
@@ -95,14 +93,14 @@ def _characteristic(
 
 
 def _by_word(words: pd.DataFrame, feature: str, axis: str, height: int) -> go.Figure:
-    """Per text → Measure vs feature for Text 3."""
+    """Per text → Measure vs feature for one text."""
     table = aggregation.word_measure_vs_feature(
         words,
         "text_id",
-        "Text 3",
+        TEXT,
         aggregation.MEASURES["tfd"],
         feature,
-        screen_id="passage",
+        screen_id="question",
     )
     chart = sps.plot_corpus_figure(
         table,
@@ -112,8 +110,8 @@ def _by_word(words: pd.DataFrame, feature: str, axis: str, height: int) -> go.Fi
         height=height,
         marker_opacity=0.78,
         x_tick_step=1,
-        y_tick_step=200,
-        y_range=(0, 500),
+        y_tick_step=100,
+        y_range=(-12, 260),
         **READING_TIME,
         **STYLE,
     )
@@ -126,7 +124,7 @@ def _by_word(words: pd.DataFrame, feature: str, axis: str, height: int) -> go.Fi
 
 
 def _panels(words: pd.DataFrame, fixations: pd.DataFrame) -> dict[str, go.Figure]:
-    texts = text_characteristics(words, screen="passage")
+    texts = text_characteristics(words, screen="question")
     heights = {letter: round(h * PX) for letters, h in ROWS for letter in letters}
     return {
         "a": _reading_measure("by_text", words, fixations, heights["a"]),
@@ -146,7 +144,7 @@ def _panels(words: pd.DataFrame, fixations: pd.DataFrame) -> dict[str, go.Figure
 
 
 def main() -> None:
-    panels = _panels(*_passages())
+    panels = _panels(*_questions())
     page_generator = _panel_page("Carlito", _carlito()[0], marginless=True)
     options = {"path": chromium_browser_path(), "page_generator": page_generator}
     out = _figures_dir() / "fig_corpus_features.pdf"

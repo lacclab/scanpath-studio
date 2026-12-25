@@ -12,6 +12,8 @@ page load for opening a dataset:
 Launching the app is timed apart from the datasets, from the command that
 starts it until its start page stands in a browser that is already open. An
 untimed launch comes first, so the files are compiled and in the disk cache.
+The first dataset opened after a launch also imports modules, which neither
+time includes.
 
 The figure export runs through the Python API, which writes the bundle the
 app's Export button does. Its runs share one process, after an untimed export
@@ -418,7 +420,11 @@ def summary(name: str, values: list[float]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
-    parser.add_argument("--json", type=Path, help="Write the results here.")
+    parser.add_argument(
+        "--json",
+        type=Path,
+        help="Write the results here, replacing what the file holds.",
+    )
     parser.add_argument("--runs", type=int, default=10, help="Runs of everything.")
     parser.add_argument("--trials", type=int, default=10, help="Trial changes a run.")
     parser.add_argument(

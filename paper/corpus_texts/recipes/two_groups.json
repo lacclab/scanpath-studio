@@ -1,0 +1,126 @@
+{
+  "kind": "scanpath-studio/analysis-recipe",
+  "version": 1,
+  "app": {
+    "name": "Scanpath Studio",
+    "version": "0.53.0+gb8061ac.dirty"
+  },
+  "dataset": {
+    "name": "OneStop questions",
+    "source": "OneStop questions"
+  },
+  "trial_filters": [],
+  "pool": {},
+  "analysis": {
+    "section": "Groups",
+    "view": "Overlaid word profiles",
+    "text": {
+      "field": "text_id",
+      "id": "Text 4"
+    },
+    "screen": "question",
+    "measure": {
+      "key": "tfd",
+      "label": "Total fixation duration \u2014 TFD"
+    },
+    "aggregation": "mean",
+    "spread": "SD",
+    "min_readers": 1,
+    "groups": [
+      {
+        "label": "Preview",
+        "constraints": [
+          {
+            "field": "question_preview",
+            "values": [
+              "True"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "No preview",
+        "constraints": [
+          {
+            "field": "question_preview",
+            "values": [
+              "False"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "result": {
+    "file": "overlaid_profiles_tfd_Text 4.csv",
+    "rows": 42,
+    "group_a_readers": 20,
+    "group_b_readers": 20,
+    "headers": [
+      "group",
+      "word_id",
+      "value",
+      "lo",
+      "hi",
+      "n",
+      "enough",
+      "word_text"
+    ],
+    "sha256": "08219ed5804a86fcc35abf75d67b0aa894332c8b531f5c69a0036a6435508eb2"
+  },
+  "excludes": {
+    "figure_settings": "The figure entry holds this chart's style. The Scanpath View's palette, canvas and fonts are in the settings file (Scanpath \u2192 Share \u2192 Settings file), which has no trial filters.",
+    "data": "The recipe has no table rows or annotation notes. It names the dataset, which must be loaded to repeat the analysis."
+  },
+  "inputs": {
+    "schemas": {},
+    "steps": [],
+    "derive": null,
+    "keep_columns": []
+  },
+  "selection": {},
+  "figure": {
+    "kind": "profile",
+    "measure_label": "Total fixation duration \u2014 TFD (ms)",
+    "series_col": "group",
+    "colors": [
+      "#1f77b4",
+      "#e45756"
+    ],
+    "canvas_width": 1000,
+    "base_font_size": 60,
+    "font_family": "Carlito, Calibri, DejaVu Sans",
+    "height": 560,
+    "chart_title": "",
+    "x_axis_title": "Word position in text",
+    "y_axis_title": "Reading time (ms)",
+    "y_axis_title_position": "above",
+    "x_tick_count": 5,
+    "y_tick_count": 3,
+    "x_range": [
+      1.0,
+      21.0
+    ],
+    "y_range": [
+      0.0,
+      500.0
+    ],
+    "legend": {
+      "position": "top-right-outside",
+      "arrangement": "stacked",
+      "size": null
+    },
+    "legend_names_colored": true,
+    "font_color": "#111111",
+    "columns": [
+      "group",
+      "word_id",
+      "value",
+      "lo",
+      "hi",
+      "n",
+      "enough",
+      "word_text"
+    ]
+  }
+}

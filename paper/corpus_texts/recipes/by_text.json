@@ -1,0 +1,82 @@
+{
+  "kind": "scanpath-studio/analysis-recipe",
+  "version": 1,
+  "app": {
+    "name": "Scanpath Studio",
+    "version": "0.53.0+gb8061ac.dirty"
+  },
+  "dataset": {
+    "name": "OneStop questions",
+    "source": "OneStop questions"
+  },
+  "trial_filters": [],
+  "pool": {},
+  "analysis": {
+    "section": "Overview",
+    "view": "Mean and SD",
+    "group_by": "text",
+    "measure": {
+      "key": "tfd",
+      "label": "Total fixation duration \u2014 TFD"
+    },
+    "aggregation": "mean"
+  },
+  "result": {
+    "file": "overview_by_text_tfd.csv",
+    "rows": 4,
+    "headers": [
+      "text_id",
+      "value",
+      "sd",
+      "n_readings",
+      "n_values",
+      "n_word_rows",
+      "n_participants"
+    ],
+    "sha256": "151ec08bfaa3aedcbfa838420683811b67099a0f1568f7678aa46fe2743c4915"
+  },
+  "excludes": {
+    "figure_settings": "The figure entry holds this chart's style. The Scanpath View's palette, canvas and fonts are in the settings file (Scanpath \u2192 Share \u2192 Settings file), which has no trial filters.",
+    "data": "The recipe has no table rows or annotation notes. It names the dataset, which must be loaded to repeat the analysis."
+  },
+  "inputs": {
+    "schemas": {},
+    "steps": [],
+    "derive": null,
+    "keep_columns": []
+  },
+  "selection": {},
+  "figure": {
+    "kind": "overview",
+    "overview_spread": "sd",
+    "measure_label": "Total fixation duration \u2014 TFD (ms)",
+    "series_col": "text_id",
+    "value_col": "value",
+    "as_percent": false,
+    "colors": [
+      "#1f77b4",
+      "#e45756"
+    ],
+    "canvas_width": 1000,
+    "base_font_size": 60,
+    "font_family": "Carlito, Calibri, DejaVu Sans",
+    "height": 560,
+    "chart_title": "",
+    "x_axis_title": "Reading time per word (ms)",
+    "y_axis_title": "",
+    "x_tick_count": 5,
+    "font_color": "#111111",
+    "marker_size": 18.0,
+    "error_bar_thickness": 3.0,
+    "error_bar_width": 8.0,
+    "columns": [
+      "text_id",
+      "value",
+      "sd",
+      "n_readings",
+      "n_values",
+      "n_word_rows",
+      "n_participants"
+    ]
+  }
+}

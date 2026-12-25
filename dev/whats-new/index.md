@@ -105,6 +105,8 @@
 - A Corpus Analysis recipe downloaded with no trial filters replays with `scanpath-studio recipe` instead of being refused as having no trial selection.
 - In Comparisons, grid panels cropped by an axis range no longer leave a band of empty space below each row, and the overlay is sized to its figure.
 - The Show controls button is no longer cut off at its left edge in browsers that draw scrollbars.
+- On a selection with no screen positions, the data panel button no longer covers the first words of the notice that takes the figure's place.
+- A fixations table recorded by word, with no screen positions and no word boxes, no longer brings up the "Values in this dataset look wrong" notice; Data checks lists its missing positions as a note.
 - Arc saccades no longer stretch a figure with a set axis range upward to fit arcs drawn outside that range.
 - The Share link box no longer sits on a band of another shade in the dark theme.
 - A Share link no longer picks up the recipient's own saved settings, such as a color range, an axis limit or a comparison, for what the sender left alone. Those settings stay saved for the recipient's next visit.

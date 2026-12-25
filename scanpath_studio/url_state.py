@@ -1165,6 +1165,9 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
             SAME_DATASET if token == primary else token,
             params.get(COMPARE_SCREEN_PARAM),
         )
+    # C and D follow B. Without it they are cleared, so the recovery cache
+    # cannot put the recipient's own back beside a link that opens A alone.
+    _seed_linked_extras({} if token is None else params)
     state["_linked_compare_source"] = {"primary": primary, "notice": notice}
     _mark_link_handed_over("compare", signature)
     return notice
@@ -3706,9 +3709,8 @@ def _snippet_source(data_choice: str) -> SnippetSource:
 
     # The name the dataset picker shows, which the snippet's notes quote.
     shown = dataset_display_name(data_choice)
-    builtin = _BUILTIN_SNIPPET_SOURCES.get(data_choice)
-    if builtin is not None:
-        return SnippetSource(kind=builtin, label=shown)
+    if (named := _named_snippet_source(data_choice)) is not None:
+        return named
     stored = (st.session_state.get("_datasets") or {}).get(data_choice)
     if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES) or (
         stored and stored.get("authoring")
@@ -3720,9 +3722,6 @@ def _snippet_source(data_choice: str) -> SnippetSource:
             options={"path": path},
             note=f"Download the editable draft as `{path}` and run the snippet in the same folder.",
         )
-    corpus = _corpus_snippet_source(data_choice)
-    if corpus is not None:
-        return corpus
     return _stored_snippet_source(stored, shown)
 
 
@@ -3732,6 +3731,16 @@ _BUILTIN_SNIPPET_SOURCES = {
     EXAMPLE_CHOICE: SOURCE_EXAMPLE,
     SYNTHETIC_CHOICE: SOURCE_SYNTHETIC,
 }
+
+
+def _named_snippet_source(data_choice: str) -> SnippetSource | None:
+    """A dataset the package has a loader for, a built-in or a public one, or
+    ``None`` for any other."""
+    from scanpath_studio.dataset_registry import dataset_display_name
+
+    if (builtin := _BUILTIN_SNIPPET_SOURCES.get(data_choice)) is not None:
+        return SnippetSource(kind=builtin, label=dataset_display_name(data_choice))
+    return _corpus_snippet_source(data_choice)
 
 
 def _corpus_root(key: str, placeholder: str, *, downloadable: bool = False) -> str:
@@ -3826,12 +3835,20 @@ def second_dataset_load(data_choice: str, *, letter: str = "B") -> ReadingFiles:
     A's would be written (``word_schema`` / ``fix_schema`` /
     ``raw_gaze_schema``), ``derive`` the rules that make the columns they name
     from its file names (`replayed_derive`), and ``caveats`` what adding it did
-    that loading its files does not repeat (`upload_caveats`). All are empty
-    for a built-in dataset. A session set gets one caveat: B's recipe loads
-    two tables, and a session set is not two tables."""
+    that loading its files does not repeat (`upload_caveats`). A built-in or
+    public dataset has a ``loader`` instead, the one A's snippet would call. A
+    session set gets one caveat: B's recipe loads two tables, and a session set
+    is not two tables."""
     stored = (st.session_state.get("_datasets") or {}).get(data_choice)
     if not isinstance(stored, dict):
-        return ReadingFiles()
+        source = _named_snippet_source(data_choice)
+        if source is None:
+            return ReadingFiles()
+        return ReadingFiles(
+            loader=source.kind,
+            loader_options=source.options,
+            caveats=(source.note,) if source.note else (),
+        )
     from scanpath_studio.column_names import stored_source_recipe
 
     if is_multipleye_entry(stored):

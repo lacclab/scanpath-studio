@@ -1,8 +1,8 @@
-"""Draw the manuscript's overview diagram: load, organize, visualize, customize,
-export and share, with the settings that tie them together.
+"""Draw the manuscript's overview diagram: its five workflow parts (load, visualize,
+summarize, annotate, export and share), with highlighting and the settings around them.
 
 Produces ``fig_overview.pdf`` (into paper/figures, or $PAPER_FIGURES_DIR). The
-trial panels are drawn by Scanpath Studio from the made-up reading and the
+trial panels are drawn by Scanpath Studio from the made-up readings and the
 settings files in ``overview/``, so each can be opened in the app; the corpus
 panels plot the example study's passages in ``figure1/texts``. Pass ``--inputs``
 to write ``overview/`` again after changing the reading or a panel. The icons are
@@ -54,17 +54,32 @@ BLOCKS = "#d9d9d9"  # redacted words
 
 # ---------------------------------------------------------------- inputs
 
-# A made-up text short enough to read in a panel, and two made-up readings of it:
+# Made-up texts short enough to read in a panel, and made-up readings of them:
 # (word number, where in the word from its left edge, duration in ms).
-LINES = ("The red fox", "ran home.")
-READINGS: dict[tuple[str, str], tuple[tuple[int, float, int], ...]] = {
-    ("P1", "Trial 1"): (
+TEXTS = {
+    "fox": ("The red fox", "ran home."),
+    "bird": ("A small bird", "sang today."),
+    "rain": ("Rain fell on", "my garden."),
+    "lunch": ("We ate lunch", "outside."),
+}
+READINGS: dict[tuple[str, str], tuple[str, tuple[tuple[int, float, int], ...]]] = {
+    ("P1", "Trial 1"): ("fox", (
         (1, 0.45, 180), (2, 0.45, 260), (3, 0.5, 340), (4, 0.4, 210), (5, 0.35, 380),
-    ),
-    ("P2", "Trial 2"): (
+    )),
+    ("P1", "Trial 2"): ("bird", (
+        (2, 0.3, 300), (3, 0.6, 200), (2, 0.8, 160), (4, 0.5, 350), (5, 0.5, 240),
+    )),
+    ("P1", "Trial 3"): ("rain", (
+        (1, 0.6, 250), (3, 0.5, 170), (5, 0.6, 390), (4, 0.4, 200),
+    )),
+    ("P1", "Trial 4"): ("lunch", (
+        (1, 0.5, 200), (2, 0.5, 180), (3, 0.3, 280), (3, 0.9, 220), (4, 0.4, 360),
+    )),
+    ("P2", "Trial 1"): ("fox", (
         (1, 0.7, 240), (3, 0.3, 200), (2, 0.6, 150), (5, 0.55, 300),
-    ),
+    )),
 }  # fmt: skip
+TILED = ("Trial 1", "Trial 2", "Trial 3", "Trial 4")  # P1's, in the Tile panel
 Y_OFFSET = (-7, 6, -4, 8, -5)  # px, so a line isn't ruler-straight
 SACCADE_MS = 30
 SAMPLE_MS = 4  # between two gaze samples
@@ -83,10 +98,11 @@ NOTHING = {
 }
 
 
-def _window(shift: float = 0.0) -> dict[str, tuple[float, float]]:
+def _window(shift: float = 0.0, zoom: float = 1.0) -> dict[str, tuple[float, float]]:
     """The part of the screen a panel shows, moved up by ``shift`` px."""
-    x, y = LEFT - 6, TOP + LINE_BOX - WINDOW_H / 2 - shift
-    return {"x_range": (x, x + WINDOW_W), "y_range": (y, y + WINDOW_H)}
+    w, h = WINDOW_W / zoom, WINDOW_H / zoom
+    x, y = LEFT - 6 - (w - WINDOW_W) / 2, TOP + LINE_BOX - h / 2 - shift
+    return {"x_range": (x, x + w), "y_range": (y, y + h)}
 
 
 TEXT_VIEW: dict[str, Any] = {
@@ -113,13 +129,6 @@ SCANPATH: dict[str, Any] = {
 PANELS: dict[str, dict[str, Any]] = {
     "scanpath": SCANPATH,
     "heatmap": {**TEXT_VIEW, "show_heatmap": True},
-    "schematic": {
-        **SCANPATH,
-        **_window(24),
-        "illustration": True,
-        "fixation_snap_position": -0.3,
-        "marker_size_range": (30, 60),
-    },
     "raw_gaze": {
         **TEXT_VIEW,
         "show_raw_gaze": True,
@@ -128,7 +137,9 @@ PANELS: dict[str, dict[str, Any]] = {
         "raw_gaze_marker_size": 12.0,
         "raw_gaze_opacity": 0.55,
     },
-    "compare": {**SCANPATH, "redact_text": True, "text_color": BLOCKS},
+    "overlay": {**SCANPATH, "redact_text": True, "text_color": BLOCKS},
+    "tile": {**SCANPATH, **_window(zoom=0.87), "saccade_width": 10.0, "marker_size_range": (50, 120),
+             "redact_text": True, "text_color": BLOCKS},
     "replay": {**SCANPATH, **_window(-15)},
     "colors": {**SCANPATH, "fixation_color": "#e09f3e", "saccade_color": "#6a4c93"},
     "highlight": {
@@ -146,18 +157,12 @@ REPLAY_AT = 0.55  # s, the replay's moment in the figure
 
 
 def reading_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The made-up text and its readings, as Words and Fixations tables."""
-    boxes = []
-    for line, text in enumerate(LINES):
-        x = LEFT
-        for word in text.split():
-            boxes.append((len(boxes) + 1, word, line + 1, x, TOP + line * LINE_BOX,
-                          (len(word) + 1) * CHAR_W))  # fmt: skip
-            x += boxes[-1][-1]
+    """The made-up texts and their readings, as Words and Fixations tables."""
     word_rows, fixation_rows = [], []
-    for (participant, trial), reading in READINGS.items():
-        ids = {"participant_id": participant, "trial_id": trial, "text_id": "fox"}
-        for word_id, word, line, x, y, width in boxes:
+    for (participant, trial), (text_id, reading) in READINGS.items():
+        ids = {"participant_id": participant, "trial_id": trial, "text_id": text_id}
+        boxes = _word_boxes(TEXTS[text_id])
+        for word_id, (word, line, x, y, width) in enumerate(boxes, start=1):
             word_rows.append(ids | {
                 "word_id": word_id, "text": word, "line_idx": line, "x": x, "y": y,
                 "width": width, "height": LINE_BOX, "stimulus_font_px": FONT_PX,
@@ -165,7 +170,7 @@ def reading_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
             })  # fmt: skip
         start = 0
         for k, (word_id, where, duration) in enumerate(reading):
-            _, _, _, x, y, width = boxes[word_id - 1]
+            _, _, x, y, width = boxes[word_id - 1]
             fixation_rows.append(ids | {
                 "fixation_id": k + 1, "x": x + where * (width - CHAR_W),
                 "y": y + LINE_BOX / 2 + Y_OFFSET[k], "duration_ms": duration,
@@ -175,11 +180,29 @@ def reading_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     return pd.DataFrame(word_rows), pd.DataFrame(fixation_rows)
 
 
+def _word_boxes(
+    lines: tuple[str, ...],
+) -> list[tuple[str, int, float, float, float]]:
+    """Each word with its line number and its box's left, top and width."""
+    boxes = []
+    for line, text in enumerate(lines):
+        x = LEFT
+        for word in text.split():
+            width = (len(word) + 1) * CHAR_W
+            boxes.append((word, line + 1, x, TOP + line * LINE_BOX, width))
+            x += width
+    return boxes
+
+
+def _first_reading(table: pd.DataFrame) -> pd.DataFrame:
+    return table[table["participant_id"].eq("P1") & table["trial_id"].eq("Trial 1")]
+
+
 def gaze_samples(fixations: pd.DataFrame) -> pd.DataFrame:
     """Made-up gaze samples behind the first reading's fixations: noise and a slow
     drift around each fixation, and a fast smooth jump to the next one."""
     rng = np.random.default_rng(7)
-    reading = fixations[fixations["participant_id"].eq("P1")]
+    reading = _first_reading(fixations)
     rows: list[tuple[int, float, float]] = []
     points = list(
         zip(
@@ -258,20 +281,19 @@ def write_inputs() -> None:
     for name, table in tables.items():
         table.to_csv(INPUTS / f"{name}.csv", index=False, lineterminator="\n")
     words, fixations, raw = _reading()
-    words = words[words["participant_id"].eq("P1")]
-    fixations = fixations[fixations["participant_id"].eq("P1")]
+    words, fixations = _first_reading(words), _first_reading(fixations)
     for name, options in PANELS.items():
         document = _settings_file(words, fixations, options, raw)
         if name == "replay":
             document["mode"] = "replay"
             document["settings"]["fade_fixations"] = True
             document["settings"]["fade_opacity"] = 0.5
-        if name == "compare":
+        if name == "overlay":
             document["mode"] = "comparison"
             document["selection"]["compared"] = [
                 {
                     "participant_id": "P2",
-                    "trial_id": "Trial 2",
+                    "trial_id": "Trial 1",
                     "fixation_window": None,
                     "source": None,
                 }
@@ -313,6 +335,13 @@ def _figures() -> dict[str, go.Figure]:
         for name in PANELS
     }
     figs["replay"] = _replay_frame(figs["replay"])
+    # The same settings file, applied to each of the reader's trials.
+    tile = INPUTS / "settings" / "tile.json"
+    for trial in TILED:
+        figs[f"tile {trial}"] = sps.figure_from_settings(
+            words, fixations, tile, participant="P1", trial=trial
+        )
+    del figs["tile"]
     return figs
 
 
@@ -358,8 +387,8 @@ MID_X = EDGE + SIDE_W + GAP
 MID_W = WIDTH - 2 * EDGE - 2 * SIDE_W - 2 * GAP
 RIGHT_X = MID_X + MID_W + GAP
 MID = MID_X + MID_W / 2
-BAR_H = 0.36  # in, Organize trials; and Settings
-CLOUD_H = 2.78  # in
+BAR_H = 0.36  # in, Filter and annotate trials; and Settings
+CLOUD_H = 2.86  # in
 CUSTOM_H = 0.88  # in
 CLOUD_Y = EDGE + BAR_H + GAP
 CLOUD_MID = CLOUD_Y + 1.43  # in, the widest lobes and the arrows beside them
@@ -370,7 +399,7 @@ HEIGHT = SETTINGS_Y + BAR_H + EDGE
 TITLE = 10.0  # pt
 LABEL = 8.5
 DETAIL = 7.5
-CUSTOM_W = 0.55  # in, a panel in Customize figure
+CUSTOM_W = 0.55  # in, a panel in Highlight and customize
 TILE_LABEL_H = 0.17  # in, a panel's name under it
 
 
@@ -486,35 +515,40 @@ def _visualize(page: _Page, views: dict[str, workflow.View]) -> None:
         (MID, top + 0.62, 0.62),
         (MID - 0.71, top + 0.93, 0.74), (MID + 0.71, top + 0.93, 0.74),
         (MID_X + side, CLOUD_MID, side), (MID_X + MID_W - side, CLOUD_MID, side),
-        (MID - 0.73, top + 2.02, 0.72), (MID + 0.73, top + 2.02, 0.72),
+        (MID - 0.73, top + 2.1, 0.72), (MID + 0.73, top + 2.1, 0.72),
         (MID, top + CLOUD_H - 0.62, 0.62),
     ))  # fmt: skip
     page.title(MID, top + 0.24, "2  Visualize", ha="center")
-    y, pitch = top + 0.45, TILE_H + TILE_LABEL_H + 0.1
+    y, pitch = top + 0.44, TILE_H + TILE_LABEL_H + 0.09
     for x, (name, label) in zip(_row(3, 0.16), (
-        ("scanpath", "Scanpath"), ("heatmap", "Heatmap"), ("schematic", "Schematic"),
+        ("raw_gaze", "Raw gaze"), ("scanpath", "Scanpath"), ("heatmap", "Heatmap"),
     ), strict=True):  # fmt: skip
         _tile(page, (x, y), label, views[name])
     y += pitch
-    for x, (name, label) in zip(_row(4, 0.09), (
-        ("raw_gaze", "Raw gaze"), ("compare", "Compare"), ("", "Over time"),
-        ("replay", "Replay"),
-    ), strict=True):  # fmt: skip
-        _tile(page, (x, y), label, views.get(name))
-        if not name:
-            _over_time(page.axes(x, y))
-        if name == "replay":
-            _slider(page, x, y + TILE_H - 0.055)
-    y += pitch
+    over_time, replay, overlay, tile = _row(4, 0.09)
+    _tile(page, (over_time, y), "Over time")
+    _over_time(page.axes(over_time, y))
+    _tile(page, (replay, y), "Replay", views["replay"])
+    _slider(page, replay, y + TILE_H - 0.055)
+    _tile(page, (overlay, y), "Overlay", views["overlay"])
+    _tiled_trials(page, tile, y, [views[f"tile {trial}"] for trial in TILED])
+    y += pitch + 0.09
+    page.title(MID, y, "3  Summarize", ha="center")
+    y += 0.17
     xs = _row(3, 0.16)
     for x, label in zip(xs, ("By text", "By word", "By group"), strict=True):
         _tile(page, (x, y), label)
     _corpus_axes(page, xs, y)
-    y += TILE_H + TILE_LABEL_H + 0.1
-    for x, color, label in ((MID - 0.86, BLUE, "Single trials"),
-                            (MID + 0.1, GREEN, "Whole corpus")):  # fmt: skip
-        page.line(x, y, "●", DETAIL, color=color)
-        page.line(x + 0.11, y, label, DETAIL, color=MUTED)
+
+
+def _tiled_trials(
+    page: _Page, x: float, top: float, views: list[workflow.View]
+) -> None:
+    """Four trials of one reader, two by two in one panel."""
+    w, h = TILE_W / 2, TILE_H / 2
+    for k, view in enumerate(views):
+        page.view((x + k % 2 * w, top + k // 2 * h, w, h), view)
+    _tile(page, (x, top), "Tile")
 
 
 def _slider(page: _Page, x: float, y: float) -> None:
@@ -533,11 +567,11 @@ def _slider(page: _Page, x: float, y: float) -> None:
 
 def _customize(page: _Page, views: dict[str, workflow.View]) -> None:
     page.frame(MID_X, CUSTOM_Y, MID_W, CUSTOM_H)
-    page.title(MID, CUSTOM_Y + 0.15, "Customize figure", ha="center")
+    page.title(MID, CUSTOM_Y + 0.15, "Highlight and customize", ha="center")
     y = CUSTOM_Y + 0.29
     gap = (MID_W - 5 * CUSTOM_W) / 6
     for k, (name, label) in enumerate((
-        ("colors", "Colors"), ("highlight", "Highlight"), ("markers", "Markers"),
+        ("highlight", "Highlight"), ("colors", "Colors"), ("markers", "Markers"),
         ("", "Legend"), ("stimulus", "Stimulus"),
     )):  # fmt: skip
         x = MID_X + gap + k * (CUSTOM_W + gap)
@@ -551,11 +585,16 @@ def _customize(page: _Page, views: dict[str, workflow.View]) -> None:
                           color=INK)  # fmt: skip
 
 
-def _organize(page: _Page) -> None:
+def _annotate(page: _Page) -> None:
     w = RIGHT_X + SIDE_W - MID_X
     page.frame(MID_X, EDGE, w, BAR_H)
     y = EDGE + BAR_H / 2
-    start = MID_X + 0.12 + page.title(MID_X + 0.12, y, "Organize trials") + 0.3
+    start = (
+        MID_X
+        + 0.12
+        + page.title(MID_X + 0.12, y, "4  Filter and annotate trials")
+        + 0.2
+    )
     items = (("funnel", "Filter"), ("star", "Star"), ("tag", "Tag"),
              ("note-pencil", "Note"))  # fmt: skip
     step = (MID_X + w - start) / len(items)
@@ -593,7 +632,7 @@ def overview_fig(views: dict[str, workflow.View], out: Path) -> None:
     plt.switch_backend("Agg")
     plt.rcParams.update({"pdf.fonttype": 42, "text.hinting": "none", "figure.dpi": 200})
     page = _Page(HEIGHT)
-    _organize(page)
+    _annotate(page)
     _side(page, EDGE, EDGE, "1  Load", (
         ("eye", "Eye-tracking data", ("gaze samples", "fixations", "areas of interest")),
         ("user", "Metadata", ("participants", "trials", "texts")),
@@ -602,10 +641,10 @@ def overview_fig(views: dict[str, workflow.View], out: Path) -> None:
     ))  # fmt: skip
     _visualize(page, views)
     _customize(page, views)
-    _side(page, RIGHT_X, CLOUD_Y, "3  Export and share", (
-        ("image", "Figures", ("PDF, SVG, PNG,", "HTML")),
+    _side(page, RIGHT_X, CLOUD_Y, "5  Export and share", (
+        ("image", "Figures", ("PDF, SVG, PNG,", "HTML", "many trials at once")),
         ("film-strip", "Replays", ("MP4, GIF, HTML",)),
-        ("link", "Links and code", ("Python", "command line")),
+        ("link", "Links and code", ("settings file", "Python", "command line")),
     ))  # fmt: skip
     page.frame(EDGE, SETTINGS_Y, WIDTH - 2 * EDGE, BAR_H)
     y = SETTINGS_Y + BAR_H / 2

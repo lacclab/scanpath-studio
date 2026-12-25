@@ -77,11 +77,11 @@
    "duration_ms",
    "word_id"
   ],
-  "fixation_opacity": 1.0,
+  "fixation_opacity": 0.7,
   "fixation_outline_color": "#111111",
   "fixation_outline_width": 0.5,
-  "fixation_snap_position": -0.3,
-  "fixation_snap_to_line": true,
+  "fixation_snap_position": -0.5,
+  "fixation_snap_to_line": false,
   "fixation_symbol": "circle",
   "font_color": "#2a3f5f",
   "font_family": "monospace",
@@ -146,8 +146,8 @@
    400
   ],
   "marker_size_range": [
-   30,
-   60
+   50,
+   120
   ],
   "marker_size_scale": "linear",
   "order_font_color": "#111111",
@@ -160,7 +160,7 @@
   "raw_gaze_color_mode": "By time",
   "raw_gaze_marker_size": 4.0,
   "raw_gaze_opacity": 0.6,
-  "redact_text": false,
+  "redact_text": true,
   "reverse_x_axis": false,
   "reverse_y_axis": false,
   "saccade_arrow_size": 12.0,
@@ -176,11 +176,11 @@
   "saccade_color": "#1f77b4",
   "saccade_color_mode": "One color",
   "saccade_opacity": 1.0,
-  "saccade_render_mode": "Arc",
+  "saccade_render_mode": "Straight",
   "saccade_source": "Derived",
   "saccade_style": "Solid",
   "saccade_type_legend": true,
-  "saccade_width": 9.0,
+  "saccade_width": 10.0,
   "scale_text_to_boxes": true,
   "show_caption": false,
   "show_color_legend": true,
@@ -209,7 +209,7 @@
   "stimulus_image_offset_x": 0.0,
   "stimulus_image_offset_y": 0.0,
   "stimulus_image_scale": 1.0,
-  "text_color": "#000000",
+  "text_color": "#d9d9d9",
   "title_font_size": 20,
   "title_pattern": "",
   "trail_fixations": false,
@@ -228,8 +228,8 @@
   "x_axis_title": "",
   "x_field": "x",
   "x_range": [
-   394.0,
-   627.7
+   376.5396551724138,
+   645.1603448275862
   ],
   "x_tick_step": null,
   "x_tick_suffix": "",
@@ -237,8 +237,8 @@
   "y_axis_title_position": "side",
   "y_field": "y",
   "y_range": [
-   263.9547619047619,
-   416.0452380952381
+   276.59168035030103,
+   451.40831964969897
   ],
   "y_tick_step": null,
   "y_tick_suffix": ""

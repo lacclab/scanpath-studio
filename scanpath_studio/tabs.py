@@ -285,6 +285,7 @@ from scanpath_studio.readings import (
     trial_id_layout,
     trial_id_shown,
 )
+from scanpath_studio.selection import included_selection
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_EXTRA_SLOTS,
@@ -1549,7 +1550,10 @@ export default function (component) {
     try {
       // `imageDataOnly` hands back the SVG markup or the PNG's base64 rather
       // than a data URL, so neither is percent-encoded only to be decoded again.
-      const image = await plot.Plotly.toImage(plot.gd, {
+      // With the selection marked, when exports include it (`data_panel`).
+      const marks = window.__spsDataLink;
+      const figure = marks && marks.marked ? marks.marked(plot.gd) : plot.gd;
+      const image = await plot.Plotly.toImage(figure, {
         format: data.format, width: data.width, height: data.height, scale: data.scale,
         imageDataOnly: true,
       });
@@ -8444,8 +8448,8 @@ class _StaticView:
     loading_slot: DeltaGenerator
 
 
-def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Figure:
-    """Draw the static Scanpath figure and the notes under it; returns it.
+def _static_settings(reading: _StaticReading, view: _StaticView) -> FigureSettings:
+    """The settings the static figure on screen is built from.
 
     The corrected frame (``plot_fixations``) is built by the caller and shared
     with the animation and comparison paths. Only the static figure can colour
@@ -8462,6 +8466,46 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
             extra_settings["connector_y"] = tuple(
                 pd.to_numeric(reading.window_fixations["y"], errors="coerce")
             )
+    return view.settings.with_overrides(**extra_settings)
+
+
+def _titled_static_figure(
+    reading: _StaticReading, view: _StaticView, settings: FigureSettings
+) -> go.Figure:
+    """The static figure of ``settings`` with its title and caption."""
+    fig = _cached_static_figure(reading, settings)
+    _apply_preprocessing_caption(fig, reading.participant, reading.trial)
+    _apply_title_caption(
+        fig,
+        view.viz_settings,
+        reading.words,
+        reading.plot_fixations,
+        reading.participant,
+        trial=reading.trial,
+        combo_row=view.combo_row,
+    )
+    return fig
+
+
+def _exported_static_figure(
+    reading: _StaticReading, view: _StaticView
+) -> go.Figure | None:
+    """The static figure with the picked items marked in it, for Export;
+    ``None`` when exports leave them out. On screen the page marks them over the
+    figure (`data_panel`), so that picking one redraws nothing."""
+    picked = included_selection(st.session_state)
+    if not picked:
+        return None
+    settings = _static_settings(reading, view).with_overrides(**picked)
+    return _titled_static_figure(reading, view, settings)
+
+
+def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Figure:
+    """Draw the static Scanpath figure and the notes under it; returns it."""
+    static_settings = _static_settings(reading, view)
+    _amend_snippet_settings(
+        static_settings.with_overrides(**included_selection(st.session_state))
+    )
     canvas_width, canvas_height = view.canvas
     with loading.card(
         view.loading_slot,
@@ -8469,18 +8513,7 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
         title="Drawing the scanpath",
         size=loading.plot_size("single", canvas_width, canvas_height),
     ):
-        static_settings = view.settings.with_overrides(**extra_settings)
-        displayed_fig = _cached_static_figure(reading, static_settings)
-        _apply_preprocessing_caption(displayed_fig, reading.participant, reading.trial)
-        _apply_title_caption(
-            displayed_fig,
-            view.viz_settings,
-            reading.words,
-            reading.plot_fixations,
-            reading.participant,
-            trial=reading.trial,
-            combo_row=view.combo_row,
-        )
+        displayed_fig = _titled_static_figure(reading, view, static_settings)
         render_true_scale_chart(
             displayed_fig,
             key=DATA_PANEL_PLOT_KEY,
@@ -8511,7 +8544,11 @@ def _cached_static_figure(
     # so it keys no rebuild.
     for name in TEXT_STYLE_FIELDS:
         build_inputs.pop(name, None)
-    _amend_snippet_settings(static_settings)
+    # Nor does it read how items picked by hand are marked while it marks none.
+    for item, style in (("fixation", "symbol"), ("word", "style")):
+        if not build_inputs.get(f"selected_{item}s"):
+            build_inputs.pop(f"selected_{item}_{style}", None)
+            build_inputs.pop(f"selected_{item}_color", None)
     build_inputs["raw_gaze"] = reading.raw_gaze
     if chart_axes.ELAPSED in (static_settings.x_field, static_settings.y_field):
         origin = chart_axes.origin_ms(reading.plot_fixations)
@@ -11093,6 +11130,9 @@ def _plan_figure(ctx: _ViewContext, rail: _RailResult) -> _FigurePlan | None:
         return None
     plan = _plan_compare(ctx, rail, base)
     window = _window_fixations(ctx, viz_settings)
+    data_panel.bind_selection(
+        _panel_scope(ctx, window), ctx.trial.reading.words, window.fixations
+    )
     render_settings = _illustrated_settings(ctx, rail, base, window, plan)
     drift = _correct_drift(ctx, viz_settings, window)
     _render_view_reading_labels(ctx, rail.modes.compare_labels, drift)
@@ -11417,6 +11457,9 @@ class _DrawnFigure(NamedTuple):
     save_slug: str
     file_stem: str | None
     replay: Any
+    #: The figure as exports draw it, when that is not the one on screen
+    #: (`_exported_static_figure`).
+    exported: Callable[[], go.Figure | None] = lambda: None
 
 
 def _no_spatial_data(ctx: _ViewContext, figure: _FigurePlan) -> bool:
@@ -11456,13 +11499,14 @@ def _draw_view_figure(
     save_slug = f"{selected_participant}__{selected_trial}"
     anim_file_stem = None
     anim_view = None
+    exported: Callable[[], go.Figure | None] = lambda: None
     with layout.plot_slot:
         if not cmp.animate:
             _abandon_animation_task()
         _render_plot_notes(ctx, figure)
         if _no_spatial_data(ctx, figure):
             _abandon_animation_task()
-            st.warning(
+            st.container(key="no_positions_notice").warning(
                 f"{position_summary(figure.window.fixations, imported=False)}. This selection has no screen positions to plot. You can still inspect the rows or chart duration by fixation index."
             )
             ctx.inputs.render_position_actions()
@@ -11508,29 +11552,34 @@ def _draw_view_figure(
             displayed_plot_key = "compare"
             displayed_fig = _draw_view_comparison(ctx, rail, figure, save_slug)
         else:
-            displayed_fig = _render_static_scanpath(
-                _StaticReading(
-                    participant=selected_participant,
-                    trial=selected_trial,
-                    screen=reading.screen,
-                    words=reading.words,
-                    fixations=reading.fixations,
-                    window_fixations=figure.window.fixations,
-                    plot_fixations=figure.drift.plot_fixations,
-                    drift_corrected=figure.drift.corrected,
-                    raw_gaze=figure.base.figure_raw_gaze,
-                ),
-                _StaticView(
-                    settings=figure.settings,
-                    viz_settings=rail.viz_settings,
-                    canvas=reading.canvas,
-                    save_slug=save_slug,
-                    combo_row=rail.combo_row,
-                    loading_slot=layout.plot_loading_slot,
-                ),
+            static = _StaticReading(
+                participant=selected_participant,
+                trial=selected_trial,
+                screen=reading.screen,
+                words=reading.words,
+                fixations=reading.fixations,
+                window_fixations=figure.window.fixations,
+                plot_fixations=figure.drift.plot_fixations,
+                drift_corrected=figure.drift.corrected,
+                raw_gaze=figure.base.figure_raw_gaze,
             )
+            view = _StaticView(
+                settings=figure.settings,
+                viz_settings=rail.viz_settings,
+                canvas=reading.canvas,
+                save_slug=save_slug,
+                combo_row=rail.combo_row,
+                loading_slot=layout.plot_loading_slot,
+            )
+            displayed_fig = _render_static_scanpath(static, view)
+            exported = partial(_exported_static_figure, static, view)
     return _DrawnFigure(
-        displayed_fig, displayed_plot_key, save_slug, anim_file_stem, anim_view
+        displayed_fig,
+        displayed_plot_key,
+        save_slug,
+        anim_file_stem,
+        anim_view,
+        exported,
     )
 
 
@@ -11580,13 +11629,24 @@ def _draw_view_comparison(
         )
 
 
+def _panel_scope(ctx: _ViewContext, window: _FixWindow) -> tuple[object, ...]:
+    """The reading the data panel's selection belongs to, and its window."""
+    selected_participant, selected_trial, _ = ctx.selected
+    return (
+        current_dataset_token(),
+        selected_participant,
+        selected_trial,
+        ctx.trial.reading.screen,
+        window.fix_range if window.windowed else None,
+    )
+
+
 def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
     """The data panel beside the figure, or the link that opens it."""
     mode = ctx.compare.mode
     reading = ctx.trial.reading
     layout = ctx.selection.layout
     data_panel_slot = layout.data_panel_slot
-    selected_participant, selected_trial, _ = ctx.selected
     window = figure.window
     plot_fixations = figure.drift.plot_fixations
     spatial = figure.base.fields == ("x", "y")
@@ -11605,17 +11665,12 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
         plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY) if linkable else None,
         spatial=spatial,
         marks=marks,
+        styles=data_panel.selection_styles(figure.settings),
         note=None
         if mode is Mode.STATIC
         else "Select rows here. To highlight them in the figure, use a single static plot.",
     )
-    scope = (
-        current_dataset_token(),
-        selected_participant,
-        selected_trial,
-        reading.screen,
-        window.fix_range if window.windowed else None,
-    )
+    scope = _panel_scope(ctx, window)
     if data_panel_slot is None:
         # Under the figure: it draws nothing, but the still figure has it and
         # a replay doesn't, and above the figure its block would move the
@@ -11807,14 +11862,17 @@ def _render_view_export(
             font_family=inputs.font_family,
         )
 
+    exported = drawn.exported()
+    fig = drawn.fig if exported is None else exported
+
     def save() -> None:
         if ctx.compare.animate and drawn.replay is not None:
             _render_animation_export(
                 drawn.replay, file_stem=drawn.file_stem or "animation"
             )
-        elif drawn.fig is not None:
+        elif fig is not None:
             _render_save_plot_button(
-                drawn.fig,
+                fig,
                 canvas_width=int(canvas_width),
                 canvas_height=int(canvas_height),
                 slug=drawn.save_slug,
@@ -11824,10 +11882,10 @@ def _render_view_export(
 
     reading = f"Participant {selected_participant} · Trial {selected_trial}"
     current = export_ui.CurrentFigure(
-        figure=drawn.fig,
+        figure=fig,
         animate=ctx.compare.animate,
         replay=drawn.replay,
-        title=figure_alt(drawn.fig, reading) if drawn.fig is not None else reading,
+        title=figure_alt(fig, reading) if fig is not None else reading,
         plot_id=_true_scale_plot_id(drawn.plot_key),
         settings_for=figure_settings,
         save=save,

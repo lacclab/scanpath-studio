@@ -105,6 +105,7 @@ from .constants import (  # noqa: E402
     drift_correction_enabled,
 )
 from .corpus_figures import (  # noqa: E402
+    OVERVIEW_SPREADS,
     make_corpus_overview_figure,
     make_difference_profile_figure,
     make_distribution_figure,
@@ -1882,7 +1883,7 @@ def check_data_health(
     | ``rows``, ``of_rows`` | How many rows, of how many |
     | ``trials`` | The trials those rows fall in |
     | ``breakdown`` | The rows by kind |
-    | ``severity`` | ``"note"`` for raw-gaze gaps, which blinks and track loss make ordinary |
+    | ``severity`` | ``"note"`` for raw-gaze gaps (blinks, track loss) and for fixations recorded with no position at all and no Words table |
     | ``what_happens`` | What the app does with those rows |
     | ``examples`` | A few of them |
 
@@ -2215,14 +2216,16 @@ _CORPUS_COLUMNS = {
 def _require_corpus_columns(
     data: pd.DataFrame, kind: str, value_col: str, series_col: str, overview_spread: str
 ) -> None:
-    if overview_spread not in ("range", "sd"):
-        raise ValueError("Choose 'range' or 'sd' for overview_spread.")
+    if overview_spread not in OVERVIEW_SPREADS:
+        raise ValueError("Choose 'range', 'sd' or 'none' for overview_spread.")
     names = {"<value>": value_col, "<series>": series_col}
     columns = _CORPUS_COLUMNS.get(kind, ())
-    if overview_spread == "sd":
+    if overview_spread != "range":
         if kind != "overview":
-            raise ValueError("Only overview figures accept overview_spread='sd'.")
-        columns = ("<series>", "<value>", "sd")
+            raise ValueError(
+                f"Only overview figures accept overview_spread={overview_spread!r}."
+            )
+        columns = ("<series>", "<value>", *OVERVIEW_SPREADS[overview_spread])
     required = [names.get(column, column) for column in columns]
     missing = [column for column in required if column not in data.columns]
     if not missing:
@@ -2255,8 +2258,8 @@ def run_analysis_recipe(
     column_names: dict[str, Any] | None = None,
     compared_datasets: Mapping[str, DatasetLike] | None = None,
 ) -> pd.DataFrame:
-    """Recreate a corpus overview, per-word cohort profile, measure vs feature
-    table or two-group word profile.
+    """Recreate a corpus overview, text characteristics, per-word cohort
+    profile, measure vs feature table or two-group word profile.
 
     A two-group word profile whose groups came from several datasets (Groups →
     **Compare with datasets**) needs each other dataset's tables too, under
@@ -2415,7 +2418,7 @@ def plot_analysis_recipe(
     The recipe's ``figure`` entry holds the chart's kind, colors, fonts and its
     :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword
     arguments, so the figure matches the one on screen. Recipes from the
-    Overview, a Cohort profile, Measure vs feature, a Difference word profile
+    Overview, Text characteristics, a Cohort profile, Measure vs feature, a Difference word profile
     and Overlaid word profiles carry one.
 
     Args:
@@ -2494,7 +2497,8 @@ def plot_corpus_figure(
             (and optional ``lo`` / ``hi``), ``"distribution"`` reads ``value_col``, and
             ``"difference"`` reads ``word_id`` and ``diff``. An ``"overview"`` reads the
             group ID in ``series_col``, the mean in ``value_col``, and its observed
-            minimum and maximum in ``lo`` and ``hi`` or sample SD in ``sd``.
+            minimum and maximum in ``lo`` and ``hi`` or sample SD in ``sd``
+            (neither with ``overview_spread="none"``).
             It plots the 12 highest means. ``"feature"`` reads each word's
             ``feature`` and its value in ``value_col`` (and optional ``word_text``
             for the hover).
@@ -2510,7 +2514,9 @@ def plot_corpus_figure(
             hover labels. Supply values and bounds on the 0–1 scale.
         overview_spread: ``"range"`` draws the observed minimum to maximum.
             ``"sd"`` draws mean ± one standard deviation from the ``sd`` column.
-            Leave SD blank for a single observation.
+            Leave SD blank for a single observation. ``"none"`` draws the values
+            alone, for a table with one value per group, such as the number of
+            words in each text.
         colors: The series' colors, in order. Left out, the app's palette.
         canvas_width: The figure's width in px.
         base_font_size: The base font size in px, for tick labels, titles and legend.
@@ -2932,6 +2938,37 @@ def _check_column_options(
             f"{kind} table.{hint} {advice} Columns present ({len(visible)}): "
             f"{column_preview(frame[visible])}."
         )
+
+
+def _check_picked_items(
+    overrides: dict[str, Any], *, words: pd.DataFrame, fixations: pd.DataFrame
+) -> None:
+    """Raise when ``selected_fixations`` or ``selected_words`` names an item
+    the reading does not have. An empty table is not checked."""
+    from .selection import fixation_names, names_of_words, picked_names
+
+    if not (overrides.get("selected_fixations") or overrides.get("selected_words")):
+        return
+    numbered = (
+        chart_axes.event_keys(_data.in_fixation_order(fixations)["order_in_trial"])
+        if "order_in_trial" in fixations.columns
+        else []
+    )
+    for name, present, what in (
+        ("selected_fixations", fixation_names(numbered), "fixation numbers"),
+        ("selected_words", names_of_words(words), "word IDs"),
+    ):
+        unknown = [
+            item
+            for item in picked_names(overrides.get(name))
+            if present and item not in set(present)
+        ]
+        if unknown:
+            raise ValueError(
+                f"{name} (--{name.replace('_', '-')} on the CLI) names "
+                f"{', '.join(map(repr, unknown[:5]))}, which this reading does not "
+                f"have. Its {what} run from {present[0]!r} to {present[-1]!r}."
+            )
 
 
 def _apply_drift_correction(
@@ -3496,6 +3533,7 @@ def plot_scanpath(
     _check_column_options(
         figure_overrides, words=trial_words, fixations=trial_fixations
     )
+    _check_picked_items(figure_overrides, words=trial_words, fixations=trial_fixations)
     if isinstance(canvas_size, DatasetCanvas):
         canvas_size = canvas_size.for_screen(
             selected_screen, trial_words, trial_fixations, raw_gaze
@@ -6400,6 +6438,11 @@ def _bundle_figure_overrides(
         raise ValueError(
             "show_connectors and connector_y describe one reading's fixations. "
             "Use plot_scanpath for a figure with explicit drift connectors."
+        )
+    if {"selected_fixations", "selected_words"} & figure_overrides.keys():
+        raise ValueError(
+            "selected_fixations and selected_words name one reading's items. "
+            "Use plot_scanpath for a figure that marks them."
         )
     return figure_overrides
 

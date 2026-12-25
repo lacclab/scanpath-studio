@@ -57,6 +57,7 @@ views above. A setting that is not a figure option says where it applies.
 | `gaze_history`, `gaze_trail_ms`, `gaze_hold`, `gaze_fade` | Animate and co-animation. Hold applies to the current point, length to the trail, and fading to either history. HTML and movie exports honour the selected display. |
 | stimulus image (`background_image*`, opacity / offset / scale) | Split layouts get one image per panel |
 | `highlight_column`, `highlight_text_color`, `text_color` | *Mark text* and *Underline* need visible labels. Underlines follow individual words and redaction blocks in the text color. *Mark border* outlines the selected stimulus even with labels and ordinary word boxes hidden. Split panels each draw their own span. A co-replay draws A for Both or A, and B for B. |
+| `selected_fixations`, `selected_words` and their style | Static figure only. On screen the app draws the same marks over the figure in the browser (`data_panel._LINK_JS`); Export builds the figure with them (`tabs._exported_static_figure`), unless *Include the selection* is off. |
 | `redact_text` | `plots.redact_word_text` masks the words at each builder's entry; the blocks take the text / highlight colour |
 | `word_hover_measure` | The measure appears when the word hover includes it. |
 | colour bars (`{fixation,heatmap}_colorbar_*`) | Through `plots._colorbar_dict` |

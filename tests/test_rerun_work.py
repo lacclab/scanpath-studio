@@ -41,6 +41,7 @@ from scanpath_studio import (
     corpus_tab,
     data,
     dataset_editor,
+    dataset_overview,
     dialogs,
     item_annotations,
     measures,
@@ -97,6 +98,8 @@ DATA_WORK = [
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
     (aggregation, "text_screen_options"),
+    (dataset_overview, "stimuli_table"),
+    (dataset_overview, "text_screens"),
     # The summary tables, each a pass over the pool.
     (aggregation, "summary_inputs"),
     (aggregation, "trial_summary_table"),
@@ -274,8 +277,19 @@ VIEWS = {
     ),
     **{
         f"corpus · {name}": (VIEW_CORPUS, {CORPUS_SUBTAB: name})
-        for name in ("Overview", "Per text", "Per participant", "Groups")
+        for name in (
+            "Overview",
+            "Text characteristics",
+            "Per text",
+            "Per participant",
+            "Groups",
+        )
     },
+    "corpus · Text characteristics · one screen": (
+        VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Text characteristics"},
+        {"corpus_characteristic_screen": "Paragraph"},
+    ),
     "corpus · Overview · selected text": (
         VIEW_CORPUS,
         {CORPUS_SUBTAB: "Overview"},
@@ -761,6 +775,27 @@ def test_a_plot_setting_only_redraws_the_figure(view, work):
     # The redraw is what puts a builder's own tables on the scale.
     assert work.keys() & {name for _module, name in FIGURE_WORK}, "nothing redrew"
     work.check_drawn_sizes()
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("panel", ["Fixations", "AOIs"])
+def test_picking_and_styling_items_draws_no_new_figure(panel, work):
+    """The marks on screen are the browser's own; only Export draws them in."""
+    from scanpath_studio.data_panel import TABLE_KEYS
+
+    at = _drawn(VIEW_SCANPATH, {"single_data_panel": panel})
+    for changed in (
+        {TABLE_KEYS[panel]: {"selection": {"rows": [1, 2], "columns": []}}},
+        {"global_selected_fixation_color": "#123456"},
+        {"global_selected_word_style": "Underline"},
+    ):
+        work.reset()
+        for key, value in changed.items():
+            at.session_state[key] = value
+        at.run()
+        assert not at.exception, at.exception
+        redone = {name: n for name, n in work.items() if name != "drawing"}
+        assert not redone, f"{changed} redid: {redone}"
 
 
 def _hashed_and_grouped(monkeypatch) -> dict[str, list[int]]:

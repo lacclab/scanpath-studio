@@ -168,7 +168,9 @@ then matches both IDs.
   `[s]`, `[μs]` or `[ns]`, is converted, and the field says so under the
   column. For a column whose header doesn't, pick its unit under the table's
   **More fields** on the import screen, such as **Seconds**. The unit is saved
-  with the dataset.
+  with the dataset. The import warns when fixation start times and durations
+  don't seem to share a unit, as in older Tobii Pro Lab exports, whose
+  `Recording timestamp` is in microseconds.
 - Choose the **Trial ID** columns that distinguish trials within a participant.
   For example, when trial numbers restart each session, map session and trial
   number together, in the same order in every table. Studio uses that choice

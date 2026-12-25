@@ -212,6 +212,7 @@ let blob = null;
 globalThis.URL.createObjectURL = (b) => { blob = b; return 'blob:x'; };
 globalThis.URL.revokeObjectURL = () => {};
 globalThis.setTimeout = () => {};
+globalThis.window = globalThis;
 const gd = {};
 globalThis.document = {
   querySelectorAll: () => [{

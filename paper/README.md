@@ -28,14 +28,16 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_fig_architecture.py` | `fig1_architecture.pdf` | none |
 | `paper_fig_workflow.py` | `fig_scanpath_studio_workflow.pdf` (run with `uv run --with pymupdf --with matplotlib --with qtawesome`) | `figure1/` (written by `figure1_inputs.py`; see `figure1/README.md`) |
 | `paper_fig_corpus_features.py` | `fig_corpus_features.pdf` | The same four passages in `figure1/texts/` |
+| `paper_fig_static_views.py` | `fig_static_views.pdf` (run with `uv run --with pymupdf --with matplotlib`; needs Figure 1's Carlito font) | one OneStop question screen in `static_views/` |
 | `paper_fig_potec.py` | `fig_potec` | a local PoTeC copy under `data/PoTeC` |
 | `paper_fig_drift.py` | `fig_drift` | PoTeC under `data/PoTeC` |
 | `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`onestop.download_onestop`) |
-| `paper_stats.py` | case-study descriptives + the measure validation | sample data (none) |
+| `paper_stats.py` | descriptive statistics + a check of the reading measures | sample data (none) |
+| `paper_positions.py` | the technical validation: drawn positions of fixations and areas of interest against the EyeLink Data Viewer reports (add a folder name to keep the SVGs and tables) | sample data (none) |
 | `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 
-To reproduce the reading measures and text characteristics in Figure 7, use
+To reproduce `fig_corpus_features`, use
 the [same fonts and Chromium setup as Figure 1](figure1/README.md).
 
 ```bash
@@ -43,10 +45,10 @@ uv run --with pymupdf --with matplotlib --with wordfreq==3.0.2 --with 'setuptool
 ```
 
 The script supplies each word's Zipf frequency in the passage language
-(English or Hebrew) in the `wordfreq_frequency` column. It plots the two
-Figure 1 recipes and the word-level means for Text 3 without fitted lines or
-correlations. The last panel uses `texts_table(screen="passage")` for word
-counts and means, with the language from the Words table.
+(English or Hebrew) in the `wordfreq_frequency` column. The first row is the two
+Figure 1 recipes. The second is Corpus Analysis's Text characteristics of the
+passages: their number of words and mean word frequency. The third plots the
+word-level means for Text 3 without fitted lines or correlations.
 
 The PoTeC and OneStop scripts look for their inputs relative to the working directory.
 From the repository root, put the PoTeC checkout at `data/PoTeC/` and the two

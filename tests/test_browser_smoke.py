@@ -24,6 +24,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -2141,6 +2142,8 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
         page.get_by_role("button", name="Select & move").click()
         page.get_by_role("button", name="Delete selected").click()
         empty.wait_for()
+        # The app redraws the text field once it hears of the deletion.
+        _settle(page)
         draw = page.get_by_role("button", name="Draw", exact=True)
         assert draw.get_attribute("aria-pressed") == "true"
         page.get_by_label("Stimulus text").fill("The quick brown fox.")
@@ -2786,6 +2789,150 @@ def test_fixation_click_selects_the_matching_table_row(app_url, browser):
         page.context.close()
 
 
+@pytest.mark.parametrize(
+    ("symbol", "style", "redact"),
+    [
+        ("circle-open", "Shade box", False),
+        ("star", "Underline", False),
+        ("square-open", "Mark border", False),
+        ("triangle-up-open", "Mark text", False),
+        ("x", "Mark text", True),
+    ],
+)
+def test_the_browser_saves_the_marks_the_builder_draws(
+    app_url, browser, symbol, style, redact
+):
+    """The figure the browser saves or copies has the marks of the one the
+    Python side writes, for each kind of mark."""
+    from scanpath_studio import api
+    from scanpath_studio.synthetic import load_synthetic_data
+
+    picked = {
+        "selected_fixations": ["2", "7"],
+        "selected_words": ["2", "4"],
+        "selected_fixation_symbol": symbol,
+        "selected_word_style": style,
+    }
+    drawn = api.plot_scanpath(*load_synthetic_data(), **picked, redact_text=redact)
+    traces = [t for t in drawn.data if t.name == "Selected"]
+    labels = next(
+        t for t in drawn.data if (t.meta or {}).get("scanpath_role") == "word"
+    )
+    link = "&".join(
+        f"{name}={value if isinstance(value, str) else ','.join(value)}"
+        for name, value in picked.items()
+    )
+    link += f"&redact_text={int(redact)}"
+    page = _open(browser, f"{app_url}/?ui=full&source=synthetic&animate=0&{link}")
+    try:
+        frame = _plot_frame(page, "single")
+        frame.locator("g.sps-data-link > *").first.wait_for(
+            state="attached", timeout=30000
+        )
+        saved = frame.evaluate(
+            """() => {
+              const gd = document.getElementById('truescale-single');
+              const { data, layout } = parent.__spsDataLink.marked(gd);
+              const label = data.find((t) => t.meta && t.meta.scanpath_role === 'word');
+              return {
+                traces: data.filter((t) => t.name === 'Selected'),
+                shapes: layout.shapes.slice((gd.layout.shapes || []).length),
+                color: (label.textfont || {}).color,
+              };
+            }"""
+        )
+        assert page.errors == []
+    finally:
+        page.context.close()
+    assert len(saved["traces"]) == len(traces) > 0
+    for ours, theirs in zip(saved["traces"], traces, strict=True):
+        assert ours["x"] == pytest.approx(list(theirs.x))
+        assert ours["y"] == pytest.approx(list(theirs.y))
+        marker = theirs.marker
+        assert ours["marker"]["symbol"] == marker.symbol
+        assert ours["marker"]["color"] == marker.color
+        assert ours["marker"]["line"] == marker.line.to_plotly_json()
+        sizes = marker.size if isinstance(marker.size, tuple) else [marker.size] * 2
+        assert ours["marker"]["size"] == pytest.approx(list(sizes), abs=0.02)
+    if style == "Mark text" and not redact:
+        assert saved["shapes"] == []
+        assert saved["color"] == list(labels.textfont.color)
+        return
+    boxes = [s.to_plotly_json() for s in drawn.layout.shapes]
+    marks = [
+        {k: v for k, v in box.items() if k not in ("name", "xref", "yref")}
+        for box in boxes
+        if box["line"]["width"] in (2.5, 3, 5)
+    ]
+    assert saved["shapes"] == marks != []
+
+
+def test_the_export_button_saves_the_selection_unless_it_is_left_out(app_url, browser):
+    page = _open(
+        browser,
+        f"{app_url}/?ui=full&source=synthetic&animate=0&selected_fixations=2,7"
+        "&selected_fixation_color=%23ffc400",
+    )
+
+    def saved() -> str:
+        button = page.locator(".sps-image-download")
+        button.wait_for(timeout=30000)
+        with page.expect_download() as download:
+            button.click()
+        return download.value.path().read_text(encoding="utf-8")
+
+    try:
+        _plot_frame(page, "single").locator("g.sps-data-link > *").first.wait_for(
+            state="attached", timeout=30000
+        )
+        page.get_by_role("tab", name=re.compile("Export")).click()
+        _settle(page)
+        page.get_by_role("radio", name="SVG", exact=True).click(force=True)
+        _settle(page)
+        assert "rgb(255, 196, 0)" in saved()
+        page.get_by_text("Include the selection", exact=True).click()
+        _settle(page)
+        assert "rgb(255, 196, 0)" not in saved()
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_marked_words_get_their_color_back_as_they_are_deselected(app_url, browser):
+    """Words marked by text color are the figure's own text, tinted: closing the
+    panel keeps them marked, and taking one out restores it."""
+    page = _open(
+        browser,
+        f"{app_url}/?ui=full&source=synthetic&animate=0&data_panel=aois"
+        "&selected_word_style=Mark text&selected_word_color=%23009e73",
+    )
+
+    def expect_tinted(count: int) -> None:
+        text = _plot_frame(page, "single").locator(
+            ".scatterlayer text[style*='rgb(0, 158, 115)']"
+        )
+        sync_api.expect(text).to_have_count(count, timeout=30000)
+
+    toggle = page.locator(".st-key-data_panel_toggle button").first
+    try:
+        frame = _plot_frame(page, "single")
+        frame.locator("g.sps-data-link").wait_for(state="attached", timeout=30000)
+        frame.locator(".scatterlayer text").nth(1).click(force=True)
+        expect_tinted(1)
+        _settle(page)
+        toggle.click()
+        _settle(page)
+        expect_tinted(1)
+        words = _plot_frame(page, "single").locator(".scatterlayer text")
+        words.nth(1).click(force=True, modifiers=["Control"])
+        expect_tinted(0)
+        _settle(page)
+        expect_tinted(0)
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
 def test_modifier_click_adds_to_the_selection_and_takes_out(app_url, browser):
     """Cmd/Ctrl+click opens a closed panel, then adds and removes one at a time."""
     page = _open(browser, f"{app_url}/?ui=full&source=synthetic&animate=0")
@@ -2833,13 +2980,23 @@ def test_modifier_click_adds_to_the_selection_and_takes_out(app_url, browser):
         )
         _settle(page)
         expect_rings(1)
+        # A closed panel keeps the selection marked, and the next one adds to it.
+        page.locator(".st-key-data_panel_toggle button").first.click()
+        _settle(page)
+        expect_rings(1)
+        click(6)
+        sync_api.expect(panel.get_by_text("2 fixations", exact=True)).to_be_visible(
+            timeout=30000
+        )
         assert page.errors == []
     finally:
         page.context.close()
 
 
-def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
-    """A run answering an earlier pick does not undo the ones after it."""
+def _link_picks(browser, steps: str) -> Any:
+    """What ``steps`` returns or, without a return, the rows each pick reported,
+    as the data link's own script runs over three fixations, at x 20, 60 and
+    100."""
     from scanpath_studio.data_panel import _LINK_JS
 
     context = browser.new_context()
@@ -2847,8 +3004,8 @@ def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
     try:
         page.set_content("<iframe srcdoc=\"<div id='plot'></div>\"></iframe>")
         page.frame_locator("iframe").locator("#plot").wait_for(state="attached")
-        picks = page.evaluate(
-            """async (source) => {
+        return page.evaluate(
+            """async ([source, steps]) => {
               const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
               const link = (await import(url)).default;
               const inner = document.querySelector('iframe').contentDocument;
@@ -2861,9 +3018,17 @@ def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
                 visible: true, xaxis: 'x', yaxis: 'y', x: [20, 60, 100], y: [50, 50, 50],
                 marker: { size: 10 }, meta: { publication_event: ['1', '2', '3'] },
               }];
-              const picks = [], parentElement = document.body;
-              const run = (selected, pick_nonce, table = 'Fixations') => link({
-                data: { plot_id: 'plot', table, open: true, orders: ['1', '2', '3'], selected, pick_nonce },
+              const handlers = {};
+              gd.on = (name, handler) => { handlers[name] = handler; };
+              gd.removeListener = () => {};
+              const picks = [];
+              const run = (selected, pick_nonce, {
+                open = true, other = [], parentElement = document.body,
+              } = {}) => link({
+                data: { plot_id: 'plot', table: 'Fixations', open, orders: ['1', '2', '3'], selected, pick_nonce,
+                        style: { shape: 'circle-open', color: '#FFC400' }, ring_scales: { 'circle-open': 1 },
+                        boxes: [], menu_boxes: [[10, 40, 30, 60], [50, 40, 70, 60]], spatial: true,
+                        include: true, other: { table: 'AOIs', selected: other, style: { shape: 'Mark border', color: '#FFC400' } } },
                 parentElement, setTriggerValue: (_, value) => picks.push(value),
               });
               const click = (x) => {
@@ -2873,19 +3038,66 @@ def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
                   }));
                 }
               };
-              run([], null);
-              click(100);
-              click(20);
-              run([2], picks[0].nonce);
-              click(60);
-              run([1], picks[2].nonce);
-              click(100);
-              return picks.map((pick) => pick.rows);
+              const box = (from, to) => handlers.plotly_selected(
+                { points: [], range: { x: [from, to], y: [0, 100] } });
+              const rings = () => gd.querySelectorAll('g.sps-data-link circle, g.sps-data-link rect').length;
+              const result = new Function('run', 'click', 'box', 'rings', 'picks', steps)(
+                run, click, box, rings, picks);
+              return result === undefined ? picks.map((pick) => pick.rows) : result;
             }""",
-            _LINK_JS,
+            [_LINK_JS, steps],
         )
-        # Rows come in table order. Once a run answers the latest pick, its own
-        # selection (here changed in the table meanwhile) is the one added to.
-        assert picks == [[2], [0, 2], [0, 1, 2], [1, 2]]
     finally:
         context.close()
+
+
+def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
+    """A run answering an earlier pick does not undo the ones after it."""
+    picks = _link_picks(
+        browser,
+        """run([], null); click(100); click(20);
+        run([2], picks[0].nonce); click(60);
+        run([1], picks[2].nonce); click(100);""",
+    )
+    # Rows come in table order. Once a run answers the latest pick, its own
+    # selection (here changed in the table meanwhile) is the one added to.
+    assert picks == [[2], [0, 2], [0, 1, 2], [1, 2]]
+
+
+def test_a_link_drawn_anew_keeps_its_marks_as_the_old_one_goes(browser):
+    """Streamlit can mount the next link before it unmounts the last one, whose
+    cleanup must leave the new one's marks and handlers alone."""
+    marks, picks = _link_picks(
+        browser,
+        """const stop = run([0], null);
+        run([0], null, { parentElement: document.createElement('div') });
+        stop();
+        const kept = rings();
+        click(100);
+        return [[kept, rings()], picks.map((pick) => pick.rows)];""",
+    )
+    # Each selected fixation is ringed twice.
+    assert marks == [2, 4]
+    assert picks == [[0, 2]]
+
+
+def test_a_link_drawn_anew_adds_to_a_pick_no_run_has_answered(browser):
+    picks = _link_picks(
+        browser,
+        """run([], null); click(100);
+        run([], null, { parentElement: document.createElement('div') });
+        click(20);""",
+    )
+    assert picks == [[2], [0, 2]]
+
+
+@pytest.mark.parametrize("panel", ["true", "false"])
+def test_the_whole_selection_is_marked_and_picked_from(browser, panel):
+    """Panel open or closed, the figure marks both tables' rows, a click takes
+    one out, and a shape around nothing clears them."""
+    run = f"run([0], null, {{ open: {panel}, other: [0, 1] }});"
+    # Each item is outlined twice: a dark halo under its own color.
+    assert _link_picks(browser, f"{run} return rings();") == 6
+    assert _link_picks(browser, f"{run} click(20);") == [[]]
+    assert _link_picks(browser, f"{run} click(100);") == [[0, 2]]
+    assert _link_picks(browser, f"{run} box(150, 190);") == [[]]

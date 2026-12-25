@@ -82,6 +82,7 @@ def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatc
     """Every option a link carries reaches the figure the app builds as the
     value the script gave it."""
     from scanpath_studio.plots import normalize_legend_layout
+    from scanpath_studio.selection import included_selection
 
     options = dict(LINKED)
     # Two spellings of the colour field: each on its own.
@@ -109,6 +110,7 @@ def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatc
         "grow_start": viz["anim_grow_start"],
         "fade_opacity": viz["anim_fade_opacity"],
         "palette": state.get("global_palette"),
+        **included_selection(state),
     }
     for key, value in options.items():
         got = (

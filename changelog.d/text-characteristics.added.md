@@ -1,0 +1,1 @@
+Corpus Analysis charts the texts themselves: Texts → Text characteristics compares their number of words and the mean of each word feature, such as word length or frequency, with a recipe that redraws the chart. `corpus --overview-spread none` and `plot_corpus_figure(overview_spread="none")` draw one value per group.

@@ -2912,3 +2912,132 @@ class TestScreenFractions:
         with pytest.warns(UserWarning, match="fractions of the screen"):
             frame = self._load(raw, x="FPOGX", y="FPOGY", screen_size="100x50").frame
         assert frame["x"].tolist() == [0, 100]
+
+
+class TestTimeUnitIssues:
+    """Start times and durations a thousandfold apart are said at import."""
+
+    SCHEMA = {
+        "participant": "reader",
+        "trial": "trial",
+        "timestamp": "t",
+        "duration": "dur",
+    }
+
+    @staticmethod
+    def _table(trials=3, fixations=20, *, readers=1, session_clock=False):
+        """Correct milliseconds: fixations of 200 to 295 ms, 30 ms apart."""
+        rows = []
+        clock = 0.0
+        for reader in range(readers):
+            for trial in range(trials):
+                clock = clock + 60_000 if session_clock else 0.0
+                for i in range(fixations):
+                    dur = 200.0 + 5 * (i % 20)
+                    rows.append((f"r{reader}", trial, clock, dur))
+                    clock += dur + 30
+        return pd.DataFrame(rows, columns=["reader", "trial", "t", "dur"])
+
+    def _issues(self, raw, *, keep=None, **units):
+        return data_module.time_unit_issues(
+            raw, {**self.SCHEMA, **units}, table="Fixations", keep=keep
+        )
+
+    @pytest.mark.parametrize(
+        ("onset_scale", "duration_scale", "units", "named"),
+        [
+            (1e3, 1, {}, "`t` looks like microseconds"),
+            (1e6, 1, {}, "`t` looks like nanoseconds"),
+            (1e-3, 1, {}, "`t` looks like seconds"),
+            (1, 1e-3, {}, "`dur` looks like seconds"),
+            (1, 1e3, {}, "`dur` looks like microseconds"),
+            (1, 1e6, {}, "`dur` looks like nanoseconds"),
+            (1e3, 1e-3, {}, "`dur` looks like seconds"),
+            (1e6, 1, {"timestamp_unit": "us"}, "`t` looks like nanoseconds"),
+        ],
+    )
+    def test_the_column_in_the_wrong_unit_is_named(
+        self, onset_scale, duration_scale, units, named
+    ):
+        raw = self._table()
+        raw["t"] *= onset_scale
+        raw["dur"] *= duration_scale
+        (issue,) = self._issues(raw, **units)
+        assert named in issue
+
+    @pytest.mark.parametrize(
+        ("onset_scale", "duration_scale", "units"),
+        [
+            (1, 1, {}),
+            (1e3, 1, {"timestamp_unit": "us"}),
+            (1e-3, 1e-3, {"timestamp_unit": "s", "duration_unit": "s"}),
+        ],
+    )
+    def test_matching_units_say_nothing(self, onset_scale, duration_scale, units):
+        raw = self._table()
+        raw["t"] *= onset_scale
+        raw["dur"] *= duration_scale
+        assert self._issues(raw, **units) == []
+
+    @pytest.mark.parametrize("session_clock", [True, False])
+    @pytest.mark.parametrize("by", ["shuffled", "t", "dur"])
+    def test_row_order_does_not_matter(self, session_clock, by):
+        raw = self._table(trials=40, readers=5, session_clock=session_clock)
+        rows = raw.sample(frac=1, random_state=1) if by == "shuffled" else None
+        ordered = raw.sort_values(by) if rows is None else rows
+        assert self._issues(ordered) == []
+        (issue,) = self._issues(ordered.assign(t=ordered["t"] * 1e3))
+        assert "`t` looks like microseconds" in issue
+
+    def test_row_numbers_in_place_of_start_times_say_nothing(self):
+        raw = self._table()
+        raw["dur"] += 200
+        raw["t"] = raw.groupby("trial").cumcount()
+        assert self._issues(raw) == []
+        # A fixation left out leaves a hole in the numbering.
+        raw.loc[4, "dur"] = np.nan
+        assert self._issues(raw) == []
+
+    def test_one_very_long_pause_is_not_a_unit(self):
+        raw = self._table(trials=1)
+        raw.loc[10:, "t"] += 1e8
+        assert self._issues(raw) == []
+
+    def test_the_time_between_trials_does_not_count(self):
+        raw = self._table(trials=10, fixations=1, session_clock=True)
+        raw["t"] *= 10
+        assert self._issues(raw) == []
+
+    def test_the_unit_already_read_is_not_advised(self):
+        raw = self._table()
+        raw["t"] *= 1e6
+        raw["dur"] *= 25
+        (issue,) = self._issues(raw)
+        assert "looks like" not in issue
+
+    def test_one_row_per_gaze_sample_says_nothing(self):
+        raw = self._table(trials=1).loc[lambda d: d.index.repeat(300)]
+        raw["t"] = np.arange(len(raw)) * 0.5
+        assert self._issues(raw) == []
+
+    def test_infinite_and_missing_values_are_left_out(self):
+        raw = self._table()
+        raw.loc[raw.index % 3 != 0, "dur"] = np.inf
+        raw.loc[1, "t"] = np.nan
+        assert self._issues(raw) == []
+
+    def test_long_pauses_between_fixations_are_not_a_unit(self):
+        raw = self._table()
+        raw["t"] *= 200
+        assert self._issues(raw) == []
+
+    def test_too_few_fixations_say_nothing(self):
+        raw = self._table(trials=1, fixations=3)
+        raw["t"] *= 1e3
+        assert self._issues(raw) == []
+
+    def test_only_the_rows_the_load_keeps_count(self):
+        raw = self._table()
+        raw.loc[raw["trial"] > 0, "t"] *= 1e3
+        assert self._issues(raw, keep=raw["trial"] == 0) == []
+        assert self._issues(raw, keep=raw["trial"] > 0)

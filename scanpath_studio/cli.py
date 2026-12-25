@@ -110,6 +110,8 @@ from .figure_style import (
     palette_settings,
 )
 from .multipart import DatasetCanvas
+from .selection import read_names
+from .session_keys import SELECTION_STATE_KEYS
 from .settings_kinds import HEX_COLOR
 
 if TYPE_CHECKING:
@@ -1503,6 +1505,14 @@ def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
         "--critical-span-style sets how they are drawn.",
     )
     _add_field_flag(viz, "critical_span_style")
+    for name in SELECTION_STATE_KEYS:
+        viz.add_argument(
+            field_flag(name),
+            dest=name,
+            metavar="LIST",
+            type=read_names,
+            help=FIELDS_BY_NAME[name].help,
+        )
     viz.add_argument(
         "--fixation-flag",
         "--fixation-flags",
@@ -1732,6 +1742,10 @@ def _add_design_flags(viz: argparse._ArgumentGroup) -> None:
         "redact_text",
         "highlight_text_color",
         "span_border_color",
+        "selected_fixation_symbol",
+        "selected_fixation_color",
+        "selected_word_style",
+        "selected_word_color",
         "background_color",
         "font_color",
     )
@@ -3830,7 +3844,7 @@ def _add_layer_overrides(args: argparse.Namespace, overrides: dict[str, Any]) ->
         # The grid switch alone requests automatic spacing, including when
         # overriding a file saved with a manual interval.
         overrides["coordinate_grid_spacing"] = args.coordinate_grid_spacing
-    for key in ("word_hover_fields", "fixation_hover_fields"):
+    for key in ("word_hover_fields", "fixation_hover_fields", *SELECTION_STATE_KEYS):
         if (fields := getattr(args, key)) is not None:
             overrides[key] = fields
     # The palette rides along as an override; `expand_palette` turns it into
@@ -4526,6 +4540,12 @@ def _render_screen_choice(
             "is a single figure of two trials. Render one screen at a time with "
             "--screen SCREEN_ID."
         )
+    if args.all_screens and (args.selected_fixations or args.selected_words):
+        raise SystemExit(
+            "--selected-fixations and --selected-words name the items of one "
+            "screen. Render that screen with --screen SCREEN_ID instead of "
+            "--all-screens or --screens."
+        )
     return chosen_screens
 
 
@@ -5023,6 +5043,15 @@ def _saved_screen_options(run: _RenderRun, screen: str | None) -> dict[str, Any]
         and key not in saved_view.settings
         and not args.stimulus_image
     }
+    changes.update(
+        {
+            name: None
+            for name in SELECTION_STATE_KEYS
+            if name in saved_view.settings
+            and name not in resolved.settings
+            and getattr(args, name) is None
+        }
+    )
     if args.canvas is None and resolved.canvas:
         changes["canvas_size"] = resolved.canvas
     if args.title == saved_view.title:
@@ -5605,7 +5634,8 @@ def _recipe_parser() -> argparse.ArgumentParser:
     """Options for reproducing a downloaded Corpus Analysis table."""
     parser = _ShortErrorParser(
         prog="scanpath-studio recipe",
-        description="Rerun a corpus overview, cohort profile, measure vs feature "
+        description="Rerun a corpus overview, text characteristics, cohort "
+        "profile, measure vs feature "
         "table or two-group word profile on its source tables.",
     )
     parser.add_argument(
@@ -5886,7 +5916,8 @@ def _corpus_parser() -> argparse.ArgumentParser:
         help="The CSV. profile reads word_id and the value column, plus "
         "optional lo and hi; distribution reads the value column; difference "
         "reads word_id and diff. Overview reads the group column (--series-col), "
-        "the mean (--value-col) and either lo and hi or sd. feature reads the "
+        "the mean (--value-col) and either lo and hi or sd (neither with "
+        "--overview-spread none). feature reads the "
         "feature column and the value column, plus optional word_text.",
     )
     parser.add_argument(
@@ -5903,8 +5934,9 @@ def _corpus_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--overview-spread",
-        choices=["range", "sd"],
-        help="Draw the observed range (lo and hi) or mean ± one standard deviation (sd).",
+        choices=["range", "sd", "none"],
+        help="Draw the observed range (lo and hi), mean ± one standard deviation "
+        "(sd), or the values alone (none), such as each text's number of words.",
     )
     parser.add_argument(
         "-o",
@@ -6842,6 +6874,7 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "fix_index_range",
         "gaze_history",
         "gaze_trail_ms",
+        *SELECTION_STATE_KEYS,
         "gaze_hold",
         "gaze_fade",
         "frame_cap",

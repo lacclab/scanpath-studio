@@ -47,6 +47,7 @@ import streamlit as st
 
 from scanpath_studio import (
     context_menu,
+    corpus_characteristics,
     corpus_navigation,
     corpus_overview,
     loading,
@@ -2057,12 +2058,15 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
     figure_controls = navigation.container(
         horizontal=True, vertical_alignment="bottom", width="content", gap="xsmall"
     )
-    overview = section == CorpusSection.OVERVIEW
+    # The whole-corpus summaries, without the notice about participant
+    # measurements below: the Overview has its own, and the texts' own
+    # properties involve none.
+    summary = section in (CorpusSection.OVERVIEW, CorpusSection.TEXT_CHARACTERISTICS)
     # Texts, Participants and Groups are one row of destinations, so their
     # measure picker sits in the same place, beside Figure style.
     measure_host = (
         figure_controls.container(width=245)
-        if overview or section == CorpusSection.GROUPS
+        if summary or section == CorpusSection.GROUPS
         else None
     )
     viz_settings = corpus_style_controls(
@@ -2076,7 +2080,7 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
         canvas_renderer=page.canvas_renderer,
     )
     corpus_navigation.back_to_summary(destinations, section, has_text=has_text)
-    if not overview and AOI_TRIAL_ID in words and words[AOI_TRIAL_ID].notna().any():
+    if not summary and AOI_TRIAL_ID in words and words[AOI_TRIAL_ID].notna().any():
         st.info(
             "The Words table includes shared stimulus values. They can tint the stimulus, "
             "but only measurements for individual readings contribute to participant summaries."
@@ -2107,6 +2111,19 @@ def _render_overview(ctx: CorpusContext) -> None:
         layout_host=ctx.layout_host,
         pool_options=ctx.pool_options,
         **ctx.fonts,
+    )
+
+
+def _render_text_characteristics(ctx: CorpusContext) -> None:
+    """Texts → Text characteristics: each text's own properties."""
+    corpus_characteristics.render_text_characteristics(
+        ctx.words,
+        measure_host=ctx.measure_host,
+        layout_host=ctx.layout_host,
+        download=_download_summary,
+        fonts=ctx.fonts,
+        colors=ctx.colors,
+        pool_options=ctx.pool_options,
     )
 
 
@@ -4713,6 +4730,7 @@ def render_group_comparison_tab(
 #: Each Corpus Analysis section's view, drawn under its destination.
 _SECTION_VIEWS: dict[CorpusSection, Callable[[CorpusContext], None]] = {
     CorpusSection.OVERVIEW: _render_overview,
+    CorpusSection.TEXT_CHARACTERISTICS: _render_text_characteristics,
     CorpusSection.PER_TEXT: render_per_text_tab,
     CorpusSection.PER_SENTENCE: _render_per_sentence_tab,
     CorpusSection.PER_PARTICIPANT: render_per_reader_tab,

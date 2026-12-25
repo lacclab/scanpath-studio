@@ -65,6 +65,7 @@ scanpath_studio/
 │  ├─ dataset_overview.py Streamlit-free: what the Data page summarises (Statistics counts and spreads,
 │  │                     the screen catalogue, the Participants / Trials / Texts tables from the recordings)
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
+│  ├─ corpus_characteristics.py Texts → Text characteristics: number of words and mean word features by text
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
 │  ├─ corpus_layout_ui.py the Corpus Analysis "Chart layout" popover and the figure entry it records in a recipe
 │  ├─ corpus_datasets.py Groups' *Compare with datasets*: the other datasets stacked into the groups' pool
@@ -147,6 +148,8 @@ scanpath_studio/
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset
 │  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
+│  ├─ selection.py       naming the fixations and words picked by hand, and listing them on a link or command line
+│  ├─ selection_ui.py    Export's and Share's *Include the selection*
 │  ├─ item_annotations.py     the flag and tags on one fixation or word: matching, tables
 │  ├─ item_annotations_ui.py  the dialog that flags and tags them
 │  ├─ phrases.py, phrases_ui.py  session-local phrase underlines for matching passages
@@ -261,7 +264,7 @@ on first use elsewhere; `scripts/build_sample_data_archive.py` builds the archiv
 and smoke tests, and `desktop_update.py`, the desktop app's own *Update &
 restart*, which only the bundle ships, so the app imports it inside a `try`;
 `paper/` the scripts that make the manuscript's figures;
-`scripts/` docs, release and recording helpers, and `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`).
+`scripts/` docs, release and recording helpers, `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`), and `dundee_to_studio.py`, which turns a user's own copy of the Dundee corpus into a words table, a fixations table and a setup file (it may not be redistributed, so the app never downloads it).
 
 ### Pipeline
 

@@ -65,6 +65,8 @@ ANALYSIS_RECIPE = DocumentFormat(
 
 OVERVIEW_VIEW = "Mean and range"
 OVERVIEW_SD_VIEW = "Mean and SD"
+#: The Texts destination's table of each text's own properties.
+CHARACTERISTICS_VIEW = "Text characteristics"
 #: Groups' view of both groups' word profiles on one chart.
 OVERLAID_PROFILES_VIEW = "Overlaid word profiles"
 #: Per text's view of each word's value against a linguistic feature.
@@ -72,6 +74,7 @@ FEATURE_VIEW = "Measure vs feature"
 REPLAYABLE_VIEWS = (
     (CorpusSection.OVERVIEW, OVERVIEW_VIEW),
     (CorpusSection.OVERVIEW, OVERVIEW_SD_VIEW),
+    (CorpusSection.TEXT_CHARACTERISTICS, CHARACTERISTICS_VIEW),
     (CorpusSection.PER_TEXT, "Cohort profile"),
     (CorpusSection.PER_TEXT, FEATURE_VIEW),
     (CorpusSection.GROUPS, "Difference word profile"),
@@ -752,23 +755,18 @@ def analysis_recipe_table(
     Groups compared beside its own (``compared_datasets``), by the name it
     records, whole; the trial filters apply to ``words`` alone, and each
     compared dataset's own recorded ``selection`` to it, as in the app."""
-    from .aggregation import MEASURES
-
     recipe = decode(ANALYSIS_RECIPE, recipe)
     a = _object(recipe.get("analysis"), "analysis")
     view = (a.get("section"), a.get("view"))
     if view not in REPLAYABLE_VIEWS:
         raise ValueError(
-            "The recipe runner supports Overview, Per text → Cohort profile and "
+            "The recipe runner supports Overview, Text characteristics, Per "
+            "text → Cohort profile and "
             "Measure vs feature, and Groups → Difference word profile and "
             "Overlaid word profiles."
         )
-    key = _object(a.get("measure"), "measure").get("key")
-    measure = MEASURES.get(key) if isinstance(key, str) else None
-    if not measure or not measure.per_word or measure.column not in words:
-        raise ValueError(
-            f"The Words table needs the recipe's mapped reading measure {key!r}."
-        )
+    # A text's characteristics are its words' own: no reading measure.
+    measure = None if view[1] == CHARACTERISTICS_VIEW else _recipe_measure(a, words)
     if not isinstance(recipe.get("trial_filters"), list):
         raise ValueError("The recipe needs a trial_filters list.")
     if "selection" not in recipe and recipe["trial_filters"]:
@@ -795,6 +793,10 @@ def analysis_recipe_table(
     words = _select_words(
         words, fixations, selection, metadata, annotations, raw_gaze=raw_gaze
     )
+    if measure is None:
+        table = _characteristics_table(a, words)
+        _check_row_count(recipe, table)
+        return table
     words, fixations = _with_compared(
         recipe, words, fixations, compared, eye=eye, measure=measure
     )
@@ -804,12 +806,43 @@ def analysis_recipe_table(
         table = _feature_table(a, words, measure)
     else:
         table = _profile_table(a, words, fixations, measure)
+    _check_row_count(recipe, table)
+    return table
+
+
+def _recipe_measure(a: Mapping[str, Any], words: pd.DataFrame) -> Measure:
+    """The recipe's reading measure, which ``words`` must have."""
+    from .aggregation import MEASURES
+
+    key = _object(a.get("measure"), "measure").get("key")
+    measure = MEASURES.get(key) if isinstance(key, str) else None
+    if not measure or not measure.per_word or measure.column not in words:
+        raise ValueError(
+            f"The Words table needs the recipe's mapped reading measure {key!r}."
+        )
+    return measure
+
+
+def _check_row_count(recipe: Mapping[str, Any], table: pd.DataFrame) -> None:
+    """Refuse a table with another number of rows than the recipe records."""
     expected = _object(recipe.get("result"), "result").get("rows")
     if type(expected) is not int or expected != len(table):
         raise ValueError(
             f"The analysis produced {len(table)} rows; the recipe records {expected}. Check the input data, mappings and filters."
         )
-    return table
+
+
+def _characteristics_table(a: Mapping[str, Any], words: pd.DataFrame) -> pd.DataFrame:
+    """A Text characteristics recipe's table: each text's number of words and
+    mean word features."""
+    from .dataset_overview import text_characteristics, text_screens
+
+    screen = a.get("screen")
+    if screen is not None and (
+        not isinstance(screen, str) or screen not in text_screens(words)
+    ):
+        raise ValueError(f"No text has the recipe's screen {screen!r} after filtering.")
+    return text_characteristics(words, screen=screen)
 
 
 def compared_dataset_names(recipe: Mapping[str, Any]) -> list[str]:

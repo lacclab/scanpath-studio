@@ -98,6 +98,14 @@ DESIGN_CHOICE_FIELDS = tuple(
 )
 
 
+#: How the fixations and words picked by hand are marked.
+SELECTION_STYLES = (
+    "selected_fixation_symbol",
+    "selected_fixation_color",
+    "selected_word_style",
+    "selected_word_color",
+)
+
 #: A chart axis's title, ticks and limits, as the figure options name them.
 CHART_AXIS_FIELDS = (
     "x_axis_title",
@@ -174,6 +182,7 @@ VIZ_FIELDS = (
     "color_by_line",
     "fixation_flags",
     "span_border_color",
+    *SELECTION_STYLES,
     "background_color",
     "font_color",
     "word_hover_measure",
@@ -623,6 +632,10 @@ def resolve_settings(
         fixation_flags=fixation_flags(ss),
         show_compare_legend=bool(ss.get("global_show_legend")),
         span_border_color=ss.get("global_span_border_color", "#000000"),
+        **{
+            name: ss.get(f"global_{name}") or field_default(name)
+            for name in SELECTION_STYLES
+        },
         **{
             key: value
             for bar in ("fixation", "heatmap")

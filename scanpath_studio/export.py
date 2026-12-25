@@ -123,6 +123,7 @@ from .plots import (
 )
 from .progress import report as report_progress
 from .readings import extract_trial
+from .session_keys import SELECTION_STATE_KEYS
 
 if TYPE_CHECKING:
     from os import PathLike
@@ -3242,6 +3243,11 @@ class _BundleWriter:
         settings, x_field, y_field = request.settings, request.x_field, request.y_field
         trial_words, trial_fix, _ = frames
         unit_settings = dict(settings)
+        # The items picked by hand belong to one reading.
+        picked_on = unit_settings.pop("picked_items_reading", None)
+        if picked_on is None or tuple(picked_on) != stimulus_page_key(combo):
+            for name in SELECTION_STATE_KEYS:
+                unit_settings.pop(name, None)
         if "show_stimulus_image" in settings and (
             request.stimulus_image_resolver is not None
             or not settings.get("background_image")

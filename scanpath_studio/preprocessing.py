@@ -197,10 +197,13 @@ def merge_short_fixations(
     return out.sort_index(), merged, dropped
 
 
-def _blink_flags(fixations: pd.DataFrame) -> pd.Series:
-    for column in ("is_blink", "blink", "blink_flag"):
+def _flag(fixations: pd.DataFrame, *columns: str) -> pd.Series:
+    """The first of ``columns`` the table has, as True or False; else all False."""
+    from .data import coerce_flag
+
+    for column in columns:
         if column in fixations:
-            return fixations[column].fillna(False).astype(bool)
+            return coerce_flag(fixations[column])
     return pd.Series(False, index=fixations.index)
 
 
@@ -222,16 +225,14 @@ def preprocess_fixations(
     out = fixations.copy()
     out["excluded"] = out.get("excluded", False)
     out["excluded_reason"] = out.get("excluded_reason", "")
-    blink = _blink_flags(out)
+    blink = _flag(out, "is_blink", "blink", "blink_flag")
     out["is_blink"] = blink
     keys = grouping_columns(out)
-    if keys:
-        grouped = out.groupby(keys, sort=False)
-        out["blink_before"] = grouped["is_blink"].shift(-1).fillna(False).astype(bool)
-        out["blink_after"] = grouped["is_blink"].shift(1).fillna(False).astype(bool)
-    else:
-        out["blink_before"] = blink.shift(-1).fillna(False)
-        out["blink_after"] = blink.shift(1).fillna(False)
+    by_trial = blink.groupby([out[key] for key in keys]) if keys else blink
+    for column, step in (("blink_before", -1), ("blink_after", 1)):
+        # A table without its blink rows can name the fixations beside them.
+        recorded = _flag(out, column)
+        out[column] = recorded | by_trial.shift(step).fillna(False).astype(bool)
     if cfg["discard_blink_adjacent"]:
         mask = out["blink_before"] | out["blink_after"] | out["is_blink"]
         out.loc[mask, "excluded"] = True

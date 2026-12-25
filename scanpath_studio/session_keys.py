@@ -200,6 +200,22 @@ MATCH_VIEW_LINK_VALUES = {"grid": MULTI_VIEW_GRID, "overlay": MULTI_VIEW_OVERLAY
 SINGLE_PLAYBACK_SPEED = "single_playback_speed"
 #: The fixation-index window, on the link as `?fix_range=lo,hi`.
 SINGLE_FIX_RANGE = "single_fix_range"
+#: The fixations and the words picked in the figure or the data panel, by name
+#: (`selection`). An option's name → its key.
+SINGLE_SELECTED_FIXATIONS = "single_selected_fixations"
+SINGLE_SELECTED_WORDS = "single_selected_words"
+SELECTION_STATE_KEYS: Mapping[str, str] = MappingProxyType(
+    {
+        "selected_fixations": SINGLE_SELECTED_FIXATIONS,
+        "selected_words": SINGLE_SELECTED_WORDS,
+    }
+)
+#: Whether exports, the share link, the code and the settings file carry the
+#: picked items (Export's and Share's *Include the selection*; on when unset).
+EXPORT_SELECTION = "export_selection"
+#: The reading the picked items belong to; another one clears them, and with
+#: none recorded the next reading drawn keeps them.
+SELECTION_READING = "_data_panel_scope"
 #: Turned on by a `?compare=` deep link, exactly as `?tab=animation` turns on
 #: `single_animate`.
 SINGLE_COMPARE_TOGGLE = "single_compare_toggle"
@@ -337,15 +353,25 @@ PARAM_DATASET = "dataset"
 PARAM_DATASET_DIGEST = "dataset_digest"
 PARAM_DATASET_ID = "dataset_id"
 
-# Corpus bookmarks store the section, summary unit, measure key and spread.
+# Corpus bookmarks store the section, summary unit, measure key, spread and
+# text characteristic.
 # `corpus_navigation` reads and writes them together when the visible
 # destination or its nested profile changes. The session measure holds its key.
 CORPUS_SUBTAB = "corpus_subtab"
 CORPUS_GROUP_BY = "corpus_group_by"
 CORPUS_MEASURE = "corpus_measure"
 CORPUS_SPREAD = "corpus_spread"
+#: The characteristic Texts → Text characteristics charts, by its key
+#: (`dataset_overview.text_characteristics`).
+CORPUS_CHARACTERISTIC = "corpus_characteristic"
 URL_BOUND_WIDGET_KEYS = frozenset(
-    {CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE, CORPUS_SPREAD}
+    {
+        CORPUS_SUBTAB,
+        CORPUS_GROUP_BY,
+        CORPUS_MEASURE,
+        CORPUS_SPREAD,
+        CORPUS_CHARACTERISTIC,
+    }
 )
 
 
@@ -357,6 +383,7 @@ class CorpusSection(StrEnum):
     """
 
     OVERVIEW = "Overview"
+    TEXT_CHARACTERISTICS = "Text characteristics"
     PER_TEXT = "Per text"
     PER_SENTENCE = "Per sentence"
     PER_PARTICIPANT = "Per participant"
@@ -773,6 +800,7 @@ PLOT_CONFIG_OTHER_STATE_KEYS = frozenset(
         "single_fix_range_user_set",
         "single_compare_fix_range_user_set",
         "single_fix_range_all_trials",
+        *SELECTION_STATE_KEYS.values(),
         SINGLE_TRIAL_ID,
         SINGLE_TRIAL_CHOSEN,
         # The compare view's own two settings, restored from the

@@ -635,6 +635,9 @@ def make_word_rate_figure(
 
 OVERVIEW_VISIBLE_ROWS = 12
 
+#: What an overview draws around each dot, and the columns it reads for it.
+OVERVIEW_SPREADS = {"range": ("lo", "hi"), "sd": ("sd",), "none": ()}
+
 
 def _overview_range(
     rows: pd.DataFrame, value_col: str, *, as_percent: bool
@@ -687,11 +690,12 @@ def make_corpus_overview_figure(
     as_percent: bool = False,
     overview_spread: str = "range",
 ) -> go.Figure:
-    """Rank groups by mean, with the observed range or one sample SD either side."""
-    if overview_spread not in ("range", "sd"):
-        raise ValueError("Choose 'range' or 'sd' for overview_spread.")
-    show_sd = overview_spread == "sd"
-    stats = [value_col, "sd"] if show_sd else [value_col, "lo", "hi"]
+    """Rank groups by value, highest first: means with the observed range or one
+    sample SD either side, or with ``overview_spread="none"`` a single value
+    each, as a text has one number of words."""
+    if overview_spread not in OVERVIEW_SPREADS:
+        raise ValueError("Choose 'range', 'sd' or 'none' for overview_spread.")
+    stats = [value_col, *OVERVIEW_SPREADS[overview_spread]]
     measured = table[[group_col, *stats]].copy()
     measured[stats] = measured[stats].apply(pd.to_numeric)
     measured = measured.dropna(subset=stats, how="all")
@@ -706,19 +710,30 @@ def make_corpus_overview_figure(
     names = rows[group_col].astype(str).tolist()
     color = colors[0] if colors else DEFAULT_FIXATION_COLOR
     fmt = ".1%" if as_percent else ".4~g"
-    if show_sd:
-        above = below = _overview_sd(measured, value_col, as_percent=as_percent)
+    what, bars = "Mean ", None
+    if overview_spread == "none":
+        values = measured[value_col].to_numpy(dtype=float, na_value=np.nan)
+        if not np.isfinite(values).all():
+            raise ValueError("Each overview row needs a finite value.")
+        if as_percent and ((values < 0) | (values > 1)).any():
+            raise ValueError("Supply overview percentages as proportions from 0 to 1.")
+        custom = [(name,) for name in names]
+        # A count shows every digit: 12,345 words.
+        what, detail, fmt = "", "", ".1%" if as_percent else ",.6~g"
+    elif overview_spread == "sd":
+        sd = _overview_sd(measured, value_col, as_percent=as_percent)
+        bars = sd, sd
         sd_fmt = ".1%" if as_percent else ".4g"
         labels = [
             "SD unavailable" if pd.isna(sd) else f"SD {sd:{sd_fmt}}"
             for sd in rows["sd"]
         ]
         custom = list(zip(names, labels, strict=True))
-        detail = "%{customdata[1]}"
+        detail = "<br>%{customdata[1]}"
     else:
-        above, below = _overview_range(measured, value_col, as_percent=as_percent)
+        bars = _overview_range(measured, value_col, as_percent=as_percent)
         custom = list(zip(names, rows["lo"], rows["hi"], strict=True))
-        detail = f"Range %{{customdata[1]:{fmt}}} to %{{customdata[2]:{fmt}}}"
+        detail = f"<br>Range %{{customdata[1]:{fmt}}} to %{{customdata[2]:{fmt}}}"
     fig = go.Figure(
         go.Scatter(
             x=rows[value_col],
@@ -728,16 +743,18 @@ def make_corpus_overview_figure(
             error_x=dict(
                 type="data",
                 symmetric=False,
-                array=above.head(len(rows)),
-                arrayminus=below.head(len(rows)),
+                array=bars[0].head(len(rows)),
+                arrayminus=bars[1].head(len(rows)),
                 color=color,
                 thickness=1.5,
                 width=4,
-            ),
+            )
+            if bars is not None
+            else None,
             customdata=custom,
             hovertemplate=(
                 "<b>%{customdata[0]}</b>"
-                f"<br>Mean %{{x:{fmt}}}<br>{detail}<extra></extra>"
+                f"<br>{what}%{{x:{fmt}}}{detail}<extra></extra>"
             ),
         )
     )
@@ -749,7 +766,8 @@ def make_corpus_overview_figure(
         margin=dict(l=10, r=25, t=34 if truncated else 12, b=40),
         font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=dict(
-            text=f"Highest {len(rows)} of {len(measured):,} means",
+            text=f"Highest {len(rows)} of {len(measured):,} "
+            + ("values" if bars is None else "means"),
             font_size=base_font_size,
         )
         if truncated

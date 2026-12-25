@@ -10,8 +10,10 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api, data_panel, selection
+from scanpath_studio.constants import SUBTAB_EXPORT, SUBTAB_SHARE
 from scanpath_studio.figure_style import FIXATION_RING_SCALES, SELECTED_WORD_STYLES
 from scanpath_studio.session_keys import (
+    EXPORT_SELECTION,
     SELECTION_STATE_KEYS,
     SINGLE_DATA_PANEL,
     SINGLE_TRIAL_ID,
@@ -76,7 +78,7 @@ def _rows(table):
 
 
 def _picked(state, option):
-    return state.get(SELECTION_STATE_KEYS[option][0])
+    return state.get(SELECTION_STATE_KEYS[option])
 
 
 def test_a_repeated_name_counts_its_occurrences():
@@ -126,6 +128,20 @@ def test_a_figure_pick_with_the_panel_closed_adds_to_the_kept_ones(state):
     data_panel._on_pick()
     _bind()
     assert _picked(state, "selected_fixations") == ["2", "4", "5"]
+
+
+def test_a_pick_of_nothing_clears_a_closed_panels_selection(state):
+    _bind()
+    data_panel._select(FIXATIONS, [1])
+    _bind()
+    state[SINGLE_DATA_PANEL] = data_panel.PANEL_OFF
+    _bind()
+    state[data_panel.LINK_COMPONENT_KEY] = {
+        "pick": {"table": FIXATIONS, "rows": [], "nonce": 1}
+    }
+    data_panel._on_pick()
+    _bind()
+    assert _picked(state, "selected_fixations") == []
 
 
 def test_unticking_every_row_clears_the_selection(state):
@@ -238,16 +254,41 @@ def _link(state):
     return dict(parse_qsl(query))
 
 
-def test_a_selection_leaves_the_app_only_when_included():
-    picked = {key: ["2", "3"] for key, _included in SELECTION_STATE_KEYS.values()}
-    assert selection.included_selection(picked) == {}
-    assert not SELECTION_STATE_KEYS.keys() & _link(picked).keys()
-    included = picked | {tick: True for _key, tick in SELECTION_STATE_KEYS.values()}
-    assert selection.included_selection(included) == {
+def test_a_selection_leaves_the_app_unless_it_is_left_out():
+    picked = {key: ["2", "3"] for key in SELECTION_STATE_KEYS.values()}
+    assert selection.included_selection(picked) == {
         name: ["2", "3"] for name in SELECTION_STATE_KEYS
     }
-    link = _link(included)
+    link = _link(picked)
     assert {link[name] for name in SELECTION_STATE_KEYS} == {"2,3"}
+    left_out = picked | {EXPORT_SELECTION: False}
+    assert selection.included_selection(left_out) == {}
+    assert not SELECTION_STATE_KEYS.keys() & _link(left_out).keys()
+
+
+@pytest.mark.timeout(240)
+@pytest.mark.parametrize("subtab", [SUBTAB_EXPORT, SUBTAB_SHARE])
+def test_the_selection_is_left_out_where_it_is_exported(subtab):
+    """The switch is drawn beside what it changes, and only for a selection."""
+    at = _open_link(trial_id="ferry", ui="full")
+    at.session_state["single_subtab"] = subtab
+    at.run()
+    assert not at.exception, at.exception
+    assert selection.included_selection(_held(at))
+    _tick(at)[0].uncheck().run()
+    assert not at.exception, at.exception
+    assert not selection.included_selection(_held(at))
+    at.button(key="single_next_trial").click().run()
+    assert not _tick(at)
+
+
+def _tick(at) -> list:
+    return [box for box in at.checkbox if box.label == "Include the selection"]
+
+
+def _held(at) -> dict:
+    keys = (*SELECTION_STATE_KEYS.values(), EXPORT_SELECTION)
+    return {key: at.session_state[key] for key in keys if key in at.session_state}
 
 
 def _settings_file(trial, **picked):
@@ -340,9 +381,7 @@ def _open_link(**params) -> AppTest:
 
 
 def _marked(at) -> list[str]:
-    keys = SELECTION_STATE_KEYS["selected_fixations"]
-    held = {key: at.session_state[key] for key in keys if key in at.session_state}
-    return selection.included_selection(held).get("selected_fixations", [])
+    return selection.included_selection(_held(at)).get("selected_fixations", [])
 
 
 @pytest.mark.timeout(240)
@@ -366,12 +405,12 @@ def test_a_link_whose_trial_is_missing_marks_nothing():
 def test_a_link_hidden_by_a_filter_keeps_its_selection_for_the_button(monkeypatch):
     from scanpath_studio import trial_filters_ui, url_state
 
-    picked, included = SELECTION_STATE_KEYS["selected_fixations"]
-    held = {picked: ["2"], included: True}
+    picked = SELECTION_STATE_KEYS["selected_fixations"]
+    held = {picked: ["2"]}
     monkeypatch.setattr(url_state.st, "session_state", held)
     monkeypatch.setattr(trial_filters_ui, "clear_trial_filters", lambda: None)
     monkeypatch.setattr(url_state, "request_trial", lambda *_args, **_kwargs: None)
     picks = url_state._take_back_linked_picks({"selected_fixations": "2"})
     assert held == {}
     url_state.clear_filters_and_open({"trial_id": "t1", url_state._PICKS: picks})
-    assert held == {picked: ["2"], included: True}
+    assert held == {picked: ["2"]}

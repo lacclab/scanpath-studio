@@ -127,7 +127,8 @@ from .mapping_document import MappingDocument
 from .mapping_ui import claim_mapping
 from .presets import palette_state
 from .readings import reading_key
-from .selection import picked_names
+from .selection import included_selection, picked_names
+from .selection_ui import render_include_selection
 from .session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_CORPUS_PARAM,
@@ -666,7 +667,7 @@ _COMPARED_SETTING_KEYS = frozenset(
 #: another one clears them.
 _ONCE_PER_LINK: dict[str, frozenset[str]] = {
     "compared settings": _COMPARED_SETTING_KEYS,
-    "picked items": frozenset(key for key, _tick in SELECTION_STATE_KEYS.values()),
+    "picked items": frozenset(SELECTION_STATE_KEYS.values()),
 }
 
 
@@ -686,19 +687,9 @@ def _take_back_linked_picks(qp: Mapping[str, str]) -> dict[str, object]:
     them by session key."""
     return {
         key: st.session_state.pop(key)
-        for name, keys in SELECTION_STATE_KEYS.items()
-        if name in qp
-        for key in keys
-        if key in st.session_state
+        for name, key in SELECTION_STATE_KEYS.items()
+        if name in qp and key in st.session_state
     }
-
-
-def _seed_link_value(url_key: str, state_key: str, value: object) -> None:
-    """Take one setting from the link, unless the session has its own. A link
-    names picked items only for a figure that marks them."""
-    st.session_state.setdefault(state_key, value)
-    if url_key in SELECTION_STATE_KEYS and st.session_state[state_key] == value:
-        st.session_state.setdefault(SELECTION_STATE_KEYS[url_key][1], True)
 
 
 def _seed_link_settings(qp: Mapping[str, str]) -> None:
@@ -725,7 +716,7 @@ def _seed_link_settings(qp: Mapping[str, str]) -> None:
             continue
         if state_key in _SOURCE_SNAPPED_KEYS and state_key not in st.session_state:
             snapped_from_link.add(state_key)
-        _seed_link_value(url_key, state_key, value)
+        st.session_state.setdefault(state_key, value)
     # A design or Reset takes these off the URL and Undo puts them back: the
     # link without them is no new link.
     for part, values in once.items():
@@ -1893,7 +1884,7 @@ def _restore_window(
 def _restore_picked(selection: dict[str, Any], restore: _RestoreContext) -> None:
     """The fixations and words the saved figure marks, or none. A selection
     made before the file was opened must not clear them."""
-    for name, (key, included) in SELECTION_STATE_KEYS.items():
+    for name, key in SELECTION_STATE_KEYS.items():
         if name not in selection:
             continue
         names = selection[name]
@@ -1901,7 +1892,6 @@ def _restore_picked(selection: dict[str, Any], restore: _RestoreContext) -> None
             restore.skipped.append(name.replace("_", " "))
             continue
         restore.put(key, list(picked_names(names)))
-        restore.put(included, bool(names))
         st.session_state.pop(SELECTION_READING, None)
 
 
@@ -3216,12 +3206,13 @@ def _prune_window(params: dict[str, str], *, include_trial: bool) -> None:
 def _prune_picked(
     params: dict[str, str], caveats: list[Any], *, include_trial: bool
 ) -> None:
-    """The picked fixations and words, only beside their reading and while the
-    figure itself marks them."""
-    for name, (_key, included) in SELECTION_STATE_KEYS.items():
+    """The picked fixations and words, only beside their reading and while
+    *Include the selection* is on."""
+    included = included_selection(st.session_state)
+    for name in SELECTION_STATE_KEYS:
         if name not in params:
             continue
-        if not include_trial or not st.session_state.get(included):
+        if not include_trial or name not in included:
             del params[name]
         elif len(params[name]) > MAX_LINK_VALUE_CHARS:
             del params[name]
@@ -4051,9 +4042,8 @@ def _app_code_options(*, explicit: bool) -> dict[str, Any]:
                 options[switch] = everything[switch]
     if window is not None:
         options["fix_index_range"] = window
-    for name, (_key, included) in SELECTION_STATE_KEYS.items():
-        if not state.get(included):
-            options.pop(name, None)
+    for name in SELECTION_STATE_KEYS.keys() - included_selection(state).keys():
+        options.pop(name, None)
     return options
 
 
@@ -4266,6 +4256,8 @@ def render_share_body(
         )
     if visible and choice in (SHARE_LINK, SHARE_CODE):
         _render_draft_download(data_choice, stored)
+    if visible:
+        render_include_selection()
     if choice == SHARE_CODE:
         _render_code_snippet_body(data_choice)
         return

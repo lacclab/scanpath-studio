@@ -824,10 +824,7 @@ class TestApplyUrlTrialSelection:
             "trial_id": "t1",
             "selected_fixations": "2",
         }
-        picks = {
-            "single_selected_fixations": ["2"],
-            "single_export_selected_fixations": True,
-        }
+        picks = {"single_selected_fixations": ["2"]}
         fake_st.session_state.update(picks)
         everything = pd.DataFrame({"participant_id": ["p9"], "trial_id": ["t1"]})
         miss = apply_url_trial_selection(self._combos(), lambda: everything)

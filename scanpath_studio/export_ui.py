@@ -59,6 +59,7 @@ from .icons import ICONS
 from .metadata import Grain
 from .rail_settings import build_figure_settings
 from .selection import included_selection
+from .selection_ui import render_include_selection
 from .session_keys import SELECTION_READING, SINGLE_COMPARE_TOGGLE
 from .widget_model import ModelMenu
 
@@ -1413,6 +1414,7 @@ def render_current(
 
     st.markdown("#### Current figure")
     _render_redaction_notes(filtered.words, filtered.fixations, viz_settings)
+    render_include_selection()
     quick_export = st.container()
     editing = publication_ui.render(
         current.figure,

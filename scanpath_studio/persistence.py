@@ -381,7 +381,7 @@ NOT_CACHED: dict[str, str] = {
         "A one-shot handoff that the trial picker resolves; the cache keeps the "
         "reading it resolves to (single_trial_id)."
     ),
-    **{key: _PICKED for keys in SELECTION_STATE_KEYS.values() for key in keys},
+    **dict.fromkeys(SELECTION_STATE_KEYS.values(), _PICKED),
     SINGLE_FIX_RANGE: _FIXATION_WINDOW,
     "single_fix_range_user_set": _FIXATION_WINDOW,
     SINGLE_COMPARE_FIX_RANGE: _FIXATION_WINDOW,

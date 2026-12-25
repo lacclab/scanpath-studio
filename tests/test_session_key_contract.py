@@ -481,10 +481,8 @@ def _share_query_app():
         "compare": {"participant_id": "p2", "trial_id": "t2"},
     }
     st.session_state[SINGLE_ANIMATE] = True
-    # Picked items go on the link only while the figure marks them.
-    for picked, included in SELECTION_STATE_KEYS.values():
+    for picked in SELECTION_STATE_KEYS.values():
         st.session_state[picked] = ["2"]
-        st.session_state[included] = True
 
     query, caveats = _build_share_query(ONESTOP_REGIME_CHOICES["ordinary"])
     st.session_state["_query"] = query

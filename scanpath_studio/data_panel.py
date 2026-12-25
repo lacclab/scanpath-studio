@@ -6,9 +6,9 @@ figure; a click on a marker or box picks its row and scrolls it into view, a
 Cmd/Ctrl+click adds it to the picked rows or takes it out, and the figure's box
 and lasso select pick every fixation or box inside the shape (the last two open
 the panel when it is closed). The link is view-only, like the figure's zoom: it
-draws over the embedded figure in the browser and never changes the figure, its
-exports or its settings, until *Include in exports* makes the picked items part
-of the figure itself (`selection.included_selection`).
+draws over the embedded figure in the browser and never changes the figure. The Export
+subtab marks the picked items in the figure it saves, as do links, code and
+settings files (`selection.included_selection`).
 
 The figure lives in `tabs.render_true_scale_chart`'s same-origin iframe, so a
 small v2 component on the page reaches its Plotly graph div by id, as the
@@ -383,7 +383,7 @@ def _forget_selection(session: MutableMapping[Any, Any]) -> None:
         # still shows ticked until it is sent others.
         if key in session:
             session[key] = _selection_state([])
-        session.pop(_PICKED_KEYS[table][0], None)
+        session.pop(_PICKED_KEYS[table], None)
     for key in (_NAMES_KEY, _DRAWN_ROWS_KEY, _SCROLL_KEY):
         session.pop(key, None)
 
@@ -414,7 +414,7 @@ def bind_selection(
     state[_NAMES_KEY] = names
     shown = panel_table()
     drawn = state.setdefault(_DRAWN_ROWS_KEY, {})
-    for table, (kept, _included) in _PICKED_KEYS.items():
+    for table, kept in _PICKED_KEYS.items():
         if table == shown and TABLE_KEYS[table] in state:
             picked = sorted(_selected_rows(table, len(earlier[table])))
             if picked != drawn.get(table, []):
@@ -428,7 +428,7 @@ def bind_selection(
 def _kept_rows(table: str) -> list[int]:
     """The rows of ``table`` that the kept selection names, in table order."""
     state = st.session_state
-    kept = set(state.get(_PICKED_KEYS[table][0]) or ())
+    kept = set(state.get(_PICKED_KEYS[table]) or ())
     names = (state.get(_NAMES_KEY) or {}).get(table, []) if kept else []
     return [row for row, name in enumerate(names) if name in kept]
 
@@ -484,6 +484,9 @@ def _on_pick() -> None:
         return
     table = pick["table"]
     _select(table, rows)
+    if not rows:
+        # A closed panel's table is not read back (`bind_selection`).
+        state[_PICKED_KEYS[table]] = []
     if rows and state.get(SINGLE_DATA_PANEL) != table:
         state[SINGLE_DATA_PANEL] = table
     state[_SCROLL_KEY] = bool(rows)
@@ -758,16 +761,22 @@ export default function (component) {
       }
     }
     untint();
-    // Marks the figure already draws are only added to while a new pick waits
-    // for the figure that shows it.
-    if (!d.open || (d.style.included && !link.pick)) return;
-    const rows = d.selected || [];
-    if (d.table === 'Fixations') {
+    drawPicked(gd, d.table, d.selected || [], d.style, make);
+    drawPicked(gd, d.other.table, d.other.selected, d.other.style, make);
+  };
+
+  // The picked rows of one table, marked in its style.
+  const drawPicked = (gd, table, rows, style, make) => {
+    if (!rows.length) return;
+    const d = link.data;
+    if (table === 'Fixations') {
+      const orders = d.table === table ? d.orders : d.menu_orders || d.orders;
       const drawn = markers(gd);
-      for (const row of rows) drawFixation(gd, d, drawn.get(d.orders[row]), make);
+      for (const row of rows) drawFixation(gd, style, drawn.get(orders[row]), make);
     } else if (d.spatial) {
-      const text = d.style.shape === 'Mark text' ? wordNodes(gd) : null;
-      for (const row of rows) drawWord(gd, d, row, text, make);
+      const boxes = d.table === table ? d.boxes : d.menu_boxes || d.boxes;
+      const text = style.shape === 'Mark text' ? wordNodes(gd) : null;
+      for (const row of rows) drawWord(gd, style, boxes[row], text && text.get(row), make);
     }
   };
 
@@ -805,10 +814,10 @@ export default function (component) {
     return '';
   };
 
-  const drawFixation = (gd, d, m, make) => {
+  const drawFixation = (gd, { shape, color }, m, make) => {
     if (!m) return;
     const [cx, cy] = toPx(gd, m.x, m.y);
-    const { shape, color } = d.style, scale = d.ring_scales[shape];
+    const scale = link.data.ring_scales[shape];
     const at = { transform: `translate(${cx},${cy})`, 'stroke-linejoin': 'round' };
     if (!scale) {
       make('path', { ...at, d: shapePath(shape, 13), fill: color, stroke: '#111',
@@ -837,15 +846,13 @@ export default function (component) {
     return out;
   };
 
-  const drawWord = (gd, d, row, text, make) => {
-    const { shape, color } = d.style;
-    const node = text && text.get(row);
+  const drawWord = (gd, { shape, color }, box, node, make) => {
     if (node) {
       link.tinted.push([node, node.style.fill]);
       node.style.fill = color;
       return;
     }
-    for (const b of rectangles(d.boxes[row])) {
+    for (const b of rectangles(box)) {
       const [x0, y0] = toPx(gd, b[0], b[1]);
       const [x1, y1] = toPx(gd, b[2], b[3]);
       if (shape === 'Underline') {
@@ -1025,11 +1032,8 @@ export default function (component) {
       const row = hit(gd, e);
       if (row === null) return;
       const before = link.data.selected || [];
-      // Only a marked row is taken out: a closed panel's rows are marked when
-      // the figure itself draws them.
-      const out = (link.data.open || link.data.style.included) && before.includes(row);
-      const rows = out ? before.filter((r) => r !== row)
-        : [...new Set([...before, row])].sort((a, b) => a - b);
+      const rows = before.includes(row)
+        ? before.filter((r) => r !== row) : [...before, row].sort((a, b) => a - b);
       link.data = { ...link.data, open: link.data.open || rows.length > 0, selected: rows };
       pickRows(link.data.table, rows, row);
       draw();
@@ -1043,12 +1047,8 @@ export default function (component) {
     const onSelected = (ev) => {
       if (!ev || (!ev.range && !ev.lassoPoints)) return;
       const rows = rowsIn(gd, ev);
-      // A shape around nothing clears an open panel's selection; a closed one
-      // keeps its rows, which nobody sees being cleared.
-      if (link.data.open || rows.length) {
-        link.data = { ...link.data, open: true, selected: rows };
-        pickRows(link.data.table, rows);
-      }
+      link.data = { ...link.data, open: link.data.open || rows.length > 0, selected: rows };
+      pickRows(link.data.table, rows);
       const Plotly = gd.ownerDocument.defaultView.Plotly;
       if (Plotly) {
         Plotly.restyle(gd, { selectedpoints: [null] });
@@ -1111,7 +1111,7 @@ export default function (component) {
           action: 'annotate', label: marks.tagged.includes(row) ? 'Edit tags…' : 'Add tags…',
         });
         picks.annotate = { kind, rows: [row] };
-        const selected = d.open && d.table === table ? d.selected : [];
+        const selected = d.table === table ? d.selected : d.other.selected;
         if (selected.length > 1 && selected.includes(row)) {
           items.push({
             action: 'annotate_selected', label: `Annotate the ${selected.length} selected ${kind}…`,
@@ -1455,26 +1455,20 @@ def _link_component() -> ComponentRenderer:
 
 class SelectionStyle(NamedTuple):
     """How a table's selected rows are marked: a fixation's ``shape`` or a
-    word's style, and the color. ``included``: the figure itself draws the
-    marks, so the page draws none over it."""
+    word's style, and the color."""
 
     shape: str
     color: str
-    included: bool = False
 
 
 def selection_styles(settings: FigureSettings) -> dict[str, SelectionStyle]:
     """Each table's marks, as the figure of ``settings`` draws them."""
     return {
         PANEL_FIXATIONS: SelectionStyle(
-            settings.selected_fixation_symbol,
-            settings.selected_fixation_color,
-            bool(settings.selected_fixations),
+            settings.selected_fixation_symbol, settings.selected_fixation_color
         ),
         PANEL_AOIS: SelectionStyle(
-            settings.selected_word_style,
-            settings.selected_word_color,
-            bool(settings.selected_words),
+            settings.selected_word_style, settings.selected_word_color
         ),
     }
 
@@ -2212,13 +2206,14 @@ def _render_link(
 ) -> None:
     """The component that links ``table``'s rows to ``figure``'s graph div.
 
-    With the panel closed it draws nothing and ignores plain clicks; it only
-    listens for a Cmd/Ctrl+click or a box or lasso selection, which opens the
+    With the panel closed it still marks the selection, and ignores plain
+    clicks; it listens for a Cmd/Ctrl+click or a box or lasso selection, which opens the
     panel on ``table`` with those rows picked.
     """
     from .trial_picker import step_key
 
     st.session_state[_SACCADE_MENU_LIVE_KEY] = bool(menu.saccades.get("live"))
+    other = PANEL_AOIS if table == PANEL_FIXATIONS else PANEL_FIXATIONS
     _link_component()(
         key=LINK_COMPONENT_KEY,
         data={
@@ -2233,6 +2228,12 @@ def _render_link(
             "boxes": boxes,
             "marks": figure.marks,
             "style": figure.styles[table]._asdict(),
+            # The other table's selection is marked too: exports carry both.
+            "other": {
+                "table": other,
+                "selected": _kept_rows(other),
+                "style": figure.styles[other]._asdict(),
+            },
             "ring_scales": dict(FIXATION_RING_SCALES),
             "glyph_scale": FIXATION_GLYPH_SIZE_SCALE,
             "spatial": figure.spatial,
@@ -2326,7 +2327,6 @@ def render_closed_link(
             orders,
             boxes,
             figure,
-            # Not marked while the panel is closed, but added to.
             _kept_rows(table),
             menu=menu,
             menu_trial=_menu_trial(scope),

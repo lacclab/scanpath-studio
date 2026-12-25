@@ -765,8 +765,8 @@ def test_a_plot_setting_only_redraws_the_figure(view, work):
 
 @pytest.mark.timeout(300)
 @pytest.mark.parametrize("panel", ["Fixations", "AOIs"])
-def test_picking_and_styling_items_the_figure_leaves_out_does_no_work(panel, work):
-    """Until *Include in exports* is on, the marks are the browser's own."""
+def test_picking_and_styling_items_draws_no_new_figure(panel, work):
+    """The marks on screen are the browser's own; only Export draws them in."""
     from scanpath_studio.data_panel import TABLE_KEYS
 
     at = _drawn(VIEW_SCANPATH, {"single_data_panel": panel})

@@ -90,12 +90,14 @@ def read_names(text: str) -> list[str]:
 
 
 def included_selection(state: Mapping[Any, Any]) -> dict[str, list[str]]:
-    """The picked items the figure itself marks (*Include in exports*), by the
-    figure option that takes them."""
-    from .session_keys import SELECTION_STATE_KEYS
+    """The picked items that leave the app with the figure, by the figure
+    option that takes them: all of them unless *Include the selection* is off."""
+    from .session_keys import EXPORT_SELECTION, SELECTION_STATE_KEYS
 
+    if not state.get(EXPORT_SELECTION, True):
+        return {}
     return {
         name: list(names)
-        for name, (key, included) in SELECTION_STATE_KEYS.items()
-        if state.get(included) and (names := picked_names(state.get(key)))
+        for name, key in SELECTION_STATE_KEYS.items()
+        if (names := picked_names(state.get(key)))
     }

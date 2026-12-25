@@ -799,10 +799,6 @@ _UNLINKED: dict[str, Setting] = {
             "single_compare_fix_range_user_set",
             "single_compare2_fix_range_user_set",
             "single_compare3_fix_range_user_set",
-            # Whether the picked items are part of the figure: a link that
-            # carries them says so by carrying them.
-            "single_export_selected_fixations",
-            "single_export_selected_words",
         ),
         Toggle(),
     ),

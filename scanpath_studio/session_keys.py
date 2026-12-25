@@ -201,19 +201,18 @@ SINGLE_PLAYBACK_SPEED = "single_playback_speed"
 #: The fixation-index window, on the link as `?fix_range=lo,hi`.
 SINGLE_FIX_RANGE = "single_fix_range"
 #: The fixations and the words picked in the figure or the data panel, by name
-#: (`selection`), and whether the figure itself marks them: only then do its
-#: exports, link and settings file carry them. An option's name → its keys.
+#: (`selection`). An option's name → its key.
 SINGLE_SELECTED_FIXATIONS = "single_selected_fixations"
 SINGLE_SELECTED_WORDS = "single_selected_words"
-SELECTION_STATE_KEYS: Mapping[str, tuple[str, str]] = MappingProxyType(
+SELECTION_STATE_KEYS: Mapping[str, str] = MappingProxyType(
     {
-        "selected_fixations": (
-            SINGLE_SELECTED_FIXATIONS,
-            "single_export_selected_fixations",
-        ),
-        "selected_words": (SINGLE_SELECTED_WORDS, "single_export_selected_words"),
+        "selected_fixations": SINGLE_SELECTED_FIXATIONS,
+        "selected_words": SINGLE_SELECTED_WORDS,
     }
 )
+#: Whether exports, the share link, the code and the settings file carry the
+#: picked items (Export's and Share's *Include the selection*; on when unset).
+EXPORT_SELECTION = "export_selection"
 #: The reading the picked items belong to; another one clears them, and with
 #: none recorded the next reading drawn keeps them.
 SELECTION_READING = "_data_panel_scope"
@@ -761,8 +760,6 @@ URL_SEEDED_STATE_KEYS = frozenset(
         MATCH_LINK_STATE_KEY,
         # `?compare2=` / `?compare3=`: scanpaths C and D.
         *COMPARE_EXTRA_STATE_KEYS,
-        # A link that names picked fixations or words has the figure mark them.
-        *(included for _names, included in SELECTION_STATE_KEYS.values()),
     }
 )
 
@@ -792,8 +789,7 @@ PLOT_CONFIG_OTHER_STATE_KEYS = frozenset(
         "single_fix_range_user_set",
         "single_compare_fix_range_user_set",
         "single_fix_range_all_trials",
-        # The picked fixations and words the figure marks.
-        *(key for keys in SELECTION_STATE_KEYS.values() for key in keys),
+        *SELECTION_STATE_KEYS.values(),
         SINGLE_TRIAL_ID,
         SINGLE_TRIAL_CHOSEN,
         # The compare view's own two settings, restored from the

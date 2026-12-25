@@ -69,12 +69,12 @@ _DESTINATIONS = {
         "plot_menu_filter",
         None,
     ),
-    "Mark the selected fixations, and include them in exports": (
+    "Marker for the selected fixations": (
         "Layers",
         "plot_menu_filter",
         "plot_detail_highlight_markers",
     ),
-    "Mark the selected words, and include them in exports": (
+    "Mark for the selected words": (
         "Layers",
         "plot_menu_stim",
         "plot_detail_stim_highlight",

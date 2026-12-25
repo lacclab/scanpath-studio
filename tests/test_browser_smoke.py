@@ -2787,9 +2787,9 @@ def test_fixation_click_selects_the_matching_table_row(app_url, browser):
         page.context.close()
 
 
-def test_marked_words_get_their_color_back_as_the_panel_closes(app_url, browser):
+def test_marked_words_get_their_color_back_as_they_are_deselected(app_url, browser):
     """Words marked by text color are the figure's own text, tinted: closing the
-    panel restores them, and opening it marks them again."""
+    panel keeps them marked, and taking one out restores it."""
     page = _open(
         browser,
         f"{app_url}/?ui=full&source=synthetic&animate=0&data_panel=aois"
@@ -2811,10 +2811,12 @@ def test_marked_words_get_their_color_back_as_the_panel_closes(app_url, browser)
         _settle(page)
         toggle.click()
         _settle(page)
-        expect_tinted(0)
-        toggle.click()
-        _settle(page)
         expect_tinted(1)
+        words = _plot_frame(page, "single").locator(".scatterlayer text")
+        words.nth(1).click(force=True, modifiers=["Control"])
+        expect_tinted(0)
+        _settle(page)
+        expect_tinted(0)
         assert page.errors == []
     finally:
         page.context.close()
@@ -2867,10 +2869,10 @@ def test_modifier_click_adds_to_the_selection_and_takes_out(app_url, browser):
         )
         _settle(page)
         expect_rings(1)
-        # A closed panel keeps the selection, and the next one adds to it.
+        # A closed panel keeps the selection marked, and the next one adds to it.
         page.locator(".st-key-data_panel_toggle button").first.click()
         _settle(page)
-        expect_rings(0)
+        expect_rings(1)
         click(6)
         sync_api.expect(panel.get_by_text("2 fixations", exact=True)).to_be_visible(
             timeout=30000
@@ -2910,10 +2912,12 @@ def _link_picks(browser, steps: str) -> Any:
               gd.removeListener = () => {};
               const picks = [];
               const run = (selected, pick_nonce, {
-                open = true, included = false, parentElement = document.body,
+                open = true, other = [], parentElement = document.body,
               } = {}) => link({
                 data: { plot_id: 'plot', table: 'Fixations', open, orders: ['1', '2', '3'], selected, pick_nonce,
-                        style: { shape: 'circle-open', color: '#FFC400', included }, ring_scales: { 'circle-open': 1 } },
+                        style: { shape: 'circle-open', color: '#FFC400' }, ring_scales: { 'circle-open': 1 },
+                        boxes: [], menu_boxes: [[10, 40, 30, 60], [50, 40, 70, 60]], spatial: true,
+                        other: { table: 'AOIs', selected: other, style: { shape: 'Mark border', color: '#FFC400' } } },
                 parentElement, setTriggerValue: (_, value) => picks.push(value),
               });
               const click = (x) => {
@@ -2925,7 +2929,7 @@ def _link_picks(browser, steps: str) -> Any:
               };
               const box = (from, to) => handlers.plotly_selected(
                 { points: [], range: { x: [from, to], y: [0, 100] } });
-              const rings = () => gd.querySelectorAll('g.sps-data-link circle').length;
+              const rings = () => gd.querySelectorAll('g.sps-data-link circle, g.sps-data-link rect').length;
               const result = new Function('run', 'click', 'box', 'rings', 'picks', steps)(
                 run, click, box, rings, picks);
               return result === undefined ? picks.map((pick) => pick.rows) : result;
@@ -2976,12 +2980,13 @@ def test_a_link_drawn_anew_adds_to_a_pick_no_run_has_answered(browser):
     assert picks == [[2], [0, 2]]
 
 
-def test_a_closed_panels_selection_is_added_to_not_cleared(browser):
-    """A shape around nothing picks nothing while the panel is closed, and a
-    click takes a kept row out only where the figure marks it."""
-    closed = "{ open: false }"
-    assert _link_picks(browser, f"run([0], null, {closed}); box(150, 190);") == []
-    assert _link_picks(browser, "run([0], null); box(150, 190);") == [[]]
-    assert _link_picks(browser, f"run([0], null, {closed}); click(20);") == [[0]]
-    marked = "{ open: false, included: true }"
-    assert _link_picks(browser, f"run([0], null, {marked}); click(20);") == [[]]
+@pytest.mark.parametrize("panel", ["true", "false"])
+def test_the_whole_selection_is_marked_and_picked_from(browser, panel):
+    """Panel open or closed, the figure marks both tables' rows, a click takes
+    one out, and a shape around nothing clears them."""
+    run = f"run([0], null, {{ open: {panel}, other: [0, 1] }});"
+    # Each item is outlined twice: a dark halo under its own color.
+    assert _link_picks(browser, f"{run} return rings();") == 6
+    assert _link_picks(browser, f"{run} click(20);") == [[]]
+    assert _link_picks(browser, f"{run} click(100);") == [[0, 2]]
+    assert _link_picks(browser, f"{run} box(150, 190);") == [[]]

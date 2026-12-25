@@ -37,6 +37,16 @@ in Python to get the citation. Both also offer RIS and CSL-JSON formats.
     print(software_citation())
     ```
 
+## License
+
+Scanpath Studio is free software under the
+[GNU General Public License](https://github.com/lacclab/scanpath-studio/blob/main/LICENSE),
+version 3 or later. You can use, change and share it, also commercially. If you
+distribute a program that includes its code, that program must come with its
+source code under the same license. Version 0.53.0 and earlier were released
+under the MIT License and stay available under it. The sample data has
+[its own licenses](https://github.com/lacclab/scanpath-studio/blob/main/NOTICE).
+
 ## Sample data
 
 The sample data is a subset of **OneStop Eye Movements**. If you use it, also cite

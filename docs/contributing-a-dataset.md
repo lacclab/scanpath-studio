@@ -201,7 +201,9 @@ host for the user.
   projects publish.
 - **Ported code is separate.** If your adapter ports logic from the corpus'
   tooling, add a `NOTICE` entry and check that the license is compatible with
-  MIT. A GPL dependency isn't acceptable.
+  GPLv3 or later: MIT, BSD (2- or 3-clause), Apache 2.0, CC BY 4.0 and
+  GPLv3-or-later are; GPLv2-only and non-commercial licenses aren't. Ask first
+  about GPLv3-only, AGPL or CC BY-SA code.
 
 ## Tests
 

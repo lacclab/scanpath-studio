@@ -11,8 +11,7 @@ The reference implementations live in the companion repository
 ``https://github.com/jwcarr/drift`` (``algorithms.py``), released under
 **CC BY 4.0**. They are adapted/modified here (returning *line assignments*
 rather than mutating coordinates, plus DataFrame plumbing for this app); see
-:data:`NOTICE`. We reimplement natively rather than depend on ``eyekit``, which
-is GPL-3.0 and incompatible with this MIT-licensed, PyPI-distributed project.
+:data:`NOTICE`.
 
 Each fixation in a trial is assigned the index of the text line it most likely
 belongs to. The module ships the ten methods surveyed by Carr et al. (2021), a

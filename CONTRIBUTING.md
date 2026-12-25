@@ -239,4 +239,5 @@ script, pin the SHA-256 and size it prints, and publish that release as above.
   them are in [RENDER_PATHS.md](RENDER_PATHS.md).
 
 By contributing, you agree your contributions are licensed under the
-[MIT License](LICENSE).
+[GNU General Public License](LICENSE), version 3 or any later version
+(`GPL-3.0-or-later`).

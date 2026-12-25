@@ -1672,6 +1672,7 @@ def _about_dialog() -> None:
 """)
         st.markdown(
             f"[Documentation]({info.docs_url}) · [Source code]({CITATION['url']})"
+            f" · [License: GPLv3 or later]({CITATION['url']}/blob/main/LICENSE)"
         )
         st.caption("Built with AI assistance. Cross-check results before publishing.")
 

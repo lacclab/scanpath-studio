@@ -82,6 +82,13 @@ if _build is not None:
     write_stamp(_build, _stamp)
     datas.append((str(_stamp), "scanpath_studio"))
 
+# The GPL asks that every copy come with its text; NOTICE holds the
+# attributions.
+datas += [
+    (str(Path(SPECPATH).parent / name), ".")  # noqa: F821
+    for name in ("LICENSE", "NOTICE")
+]
+
 is_macos = sys.platform == "darwin"
 
 if is_macos:

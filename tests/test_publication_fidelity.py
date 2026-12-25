@@ -323,8 +323,7 @@ def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
             z_min=low,
             z_max=high,
             title=title,
-            heatmap_norm="Log",
-            colorbar_style={},
+            settings=settings,
         ).marker.colorbar,
     )
     for bar in bars:

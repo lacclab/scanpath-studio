@@ -3230,6 +3230,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.add_annotations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;add_annotations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.AnnotationsWriteResult" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4394,6 +4405,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.add_annotations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;add_annotations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.AnnotationsWriteResult" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4864,6 +4886,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="#scanpath_studio.api.write_annotations"><code>write_annotations</code></a></td>
 <td>Save annotations on a dataset's trials, fixations or words from a script.</td>
+</tr>
+<tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_annotations&lt;/span&gt;" href="#scanpath_studio.api.add_annotations"><code>add_annotations</code></a></td>
+<td>Put the flags and tags of an annotations file on the tables, for a figure to mark or hide the annotated fixations and words.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;AnnotationsWriteResult&lt;/span&gt;
@@ -10084,6 +10110,11 @@ subset), or <code>"comparison"</code> for
 <td>Boolean Words table column that marks the words to highlight (e.g. is_in_aspan, OneStop's answer span, or total_skip_flag, the words never fixated; default: none). <code>--critical-span-style</code> sets how they are drawn.</td>
 </tr>
 <tr>
+<td><code>highlight_tags</code><br><code>--highlight-tags</code></td>
+<td><code>None</code></td>
+<td>With <code>--highlight-column</code> annotation_tags, mark only the words with one of these tags: Target,Review.</td>
+</tr>
+<tr>
 <td><code>highlight_text_color</code><br><code>--highlight-text-color</code></td>
 <td><code>'#D55E00'</code></td>
 <td>Color of the <code>--highlight-column</code> words under <code>--critical-span-style</code> mark-text.</td>
@@ -10332,7 +10363,7 @@ subset), or <code>"comparison"</code> for
 <tr>
 <td><code>fixation_flags</code><br><code>--fixation-flags</code></td>
 <td><code>None</code></td>
-<td>Highlight or hide one kind of fixation, like the app's Filters &amp; highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box) or blink. MODE is off, highlight or hide. threshold_ms applies to short and long only. hide removes the fixations from the figure only; measures and exports keep them. E.g. <code>--fixation-flag</code> short=hide,threshold_ms=80.</td>
+<td>Highlight or hide one kind of fixation, like the app's Filters &amp; highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,tags=A|B][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box), blink, or, with <code>--annotations</code>, flagged or tagged. MODE is off, highlight or hide. threshold_ms applies to short and long only, and tags, which keeps to the fixations with one of them, to tagged only. hide removes the fixations from the figure only; measures and exports keep them. E.g. <code>--fixation-flag</code> short=hide,threshold_ms=80.</td>
 </tr>
 <tr>
 <td><code>selected_fixations</code><br><code>--selected-fixations</code></td>
@@ -11838,7 +11869,9 @@ be named in the file and title patterns, as <code>{trials.condition}</code>.</p>
 in any form <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="#scanpath_studio.api.write_annotations"><code>write_annotations</code></a>
 takes. Passing annotations includes them when <code>options</code> is omitted.
 With explicit options, set <code>include_annotations=True</code> to write
-the exported trials' annotations.</p>
+the exported trials' annotations. The figures mark the flagged and
+tagged items by them either way (<code>fixation_flags</code>,
+<code>highlight_column</code>).</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -13612,6 +13645,108 @@ Nothing is saved then.</p>
 <a id="scanpath_studio.api.write_annotations--__codelineno-0-6" name="scanpath_studio.api.write_annotations--__codelineno-0-6" href="#scanpath_studio.api.write_annotations--__codelineno-0-6"></a><span class="n">flagged</span><span class="p">[</span><span class="s2">"tags"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"Few fixations"</span>
 <a id="scanpath_studio.api.write_annotations--__codelineno-0-7" name="scanpath_studio.api.write_annotations--__codelineno-0-7" href="#scanpath_studio.api.write_annotations--__codelineno-0-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">write_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="n">flagged</span><span class="p">)</span>
 <a id="scanpath_studio.api.write_annotations--__codelineno-0-8" name="scanpath_studio.api.write_annotations--__codelineno-0-8" href="#scanpath_studio.api.write_annotations--__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">written</span><span class="p">,</span> <span class="s2">"readings tagged;"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">unknown</span><span class="p">),</span> <span class="s2">"not found"</span><span class="p">)</span>
+</code></pre></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.api.add_annotations" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">add_annotations</span>
+
+
+<a href="#scanpath_studio.api.add_annotations" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">add_annotations</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="n">annotations</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Put the flags and tags of an annotations file on the tables, for a figure
+to mark or hide the annotated fixations and words.</p>
+<p>Each table gains <code>annotation_flagged</code> (true or false) and
+<code>annotation_tags</code> (text, separated by <code>;</code>), the columns an
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;export_bundle&lt;/span&gt;" href="#scanpath_studio.api.export_bundle"><code>export_bundle</code></a> table has. A figure
+reads them for the <code>"flagged"</code> and <code>"tagged"</code> rules of
+<code>fixation_flags</code> and for <code>highlight_column="annotation_flagged"</code> or
+<code>"annotation_tags"</code>.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+            <b><code>words</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The words table, of one trial or many.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>fixations</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The fixations table.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>annotations</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]] | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | <a class="autorefs autorefs-external" title="&lt;code&gt;pathlib.Path&lt;/code&gt;" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path">Path</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The app's exported annotations (🗂️ <strong>Data</strong> →
+<strong>Annotations → Export</strong>), in any form
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="#scanpath_studio.api.write_annotations"><code>write_annotations</code></a> takes.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Returns:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a>]</code>
+          –
+          <div class="doc-md-description">
+            <p>The words and the fixations, each a copy with the two columns.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
+            –
+          <div class="doc-md-description">
+            <p>The annotations are not in a form <code>write_annotations</code> takes.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#TypeError">TypeError</a></code>
+            –
+          <div class="doc-md-description">
+            <p><code>annotations</code> is none of those forms.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.api.add_annotations--__codelineno-0-1" name="scanpath_studio.api.add_annotations--__codelineno-0-1" href="#scanpath_studio.api.add_annotations--__codelineno-0-1"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">add_annotations</span><span class="p">(</span>
+<a id="scanpath_studio.api.add_annotations--__codelineno-0-2" name="scanpath_studio.api.add_annotations--__codelineno-0-2" href="#scanpath_studio.api.add_annotations--__codelineno-0-2"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"pilot_3_annotations.json"</span>
+<a id="scanpath_studio.api.add_annotations--__codelineno-0-3" name="scanpath_studio.api.add_annotations--__codelineno-0-3" href="#scanpath_studio.api.add_annotations--__codelineno-0-3"></a><span class="p">)</span>
+<a id="scanpath_studio.api.add_annotations--__codelineno-0-4" name="scanpath_studio.api.add_annotations--__codelineno-0-4" href="#scanpath_studio.api.add_annotations--__codelineno-0-4"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span>
+<a id="scanpath_studio.api.add_annotations--__codelineno-0-5" name="scanpath_studio.api.add_annotations--__codelineno-0-5" href="#scanpath_studio.api.add_annotations--__codelineno-0-5"></a>    <span class="n">words</span><span class="p">,</span>
+<a id="scanpath_studio.api.add_annotations--__codelineno-0-6" name="scanpath_studio.api.add_annotations--__codelineno-0-6" href="#scanpath_studio.api.add_annotations--__codelineno-0-6"></a>    <span class="n">fixations</span><span class="p">,</span>
+<a id="scanpath_studio.api.add_annotations--__codelineno-0-7" name="scanpath_studio.api.add_annotations--__codelineno-0-7" href="#scanpath_studio.api.add_annotations--__codelineno-0-7"></a>    <span class="n">fixation_flags</span><span class="o">=</span><span class="p">{</span><span class="s2">"tagged"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"mode"</span><span class="p">:</span> <span class="s2">"Highlight"</span><span class="p">,</span> <span class="s2">"tags"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Regression"</span><span class="p">]}},</span>
+<a id="scanpath_studio.api.add_annotations--__codelineno-0-8" name="scanpath_studio.api.add_annotations--__codelineno-0-8" href="#scanpath_studio.api.add_annotations--__codelineno-0-8"></a>    <span class="n">highlight_column</span><span class="o">=</span><span class="s2">"annotation_flagged"</span><span class="p">,</span>
+<a id="scanpath_studio.api.add_annotations--__codelineno-0-9" name="scanpath_studio.api.add_annotations--__codelineno-0-9" href="#scanpath_studio.api.add_annotations--__codelineno-0-9"></a><span class="p">)</span>
 </code></pre></div>
 
 

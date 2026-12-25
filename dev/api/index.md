@@ -79,6 +79,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | remove_dataset                                                                                                | Remove a dataset from the app's dataset list from a script.                                                                                                                                                                                                                                                                                 |
 | read_annotations                                                                                              | Read what was annotated on a dataset: its trials, fixations or words.                                                                                                                                                                                                                                                                       |
 | write_annotations                                                                                             | Save annotations on a dataset's trials, fixations or words from a script.                                                                                                                                                                                                                                                                   |
+| add_annotations                                                                                               | Put the flags and tags of an annotations file on the tables, for a figure to mark or hide the annotated fixations and words.                                                                                                                                                                                                                |
 | AnnotationsWriteResult                                                                                        | What write_annotations did.                                                                                                                                                                                                                                                                                                                 |
 | cache_status                                                                                                  | Describe the recovery cache a local run keeps, without launching the app.                                                                                                                                                                                                                                                                   |
 | clear_cache                                                                                                   | Delete the recovery cache.                                                                                                                                                                                                                                                                                                                  |
@@ -1474,6 +1475,7 @@ Every option not listed here changes all four views.
 | `text_color` `--text-color`                                              | `'#000000'`   | Stimulus text color.                                                                                                                                                                                                                                               |
 | `font_color` `--font-color`                                              | `'#2a3f5f'`   | Color of the figure's own text: a chart's axis titles and tick labels, legends and color bars.                                                                                                                                                                     |
 | `highlight_column` `--highlight-column`                                  | `None`        | Boolean Words table column that marks the words to highlight (e.g. is_in_aspan, OneStop's answer span, or total_skip_flag, the words never fixated; default: none). `--critical-span-style` sets how they are drawn.                                               |
+| `highlight_tags` `--highlight-tags`                                      | `None`        | With `--highlight-column` annotation_tags, mark only the words with one of these tags: Target,Review.                                                                                                                                                              |
 | `highlight_text_color` `--highlight-text-color`                          | `'#D55E00'`   | Color of the `--highlight-column` words under `--critical-span-style` mark-text.                                                                                                                                                                                   |
 | `critical_span_style` `--critical-span-style`                            | `'Mark text'` | How the `--highlight-column` words are marked: mark-text recolors them, mark-border outlines their boxes, underline underlines each word, none hides the marks. One of `'Mark text'`, `'Mark border'`, `'Underline'`, `'None'`.                                    |
 | `span_border_color` `--span-border-color`                                | `'#000000'`   | Box color under `--critical-span-style` mark-border.                                                                                                                                                                                                               |
@@ -1530,13 +1532,13 @@ Every option not listed here changes all four views.
 
 ### Filters & highlights
 
-| Option and `render` flag                                | Default                        | Description                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fixation_flags` `--fixation-flags`                     | `None`                         | Highlight or hide one kind of fixation, like the app's Filters & highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box) or blink. MODE is off, highlight or hide. threshold_ms applies to short and long only. hide removes the fixations from the figure only; measures and exports keep them. E.g. `--fixation-flag` short=hide,threshold_ms=80. |
-| `selected_fixations` `--selected-fixations`             | `None`                         | Mark these fixations, named by their index in the trial: 26,33 marks the 26th and the 33rd. In a trial that repeats an index, 26:2 is the second fixation 26. *Single plot.*                                                                                                                                                                                                                                                                 |
-| `selected_fixation_symbol` `--selected-fixation-symbol` | `'circle-open'`                | Shape drawn around the `--selected-fixations`; x and star are drawn on their centers. One of `'x'`, `'circle-open'`, `'diamond-open'`, `'square-open'`, `'star'`, `'triangle-up-open'`, `'triangle-down-open'`. *Single plot.*                                                                                                                                                                                                               |
-| `selected_fixation_color` `--selected-fixation-color`   | `'#FFC400'`                    | Color of the `--selected-fixations`' marks. *Single plot.*                                                                                                                                                                                                                                                                                                                                                                                   |
-| `saccade_classes` `--saccade-classes`                   | `list`, see `figure_options()` | Draw only these saccade types, comma-separated, e.g. `--saccade-classes` regression,return_sweep. Types: forward, skip, refixation, return_sweep, regression, other (off the text). A hidden type loses its line and its arrow. Use none to hide every type. Default: all. *Single plot, Compare.*                                                                                                                                           |
+| Option and `render` flag                                | Default                        | Description                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fixation_flags` `--fixation-flags`                     | `None`                         | Highlight or hide one kind of fixation, like the app's Filters & highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N]\[,tags=A                                                                                                                                                           |
+| `selected_fixations` `--selected-fixations`             | `None`                         | Mark these fixations, named by their index in the trial: 26,33 marks the 26th and the 33rd. In a trial that repeats an index, 26:2 is the second fixation 26. *Single plot.*                                                                                                                       |
+| `selected_fixation_symbol` `--selected-fixation-symbol` | `'circle-open'`                | Shape drawn around the `--selected-fixations`; x and star are drawn on their centers. One of `'x'`, `'circle-open'`, `'diamond-open'`, `'square-open'`, `'star'`, `'triangle-up-open'`, `'triangle-down-open'`. *Single plot.*                                                                     |
+| `selected_fixation_color` `--selected-fixation-color`   | `'#FFC400'`                    | Color of the `--selected-fixations`' marks. *Single plot.*                                                                                                                                                                                                                                         |
+| `saccade_classes` `--saccade-classes`                   | `list`, see `figure_options()` | Draw only these saccade types, comma-separated, e.g. `--saccade-classes` regression,return_sweep. Types: forward, skip, refixation, return_sweep, regression, other (off the text). A hidden type loses its line and its arrow. Use none to hide every type. Default: all. *Single plot, Compare.* |
 
 ### Screen & framing
 
@@ -1947,7 +1949,7 @@ Parameters:
 - **`base_font_size`** (`int`, default: `16` ) – The base font size in px.
 - **`font_family`** (`str | None`, default: `None` ) – The font family. Left out, the font the data declares, else monospace.
 - **`metadata`** (`Iterable[MetadataTable]`, default: `()` ) – Tables from load_participant_metadata, load_trial_metadata and load_text_metadata, one per kind. Each is written under metadata/ (narrowed by options.metadata_fields and its siblings), and their fields can be named in the file and title patterns, as {trials.condition}.
-- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path | None`, default: `None` ) – Favorites, tags and notes to write as annotations.json, in any form write_annotations takes. Passing annotations includes them when options is omitted. With explicit options, set include_annotations=True to write the exported trials' annotations.
+- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path | None`, default: `None` ) – Favorites, tags and notes to write as annotations.json, in any form write_annotations takes. Passing annotations includes them when options is omitted. With explicit options, set include_annotations=True to write the exported trials' annotations. The figures mark the flagged and tagged items by them either way (fixation_flags, highlight_column).
 - **`column_names`** (`dict[str, Any] | None`, default: `None` ) – The column map for frames loaded with names="canonical", as in plot_scanpath. The tables are written under the dataset's own column names either way.
 - **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design, as in plot_scanpath.
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto", "show" or "hide", as in plot_scanpath.
@@ -2384,6 +2386,45 @@ flagged = counts[counts < 20].reset_index()[["participant_id", "trial_id"]]
 flagged["tags"] = "Few fixations"
 result = sps.write_annotations("Pilot 3", flagged)
 print(result.written, "readings tagged;", len(result.unknown), "not found")
+```
+
+### add_annotations
+
+```
+add_annotations(words, fixations, annotations)
+```
+
+Put the flags and tags of an annotations file on the tables, for a figure to mark or hide the annotated fixations and words.
+
+Each table gains `annotation_flagged` (true or false) and `annotation_tags` (text, separated by `;`), the columns an export_bundle table has. A figure reads them for the `"flagged"` and `"tagged"` rules of `fixation_flags` and for `highlight_column="annotation_flagged"` or `"annotation_tags"`.
+
+Parameters:
+
+- **`words`** (`DataFrame`) – The words table, of one trial or many.
+- **`fixations`** (`DataFrame`) – The fixations table.
+- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – The app's exported annotations (🗂️ Data → Annotations → Export), in any form write_annotations takes.
+
+Returns:
+
+- `tuple[DataFrame, DataFrame]` – The words and the fixations, each a copy with the two columns.
+
+Raises:
+
+- `ValueError` – The annotations are not in a form write_annotations takes.
+- `TypeError` – annotations is none of those forms.
+
+Examples:
+
+```
+words, fixations = sps.add_annotations(
+    words, fixations, "pilot_3_annotations.json"
+)
+fig = sps.plot_scanpath(
+    words,
+    fixations,
+    fixation_flags={"tagged": {"mode": "Highlight", "tags": ["Regression"]}},
+    highlight_column="annotation_flagged",
+)
 ```
 
 ### AnnotationsWriteResult

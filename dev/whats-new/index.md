@@ -48,6 +48,7 @@
 - The columns of popEye's fixation report (`uniform_id`, `trialid`, `itemid`, `fixid`, `start`, `dur`, `xs`, `ys`, `ianum`) are recognized on import.
 - R data files (`.rda`, `.RData`, `.rds`) can be imported directly, in the app, Python and the command line: from a saved workspace each row reads its own table, and a list of tables with the same columns is read as one.
 - The import warns when fixation start times and durations are not in the same unit, as in older Tobii Pro Lab exports whose `Recording timestamp` is in microseconds, and names the unit to choose.
+- Flagged and tagged fixations and words can be highlighted in the figure, and fixations hidden, with your own shape, color and choice of tags: **Flagged** and **Tagged** in Filters & highlights, and **Flagged words** and **Tagged words** in Word highlights. The highlights are in exports, Compare and Replay; scripts read an annotations file with `add_annotations` or `render --annotations`.
 - Corpus Analysis charts the texts themselves: Texts → Text characteristics compares their number of words and the mean of each word feature, such as word length or frequency, with a recipe that redraws the chart. `corpus --overview-spread none` and `plot_corpus_figure(overview_spread="none")` draw one value per group.
 
 ### Changed

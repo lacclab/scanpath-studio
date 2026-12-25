@@ -3694,6 +3694,10 @@ has a flag.</p>
 <td><code>--selected-fixations 12,26</code>, with <code>--selected-fixation-symbol</code> and <code>--selected-fixation-color</code>; <code>--selected-words 4,5</code>, with <code>--selected-word-style</code> and <code>--selected-word-color</code>. Fixations go by their number in the trial, words by their word ID</td>
 </tr>
 <tr>
+<td>highlight what you flagged or tagged in the app</td>
+<td><code>--annotations FILE</code>, exported from <strong>Data Management</strong> → <strong>Annotations</strong>, with <code>--fixation-flags flagged=highlight</code>, <code>--fixation-flags "tagged=highlight,tags=Review"</code> or <code>--highlight-column annotation_tags --highlight-tags Review</code></td>
+</tr>
+<tr>
 <td>smooth the heatmap</td>
 <td><code>--heatmap-style smoothed --heatmap-sigma 20</code> (σ in px; leave it out for an automatic σ)</td>
 </tr>
@@ -4145,6 +4149,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>PATH</code></td>
 <td>—</td>
 <td>A JSON manifest that assigns source rows to the screens of each trial, in order. Use it with <code>--words</code> / <code>--fixations</code> when the tables have no screen column.</td>
+</tr>
+<tr>
+<td><code>--annotations</code></td>
+<td><code>FILE</code></td>
+<td>—</td>
+<td>The dataset's flags and tags, as exported from the app's Data → Annotations (JSON, or a CSV of fixations or words), for <code>--fixation-flags</code> flagged=…, tagged=… and <code>--highlight-column</code> annotation_flagged or annotation_tags to read. Scanpaths from another dataset get none. Same as api.add_annotations.</td>
 </tr>
 <tr>
 <td><code>--word-schema</code></td>
@@ -4618,6 +4628,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Boolean Words table column that marks the words to highlight (e.g. is_in_aspan, OneStop's answer span, or total_skip_flag, the words never fixated; default: none). <code>--critical-span-style</code> sets how they are drawn.</td>
 </tr>
 <tr>
+<td><code>--highlight-tags</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>With <code>--highlight-column</code> annotation_tags, mark only the words with one of these tags: Target,Review (default: any tag).</td>
+</tr>
+<tr>
 <td><code>--critical-span-style</code></td>
 <td><code>mark-text</code>, <code>mark-border</code>, <code>underline</code>, <code>none</code></td>
 <td>—</td>
@@ -5005,7 +5021,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--fixation-flag</code><br><code>--fixation-flags</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
-<td>Highlight or hide one kind of fixation, like the app's Filters &amp; highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box) or blink. MODE is off, highlight or hide. threshold_ms applies to short and long only. hide removes the fixations from the figure only; measures and exports keep them. E.g. <code>--fixation-flag</code> short=hide,threshold_ms=80.</td>
+<td>Highlight or hide one kind of fixation, like the app's Filters &amp; highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,tags=A|B][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box), blink, or, with <code>--annotations</code>, flagged or tagged. MODE is off, highlight or hide. threshold_ms applies to short and long only, and tags, which keeps to the fixations with one of them, to tagged only. hide removes the fixations from the figure only; measures and exports keep them. E.g. <code>--fixation-flag</code> short=hide,threshold_ms=80.</td>
 </tr>
 <tr>
 <td><code>--saccade-classes</code></td>
@@ -6011,7 +6027,7 @@ and the command exits with an error that names it.</p>
 <td><code>--annotations</code></td>
 <td><code>FILE</code></td>
 <td>—</td>
-<td>An annotations.json (or CSV) to write into the bundle, for the exported trials. The fixations and word-measures tables then say which of their rows are flagged and tagged.</td>
+<td>An annotations.json (or CSV) to write into the bundle, for the exported trials. The fixations and word-measures tables then say which of their rows are flagged and tagged, and the figures can highlight them (<code>--fixation-flags</code> flagged=…, <code>--highlight-column</code> annotation_tags).</td>
 </tr>
 </tbody>
 </table>

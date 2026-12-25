@@ -1,3 +1,8 @@
+// As part of an exported file, Scanpath Studio's code may be shared under any
+// terms, but not as a general figure program: see "Additional permission for
+// exported files" in NOTICE,
+// https://github.com/lacclab/scanpath-studio/blob/main/NOTICE
+
 // PNG physical dimensions and citation chunks are recorded without resampling.
 function pngMetadata(raw, dpi, metadata) {
   const enc = new TextEncoder(),

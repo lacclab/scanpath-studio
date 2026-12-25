@@ -11,7 +11,8 @@ Each format is stamped by editing its bytes, never by re-encoding them:
 - **SVG** — a ``<metadata>`` element as the root's first child;
 - **PDF** — an incremental update whose new document-info dictionary keeps the
   old one's entries and adds ``Creator`` / ``Subject`` / ``Keywords``;
-- **HTML** — ``<meta name="generator">`` and a citation comment in ``<head>``;
+- **HTML** — ``<meta name="generator">``, a citation comment and
+  :func:`html_permission` in ``<head>``;
 - **GIF** — a comment extension after the global colour table.
 
 MP4 has no byte-level stamp here: ``animation_export`` passes the same text to
@@ -30,7 +31,11 @@ import zlib
 from html import escape
 from typing import cast
 
+from scanpath_studio.build_info import build_info
 from scanpath_studio.citation import file_metadata
+
+#: The section of ``NOTICE`` that exempts exported files from the GPL's conditions.
+PERMISSION_SECTION = "Additional permission for exported files"
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -212,11 +217,26 @@ def _stamp_pdf(data: bytes, meta: dict[str, str]) -> bytes:
 # --- HTML ---------------------------------------------------------------------
 
 
+def html_permission() -> str:
+    """What a page says of the app's own code in it, since the page is often all
+    a reader has. A release links its own ``NOTICE``, which later ones can't
+    change."""
+    info = build_info()
+    ref = f"v{info.release}" if info.channel == "stable" else "main"
+    return (
+        "As part of this exported file, Scanpath Studio's code may be shared under "
+        "any terms, but not as a general figure program: "
+        f'see "{PERMISSION_SECTION}" in '
+        f"https://github.com/lacclab/scanpath-studio/blob/{ref}/NOTICE"
+    )
+
+
 def _stamp_html(data: bytes, meta: dict[str, str]) -> bytes:
     text = data.decode("utf-8")
     tags = (
         f'<meta name="generator" content="{escape(meta["Software"])}">\n'
         f"<!-- {meta['Comment'].replace('--', '-')} -->\n"
+        f"<!-- {html_permission()} -->\n"
     )
     head = re.search(r"<head\b[^>]*>", text, re.IGNORECASE)
     if head is None:

@@ -7,7 +7,7 @@ site_url: https://lacclab.github.io/scanpath-studio/
 repo_url: https://github.com/lacclab/scanpath-studio
 repo_name: lacclab/scanpath-studio
 copyright: >-
-  MIT licensed · cite it by its DOI,
+  GPLv3 licensed · cite it by its DOI,
   <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
 
 theme:
@@ -101,7 +101,7 @@ extra:
       "@type": Offer
       price: "0"
       priceCurrency: USD
-    license: https://opensource.org/licenses/MIT
+    license: https://spdx.org/licenses/GPL-3.0-only.html
     identifier: https://doi.org/10.5281/zenodo.22933884
     image: https://lacclab.github.io/scanpath-studio/assets/icon.png
     screenshot: https://lacclab.github.io/scanpath-studio/assets/screenshots/scanpath-view.webp

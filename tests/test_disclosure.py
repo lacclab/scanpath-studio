@@ -81,7 +81,7 @@ class TestTheNoteIsOnEverySurface:
         )
 
     def test_no_liability_disclaimer_language(self):
-        """Deliberately not a warranty notice — MIT already carries that, and
+        """Deliberately not a warranty notice — the GPL already carries that, and
         legal boilerplate is what makes people stop reading these."""
         for path in ("README.md", "docs/index.md", "scanpath_studio/app.py"):
             body = _text(path).lower()

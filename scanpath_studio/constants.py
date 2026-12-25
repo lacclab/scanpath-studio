@@ -399,7 +399,7 @@ CITATION: Citation = {
     "title": "Scanpath Studio",
     # The Zenodo *concept* DOI — resolves to the latest archived release.
     "doi": "10.5281/zenodo.22933884",
-    "license": "MIT",
+    "license": "GPL-3.0-only",
     "year": 2026,
     "url": "https://github.com/lacclab/scanpath-studio",
     "docs_url": DOCS_ROOT,

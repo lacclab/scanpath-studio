@@ -28,7 +28,7 @@
  },
  "raw_gaze": {
   "available": true,
-  "points": 692
+  "points": 375
  },
  "schema": 12,
  "selection": {
@@ -84,7 +84,7 @@
   "fixation_snap_to_line": false,
   "fixation_symbol": "circle",
   "font_color": "#2a3f5f",
-  "font_family": "'Lucida Sans Typewriter', monospace",
+  "font_family": "monospace",
   "gaze_fade": false,
   "gaze_history": "current",
   "gaze_hold": false,
@@ -228,8 +228,8 @@
   "x_axis_title": "",
   "x_field": "x",
   "x_range": [
-   357.0,
-   930.0
+   394.0,
+   627.7
   ],
   "x_tick_step": null,
   "x_tick_suffix": "",
@@ -237,8 +237,8 @@
   "y_axis_title_position": "side",
   "y_field": "y",
   "y_range": [
-   174.0,
-   307.0
+   287.9547619047619,
+   440.0452380952381
   ],
   "y_tick_step": null,
   "y_tick_suffix": ""

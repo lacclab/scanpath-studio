@@ -28,7 +28,7 @@
  },
  "raw_gaze": {
   "available": true,
-  "points": 692
+  "points": 375
  },
  "schema": 12,
  "selection": {
@@ -62,7 +62,7 @@
   "fade_fixations": false,
   "fade_opacity": 0.3,
   "fit_to_monitor": false,
-  "fixation_color": "#1f77b4",
+  "fixation_color": "#e09f3e",
   "fixation_color_range": null,
   "fixation_colorbar_length": null,
   "fixation_colorbar_length_auto": true,
@@ -77,14 +77,14 @@
    "duration_ms",
    "word_id"
   ],
-  "fixation_opacity": 0.75,
+  "fixation_opacity": 0.7,
   "fixation_outline_color": "#111111",
   "fixation_outline_width": 0.5,
   "fixation_snap_position": -0.5,
   "fixation_snap_to_line": false,
   "fixation_symbol": "circle",
   "font_color": "#2a3f5f",
-  "font_family": "'Lucida Sans Typewriter', monospace",
+  "font_family": "monospace",
   "gaze_fade": false,
   "gaze_history": "current",
   "gaze_hold": false,
@@ -142,12 +142,12 @@
   },
   "line_spacing": 3.0,
   "marker_duration_range": [
-   100,
+   150,
    400
   ],
   "marker_size_range": [
-   10,
-   40
+   36,
+   100
   ],
   "marker_size_scale": "linear",
   "order_font_color": "#111111",
@@ -173,14 +173,14 @@
    "regression",
    "other"
   ],
-  "saccade_color": "#1f77b4",
+  "saccade_color": "#6a4c93",
   "saccade_color_mode": "One color",
   "saccade_opacity": 1.0,
   "saccade_render_mode": "Straight",
   "saccade_source": "Derived",
   "saccade_style": "Solid",
   "saccade_type_legend": true,
-  "saccade_width": 2.0,
+  "saccade_width": 9.0,
   "scale_text_to_boxes": true,
   "show_caption": false,
   "show_color_legend": true,
@@ -228,8 +228,8 @@
   "x_axis_title": "",
   "x_field": "x",
   "x_range": [
-   357.0,
-   930.0
+   394.0,
+   627.7
   ],
   "x_tick_step": null,
   "x_tick_suffix": "",
@@ -237,8 +237,8 @@
   "y_axis_title_position": "side",
   "y_field": "y",
   "y_range": [
-   174.0,
-   307.0
+   287.9547619047619,
+   440.0452380952381
   ],
   "y_tick_step": null,
   "y_tick_suffix": ""

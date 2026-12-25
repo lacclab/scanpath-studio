@@ -1,17 +1,15 @@
-"""Draw the manuscript's overview figure: the five parts of the workflow, in
-the paper's order, each shown on the same made-up reading.
+"""Draw the manuscript's overview diagram: load, organize, visualize, customize,
+export and share, with the settings that tie them together.
 
-(a) data loading, (b) visualization, (c) reading measures and text properties,
-(d) trial annotation, (e) exporting and sharing. The tables in (a) are the first
-rows of the files the plots in (b) are drawn from.
-
-Produces ``fig_overview.pdf`` (into paper/figures, or $PAPER_FIGURES_DIR). Every
-plot is drawn by Scanpath Studio from the tables in ``figure1/`` and the settings
-files and recipes in ``overview/``, so each can be opened in the app. Pass
-``--inputs`` to write ``overview/`` again after changing them.
+Produces ``fig_overview.pdf`` (into paper/figures, or $PAPER_FIGURES_DIR). The
+trial panels are drawn by Scanpath Studio from the made-up reading and the
+settings files in ``overview/``, so each can be opened in the app; the corpus
+panels plot the example study's passages in ``figure1/texts``. Pass ``--inputs``
+to write ``overview/`` again after changing the reading or a panel. The icons are
+Phosphor's (MIT), read from the font file qtawesome ships.
 
 Run from the repo root:
-  uv run --with pymupdf --with matplotlib python paper/paper_fig_overview.py
+  uv run --with pymupdf --with matplotlib --with qtawesome python paper/paper_fig_overview.py
 """
 
 from __future__ import annotations
@@ -30,36 +28,52 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from matplotlib import font_manager
-from matplotlib.font_manager import FontProperties
+from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
+from matplotlib.patches import FancyArrowPatch
 
 import scanpath_studio as sps
 from scanpath_studio import animation_export
-from scanpath_studio.corpus_figures import CORRELATION_ANNOTATION
+from scanpath_studio.aggregation import MEASURES
 from scanpath_studio.export import ExportOptions
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paper_fig_workflow as workflow
 
 HERE = Path(__file__).resolve().parent
-SENTENCE_DIR = HERE / "figure1" / "sentence"
 TEXTS_DIR = HERE / "figure1" / "texts"
 INPUTS = HERE / "overview"
 
 INK = "#111111"
 MUTED = "#555555"
+FRAME = "#777777"
 BLUE = "#1f77b4"
-RED = "#e45756"
-SANS = "Carlito, Calibri, DejaVu Sans"
+RED = "#d1495b"
+GREEN = "#3a7d44"
+BLOCKS = "#d9d9d9"  # redacted words
 
 # ---------------------------------------------------------------- inputs
 
+# A made-up text short enough to read in a panel, and two made-up readings of it:
+# (word number, where in the word from its left edge, duration in ms).
+LINES = ("The red fox", "ran home.")
+READINGS: dict[tuple[str, str], tuple[tuple[int, float, int], ...]] = {
+    ("P1", "Trial 1"): (
+        (1, 0.45, 180), (2, 0.45, 260), (3, 0.5, 340), (4, 0.4, 210), (5, 0.35, 380),
+    ),
+    ("P2", "Trial 2"): (
+        (1, 0.7, 240), (3, 0.3, 200), (2, 0.6, 150), (5, 0.55, 300),
+    ),
+}  # fmt: skip
+Y_OFFSET = (-7, 6, -4, 8, -5)  # px, so a line isn't ruler-straight
+SACCADE_MS = 30
 SAMPLE_MS = 4  # between two gaze samples
-READER = "p04"  # the example study's reader whose trials are tiled
+CHAR_W, LINE_BOX, FONT_PX = 19.0, 64.0, 31.5
+LEFT, TOP = 400.0, 300.0  # the text's corner on the screen
 
-# The part of the screen the sentence fills, and the panels' shape.
-SENTENCE_X = (357.0, 930.0)
-SENTENCE_Y = (174.0, 307.0)
+TILE_W, TILE_H = 0.63, 0.41  # in, a panel
+WINDOW_W = 12.3 * CHAR_W  # px of the screen a panel shows
+WINDOW_H = WINDOW_W * TILE_H / TILE_W
 NOTHING = {
     "show_fixations": False,
     "show_saccades": False,
@@ -67,12 +81,19 @@ NOTHING = {
     "show_heatmap": False,
     "show_words": False,
 }
+
+
+def _window(shift: float = 0.0) -> dict[str, tuple[float, float]]:
+    """The part of the screen a panel shows, moved up by ``shift`` px."""
+    x, y = LEFT - 6, TOP + LINE_BOX - WINDOW_H / 2 - shift
+    return {"x_range": (x, x + WINDOW_W), "y_range": (y, y + WINDOW_H)}
+
+
 TEXT_VIEW: dict[str, Any] = {
     **NOTHING,
+    **_window(),
     "canvas_size": (2560, 1440),
     "fit_to_monitor": False,
-    "x_range": SENTENCE_X,
-    "y_range": SENTENCE_Y,
     "illustration_label": "hide",
     "show_plot_frame": False,
     "show_fixation_colorbar": False,
@@ -84,79 +105,74 @@ SCANPATH: dict[str, Any] = {
     **TEXT_VIEW,
     "show_fixations": True,
     "show_saccades": True,
-    "saccade_width": 2.0,
-    "fixation_opacity": 0.75,
-    "marker_size_range": (10, 40),
+    "saccade_width": 9.0,
+    "marker_size_range": (36, 100),
     "marker_size_scale": "linear",
-    "marker_duration_range": (100, 400),
+    "marker_duration_range": (150, 400),
 }
 PANELS: dict[str, dict[str, Any]] = {
+    "scanpath": SCANPATH,
+    "heatmap": {**TEXT_VIEW, "show_heatmap": True},
+    "schematic": {
+        **SCANPATH,
+        **_window(24),
+        "illustration": True,
+        "fixation_snap_position": -0.3,
+        "marker_size_range": (30, 60),
+    },
     "raw_gaze": {
         **TEXT_VIEW,
         "show_raw_gaze": True,
         "raw_gaze_color_mode": "One color",
         "raw_gaze_color": BLUE,
-        "raw_gaze_marker_size": 6.0,
-        "raw_gaze_opacity": 0.6,
+        "raw_gaze_marker_size": 12.0,
+        "raw_gaze_opacity": 0.55,
     },
-    "over_time": {
-        **NOTHING,
-        "show_raw_gaze": True,
-        "raw_gaze_color_mode": "One color",
-        "raw_gaze_color": BLUE,
-        "raw_gaze_marker_size": 5.0,
-        "canvas_size": (1600, 440),
-        "x_field": "@elapsed_seconds",
-        "y_field": "x",
-        "x_axis_title": "",
-        "x_tick_step": 1,
-        "x_tick_suffix": " s",
-        "chart_x_range": (-0.05, 3.05),
-        "y_axis_title": "Horizontal position (px)",
-        "y_axis_title_position": "above",
-        "y_tick_step": 200,
-        "base_font_size": 60,
-        "font_family": SANS,
-        "font_color": INK,
-        "illustration_label": "hide",
-    },
-    "fixations": SCANPATH,
-    "heatmap": {**TEXT_VIEW, "show_heatmap": True},
-    "replay": SCANPATH,
-    "overlay": {
-        **SCANPATH,
-        "redact_text": True,
-        "text_color": "#dcdcdc",
-        "fixation_opacity": 0.9,
-    },
+    "compare": {**SCANPATH, "redact_text": True, "text_color": BLOCKS},
+    "replay": {**SCANPATH, **_window(-15)},
+    "colors": {**SCANPATH, "fixation_color": "#e09f3e", "saccade_color": "#6a4c93"},
     "highlight": {
-        **SCANPATH,
-        "fixation_color": "#b9c6d3",
-        "saccade_color": "#c9d2db",
-        "highlight_column": "total_skip_flag",
+        **TEXT_VIEW,
+        "highlight_column": "highlighted",
         "critical_span_style": "Mark text",
-        "highlight_text_color": "#c44e00",
+        "highlight_text_color": RED,
         "show_highlight_legend": False,
     },
-}
-REPLAY_AT = 1.5  # s, the replay's moment in the figure
+    "markers": {**SCANPATH, "fixation_symbol": "diamond", "show_saccades": False,
+                "redact_text": True, "text_color": BLOCKS},
+    "stimulus": {**TEXT_VIEW, "background_color": "#fbf1d8", "text_color": "#5b3a1a"},
+}  # fmt: skip
+REPLAY_AT = 0.55  # s, the replay's moment in the figure
 
-# The example study's trials drawn small, side by side, with the words as blocks.
-TILED = ("maps", "bees", "ferry")
-PASSAGE: dict[str, Any] = {
-    **SCANPATH,
-    "x_range": (225.0, 1665.0),
-    "y_range": (235.0, 565.0),
-    "redact_text": True,
-    "text_color": "#dcdcdc",
-    "marker_size_range": (14, 44),
-    "saccade_width": 4.0,
-}
-# The annotated trial: the first tiled one, its fixations moved down more and more
-# from the first line to the last, as a slipping calibration would.
-DRIFTED = "maps"
-DRIFT_PX = (14.0, 46.0)  # on the first and last line
-DRIFT_Y = (235.0, 600.0)
+
+def reading_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The made-up text and its readings, as Words and Fixations tables."""
+    boxes = []
+    for line, text in enumerate(LINES):
+        x = LEFT
+        for word in text.split():
+            boxes.append((len(boxes) + 1, word, line + 1, x, TOP + line * LINE_BOX,
+                          (len(word) + 1) * CHAR_W))  # fmt: skip
+            x += boxes[-1][-1]
+    word_rows, fixation_rows = [], []
+    for (participant, trial), reading in READINGS.items():
+        ids = {"participant_id": participant, "trial_id": trial, "text_id": "fox"}
+        for word_id, word, line, x, y, width in boxes:
+            word_rows.append(ids | {
+                "word_id": word_id, "text": word, "line_idx": line, "x": x, "y": y,
+                "width": width, "height": LINE_BOX, "stimulus_font_px": FONT_PX,
+                "stimulus_font_family": "monospace", "highlighted": word == "fox",
+            })  # fmt: skip
+        start = 0
+        for k, (word_id, where, duration) in enumerate(reading):
+            _, _, _, x, y, width = boxes[word_id - 1]
+            fixation_rows.append(ids | {
+                "fixation_id": k + 1, "x": x + where * (width - CHAR_W),
+                "y": y + LINE_BOX / 2 + Y_OFFSET[k], "duration_ms": duration,
+                "timestamp_ms": start, "word_id": word_id,
+            })  # fmt: skip
+            start += duration + SACCADE_MS
+    return pd.DataFrame(word_rows), pd.DataFrame(fixation_rows)
 
 
 def gaze_samples(fixations: pd.DataFrame) -> pd.DataFrame:
@@ -178,7 +194,7 @@ def gaze_samples(fixations: pd.DataFrame) -> pd.DataFrame:
         times = np.arange(start, start + duration, SAMPLE_MS)
         drift = np.linspace(-2.0, 2.0, len(times))
         for t, d in zip(times, drift, strict=True):
-            rows.append((int(t), x + d + rng.normal(0, 2.0), y + rng.normal(0, 2.4)))
+            rows.append((int(t), x + d + rng.normal(0, 4.0), y + rng.normal(0, 5.0)))
         if k + 1 < len(points):
             end, _, x2, y2 = points[k + 1]
             for t in np.arange(start + duration, end, SAMPLE_MS):
@@ -189,34 +205,6 @@ def gaze_samples(fixations: pd.DataFrame) -> pd.DataFrame:
     table.insert(0, "trial_id", "Trial 1")
     table.insert(0, "participant_id", "P1")
     return table
-
-
-def drifted(fixations: pd.DataFrame) -> pd.DataFrame:
-    """The annotated trial's fixations, moved down by ``DRIFT_PX``."""
-    trial = _one_trial(fixations, DRIFTED).copy()
-    low, high = trial["y"].min(), trial["y"].max()
-    trial["y"] += np.interp(trial["y"], (low, high), DRIFT_PX).round(1)
-    return trial
-
-
-def _one_trial(table: pd.DataFrame, trial: str) -> pd.DataFrame:
-    return table[table["participant_id"].eq(READER) & table["trial_id"].eq(trial)]
-
-
-def interest_areas(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
-    """``words`` with each reading's fixation count and total duration per word."""
-    keys = ["participant_id", "trial_id", "word_id"]
-    durations = fixations.groupby(keys)["duration_ms"]
-    measures = pd.DataFrame(
-        {
-            "n_fixations": durations.count(),
-            "total_fixation_duration_ms": durations.sum(),
-        }
-    ).reset_index()
-    merged = words.merge(measures, on=keys, how="left")
-    columns = ["n_fixations", "total_fixation_duration_ms"]
-    merged[columns] = merged[columns].fillna(0).astype(int)
-    return merged
 
 
 def _settings_file(
@@ -251,44 +239,34 @@ def _settings_file(
     return document
 
 
-def _sentence() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def _reading() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     words, fixations = sps.load_scanpath_data(
-        INPUTS / "words.csv", SENTENCE_DIR / "fixations.csv"
+        INPUTS / "words.csv", INPUTS / "fixations.csv", keep_columns=["highlighted"]
     )
     return words, fixations, sps.load_raw_gaze(INPUTS / "gaze_samples.csv")
-
-
-def _texts() -> tuple[pd.DataFrame, pd.DataFrame]:
-    words, fixations = sps.load_scanpath_data(
-        TEXTS_DIR / "words.csv", TEXTS_DIR / "fixations.csv"
-    )
-    return words, fixations
-
-
-def _write_json(path: Path, document: dict[str, Any]) -> None:
-    text = json.dumps(document, indent=1, sort_keys=True) + "\n"
-    path.write_text(text, encoding="utf-8")
 
 
 def write_inputs() -> None:
     settings = INPUTS / "settings"
     settings.mkdir(parents=True, exist_ok=True)
-    fixations = pd.read_csv(SENTENCE_DIR / "fixations.csv")
-    for name, table in (
-        ("gaze_samples", gaze_samples(fixations)),
-        ("words", interest_areas(pd.read_csv(SENTENCE_DIR / "words.csv"), fixations)),
-        ("drifted_fixations", drifted(pd.read_csv(TEXTS_DIR / "fixations.csv"))),
-    ):
+    words, fixations = reading_tables()
+    tables = {
+        "words": words,
+        "fixations": fixations,
+        "gaze_samples": gaze_samples(fixations),
+    }
+    for name, table in tables.items():
         table.to_csv(INPUTS / f"{name}.csv", index=False, lineterminator="\n")
-    words, fixations, raw = _sentence()
-    first = words["participant_id"].eq("P1"), fixations["participant_id"].eq("P1")
+    words, fixations, raw = _reading()
+    words = words[words["participant_id"].eq("P1")]
+    fixations = fixations[fixations["participant_id"].eq("P1")]
     for name, options in PANELS.items():
-        document = _settings_file(words[first[0]], fixations[first[1]], options, raw)
+        document = _settings_file(words, fixations, options, raw)
         if name == "replay":
             document["mode"] = "replay"
             document["settings"]["fade_fixations"] = True
-            document["settings"]["fade_opacity"] = 0.45
-        if name == "overlay":
+            document["settings"]["fade_opacity"] = 0.5
+        if name == "compare":
             document["mode"] = "comparison"
             document["selection"]["compared"] = [
                 {
@@ -298,19 +276,20 @@ def write_inputs() -> None:
                     "source": None,
                 }
             ]
-            document["figure_text"]["labels"] = ["Trial 1", "Trial 2"]
             document["settings"]["show_legend"] = False
-        _write_json(settings / f"{name}.json", document)
-    words, fixations = _texts()
-    for trial in TILED:
-        document = _settings_file(
-            _one_trial(words, trial), _one_trial(fixations, trial), PASSAGE
-        )
-        _write_json(settings / f"trial_{trial}.json", document)
-    slipped = sps.load_scanpath_data(None, INPUTS / "drifted_fixations.csv").fixations
-    options = {**PASSAGE, "y_range": DRIFT_Y}
-    document = _settings_file(_one_trial(words, DRIFTED), slipped, options)
-    _write_json(settings / "drifted.json", document)
+            document["compare"] = [
+                {
+                    "fix_color": color,
+                    "saccade_color": color,
+                    "saccade_style": "Solid",
+                    "saccade_width": options["saccade_width"],
+                    "marker_size_range": list(options["marker_size_range"]),
+                    "opacity": 0.8,
+                }
+                for color in (BLUE, RED)
+            ]
+        text = json.dumps(document, indent=1, sort_keys=True) + "\n"
+        (settings / f"{name}.json").write_text(text, encoding="utf-8")
 
 
 # --------------------------------------------------------------- renders
@@ -326,7 +305,7 @@ def _replay_frame(fig: go.Figure) -> go.Figure:
 
 
 def _figures() -> dict[str, go.Figure]:
-    words, fixations, raw = _sentence()
+    words, fixations, raw = _reading()
     figs = {
         name: sps.figure_from_settings(
             words, fixations, INPUTS / "settings" / f"{name}.json", raw_gaze=raw
@@ -334,24 +313,6 @@ def _figures() -> dict[str, go.Figure]:
         for name in PANELS
     }
     figs["replay"] = _replay_frame(figs["replay"])
-    words, fixations = _texts()
-    slipped = sps.load_scanpath_data(None, INPUTS / "drifted_fixations.csv").fixations
-    for name in (*(f"trial_{trial}" for trial in TILED), "drifted"):
-        figs[name] = sps.figure_from_settings(
-            words,
-            slipped if name == "drifted" else fixations,
-            INPUTS / "settings" / f"{name}.json",
-        )
-    for name in ("by_group", "by_length"):
-        recipe = INPUTS / "recipes" / f"{name}.json"
-        table = sps.run_analysis_recipe(recipe, words, fixations)
-        figs[name] = sps.plot_analysis_recipe(recipe, table)
-    # As in the paper's corpus figure: the words alone, without the fitted line.
-    chart = figs["by_length"]
-    chart.data = tuple(t for t in chart.data if t.mode == "markers")
-    chart.layout.annotations = tuple(
-        a for a in chart.layout.annotations if a.name != CORRELATION_ANNOTATION
-    )
     return figs
 
 
@@ -382,7 +343,7 @@ def _render(workdir: Path) -> dict[str, workflow.View]:
         with pymupdf.open(pdf) as doc:
             x0, y0, x1, y1 = doc[0].rect
         if name == "replay":  # leave out the room the app keeps for its buttons
-            y0 = y1 - (x1 - x0) / views["fixations"].aspect
+            y0 = y1 - (x1 - x0) / views["scanpath"].aspect
         views[name] = workflow.View(pdf, (x0, y0, x1, y1))
     return views
 
@@ -390,248 +351,286 @@ def _render(workdir: Path) -> dict[str, workflow.View]:
 # --------------------------------------------------------------- drawing
 
 WIDTH = workflow.WIDTH
-LEFT_W, RIGHT_W = 1.25, 1.42  # in, the outer columns
-GUTTER = 0.21  # in, between columns
-MID_X = LEFT_W + GUTTER
-RIGHT_X = WIDTH - RIGHT_W
-MID_W = RIGHT_X - GUTTER - MID_X
-TILE_GAP = 0.17  # in, between two panels in a row
-TILE_W = (MID_W - TILE_GAP) / 2
-HEAD_H = 0.25  # in, a part's heading, down to where its content starts
-LABEL_H = 0.155  # in, a panel's label above it
-ROW_GAP = 0.09  # in, between two rows of panels
-LINE_H = 0.128  # in, a table row
-TABLE_GAP = 0.155  # in, between two tables
+EDGE = 0.01  # in, so a frame at the page's edge keeps its full line
+SIDE_W = 1.3  # in, Load; and Export and share
+GAP = 0.23  # in, between blocks, where the arrows are
+MID_X = EDGE + SIDE_W + GAP
+MID_W = WIDTH - 2 * EDGE - 2 * SIDE_W - 2 * GAP
+RIGHT_X = MID_X + MID_W + GAP
+MID = MID_X + MID_W / 2
+BAR_H = 0.36  # in, Organize trials; and Settings
+CLOUD_H = 2.78  # in
+CUSTOM_H = 0.88  # in
+CLOUD_Y = EDGE + BAR_H + GAP
+CLOUD_MID = CLOUD_Y + 1.43  # in, the widest lobes and the arrows beside them
+CUSTOM_Y = CLOUD_Y + CLOUD_H + GAP
+SETTINGS_Y = CUSTOM_Y + CUSTOM_H + GAP
+HEIGHT = SETTINGS_Y + BAR_H + EDGE
 
-TOP = 0.02  # in, above the headings
-PART_GAP = 0.2  # in, between two parts in a column
-HEIGHT = 4.5  # in
-
-LABEL = 8.0  # pt
-BODY = 7.5  # pt
+TITLE = 10.0  # pt
+LABEL = 8.5
+DETAIL = 7.5
+CUSTOM_W = 0.55  # in, a panel in Customize figure
+TILE_LABEL_H = 0.17  # in, a panel's name under it
 
 
 class _Page(workflow._Canvas):
-    """The workflow figure's canvas, with unframed panels."""
+    """The workflow figure's canvas, with the diagram's frames and arrows."""
 
-    def rule(self, x: float, y: float, w: float, lw: float, color: str = INK) -> None:
-        ends = zip(self.xy(x, y), self.xy(x + w, y), strict=True)
+    def frame(self, x: float, top: float, w: float, h: float) -> None:
+        self.box((x, top, w, h), fc="none", ec=FRAME, lw=0.6)
+
+    def title(self, x: float, y: float, s: str, **kw: object) -> float:
+        """A block's name centered on ``y``; returns its width."""
+        return self.width(self.line(x, y, s, TITLE, weight="bold", color=INK, **kw))
+
+    def join(
+        self, start: tuple[float, float], end: tuple[float, float], style: str = "-|>"
+    ) -> None:
         self.fig.add_artist(
-            Line2D(*ends, transform=self.fig.transFigure, color=color, lw=lw)
-        )
+            FancyArrowPatch(
+                self.xy(*start), self.xy(*end), transform=self.fig.transFigure,
+                arrowstyle=style, mutation_scale=6.5, lw=0.7, color=INK,
+                shrinkA=0, shrinkB=0,
+            )
+        )  # fmt: skip
 
-    def heading(self, x: float, top: float, w: float, s: str) -> float:
-        """A part's letter and name over a rule; returns the y below it."""
-        letter, name = s.split(" ", 1)
-        y = top + 0.075
-        mark = self.line(x, y, letter, 9, weight="bold", color=INK)
-        self.line(x + self.width(mark) + 0.05, y, name, 9, weight="bold", color=INK)
-        self.rule(x, top + 0.175, w, 0.7)
-        return top + HEAD_H
+    def cloud(self, lobes: tuple[tuple[float, float, float], ...]) -> None:
+        """The outline around overlapping circles (x, y, radius), in inches. The
+        first one only fills the middle, so no inner edge shows."""
+        for x, y, radius in lobes[1:]:
+            angle = np.linspace(0, 2 * np.pi, 721)
+            px, py = x + radius * np.cos(angle), y + radius * np.sin(angle)
+            hidden = np.zeros(len(angle), dtype=bool)
+            for other in lobes:
+                if other != (x, y, radius):
+                    hidden |= np.hypot(px - other[0], py - other[1]) < other[2]
+            px, py = np.where(hidden, np.nan, px), np.where(hidden, np.nan, py)
+            self.fig.add_artist(
+                Line2D(px / WIDTH, 1 - py / self.height, color=FRAME, lw=0.6,
+                       transform=self.fig.transFigure)
+            )  # fmt: skip
 
-    def table(
-        self,
-        top: float,
-        title: str,
-        header: tuple[str, ...],
-        rows: list[tuple[str, ...]],
-        stops: tuple[tuple[float, str], ...],
-    ) -> float:
-        """A small table in the left column: title, column names over a hairline, first rows."""
-        y = top + LINE_H / 2
-        self.line(0, y, title, LABEL, weight="bold", color=INK)
-        y += LINE_H + 0.012
-        for cell, (at, align) in zip(header, stops, strict=True):
-            self.line(at, y, cell, BODY - 0.5, color=MUTED, ha=align)
-        self.rule(0, y + LINE_H / 2 + 0.003, LEFT_W, 0.35, "#888888")
-        y += 0.012
-        for row in rows:
-            y += LINE_H
-            for cell, (at, align) in zip(row, stops, strict=True):
-                self.line(at, y, cell, BODY, color=INK, ha=align)
-        return y + LINE_H / 2
-
-    def save(self, out: Path) -> None:
-        import pymupdf
-
-        self.fig.savefig(out, metadata={"CreationDate": None}, transparent=True)
-        plt.close(self.fig)
-        with pymupdf.open(out) as doc:
-            for (x, top, w, h), view in self.slots:
-                target = pymupdf.Rect(x * 72, top * 72, (x + w) * 72, (top + h) * 72)
-                with pymupdf.open(view.pdf) as src:
-                    clip = pymupdf.Rect(view.clip)
-                    doc[0].show_pdf_page(target, src, 0, clip=clip, overlay=False)
-            doc.save(out.with_suffix(".tmp.pdf"), garbage=4, deflate=True)
-        out.with_suffix(".tmp.pdf").replace(out)
+    def axes(self, x: float, top: float) -> Axes:
+        """A panel's plot area, with its left and bottom axis lines alone."""
+        rect = ((x + 0.07) / WIDTH, 1 - (top + TILE_H - 0.06) / self.height,
+                (TILE_W - 0.12) / WIDTH, (TILE_H - 0.11) / self.height)  # fmt: skip
+        axes = self.fig.add_axes(rect)
+        axes.set(xticks=[], yticks=[], facecolor="none")
+        axes.spines[["top", "right"]].set_visible(False)
+        axes.spines[["left", "bottom"]].set(color=INK, linewidth=0.5)
+        return axes
 
 
-def _load(page: _Page, top: float) -> float:
-    fixations = pd.read_csv(SENTENCE_DIR / "fixations.csv").head(4)
-    samples = pd.read_csv(INPUTS / "gaze_samples.csv").head(4)
-    words = pd.read_csv(INPUTS / "words.csv").head(4)
-    readers = pd.read_csv(TEXTS_DIR / "words.csv").drop_duplicates("participant_id")
-    y = page.heading(0, top, LEFT_W, "(a) Data loading")
-    y = page.table(
-        y, "Gaze samples", ("time (ms)", "x", "y"),
-        [(f"{r.timestamp_ms}", f"{r.x:.1f}", f"{r.y:.1f}") for r in samples.itertuples()],
-        ((0.42, "right"), (0.88, "right"), (LEFT_W, "right")),
-    )  # fmt: skip
-    y = page.table(
-        y + TABLE_GAP, "Fixations", ("x", "y", "duration (ms)"),
-        [(f"{r.x:.1f}", f"{r.y:.1f}", f"{r.duration_ms}") for r in fixations.itertuples()],
-        ((0.27, "right"), (0.62, "right"), (LEFT_W, "right")),
-    )  # fmt: skip
-    y = page.table(
-        y + TABLE_GAP, "Areas of interest", ("word", "x", "total time (ms)"),
-        [(r.text, f"{r.x:.0f}", f"{r.total_fixation_duration_ms}") for r in words.itertuples()],
-        ((0, "left"), (0.6, "right"), (LEFT_W, "right")),
-    )  # fmt: skip
-    y = page.table(
-        y + TABLE_GAP, "Metadata", ("participant", "group"),
-        [(r.participant_id, r.reader_group) for r in readers.iloc[[0, 1, 3, 5]].itertuples()],
-        ((0, "left"), (0.68, "left")),
-    )  # fmt: skip
-    y += TABLE_GAP + LINE_H / 2
-    page.line(0, y, "Public datasets", LABEL, weight="bold", color=INK)
-    for line in ("PoTeC, OneStop and others,", "from the dataset library"):
-        y += LINE_H
-        page.line(0, y, line, BODY, color=INK)
-    return y + LINE_H / 2
+def _tile(
+    page: _Page,
+    at: tuple[float, float],
+    name: str,
+    view: workflow.View | None = None,
+    *,
+    w: float = TILE_W,
+) -> None:
+    """A framed panel with its name under it."""
+    x, top = at
+    h = w * TILE_H / TILE_W
+    if view:
+        page.view((x, top, w, h), view)
+    else:
+        page.box((x, top, w, h), fc="none", ec="#b5b5b5", lw=0.5)
+    page.line(x + w / 2, top + h + TILE_LABEL_H / 2 + 0.01, name, LABEL,
+              color=INK, ha="center")  # fmt: skip
 
 
-def _label(page: _Page, x: float, top: float, label: str) -> None:
-    """A panel's name, and after a colon what it shows here, in grey."""
-    name, _, detail = label.partition(": ")
-    y = top + LABEL_H / 2 - 0.01
-    bold = page.line(x, y, name, LABEL, weight="bold", color=INK)
-    if detail:
-        page.line(x + page.width(bold) + 0.05, y, detail, BODY, color=MUTED)
+def _row(names: int, gap: float) -> list[float]:
+    """The left edges of ``names`` panels centered under the cloud's middle."""
+    width = names * TILE_W + (names - 1) * gap
+    return [MID - width / 2 + k * (TILE_W + gap) for k in range(names)]
 
 
-def _panel(
-    page: _Page, view: workflow.View, x: float, top: float, w: float, *, label: str = ""
-) -> float:
-    """A labelled panel; returns the y under it."""
-    if label:
-        _label(page, x, top, label)
-        top += LABEL_H
-    h = w / view.aspect
-    page.view((x, top, w, h), view)
-    return top + h
+def _over_time(axes: Axes) -> None:
+    raw = pd.read_csv(INPUTS / "gaze_samples.csv")
+    axes.plot(raw["timestamp_ms"], raw["x"], color=BLUE, lw=0.8)
 
 
-def _visualization(page: _Page, views: dict[str, workflow.View], top: float) -> float:
-    left, right = MID_X, MID_X + TILE_W + TILE_GAP
-    top = page.heading(MID_X, top, MID_W, "(b) Visualization")
-    y = _panel(page, views["raw_gaze"], left, top, TILE_W, label="Raw gaze")
-    y = _panel(page, views["fixations"], left, y + ROW_GAP, TILE_W, label="Fixations")
-    chart = views["over_time"]
-    chart_h = TILE_W / chart.aspect
-    _label(page, right, top, "Gaze over time")
-    page.view((right, y - chart_h, TILE_W, chart_h), chart)
-    for (name, label), (name_2, label_2) in (
-        (("heatmap", "Heatmap"), ("replay", "Replay: at 1.5 s")),
-        (
-            ("overlay", "Trials overlaid: two readers"),
-            ("highlight", "Highlighting: words never fixated"),
-        ),
-    ):
-        row = y + ROW_GAP
-        _panel(page, views[name_2], right, row, TILE_W, label=label_2)
-        y = _panel(page, views[name], left, row, TILE_W, label=label)
-    y += ROW_GAP
-    gap = 0.1
-    tile_w = (MID_W - gap * (len(TILED) - 1)) / len(TILED)
-    _label(page, left, y, "Trials side by side: one reader, three texts")
-    for k, trial in enumerate(TILED):
-        bottom = _panel(page, views[f"trial_{trial}"], left + k * (tile_w + gap),
-                        y + LABEL_H, tile_w)  # fmt: skip
-    return bottom
+def _corpus_axes(page: _Page, xs: list[float], top: float) -> None:
+    """Mean reading time ±1 SD across the example study's readers: by text, along
+    the first words of one text, and by reader group."""
+    words = pd.read_csv(TEXTS_DIR / "words.csv")
+    time = MEASURES["tfd"].column
+    text, word, group = (page.axes(x, top) for x in xs)
+    style = {"color": GREEN, "fmt": "o", "ms": 2.6, "lw": 0.8, "capsize": 0}
+    reader = words.groupby(["text_id", "participant_id"])[time].mean()
+    stats = reader.groupby("text_id").agg(["mean", "std"])
+    rows = np.arange(len(stats))[::-1]
+    text.errorbar(stats["mean"], rows, xerr=stats["std"], **style)
+    text.set_ylim(-0.6, len(stats) - 0.4)
+    along = words[words["text_id"].eq("Text 3") & words["word_id"].le(12)]
+    stats = along.groupby("word_id")[time].agg(["mean", "std"])
+    low = (stats["mean"] - stats["std"]).clip(lower=0)
+    word.fill_between(stats.index, low, stats["mean"] + stats["std"], color=GREEN,
+                      alpha=0.2, lw=0)  # fmt: skip
+    word.plot(stats.index, stats["mean"], color=GREEN, lw=0.8)
+    reader = words.groupby(["reader_group", "participant_id"])[time].mean()
+    stats = reader.groupby("reader_group").agg(["mean", "std"])
+    for k, (_, row) in enumerate(stats.iterrows()):
+        color = {"color": (GREEN, RED)[k]}
+        group.errorbar([k], [row["mean"]], yerr=[row["std"]], **(style | color))
+    group.set_xlim(-0.7, 1.7)
 
 
-def _summaries(page: _Page, views: dict[str, workflow.View], top: float) -> float:
-    y = page.heading(MID_X, top, MID_W, "(c) Reading measures and text properties")
-    _panel(page, views["by_length"], MID_X + TILE_W + TILE_GAP, y, TILE_W,
-           label="By word length")  # fmt: skip
-    return _panel(page, views["by_group"], MID_X, y, TILE_W, label="By word and group")
+def _visualize(page: _Page, views: dict[str, workflow.View]) -> None:
+    top = CLOUD_Y
+    side = 0.68
+    page.cloud((
+        (MID, top + 1.4, 0.9),
+        (MID, top + 0.62, 0.62),
+        (MID - 0.71, top + 0.93, 0.74), (MID + 0.71, top + 0.93, 0.74),
+        (MID_X + side, CLOUD_MID, side), (MID_X + MID_W - side, CLOUD_MID, side),
+        (MID - 0.73, top + 2.02, 0.72), (MID + 0.73, top + 2.02, 0.72),
+        (MID, top + CLOUD_H - 0.62, 0.62),
+    ))  # fmt: skip
+    page.title(MID, top + 0.24, "2  Visualize", ha="center")
+    y, pitch = top + 0.45, TILE_H + TILE_LABEL_H + 0.1
+    for x, (name, label) in zip(_row(3, 0.16), (
+        ("scanpath", "Scanpath"), ("heatmap", "Heatmap"), ("schematic", "Schematic"),
+    ), strict=True):  # fmt: skip
+        _tile(page, (x, y), label, views[name])
+    y += pitch
+    for x, (name, label) in zip(_row(4, 0.09), (
+        ("raw_gaze", "Raw gaze"), ("compare", "Compare"), ("", "Over time"),
+        ("replay", "Replay"),
+    ), strict=True):  # fmt: skip
+        _tile(page, (x, y), label, views.get(name))
+        if not name:
+            _over_time(page.axes(x, y))
+        if name == "replay":
+            _slider(page, x, y + TILE_H - 0.055)
+    y += pitch
+    xs = _row(3, 0.16)
+    for x, label in zip(xs, ("By text", "By word", "By group"), strict=True):
+        _tile(page, (x, y), label)
+    _corpus_axes(page, xs, y)
+    y += TILE_H + TILE_LABEL_H + 0.1
+    for x, color, label in ((MID - 0.86, BLUE, "Single trials"),
+                            (MID + 0.1, GREEN, "Whole corpus")):  # fmt: skip
+        page.line(x, y, "●", DETAIL, color=color)
+        page.line(x + 0.11, y, label, DETAIL, color=MUTED)
 
 
-STAR = "\u2605"  # Carlito has no star
+def _slider(page: _Page, x: float, y: float) -> None:
+    """The replay's play button and slider, under the text."""
+    total = pd.read_csv(INPUTS / "gaze_samples.csv")["timestamp_ms"].max() / 1000
+    left, right = x + 0.13, x + TILE_W - 0.06
+    now = left + (right - left) * REPLAY_AT / total
+    for x0, x1, color in ((left, right, "#c4c4c4"), (left, now, INK)):
+        ends = zip(page.xy(x0, y), page.xy(x1, y), strict=True)
+        page.fig.add_artist(Line2D(*ends, color=color, lw=1.0, zorder=3,
+                                   transform=page.fig.transFigure))  # fmt: skip
+    px, py = page.xy(x + 0.07, y)
+    page.fig.add_artist(Line2D([px], [py], marker=">", ms=2.8, color=INK, mew=0,
+                               transform=page.fig.transFigure))  # fmt: skip
 
 
-def _entries(
-    page: _Page, top: float, entries: tuple[tuple[str, str], ...], stop: float
-) -> float:
-    """Name and value, one to a line; an empty name continues the line above."""
-    y = top + LINE_H / 2
-    for name, value in entries:
-        page.line(RIGHT_X, y, name, BODY, color=MUTED)
-        star = {"fontproperties": FontProperties(family="DejaVu Sans")}
-        page.line(RIGHT_X + stop, y, value, BODY, color=INK,
-                  **(star if value == STAR else {}))  # fmt: skip
-        y += LINE_H
-    return y - LINE_H / 2
+def _customize(page: _Page, views: dict[str, workflow.View]) -> None:
+    page.frame(MID_X, CUSTOM_Y, MID_W, CUSTOM_H)
+    page.title(MID, CUSTOM_Y + 0.15, "Customize figure", ha="center")
+    y = CUSTOM_Y + 0.29
+    gap = (MID_W - 5 * CUSTOM_W) / 6
+    for k, (name, label) in enumerate((
+        ("colors", "Colors"), ("highlight", "Highlight"), ("markers", "Markers"),
+        ("", "Legend"), ("stimulus", "Stimulus"),
+    )):  # fmt: skip
+        x = MID_X + gap + k * (CUSTOM_W + gap)
+        _tile(page, (x, y), label, views.get(name), w=CUSTOM_W)
+        if not name:
+            page.line(x + CUSTOM_W / 2, y + 0.075, "Title", 6.5, weight="bold",
+                      color=INK, ha="center")  # fmt: skip
+            for row, color in ((0.18, BLUE), (0.28, RED)):
+                page.line(x + 0.05, y + row, "●", 6.5, color=color)
+                page.line(x + 0.14, y + row, f"Reader {1 + (color == RED)}", 6.5,
+                          color=INK)  # fmt: skip
 
 
-def _annotation(page: _Page, views: dict[str, workflow.View], top: float) -> float:
-    y = page.heading(RIGHT_X, top, RIGHT_W, "(d) Trial annotation")
-    y = _panel(page, views["drifted"], RIGHT_X, y + 0.02, RIGHT_W) + 0.06
-    return _entries(
-        page, y,
-        (("star", STAR), ("tags", "drift, recheck"), ("note", "Fixations fall below"),
-         ("", "the lines of text")),
-        0.32,
-    )  # fmt: skip
+def _organize(page: _Page) -> None:
+    w = RIGHT_X + SIDE_W - MID_X
+    page.frame(MID_X, EDGE, w, BAR_H)
+    y = EDGE + BAR_H / 2
+    start = MID_X + 0.12 + page.title(MID_X + 0.12, y, "Organize trials") + 0.3
+    items = (("funnel", "Filter"), ("star", "Star"), ("tag", "Tag"),
+             ("note-pencil", "Note"))  # fmt: skip
+    step = (MID_X + w - start) / len(items)
+    for k, (icon, label) in enumerate(items):
+        page.icon(start + k * step + 0.1, y, icon, 13)
+        page.line(start + k * step + 0.24, y, label, LABEL, color=INK)
 
 
-# Both draw the heatmap of (b) from its settings file.
-CODE = (
-    ("Python", ("sps.figure_from_settings(", "  words, fixations,", '  "heatmap.json")')),
-    ("Command line", ("scanpath-studio render \\", " --words words.csv \\",
-                      " --fixations fixations.csv \\", " --settings heatmap.json \\",
-                      " -o heatmap.pdf")),
-)  # fmt: skip
-
-
-def _export(page: _Page, views: dict[str, workflow.View], top: float) -> float:
-    y = page.heading(RIGHT_X, top, RIGHT_W, "(e) Exporting and sharing")
-    y = _entries(
-        page, y,
-        (("Images", "PDF, SVG, PNG, HTML"), ("Replays", "MP4, GIF, HTML"),
-         ("Trials", "one or many at once")),
-        0.45,
-    )  # fmt: skip
-    y += 0.12
-    for line in ("A link, a settings file, Python", "code or a command redraws",
-                 "the same figure:"):  # fmt: skip
-        page.line(RIGHT_X, y + LINE_H / 2, line, BODY, color=INK)
-        y += LINE_H
-    mono = FontProperties(family="DejaVu Sans Mono")
-    for name, lines in CODE:
-        y += 0.075
-        page.line(RIGHT_X, y + LINE_H / 2, name, BODY, color=MUTED)
-        y += LINE_H + 0.01
-        for line in lines:
-            page.line(RIGHT_X, y + 0.05, line, 6, color=INK, fontproperties=mono)
-            y += 0.108
-    return _panel(page, views["heatmap"], RIGHT_X, y + 0.08, RIGHT_W)
+def _side(
+    page: _Page,
+    x: float,
+    top: float,
+    title: str,
+    items: tuple[tuple[str, str, tuple[str, ...]], ...],
+) -> None:
+    """A side block: each item's icon and name, and what it covers in the paper."""
+    bottom = CUSTOM_Y + CUSTOM_H
+    page.frame(x, top, SIDE_W, bottom - top)
+    page.title(x + 0.09, top + 0.19, title)
+    line_h = 0.135
+    used = sum(0.17 + line_h * len(details) for *_, details in items)
+    space = (bottom - top - 0.36 - used) / len(items)
+    y = top + 0.36 + space / 2
+    for icon, label, details in items:
+        page.icon(x + 0.2, y + 0.08, icon, 14)
+        page.line(x + 0.38, y + 0.08, label, LABEL, color=INK)
+        y += 0.17
+        for detail in details:
+            page.line(x + 0.38, y + line_h / 2, detail, DETAIL, color=MUTED)
+            y += line_h
+        y += space
 
 
 def overview_fig(views: dict[str, workflow.View], out: Path) -> None:
     plt.switch_backend("Agg")
     plt.rcParams.update({"pdf.fonttype": 42, "text.hinting": "none", "figure.dpi": 200})
     page = _Page(HEIGHT)
-    _load(page, TOP)
-    y = _visualization(page, views, TOP)
-    _summaries(page, views, y + PART_GAP)
-    y = _annotation(page, views, TOP)
-    _export(page, views, y + PART_GAP)
+    _organize(page)
+    _side(page, EDGE, EDGE, "1  Load", (
+        ("eye", "Eye-tracking data", ("gaze samples", "fixations", "areas of interest")),
+        ("user", "Metadata", ("participants", "trials", "texts")),
+        ("sliders-horizontal", "Setup file", ("column names", "screen and font")),
+        ("database", "Public datasets", ("dataset library",)),
+    ))  # fmt: skip
+    _visualize(page, views)
+    _customize(page, views)
+    _side(page, RIGHT_X, CLOUD_Y, "3  Export and share", (
+        ("image", "Figures", ("PDF, SVG, PNG,", "HTML")),
+        ("film-strip", "Replays", ("MP4, GIF, HTML",)),
+        ("link", "Links and code", ("Python", "command line")),
+    ))  # fmt: skip
+    page.frame(EDGE, SETTINGS_Y, WIDTH - 2 * EDGE, BAR_H)
+    y = SETTINGS_Y + BAR_H / 2
+    w = page.title(1.75, y, "Settings")
+    page.line(1.75 + w + 0.15, y, "Save and import them to reproduce a figure", LABEL,
+              color=INK)  # fmt: skip
+    _arrows(page)
     page.save(out)
 
 
+def _arrows(page: _Page) -> None:
+    pad = 0.035
+    right = RIGHT_X + SIDE_W / 2
+    middle = CLOUD_MID
+    page.join((MID_X - GAP + pad, middle), (MID_X - pad, middle))
+    page.join((RIGHT_X - GAP + pad, middle), (RIGHT_X - pad, middle))
+    for x in (MID, right):
+        page.join((x, CLOUD_Y - GAP + pad), (x, CLOUD_Y - pad))
+    page.join((MID, CUSTOM_Y - pad), (MID, CUSTOM_Y - GAP + pad))
+    for x in (EDGE + SIDE_W / 2, MID, right):
+        page.join((x, SETTINGS_Y - pad), (x, SETTINGS_Y - GAP + pad), "<|-|>")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--inputs", action="store_true", help="write overview/ first")
     if parser.parse_args().inputs:
         write_inputs()

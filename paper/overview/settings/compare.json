@@ -7,7 +7,30 @@
   "height": 1440,
   "width": 2560
  },
- "compare": null,
+ "compare": [
+  {
+   "fix_color": "#1f77b4",
+   "marker_size_range": [
+    36,
+    100
+   ],
+   "opacity": 0.8,
+   "saccade_color": "#1f77b4",
+   "saccade_style": "Solid",
+   "saccade_width": 9.0
+  },
+  {
+   "fix_color": "#d1495b",
+   "marker_size_range": [
+    36,
+    100
+   ],
+   "opacity": 0.8,
+   "saccade_color": "#d1495b",
+   "saccade_style": "Solid",
+   "saccade_width": 9.0
+  }
+ ],
  "data_source": null,
  "editor_values": {
   "fixation_colorbar_thickness": 14,
@@ -18,7 +41,7 @@
   "caption": "",
   "title": ""
  },
- "mode": "static",
+ "mode": "comparison",
  "preprocessing": {
   "discard_blink_adjacent": true,
   "enabled": false,
@@ -27,15 +50,22 @@
   "short_threshold_ms": 80.0
  },
  "raw_gaze": {
-  "available": false,
-  "points": 0
+  "available": true,
+  "points": 375
  },
  "schema": 12,
  "selection": {
+  "compared": [
+   {
+    "fixation_window": null,
+    "participant_id": "P2",
+    "source": null,
+    "trial_id": "Trial 2"
+   }
+  ],
   "fixation_window": null,
-  "participant_id": "p04",
-  "screen_id": "passage",
-  "trial_id": "bees",
+  "participant_id": "P1",
+  "trial_id": "Trial 1",
   "window_all_trials": false
  },
  "settings": {
@@ -78,7 +108,7 @@
    "duration_ms",
    "word_id"
   ],
-  "fixation_opacity": 0.75,
+  "fixation_opacity": 0.7,
   "fixation_outline_color": "#111111",
   "fixation_outline_width": 0.5,
   "fixation_snap_position": -0.5,
@@ -143,12 +173,12 @@
   },
   "line_spacing": 3.0,
   "marker_duration_range": [
-   100,
+   150,
    400
   ],
   "marker_size_range": [
-   14,
-   44
+   36,
+   100
   ],
   "marker_size_scale": "linear",
   "order_font_color": "#111111",
@@ -181,7 +211,7 @@
   "saccade_source": "Derived",
   "saccade_style": "Solid",
   "saccade_type_legend": true,
-  "saccade_width": 4.0,
+  "saccade_width": 9.0,
   "scale_text_to_boxes": true,
   "show_caption": false,
   "show_color_legend": true,
@@ -192,7 +222,7 @@
   "show_heatmap": false,
   "show_heatmap_colorbar": false,
   "show_highlight_legend": true,
-  "show_legend": true,
+  "show_legend": false,
   "show_order": false,
   "show_plot_frame": false,
   "show_raw_gaze": false,
@@ -210,7 +240,7 @@
   "stimulus_image_offset_x": 0.0,
   "stimulus_image_offset_y": 0.0,
   "stimulus_image_scale": 1.0,
-  "text_color": "#dcdcdc",
+  "text_color": "#d9d9d9",
   "title_font_size": 20,
   "title_pattern": "",
   "trail_fixations": false,
@@ -229,8 +259,8 @@
   "x_axis_title": "",
   "x_field": "x",
   "x_range": [
-   225.0,
-   1665.0
+   394.0,
+   627.7
   ],
   "x_tick_step": null,
   "x_tick_suffix": "",
@@ -238,8 +268,8 @@
   "y_axis_title_position": "side",
   "y_field": "y",
   "y_range": [
-   235.0,
-   565.0
+   287.9547619047619,
+   440.0452380952381
   ],
   "y_tick_step": null,
   "y_tick_suffix": ""

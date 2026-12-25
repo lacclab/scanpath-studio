@@ -28,7 +28,7 @@
  },
  "raw_gaze": {
   "available": true,
-  "points": 692
+  "points": 375
  },
  "schema": 12,
  "selection": {
@@ -62,7 +62,7 @@
   "fade_fixations": false,
   "fade_opacity": 0.3,
   "fit_to_monitor": false,
-  "fixation_color": "#b9c6d3",
+  "fixation_color": "#1f77b4",
   "fixation_color_range": null,
   "fixation_colorbar_length": null,
   "fixation_colorbar_length_auto": true,
@@ -77,14 +77,14 @@
    "duration_ms",
    "word_id"
   ],
-  "fixation_opacity": 0.75,
+  "fixation_opacity": 0.7,
   "fixation_outline_color": "#111111",
   "fixation_outline_width": 0.5,
   "fixation_snap_position": -0.5,
   "fixation_snap_to_line": false,
   "fixation_symbol": "circle",
   "font_color": "#2a3f5f",
-  "font_family": "'Lucida Sans Typewriter', monospace",
+  "font_family": "monospace",
   "gaze_fade": false,
   "gaze_history": "current",
   "gaze_hold": false,
@@ -105,9 +105,9 @@
   "heatmap_sigma_auto": true,
   "heatmap_sigma_px": 20.0,
   "heatmap_style": "Word boxes",
-  "highlight_column": "total_skip_flag",
+  "highlight_column": "highlighted",
   "highlight_current_word": false,
-  "highlight_text_color": "#c44e00",
+  "highlight_text_color": "#d1495b",
   "hollow_fixations": false,
   "illustration_label": "Hide",
   "illustration_reasons": [],
@@ -142,14 +142,14 @@
   },
   "line_spacing": 3.0,
   "marker_duration_range": [
-   100,
-   400
+   50,
+   600
   ],
   "marker_size_range": [
-   10,
-   40
+   8,
+   24
   ],
-  "marker_size_scale": "linear",
+  "marker_size_scale": "sqrt",
   "order_font_color": "#111111",
   "order_font_size": 10,
   "order_label_position": "above",
@@ -173,7 +173,7 @@
    "regression",
    "other"
   ],
-  "saccade_color": "#c9d2db",
+  "saccade_color": "#1f77b4",
   "saccade_color_mode": "One color",
   "saccade_opacity": 1.0,
   "saccade_render_mode": "Straight",
@@ -187,7 +187,7 @@
   "show_coordinate_grid": false,
   "show_credit": false,
   "show_fixation_colorbar": false,
-  "show_fixations": true,
+  "show_fixations": false,
   "show_heatmap": false,
   "show_heatmap_colorbar": false,
   "show_highlight_legend": false,
@@ -197,7 +197,7 @@
   "show_raw_gaze": false,
   "show_raw_gaze_legend": false,
   "show_saccade_arrows": false,
-  "show_saccades": true,
+  "show_saccades": false,
   "show_stimulus": true,
   "show_stimulus_image": false,
   "show_title": false,
@@ -228,8 +228,8 @@
   "x_axis_title": "",
   "x_field": "x",
   "x_range": [
-   357.0,
-   930.0
+   394.0,
+   627.7
   ],
   "x_tick_step": null,
   "x_tick_suffix": "",
@@ -237,8 +237,8 @@
   "y_axis_title_position": "side",
   "y_field": "y",
   "y_range": [
-   174.0,
-   307.0
+   287.9547619047619,
+   440.0452380952381
   ],
   "y_tick_step": null,
   "y_tick_suffix": ""

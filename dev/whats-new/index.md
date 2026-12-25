@@ -30,6 +30,7 @@
 - "Replay from this fixation" in a fixation's right-click menu opens the replay at that fixation.
 - Right-click for a menu of what you can do there: on the Scanpath figure (a fixation, saccade line, word box or empty space), the replay, the preset tiles, a saved preset (whose ⋯ now holds the same actions, plus Export), the rail's layer rows, Undo and Redo (jump several steps), the ◀ ▶ trial steps (first, last, nearest starred or flagged trial), the dataset and trial pickers, the trial summary chips, the Compare rows (swap with A, open alone, use A's filters), the Corpus overview dots and the Data Management dataset table. A word box selects its fixations, copies its measures or opens its text in Corpus Analysis; the figure can be copied at screen or export size.
 - A repository script, scripts/dundee_to_studio.py, turns your own copy of the Dundee eye-tracking corpus into a words table, a fixations table and a setup file, which the import screen's Start from → A setup file loads as a dataset with scanpaths drawn over the text.
+- `figure_code(compare_extras=)` writes scanpaths C and D, with their dataset, tables, screen, name, style and fixation window, and `compare_source_options` can name a built-in or public dataset with `"source"`.
 - A comparison drawn side by side or top and bottom has a right-click menu on each compared scanpath's panel: swap it with A, open it alone, give it A's trial filters or remove it; any panel copies the figure as an image.
 - Corpus Analysis charts have a right-click menu: copy a point's value, the chart's data as CSV or the chart as an image, or open its export workspace; an Overview dot can be left out of the analysis, which unpicks it in the trial filters; a participant profile's trial table counts each trial's fixations flagged for review.
 - Raw gaze can be drawn in one color: Raw gaze → Sample color → One color in the app, `--raw-gaze-color-mode one-color` or `raw_gaze_color_mode="One color"` in code. The replay follows it too; by time stays the default.
@@ -121,9 +122,11 @@
 - The Data page lists the right number of screens, words and fixations for the four OneStop datasets before they are opened. The earlier figures also counted a report that repeats the question and answer screens.
 - The Comparisons overlay follows Reverse horizontal axis and Reverse vertical axis on a chart, and draws screen Y top to bottom, as the main plot does. The grid follows Reverse horizontal axis and the horizontal limits you set.
 - A link that opens a comparison no longer puts its own scanpath B, screens and comparison styles back after you change them.
+- A shared link whose scanpath B comes from an added or public dataset now opens scanpaths C and D too.
 - A settings menu closed right after opening it no longer opens again by itself on a slow connection or computer.
 - Download draft on Draw a scanpath saves the drawing even when clicked right after an edit on the canvas, where the click could do nothing.
 - Dragging on the drawing canvas in Safari no longer highlights the words as selected text.
+- The Python code from Share → Code now loads scanpaths B, C and D from their own built-in or public dataset, so it runs without filling in file names.
 - The data panel no longer keeps rows ticked after you switch to another screen or trial, and it keeps your selection, marked in the figure, when you switch tables or close it.
 - Blink flags a fixations table already carries (`blink_before`, `blink_after`) are now kept on import, and "Near a blink" and excluding blink-adjacent fixations use them.
 - A dataset with several screens per trial loads when some screens have fixations but no word boxes; the import names those screens instead of refusing the dataset.
@@ -131,6 +134,8 @@
 - On an ARM Windows PC, the update check and the desktop updater find the Windows downloads instead of reporting that there is no desktop build.
 - A dataset of your own named "Bundled demo" is no longer taken for the sample data when a settings file or an export names it, and its export no longer cites OneStop.
 - `write_annotations` keeps the `favorite` of records given as a list, as it does for a table; only `star` was read before.
+- Scanpaths C and D from the sample data open on the paragraph screen when scanpath B comes from another dataset.
+- The code printed for a comparison under a palette no longer changes the saccade color and line of a scanpath C or D that sets only some of its style.
 
 ## Release v0.53.0
 

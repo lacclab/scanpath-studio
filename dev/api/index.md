@@ -1689,6 +1689,7 @@ figure_code(
     compare_canvas=None,
     compare_labels=None,
     compare_source_options=None,
+    compare_extras=(),
     canvas_size=None,
     base_font_size=16,
     font_family=None,
@@ -1727,7 +1728,8 @@ Parameters:
 - **`compare_dataset`** (`str`, default: `''` ) – The dataset B was loaded from, when it is a second one. Both forms then load B's own tables (words_b= / fixations_b= / dataset_b=, and --compare-words / --compare-fixations), from compare_source_options, else from the placeholder paths B_WORDS / B_FIXATIONS that you point at its files.
 - **`compare_canvas`** (`tuple[int, int] | None`, default: `None` ) – B's screen, (width, height), with compare_dataset: written as setup_b= and --compare-canvas, which a co-animation across datasets needs.
 - **`compare_labels`** (`tuple[str, str] | None`, default: `None` ) – The two trace labels, when they are not the composed defaults: labels= and --label-a / --label-b.
-- **`compare_source_options`** (`dict[str, Any] | None`, default: `None` ) – How B's tables load when B is a second dataset, as source_options says it for A's files: "words" / "fixations" / "raw_gaze" paths in place of the placeholders, and "word_schema" / "fix_schema" / "raw_gaze_schema" mappings (--compare-word-schema and its siblings), and "derive", the rules that make columns from B's file names (derive= in its loads, --compare-derive). Without compare_dataset, B is named "Dataset B", as render names it.
+- **`compare_source_options`** (`dict[str, Any] | None`, default: `None` ) – How B's tables load when B is a second dataset, as source_options says it for A's files: "words" / "fixations" / "raw_gaze" paths in place of the placeholders, and "word_schema" / "fix_schema" / "raw_gaze_schema" mappings (--compare-word-schema and its siblings), and "derive", the rules that make columns from B's file names (derive= in its loads, --compare-derive). For a built-in or public dataset, give "source" and its loader's options instead, as for A ({"source": "potec", "root": …}); the command still reads B from tables, so it keeps the placeholders. Without compare_dataset, B is named "Dataset B", as render names it.
+- **`compare_extras`** (`Sequence[Mapping[str, Any] | tuple[str, str]]`, default: `()` ) – Scanpaths C and D (at most two), drawn or co-animated after B (extra_scanpaths=, --compare-extra). Each is a (participant, trial) pair, or a dict with that pair under "trial" and any of "screen", "label", "style", "fix_index_range" and "fixation_flags", as CompareScanpath takes them. For one of another dataset, "dataset" names it, "canvas" is its screen and "source_options" says how its tables load, as compare_dataset, compare_canvas and compare_source_options do for B (repeat B's to take C from B's dataset). A comparison draws one recorded as raw gaze alone unless show_raw_gaze=False; other samples need show_raw_gaze=True.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The monitor size. Defaults to the screen render assumes for the source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the same figure.
 - **`base_font_size`** (`int`, default: `16` ) – As the builders take it.
 - **`font_family`** (`str | None`, default: `None` ) – As the builders take it.
@@ -1751,7 +1753,7 @@ Returns:
 
 Raises:
 
-- `ValueError` – An unknown flavor, or a key compare_source_options does not take.
+- `ValueError` – An unknown flavor, a key compare_source_options or one of compare_extras does not take, or compare_extras for a figure that draws no B.
 - `TypeError` – An option the builder does not take.
 
 Examples:

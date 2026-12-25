@@ -3352,6 +3352,7 @@ figure_code(
     compare_canvas=None,
     compare_labels=None,
     compare_source_options=None,
+    compare_extras=(),
     canvas_size=None,
     base_font_size=16,
     font_family=None,
@@ -3390,7 +3391,8 @@ Parameters:
 - **`compare_dataset`** (`str`, default: `''` ) – The dataset B was loaded from, when it is a second one. Both forms then load B's own tables (words_b= / fixations_b= / dataset_b=, and --compare-words / --compare-fixations), from compare_source_options, else from the placeholder paths B_WORDS / B_FIXATIONS that you point at its files.
 - **`compare_canvas`** (`tuple[int, int] | None`, default: `None` ) – B's screen, (width, height), with compare_dataset: written as setup_b= and --compare-canvas, which a co-animation across datasets needs.
 - **`compare_labels`** (`tuple[str, str] | None`, default: `None` ) – The two trace labels, when they are not the composed defaults: labels= and --label-a / --label-b.
-- **`compare_source_options`** (`dict[str, Any] | None`, default: `None` ) – How B's tables load when B is a second dataset, as source_options says it for A's files: "words" / "fixations" / "raw_gaze" paths in place of the placeholders, and "word_schema" / "fix_schema" / "raw_gaze_schema" mappings (--compare-word-schema and its siblings), and "derive", the rules that make columns from B's file names (derive= in its loads, --compare-derive). Without compare_dataset, B is named "Dataset B", as render names it.
+- **`compare_source_options`** (`dict[str, Any] | None`, default: `None` ) – How B's tables load when B is a second dataset, as source_options says it for A's files: "words" / "fixations" / "raw_gaze" paths in place of the placeholders, and "word_schema" / "fix_schema" / "raw_gaze_schema" mappings (--compare-word-schema and its siblings), and "derive", the rules that make columns from B's file names (derive= in its loads, --compare-derive). For a built-in or public dataset, give "source" and its loader's options instead, as for A ({"source": "potec", "root": …}); the command still reads B from tables, so it keeps the placeholders. Without compare_dataset, B is named "Dataset B", as render names it.
+- **`compare_extras`** (`Sequence[Mapping[str, Any] | tuple[str, str]]`, default: `()` ) – Scanpaths C and D (at most two), drawn or co-animated after B (extra_scanpaths=, --compare-extra). Each is a (participant, trial) pair, or a dict with that pair under "trial" and any of "screen", "label", "style", "fix_index_range" and "fixation_flags", as CompareScanpath takes them. For one of another dataset, "dataset" names it, "canvas" is its screen and "source_options" says how its tables load, as compare_dataset, compare_canvas and compare_source_options do for B (repeat B's to take C from B's dataset). A comparison draws one recorded as raw gaze alone unless show_raw_gaze=False; other samples need show_raw_gaze=True.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The monitor size. Defaults to the screen render assumes for the source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the same figure.
 - **`base_font_size`** (`int`, default: `16` ) – As the builders take it.
 - **`font_family`** (`str | None`, default: `None` ) – As the builders take it.
@@ -3414,7 +3416,7 @@ Returns:
 
 Raises:
 
-- `ValueError` – An unknown flavor, or a key compare_source_options does not take.
+- `ValueError` – An unknown flavor, a key compare_source_options or one of compare_extras does not take, or compare_extras for a figure that draws no B.
 - `TypeError` – An option the builder does not take.
 
 Examples:
@@ -6078,6 +6080,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - "Replay from this fixation" in a fixation's right-click menu opens the replay at that fixation.
 - Right-click for a menu of what you can do there: on the Scanpath figure (a fixation, saccade line, word box or empty space), the replay, the preset tiles, a saved preset (whose ⋯ now holds the same actions, plus Export), the rail's layer rows, Undo and Redo (jump several steps), the ◀ ▶ trial steps (first, last, nearest starred or flagged trial), the dataset and trial pickers, the trial summary chips, the Compare rows (swap with A, open alone, use A's filters), the Corpus overview dots and the Data Management dataset table. A word box selects its fixations, copies its measures or opens its text in Corpus Analysis; the figure can be copied at screen or export size.
 - A repository script, scripts/dundee_to_studio.py, turns your own copy of the Dundee eye-tracking corpus into a words table, a fixations table and a setup file, which the import screen's Start from → A setup file loads as a dataset with scanpaths drawn over the text.
+- `figure_code(compare_extras=)` writes scanpaths C and D, with their dataset, tables, screen, name, style and fixation window, and `compare_source_options` can name a built-in or public dataset with `"source"`.
 - A comparison drawn side by side or top and bottom has a right-click menu on each compared scanpath's panel: swap it with A, open it alone, give it A's trial filters or remove it; any panel copies the figure as an image.
 - Corpus Analysis charts have a right-click menu: copy a point's value, the chart's data as CSV or the chart as an image, or open its export workspace; an Overview dot can be left out of the analysis, which unpicks it in the trial filters; a participant profile's trial table counts each trial's fixations flagged for review.
 - Raw gaze can be drawn in one color: Raw gaze → Sample color → One color in the app, `--raw-gaze-color-mode one-color` or `raw_gaze_color_mode="One color"` in code. The replay follows it too; by time stays the default.
@@ -6169,9 +6172,11 @@ Developed with AI assistance. Cross-check results before publishing.
 - The Data page lists the right number of screens, words and fixations for the four OneStop datasets before they are opened. The earlier figures also counted a report that repeats the question and answer screens.
 - The Comparisons overlay follows Reverse horizontal axis and Reverse vertical axis on a chart, and draws screen Y top to bottom, as the main plot does. The grid follows Reverse horizontal axis and the horizontal limits you set.
 - A link that opens a comparison no longer puts its own scanpath B, screens and comparison styles back after you change them.
+- A shared link whose scanpath B comes from an added or public dataset now opens scanpaths C and D too.
 - A settings menu closed right after opening it no longer opens again by itself on a slow connection or computer.
 - Download draft on Draw a scanpath saves the drawing even when clicked right after an edit on the canvas, where the click could do nothing.
 - Dragging on the drawing canvas in Safari no longer highlights the words as selected text.
+- The Python code from Share → Code now loads scanpaths B, C and D from their own built-in or public dataset, so it runs without filling in file names.
 - The data panel no longer keeps rows ticked after you switch to another screen or trial, and it keeps your selection, marked in the figure, when you switch tables or close it.
 - Blink flags a fixations table already carries (`blink_before`, `blink_after`) are now kept on import, and "Near a blink" and excluding blink-adjacent fixations use them.
 - A dataset with several screens per trial loads when some screens have fixations but no word boxes; the import names those screens instead of refusing the dataset.
@@ -6179,6 +6184,8 @@ Developed with AI assistance. Cross-check results before publishing.
 - On an ARM Windows PC, the update check and the desktop updater find the Windows downloads instead of reporting that there is no desktop build.
 - A dataset of your own named "Bundled demo" is no longer taken for the sample data when a settings file or an export names it, and its export no longer cites OneStop.
 - `write_annotations` keeps the `favorite` of records given as a list, as it does for a table; only `star` was read before.
+- Scanpaths C and D from the sample data open on the paragraph screen when scanpath B comes from another dataset.
+- The code printed for a comparison under a palette no longer changes the saccade color and line of a scanpath C or D that sets only some of its style.
 
 ## Release v0.53.0
 

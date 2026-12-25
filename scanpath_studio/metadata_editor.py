@@ -14,6 +14,7 @@ from .constants import UPLOAD_FILE_TYPES, plural, upload_limit_mb
 from .data import (
     explain_read_error,
     header_only_error,
+    pop_read_notes,
     read_table,
     read_table_columns,
     trial_id_series,
@@ -21,7 +22,7 @@ from .data import (
 )
 from .fields import row_label
 from .icons import ICONS, md_literal
-from .upload_ui import say_read_error
+from .upload_ui import say_read_error, say_read_note
 from .widget_model import ModelMenu, commit_pending_choice
 
 if TYPE_CHECKING:
@@ -124,6 +125,7 @@ def _read_metadata_uploads(
         identity = tuple(columns[:1])
     plan_for = grain.read_plan(identity)
     frames = []
+    notes: list[str] = []
     for upload, header in zip(uploads, headers, strict=True):
         try:
             frame = read_table(upload, plan=plan_for(header))
@@ -134,12 +136,14 @@ def _read_metadata_uploads(
             error = header_only_error(upload.name)
             raise _MetadataReadError(upload.name, error) from error
         frames.append(frame)
+        notes += pop_read_notes(frame)
     raw = (
         frames[0]
         if len(frames) == 1
         else pd.concat(frames, ignore_index=True, sort=False)
     )
     raw.attrs["metadata_id_mapping"] = identity
+    raw.attrs["metadata_read_notes"] = notes
     return raw
 
 
@@ -235,6 +239,8 @@ def _metadata_upload(
     counts = stats.container(key=f"wiz_upload_counts_{grain}_metadata")
     counts.caption(plural(len(raw), "row"))
     counts.caption(plural(len(raw.columns), "column"))
+    for note in raw.attrs.get("metadata_read_notes", ()):
+        say_read_note(host, note)
     return raw
 
 
@@ -286,7 +292,7 @@ def _metadata_body(
     help_text = (
         f"One row per {grain}, with a {grain}-id column. Its columns work like "
         "fields in the data, in filters, the trial summary, trial sorting, "
-        "inspection and export. CSV, TSV, Parquet or Excel; several files are "
+        "inspection and export. CSV, TSV, Parquet, Excel or R data; several files are "
         "stacked into one table."
     )
     raw = _metadata_upload(grain, help_text, upload_host)

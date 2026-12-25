@@ -75,7 +75,7 @@ from scanpath_studio.source_tables import (
     read_as_text,
 )
 from scanpath_studio.text_files import AUTOMATIC, TextFormat, text_format
-from scanpath_studio.upload_ui import say_read_error
+from scanpath_studio.upload_ui import say_read_error, say_read_note
 from scanpath_studio.widget_model import discard_editor_value
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -782,7 +782,7 @@ def _say_read_notes(
     if sheet := frame.attrs.get("source_worksheet"):
         messages.caption(f"Read worksheet {md_literal(str(sheet))}.")
     for note in pop_read_notes(frame):
-        messages.warning(f"**{named}**: {note}" if named else note)
+        say_read_note(messages, note, named)
     if frame.empty and len(frame.columns):
         # Readable, so no error; but with no rows the table counts as not
         # uploaded, and the footer's reason for a disabled ✅ Add dataset

@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .data import explain_read_error
+from .icons import ICONS, md_literal
+from .r_files import ChoiceNote
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -25,3 +27,12 @@ def say_read_error(
     )
     if error.detail:
         host.expander("Technical detail").code(error.detail, language=None)
+
+
+def say_read_note(messages: DeltaGenerator, note: str, named: str = "") -> None:
+    """One thing a read noticed (`data.pop_read_notes`), about the file
+    ``named``."""
+    if isinstance(note, ChoiceNote):
+        messages.caption(f"{ICONS['info']} {md_literal(note)}")
+    else:
+        messages.warning(f"**{named}**: {note}" if named else note)

@@ -817,7 +817,8 @@ def _stated(given: Given) -> tuple[Entry, list[object]]:
 
 def record_entries(document: object) -> dict[Key, Given]:
     """The readings a list of file records annotates, with the fields each
-    record states (a record without ``star`` leaves the favorite as it is).
+    record states (a record without ``star``, or ``favorite`` as a table names
+    it, leaves the favorite as it is).
 
     Two records on one reading must agree, as :func:`deserialize` requires.
     """
@@ -826,7 +827,7 @@ def record_entries(document: object) -> dict[Key, Given]:
     for index, record in enumerate(document_records(document)):
         key = _record_key(record)
         given = _given_entry(
-            record.get("star"),
+            record.get("favorite", record.get("star")),
             record.get("tags"),
             record.get("note"),
             f"entry {index + 1}",

@@ -122,6 +122,16 @@ def test_merging_joins_tags_and_a_given_favorite_or_note_wins(pilot):
     ]
 
 
+def test_the_table_read_back_can_be_written_as_records(pilot):
+    p, t = pilot[0]
+    given = [{"participant_id": p, "trial_id": t, "favorite": True, "tags": ["A"]}]
+    sps.write_annotations("Pilot", given)
+    first = sps.read_annotations("Pilot")
+    assert first["favorite"].tolist() == [True]
+    sps.write_annotations("Pilot", first.to_dict("records"), mode="replace")
+    pd.testing.assert_frame_equal(sps.read_annotations("Pilot"), first)
+
+
 def test_replace_makes_the_annotations_exactly_the_ones_given(pilot):
     (p, t), (p2, t2) = pilot[0], pilot[1]
     sps.write_annotations("Pilot", [{"participant_id": p, "trial_id": t, "star": True}])

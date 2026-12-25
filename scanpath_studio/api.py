@@ -7818,7 +7818,8 @@ def write_annotations(
             [`read_annotations`][scanpath_studio.api.read_annotations] returns.
             Rows on the same reading or item add their tags together. Or the app's
             exported ``annotations.json``: its records, the parsed file, or the
-            path to it, where two records on one reading must agree. A path
+            path to it, where two records on one reading must agree and
+            ``favorite`` can stand for the file's ``star``. A path
             ending in ``.csv`` is read as a table.
         mode: ``"merge"`` (the default) or ``"replace"``.
 

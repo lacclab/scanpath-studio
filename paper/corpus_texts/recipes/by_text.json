@@ -3,7 +3,7 @@
   "version": 1,
   "app": {
     "name": "Scanpath Studio",
-    "version": "0.53.0+gb8061ac.dirty"
+    "version": "0.53.0+g53d46f4"
   },
   "dataset": {
     "name": "OneStop questions",

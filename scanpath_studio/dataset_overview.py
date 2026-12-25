@@ -287,6 +287,48 @@ def text_feature_columns(words: pd.DataFrame) -> dict[str, str]:
     }
 
 
+#: The number of words' key among the text characteristics; every other key is
+#: the word feature a mean averages.
+N_WORDS = "n_words"
+
+
+def characteristic_columns(words: pd.DataFrame) -> dict[str, str]:
+    """The text characteristics ``words`` give, by key, with the column
+    `text_characteristics` holds each in: the number of words, then the mean
+    of each numeric word feature (:func:`text_feature_columns`)."""
+    means = {column: label for label, column in text_feature_columns(words).items()}
+    return {N_WORDS: "# Words", **means}
+
+
+def characteristic_label(column: str) -> str:
+    """How a chart names a `characteristic_columns` column."""
+    return "Number of words" if column == "# Words" else column
+
+
+def text_characteristics(
+    words: pd.DataFrame, *, screen: str | None = None
+) -> pd.DataFrame:
+    """One row per text in ``words``: its number of words and the mean of each
+    word feature over them, as :func:`stimuli_table` counts and averages them,
+    without the text itself. ``screen`` keeps one screen of each text.
+
+    A text is what the reading measures beside it are grouped by
+    (`data.text_column`). Rows without a mapped text ID, whose ``text_id`` is
+    their trial's, name no text and are left out."""
+    from .data import TEXT_ID_COLUMNS, TEXT_ID_MAPPED, text_column
+
+    columns = characteristic_columns(words).values()
+    field = text_column(words)
+    if field is None:
+        return pd.DataFrame(columns=["Text ID", *columns])
+    if TEXT_ID_MAPPED in words:
+        words = words.loc[words[TEXT_ID_MAPPED].fillna(False).astype(bool)]
+    others = words.columns.intersection([c for c in TEXT_ID_COLUMNS if c != field])
+    words = words.drop(columns=others).rename(columns={field: "text_id"})
+    table = stimuli_table(words, screen=screen)
+    return table[["Text ID", *(c for c in columns if c in table.columns)]]
+
+
 def _lower_first(label: str) -> str:
     """``label`` as the middle of a sentence: a leading acronym such as
     GPT-2 keeps its capitals."""
@@ -457,7 +499,10 @@ def _feature_means(sub: pd.DataFrame, means: dict[str, str]) -> pd.DataFrame:
     shown = sub[sub["_version"].eq(0) & sub["_word"].notna()]
     values = pd.DataFrame(
         {
-            label: pd.to_numeric(shown[column], errors="coerce")
+            # A log frequency of an unseen word can be infinite: no value.
+            label: pd.to_numeric(shown[column], errors="coerce").replace(
+                [np.inf, -np.inf], np.nan
+            )
             for label, column in means.items()
         },
         index=shown.index,

@@ -405,7 +405,16 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
 The default range uses the `lo` and `hi` columns. For an overview exported
 with **Spread** set to **SD**, add `--overview-spread sd`. The chart draws the
 mean ± one sample standard deviation from the `sd` column. A blank SD leaves
-the mean visible without an error bar.
+the mean visible without an error bar. For a table with one value per group,
+such as the word counts `texts` writes, `--overview-spread none` draws the dots
+alone and needs neither:
+
+```bash
+scanpath-studio texts --sample -o texts.csv
+scanpath-studio corpus --input texts.csv --kind overview --overview-spread none \
+  --series-col "Text ID" --value-col "# Words" --measure-label "Number of words" \
+  -o words.html
+```
 
 The chart layout flags set what Corpus Analysis's **Chart layout** does: size,
 fonts, titles, ticks, axis ranges, legend and dot sizes. With `--recipe`, the
@@ -425,7 +434,7 @@ print(cli_reference("corpus"))
 
 ## recipe
 
-Recreate an **Overview**, **Cohort profile**, **Measure vs feature**,
+Recreate an **Overview**, **Text characteristics**, **Cohort profile**, **Measure vs feature**,
 **Difference word profile** or **Overlaid word profiles** CSV from its downloaded JSON recipe and source
 tables, and with `--figure` its chart. Recipes include the original column mappings. If raw gaze
 supplied the text IDs used by a metadata filter, pass its files with `--raw-gaze`.

@@ -5634,7 +5634,8 @@ def _recipe_parser() -> argparse.ArgumentParser:
     """Options for reproducing a downloaded Corpus Analysis table."""
     parser = _ShortErrorParser(
         prog="scanpath-studio recipe",
-        description="Rerun a corpus overview, cohort profile, measure vs feature "
+        description="Rerun a corpus overview, text characteristics, cohort "
+        "profile, measure vs feature "
         "table or two-group word profile on its source tables.",
     )
     parser.add_argument(
@@ -5915,7 +5916,8 @@ def _corpus_parser() -> argparse.ArgumentParser:
         help="The CSV. profile reads word_id and the value column, plus "
         "optional lo and hi; distribution reads the value column; difference "
         "reads word_id and diff. Overview reads the group column (--series-col), "
-        "the mean (--value-col) and either lo and hi or sd. feature reads the "
+        "the mean (--value-col) and either lo and hi or sd (neither with "
+        "--overview-spread none). feature reads the "
         "feature column and the value column, plus optional word_text.",
     )
     parser.add_argument(
@@ -5932,8 +5934,9 @@ def _corpus_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--overview-spread",
-        choices=["range", "sd"],
-        help="Draw the observed range (lo and hi) or mean ± one standard deviation (sd).",
+        choices=["range", "sd", "none"],
+        help="Draw the observed range (lo and hi), mean ± one standard deviation "
+        "(sd), or the values alone (none), such as each text's number of words.",
     )
     parser.add_argument(
         "-o",

@@ -163,13 +163,13 @@ def _selection_details(
         host.caption(f"This {group_by} has no recorded values for this measure.")
 
 
-def _chart_key(group_by: str) -> str:
+def _chart_key(group_by: str, chart: str = "corpus_overview_chart") -> str:
     # A chart click and the lookup choose the same row. Retire the chart's
     # native ID whenever its lookup moves to a different dataset or summary.
-    return f"corpus_overview_chart_{live_editor_key(f'corpus_inspect_{group_by}')}"
+    return f"{chart}_{live_editor_key(f'corpus_inspect_{group_by}')}"
 
 
-def _draw_overview_chart(
+def draw_overview_chart(
     chart: DeltaGenerator,
     fig: go.Figure,
     group_by: str,
@@ -177,10 +177,11 @@ def _draw_overview_chart(
     alt: str,
     *,
     pool_options: Callable[[str], list[str]] | None = None,
+    name: str = "corpus_overview_chart",
 ) -> None:
     """The overview's dot chart: a click inspects a dot, a right-click opens
-    its menu."""
-    chart_key = _chart_key(group_by)
+    its menu. ``name`` tells the charts of two sections apart."""
+    chart_key = _chart_key(group_by, name)
     chart.plotly_chart(
         fig,
         key=chart_key,
@@ -192,6 +193,7 @@ def _draw_overview_chart(
             group_by,
             page_ids,
             corpus_navigation.chart_owner(),
+            name,
         ),
         selection_mode="points",
         alt=alt,
@@ -271,7 +273,11 @@ def _overview_menu(
 
 
 def _inspect_point(
-    chart_key: str, group_by: str, plotted_ids: list[Any], owner: tuple[Any, ...]
+    chart_key: str,
+    group_by: str,
+    plotted_ids: list[Any],
+    owner: tuple[Any, ...],
+    name: str = "corpus_overview_chart",
 ) -> None:
     # A deselection can arrive after changing tabs or replacing the chart.
     chart = st.session_state.get(chart_key)
@@ -279,7 +285,7 @@ def _inspect_point(
     if (
         points
         and owner == corpus_navigation.chart_owner()
-        and chart_key == _chart_key(group_by)
+        and chart_key == _chart_key(group_by, name)
     ):
         position = points[-1]["point_index"]
         if 0 <= position < len(plotted_ids):
@@ -302,7 +308,7 @@ def _measure_choice(words: pd.DataFrame, measure_host: DeltaGenerator) -> str:
     return cast("str", choice)
 
 
-def _find_selection(lookup: DeltaGenerator, ids: list[Any], group_by: str) -> object:
+def find_selection(lookup: DeltaGenerator, ids: list[Any], group_by: str) -> object:
     """The text or participant picked in the find box, or ``None``."""
     selection_key = f"corpus_inspect_{group_by}"
     if st.session_state.get(selection_key) is not None:
@@ -319,7 +325,7 @@ def _find_selection(lookup: DeltaGenerator, ids: list[Any], group_by: str) -> ob
     )
 
 
-def _visible_page(
+def visible_page(
     measured: pd.DataFrame, field: str, selected: object
 ) -> tuple[int, pd.DataFrame]:
     """The chart's page of rows: its first rank (counted from 0) and its rows,
@@ -429,6 +435,21 @@ def _overview_heading(
         )
 
 
+def _characteristics_button(host: DeltaGenerator, group_by: str) -> None:
+    """The way from the texts' reading measures to their own properties;
+    a participant has none to show."""
+    if group_by != "text":
+        return
+    host.button(
+        "Text characteristics",
+        key="corpus_open_characteristics",
+        icon=ICONS["texts"],
+        on_click=corpus_navigation.open_characteristics,
+        help="Compare the texts themselves: their number of words and the "
+        "mean of each word feature, such as word length.",
+    )
+
+
 def render_corpus_overview(
     words: pd.DataFrame,
     *,
@@ -448,6 +469,7 @@ def render_corpus_overview(
     words_key = frame_fingerprint(words)
     all_shared, any_shared = _shared_flags(words, words_key, key)
     by_text = group_by == "text"
+    _characteristics_button(profile_host, group_by)
     profile_label = "Open word profile" if by_text else "Open participant profile"
     if all_shared:
         _shared_stimulus_notice(profile_host, profile_label, group_by)
@@ -466,7 +488,7 @@ def render_corpus_overview(
     field = table.columns[0]
     chart = plot.container()
     lookup = st.container(horizontal=True, vertical_alignment="center")
-    selected = _find_selection(lookup, table[field].tolist(), group_by)
+    selected = find_selection(lookup, table[field].tolist(), group_by)
     profile_host.button(
         profile_label,
         key="corpus_open_profile",
@@ -481,7 +503,7 @@ def render_corpus_overview(
         chart.info("This measure has no recorded values in the selected readings.")
     else:
         explanation = _overview_caption(measured, words, contributors)
-        start, page = _visible_page(measured, field, selected)
+        start, page = visible_page(measured, field, selected)
         if len(measured) > OVERVIEW_VISIBLE_ROWS:
             explanation += f" Showing ranks {start + 1:,}–{start + len(page):,} of {len(measured):,}."
         chart.caption(explanation + f" Select a dot to inspect a {group_by}.")
@@ -525,7 +547,7 @@ def render_corpus_overview(
                     "diamond" if i == selected else "circle" for i in page_ids
                 ]
             )
-        _draw_overview_chart(
+        draw_overview_chart(
             chart,
             fig,
             group_by,

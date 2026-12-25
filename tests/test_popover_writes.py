@@ -59,6 +59,7 @@ def _states() -> list[tuple[str, Mapping[str, object], str]]:
         (VIEW_CORPUS, {CORPUS_SUBTAB: name}, "full")
         for name in (
             "Overview",
+            "Text characteristics",
             "Per text",
             "Per participant",
             "Groups",

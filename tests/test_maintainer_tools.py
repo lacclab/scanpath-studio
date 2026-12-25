@@ -174,6 +174,42 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
     assert edge == pytest.approx(3, abs=0.02)
 
 
+@pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")
+def test_made_up_trials_are_drawn_as_made_up_and_a_change_is_noticed(tmp_path):
+    from paper import paper_made_up_trials as check
+
+    tables = check.validate(tmp_path, trials=1)
+    edges, ends = check.EDGES, check.ENDS
+    off = check.largest_difference
+    assert off(tables["fixations"], ["x", "y", "diameter"]) < 0.02
+    assert off(tables["saccades"], ends) < 0.02
+    assert off(tables["fixation_numbers"], ["number", "x"]) < 0.02
+    assert tables["fixation_numbers"]["gap_above_circle"].between(0, 10).all()
+    assert off(tables["word_boxes"], edges) < 0.02
+    heatmap = tables["heatmap"]
+    # Colors are saved in whole RGB steps, up to 0.35% of the bar apart.
+    assert off(heatmap, ["dwell_ms"]) < 0.004 * heatmap["color_bar_top_ms"].iloc[0]
+
+    trial = ("reader1", "trial1")
+    words, fixations = check.make_up_trials()
+    words = words.set_index(check.TRIAL).loc[[trial]].reset_index()
+    fixations = fixations.set_index(check.TRIAL).loc[[trial]].reset_index()
+    svg = (tmp_path / "reader1_trial1.svg").read_text(encoding="utf-8")
+    drawn = check.read_figure(svg, words["screen_width"].iloc[0])
+
+    moved = check.compare(words, fixations.assign(x=fixations["x"] + 1), drawn)
+    assert off(moved["fixations"], ["x"]) == pytest.approx(1, abs=0.02)
+    assert off(moved["saccades"], ends) == pytest.approx(1, abs=0.02)
+    longer = fixations.assign(duration_ms=fixations["duration_ms"] + 100)
+    longer = check.compare(words, longer, drawn)
+    assert off(longer["fixations"], ["diameter"]) > 1
+    assert off(longer["heatmap"], ["dwell_ms"]) > 90
+    wider = check.compare(words.assign(width=words["width"] + 1), fixations, drawn)
+    assert off(wider["word_boxes"], edges) == pytest.approx(1, abs=0.02)
+    with pytest.raises(ValueError, match="Fixations: 29 made up, 30 drawn"):
+        check.compare(words, fixations.iloc[1:], drawn)
+
+
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):
     import json
     import subprocess

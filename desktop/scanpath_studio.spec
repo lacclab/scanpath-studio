@@ -133,7 +133,12 @@ from bundle_licenses import write_licenses  # noqa: E402
 
 _licenses = write_licenses(
     Path(tempfile.mkdtemp(prefix="scanpath-licenses-")),
-    [src for toc in (a.pure, a.binaries, a.datas, a.scripts) for _, src, _ in toc if src],
+    [
+        src
+        for toc in (a.pure, a.binaries, a.datas, a.scripts)
+        for _, src, kind in toc
+        if src and kind != "SYMLINK"  # its target is in the list too
+    ],
 )
 a.datas += Tree(str(_licenses), prefix="licenses")  # noqa: F821
 

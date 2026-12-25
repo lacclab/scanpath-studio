@@ -31,10 +31,12 @@ version 3, the copyright holders of Scanpath Studio permit you to use, modify
 and convey those parts, as part of an exported file, under terms of your choice
 and without following the conditions of that License.
 
-This permission does not cover Scanpath Studio itself, or taking those parts out
-of exported files to make another program for creating, editing or replaying
-figures. The offline figure editor is covered as exported, although it can also
-open other figures.
+This permission does not cover Scanpath Studio itself, or a general program for
+creating, editing or replaying figures made from those parts, whether they are
+taken out of an exported file or an exported file is changed into one. It does
+cover showing your exported figures and replays in another work, and sharing the
+offline figure editor with the figure it was exported with, although the editor
+can also open other figures.
 
 This permission does not change the terms of other people's work in an exported
 file, such as the Plotly.js library (MIT License), the data, the texts and the
@@ -76,7 +78,9 @@ Vertical drift-correction algorithms (scanpath_studio/alignment.py)
   Two parts of that reference code build on programs under the MIT License: the
   dynamic time warping behind compare and warp is adapted from
   https://github.com/talcs/simpledtw, and merge follows
-  https://github.com/uta-gasp/sgwm.
+  https://github.com/uta-gasp/sgwm. (It names Sascha Schroeder's popEye,
+  https://github.com/sascha2schroeder/popEye, as the source of the chain and
+  cluster methods.)
 
     Copyright (c) 2018 talcs
     Copyright (c) 2016 Oleg Špakov, University of Tampere

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import http.client
+import io
 import re
+import shutil
 from importlib import metadata
 
+import imageio_ffmpeg
 import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
@@ -13,7 +17,9 @@ from desktop import bundle_licenses
 from desktop.bundle_licenses import (
     INDEX_NAME,
     REMOTE_TEXTS,
+    _write_system_libraries,
     bundled_distributions,
+    download,
     license_files,
     license_name,
     write_licenses,
@@ -22,24 +28,26 @@ from desktop.bundle_licenses import (
 #: What the GPL, version 3, can't be combined with, as packages declare it.
 CONFLICTING = re.compile(
     r"\bGPL-?2\.0(-only)?($|[ ;)])|\(GPLv2\)|SSPL|BUSL|non-?commercial|\bBY-NC\b"
-    r"|Commons Clause|\bCDDL\b|\bEPL-1|Free for|Freely Distributable",
+    r"|Proprietary|not stated|Commons Clause|\bCDDL\b|\bEPL-1|Free for|Freely Distributable",
     re.IGNORECASE,
 )
 
 
 def _runtime_distributions() -> list[metadata.Distribution]:
     """Everything a plain install of the app brings, itself left out."""
-    names, queue = set(), [Requirement("scanpath-studio")]
+    seen, queue = set(), [Requirement("scanpath-studio")]
     while queue:
-        name = canonicalize_name(queue.pop().name)
-        if name not in names:
-            names.add(name)
+        requirement = queue.pop()
+        name = canonicalize_name(requirement.name)
+        for extra in {"", *requirement.extras} - {e for n, e in seen if n == name}:
+            seen.add((name, extra))
             queue += [
                 needed
                 for needed in map(Requirement, metadata.requires(name) or [])
-                if needed.marker is None or needed.marker.evaluate({"extra": ""})
+                if needed.marker is None or needed.marker.evaluate({"extra": extra})
             ]
-    return [metadata.distribution(name) for name in names - {"scanpath-studio"}]
+    names = {name for name, _ in seen} - {"scanpath-studio"}
+    return [metadata.distribution(name) for name in names]
 
 
 def _a_module_of(name: str) -> str:
@@ -51,23 +59,35 @@ def _a_module_of(name: str) -> str:
 def test_every_runtime_dependency_has_a_license_text():
     dists = _runtime_distributions()
     names = {canonicalize_name(dist.metadata["Name"]) for dist in dists}
-    assert {"streamlit", "pandas", "pyarrow", "starlette", "anyio"} <= names
+    assert {"streamlit", "pandas", "anyio", "imageio-ffmpeg", "psutil"} <= names
     without = {name for name in names if not license_files(metadata.distribution(name))}
     assert without <= set(REMOTE_TEXTS)
 
 
-def test_every_text_of_a_package_is_found():
-    """pandas and numpy name the texts of the code inside them in many ways."""
-    for name in ("pandas", "numpy"):
-        dist = metadata.distribution(name)
-        installed = [file for file in dist.files or [] if "licenses" in file.parts]
-        assert len(installed) > 2
-        assert len(license_files(dist)) == len(installed)
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("pandas", "HAVEN_LICENSE"),
+        ("scipy", "COPYING_QHULL.txt"),
+        ("scipy", "LICENSE_DOP"),
+        ("imageio-ffmpeg", "LICENSE"),
+    ],
+)
+def test_the_texts_of_the_code_inside_a_package_are_found(name, text):
+    found = license_files(metadata.distribution(name))
+    assert text in {path.name for _, path in found}
+    assert len({path for _, path in found}) == len(found)
 
 
 def test_the_bundle_gets_the_texts_of_what_it_was_collected_from(tmp_path):
-    sources = [_a_module_of("pandas"), _a_module_of("streamlit"), __file__]
+    sources = [
+        _a_module_of("pandas"),
+        _a_module_of("streamlit"),
+        imageio_ffmpeg.get_ffmpeg_exe(),
+        __file__,
+    ]
     assert [dist.metadata["Name"] for dist in bundled_distributions(sources)] == [
+        "imageio-ffmpeg",
         "pandas",
         "streamlit",
     ]
@@ -113,6 +133,7 @@ def test_a_package_without_a_text_stops_the_build(tmp_path, monkeypatch):
         ("GPL-2.0", True),
         ("GNU General Public License v2 (GPLv2)", True),
         ("CC-BY-NC-4.0", True),
+        ("Other/Proprietary License", True),
         ("GPL-2.0-or-later", False),
         ("GNU General Public License v2 or later (GPLv2+)", False),
         ("Apache-2.0 AND MIT", False),
@@ -123,5 +144,34 @@ def test_the_conflict_pattern(declared, conflicts):
 
 
 def test_no_runtime_dependency_conflicts_with_the_gpl():
-    for dist in _runtime_distributions():
-        assert not CONFLICTING.search(license_name(dist)), dist.metadata["Name"]
+    declared = {d.metadata["Name"]: license_name(d) for d in _runtime_distributions()}
+    # Its classifiers say "Other/Proprietary" too; its license text is MIT and
+    # Apache 2.0.
+    declared["streamlit-sortables"] = declared["streamlit-sortables"].replace(
+        "; Other/Proprietary License", ""
+    )
+    assert not {name for name, text in declared.items() if CONFLICTING.search(text)}
+
+
+@pytest.mark.skipif(shutil.which("dpkg-query") is None, reason="Debian packages")
+def test_a_system_library_brings_its_package_s_copyright(tmp_path, capsys):
+    entries = _write_system_libraries(
+        tmp_path, ["/lib/x86_64-linux-gnu/libz.so.1", "/opt/libmine.so"]
+    )
+    assert entries == ["system/zlib1g\n  License: see its copyright file"]
+    assert (tmp_path / "system/zlib1g/copyright").stat().st_size
+    assert "libmine.so" in capsys.readouterr().out
+
+
+def test_a_dropped_download_is_tried_again(monkeypatch):
+    answers = [http.client.RemoteDisconnected("gone"), io.BytesIO(b"text")]
+
+    def urlopen(*_args, **_kwargs):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(bundle_licenses.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(bundle_licenses.time, "sleep", lambda _seconds: None)
+    assert download("https://example.org/LICENSE") == b"text"

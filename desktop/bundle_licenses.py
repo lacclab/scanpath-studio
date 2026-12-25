@@ -15,6 +15,7 @@ repositories at the bundled version, so a build needs the network.
 
 from __future__ import annotations
 
+import http.client
 import os
 import platform
 import re
@@ -44,8 +45,9 @@ PYTHON_THIRD_PARTY = (
     "https://raw.githubusercontent.com/python/cpython/v{version}/Doc/license.rst"
 )
 _LICENSE_NAME = re.compile(
-    r"(licen[sc]e|copying|copyright|notice|authors)", re.IGNORECASE
+    r"licen[sc]e|copying|copyright|notice|authors", re.IGNORECASE
 )
+_TEXT_SUFFIXES = {"", ".txt", ".md", ".rst"}
 
 _INTRODUCTION = """\
 The software inside the Scanpath Studio desktop app, and its licenses.
@@ -64,12 +66,13 @@ LICENSE, two folders up.
 - The build this program comes from, and its download address:
   https://github.com/imageio/imageio-ffmpeg/blob/v{version}/tools/ffmpeg-sources.json
 - FFmpeg, at the version printed above: https://ffmpeg.org/releases/, or
-  https://github.com/FFmpeg/FFmpeg when the version ends in "g" and a commit.
+  https://github.com/FFmpeg/FFmpeg when the version has "-g" and a commit in it.
 - The builds, their scripts and the libraries built into them:
   https://github.com/BtbN/FFmpeg-Builds (Linux),
   https://www.gyan.dev/ffmpeg/builds/ (Windows) and
   https://www.osxexperts.net/ (macOS).
-- The GPL libraries among those: https://code.videolan.org/videolan/x264 and
+- The configuration above lists those libraries. x264 and x265, for example, are
+  at https://code.videolan.org/videolan/x264 and
   https://bitbucket.org/multicoreware/x265_git
 """
 
@@ -114,21 +117,17 @@ def license_name(dist: metadata.Distribution) -> str:
 
 def license_files(dist: metadata.Distribution) -> list[tuple[Path, Path]]:
     """``(file, its path in the bundle's folder)`` for every license text the
-    distribution installed: all of ``*.dist-info/licenses/``, or what is named
-    like one in an older ``*.dist-info/``. A package vendored inside another
-    has such a folder of its own."""
+    distribution installed: all of ``*.dist-info/licenses/``, and what is named
+    like one anywhere else, as scipy keeps those of the code built into it
+    beside that code."""
     found = []
     for file in dist.files or []:
-        at = next(
-            (i for i, part in enumerate(file.parts) if part.endswith(".dist-info")),
-            None,
-        )
-        if at is None:
-            continue
-        rest = file.parts[at + 1 :]
-        if rest[0] == "licenses" or (len(rest) == 1 and _LICENSE_NAME.match(rest[0])):
-            vendored = file.parts[at : at + 1] if at else ()
-            found.append((Path(str(dist.locate_file(file))), Path(*vendored, *rest)))
+        path = Path(*file.parts)
+        if path.parts[0].endswith(".dist-info"):
+            path = path.relative_to(path.parts[0])
+        named = file.suffix in _TEXT_SUFFIXES and _LICENSE_NAME.search(file.name)
+        if named or re.search(r"(^|\.dist-info/)licenses/", path.as_posix()):
+            found.append((Path(str(dist.locate_file(file))), path))
     return found
 
 
@@ -141,7 +140,7 @@ def download(url: str) -> bytes:
         try:
             with urllib.request.urlopen(url, timeout=60, context=context) as response:
                 return response.read()
-        except urllib.error.URLError as error:
+        except (OSError, http.client.HTTPException) as error:
             missing = isinstance(error, urllib.error.HTTPError) and error.code == 404
             if missing or pause is None:
                 raise
@@ -195,19 +194,22 @@ def _write_distribution(
     return f"{target.name}\n  License: {license_name(dist)}"
 
 
-def _write_ffmpeg(folder: Path) -> str:
-    """What the bundled FFmpeg says of itself and where its source is; return
-    its index entry."""
-    import imageio_ffmpeg
-
-    program = imageio_ffmpeg.get_ffmpeg_exe()
+def _write_ffmpeg(folder: Path, sources: Iterable[str]) -> str:
+    """What the FFmpeg among ``sources`` says of itself and where its source
+    code is; return its index entry."""
+    program = next(
+        source
+        for source in sources
+        if os.path.basename(source).startswith("ffmpeg-")
+        and os.path.basename(os.path.dirname(source)) == "binaries"
+    )
     said = [
         subprocess.run(
             [program, "-hide_banner", flag], capture_output=True, text=True, check=True
         ).stdout.strip()
         for flag in ("-version", "-L")
     ]
-    sources = _FFMPEG_SOURCES.format(version=imageio_ffmpeg.__version__)
+    sources = _FFMPEG_SOURCES.format(version=metadata.version("imageio-ffmpeg"))
     (folder / "ffmpeg").mkdir()
     (folder / "ffmpeg" / INDEX_NAME).write_text(
         "\n\n".join([*said, sources]), encoding="utf-8"
@@ -220,7 +222,7 @@ def _write_ffmpeg(folder: Path) -> str:
 
 def _write_system_libraries(folder: Path, sources: Iterable[str]) -> list[str]:
     """The copyright files of the Debian or Ubuntu packages that ``sources``
-    come from; elsewhere Python brings its libraries, and their licenses."""
+    come from. Elsewhere Python brings its libraries, and their licenses."""
     names = {os.path.basename(source) for source in sources}
     if not names or shutil.which("dpkg-query") is None:
         return []
@@ -230,15 +232,17 @@ def _write_system_libraries(folder: Path, sources: Iterable[str]) -> list[str]:
         text=True,
         check=False,  # 1 when any name is in no package
     ).stdout
+    owners = re.findall(r"^([a-z0-9][\w.+-]*)(?::\w+)?: (/.+)$", found, re.MULTILINE)
     entries = []
-    packages = re.findall(r"^([a-z0-9][\w.+-]*)(?::\w+)?: /", found, re.MULTILINE)
-    for package in sorted(set(packages)):
-        text = Path("/usr/share/doc", package, "copyright")
-        if text.is_file():
-            target = folder / "system" / package
-            target.mkdir(parents=True)
-            shutil.copyfile(text, target / "copyright")
-            entries.append(f"system/{package}\n  License: see its copyright file")
+    for package in sorted({package for package, _ in owners}):
+        target = folder / "system" / package
+        target.mkdir(parents=True)
+        shutil.copyfile(
+            Path("/usr/share/doc", package, "copyright"), target / "copyright"
+        )
+        entries.append(f"system/{package}\n  License: see its copyright file")
+    if unowned := names - {os.path.basename(path) for _, path in owners}:
+        print(f"In no system package, so no license text: {', '.join(sorted(unowned))}")
     return entries
 
 
@@ -261,7 +265,7 @@ def write_licenses(
     entries = [
         _write_python(folder, fetch),
         *(_write_distribution(folder, dist, fetch) for dist in dists),
-        _write_ffmpeg(folder),
+        _write_ffmpeg(folder, sources),
         *_write_system_libraries(folder, libraries),
     ]
     (folder / INDEX_NAME).write_text(

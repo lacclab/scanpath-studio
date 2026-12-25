@@ -3690,6 +3690,10 @@ has a flag.</p>
 <td><code>--stimulus-image PATH</code> for one image. <code>--show-stimulus-image</code> draws each trial's stimulus image, named in the <code>image_path</code> column (<code>--sample</code> ships its images). <code>--image-root DIR --image-pattern '{text_id}.png'</code> fills <code>image_path</code> from a folder</td>
 </tr>
 <tr>
+<td>mark single fixations or words</td>
+<td><code>--selected-fixations 12,26</code>, with <code>--selected-fixation-symbol</code> and <code>--selected-fixation-color</code>; <code>--selected-words 4,5</code>, with <code>--selected-word-style</code> and <code>--selected-word-color</code>. Fixations go by their number in the trial, words by their word ID</td>
+</tr>
+<tr>
 <td>smooth the heatmap</td>
 <td><code>--heatmap-style smoothed --heatmap-sigma 20</code> (σ in px; leave it out for an automatic σ)</td>
 </tr>
@@ -4620,6 +4624,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>How the <code>--highlight-column</code> words are marked: mark-text recolors them, mark-border outlines their boxes, underline underlines each word, none hides the marks (default: mark-text).</td>
 </tr>
 <tr>
+<td><code>--selected-words</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>Mark these words, named by their Word ID: 2,4.</td>
+</tr>
+<tr>
 <td><code>--stimulus-image</code><br><code>--background-image</code></td>
 <td><code>PATH</code></td>
 <td>—</td>
@@ -4672,6 +4682,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>COLOR</code></td>
 <td>—</td>
 <td>Box color under <code>--critical-span-style</code> mark-border (default: #000000).</td>
+</tr>
+<tr>
+<td><code>--selected-word-style</code></td>
+<td><code>shade-box</code>, <code>mark-text</code>, <code>mark-border</code>, <code>underline</code></td>
+<td>—</td>
+<td>How the <code>--selected-words</code> are marked: shade-box tints and outlines their boxes, mark-text recolors them, mark-border outlines their boxes, underline draws a line under them (default: shade-box).</td>
+</tr>
+<tr>
+<td><code>--selected-word-color</code></td>
+<td><code>COLOR</code></td>
+<td>—</td>
+<td>Color of the <code>--selected-words</code>' marks (default: #FFC400).</td>
 </tr>
 <tr>
 <td><code>--font-color</code></td>
@@ -4974,6 +4996,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Draw only fixations START to END, counting from 1, both included, e.g. <code>--fix-index-range</code> 1:40. <code>--animate</code> then replays only that range. A saved comparison keeps B’s own window. In a new comparison this range also applies to B unless you set <code>--compare-fix-index-range</code>.</td>
 </tr>
 <tr>
+<td><code>--selected-fixations</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>Mark these fixations, named by their index in the trial: 26,33 marks the 26th and the 33rd. In a trial that repeats an index, 26:2 is the second fixation 26.</td>
+</tr>
+<tr>
 <td><code>--fixation-flag</code><br><code>--fixation-flags</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
@@ -4984,6 +5012,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>CLASSES</code></td>
 <td>—</td>
 <td>Draw only these saccade types, comma-separated, e.g. <code>--saccade-classes</code> regression,return_sweep. Types: forward, skip, refixation, return_sweep, regression, other (off the text). A hidden type loses its line and its arrow. Use none to hide every type. Default: all.</td>
+</tr>
+<tr>
+<td><code>--selected-fixation-symbol</code></td>
+<td><code>x</code>, <code>circle-open</code>, <code>diamond-open</code>, <code>square-open</code>, <code>star</code>, <code>triangle-up-open</code>, <code>triangle-down-open</code></td>
+<td>—</td>
+<td>Shape drawn around the <code>--selected-fixations</code>; x and star are drawn on their centers (default: circle-open).</td>
+</tr>
+<tr>
+<td><code>--selected-fixation-color</code></td>
+<td><code>COLOR</code></td>
+<td>—</td>
+<td>Color of the <code>--selected-fixations</code>' marks (default: #FFC400).</td>
 </tr>
 </tbody>
 </table>

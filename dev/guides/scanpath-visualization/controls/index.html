@@ -3032,7 +3032,7 @@ the trial summary table with its pencil, which are in Full.</p>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="left_panel_open" aria-hidden="true"></span> <strong>Data panel</strong>, at the figure's top-left corner</td>
-<td>Open a panel left of the plot with the trial's <strong>Fixations</strong> (onset, duration, position, word) or <strong><abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. <strong>⌘+click</strong> (Mac) or <strong>Ctrl+click</strong> (Windows, Linux) adds a fixation or word box to the selection, or takes it out again. The figure toolbar's <strong>Box select</strong> and <strong>Lasso select</strong> pick every fixation or word box inside the shape you draw. Both open the panel if it is closed, and the line above the table sums up the selection: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. <strong>Annotate</strong> below the summary flags or tags the picked rows; so does right-clicking a fixation or word in the figure. Annotated ones get a dashed outline on screen (orange when flagged, blue when only tagged) and <strong>⚑</strong> and <strong>Tags</strong> columns in the table. A link carries it as <code>data_panel=Fixations</code> or <code>data_panel=AOIs</code>.</td>
+<td>Open a panel left of the plot with the trial's <strong>Fixations</strong> (onset, duration, position, word) or <strong><abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. <strong>⌘+click</strong> (Mac) or <strong>Ctrl+click</strong> (Windows, Linux) adds a fixation or word box to the selection, or takes it out again. The figure toolbar's <strong>Box select</strong> and <strong>Lasso select</strong> pick every fixation or word box inside the shape you draw. Both open the panel if it is closed, and the line above the table sums up the selection: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and exported and copied figures, share links, code and settings files keep the marks unless you turn off <strong>Include the selection</strong> in <strong>Export</strong> or <strong>Share</strong>. In an export bundle, only the figure of the reading on screen has them. The selection stays when you switch tables or close the panel, and clears when you open another trial or screen. <strong>Style the selection</strong> (<span class="sps-icon" data-icon="format_paint" aria-hidden="true"></span>) opens the menu that sets the marks' shape and color. <strong>Annotate</strong> below the summary flags or tags the picked rows; so does right-clicking a fixation or word in the figure. Annotated ones get a dashed outline on screen (orange when flagged, blue when only tagged) and <strong>⚑</strong> and <strong>Tags</strong> columns in the table. A link carries it as <code>data_panel=Fixations</code> or <code>data_panel=AOIs</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -3413,6 +3413,10 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 <td>Open the <abbr title="Area of interest: here, a word's bounding box">AOI</abbr> table with the words flagged by the selected column. To give a continuous span a name, choose <strong>Mark as phrase</strong> below the table.</td>
 </tr>
 <tr>
+<td><strong>Word highlights</strong> → <strong>Selected</strong></td>
+<td>How the words you pick in the figure or the data panel are marked: <strong>Shade box</strong>, <strong>Mark text</strong>, <strong>Mark border</strong> or <strong>Underline</strong>, and the color.</td>
+</tr>
+<tr>
 <td><strong>Word highlights</strong> → <strong>Passage phrases</strong></td>
 <td>Select a saved phrase to underline it, choose <strong>No phrase</strong> to hide it or use <strong>Select in <abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> to see its rows. You can also open the <abbr title="Area of interest: here, a word's bounding box">AOI</abbr> table and select the words yourself.</td>
 </tr>
@@ -3576,7 +3580,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 </tr>
 <tr>
 <td><strong>Highlight markers</strong> → shape and color</td>
-<td>Choose the marker shape and color of each highlighted fixation kind.</td>
+<td>Choose the marker shape and color of each highlighted fixation kind, and of the <strong>Selected</strong> fixations. An open shape goes around the fixation; a cross or star sits on it.</td>
 </tr>
 <tr>
 <td><strong>Saccades</strong> → <strong>Types</strong></td>

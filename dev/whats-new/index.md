@@ -44,6 +44,7 @@
 - Numbers a table writes for "no value", such as -99, can be read as missing: the import names a code it finds, and *Missing-value codes*, `missing_codes=` and `--missing-code` set them.
 - The import says how many rows are exact copies of earlier ones and can leave them out (*Remove repeated rows*, `drop_repeated_rows=True`, `--drop-repeated-rows`); the trial check no longer blames the Trial ID for them.
 - Text files separated by spaces, without column names, or in another encoding can be imported: *File format* under each upload sets this with a preview, as do `delimiter=`, `header=`, `encoding=` and `--delimiter`, `--no-header`, `--encoding`; `.dat` files are accepted, and a file that is not UTF-8 is pointed out.
+- Style the fixations and words you pick in the figure or the data panel: a Selected row in Filters & highlights and in Stimulus → Word highlights sets their mark and color, and a button by the table opens it. Exported and copied figures, share links, code and settings files keep the marks, unless you turn off Include the selection in Export or Share. From a script, use `selected_fixations=` and `selected_words=`, or `--selected-fixations` and `--selected-words`.
 - The columns of popEye's fixation report (`uniform_id`, `trialid`, `itemid`, `fixid`, `start`, `dur`, `xs`, `ys`, `ianum`) are recognized on import.
 - R data files (`.rda`, `.RData`, `.rds`) can be imported directly, in the app, Python and the command line: from a saved workspace each row reads its own table, and a list of tables with the same columns is read as one.
 - The import warns when fixation start times and durations are not in the same unit, as in older Tobii Pro Lab exports whose `Recording timestamp` is in microseconds, and names the unit to choose.
@@ -69,6 +70,7 @@
 - Draw a scanpath offers a practice sentence, shows the fixation count and total duration, and lets you right-click fixations, words and empty space without changing your selection. Resume a draft or edit a saved drawing directly from Scanpath View.
 - Each public corpus' loader now lives in its own module. `load_potec` and `load_onestop` are imported from `scanpath_studio`, as the docs' examples do; importing them (or the rest of a corpus' loader) from `scanpath_studio.datasets` still works but warns that they moved.
 - The Comparisons tab names readings by their participant alone (“SWIFT”, not “Participant SWIFT”), and the selected trial by its own name, marked “(selected)”, in the overlay's legend and the table. Participants with number ids are headed “Participant” once.
+- Highlight markers with an open shape (circle, square, diamond, triangle) are drawn around the fixation instead of inside it, in every view and export.
 - The install page says that an ARM Windows PC needs x64 Python or the Windows installer.
 
 ### Removed
@@ -118,8 +120,10 @@
 - A settings menu closed right after opening it no longer opens again by itself on a slow connection or computer.
 - Download draft on Draw a scanpath saves the drawing even when clicked right after an edit on the canvas, where the click could do nothing.
 - Dragging on the drawing canvas in Safari no longer highlights the words as selected text.
+- The data panel no longer keeps rows ticked after you switch to another screen or trial, and it keeps your selection, marked in the figure, when you switch tables or close it.
 - Blink flags a fixations table already carries (`blink_before`, `blink_after`) are now kept on import, and "Near a blink" and excluding blink-adjacent fixations use them.
 - A dataset with several screens per trial loads when some screens have fixations but no word boxes; the import names those screens instead of refusing the dataset.
+- Marks on the picked fixations and words no longer disappear, and a quick second Cmd/Ctrl+click is no longer lost, while the data panel redraws.
 - On an ARM Windows PC, the update check and the desktop updater find the Windows downloads instead of reporting that there is no desktop build.
 
 ## Release v0.53.0

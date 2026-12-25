@@ -9812,7 +9812,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single plot</td>
-<td><code>fixation_snap_to_line</code>, <code>fixation_snap_position</code>, <code>saccade_render_mode</code>, <code>saccade_color_mode</code>, <code>saccade_class_colors</code>, <code>heatmap_style</code>, <code>heatmap_sigma_px</code>, <code>word_heatmap_col</code>, <code>word_heatmap_title</code>, <code>saccade_type_legend</code></td>
+<td><code>fixation_snap_to_line</code>, <code>fixation_snap_position</code>, <code>saccade_render_mode</code>, <code>saccade_color_mode</code>, <code>saccade_class_colors</code>, <code>selected_words</code>, <code>selected_word_style</code>, <code>selected_word_color</code>, <code>heatmap_style</code>, <code>heatmap_sigma_px</code>, <code>word_heatmap_col</code>, <code>word_heatmap_title</code>, <code>selected_fixations</code>, <code>selected_fixation_symbol</code>, <code>selected_fixation_color</code>, <code>saccade_type_legend</code></td>
 </tr>
 <tr>
 <td>Compare</td>
@@ -10096,6 +10096,21 @@ subset), or <code>"comparison"</code> for
 <td>Box color under <code>--critical-span-style</code> mark-border.</td>
 </tr>
 <tr>
+<td><code>selected_words</code><br><code>--selected-words</code></td>
+<td><code>None</code></td>
+<td>Mark these words, named by their Word ID: 2,4.<br><em>Single plot.</em></td>
+</tr>
+<tr>
+<td><code>selected_word_style</code><br><code>--selected-word-style</code></td>
+<td><code>'Shade box'</code></td>
+<td>How the <code>--selected-words</code> are marked: shade-box tints and outlines their boxes, mark-text recolors them, mark-border outlines their boxes, underline draws a line under them. One of <code>'Shade box'</code>, <code>'Mark text'</code>, <code>'Mark border'</code>, <code>'Underline'</code>.<br><em>Single plot.</em></td>
+</tr>
+<tr>
+<td><code>selected_word_color</code><br><code>--selected-word-color</code></td>
+<td><code>'#FFC400'</code></td>
+<td>Color of the <code>--selected-words</code>' marks.<br><em>Single plot.</em></td>
+</tr>
+<tr>
 <td><code>show_stimulus_image</code><br><code>--no-show-stimulus-image</code><br><code>--show-stimulus-image</code></td>
 <td><code>False</code></td>
 <td>Draw each trial's stimulus image under the scanpath, from the image_path column of its rows, placed at image_x / image_y. <code>--image-root</code> fills that column, and <code>--sample</code> ships its images. <code>--stimulus-image</code> takes precedence.</td>
@@ -10315,6 +10330,21 @@ subset), or <code>"comparison"</code> for
 <td><code>fixation_flags</code><br><code>--fixation-flags</code></td>
 <td><code>None</code></td>
 <td>Highlight or hide one kind of fixation, like the app's Filters &amp; highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box) or blink. MODE is off, highlight or hide. threshold_ms applies to short and long only. hide removes the fixations from the figure only; measures and exports keep them. E.g. <code>--fixation-flag</code> short=hide,threshold_ms=80.</td>
+</tr>
+<tr>
+<td><code>selected_fixations</code><br><code>--selected-fixations</code></td>
+<td><code>None</code></td>
+<td>Mark these fixations, named by their index in the trial: 26,33 marks the 26th and the 33rd. In a trial that repeats an index, 26:2 is the second fixation 26.<br><em>Single plot.</em></td>
+</tr>
+<tr>
+<td><code>selected_fixation_symbol</code><br><code>--selected-fixation-symbol</code></td>
+<td><code>'circle-open'</code></td>
+<td>Shape drawn around the <code>--selected-fixations</code>; x and star are drawn on their centers. One of <code>'x'</code>, <code>'circle-open'</code>, <code>'diamond-open'</code>, <code>'square-open'</code>, <code>'star'</code>, <code>'triangle-up-open'</code>, <code>'triangle-down-open'</code>.<br><em>Single plot.</em></td>
+</tr>
+<tr>
+<td><code>selected_fixation_color</code><br><code>--selected-fixation-color</code></td>
+<td><code>'#FFC400'</code></td>
+<td>Color of the <code>--selected-fixations</code>' marks.<br><em>Single plot.</em></td>
 </tr>
 <tr>
 <td><code>saccade_classes</code><br><code>--saccade-classes</code></td>

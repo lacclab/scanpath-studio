@@ -228,18 +228,25 @@ def _write_system_libraries(folder: Path, sources: Iterable[str]) -> list[str]:
     """The copyright files of the Debian or Ubuntu packages that ``sources``
     come from, and the common licenses that those files point to. Elsewhere
     Python brings its libraries, and their licenses."""
-    names = {os.path.basename(source) for source in sources}
+    names = {_key(source): os.path.basename(source) for source in sources}
     if not names or shutil.which("dpkg-query") is None:
         return []
     found = subprocess.run(
-        ["dpkg-query", "-S", *(f"*/{name}" for name in sorted(names))],
+        ["dpkg-query", "-S", *(f"*/{name}" for name in sorted(set(names.values())))],
         capture_output=True,
         text=True,
         check=False,  # 1 when any name is in no package
     ).stdout
-    owners = re.findall(r"^([a-z0-9][\w.+-]*)(?::\w+)?: (/.+)$", found, re.MULTILINE)
+    # Another package can hold a library of the same name: the path decides.
+    owners = {
+        _key(path): package
+        for package, path in re.findall(
+            r"^([a-z0-9][\w.+-]*)(?::\w+)?: (/.+)$", found, re.MULTILINE
+        )
+        if _key(path) in names
+    }
     entries = []
-    for package in sorted({package for package, _ in owners}):
+    for package in sorted(set(owners.values())):
         target = folder / "system" / package
         target.mkdir(parents=True)
         shutil.copyfile(
@@ -254,8 +261,8 @@ def _write_system_libraries(folder: Path, sources: Iterable[str]) -> list[str]:
     # wasn't installed as one.
     unowned = {
         name
-        for name in names - {os.path.basename(path) for _, path in owners}
-        if not re.search(r"\.cpython-|^libpython", name)
+        for source, name in names.items()
+        if source not in owners and not re.search(r"\.cpython-|^libpython", name)
     }
     if unowned:
         print(f"In no system package, so no license text: {', '.join(sorted(unowned))}")

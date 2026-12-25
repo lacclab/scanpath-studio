@@ -165,6 +165,12 @@ def test_a_system_library_brings_its_package_s_copyright(tmp_path, capsys):
     assert capsys.readouterr().out.endswith("no license text: libmine.so\n")
 
 
+@pytest.mark.skipif(shutil.which("dpkg-query") is None, reason="Debian packages")
+def test_a_library_of_the_same_name_elsewhere_is_not_the_package_s(tmp_path, capsys):
+    assert _write_system_libraries(tmp_path, ["/opt/other/libz.so.1"]) == []
+    assert "libz.so.1" in capsys.readouterr().out
+
+
 def test_license_files_of_an_older_layout_are_found(tmp_path):
     site = tmp_path / "lib/python3/site-packages"
     info = site / "old-1.0.dist-info"

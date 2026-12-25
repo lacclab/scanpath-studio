@@ -127,6 +127,35 @@ def _linked_next(at: AppTest) -> AppTest:
     return _run(at.button(key="single_compare_next").click())
 
 
+@pytest.mark.parametrize("kind", LINKS)
+def test_a_link_opens_c_and_d_beside_any_b(kind):
+    """C and D are of A's dataset whichever dataset B comes from. They open
+    once, as B does."""
+    query, b = LINKS[kind]
+    lab = kind == "private"
+    a = {"cmp_dataset": "Lab", "cmp_dataset_id": "sender"} if lab else {}
+    source = {"source": "demo"} if lab else query
+    d = ("l37_273", "l37_273_2_1_2_Ele")
+    at = _open(
+        {
+            **source,
+            **a,
+            "compare": ":".join(b),
+            "compare2": ":".join(DEMO_C),
+            "compare3": ":".join(d),
+            "cmp_c_box_fill_opacity": "0.7",
+        }
+    )
+    assert _b(at) == b
+    extras = at.session_state["_share_selection"]["compare_extras"]
+    assert [reading.ids for reading in extras] == [DEMO_C, d]
+    # Named without a screen, a sample-data reading opens on its paragraph.
+    assert [reading.screen for reading in extras] == ["Paragraph", "Paragraph"]
+    assert _state(at, "cmp2_box_fill_opacity") == 0.7
+    at.session_state[COMPARE_EXTRA_COUNT] = 1
+    assert _run(_run(at)).session_state[COMPARE_EXTRA_COUNT] == 1
+
+
 @pytest.mark.parametrize("change", [_pick, _next, _slide, _linked_next])
 def test_the_users_b_stays(linked, change):
     before = _b(linked)
@@ -270,6 +299,15 @@ class TestTheReader:
         assert SINGLE_COMPARE_SCREEN_ID not in session
         assert COMPARE_IDENTITY_STATE_KEY not in session
         assert session[COMPARE_EXTRA_COUNT] == 0
+
+    def test_a_b_that_cannot_open_leaves_no_c_or_d(self, monkeypatch, session):
+        """Neither the link's nor the recipient's own from the recovery cache."""
+        session[compare_extra_key(2, "trial")] = "mine:own"
+        session[COMPARE_EXTRA_COUNT] = 1
+        self._read(monkeypatch, compare="p:t", cmp_dataset="Study", compare2="p:u")
+        assert "Only scanpath A is open" in url_state.resolve_link_compare_source("Lab")
+        assert session[COMPARE_EXTRA_COUNT] == 0
+        assert session[compare_extra_key(2, "trial")] is None
 
     @pytest.mark.parametrize("slot", ["a", "b", "c", "d"])
     def test_an_opacity_set_back_to_the_figures_stays_so(

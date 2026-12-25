@@ -1117,10 +1117,10 @@ def render_cache_recovery_notice(
 
 @dataclass(frozen=True)
 class DownloadedDataset:
-    """A public corpus whose files are on this computer."""
+    """A public corpus' download on this computer."""
 
-    choice: str  # its registry label
-    name: str  # as the source picker shows it
+    choice: str  # the registry label of its dataset, the first where several read it
+    name: str  # its ``download_name``, else its dataset's as the picker shows it
     folder: str
     #: Its files no other listed download uses — what deleting it removes.
     own: tuple[Path, ...]
@@ -1143,7 +1143,9 @@ def downloaded_public_datasets() -> list[DownloadedDataset]:
     with the files its download wrote (``download_files``) — never the rest of
     its folder, which may hold anything else the user keeps there. The OneStop
     regimes read the same all-regimes reports, so a file two listed corpora use
-    is ``shared`` by both and owned by neither.
+    is ``shared`` by both and owned by neither. Datasets that read exactly the
+    same files (a MECO wave's languages) are one download, listed once under
+    their ``download_name``.
 
     Empty where the app may not touch local folders — the files there are the
     server's, not this computer's. Path stats only, never a read.
@@ -1162,16 +1164,22 @@ def downloaded_public_datasets() -> list[DownloadedDataset]:
             found.append((choice, str(spec["folder"]()), set(files())))
         except MANIFEST_ERRORS:
             continue
-    rows = []
+    downloads: dict[tuple[str, frozenset[Path]], str] = {}
     for choice, folder, files in found:
-        others = set().union(*(f for c, _, f in found if c != choice))
+        downloads.setdefault((folder, frozenset(files)), choice)
+    rows = []
+    for (folder, read), choice in downloads.items():
+        others = set().union(*(f for _, f in downloads if f != read))
         rows.append(
             DownloadedDataset(
                 choice=choice,
-                name=picker_name_for(choice, registry),
+                name=str(
+                    registry[choice].get("download_name")
+                    or picker_name_for(choice, registry)
+                ),
                 folder=folder,
-                own=tuple(sorted(files - others)),
-                shared=tuple(sorted(files & others)),
+                own=tuple(sorted(read - others)),
+                shared=tuple(sorted(read & others)),
             )
         )
     return rows
@@ -5753,7 +5761,8 @@ def _choose_variant_dialog(choice: dialogs.ChooseVariant) -> None:
             vertical_alignment="center",
         )
         clicked = line.button(
-            md_literal(dataset_display_name(member)),
+            # The corpus is named above, and a long name wraps the row.
+            md_literal(dataset_display_name(member).removeprefix(f"{corpus.short} · ")),
             key=f"variant_open_{_dataset_row_slug(member)}",
             width="stretch",
             help=str((about.get(member) or {}).get("description") or ""),

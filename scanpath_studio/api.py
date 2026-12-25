@@ -6697,7 +6697,7 @@ def figure_code(
             calls.
         source: How the data is loaded: ``"demo"``, ``"example"`` (the example
             study), ``"synthetic"``, ``"files"``,
-            ``"potec"``, ``"onestop"``, ``"author"``, ``"raw_gaze"`` (a dataset
+            ``"potec"``, ``"onestop"``, ``"meco"``, ``"author"``, ``"raw_gaze"`` (a dataset
             recorded as raw gaze alone, whose samples at ``source_options["raw_gaze"]``
             are the data), or ``"unknown"`` for data a snippet can't name.
         source_options: That loader's arguments: ``{"root": …}``, ``{"words": [...],
@@ -6802,7 +6802,12 @@ def figure_code(
         # `render` snaps these sources to their recorded screen while
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
-        canvas_size = _snippet.source_canvas(source)
+        named = [participant] if participant else []
+        if named and compare is not None and not compare_dataset:
+            named.append(str(compare[0]))
+        canvas_size = _snippet.source_canvas(
+            source, source_options, participants=tuple(named)
+        )
     primary_raw_gaze = compare_tables.pop("primary_raw_gaze", True)
     target = (
         _snippet.Comparison(
@@ -8027,7 +8032,7 @@ def cite(format: str = "bibtex", corpus: str | None = None) -> str:
         format: ``"bibtex"``, ``"apa"``, ``"ris"`` (Zotero, Mendeley, EndNote),
             ``"csl-json"``, or ``"credit"`` — one sentence to paste into a figure
             caption.
-        corpus: A public corpus, such as ``"onestop"``, to add
+        corpus: A public corpus, such as ``"onestop"`` or ``"meco_l1_wave1"``, to add
             its citation after the software's; ``None`` for the software alone. An
             unknown name's error lists them all.
 

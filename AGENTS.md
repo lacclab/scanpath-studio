@@ -154,7 +154,7 @@ scanpath_studio/
 │  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
 │  │                     names, link tokens, citations. A new corpus is one module and one line here
 │  ├─ corpus_spec.py     what a corpus says about itself (`PublicCorpus`), and how its loader is found
-│  ├─ potec.py, onestop.py  one public corpus each: its loader and its `PublicCorpus`
+│  ├─ potec.py, onestop.py, meco.py  one public corpus each: its loader and its `PublicCorpus`
 │  ├─ datasets.py        checked downloads, the sample data's among them; the experimental MultiplEYE
 │  │                     reader
 │  ├─ sample_store.py    where the sample data is (the package folder, else the per-user download),

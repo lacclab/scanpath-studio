@@ -178,7 +178,19 @@ class TestCatalogue:
             **self.REGISTRY,
             "Multi — Second": {**self.REGISTRY["Multi — Second"], "monitor": None},
         }
-        assert dt.catalogue_entries(registry, self.FAMILIES)[1].screen is None
+        multi = dt.catalogue_entries(registry, self.FAMILIES)[1]
+        assert (multi.screen, multi.screens_differ) == (None, False)
+
+    def test_a_corpus_of_several_screens_says_they_differ(self):
+        registry = {
+            **self.REGISTRY,
+            "Multi — Second": {
+                **self.REGISTRY["Multi — Second"],
+                "monitor": (1600, 1024),
+            },
+        }
+        multi = dt.catalogue_entries(registry, self.FAMILIES)[1]
+        assert (multi.screen, multi.screens_differ) == (None, True)
 
     def test_a_corpus_row_token_is_never_a_dataset_name(self):
         """A dataset name is typed text; the row's NUL prefix is not."""

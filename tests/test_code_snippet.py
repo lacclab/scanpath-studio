@@ -632,6 +632,14 @@ def test_an_animation_carries_its_playback_settings():
             "--onestop-regime repeated",
         ),
         (
+            cs.SnippetSource(
+                kind="meco",
+                options={"root": "d/MECO", "release": "l2_wave1", "labs": ["du"]},
+            ),
+            "load_meco(",
+            "--meco d/MECO --meco-release l2_wave1 --meco-lab du",
+        ),
+        (
             cs.SnippetSource(kind=cs.SOURCE_MULTIPLEYE, options={"root": "d/MPE"}),
             "load_multipleye(",
             "--multipleye d/MPE",

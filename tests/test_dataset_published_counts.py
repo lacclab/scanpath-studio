@@ -38,6 +38,7 @@ from scanpath_studio.data import (
     text_ids,
 )
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.meco import MECO
 from scanpath_studio.onestop import ONESTOP
 from scanpath_studio.synthetic import load_synthetic_data
 
@@ -497,6 +498,8 @@ class TestWhatTheDataPageSays:
         }
         assert noted == {
             "PoTeC — Potsdam Textbook Corpus",
+            # MECO publishes no word positions; the note says its text isn't drawn.
+            *(dataset.choice for dataset in MECO.datasets),
             DEMO_CHOICE,
             EXAMPLE_CHOICE,
         }

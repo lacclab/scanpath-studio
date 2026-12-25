@@ -85,6 +85,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.onestop.load_onestop
 
+::: scanpath_studio.meco.load_meco
+
 ## Draw a scanpath
 
 ::: scanpath_studio.api.build_authored_scanpath

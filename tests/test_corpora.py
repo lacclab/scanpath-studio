@@ -117,8 +117,9 @@ def test_it_is_drawn_on_the_screen_it_declares(corpus, dataset):
     width, height, authoritative = resolve_source_monitor(
         dataset.choice, None, None, own_setup=False
     )
-    assert ((width, height), authoritative) == (corpus.screen, True)
-    assert code_snippet.source_canvas(corpus.key) == corpus.screen
+    screen = dataset.screen or corpus.screen
+    assert ((width, height), authoritative) == (screen, True)
+    assert code_snippet.source_canvas(corpus.key, dataset.options) == screen
 
 
 @EVERY_DATASET
@@ -218,9 +219,6 @@ def test_without_a_participant_every_reader_is_read(loader_calls):
     options = loader_calls(corpora.POTEC, "-t", "0_b0")
     assert options["readers"] is None
     assert options["texts"] == ["b0"]
-
-
-# What a corpus may say that none in the list says yet.
 
 
 def test_a_screen_the_corpus_does_not_record_reads_as_assumed(monkeypatch):

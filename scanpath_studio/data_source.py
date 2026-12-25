@@ -124,7 +124,7 @@ def _shared_public_frames(source: Public, root: str) -> Frames:
     A resource, not `st.cache_data`: that unpickles the whole corpus on every
     rerun, and its entry can be larger than ``server.maxCacheDataSize``, where
     the next cached value evicts it and the next rerun reads the files again.
-    It has no entry limit: the built-in datasets are few, and an evicted one
+    It has no entry limit: the catalogue bounds it, and an evicted dataset
     that a session still shows would be read again on every rerun."""
     return stamp_source(source.load(root))
 

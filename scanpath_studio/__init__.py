@@ -37,6 +37,7 @@ __all__ = [
     "load_authored_scanpath",
     "load_example_data",
     "load_example_raw_gaze",
+    "load_meco",
     "load_onestop",
     "load_participant_metadata",
     "load_potec",
@@ -100,6 +101,7 @@ _HELD_BACK_EXPORTS |= {"check_data_health"}
 #: The dataset loaders and the module each is in.
 _DATASET_EXPORTS = {
     "download_sample_data": "datasets",
+    "load_meco": "meco",
     "load_multipleye": "datasets",
     "load_onestop": "onestop",
     "load_potec": "potec",

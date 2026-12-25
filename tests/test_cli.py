@@ -2433,3 +2433,72 @@ def test_check_distinguishes_empty_unkeyed_and_clean_rows(
     assert counts["missing_id_columns"] == (["trial_id"] if read > eligible else [])
     cli.main([*args, "--json"])
     assert json.loads(capsys.readouterr().out) == report["findings"] == []
+
+
+def test_render_meco_loads_the_lab_of_the_participant(tmp_path, monkeypatch):
+    """A MECO reader is ``<lab>_<n>``; ``-p hi_iitk_3`` loads that lab alone
+    rather than every lab of the release."""
+    from scanpath_studio import meco
+
+    calls = []
+
+    def fake_load_meco(root, **kwargs):
+        calls.append(kwargs)
+        raise FileNotFoundError("stop here")
+
+    monkeypatch.setattr(meco, "load_meco", fake_load_meco)
+    with pytest.raises(SystemExit, match="stop here"):
+        cli.main(
+            [
+                "render",
+                "--meco",
+                str(tmp_path),
+                "--meco-release",
+                "l1_wave2",
+                "-p",
+                "hi_iitk_3",
+                "-o",
+                str(tmp_path / "out.html"),
+            ]
+        )
+    assert calls == [
+        dict(release="l1_wave2", labs=["hi_iitk"], download=True, names="canonical")
+    ]
+
+
+def test_render_meco_conflicts_with_other_inputs():
+    with pytest.raises(SystemExit, match="exactly one input"):
+        cli.main(["render", "--meco", "d", "--sample", "-o", "out.html"])
+
+
+def test_render_meco_keeps_the_lab_of_a_compared_reader(tmp_path, monkeypatch):
+    """B comes from the same load as A, so comparing readers of two labs
+    loads both labs."""
+    from scanpath_studio import meco
+
+    calls = []
+
+    def fake_load_meco(root, **kwargs):
+        calls.append(kwargs)
+        raise FileNotFoundError("stop here")
+
+    monkeypatch.setattr(meco, "load_meco", fake_load_meco)
+    with pytest.raises(SystemExit, match="stop here"):
+        cli.main(
+            [
+                "render",
+                "--meco",
+                str(tmp_path),
+                "-p",
+                "he_1",
+                "-t",
+                "he_1-1",
+                "--compare-participant",
+                "en_1",
+                "--compare-trial",
+                "en_1-1",
+                "-o",
+                str(tmp_path / "out.html"),
+            ]
+        )
+    assert calls[0]["labs"] == ["en", "he"]

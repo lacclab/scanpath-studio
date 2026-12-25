@@ -168,6 +168,26 @@ def test_each_download_is_its_own_files_and_the_ones_it_shares(monkeypatch, tmp_
     assert rows[ordinary].folder == str(folder)
 
 
+def test_datasets_of_the_same_files_are_one_download(monkeypatch, tmp_path):
+    """A MECO wave's languages all read its one report: one row under the
+    wave's name, and deleting it deletes the report."""
+    from scanpath_studio import meco
+
+    _fresh_folder_state(monkeypatch, tmp_path)
+    monkeypatch.delitem(app.st.session_state, "meco_dir", raising=False)
+    folder = tmp_path / "MECO"
+    spec = meco.MECO_RELEASES["l1_wave1"]
+    _write(folder / spec.fixations_file, 10)
+
+    (row,) = app.downloaded_public_datasets()
+    assert (row.name, row.shared) == ("MECO · L1 · Wave 1", ())
+    assert {p.name for p in row.own} == {spec.fixations_file}
+
+    app._delete_download(row.choice)
+    assert app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY) == (row.name, 10, "")
+    assert not folder.exists()
+
+
 def test_nothing_downloaded_lists_nothing(monkeypatch, tmp_path):
     _fresh_folder_state(monkeypatch, tmp_path)
     assert app.downloaded_public_datasets() == []

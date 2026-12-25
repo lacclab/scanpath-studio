@@ -89,6 +89,7 @@ from scanpath_studio.figure_style import (
     LEGEND_POSITIONS,
     PLAYBACK_SPEED_OPTIONS,
 )
+from scanpath_studio.rda import read_rda
 from scanpath_studio.readings import extract_trial
 from scanpath_studio.trial_filters import (
     Filter,
@@ -98,6 +99,7 @@ from scanpath_studio.trial_filters import (
     Readings,
     TrialFilters,
 )
+from tests import rda_fixtures
 
 # Ids as they arrive from a user's file: any text, with the two characters the
 # composite-id escaping cares about made common rather than rare.
@@ -4760,6 +4762,43 @@ def test_a_saved_setups_mapping_reads_back_as_the_mapping_saved(
     setup = read_setup_file(source)
     assert setup.saved(TableKind.FIXATIONS) == schema
     assert setup.saved(TableKind.WORDS) is None
+
+
+_RDA_TEXT = st.one_of(st.none(), st.text(max_size=8))
+_RDA_INT = st.one_of(st.just(rda_fixtures.NA_INT), st.integers(-(2**31) + 1, 2**31 - 1))
+_RDA_REAL = st.floats(allow_nan=False, width=64)
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    data=st.integers(1, 12).flatmap(
+        lambda n: st.tuples(
+            st.lists(_RDA_INT, min_size=n, max_size=n),
+            st.lists(_RDA_REAL, min_size=n, max_size=n),
+            st.lists(_RDA_TEXT, min_size=n, max_size=n),
+        )
+    ),
+    rows=st.sampled_from(["short", "altrep"]),
+)
+def test_an_r_data_frame_reads_back_value_for_value(tmp_path_factory, data, rows):
+    """Whatever a data frame holds, the reader gives back the same values."""
+    ints, reals, texts = data
+    path = rda_fixtures.frame_file(
+        tmp_path_factory.mktemp("rda"),
+        {
+            "i": rda_fixtures.int_col(ints),
+            "r": rda_fixtures.real_col(reals),
+            "s": rda_fixtures.str_col(texts),
+        },
+        rows=rows,
+    )
+    frame = read_rda(path)["df"]
+    assert len(frame) == len(ints)
+    assert [None if pd.isna(v) else int(v) for v in frame["i"]] == [
+        None if v == rda_fixtures.NA_INT else v for v in ints
+    ]
+    assert frame["r"].tolist() == reals
+    assert [None if pd.isna(v) else v for v in frame["s"]] == texts
 
 
 # A dataset's name is typed or read from a UTF-8 file, so it never holds a

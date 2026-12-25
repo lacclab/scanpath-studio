@@ -12,10 +12,11 @@ from types import MappingProxyType
 from .citation import CorpusCitation
 from .constants import FIXED_SOURCE_NAMES
 from .corpus_spec import PublicCorpus, PublicDataset
+from .meco import MECO
 from .onestop import ONESTOP
 from .potec import POTEC
 
-CORPORA: tuple[PublicCorpus, ...] = (POTEC, ONESTOP)
+CORPORA: tuple[PublicCorpus, ...] = (POTEC, ONESTOP, MECO)
 
 _DATASETS: Mapping[str, tuple[PublicCorpus, PublicDataset]] = MappingProxyType(
     {
@@ -62,14 +63,15 @@ def _citation_of(
 ) -> tuple[str, CorpusCitation]:
     """The paper to cite for ``dataset``, under its key in `CITATIONS`."""
     if dataset.citation is not None:
-        return f"{corpus.key}_{dataset.variant}", dataset.citation
+        name = dataset.citation_name or f"{corpus.key}_{dataset.variant}"
+        return name, dataset.citation
     if corpus.citation is None:
         raise ValueError(f"{corpus.short} names no paper to cite.")
     return corpus.key, corpus.citation
 
 
-#: Every paper ``cite`` can add, by the name it takes: a corpus' key, with the
-#: dataset's own where each has its paper.
+#: Every paper ``cite`` can add, by the name it takes: a corpus' key, or
+#: `_citation_of`'s name where its datasets have papers of their own.
 CITATIONS: Mapping[str, CorpusCitation] = MappingProxyType(
     dict(_citation_of(*found) for found in _DATASETS.values())
 )

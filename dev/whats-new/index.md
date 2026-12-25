@@ -65,6 +65,7 @@
 - The data panel button now sits at the top-left corner of the figure, where the panel opens, and the trial summary menu sits at the right end of the trial row, right above the summary table, where it stays while the table is hidden.
 - Notes that come and go with the trial or the settings (missing raw gaze or fixations, the fixation window, the settings Essentials hides) now appear under the figure, and the figure keeps its place, width and scale as you step through trials, switch presets (Illustration's arcs make it taller rather than narrower) or open the data panel.
 - Corpus Analysis charts and the Comparisons convergence chart now draw their text in the app's font (Source Sans, or the system's sans-serif in a saved file where it is not installed) instead of the stimulus font, which was monospace by default; Chart layout → Font still sets another, and a saved recipe redraws in the font it recorded.
+- When the positions that could not be read in a Fixations table are all `-`, the import now says these rows are usually saccades or blinks, and how to export and map the table so they are left out.
 - The column mapping on Add dataset and Edit dataset is shorter: Event type, the landing position and the time units moved under each table's More fields (a field detection fills stays on the main grid), a time column names its unit only when it is not in milliseconds, the fields line up, the per-field value icon is gone (the ✨ hover shows the values), the ID counts read "24 trials found", the image folder and file name pattern are one Image files path, and Derive columns from text is now Extract IDs from file names or columns.
 - The button beside the dataset picker that opens the data tables shows a single table, so it no longer looks like a copy button.
 - The trial summary's right-click menu offers **Show only trials with …** for True/False fields too, and leaves it out for a field with the same value in every trial.
@@ -109,6 +110,7 @@
 - A Corpus Analysis recipe downloaded with no trial filters replays with `scanpath-studio recipe` instead of being refused as having no trial selection.
 - In Comparisons, grid panels cropped by an axis range no longer leave a band of empty space below each row, and the overlay is sized to its figure.
 - The Show controls button is no longer cut off at its left edge in browsers that draw scrollbars.
+- A large text table that opens with `#` lines (OGAMA) is read as a stream instead of being held in memory whole.
 - On a selection with no screen positions, the data panel button no longer covers the first words of the notice that takes the figure's place.
 - A fixations table recorded by word, with no screen positions and no word boxes, no longer brings up the "Values in this dataset look wrong" notice; Data checks lists its missing positions as a note.
 - Arc saccades no longer stretch a figure with a set axis range upward to fit arcs drawn outside that range.
@@ -127,6 +129,8 @@
 - A dataset with several screens per trial loads when some screens have fixations but no word boxes; the import names those screens instead of refusing the dataset.
 - Marks on the picked fixations and words no longer disappear, and a quick second Cmd/Ctrl+click is no longer lost, while the data panel redraws.
 - On an ARM Windows PC, the update check and the desktop updater find the Windows downloads instead of reporting that there is no desktop build.
+- A dataset of your own named "Bundled demo" is no longer taken for the sample data when a settings file or an export names it, and its export no longer cites OneStop.
+- `write_annotations` keeps the `favorite` of records given as a list, as it does for a table; only `star` was read before.
 
 ## Release v0.53.0
 

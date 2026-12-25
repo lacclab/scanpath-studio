@@ -122,10 +122,14 @@ def license_files(dist: metadata.Distribution) -> list[tuple[Path, Path]]:
     beside that code."""
     found = []
     for file in dist.files or []:
-        path = Path(*file.parts)
-        if path.parts[0].endswith(".dist-info"):
+        # A file outside site-packages is listed as "../../../share/…".
+        path = Path(*(part for part in file.parts if part != ".."))
+        in_metadata = path.parts[0].endswith(".dist-info")
+        if in_metadata:
             path = path.relative_to(path.parts[0])
-        named = file.suffix in _TEXT_SUFFIXES and _LICENSE_NAME.search(file.name)
+        named = _LICENSE_NAME.search(file.name) and (
+            in_metadata or file.suffix in _TEXT_SUFFIXES
+        )
         if named or re.search(r"(^|\.dist-info/)licenses/", path.as_posix()):
             found.append((Path(str(dist.locate_file(file))), path))
     return found
@@ -222,7 +226,8 @@ def _write_ffmpeg(folder: Path, sources: Iterable[str]) -> str:
 
 def _write_system_libraries(folder: Path, sources: Iterable[str]) -> list[str]:
     """The copyright files of the Debian or Ubuntu packages that ``sources``
-    come from. Elsewhere Python brings its libraries, and their licenses."""
+    come from, and the common licenses that those files point to. Elsewhere
+    Python brings its libraries, and their licenses."""
     names = {os.path.basename(source) for source in sources}
     if not names or shutil.which("dpkg-query") is None:
         return []
@@ -241,7 +246,18 @@ def _write_system_libraries(folder: Path, sources: Iterable[str]) -> list[str]:
             Path("/usr/share/doc", package, "copyright"), target / "copyright"
         )
         entries.append(f"system/{package}\n  License: see its copyright file")
-    if unowned := names - {os.path.basename(path) for _, path in owners}:
+    if entries:
+        shutil.copytree(
+            "/usr/share/common-licenses", folder / "system" / "common-licenses"
+        )
+    # Python's own files, which its license covers, are in no package where it
+    # wasn't installed as one.
+    unowned = {
+        name
+        for name in names - {os.path.basename(path) for _, path in owners}
+        if not re.search(r"\.cpython-|^libpython", name)
+    }
+    if unowned:
         print(f"In no system package, so no license text: {', '.join(sorted(unowned))}")
     return entries
 

@@ -156,11 +156,34 @@ def test_no_runtime_dependency_conflicts_with_the_gpl():
 @pytest.mark.skipif(shutil.which("dpkg-query") is None, reason="Debian packages")
 def test_a_system_library_brings_its_package_s_copyright(tmp_path, capsys):
     entries = _write_system_libraries(
-        tmp_path, ["/lib/x86_64-linux-gnu/libz.so.1", "/opt/libmine.so"]
+        tmp_path,
+        ["/lib/x86_64-linux-gnu/libz.so.1", "/opt/libmine.so", "/opt/libpython3.so"],
     )
     assert entries == ["system/zlib1g\n  License: see its copyright file"]
     assert (tmp_path / "system/zlib1g/copyright").stat().st_size
-    assert "libmine.so" in capsys.readouterr().out
+    assert (tmp_path / "system/common-licenses/LGPL-2.1").is_file()
+    assert capsys.readouterr().out.endswith("no license text: libmine.so\n")
+
+
+def test_license_files_of_an_older_layout_are_found(tmp_path):
+    site = tmp_path / "lib/python3/site-packages"
+    info = site / "old-1.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: old\nVersion: 1.0\n")
+    listed = [
+        "old-1.0.dist-info/LICENSE.APACHE",
+        "../../../share/doc/old/COPYING",
+        "old/licenses.py",
+    ]
+    for path in listed:
+        (site / path).resolve().parent.mkdir(parents=True, exist_ok=True)
+        (site / path).resolve().touch()
+    (info / "RECORD").write_text("".join(f"{path},,\n" for path in listed))
+    found = license_files(metadata.PathDistribution(info))
+    assert [path.as_posix() for _, path in found] == [
+        "LICENSE.APACHE",
+        "share/doc/old/COPYING",
+    ]
 
 
 def test_a_dropped_download_is_tried_again(monkeypatch):

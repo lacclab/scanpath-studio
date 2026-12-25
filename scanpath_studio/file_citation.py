@@ -224,7 +224,8 @@ def html_permission() -> str:
     info = build_info()
     ref = f"v{info.release}" if info.channel == "stable" else "main"
     return (
-        "Scanpath Studio's code in this exported file may be shared under any terms: "
+        "As part of this exported file, Scanpath Studio's code may be shared under "
+        "any terms, but not as a general figure program: "
         f'see "{PERMISSION_SECTION}" in '
         f"https://github.com/lacclab/scanpath-studio/blob/{ref}/NOTICE"
     )

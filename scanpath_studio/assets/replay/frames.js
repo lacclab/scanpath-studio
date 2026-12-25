@@ -12,8 +12,9 @@
  * `__SCANPATH_PACKED_FRAMES__` becomes the JSON; `{plot_id}` stays literal for
  * plotly.py, as in the player.
  *
- * Scanpath Studio's code in an exported file may be shared under any terms: see
- * "Additional permission for exported files" in NOTICE,
+ * As part of an exported file, Scanpath Studio's code may be shared under any
+ * terms, but not as a general figure program: see "Additional permission for
+ * exported files" in NOTICE,
  * https://github.com/lacclab/scanpath-studio/blob/main/NOTICE
  */
 (function () {

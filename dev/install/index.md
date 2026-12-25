@@ -32,6 +32,8 @@
   scanpath-studio
   ```
 
+  On an ARM Windows PC, use x64 Python or the Windows installer.
+
 ## Try the Dev build
 
 Stable is the published release on PyPI and the desktop downloads above. Dev follows the changes merged into `main`. You can [open the Dev app](https://scanpath-studio-dev.streamlit.app) or run it locally. In a separate Python environment with Git installed, run:

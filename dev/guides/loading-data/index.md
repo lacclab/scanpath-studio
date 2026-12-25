@@ -62,7 +62,7 @@ In a **Trials** metadata table, a row applies to everyone with the same trial ID
 
 ### Files and units
 
-- CSV, TSV, TXT, DAT, Parquet, Feather, Excel, or a ZIP of these files. When a text file's columns, letters or column names come out wrong, see [Text files](#text-files).
+- CSV, TSV, TXT, DAT, Parquet, Feather, Excel, R data (`.rda`, `.RData`, `.rds`), or a ZIP of these files. When a text file's columns, letters or column names come out wrong, see [Text files](#text-files). For a file saved from R, see [R data files](#r-files).
 - Positions in pixels. Positions recorded as fractions of the screen, such as Gazepoint's `FPOGX`/`FPOGY` or Pupil Labs' normalized positions, are scaled to the screen under **Recording setup**, or to 2560 × 1440 px when none is given; the import says which. When the dataset also has word boxes in pixels, give the real resolution so the two line up. In code, pass `screen_size=(1920, 1080)` to `load_scanpath_data` or `load_raw_gaze` (or `screen_size` in the column mapping); on the command line, `--screen-size 1920x1080` (`render` also reads `--canvas`).
 - Times in milliseconds. A time column whose header names its unit, such as `[s]`, `[μs]` or `[ns]`, is converted, and the field says so under the column. For a column whose header doesn't, pick its unit under the table's **More fields** on the import screen, such as **Seconds**. The unit is saved with the dataset.
 - Choose the **Trial ID** columns that distinguish trials within a participant. For example, when trial numbers restart each session, map session and trial number together, in the same order in every table. Studio uses that choice as given. A label such as `T_r2` is an ordinary ID.
@@ -89,6 +89,20 @@ Commas, tabs, semicolons, vertical bars and spaces between columns are recognize
 - **First row has the column names**: turn it off for a file that starts with data. The columns are then named `column_1`, `column_2` and so on for you to map. The import suggests this when the column names are numbers.
 
 In code, pass `delimiter=`, `encoding=` or `header=False` to `load_scanpath_data`, `load_raw_gaze` or `add_dataset`; on the command line, `--delimiter`, `--encoding` or `--no-header`. When only one table needs a setting, put it in that table's mapping: `{"encoding": "cp1255"}`, `{"delimiter": "space"}` or `{"first_row_names": false}`.
+
+### R data files
+
+Upload an `.rda`, `.RData` or `.rds` file as it is, or give its path in code or on the command line. Factors are read as their labels. R's own row names are not read, and columns that hold lists or matrices are left out, which the import says.
+
+A file can hold more than one table, such as a saved workspace. The Fixations row then reads the table that looks like fixations and the Words row the one with word boxes, so add the same file to both rows. Raw gaze and metadata read the table that is neither. The import says which table it read and which it left out. When two could be meant, such as `fixations` and `fixations_clean`, it asks you to save the one you need by itself:
+
+```
+saveRDS(fixations, "fixations.rds")
+```
+
+A list of tables with the same columns, such as one per participant, is read as one table, with each table's name in the `source_file` column. When you add several such files, the file's name comes first: `monday/en_1`. In a ZIP that also holds CSV files, an R file is read only when none of those is the table being read.
+
+The columns of [popEye](https://github.com/sascha2schroeder/popEye)'s fixation report map themselves: `uniform_id` or `subid`, `trialid`, `itemid` (the text), `fixid`, `start`, `dur`, `xs`, `ys` and `ianum` (the word). `xs` and `ys` are the positions as recorded. To see popEye's drift-corrected positions instead, map X and Y to `xn` and `yn`.
 
 ### Missing values and repeated rows
 

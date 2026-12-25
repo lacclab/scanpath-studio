@@ -4976,8 +4976,8 @@ across datasets. The example below shows the names returned for the sample data:
 keeps its internal name, and <code>data.column_names</code> records what every column was
 called. Every API function takes these frames, and every column option
 (<code>color_by=</code>, the hover fields …) takes either name.</p>
-<p>Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs, OGAMA and
-snake_case names. Normalization keeps the mapped fields and the recognized optional
+<p>Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs, OGAMA,
+popEye and snake_case names. Normalization keeps the mapped fields and the recognized optional
 ones (eye, EyeLink's interest-area measures, linguistic features …) and drops the
 rest, unless <code>keep_columns</code> names them.</p>
 <p>Set <code>include_source_cells=True</code> to inspect original fixation cells with
@@ -5017,8 +5017,8 @@ columns of that opt-in fixation frame.</p>
           –
           <div class="doc-md-description">
             <p>The Words table, one word box per row: a DataFrame; a <code>.csv</code>, <code>.tsv</code>, <code>.txt</code>,
-<code>.tab</code>, <code>.parquet</code>, <code>.feather</code>, <code>.xlsx</code> or <code>.xls</code> file, or a
-<code>.zip</code> of them; a glob pattern; or a list of paths. Several files (one per
+<code>.tab</code>, <code>.parquet</code>, <code>.feather</code>, <code>.xlsx</code> or <code>.xls</code> file, an R data
+file (<code>.rda</code>, <code>.RData</code> or <code>.rds</code>), or a <code>.zip</code> of them; a glob pattern; or a list of paths. Several files (one per
 participant and/or text) are concatenated, with each file's stem in a
 <code>source_file</code> column.</p>
           </div>
@@ -5978,8 +5978,8 @@ dataset can hold an eye the other lacks.</p>
               (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
-            <p>A DataFrame, or a path or glob to a CSV, TSV, Parquet or Excel file, or a
-list of them, stacked into one table. It holds an ID column plus anything
+            <p>A DataFrame, or a path or glob to a CSV, TSV, Parquet, Excel or R data
+file, or a list of them, stacked into one table. It holds an ID column plus anything
 known about each participant (<code>native_language</code>, <code>age</code>, a comprehension
 score).</p>
           </div>

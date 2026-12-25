@@ -3976,8 +3976,8 @@ by its place in the trial. When your tables have no screen column,
 <a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span>-o<span class="w"> </span>replay.html
 </code></pre></div>
 <h3 id="when-a-column-isnt-recognized">When a column isn't recognized<a class="headerlink" href="#when-a-column-isnt-recognized" title="Permanent link">&para;</a></h3>
-<p>Column names are auto-detected (EyeLink, Tobii, SMI, Pupil Labs, Gazepoint, OGAMA and
-snake_case spellings). When one isn't, <code>render</code> stops and prints which field it
+<p>Column names are auto-detected (EyeLink, Tobii, SMI, Pupil Labs, Gazepoint, OGAMA,
+popEye and snake_case spellings). When one isn't, <code>render</code> stops and prints which field it
 could not find, the names it looked for, the columns your table has, and a
 mapping to start from. Pass that mapping back as JSON, inline or as a path to
 a <code>.json</code> file, with <code>--word-schema</code> (the <code>--words</code> table) and/or
@@ -4116,7 +4116,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--words</code></td>
 <td><code>PATH [PATH ...]</code></td>
 <td>—</td>
-<td>The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX or XLS, or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs and snake_case names. Several paths, or a quoted glob, are stacked into one table.</td>
+<td>The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX, XLS or R data (.rda, .RData, .rds), or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs, popEye and snake_case names. Several paths, or a quoted glob, are stacked into one table.</td>
 </tr>
 <tr>
 <td><code>--fixations</code></td>

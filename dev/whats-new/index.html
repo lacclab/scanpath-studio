@@ -2739,6 +2739,8 @@
 <li>Numbers a table writes for "no value", such as -99, can be read as missing: the import names a code it finds, and <em>Missing-value codes</em>, <code>missing_codes=</code> and <code>--missing-code</code> set them.</li>
 <li>The import says how many rows are exact copies of earlier ones and can leave them out (<em>Remove repeated rows</em>, <code>drop_repeated_rows=True</code>, <code>--drop-repeated-rows</code>); the trial check no longer blames the Trial ID for them.</li>
 <li>Text files separated by spaces, without column names, or in another encoding can be imported: <em>File format</em> under each upload sets this with a preview, as do <code>delimiter=</code>, <code>header=</code>, <code>encoding=</code> and <code>--delimiter</code>, <code>--no-header</code>, <code>--encoding</code>; <code>.dat</code> files are accepted, and a file that is not UTF-8 is pointed out.</li>
+<li>The columns of popEye's fixation report (<code>uniform_id</code>, <code>trialid</code>, <code>itemid</code>, <code>fixid</code>, <code>start</code>, <code>dur</code>, <code>xs</code>, <code>ys</code>, <code>ianum</code>) are recognized on import.</li>
+<li>R data files (<code>.rda</code>, <code>.RData</code>, <code>.rds</code>) can be imported directly, in the app, Python and the command line: from a saved workspace each row reads its own table, and a list of tables with the same columns is read as one.</li>
 </ul>
 <h3 id="exec-20--changed">Changed<a class="headerlink" href="#exec-20--changed" title="Permanent link">&para;</a></h3>
 <ul>

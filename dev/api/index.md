@@ -152,7 +152,7 @@ Load and normalize a Words table, a Fixations table, or both.
 
 Columns keep the names your files give them: `CURRENT_FIX_DURATION`, not `duration_ms`. A column Scanpath Studio built, converted, computed or changed keeps its internal name, and `data.column_names` records what every column was called. Every API function takes these frames, and every column option (`color_by=`, the hover fields …) takes either name.
 
-Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs, OGAMA and snake_case names. Normalization keeps the mapped fields and the recognized optional ones (eye, EyeLink's interest-area measures, linguistic features …) and drops the rest, unless `keep_columns` names them.
+Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs, OGAMA, popEye and snake_case names. Normalization keeps the mapped fields and the recognized optional ones (eye, EyeLink's interest-area measures, linguistic features …) and drops the rest, unless `keep_columns` names them.
 
 Set `include_source_cells=True` to inspect original fixation cells with `data.explain_fixation(participant, trial, order)`. It reports file data rows, parsed values, units and word assignments. Original cells are private columns of that opt-in fixation frame.
 
@@ -164,7 +164,7 @@ Set `include_source_cells=True` to inspect original fixation cells with `data.ex
 
 Parameters:
 
-- **`words`** (`TablesLike | None`, default: `None` ) – The Words table, one word box per row: a DataFrame; a .csv, .tsv, .txt, .tab, .parquet, .feather, .xlsx or .xls file, or a .zip of them; a glob pattern; or a list of paths. Several files (one per participant and/or text) are concatenated, with each file's stem in a source_file column.
+- **`words`** (`TablesLike | None`, default: `None` ) – The Words table, one word box per row: a DataFrame; a .csv, .tsv, .txt, .tab, .parquet, .feather, .xlsx or .xls file, an R data file (.rda, .RData or .rds), or a .zip of them; a glob pattern; or a list of paths. Several files (one per participant and/or text) are concatenated, with each file's stem in a source_file column.
 - **`fixations`** (`TablesLike | None`, default: `None` ) – The Fixations table, in any form words takes.
 - **`word_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column name for the Words table, replacing auto-detection. Start from propose_schema. Set word_order to "@rows" or a position column to use exact Word IDs as labels. Omit it for automatic ordering.
 - **`fix_schema`** (`dict[str, Any] | None`, default: `None` ) – The same for the Fixations table.
@@ -396,7 +396,7 @@ Nothing is broadcast onto the words or fixations frames. Use `scanpath_studio.me
 
 Parameters:
 
-- **`table`** (`TablesLike`) – A DataFrame, or a path or glob to a CSV, TSV, Parquet or Excel file, or a list of them, stacked into one table. It holds an ID column plus anything known about each participant (native_language, age, a comprehension score).
+- **`table`** (`TablesLike`) – A DataFrame, or a path or glob to a CSV, TSV, Parquet, Excel or R data file, or a list of them, stacked into one table. It holds an ID column plus anything known about each participant (native_language, age, a comprehension score).
 - **`id_column`** (`str | None`, default: `None` ) – The participant ID column. Defaults to the first recognized spelling (participant_id, subject, RECORDING_SESSION_LABEL, …).
 - **`participants`** (`DataFrame | list[Any] | None`, default: `None` ) – A normalized frame or a list of IDs to validate the join against. The result's .report then names the participants missing from either side.
 

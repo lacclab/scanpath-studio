@@ -77,6 +77,7 @@ from .constants import (
     SYNTHETIC_CHOICE,
     VIEW_DATA,
     VIEW_SCANPATH,
+    builtin_source,
     builtin_token,
     drift_correction_enabled,
     plural,
@@ -1422,11 +1423,14 @@ def _demo_compare_selection(compare: dict[str, Any]) -> dict[str, Any]:
     B's dataset; none means A's."""
     from .data_source import THIS_DATASET
 
-    source = builtin_token(
-        compare.get("source"), lambda: own_dataset_names(st.session_state)
-    )
-    open_is_demo = current_dataset_token(st.session_state) == DEMO_CHOICE
-    demo = source == DEMO_CHOICE or (source in (None, THIS_DATASET) and open_is_demo)
+    source = compare.get("source")
+    if source in (None, THIS_DATASET):
+        demo = current_dataset_token(st.session_state) == DEMO_CHOICE
+    else:
+        demo = (
+            builtin_source(source, lambda: own_dataset_names(st.session_state))
+            == DEMO_CHOICE
+        )
     return _with_demo_screen(compare, demo=demo)[0]
 
 

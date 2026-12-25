@@ -25,10 +25,11 @@ it on first use, as one archive pinned by its size and SHA-256 (`sample_store.py
 `datasets.download_sample_data`). Users see it as **Sample data**
 (`constants.SAMPLE_DATA_NAME`); its token, `DEMO_CHOICE` (`"Bundled demo"`),
 keys annotation stores, saved sessions and `?source=demo` links. A name read
-back from a user's file goes through `constants.builtin_token`, which takes
-either, unless one of the user's own datasets is listed under it (saved before
-the name was reserved): then the name means theirs. The app's own token is
-compared exactly (`corpora.citation_key`), never through it.
+back from a user's file goes through `constants.builtin_source` (or
+`builtin_token`, which keeps a name that is no built-in's), which takes either,
+unless one of the user's own datasets is listed under it (saved before the name
+was reserved): then the name means theirs. The app's own token is compared
+exactly (`corpora.citation_key`), never through it.
 
 ## Architecture
 

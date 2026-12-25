@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import pytest
 
+from scanpath_studio.session_keys import FIXATION_FLAG_TAGS, HIGHLIGHT_TAGS
 from tests.conftest import APP_SCRIPT, editor_owners
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -107,11 +108,14 @@ def test_garbage_colours_are_dropped_with_a_warning():
             assert at.session_state[state_key] != "zzz", param
 
 
+_ANY_TAG = {FIXATION_FLAG_TAGS, HIGHLIGHT_TAGS}
+
+
 def _choice_params() -> dict[str, str]:
     """``url param → session key`` for every link param whose control offers a
     closed set of options (`_checked_keys`). A param of a
     feature this build has off is ignored silently, by design, so it is left
-    out."""
+    out, and so is a list of tags, which takes any text."""
     from scanpath_studio.settings_kinds import LINK_PARAMS
     from scanpath_studio.view_links import GATED_URL_PARAMS
 
@@ -119,7 +123,7 @@ def _choice_params() -> dict[str, str]:
     return {
         url_key: state_key
         for url_key, state_key in LINK_PARAMS.items()
-        if state_key in checked
+        if state_key in checked - _ANY_TAG
         and (url_key not in GATED_URL_PARAMS or GATED_URL_PARAMS[url_key]())
     }
 
@@ -317,13 +321,18 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "cmp2_fixclass_long_mode": _NO_EXTRAS,
     "cmp2_fixclass_blink_mode": _NO_EXTRAS,
     "cmp2_fixclass_oob_mode": _NO_EXTRAS,
+    "cmp2_fixclass_flagged_mode": _NO_EXTRAS,
+    "cmp2_fixclass_tagged_mode": _NO_EXTRAS,
     "cmp3_saccade_classes": _NO_EXTRAS,
     "cmp3_fixclass_short_mode": _NO_EXTRAS,
     "cmp3_fixclass_long_mode": _NO_EXTRAS,
     "cmp3_fixclass_blink_mode": _NO_EXTRAS,
     "cmp3_fixclass_oob_mode": _NO_EXTRAS,
+    "cmp3_fixclass_flagged_mode": _NO_EXTRAS,
+    "cmp3_fixclass_tagged_mode": _NO_EXTRAS,
     "global_palette": "the palette is a row of tiles (buttons), not a menu",
     "global_marker_size_scale": "its control writes the key from a callback",
+    "global_highlight_tags": "drawn only while the tagged words are highlighted",
     "global_critical_span_style": "drawn only while a highlight column is on",
     "export_figure_width_unit": "the Export subtab's print size",
     "single_data_panel": "drawn only while the data panel is open",
@@ -391,7 +400,9 @@ def _refused_menu_values(offered: dict[str, list]) -> dict[str, list]:
     for key, options in offered.items():
         parse = partial(sanitize_session_value, key)
         values = (
-            [[option] for option in options] if key.endswith("_classes") else options
+            [[option] for option in options]
+            if key.endswith("_classes") or key in _ANY_TAG
+            else options
         )
         dropped = [value for value in values if not _reads_back(parse, value)]
         if dropped:

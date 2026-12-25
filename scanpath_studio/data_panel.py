@@ -31,6 +31,7 @@ import pandas as pd
 import streamlit as st
 
 from . import chart_axes, context_menu, ui_mode
+from .annotation_highlights import drawn_parts
 from .annotations import (
     Key,
     annotate_items,
@@ -54,6 +55,7 @@ from .figure_style import (
 )
 from .icons import ICONS, spoken
 from .item_annotations import (
+    ANNOTATED_COLUMNS,
     FIXATIONS,
     WORDS,
     Change,
@@ -734,9 +736,11 @@ export default function (component) {
                   'stroke-width': 2.5, 'stroke-dasharray': '4 3' });
     };
     const marked = (kind) => {
-      const { flagged = [], tagged = [] } = (d.menu_marks || {})[kind] || {};
-      const rows = new Map(tagged.map((row) => [row, false]));
-      for (const row of flagged) rows.set(row, true);
+      const { flagged = [], tagged = [], flagged_drawn = [], tagged_drawn = [] } =
+        (d.menu_marks || {})[kind] || {};
+      const rows = new Map();
+      for (const row of tagged) if (!tagged_drawn.includes(row)) rows.set(row, false);
+      for (const row of flagged) if (!flagged_drawn.includes(row)) rows.set(row, true);
       return rows;
     };
     const markedWords = d.spatial ? marked('words') : new Map();
@@ -2100,6 +2104,13 @@ def _marked_rows(kind: str, items: list[Item], reading: Key) -> dict[str, list[i
     return {
         "flagged": [row for row, mark in enumerate(found) if mark and mark["flagged"]],
         "tagged": [row for row, mark in enumerate(found) if mark and mark["tags"]],
+        # What the figure marks itself, so gets no outline of the page's.
+        **{
+            f"{part}_drawn": [
+                row for row, mark in enumerate(found) if part in drawn_parts(kind, mark)
+            ]
+            for part in ANNOTATED_COLUMNS
+        },
     }
 
 

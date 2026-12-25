@@ -269,5 +269,23 @@
    "selected_word_color": "#FFC400",
    "selected_word_style": "Shade box"
   }
+ },
+ {
+  "implied": {
+   "cmp_b_fixclass_flagged_mode": "Off",
+   "cmp_b_fixclass_tagged_mode": "Off",
+   "cmp_c_fixclass_flagged_mode": "Off",
+   "cmp_c_fixclass_tagged_mode": "Off",
+   "cmp_d_fixclass_flagged_mode": "Off",
+   "cmp_d_fixclass_tagged_mode": "Off"
+  },
+  "settings": {
+   "fixclass_flagged_color": "#D55E00",
+   "fixclass_flagged_mode": "Off",
+   "fixclass_flagged_symbol": "circle-open",
+   "fixclass_tagged_color": "#009E73",
+   "fixclass_tagged_mode": "Off",
+   "fixclass_tagged_symbol": "triangle-down-open"
+  }
  }
 ]

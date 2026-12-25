@@ -35,6 +35,8 @@ from . import column_names as cn
 from . import context_menu, dialogs, presets, rail_settings
 from .alignment import OPTIONS as ALIGN_OPTIONS
 from .alignment import method_label as align_method_label
+from .annotation_highlights import annotated_with, readable_rules, word_highlight_drawn
+from .annotations import known_item_tags
 from .constants import (
     DEMO_CHOICE,
     RAW_GAZE_LINK_FOR_KEY,
@@ -47,9 +49,7 @@ from .constants import (
 )
 from .crash_report import guarded
 from .data import (
-    display_mask,
     frame_fingerprint,
-    user_columns,
 )
 from .data_panel import select_aois
 from .data_source import (
@@ -75,6 +75,7 @@ from .figure_fields import bounds as field_bounds
 from .figure_fields import default as field_default
 from .figure_mode import Mode
 from .figure_style import (
+    ANNOTATED_WORDS,
     BACKGROUND_PRESETS,
     BG_CHOICES,
     BG_CUSTOM_CHOICE,
@@ -121,6 +122,7 @@ from .figure_style import (
     DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_FLAG_CATEGORIES,
+    FIXATION_FLAG_LOOKS,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
     FIXATION_FLAG_THRESHOLD_BOUNDS,
@@ -140,7 +142,6 @@ from .figure_style import (
     MAX_COMPARE_SCANPATHS,
     NO_SACCADE_TYPES,
     ORDER_FONT_SIZE_BOUNDS,
-    OUT_OF_TEXT_COLOR,
     PALETTES,
     RAW_GAZE_COLOR_MODES,
     SACCADE_ARROW_SIZE_BOUNDS,
@@ -171,9 +172,17 @@ from .figure_style import (
     palette_tile_key,
 )
 from .icons import ICONS, icons_to_html, md_literal, spoken
+from .item_annotations import (
+    ANNOTATED_COLUMNS,
+    FLAGGED_COLUMN,
+    TAGS_COLUMN,
+    WORDS,
+    own_columns,
+)
 from .measures import has_durations
 from .phrases_ui import render_phrase
 from .plot_navigation import detail_section, render_setting_finder
+from .plots import highlighted_words
 from .rail_form import (
     POPOVER_LABEL_W,
     RANGE_W,
@@ -197,11 +206,13 @@ from .session_keys import (
     COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
+    FIXATION_FLAG_TAGS,
     GLOBAL_FIXATION_OPACITY,
     GLOBAL_ORDER_FONT_COLOR,
     GLOBAL_ORDER_FONT_SIZE,
     GLOBAL_ORDER_LABEL_POSITION,
     GLOBAL_SACCADE_OPACITY,
+    HIGHLIGHT_TAGS,
     LEGEND_PARAMS,
     PARAM_LINK_DEFAULTS,
     SHARE_FLOAT_RANGE_PARAMS,
@@ -817,20 +828,16 @@ _VIZ_WIDGET_DEFAULTS = {
     # the chosen symbol+colour, Hide hides them from the plot only (reading
     # measures and export tables are untouched). Short/long thresholds in ms
     # follow eyekit's discard_short (~80) / discard_long (~800).
-    "global_fixclass_short_mode": "Off",
+    **{
+        f"global_fixclass_{category}_{part}": value
+        for category, (symbol, color) in FIXATION_FLAG_LOOKS.items()
+        for part, value in (("mode", "Off"), ("symbol", symbol), ("color", color))
+    },
     "global_fixclass_short_threshold_ms": 80,
-    "global_fixclass_short_symbol": "triangle-up-open",
-    "global_fixclass_short_color": "#ff7f0e",
-    "global_fixclass_long_mode": "Off",
     "global_fixclass_long_threshold_ms": 800,
-    "global_fixclass_long_symbol": "square-open",
-    "global_fixclass_long_color": "#9467bd",
-    "global_fixclass_oob_mode": "Off",
-    "global_fixclass_oob_symbol": "x",
-    "global_fixclass_oob_color": OUT_OF_TEXT_COLOR,
-    "global_fixclass_blink_mode": "Off",
-    "global_fixclass_blink_symbol": "diamond-open",
-    "global_fixclass_blink_color": "#17becf",
+    # The tags *Tagged* fixations and words are marked by; none is any tag.
+    FIXATION_FLAG_TAGS: [],
+    HIGHLIGHT_TAGS: [],
     # Single-trial fixation-index window (start, end over `order_in_trial`)
     # for the main scanpath plot. `None` = full trial; the real bounds depend on
     # the selected trial's fixation count, so `_render_fix_range_slider`
@@ -889,10 +896,22 @@ _VIZ_WIDGET_DEFAULTS = {
 }
 
 
+#: Why a rule on annotated fixations can't be chosen.
+_NO_ANNOTATED = {
+    "flagged": "Flag a fixation first: right-click it in the figure.",
+    "tagged": "Tag a fixation first: right-click it in the figure.",
+}
+_FOREIGN_ANNOTATIONS = (
+    "This scanpath is from another dataset, whose annotations are not read here."
+)
+
+
 def _available_fixation_rules(
-    fixations: pd.DataFrame | None, *, has_words: bool
+    fixations: pd.DataFrame | None, *, has_words: bool, foreign: bool = False
 ) -> set[str]:
-    """Flag rules whose source fields are available for this reading."""
+    """Flag rules whose source fields are available for this reading, and those
+    on the dataset's annotated fixations. ``foreign`` is a compared reading
+    from another dataset, whose annotations are not read."""
     if fixations is not None and fixations.empty:
         return set()
     unavailable = set()
@@ -910,6 +929,7 @@ def _available_fixation_rules(
             unavailable.update(("short", "long"))
     if not has_words:
         unavailable.add("oob")
+    unavailable |= ANNOTATED_COLUMNS.keys() - readable_rules(fixations, foreign=foreign)
     return set(FIXATION_FLAG_CATEGORIES) - unavailable
 
 
@@ -922,10 +942,12 @@ def _render_fixation_cleaning(
     show_markers: bool = True,
     secondary_available: set[str] | None = None,
     selection_gate: str | None = None,
+    foreign: bool = False,
 ) -> None:
-    """Show the four fixation rules and the fixations picked by hand, with
+    """Show the fixation rules and the fixations picked by hand, with
     marker styling shared by A and B. ``selection_gate`` is why this view marks
-    no picked fixation, if it doesn't."""
+    no picked fixation, if it doesn't. ``foreign`` is a compared reading from
+    another dataset."""
     ss = st.session_state
     # Separating the marker styles leaves enough room to show each rule and
     # its threshold even in the narrower comparison tabs.
@@ -940,15 +962,31 @@ def _render_fixation_cleaning(
         "saccade lines and static heatmaps still use the fixation.",
         muted=True,
     )
-    row_label(
-        head[2], "Cutoff (ms)", "Shorter than or longer than this duration.", muted=True
-    )
+    if prefix == "global":
+        row_label(
+            head[2],
+            "Cutoff (ms) or tags",
+            "Shorter than or longer than this duration, or tagged with one of these "
+            "tags. No tag chosen is any tag.",
+            muted=True,
+        )
+    else:
+        row_label(
+            head[2],
+            "Cutoff (ms)",
+            "Shorter than or longer than this duration.",
+            muted=True,
+        )
+    unmarked = ANNOTATED_COLUMNS.keys() - available
     layer_disabled, _ = current_form().grey(disabled, None)
     for category, spec in FIXATION_FLAG_CATEGORIES.items():
         label = spec.label
         rule_disabled = layer_disabled or category not in available
         cols = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
-        row_label(cols[0], label, spec.help)
+        reason = None
+        if category in unmarked:
+            reason = _FOREIGN_ANNOTATIONS if foreign else _NO_ANNOTATED[category]
+        row_label(cols[0], label, gated_help(spec.help, reason))
         mode = edit_model(
             cols[1].selectbox,
             f"{label} fixations",
@@ -969,13 +1007,17 @@ def _render_fixation_cleaning(
                 disabled=rule_disabled or mode == "Off",
                 label_visibility="collapsed",
             )
+        elif category == "tagged" and prefix == "global":
+            _tag_picker(
+                cols[2], FIXATION_FLAG_TAGS, disabled=rule_disabled or mode == "Off"
+            )
 
     if prefix != "global":
         if any(
             ss.get(f"{prefix}_fixclass_{cat}_mode") == "Highlight"
             for cat in FIXATION_FLAG_CATEGORIES
         ):
-            st.caption("Reading A’s highlight markers apply to every reading.")
+            st.caption("Reading A’s highlight markers and tags apply to every reading.")
         return
 
     with detail_section("Highlight markers", key="plot_detail_highlight_markers"):
@@ -1046,6 +1088,20 @@ def _render_fixation_cleaning(
             disabled=selection_gate is not None,
             label_visibility="collapsed",
         )
+
+
+def _tag_picker(host: DeltaGenerator, key: str, *, disabled: bool) -> None:
+    """Which tags a *Tagged* highlight marks: none chosen is any tag."""
+    chosen = st.session_state.get(key) or []
+    edit_model(
+        host.multiselect,
+        "Tags to mark" if key == FIXATION_FLAG_TAGS else "Word tags to mark",
+        options=sorted({*known_item_tags(), *chosen}),
+        key=key,
+        placeholder="Any tag",
+        disabled=disabled,
+        label_visibility="collapsed",
+    )
 
 
 def _selection_gate(facts: _RailFacts) -> str | None:
@@ -2840,7 +2896,7 @@ def color_field_options(trial_fixations: pd.DataFrame) -> list[str]:
     # such as condition. Identity, geometry and raw word text stay out.
     fields += [
         col
-        for col in user_columns(trial_fixations)
+        for col in own_columns(trial_fixations)
         if col not in fields
         and col not in _COLOR_BY_EXCLUDED
         and (
@@ -2889,7 +2945,7 @@ def hover_field_options(
             "saccade_amplitude",
         ]
     )
-    available = user_columns(frame)
+    available = own_columns(frame)
     if words and {"x", "y", "height"} <= set(frame.columns):
         available.append("line_idx")  # geometry-derived in plots._word_label_hover
     result: list[str] = []
@@ -2941,7 +2997,7 @@ def numeric_field_options(
     """Chart axes available across the fixations and recorded samples."""
     fields: list[str] = [
         col
-        for col in user_columns(trial_fixations)
+        for col in own_columns(trial_fixations)
         if col != charts.ELAPSED and pd.api.types.is_numeric_dtype(trial_fixations[col])
     ]
     if _axis_clock_available(trial_fixations, frame_fingerprint(trial_fixations)):
@@ -2975,12 +3031,17 @@ def highlight_column_options(words: pd.DataFrame | None) -> list[str]:
     """Boolean word columns offered in the 'Highlight words by' selector.
 
     The OneStop answer/distractor spans lead, followed by any other boolean
-    column in the words frame. Empty when there's nothing to highlight."""
+    column in the words frame, then the flagged and the tagged words while the
+    dataset has any. Empty when there's nothing to highlight."""
     if words is None or words.empty:
         return []
     cols = [c for c in _PREFERRED_HIGHLIGHT_FIELDS if c in words.columns]
-    for col in user_columns(words):
+    for col in own_columns(words):
         if col not in cols and pd.api.types.is_bool_dtype(words[col]):
+            cols.append(col)
+    annotated = annotated_with(WORDS)
+    for col, kind in ((FLAGGED_COLUMN, "flagged"), (TAGS_COLUMN, "tagged")):
+        if kind in annotated or col in words.columns:
             cols.append(col)
     return cols
 
@@ -4517,6 +4578,7 @@ def render_compare_filters(
     status: DeltaGenerator | None = None,
     words: pd.DataFrame | None = None,
     slot: int = 1,
+    foreign: bool = False,
 ) -> None:
     """One later scanpath's tab of the Filters & highlights section: B's
     (``slot`` 1), C's (2) or D's (3).
@@ -4528,6 +4590,7 @@ def render_compare_filters(
     value rides the reading's own keys (``cmp{slot}_*`` —
     ``session_keys.compare_filter_state_keys`` — and its window,
     ``single_compare_fix_range`` for B), so the readings are filtered apart.
+    ``foreign`` is a reading from another dataset.
     """
     if host is None:
         return
@@ -4573,7 +4636,9 @@ def render_compare_filters(
                 available=_available_fixation_rules(
                     compare_fixations,
                     has_words=words is None or charts.has_word_boxes(words),
+                    foreign=foreign,
                 ),
+                foreign=foreign,
                 show_markers=markers,
                 disabled=not (markers or ((mode.animates or chart) and lines)),
             )
@@ -4979,15 +5044,7 @@ def _legends_drawn(
         != "relative",
         "highlight": not chart_axes
         and bool(ss.get("global_highlight_column"))
-        and bool(ss.get("global_show_stimulus", True))
-        and (
-            (
-                ss.get("global_critical_span_style", "None")
-                in ("Mark text", "Underline")
-                and bool(ss.get("global_show_word_labels", True))
-            )
-            or (ss.get("global_critical_span_style") == "Mark border")
-        ),
+        and word_highlight_drawn(ss),
     }
     return [kind for kind in LEGEND_KINDS if kinds[kind]]
 
@@ -6816,7 +6873,9 @@ def _draw_fixation_filters(
             comparing=facts.mode.compares,
             show_markers=show_markers,
             secondary_available=_available_fixation_rules(
-                facts.b_fix, has_words=facts.b_has_words
+                facts.b_fix,
+                has_words=facts.b_has_words,
+                foreign=bool(facts.secondary.get("dataset")),
             )
             if rows.fix.shown and facts.secondary_markers
             else None,
@@ -7254,7 +7313,11 @@ def _draw_word_highlight_rows(
     if facts.highlight_options:
         highlight_labels = cn.active(st.session_state, "words").option_labels(
             facts.highlight_options
-        )
+        ) | {
+            column: name.capitalize()
+            for column, name in ANNOTATED_WORDS.items()
+            if column in facts.highlight_options
+        }
         # Nothing is seeded outside the demo, and an unseeded
         # selectbox would otherwise pick its first option itself.
         unseeded: dict[str, Any] = (
@@ -7272,6 +7335,12 @@ def _draw_word_highlight_rows(
             placeholder="Choose a column",
             **unseeded,
         )
+        if st.session_state.get("global_highlight_column") == TAGS_COLUMN:
+            _tag_picker(
+                form.sub("Tags", "Mark the words with one of these tags, or any tag."),
+                HIGHLIGHT_TAGS,
+                disabled=span_off_disabled,
+            )
     style_help = (
         "**Mark text** colors the span's words (needs **Text** on). "
         "**Mark border** outlines the span. **Underline** draws a line beneath each marked word in its text color (needs **Text** on)."
@@ -7343,10 +7412,9 @@ def _draw_phrase_rows(words: pd.DataFrame | None, *, span_on: bool) -> None:
     """Use the same per-word mask as the plot, scoped to the visible passage."""
     if words is not None and not words.empty:
         column = st.session_state.get("global_highlight_column")
-        if span_on and column in words:
-            rows = (
-                display_mask(words[column]).to_numpy(dtype=bool).nonzero()[0].tolist()
-            )
+        marked = highlighted_words(words, column, st.session_state.get(HIGHLIGHT_TAGS))
+        if span_on and marked is not None:
+            rows = marked.to_numpy(dtype=bool).nonzero()[0].tolist()
             st.button(
                 "Select highlighted AOIs",
                 on_click=select_aois,

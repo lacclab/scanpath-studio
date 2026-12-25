@@ -58,9 +58,9 @@ from .figure_style import (
     DEFAULT_TITLE_FONT_SIZE,
     DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
+    FIXATION_FLAG_LOOKS,
     LEGEND_ARRANGEMENT_LABELS,
     LEGEND_KINDS,
-    OUT_OF_TEXT_COLOR,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
@@ -80,7 +80,9 @@ from .session_keys import (
     DESIGN_FLOAT_PARAMS,
     DESIGN_INT_PARAMS,
     DESIGN_TOGGLE_PARAMS,
+    FIXATION_FLAG_TAGS,
     GLOBAL_FIXATION_OPACITY,
+    HIGHLIGHT_TAGS,
 )
 
 #: The rail's design choices that set a figure field of the same name,
@@ -159,6 +161,7 @@ VIZ_FIELDS = (
     "heatmap_colorscale",
     "critical_span_style",
     "highlight_column",
+    "highlight_tags",
     "saccade_color",
     "saccade_width",
     "saccade_opacity",
@@ -256,40 +259,25 @@ def snippet_settings_at_api_defaults(settings: dict[str, Any]) -> dict[str, Any]
 
 def fixation_flags(ss: Mapping[Any, Any], prefix: str = "global") -> dict[str, Any]:
     """Build the ``fixation_flags`` dict the figure builder consumes from the
-    ``global_fixclass_*`` session keys. One entry per category; ``oob`` and
-    ``blink`` have no threshold.
+    ``global_fixclass_*`` session keys. One entry per category; only ``short``
+    and ``long`` have a threshold, and only ``tagged`` has tags.
 
     ``prefix="cmp1"`` is scanpath B's set — its own modes and thresholds,
-    A's markers and colours (see ``_render_fixation_cleaning``) — and
+    A's markers, colours and tags (see ``_render_fixation_cleaning``) — and
     ``"cmp2"`` / ``"cmp3"`` C's and D's."""
-    return {
-        "short": {
-            "mode": ss.get(f"{prefix}_fixclass_short_mode", "Off"),
-            "threshold_ms": float(
-                ss.get(f"{prefix}_fixclass_short_threshold_ms") or 80
-            ),
-            "symbol": ss.get("global_fixclass_short_symbol") or "triangle-up-open",
-            "color": ss.get("global_fixclass_short_color") or "#ff7f0e",
-        },
-        "long": {
-            "mode": ss.get(f"{prefix}_fixclass_long_mode", "Off"),
-            "threshold_ms": float(
-                ss.get(f"{prefix}_fixclass_long_threshold_ms") or 800
-            ),
-            "symbol": ss.get("global_fixclass_long_symbol") or "square-open",
-            "color": ss.get("global_fixclass_long_color") or "#9467bd",
-        },
-        "oob": {
-            "mode": ss.get(f"{prefix}_fixclass_oob_mode", "Off"),
-            "symbol": ss.get("global_fixclass_oob_symbol") or "x",
-            "color": ss.get("global_fixclass_oob_color") or OUT_OF_TEXT_COLOR,
-        },
-        "blink": {
-            "mode": ss.get(f"{prefix}_fixclass_blink_mode", "Off"),
-            "symbol": ss.get("global_fixclass_blink_symbol") or "diamond-open",
-            "color": ss.get("global_fixclass_blink_color") or "#17becf",
-        },
-    }
+    flags: dict[str, Any] = {}
+    for category, (symbol, color) in FIXATION_FLAG_LOOKS.items():
+        flags[category] = {
+            "mode": ss.get(f"{prefix}_fixclass_{category}_mode", "Off"),
+            "symbol": ss.get(f"global_fixclass_{category}_symbol") or symbol,
+            "color": ss.get(f"global_fixclass_{category}_color") or color,
+        }
+    for category, threshold in (("short", 80), ("long", 800)):
+        flags[category]["threshold_ms"] = float(
+            ss.get(f"{prefix}_fixclass_{category}_threshold_ms") or threshold
+        )
+    flags["tagged"]["tags"] = list(ss.get(FIXATION_FLAG_TAGS) or [])
+    return flags
 
 
 def ordered_saccade_classes(ss: Mapping[Any, Any], key: str) -> list[str]:
@@ -568,6 +556,7 @@ def resolve_settings(
         or DEFAULT_HEATMAP_COLORSCALE,
         critical_span_style=critical_span_style,
         highlight_column=highlight_column,
+        highlight_tags=list(ss.get(HIGHLIGHT_TAGS) or []) or None,
         saccade_color=ss.get("global_saccade_color", SACCADE_COLOR),
         saccade_style=ss.get("global_saccade_style") or "Solid",
         saccade_width=float(ss.get("global_saccade_width") or DEFAULT_SACCADE_WIDTH),

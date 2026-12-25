@@ -20,7 +20,7 @@ def test_substantive_transformations_trigger_label_but_cosmetics_do_not():
     assert "schematic saccade arcs" in illustration_reasons(
         {"saccade_render_mode": "Arc"}
     )
-    assert "flagged fixations hidden" in illustration_reasons(
+    assert "some fixations hidden" in illustration_reasons(
         {"fixation_flags": {"short": {"mode": "Hide"}}}
     )
 

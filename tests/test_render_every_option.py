@@ -138,6 +138,7 @@ NON_DEFAULT = {
     "saccade_source": "Recorded",
     "critical_span_style": "Mark border",
     "highlight_column": "is_in_aspan",
+    "highlight_tags": ("Target",),
     "text_color": "#333333",
     "highlight_text_color": "#444444",
     "span_border_color": "#555555",
@@ -376,6 +377,7 @@ _COMPARE = ["--compare-participant", OTHER[0], "--compare-trial", OTHER[1]]
         (["--span-border-color", "#555555"], "span_border_color", "#555555"),
         (["--selected-fixations", "2,3"], "selected_fixations", ["2", "3"]),
         (["--selected-words", '["4", "5"]'], "selected_words", ["4", "5"]),
+        (["--highlight-tags", "Target,Review"], "highlight_tags", ["Target", "Review"]),
         (["--selected-word-style", "mark-text"], "selected_word_style", "Mark text"),
         (["--background-color", "#fafafa"], "background_color", "#fafafa"),
         (["--line-spacing", "2.5"], "line_spacing", 2.5),
@@ -501,6 +503,8 @@ _NOT_WRITTEN_ALONE = {
     "saccade_class_colors": "merged into --saccade-type-color pairs, checked in "
     "test_each_static_flag_reaches_its_keyword",
     "style_b": "a single replay writes a reduced --style-b spec",
+    "highlight_tags": "written only beside a highlight of the tagged words, which "
+    "test_the_command_highlights_the_chosen_tags checks",
 }
 
 

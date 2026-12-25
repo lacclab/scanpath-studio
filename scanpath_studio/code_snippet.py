@@ -50,6 +50,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from types import CodeType
 from typing import Any, SupportsFloat, SupportsInt, assert_never, cast, overload
+from urllib.parse import quote
 
 from .column_names import encode_field_list
 from .compared_readings import ComparedReading
@@ -81,6 +82,7 @@ from .figure_fields import (
 )
 from .figure_mode import Mode
 from .figure_style import FIXATION_DURATION_FLAGS
+from .item_annotations import ANNOTATED_COLUMNS, TAGS_COLUMN, highlighted_kinds
 from .selection import write_names
 from .view_request import Comparison, ViewRequest
 
@@ -262,7 +264,7 @@ def kept_columns(settings: dict[str, Any]) -> list[str]:
         value = settings.get(option)
         values = value if isinstance(value, (list, tuple)) else [value]
         named += [str(v) for v in values if isinstance(v, str) and v]
-    known = _loader_columns()
+    known = _loader_columns() | set(ANNOTATED_COLUMNS.values())
     return list(dict.fromkeys(c for c in named if c not in known))
 
 
@@ -963,6 +965,7 @@ UNPUBLISHED_SETTINGS = frozenset({"connector_y"})
 #: a megabyte of base64 that would swamp the snippet and mean nothing on
 #: another machine. It becomes a placeholder path plus a caveat.
 _IMAGE_PLACEHOLDER = "stimulus.png"
+_ANNOTATIONS_PLACEHOLDER = "annotations.json"
 
 
 def _is_data_uri(value: object) -> bool:
@@ -1243,6 +1246,7 @@ def _uniform_fixations(settings: dict[str, Any]) -> bool:
 #: Options whose being inert depends on other settings than their layer's.
 _INERT_WHEN: dict[str, Callable[[dict[str, Any]], bool]] = {
     "saccade_class_colors": lambda settings: not _classes_coloured(settings),
+    "highlight_tags": lambda settings: settings.get("highlight_column") != TAGS_COLUMN,
     "fixation_snap_position": _snap_position_inert,
     **{
         f"selected_{item}_{part}": partial(_nothing_picked, f"selected_{item}s")
@@ -1471,6 +1475,9 @@ def _fixation_flags(
             parts.append(f"symbol={spec['symbol']}")
         if spec.get("color"):
             parts.append(f"color={spec['color']}")
+        if category == "tagged" and spec.get("tags"):
+            tags = "|".join(quote(tag, safe=" ") for tag in spec["tags"])
+            parts.append(f"tags={tags}")
         argv += [flag, ",".join(parts)]
     return argv
 
@@ -1745,6 +1752,7 @@ _EMITTERS_BY_HAND: dict[str, Any] = {
     "fixation_hover_fields": _hover_fields("--fixation-hover-fields"),
     "selected_fixations": _picked_items("--selected-fixations"),
     "selected_words": _picked_items("--selected-words"),
+    "highlight_tags": _picked_items("--highlight-tags"),
     "heatmap_metric": _heatmap_metric,
     "highlight_column": _highlight_column,
     "fixation_flags": _fixation_flags,
@@ -1936,6 +1944,14 @@ def _finds_b_in_samples(state: ViewRequest, source: SnippetSource) -> bool:
         and not second_dataset(state)
         and (state.compare.b.found_in_samples or _raw_gaze_paths(source) is not None)
     )
+
+
+def _reads_annotations(source: SnippetSource, state: ViewRequest) -> bool:
+    """Whether the figure marks flagged or tagged items, which the snippet reads
+    from an exported file."""
+    extras = state.compare.extras if state.compare is not None else ()
+    settings = [state.settings, *(reading.style or {} for reading in extras)]
+    return source.kind != SOURCE_RAW_GAZE and any(map(highlighted_kinds, settings))
 
 
 def _loads_primary_raw_gaze(state: ViewRequest, source: SnippetSource) -> bool:
@@ -2326,6 +2342,11 @@ def _python_loading_lines(
     # A raw-gaze-only source loaded its samples as its data half already.
     if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
         lines.append(_raw_gaze_python(source))
+    if _reads_annotations(source, state):
+        lines.append(
+            "words, fixations = sps.add_annotations("
+            f"words, fixations, {_py(_ANNOTATIONS_PLACEHOLDER)})"
+        )
     if state.eye:
         samples_only = source.kind == SOURCE_RAW_GAZE
         if not samples_only:
@@ -2744,6 +2765,8 @@ def _cli_data_args(
             argv += ["--keep-columns", *keep]
     if _writes_image_folder(source, state):
         argv += _image_folder_cli(source)
+    if _reads_annotations(source, state):
+        argv += ["--annotations", _ANNOTATIONS_PLACEHOLDER]
     return argv
 
 
@@ -3033,6 +3056,12 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
             "Scanpath B's raw gaze was loaded in the app, so the snippet can't "
             f"name its file and loads `{B_RAW_GAZE_PLACEHOLDER}` instead. Point "
             "it at your own table."
+        )
+    if _reads_annotations(source, state):
+        notes.append(
+            "The flags and tags are read from "
+            f"`{_ANNOTATIONS_PLACEHOLDER}`. Save that file from **Data → "
+            "Annotations → Export**."
         )
     if any(
         _is_data_uri(state.settings.get(key))

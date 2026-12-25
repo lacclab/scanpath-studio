@@ -399,7 +399,12 @@ def test_flagging_from_the_figure_names_the_fixation_by_its_id(state):
     store: dict = {}
     with patch("scanpath_studio.annotations.live_store", return_value=store):
         assert _menu_items(["5", "9"]) == {
-            "fixations": {"flagged": [], "tagged": []},
+            "fixations": {
+                "flagged": [],
+                "tagged": [],
+                "flagged_drawn": [],
+                "tagged_drawn": [],
+            },
             # No word here has an id, so its menu offers no annotation.
             "words": None,
         }

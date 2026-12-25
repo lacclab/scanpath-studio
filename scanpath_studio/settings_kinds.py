@@ -56,6 +56,7 @@ from .figure_style import (
     TICK_STEP_BOUNDS,
     canonical_legend_position,
 )
+from .item_annotations import chosen_tags
 from .link_names import LINK_ALIASES, option_name, state_key
 from .selection import read_names, write_names
 
@@ -170,8 +171,14 @@ _FIELD_LIST_PARAMS = (
 )
 
 
-#: The params whose value is a list of picked fixations or words.
-_PICKED_PARAMS = ("selected_fixations", "selected_words")
+#: The params whose value is a list of names (`selection.write_names`): picked
+#: fixations or words, or tags.
+_NAME_LIST_PARAMS = (
+    "selected_fixations",
+    "selected_words",
+    "fixclass_tagged_tags",
+    "highlight_tags",
+)
 
 
 def _saccade_classes_value(value: object) -> list[str]:
@@ -509,6 +516,14 @@ _FIGURE: Mapping[str, Setting | None] = MappingProxyType(
 )
 
 
+def _tag_list(v: object) -> list[str]:
+    """A highlight's stored tags. Anything but text or a list of it is refused:
+    read as no tags, it would mark every tagged item."""
+    if not isinstance(v, (str, list, tuple, set, frozenset)):
+        raise TypeError(f"not a list of tags: {v!r}")
+    return chosen_tags(v)
+
+
 def _words(name: str, what: str) -> Choice:
     """The figure option ``name``'s menu, a link's text read as words."""
     return Choice(ff.choice(name).values, link=Spelling.WORDS, what=what)
@@ -727,6 +742,10 @@ def _settings() -> dict[str, Setting | None]:
             ("single_selected_fixations", "single_selected_words"),
             Custom(read=read_names),
         ),
+        **dict.fromkeys(
+            ("global_fixclass_tagged_tags", "global_highlight_tags"),
+            Custom(read=read_names, check=_tag_list),
+        ),
         "global_selected_word_style": _words("selected_word_style", "word mark"),
         "single_playback_speed": Custom(check=parse_playback_speed),
         "global_heatmap_style": Choice(
@@ -871,7 +890,7 @@ def _encode_list(
 ) -> tuple[str, str] | None:
     """A list of values on the wire: the param that carries it and its text."""
     names = [str(item) for item in value]
-    if key in _PICKED_PARAMS:
+    if key in _NAME_LIST_PARAMS:
         return (key, write_names(names)) if names else None
     if key in _FIELD_LIST_PARAMS:
         fields, as_json = encode_field_list(names)

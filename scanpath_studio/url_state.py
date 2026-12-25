@@ -122,6 +122,7 @@ from .figure_style import (
     default_word_hover_fields,
 )
 from .icons import ICONS, md_literal
+from .item_annotations import clean_tags
 from .link_defaults import latest_version, link_version, shorten
 from .mapping_document import MappingDocument
 from .mapping_ui import claim_mapping
@@ -154,7 +155,9 @@ from .session_keys import (
     EXPORT_PARAMS,
     FIX_RANGE_ALL_TRIALS_PARAM,
     FIX_RANGE_PARAM,
+    FIXATION_FLAG_TAGS,
     GLOBAL_SHOW_FIXATIONS,
+    HIGHLIGHT_TAGS,
     LEGEND_PARAMS,
     LINK_HANDED_OVER_STATE_KEY,
     LINK_SETUP_STATE_KEY,
@@ -2361,9 +2364,11 @@ def _restore_highlighting(restore: _RestoreContext) -> None:
         # The rail's `controls._hold_unavailable` clears this if it isn't a column in the
         # restored-onto data, so it needs no validation against words here.
         restore.put("global_highlight_column", column)
+    if isinstance(tags := highlighting.get("highlight_tags"), list):
+        restore.put(HIGHLIGHT_TAGS, clean_tags(tags))
     flags = highlighting.get("fixation_flags")
     if isinstance(flags, dict):
-        # `blink` too — the writer saves all four categories.
+        # The writer saves every category.
         for cat in FIXATION_FLAG_CATEGORIES:
             spec = flags.get(cat)
             if isinstance(spec, dict):
@@ -2397,6 +2402,8 @@ def _restore_fixation_flag(
     sym = spec.get("symbol")
     if isinstance(sym, str) and sym in FIXATION_FLAG_MARKERS:
         restore.put(f"global_fixclass_{cat}_symbol", sym)
+    if cat == "tagged" and isinstance(spec.get("tags"), list):
+        restore.put(FIXATION_FLAG_TAGS, clean_tags(spec["tags"]))
     restore.put_color(f"global_fixclass_{cat}_color", spec.get("color"))
 
 

@@ -2577,3 +2577,44 @@ def test_a_text_scope_covers_nothing_when_text_ids_are_only_trial_ids():
     assert len(scoped_trials(combos, OneText("t1"))) == 1
     unmapped = combos.assign(**{TEXT_ID_MAPPED: False})
     assert scoped_trials(unmapped, OneText("t1")).empty
+
+
+def test_a_bundle_marks_only_the_reading_the_items_are_in(
+    minimal_combos, minimal_words, minimal_fixations, base_settings
+):
+    pid, tid = minimal_combos.iloc[0][["participant_id", "trial_id"]]
+    content, progress = bulk_export(
+        ExportRequest(
+            minimal_combos,
+            minimal_words,
+            minimal_fixations,
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings=base_settings
+            | {
+                "selected_fixations": ["1"],
+                "picked_items_reading": (str(pid), str(tid), None),
+            },
+        ),
+        ExportOptions(include_png=False, include_svg=False, include_html=True),
+    )
+    assert progress.errors == []
+    with zipfile.ZipFile(io.BytesIO(content)) as bundle:
+        names = bundle.namelist()
+        saved = {
+            name.rsplit("/", 1)[0]: json.loads(bundle.read(name))["selection"]
+            for name in names
+            if name.endswith("plot_config.json")
+        }
+        drawn = {
+            name.rsplit("/", 1)[0]
+            for name in names
+            if name.endswith(".html") and b'"name":"Selected"' in bundle.read(name)
+        }
+    marked = {where for where, view in saved.items() if view["selected_fixations"]}
+    assert len(saved) == len(minimal_combos) > len(marked) == 1
+    assert drawn == marked

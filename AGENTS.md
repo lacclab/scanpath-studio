@@ -147,6 +147,8 @@ scanpath_studio/
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset
 │  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
+│  ├─ selection.py       naming the fixations and words picked by hand, and listing them on a link or command line
+│  ├─ selection_ui.py    Export's and Share's *Include the selection*
 │  ├─ item_annotations.py     the flag and tags on one fixation or word: matching, tables
 │  ├─ item_annotations_ui.py  the dialog that flags and tags them
 │  ├─ phrases.py, phrases_ui.py  session-local phrase underlines for matching passages

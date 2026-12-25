@@ -52,6 +52,9 @@ _NOT_GLOBAL = {
     "fix_index_range_b": "single_compare_fix_range",
     "fix_index_range_c": "single_compare2_fix_range",
     "fix_index_range_d": "single_compare3_fix_range",
+    # So do the fixations and words picked in it.
+    "selected_fixations": "single_selected_fixations",
+    "selected_words": "single_selected_words",
     # It goes with the window, which a stock view keeps.
     "fix_range_all_trials": "single_fix_range_all_trials",
     # Which eye the data is read from: the data's, not a design's, so a stock

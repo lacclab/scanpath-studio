@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, SupportsFloat, TypeGuard, cast
 from urllib.parse import parse_qsl, urlencode
@@ -127,6 +127,8 @@ from .mapping_document import MappingDocument
 from .mapping_ui import claim_mapping
 from .presets import palette_state
 from .readings import reading_key
+from .selection import included_selection, picked_names
+from .selection_ui import render_include_selection
 from .session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_CORPUS_PARAM,
@@ -177,6 +179,8 @@ from .session_keys import (
     PUBLIC_DATASET_CHOICE,
     REPLAY_FIXATIONS_PARAM,
     SAME_DATASET,
+    SELECTION_READING,
+    SELECTION_STATE_KEYS,
     SETUP_PARAMS,
     SETUP_PROVENANCE_PARAM,
     SETUP_PROVENANCE_STATE_KEY,
@@ -207,6 +211,7 @@ from .settings_kinds import (
     BOUNDS,
     HEX_COLOR,
     LINK_PARAMS,
+    MAX_LINK_VALUE_CHARS,
     SETTINGS,
     Bounded,
     Choice,
@@ -657,16 +662,43 @@ _COMPARED_SETTING_KEYS = frozenset(
 )
 
 
+#: The settings a link hands over once, by part: the app removes them itself.
+#: The picked fixations and words belong to the link's reading, and opening
+#: another one clears them.
+_ONCE_PER_LINK: dict[str, frozenset[str]] = {
+    "compared settings": _COMPARED_SETTING_KEYS,
+    "picked items": frozenset(SELECTION_STATE_KEYS.values()),
+}
+
+
+def _linked_values(
+    qp: Mapping[str, str], state_keys: Collection[str]
+) -> tuple[tuple[str, str], ...]:
+    """The link's own values for ``state_keys``, by param."""
+    return tuple(
+        (url_key, str(qp[url_key]))
+        for url_key, state_key in LINK_PARAMS.items()
+        if state_key in state_keys and url_key in qp
+    )
+
+
+def _take_back_linked_picks(qp: Mapping[str, str]) -> dict[str, object]:
+    """Take back the link's picked items, whose reading didn't open, and return
+    them by session key."""
+    return {
+        key: st.session_state.pop(key)
+        for name, key in SELECTION_STATE_KEYS.items()
+        if name in qp and key in st.session_state
+    }
+
+
 def _seed_link_settings(qp: Mapping[str, str]) -> None:
     """Every setting the link carries (`LINK_PARAMS`), each read and held to
     its control's range."""
     snapped_from_link: set[str] = set()
-    compared = tuple(
-        (url_key, str(qp[url_key]))
-        for url_key, state_key in LINK_PARAMS.items()
-        if state_key in _COMPARED_SETTING_KEYS and url_key in qp
-    )
-    compared_handed_over = _link_handed_over("compared settings", compared)
+    once = {part: _linked_values(qp, keys) for part, keys in _ONCE_PER_LINK.items()}
+    taken = [part for part, values in once.items() if _link_handed_over(part, values)]
+    settled = frozenset().union(*(_ONCE_PER_LINK[part] for part in taken))
     for url_key in LINK_PARAMS:
         if url_key not in qp:
             continue
@@ -680,15 +712,16 @@ def _seed_link_settings(qp: Mapping[str, str]) -> None:
         if read is None:
             continue
         state_key, value = read
-        if compared_handed_over and state_key in _COMPARED_SETTING_KEYS:
+        if state_key in settled:
             continue
         if state_key in _SOURCE_SNAPPED_KEYS and state_key not in st.session_state:
             snapped_from_link.add(state_key)
         st.session_state.setdefault(state_key, value)
     # A design or Reset takes these off the URL and Undo puts them back: the
     # link without them is no new link.
-    if compared and not compared_handed_over:
-        _mark_link_handed_over("compared settings", compared)
+    for part, values in once.items():
+        if values and part not in taken:
+            _mark_link_handed_over(part, values)
 
     # A source that declares its own monitor or typeface snaps the canvas
     # and font controls to it the first time it is seeded — on a recipient's
@@ -1291,12 +1324,19 @@ def _trial_miss(
     return TrialMiss(f"{text}: {reason}.", selection if hidden else None)
 
 
+#: Where a hidden reading's selection holds the picked items its link named.
+_PICKS = "picked_items"
+
+
 def clear_filters_and_open(selection: dict[str, Any]) -> None:
     """A miss notice's button: reset the trial filters, then open the reading
-    they hid (a button ``on_click``)."""
+    they hid (a button ``on_click``), with the items its link marks."""
     from .trial_filters_ui import clear_trial_filters
 
     clear_trial_filters()
+    if picks := selection.get(_PICKS):
+        st.session_state.update(picks)
+        st.session_state.pop(SELECTION_READING, None)
     request_trial(
         selection.get("participant_id"),
         selection.get("trial_id"),
@@ -1473,6 +1513,9 @@ def apply_url_trial_selection(
     if miss := _trial_miss(
         "The link's trial couldn't be opened", selection, combos, everything
     ):
+        picks = _take_back_linked_picks(qp)
+        if picks and miss.hidden is not None:
+            return replace(miss, hidden={**miss.hidden, _PICKS: picks})
         return miss
     _shift_linked_window(shift, qp.get(FIX_RANGE_PARAM), SINGLE_FIX_RANGE)
     _seed_demo_compare_screen(qp)
@@ -1632,7 +1675,9 @@ _PLAIN_SECTIONS = {
     "y_axis_title_position y_tick_suffix",
     "text": "scale_text_to_boxes line_spacing text_color font_color redact_text",
     "labels": "show_title show_caption title_pattern caption_pattern",
-    "highlighting": "critical_span_style highlight_text_color span_border_color",
+    "highlighting": "critical_span_style highlight_text_color span_border_color "
+    "selected_fixation_symbol selected_fixation_color selected_word_style "
+    "selected_word_color",
     "raw_gaze": "color_mode color marker_size opacity",
     "word_boxes": "color fill_color line_opacity fill_opacity",
     "compare_view": "legend",
@@ -1834,6 +1879,20 @@ def _restore_window(
         restore.skipped.append("fixation index window")
         return
     _put_window(parsed, key, trial_key, restore)
+
+
+def _restore_picked(selection: dict[str, Any], restore: _RestoreContext) -> None:
+    """The fixations and words the saved figure marks, or none. A selection
+    made before the file was opened must not clear them."""
+    for name, key in SELECTION_STATE_KEYS.items():
+        if name not in selection:
+            continue
+        names = selection[name]
+        if names is not None and not isinstance(names, list):
+            restore.skipped.append(name.replace("_", " "))
+            continue
+        restore.put(key, list(picked_names(names)))
+        st.session_state.pop(SELECTION_READING, None)
 
 
 def _restore_reading_window(
@@ -2465,6 +2524,7 @@ def _restore_readings(restore: _RestoreContext, combos: pd.DataFrame) -> None:
         if _restore_selection(selection, combos):
             restore.applied += 1
             _restore_window(selection, SINGLE_FIX_RANGE, "_fix_range_trial", restore)
+            _restore_picked(selection, restore)
             if isinstance(selection.get("window_all_trials"), bool):
                 restore.put(
                     "single_fix_range_all_trials", selection["window_all_trials"]
@@ -2837,6 +2897,7 @@ def _build_share_query(
         params.pop(COMPARE_LAYOUT_PARAM, None)
         params.pop(COMPARE_STIMULUS_PARAM, None)
     _prune_window(params, include_trial=include_trial)
+    _prune_picked(params, caveats, include_trial=include_trial)
     _prune_compare_window(params)
     _prune_extra_windows(params, extra_slots)
     _prune_restated(data_choice, params, extra_slots)
@@ -3140,6 +3201,25 @@ def _prune_window(params: dict[str, str], *, include_trial: bool) -> None:
         or chosen_window(st.session_state, SINGLE_FIX_RANGE, "full_fix_range") is None
     ):
         params.pop(FIX_RANGE_PARAM, None)
+
+
+def _prune_picked(
+    params: dict[str, str], caveats: list[Any], *, include_trial: bool
+) -> None:
+    """The picked fixations and words, only beside their reading and while
+    *Include the selection* is on."""
+    included = included_selection(st.session_state)
+    for name in SELECTION_STATE_KEYS:
+        if name not in params:
+            continue
+        if not include_trial or name not in included:
+            del params[name]
+        elif len(params[name]) > MAX_LINK_VALUE_CHARS:
+            del params[name]
+            caveats.append(
+                f"Too many {name.replace('_', ' ')} for a link, so the link leaves "
+                "them out. The settings file keeps them."
+            )
 
 
 def _prune_compare_window(params: dict[str, str]) -> None:
@@ -3962,6 +4042,8 @@ def _app_code_options(*, explicit: bool) -> dict[str, Any]:
                 options[switch] = everything[switch]
     if window is not None:
         options["fix_index_range"] = window
+    for name in SELECTION_STATE_KEYS.keys() - included_selection(state).keys():
+        options.pop(name, None)
     return options
 
 
@@ -4174,6 +4256,8 @@ def render_share_body(
         )
     if visible and choice in (SHARE_LINK, SHARE_CODE):
         _render_draft_download(data_choice, stored)
+    if visible:
+        render_include_selection()
     if choice == SHARE_CODE:
         _render_code_snippet_body(data_choice)
         return

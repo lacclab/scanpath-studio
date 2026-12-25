@@ -69,6 +69,7 @@ from .figure_style import (
     FIXATION_FLAG_CATEGORIES,
     FIXATION_GLYPH_SIZE_SCALE,
     FIXATION_GLYPH_SYMBOLS,
+    FIXATION_RING_SCALES,
     FONT_FAMILY,
     HIGHLIGHTED_TEXT_COLOR,
     HOLLOW_OUTLINE_WIDTH,
@@ -98,6 +99,7 @@ from .illustration import MANUAL_LABEL_REASON
 from .measures import has_durations
 from .multipart import SCREEN_ID
 from .readings import comparison_rows
+from .selection import fixation_names, names_of_words
 from .styles import APP_THEME
 
 if TYPE_CHECKING:
@@ -3492,6 +3494,66 @@ def _span_borders(
     return [dict(shape, xref=xref, yref=yref) for shape in shapes]
 
 
+def _selected_word_mask(words: pd.DataFrame, settings: FigureSettings) -> np.ndarray:
+    """Which of ``words`` are picked by hand (``selected_words``)."""
+    wanted = set(settings.selected_words or ())
+    if not wanted or words.empty:
+        return np.zeros(len(words), dtype=bool)
+    return np.array([name in wanted for name in names_of_words(words)])
+
+
+def _with_redacted_picks(
+    settings: FigureSettings, readable: pd.DataFrame, redacted: pd.DataFrame
+) -> FigureSettings:
+    """``settings`` with the picked words named as the ``redacted`` table names
+    them: a text Word ID, which can spell its word, is gone from it."""
+    if not settings.selected_words:
+        return settings
+    renamed = dict(zip(names_of_words(readable), names_of_words(redacted), strict=True))
+    picked = [renamed[name] for name in settings.selected_words if name in renamed]
+    return replace(settings, selected_words=picked)
+
+
+def _selected_word_shapes(
+    words: pd.DataFrame, settings: FigureSettings
+) -> list[dict[str, Any]]:
+    """The marks on the words picked by hand, one per box: a tint and an
+    outline (*Shade box*), an outline, or a line under the word. *Mark text*
+    is drawn by the labels (`_word_label_traces`), and by an outline while the
+    figure draws no readable words."""
+    style, color = settings.selected_word_style, settings.selected_word_color
+    drawn_by_text = (
+        settings.show_word_labels
+        and not settings.redact_text
+        and "text" in words.columns
+    )
+    if style == "Mark text" and drawn_by_text:
+        return []
+    picked = _selected_word_mask(words, settings)
+    if not picked.any():
+        return []
+    from .measures import word_box_rectangles
+
+    common = dict(layer="above", name=_shape_layer_tag("word_boxes"))
+    shapes: list[dict[str, Any]] = []
+    for x0, y0, x1, y1 in zip(*word_box_rectangles(words[picked])[0], strict=True):
+        if style == "Underline":
+            line = dict(color=color, width=3)
+            shapes.append(
+                dict(type="line", x0=x0, y0=y1, x1=x1, y1=y1, line=line, **common)
+            )
+            continue
+        box = dict(type="rect", x0=x0, y0=y0, x1=x1, y1=y1, **common)
+        fill = color_with_alpha(color, 0.22 if style == "Shade box" else 0)
+        shapes.append(
+            dict(box, fillcolor=fill, line=dict(color=_SELECTION_EDGE, width=5))
+        )
+        shapes.append(
+            dict(box, fillcolor=_TRANSPARENT, line=dict(color=color, width=2.5))
+        )
+    return shapes
+
+
 # --- Separable-layer export -------------------------------------------------
 # The scanpath figure is a single flattened image, but publication workflows want
 # to restyle each layer in Illustrator / Inkscape. `split_scanpath_layers` returns
@@ -4295,6 +4357,12 @@ def _word_label_traces(
         _add_highlight_key(
             fig, str(settings.highlight_column), settings.highlight_text_color
         )
+    if settings.selected_word_style == "Mark text" and not settings.redact_text:
+        picked = _selected_word_mask(words, settings)
+        if picked.any():
+            label_color = np.where(
+                picked, settings.selected_word_color, label_color
+            ).tolist()
     # The label is centred in its word's box, as the data defines it
     # (`_word_label_x`: a padded layout's line-start word sits flush left, as it
     # was shown). Never centre it on the glyph run instead: on a tiling corpus
@@ -5677,6 +5745,7 @@ def _add_stimulus_layers(
         else []
     )
     shapes.extend(_span_borders(fig, words, settings))
+    shapes.extend(_selected_word_shapes(words, settings))
     if settings.show_word_labels:
         _add_word_labels(fig, words, settings, scale)
     return shapes
@@ -6040,22 +6109,53 @@ def _add_fixation_markers(
         )
 
 
+#: The size of a highlight mark drawn on a fixation's center, in px.
+_CENTER_MARK_PX = 13
+
+
+def _mark_size(symbol: str, sizes: object, gap: float) -> float | list[float]:
+    """The size a highlight's ``symbol`` is drawn at on markers of ``sizes``
+    (px diameters): an open shape goes round each one, ``gap`` px off it, and
+    a cross or a star sits on its center at one size."""
+    scale = FIXATION_RING_SCALES.get(symbol)
+    if scale is None:
+        return _CENTER_MARK_PX
+    around = (np.asarray(sizes, dtype=float) + 2 * gap) * scale
+    drawn = np.maximum(around, _CENTER_MARK_PX).round(2).tolist()
+    return cast("float | list[float]", drawn)
+
+
 def _flag_marker(
-    flag: Mapping[str, Any], *, outline: str = "#ffffff", width: float = 1
+    flag: Mapping[str, Any],
+    sizes: object,
+    *,
+    outline: str = "#ffffff",
+    width: float = 1,
 ) -> dict[str, Any]:
+    """A Highlight rule's marks on fixation markers of ``sizes``."""
+    symbol = str(flag.get("symbol") or "x")
+    if symbol in FIXATION_RING_SCALES:
+        width = 2.5
     return dict(
-        symbol=flag.get("symbol") or "x",
-        size=13,
+        symbol=symbol,
+        size=_mark_size(symbol, sizes, 3),
         color=flag.get("color") or OUT_OF_TEXT_COLOR,
+        # Plotly fades markers whose sizes are a list, unless told.
+        opacity=1,
         line=dict(color=outline, width=width),
     )
 
 
 def _add_flag_highlights(
-    fig: go.Figure, view: _StaticView, shown: _ShownFixations, settings: FigureSettings
+    fig: go.Figure,
+    view: _StaticView,
+    shown: _ShownFixations,
+    settings: FigureSettings,
+    sizes: np.ndarray,
 ) -> bool:
     """Mark the shown fixations each Highlight flag catches, classified on
-    their recorded positions; returns whether any joined the legend."""
+    their recorded positions; returns whether any joined the legend.
+    ``sizes`` are the shown markers' diameters."""
     flags = settings.fixation_flags or {}
     x_field, y_field = view.fields
     added = False
@@ -6063,7 +6163,8 @@ def _add_flag_highlights(
         spec = flags.get(category, {})
         if spec.get("mode") != "Highlight":
             continue
-        hits = shown.rows.iloc[shown.masks[category].to_numpy()[shown.positions]]
+        caught = shown.masks[category].to_numpy()[shown.positions]
+        hits = shown.rows.iloc[caught]
         if hits.empty:
             continue
         added = True
@@ -6072,7 +6173,7 @@ def _add_flag_highlights(
                 x=hits[x_field],
                 y=hits[y_field],
                 mode="markers",
-                marker=_flag_marker(spec),
+                marker=_flag_marker(spec, sizes[caught]),
                 name=flag.label,
                 meta={"scanpath_layer": "fixations", "scanpath_role": "highlight"},
                 showlegend=True,
@@ -6084,6 +6185,53 @@ def _add_flag_highlights(
             )
         )
     return added
+
+
+#: The dark edge under a selection's mark, so its color shows on any marker,
+#: text or page.
+_SELECTION_EDGE = "rgba(17,17,17,0.55)"
+
+
+def _add_selected_fixations(
+    fig: go.Figure,
+    view: _StaticView,
+    shown: _ShownFixations,
+    settings: FigureSettings,
+    sizes: np.ndarray,
+) -> None:
+    """Mark the shown fixations picked by hand (``selected_fixations``), in
+    their own shape and color. The marks take no part in the legend."""
+    wanted = set(settings.selected_fixations or ())
+    if not wanted:
+        return
+    picked = np.array([name in wanted for name in fixation_names(shown.event_keys)])
+    if not picked.any():
+        return
+    hits = shown.rows.iloc[picked]
+    symbol, color = settings.selected_fixation_symbol, settings.selected_fixation_color
+    size = _mark_size(symbol, sizes[picked], 5)
+    marks = (
+        [
+            dict(color=_SELECTION_EDGE, line=dict(width=6)),
+            dict(color=color, line=dict(width=3)),
+        ]
+        if symbol in FIXATION_RING_SCALES
+        else [dict(color=color, line=dict(color=_SELECTION_EDGE, width=2))]
+    )
+    for mark in marks:
+        fig.add_trace(
+            go.Scatter(
+                x=hits[view.fields[0]],
+                y=hits[view.fields[1]],
+                mode="markers",
+                # Plotly fades markers whose sizes are a list, unless told.
+                marker=dict(symbol=symbol, size=size, opacity=1, **mark),
+                name="Selected",
+                meta={"scanpath_layer": "fixations", "scanpath_role": "highlight"},
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        )
 
 
 def _add_fixation_layers(
@@ -6124,7 +6272,9 @@ def _add_fixation_layers(
         ),
         meta=None,
     )
-    highlighted = _add_flag_highlights(fig, view, shown, settings)
+    sizes = np.asarray(marker["size"], dtype=float)
+    highlighted = _add_flag_highlights(fig, view, shown, settings, sizes)
+    _add_selected_fixations(fig, view, shown, settings, sizes)
     return bool(category_legend) or highlighted, color.numeric
 
 
@@ -8042,7 +8192,7 @@ def _add_replay_track(
                     x=[v if keep else None for v, keep in zip(x, hit)],
                     y=[v if keep else None for v, keep in zip(y, hit)],
                     mode="markers",
-                    marker=_flag_marker(spec["flags"][category]),
+                    marker=_flag_marker(spec["flags"][category], spec["sizes"]),
                 ),
                 name=f"{label} · {flag}" if dual else flag,
                 meta={"scanpath_layer": "fixations", "scanpath_role": "highlight"},
@@ -9296,7 +9446,14 @@ def _add_comparison_fixation_trace(
         fig.add_trace(trace, row=cell.row, col=cell.col)
     if not flags:
         return
-    _add_comparison_flag_overlays(fig, track, settings, flags, cell=cell)
+    _add_comparison_flag_overlays(
+        fig,
+        track,
+        settings,
+        flags,
+        sizes=np.asarray(look.marker["size"], dtype=float),
+        cell=cell,
+    )
 
 
 def _comparison_saccade_classes(
@@ -9600,9 +9757,11 @@ def _add_comparison_flag_overlays(
     settings: FigureSettings,
     flags: dict[str, dict[str, Any]],
     *,
+    sizes: np.ndarray,
     cell: _Cell,
 ) -> None:
-    """Overlay the track's *Highlight* fixation flags in their flag markers."""
+    """Overlay the track's *Highlight* fixation flags in their flag markers.
+    ``sizes`` are the track's shown markers' diameters."""
     trial_fix, words = track.shown_fixations, track.words
     display_name, fix_color = track.name, track.style.fix_color
     fields = (settings.x_field, settings.y_field)
@@ -9611,7 +9770,8 @@ def _add_comparison_flag_overlays(
         spec = flags.get(cat, {})
         if spec.get("mode") != "Highlight" or cat not in overlay:
             continue
-        hits = trial_fix[overlay[cat]]
+        caught = overlay[cat].to_numpy(dtype=bool)
+        hits = trial_fix[caught]
         if hits.empty:
             continue
         name = FIXATION_FLAG_CATEGORIES[cat].label
@@ -9620,7 +9780,7 @@ def _add_comparison_flag_overlays(
                 x=hits[fields[0]],
                 y=hits[fields[1]],
                 mode="markers",
-                marker=_flag_marker(spec, outline=fix_color, width=1.5),
+                marker=_flag_marker(spec, sizes[caught], outline=fix_color, width=1.5),
                 name=f"{display_name} · {name}",
                 meta={"scanpath_layer": "fixations", "scanpath_role": "highlight"},
                 legendgroup=display_name,
@@ -10692,7 +10852,9 @@ def make_scanpath_figure(
     fields_xy = (resolved.x_field, resolved.y_field)
     words = _finite_for_plotting(words, drop_on=_WORD_BOX_COLUMNS)
     if resolved.redact_text:
-        words, fixations = redact_word_text(words), without_word_keys(fixations)
+        readable, words = words, redact_word_text(words)
+        fixations = without_word_keys(fixations)
+        resolved = _with_redacted_picks(resolved, readable, words)
     fixations = _finite_for_plotting(fixations, fields_xy)
     if SAMPLE_INDEX in fields_xy:
         raw_gaze = chart_axes.with_sample_index(raw_gaze)
@@ -10783,6 +10945,8 @@ def build_scanpath_replay(
     extra_words += [None] * (len(fixations_extra) - len(extra_words))
     words_extra = extra_words[: len(fixations_extra)]
     resolved = _resolve_figure_settings(settings, overrides)
+    # A replay marks no item picked by hand.
+    resolved = replace(resolved, selected_words=None)
     raw_gaze = replay_frames.timed_samples(raw_gaze) if resolved.show_raw_gaze else None
     raw_gaze_b = (
         replay_frames.timed_samples(raw_gaze_b) if resolved.show_raw_gaze else None
@@ -11139,7 +11303,12 @@ def make_comparison_figure(
     ]
     _require_one_screen_per_reading(pages, trials)
     resolved = _resolve_figure_settings(settings, overrides)
-    resolved = replace(resolved, layout=str(parse_field("layout", resolved.layout)))
+    resolved = replace(
+        resolved,
+        layout=str(parse_field("layout", resolved.layout)),
+        # Picked items are one reading's: a comparison marks none.
+        selected_words=None,
+    )
     # A single shared heatmap needs comparable units on every track.
     for _, events in pages:
         resolved = _counted_when_untimed(resolved, events)

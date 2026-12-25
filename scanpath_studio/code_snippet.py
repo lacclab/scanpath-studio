@@ -81,6 +81,7 @@ from .figure_fields import (
 )
 from .figure_mode import Mode
 from .figure_style import FIXATION_DURATION_FLAGS
+from .selection import write_names
 from .view_request import Comparison, ViewRequest
 
 #: Where ``tabs._publish_snippet_state`` parks the :class:`ViewRequest` the
@@ -1223,6 +1224,11 @@ def _span_option_inert(key: str, settings: dict[str, Any]) -> bool:
     )
 
 
+def _nothing_picked(option: str, settings: dict[str, Any]) -> bool:
+    """Whether the figure marks no fixation or word picked by hand."""
+    return not settings.get(option)
+
+
 def _uniform_fixations(settings: dict[str, Any]) -> bool:
     """Whether the fixations are one colour, so a colour scale draws nothing."""
     from .figure_style import UNIFORM_COLOR_FIELD
@@ -1238,6 +1244,14 @@ def _uniform_fixations(settings: dict[str, Any]) -> bool:
 _INERT_WHEN: dict[str, Callable[[dict[str, Any]], bool]] = {
     "saccade_class_colors": lambda settings: not _classes_coloured(settings),
     "fixation_snap_position": _snap_position_inert,
+    **{
+        f"selected_{item}_{part}": partial(_nothing_picked, f"selected_{item}s")
+        for item, parts in (
+            ("fixation", ("symbol", "color")),
+            ("word", ("style", "color")),
+        )
+        for part in parts
+    },
     **{
         key: partial(_span_option_inert, key)
         for key in ("critical_span_style", "highlight_text_color", "span_border_color")
@@ -1410,6 +1424,17 @@ def _hover_fields(flag: str) -> _Emit:
             return []
         value, as_json = encode_field_list(fields)
         return [f"{flag}-json" if as_json else flag, value]
+
+    return emit
+
+
+def _picked_items(flag: str) -> _Emit:
+    def emit(names: Iterable[str] | None) -> list[str]:
+        text = write_names(names or ())
+        if not names:
+            return []
+        # A leading minus would read as a flag of its own.
+        return [f"{flag}={text}"] if text.startswith("-") else [flag, text]
 
     return emit
 
@@ -1718,6 +1743,8 @@ _EMITTERS_BY_HAND: dict[str, Any] = {
     "label_b": _valued("--label-b"),
     "word_hover_fields": _hover_fields("--word-hover-fields"),
     "fixation_hover_fields": _hover_fields("--fixation-hover-fields"),
+    "selected_fixations": _picked_items("--selected-fixations"),
+    "selected_words": _picked_items("--selected-words"),
     "heatmap_metric": _heatmap_metric,
     "highlight_column": _highlight_column,
     "fixation_flags": _fixation_flags,

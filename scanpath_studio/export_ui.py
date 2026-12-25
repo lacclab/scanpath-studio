@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
@@ -58,7 +58,14 @@ from .fields import panel_field
 from .icons import ICONS
 from .metadata import Grain
 from .rail_settings import build_figure_settings
-from .session_keys import SINGLE_COMPARE_TOGGLE
+from .selection import included_selection
+from .selection_ui import render_include_selection
+from .session_keys import (
+    EXPORT_SELECTION,
+    SELECTION_READING,
+    SELECTION_STATE_KEYS,
+    SINGLE_COMPARE_TOGGLE,
+)
 from .widget_model import ModelMenu
 
 if TYPE_CHECKING:
@@ -781,6 +788,14 @@ def bundle_figure_settings(
         target, uri = replacement
         bulk_settings["stimulus_image_upload_target"] = target.page
         bulk_settings["stimulus_image_upload_uri"] = uri
+    # The items picked by hand go on the figure of the reading they are in.
+    reading = st.session_state.get(SELECTION_READING)
+    picked = included_selection(st.session_state)
+    if picked and isinstance(reading, tuple):
+        _dataset, participant, trial, screen = reading
+        bulk_settings.update(
+            picked, picked_items_reading=(str(participant), str(trial), screen)
+        )
     bulk_settings["data_source"] = current_dataset_token()
     bulk_settings["data_source_label"] = current_dataset_name()
     bulk_settings["dataset_references"] = dataset_credit.references(st.session_state)
@@ -1051,6 +1066,30 @@ def _handle_interrupted_build(row: _BuildRow) -> None:
         )
 
 
+#: The settings that name the items picked by hand (`bundle_figure_settings`).
+_PICKED_SETTINGS = (*SELECTION_STATE_KEYS, "picked_items_reading")
+
+
+def _bundle_picks(settings: Mapping[str, Any], trials: pd.DataFrame) -> dict[str, Any]:
+    """The part of ``settings`` that marks picked items in a bundle of
+    ``trials``: empty when their reading is not one of them."""
+    reading = settings.get("picked_items_reading")
+    if reading is None or trials.empty:
+        return {}
+    participant, trial, _screen = reading
+    own = trials["participant_id"].astype(str).eq(participant)
+    if not (own & trials["trial_id"].astype(str).eq(trial)).any():
+        return {}
+    return {k: settings[k] for k in _PICKED_SETTINGS if k in settings}
+
+
+def _with_picks(request: ExportRequest, picked: Mapping[str, Any]) -> ExportRequest:
+    """``request`` marking ``picked`` in place of the items picked now."""
+    settings = request.settings or {}
+    kept = {k: v for k, v in settings.items() if k not in _PICKED_SETTINGS}
+    return replace(request, settings={**kept, **picked})
+
+
 class _BundleRequest(NamedTuple):
     """The bundle's request, and the keys its cached contents and its built
     zip are held under."""
@@ -1086,7 +1125,13 @@ def _bundle_request(
     annotation_dataset = None
     if annotation_owner is not None:
         annotation_dataset = dataset_display_name(annotation_owner)
-    settings_key = json.dumps(figure_settings, sort_keys=True, default=str)
+    # A pick in the figure must not discard a finished bundle: the items it
+    # marks are kept with it and compared on their own (`_bundle_picks`).
+    settings_key = json.dumps(
+        {k: v for k, v in figure_settings.items() if k not in _PICKED_SETTINGS},
+        sort_keys=True,
+        default=str,
+    )
     # The figure on screen assigns category colours over the whole dataset's
     # labels, whichever trials the bundle exports.
     color_categories = spec.color_categories
@@ -1359,6 +1404,7 @@ def render_bulk_export(
         bundle.annotation_dataset,
         EXPORTER_VERSION,
         bundle.names_key,
+        bool(st.session_state.get(EXPORT_SELECTION, True)),
     )
     cache: dict[str, Any] | None = st.session_state.get("_bulk_export_cache")
     if cache and cache.get("sig") != sig:
@@ -1372,14 +1418,29 @@ def render_bulk_export(
     )
     # Clear the previous download and retry controls before a new build can block.
     download_slot = st.empty()
+    picked = _bundle_picks(figure_settings, scoped_trials(active.combos, options.scope))
     if row.run or retry:
+        # A retry adds the missing files to the bundle, marked as the rest are.
+        marked = cache["picked"] if retry and cache else picked
         cache = _build_bundle(
-            row, bundle.request, options, cache=cache, retry=retry, sig=sig
+            row,
+            _with_picks(bundle.request, marked),
+            options,
+            cache=cache,
+            retry=retry,
+            sig=sig,
         )
+        if cache:
+            cache["picked"] = marked
 
     if cache and cache.get("sig") == sig:
         with download_slot.container():
             _render_bundle_download(cache, row.status_slot)
+            if picked != cache["picked"]:
+                st.caption(
+                    "The selection has changed since this bundle was built. "
+                    "Build it again to update the marks."
+                )
 
 
 @dataclass(frozen=True, eq=False, kw_only=True)
@@ -1404,6 +1465,7 @@ def render_current(
 
     st.markdown("#### Current figure")
     _render_redaction_notes(filtered.words, filtered.fixations, viz_settings)
+    render_include_selection()
     quick_export = st.container()
     editing = publication_ui.render(
         current.figure,

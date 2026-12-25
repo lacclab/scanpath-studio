@@ -738,6 +738,78 @@ class TestBulkExportFlow:
         names_all = self._zip_names(zip_all)
         _assert_whole_dataset_bundle(names_all)
 
+    def test_picking_an_item_keeps_a_finished_bundle(self):
+        """A click in the figure does not discard a built bundle; the panel says
+        that it lacks the new selection."""
+        at = _boot(subtab=SUBTAB_EXPORT)
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
+        at.run(timeout=60)
+        next(b for b in at.button if b.label == "Build export").click().run(timeout=60)
+        built = at.session_state["_bulk_export_cache"]["data"]
+
+        def notes() -> list[str]:
+            return [c.value for c in at.caption if "since this bundle" in c.value]
+
+        assert not notes()
+        at.session_state["single_selected_fixations"] = ["2"]
+        at.run(timeout=60)
+        _clean(at, "after picking a fixation:")
+        assert at.session_state["_bulk_export_cache"]["data"] is built
+        assert notes()
+        next(b for b in at.button if b.label == "Build export").click().run(timeout=60)
+        built = at.session_state["_bulk_export_cache"]["data"]
+        assert not notes()
+        # Clearing the selection leaves marks the bundle still has.
+        at.session_state["single_selected_fixations"] = []
+        at.run(timeout=60)
+        assert at.session_state["_bulk_export_cache"]["data"] is built
+        assert notes()
+        # Leaving the selection out is an export setting: no marked bundle stays
+        # on offer.
+        at.session_state["single_selected_fixations"] = ["2"]
+        at.session_state["export_selection"] = False
+        at.run(timeout=60)
+        _clean(at, "after leaving the selection out:")
+        assert "_bulk_export_cache" not in at.session_state
+
+    def test_a_retry_marks_the_items_the_bundle_was_built_with(self, monkeypatch):
+        from contextlib import contextmanager
+
+        from scanpath_studio import export, export_ui
+
+        @contextmanager
+        def unavailable(_enabled):
+            def render(*_args):
+                raise RuntimeError("Layer renderer unavailable")
+
+            yield render
+
+        requests = []
+        bulk_export = export_ui.bulk_export
+
+        def recorded(request, *args, **kwargs):
+            requests.append(request.settings.get("selected_fixations"))
+            return bulk_export(request, *args, **kwargs)
+
+        monkeypatch.setattr(export, "_figure_renderer", unavailable)
+        monkeypatch.setattr(export_ui, "bulk_export", recorded)
+        at = _boot(subtab=SUBTAB_EXPORT)
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
+        at.toggle(key=editor_key(at, "bulk_export_layers")).set_value(True)
+        at.session_state["single_selected_fixations"] = ["2"]
+        at.run(timeout=60)
+        next(b for b in at.button if b.label == "Build export").click().run(timeout=60)
+        at.session_state["single_selected_fixations"] = ["7"]
+        at.run(timeout=60)
+        next(
+            b for b in at.button if b.label == "Retry failed figure files"
+        ).click().run(timeout=60)
+        _clean(at, "after the retry:")
+        assert requests == [["2"], ["2"]]
+        assert any("since this bundle" in c.value for c in at.caption)
+
     def test_stopping_a_layer_retry_keeps_the_partial_bundle(self, monkeypatch):
         from contextlib import contextmanager
 

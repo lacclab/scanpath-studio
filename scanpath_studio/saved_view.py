@@ -43,6 +43,7 @@ from .figure_fields import (
 )
 from .figure_mode import Mode
 from .multipart import DatasetCanvas
+from .session_keys import SELECTION_STATE_KEYS
 from .settings_document import PORTABLE_FIELDS, read_document, with_demo_screen
 from .view_request import Comparison, ViewRequest
 
@@ -156,6 +157,16 @@ class SavedView(ViewRequest):
             if same_reading or self.editor_canvas is None
             else replace(self, canvas=self.editor_canvas)
         )
+        if not same_reading:
+            # The items picked by hand belong to the reading the file was saved on.
+            view = replace(
+                view,
+                settings={
+                    name: value
+                    for name, value in view.settings.items()
+                    if name not in SELECTION_STATE_KEYS
+                },
+            )
         view = view._with_extra_labels(words, fixations)
         patterns = {
             name: pattern
@@ -197,7 +208,7 @@ class SavedView(ViewRequest):
         text = {
             name: render_pattern(pattern, fields) for name, pattern in patterns.items()
         }
-        options = self.settings.copy()
+        options = view.settings.copy()
         if self.image_alignment and options.get("show_stimulus_image"):
             self._place_pages(options, page_words, page_fix, word_rows, fix_rows)
         return replace(view, settings=options, **text)
@@ -660,6 +671,18 @@ def _saved_options(
     return result
 
 
+def _saved_picked(selection: Mapping[str, object], mode: Mode) -> dict[str, Any]:
+    """The fixations and words picked in the saved reading, which only its
+    still figure marks."""
+    if mode is not Mode.STATIC:
+        return {}
+    return {
+        name: _saved_field(name, selection[name])
+        for name in SELECTION_STATE_KEYS
+        if selection.get(name)
+    }
+
+
 def read_view(
     settings: str | Path | Mapping[str, object],
     *,
@@ -793,7 +816,10 @@ def read_view(
             if key in options and options[key] != default
         },
         mode=mode,
-        settings=_saved_options(options, mode, styles),
+        settings={
+            **_saved_options(options, mode, styles),
+            **_saved_picked(selection, mode),
+        },
         participant=str(selection.get("participant_id", "")),
         trial=str(selection.get("trial_id", "")),
         screen=screen,

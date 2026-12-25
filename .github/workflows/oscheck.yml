@@ -1,0 +1,17 @@
+name: ARM update lookup check
+on:
+  push:
+    branches: [claude/project-thread-jgfp12]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: |
+          uv venv -q --python cpython-3.12-windows-x86_64 app
+          uv pip install -q --python app/Scripts/python.exe . pytest
+          app/Scripts/python.exe -c "import sys,sysconfig,platform; sys.path.insert(0,'desktop'); from scanpath_studio.updates import desktop_archive; import desktop_update; print('LOOKUP', sys.version, sysconfig.get_platform(), platform.machine(), desktop_archive(), desktop_update.update_archive())"

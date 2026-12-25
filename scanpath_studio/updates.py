@@ -47,11 +47,13 @@ UPDATE_COMMANDS = {
 #: Each release's desktop download per (platform, machine) — the names
 #: ``.github/workflows/desktop.yml`` gives them. There is no Intel Mac build.
 #: Windows people get the per-user installer; the ``.zip`` stays on releases as
-#: the folder the desktop updater (``desktop_update``) swaps.
+#: the folder the desktop updater (``desktop_update``) swaps. Windows on ARM
+#: runs the x64 build, and names itself ARM64 to it.
 DESKTOP_ARCHIVES = {
     ("darwin", "arm64"): "ScanpathStudio-macos-arm64.dmg",
     ("win32", "amd64"): "ScanpathStudio-windows-x86_64-setup.exe",
     ("win32", "x86_64"): "ScanpathStudio-windows-x86_64-setup.exe",
+    ("win32", "arm64"): "ScanpathStudio-windows-x86_64-setup.exe",
     ("linux", "x86_64"): "ScanpathStudio-linux-x86_64.tar.gz",
 }
 

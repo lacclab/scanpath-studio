@@ -50,7 +50,7 @@ authors:
 doi: "10.5281/zenodo.22933884"
 repository-code: "https://github.com/lacclab/scanpath-studio"
 url: "https://scanpath-studio.streamlit.app"
-license: GPL-3.0-or-later
+license: GPL-3.0-only
 version: 0.53.0
 date-released: "2026-12-16"
 keywords:

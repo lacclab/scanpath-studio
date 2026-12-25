@@ -19,7 +19,7 @@ authors = [
     { name = "Lena Jäger" },
     { name = "Yevgeni Berzak" },
 ]
-license = "GPL-3.0-or-later"
+license = "GPL-3.0-only"
 license-files = ["LICENSE", "NOTICE"]
 keywords = [
     "eye-tracking", "eye-tracker", "eye-movements", "gaze", "scanpath", "fixations",

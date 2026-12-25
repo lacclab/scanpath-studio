@@ -3180,6 +3180,117 @@ def test_a_files_source_carries_its_column_mapping_in_both_forms():
     ast.parse(code.python)
 
 
+def test_figure_code_names_c_and_d_as_it_names_b():
+    """C from another dataset and D from A's, in both forms."""
+    out = _one_line(
+        api.figure_code(
+            kind="comparison",
+            participant="p1",
+            trial="t1",
+            compare=("p2", "t2"),
+            compare_extras=[
+                {
+                    "trial": ("p3", "t3"),
+                    "screen": "s2",
+                    "label": "Third",
+                    "style": {"fix_color": "#112233"},
+                    "fix_index_range": (2, 3),
+                    "canvas": (1680, 1050),
+                    "source_options": {
+                        "words": "c_words.csv",
+                        "fixations": ["c_1.csv", "c_2.csv"],
+                        "word_schema": {"participant": "Reader"},
+                        "derive": r"(?P<participant>.+)_words",
+                    },
+                },
+                ("p4", "t4"),
+            ],
+            flavor="both",
+        )
+    )
+    for part in (
+        "words_c, fixations_c = sps.load_scanpath_data( 'c_words.csv',",
+        "sps.CompareScanpath(('p3', 't3'), words=words_c, fixations=fixations_c, "
+        "dataset='Dataset C', setup=setup_c, screen='s2', label='Third', "
+        "style={'fix_color': '#112233'}, fix_index_range=(2, 3)), ('p4', 't4')]",
+        "--compare-extra p3:t3 --compare-extra p4:t4",
+        "--compare-words-c c_words.csv",
+        """--compare-word-schema-c '{"participant":"Reader"}'""",
+        "'--compare-derive-c=(?P<participant>.+)_words'",
+        "--compare-canvas-c 1680x1050",
+        "--fix-index-range-c 2:3",
+    ):
+        assert part in out, part
+    assert "C_WORDS" not in out
+
+
+def test_an_extra_keeps_its_palettes_colours_beside_its_own():
+    """A style names what it changes; the rest is the palette's for that letter,
+    which the figure draws, so the recipe does not write other colours."""
+    code = api.figure_code(
+        kind="comparison",
+        compare=("p2", "t2"),
+        compare_extras=[{"trial": ("p3", "t3"), "style": {"fix_color": "#112233"}}],
+        palette="print",
+    )
+    assert "sps.CompareScanpath(('p3', 't3'), style={'fix_color': '#112233'})" in code
+
+
+def test_figure_code_gives_a_replays_c_its_flags_apart():
+    code = api.figure_code(
+        kind="animation",
+        compare=("p2", "t2"),
+        compare_extras=[
+            {"trial": ("p3", "t3"), "fixation_flags": {"short": {"mode": "hide"}}}
+        ],
+    )
+    assert "sps.CompareScanpath(('p3', 't3'), fixation_flags=" in code
+
+
+def test_figure_code_does_not_give_a_the_samples_only_c_has():
+    code = api.figure_code(
+        kind="comparison",
+        source="potec",
+        compare=("p2", "t2"),
+        compare_extras=[
+            {"trial": ("p3", "t3"), "source_options": {"raw_gaze": "c_gaze.csv"}}
+        ],
+        show_raw_gaze=True,
+    )
+    assert "raw_gaze_c = sps.load_raw_gaze('c_gaze.csv')" in code
+    assert "\nraw_gaze = " not in code
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"compare_extras": [("p", "t")]}, "needs kind=.comparison"),
+        ({"compare_extras": [("p", "t")] * 3}, "at most 2; got 3"),
+        ({"compare_extras": ["p:t"]}, r"compare_extras\[0\]\['trial'\]"),
+        ({"compare_extras": [{"screen": "s"}]}, r"compare_extras\[0\]\['trial'\]"),
+        (
+            {"compare_extras": [("p", "t"), {"trial": ("p", "t"), "trail": 1}]},
+            r"compare_extras\[1\] takes .*got 'trail'",
+        ),
+        (
+            {"compare_extras": [{"trial": ("p", "t"), "canvas": (800, 600)}]},
+            "needs 'dataset' or 'source_options'",
+        ),
+        (
+            {
+                "compare_extras": [
+                    {"trial": ("p", "t"), "source_options": {"wrods": "w.csv"}}
+                ]
+            },
+            r"compare_extras\[0\]\['source_options'\] takes",
+        ),
+    ],
+)
+def test_figure_code_refuses_an_extra_it_cannot_write(options, message):
+    with pytest.raises(ValueError, match=message):
+        api.figure_code(**options)
+
+
 def test_render_args_hand_their_schemas_to_the_snippet_source():
     import argparse
 

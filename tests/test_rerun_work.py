@@ -41,6 +41,7 @@ from scanpath_studio import (
     corpus_tab,
     data,
     dataset_editor,
+    dataset_overview,
     dialogs,
     item_annotations,
     measures,
@@ -97,6 +98,8 @@ DATA_WORK = [
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
     (aggregation, "text_screen_options"),
+    (dataset_overview, "stimuli_table"),
+    (dataset_overview, "text_screens"),
     # The summary tables, each a pass over the pool.
     (aggregation, "summary_inputs"),
     (aggregation, "trial_summary_table"),
@@ -274,8 +277,19 @@ VIEWS = {
     ),
     **{
         f"corpus · {name}": (VIEW_CORPUS, {CORPUS_SUBTAB: name})
-        for name in ("Overview", "Per text", "Per participant", "Groups")
+        for name in (
+            "Overview",
+            "Text characteristics",
+            "Per text",
+            "Per participant",
+            "Groups",
+        )
     },
+    "corpus · Text characteristics · one screen": (
+        VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Text characteristics"},
+        {"corpus_characteristic_screen": "Paragraph"},
+    ),
     "corpus · Overview · selected text": (
         VIEW_CORPUS,
         {CORPUS_SUBTAB: "Overview"},

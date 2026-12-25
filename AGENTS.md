@@ -65,6 +65,7 @@ scanpath_studio/
 │  ├─ dataset_overview.py Streamlit-free: what the Data page summarises (Statistics counts and spreads,
 │  │                     the screen catalogue, the Participants / Trials / Texts tables from the recordings)
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
+│  ├─ corpus_characteristics.py Texts → Text characteristics: number of words and mean word features by text
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
 │  ├─ corpus_layout_ui.py the Corpus Analysis "Chart layout" popover and the figure entry it records in a recipe
 │  ├─ corpus_datasets.py Groups' *Compare with datasets*: the other datasets stacked into the groups' pool

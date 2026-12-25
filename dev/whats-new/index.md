@@ -118,6 +118,7 @@
 - A settings menu closed right after opening it no longer opens again by itself on a slow connection or computer.
 - Download draft on Draw a scanpath saves the drawing even when clicked right after an edit on the canvas, where the click could do nothing.
 - Dragging on the drawing canvas in Safari no longer highlights the words as selected text.
+- Blink flags a fixations table already carries (`blink_before`, `blink_after`) are now kept on import, and "Near a blink" and excluding blink-adjacent fixations use them.
 - A dataset with several screens per trial loads when some screens have fixations but no word boxes; the import names those screens instead of refusing the dataset.
 - On an ARM Windows PC, the update check and the desktop updater find the Windows downloads instead of reporting that there is no desktop build.
 

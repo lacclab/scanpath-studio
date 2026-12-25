@@ -2595,6 +2595,9 @@ def test_a_settings_file_from_the_sample_data_reads_back_as_the_sample_data(
             )
             # No other name this short is a corpus' label.
             assert (_bundle_corpus({}, saved) == "onestop") is sample
+            # The app's export says whose dataset it holds.
+            app_settings = {"data_source": name.strip(), "data_source_own": yours}
+            assert not (yours and _bundle_corpus(app_settings, ""))
     assert view.sample is sample
     assert view.dataset_name == (SAMPLE_DATA_NAME if sample else saved)
     assert view.screen == ("Paragraph" if sample else None)

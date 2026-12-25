@@ -28,6 +28,7 @@ single zip archive with a clean folder structure:
 
 from __future__ import annotations
 
+import functools
 import io
 import json
 import re
@@ -2275,23 +2276,23 @@ def describe_plan(plan: ExportPlan, *, total_trials: int | None = None) -> str:
 def _bundle_corpus(settings: Mapping[str, Any], dataset_name: str) -> str | None:
     """The public corpus a bundle's trials come from (`corpora.citation_key`).
 
-    The app's export names its dataset by its token, ``data_source``. A
+    The app's export names its dataset by its token, ``data_source``, and says
+    when it is one the user added (``data_source_own``). A
     script's names it only by ``ExportOptions.dataset_name``, as the app lists
     it, so a built-in source's shown name counts too, unless a dataset saved
     on this computer is listed under that name: then it is the user's own.
     """
     source = settings.get("data_source")
     if source:
-        return citation_key(source)
+        return None if settings.get("data_source_own") else citation_key(source)
     if not dataset_name:
         return None
     from .persistence import stored_dataset_names
 
-    corpus = citation_key(builtin_token(dataset_name, stored_dataset_names))
+    own = functools.cache(stored_dataset_names)
+    corpus = citation_key(builtin_token(dataset_name, own))
     # The saved work is read only for a name that would cite a corpus.
-    if corpus is None or is_listed(dataset_name, stored_dataset_names()):
-        return None
-    return corpus
+    return None if corpus is None or is_listed(dataset_name, own()) else corpus
 
 
 def _cite_lines(corpus: str | None) -> list[str]:

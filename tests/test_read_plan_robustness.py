@@ -567,9 +567,11 @@ class TestACommentPreambleAboveTheHeader:
 
     def test_an_encoding_fallback_reads_from_the_header_again(self, tmp_path):
         path = tmp_path / "fixations.txt"
-        table = "id\tname\n1\tM\u00fcller\n"
+        # Far enough down that the stream has moved on when it is met.
+        table = "id\tname\n" + "0\tSmith\n" * 50_000 + "1\tM\u00fcller\n"
         path.write_bytes((self.PREAMBLE + table).encode("cp1252"))
-        assert read_table(path)["name"].tolist() == ["M\u00fcller"]
+        names = read_table(path)["name"].tolist()
+        assert (len(names), names[0], names[-1]) == (50_001, "Smith", "M\u00fcller")
 
 
 class TestATrailingDelimiter:

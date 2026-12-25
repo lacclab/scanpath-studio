@@ -2309,7 +2309,8 @@ def _read_by_extension(
         if nrows is not None:
             buf = _feather_head(buf, nrows)
         return pd.read_feather(buf, columns=columns)
-    # ``nrows`` stops a text or workbook parser too.
+    # From here on ``nrows`` stops the parser itself.
+    #
     # EyeLink Data Viewer's "Excel" export is tab-separated text with an .xls
     # name — read as what it is, below.
     if name.endswith((".xlsx", ".xls")) and _is_workbook(buf):
@@ -3469,6 +3470,12 @@ class UnparsedColumn:
     thousands: bool
 
     @property
+    def only_no_position(self) -> bool:
+        """Every unreadable cell is the ``-`` an event export writes as the
+        position of a saccade or a blink."""
+        return self.examples == (_NO_POSITION,)
+
+    @property
     def wrong_column(self) -> bool:
         """Most of the filled cells are unreadable: the field is mapped to the
         wrong column."""
@@ -3591,7 +3598,8 @@ def wrong_column_note(
 
     ``""`` unless most of the column's filled cells are not numbers
     (:attr:`UnparsedColumn.wrong_column`) — a few bad cells are the warning
-    above ✅ Add dataset alone. ``fingerprint`` shares the column's reading
+    above ✅ Add dataset alone, as are a fixation position's ``-`` cells: the
+    column is the right one, its rows are other events. ``fingerprint`` shares the column's reading
     with that warning (:func:`column_parse`).
     """
     if column not in raw.columns:
@@ -3601,6 +3609,8 @@ def wrong_column_note(
         return ""  # The Words mapping determines how mixed IDs are read.
     found = read.summary()
     if found is None or not found.wrong_column or found.thousands:
+        return ""
+    if fixations and key in ("x", "y") and found.only_no_position:
         return ""
     _name, holds = _field_text(key, fixations=fixations)
     examples = ", ".join(f"'{v}'" for v in found.examples)
@@ -3703,14 +3713,14 @@ def numeric_parse_issues(
         if (
             fixations
             and key in ("x", "y")
-            and found.examples == (_NO_POSITION,)
+            and found.only_no_position
             and not schema.get("event_type")
         ):
             line += (
                 f" A row with '{_NO_POSITION}' for its position is usually a "
-                "saccade or a blink, not a fixation. Export the table again with "
-                "the column that names each event (such as Category) and choose "
-                "it as Event type: those rows are then left out."
+                "saccade or a blink, not a fixation. To leave those rows out, "
+                "choose the column that names each event (such as Category) as "
+                "Event type. If the table has none, export it again with it."
             )
         elif found.thousands:
             line += (

@@ -196,8 +196,12 @@ def reading_key(
 
 
 def _record_key(record: dict[str, Any]) -> Key:
+    screen = record.get("screen_id")
+    # A table's blank screen is NaN in the records pandas makes of it.
     return reading_key(
-        record["participant_id"], record["trial_id"], record.get("screen_id")
+        record["participant_id"],
+        record["trial_id"],
+        None if is_missing(screen) else screen,
     )
 
 
@@ -826,8 +830,9 @@ def record_entries(document: object) -> dict[Key, Given]:
     first: dict[Key, int] = {}
     for index, record in enumerate(document_records(document)):
         key = _record_key(record)
+        favorite = record.get("favorite")
         given = _given_entry(
-            record.get("favorite", record.get("star")),
+            record.get("star") if is_missing(favorite) else favorite,
             record.get("tags"),
             record.get("note"),
             f"entry {index + 1}",

@@ -94,7 +94,9 @@ def references(state: Mapping[Any, Any]) -> list[dict[str, Any]]:
     for side, token in (("A", first), ("B", second)):
         if not token or (side == "B" and second == first):
             continue
-        corpus = citation_key(token)
+        # A dataset the user added is theirs, even one named as a built-in's token.
+        added = token in (state.get("_datasets") or {})
+        corpus = None if added else citation_key(token)
         own = clean_credit((state.get(STORE_KEY) or {}).get(token))
         if not corpus and not own:
             continue

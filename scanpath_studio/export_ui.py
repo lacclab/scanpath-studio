@@ -798,6 +798,10 @@ def bundle_figure_settings(
             picked, picked_items_reading=(str(participant), str(trial), screen)
         )
     bulk_settings["data_source"] = current_dataset_token()
+    # A dataset of the user's own can hold a built-in source's token as its name.
+    bulk_settings["data_source_own"] = bulk_settings["data_source"] in (
+        st.session_state.get("_datasets") or {}
+    )
     bulk_settings["data_source_label"] = current_dataset_name()
     bulk_settings["dataset_references"] = dataset_credit.references(st.session_state)
     bulk_settings["synthetic_source"] = (

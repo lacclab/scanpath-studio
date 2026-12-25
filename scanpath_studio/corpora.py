@@ -81,8 +81,8 @@ def citation_key(source: str | None) -> str | None:
     ``source`` is the dataset picker's token (``data_source_choice``), matched
     exactly. The sample data is OneStop's, so it cites OneStop. A dataset the
     user added is their own, so it has none, even one named as a built-in
-    source is shown. A name read from a file goes through
-    `constants.builtin_token` first.
+    source is shown. The caller rules out one named exactly as a token, and
+    takes a name read from a file through `constants.builtin_token` first.
     """
     if (found := find_dataset(source)) is not None:
         return _citation_of(*found)[0]

@@ -150,6 +150,12 @@ class TestSmiBeGaze:
         assert len(issues) == 1
         assert ("usually a saccade or a blink" in issues[0]) is (event_type is None)
         assert ("correct those cells" in issues[0]) is (event_type is not None)
+        # The mapping form's note under the field doesn't send them elsewhere.
+        from scanpath_studio.data import wrong_column_note
+
+        events = table[table["Event"].ne("Fixation")]
+        mostly = pd.concat([table, events], ignore_index=True)
+        assert wrong_column_note(mostly, x, "x") == ""
         # Another text among them is not that: the cells are what is wrong.
         table.loc[0, x] = "n/a?"
         (issue,) = numeric_parse_issues(table, {"x": x}, table="Fixations")

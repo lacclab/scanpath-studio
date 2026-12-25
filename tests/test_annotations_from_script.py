@@ -295,6 +295,19 @@ def test_a_name_no_dataset_has_is_not_found(pilot):
         sps.read_annotations("Upload tables")
 
 
+@pytest.mark.parametrize(
+    ("given", "favorite"),
+    [
+        ({"star": True}, True),
+        ({"favorite": None, "star": True}, True),
+        ({"favorite": False, "star": True}, False),
+    ],
+)
+def test_a_records_favorite_wins_unless_it_is_blank(given, favorite):
+    record = {"participant_id": "p", "trial_id": "t", **given}
+    assert ann.record_entries([record])["p", "t"]["star"] is favorite
+
+
 class TestBuiltinDatasets:
     """The built-in and public datasets' annotations, filed in the cache under
     the key the app's dataset list uses."""
@@ -334,6 +347,12 @@ class TestBuiltinDatasets:
             {"screen_id": None, "tags": ["Trial"]},
             {"screen_id": "Title", "tags": ["Title"]},
         ]
+        # The blank screen of a record is blank, however pandas writes it.
+        records = frame.to_dict("records")
+        assert sps.write_annotations(
+            "Sample data", records, mode="replace"
+        ).unknown.empty
+        pd.testing.assert_frame_equal(sps.read_annotations("Sample data"), frame)
 
     def test_a_public_corpus_is_written_without_loading_it(self, cache_dir):
         # The list shows a public corpus by its short name.

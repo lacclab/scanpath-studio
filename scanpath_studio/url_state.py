@@ -1165,6 +1165,9 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
             SAME_DATASET if token == primary else token,
             params.get(COMPARE_SCREEN_PARAM),
         )
+    # C and D follow B. Without it they are cleared, so the recovery cache
+    # cannot put the recipient's own back beside a link that opens A alone.
+    _seed_linked_extras({} if token is None else params)
     state["_linked_compare_source"] = {"primary": primary, "notice": notice}
     _mark_link_handed_over("compare", signature)
     return notice

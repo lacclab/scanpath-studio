@@ -530,7 +530,11 @@ def test_compare_upload_link_recovers_display_name_and_reading(
     name, participant, trial
 ):
     from scanpath_studio.constants import DATASET_ALIASES_KEY, DEMO_CHOICE
-    from scanpath_studio.session_keys import PENDING_COMPARE_STATE_KEY
+    from scanpath_studio.session_keys import (
+        COMPARE_EXTRA_COUNT,
+        PENDING_COMPARE_STATE_KEY,
+        compare_extra_key,
+    )
 
     sender = {
         "_datasets": {"sender key": {}},
@@ -540,7 +544,11 @@ def test_compare_upload_link_recovers_display_name_and_reading(
                 "source": "sender key",
                 "participant_id": participant,
                 "trial_id": trial,
-            }
+            },
+            "compare_extras": (
+                ComparedReading(trial, participant, slot=2),
+                ComparedReading(participant, trial, slot=3),
+            ),
         },
     }
     recipient = {
@@ -558,6 +566,11 @@ def test_compare_upload_link_recovers_display_name_and_reading(
         "participant_id": participant,
         "trial_id": trial,
     }
+    assert recipient[COMPARE_EXTRA_COUNT] == 2
+    assert [
+        url_state.parse_compare_value(recipient[compare_extra_key(slot, "trial")])
+        for slot in (2, 3)
+    ] == [(trial, participant), (participant, trial)]
 
 
 @given(st.from_regex(r"[A-Za-z][A-Za-z0-9_-]{0,25}", fullmatch=True))
@@ -567,7 +580,8 @@ def test_shared_public_b_survives_a_catalogue_label_change(short):
 
     state = {
         "_share_selection": {
-            "compare": {"source": "Old label", "participant_id": "p", "trial_id": "t"}
+            "compare": {"source": "Old label", "participant_id": "p", "trial_id": "t"},
+            "compare_extras": (ComparedReading("p", "u", slot=2),),
         }
     }
     with pytest.MonkeyPatch.context() as patch:
@@ -592,6 +606,7 @@ def test_shared_public_b_survives_a_catalogue_label_change(short):
         )
         assert url_state.resolve_link_compare_source(DEMO_CHOICE) is None
     assert state["cmp_dataset"] == "New label"
+    assert state["single_compare2_trial"] == "p:u"
 
 
 @given(st.booleans(), st.booleans(), st.booleans(), st.booleans())

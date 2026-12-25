@@ -26,7 +26,7 @@ from scanpath_studio.dataset_overview import text_characteristics
 from scanpath_studio.file_citation import stamp
 
 DATA = Path(__file__).resolve().parent / "corpus_texts"
-#: The question that Figures 3 to 5 show.
+#: The question that `static_views/` also holds.
 TEXT = "Text 4"
 PAGE_W = WIDTH * 72
 GAP = 14

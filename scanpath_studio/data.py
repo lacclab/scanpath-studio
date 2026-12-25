@@ -3732,16 +3732,53 @@ def value_range_issues(
     return issues
 
 
-#: The time units a mapping can declare, longest first: what a time unit is
-#: mistaken for is its neighbour here.
-_UNITS_BY_LENGTH = ("s", "ms", "us", "ns")
 #: Consecutive fixations start about one fixation apart. A start-time gap this
 #: many times the fixation's duration (or this small a part of it) is a unit.
 _UNIT_MISMATCH = 300.0
 #: The median duration, in ms, of a table whose durations are in the unit read.
 _PLAUSIBLE_MEDIAN_MS = (10.0, 5_000.0)
+#: A usual fixation's duration, which an implausible median is measured against.
+_TYPICAL_FIXATION_MS = 220.0
 #: Fewer gaps between fixations than this say nothing about the unit.
 _MIN_UNIT_GAPS = 3
+
+
+def _fixation_gaps(
+    raw: pd.DataFrame, schema: dict[str, Any], starts: np.ndarray, lasts: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The time from each fixation's start to the next one's in its reading,
+    and the fixation's duration. Fixations without a start time or a positive
+    duration are left out.
+
+    Empty when the times cannot say what unit they are in: rows numbered 0, 1,
+    2 … in place of start times, or one row per gaze sample, whose rows mostly
+    repeat the duration before them."""
+    columns = [c for c in _identity_columns(raw, schema) if c in raw.columns]
+    reading = (
+        raw.groupby(columns, sort=False, dropna=False).ngroup().to_numpy()
+        if columns
+        else np.zeros(len(raw), dtype=int)
+    )
+    usable = np.isfinite(starts) & np.isfinite(lasts) & (lasts > 0)
+    reading, starts, lasts = reading[usable], starts[usable], lasts[usable]
+    order = np.lexsort((starts, reading))
+    reading, starts, lasts = reading[order], starts[order], lasts[order]
+    gaps = np.diff(starts)
+    follows = (np.diff(reading) == 0) & (gaps > 0)
+    none = np.empty(0)
+    if (gaps[follows] == 1).all() or (np.diff(lasts)[follows] == 0).mean() > 0.5:
+        return none, none
+    return gaps[follows], lasts[:-1][follows]
+
+
+def _likely_time_unit(factor: float, off_by: float) -> str | None:
+    """The unit a time column is in when read at ``factor`` ms per unit its
+    values come out ``off_by`` times too large; ``None`` past the units known."""
+    wanted = round(np.log10(factor / off_by) / 3)
+    return next(
+        (u for u in TIME_UNITS if round(np.log10(_TIME_UNIT_MS[u]) / 3) == wanted),
+        None,
+    )
 
 
 def time_unit_issues(
@@ -3753,7 +3790,7 @@ def time_unit_issues(
     keep: pd.Series | None = None,
 ) -> list[str]:
     """A warning when the fixations' start times and durations are read in
-    units about a thousandfold apart.
+    units a thousandfold or more apart.
 
     Older Tobii Pro Lab exports write ``Recording timestamp`` in microseconds
     beside durations in milliseconds, and name neither unit. Of the two
@@ -3773,36 +3810,30 @@ def time_unit_issues(
     starts = _as_ms(parses[onset].parsed, onset, onset_unit).astype(float)
     lasts = _as_ms(parses[duration].parsed, duration, duration_unit).astype(float)
     if keep is not None:
-        starts, lasts = starts[keep], lasts[keep]
-    gaps = starts.diff().shift(-1)
-    ratios = (gaps / lasts)[(gaps > 0) & (lasts > 0) & np.isfinite(gaps)]
-    if len(ratios) < _MIN_UNIT_GAPS:
+        raw, starts, lasts = raw[keep], starts[keep], lasts[keep]
+    gaps, lasts_ms = _fixation_gaps(raw, schema, starts.to_numpy(), lasts.to_numpy())
+    if len(gaps) < _MIN_UNIT_GAPS:
         return []
-    ratio = float(ratios.median())
+    ratio = float(np.median(gaps / lasts_ms))
     if 1 / _UNIT_MISMATCH < ratio < _UNIT_MISMATCH:
         return []
     low, high = _PLAUSIBLE_MEDIAN_MS
-    onsets_off = low <= float(lasts[lasts > 0].median()) <= high
-    if onsets_off:
-        name, column, declared, step = "Timestamp", onset, onset_unit, 1
+    typical = float(np.median(lasts_ms))
+    if low <= typical <= high:
+        name, column = "Timestamp", onset
+        unit = _likely_time_unit(time_unit_ms(onset, onset_unit), ratio)
     else:
-        name, column, declared, step = "Duration", duration, duration_unit, -1
-    if ratio < 1:
-        step = -step
-    factor = time_unit_ms(column, declared)
-    now = min(
-        range(len(_UNITS_BY_LENGTH)),
-        key=lambda i: abs(np.log10(_TIME_UNIT_MS[_UNITS_BY_LENGTH[i]] / factor)),
-    )
-    better = now + step
+        name, column = "Duration", duration
+        unit = _likely_time_unit(
+            time_unit_ms(duration, duration_unit), typical / _TYPICAL_FIXATION_MS
+        )
     apart = f"{ratio:,.0f} times as long as" if ratio > 1 else f"1/{1 / ratio:,.0f} of"
     line = (
         f"{table}: start times (`{onset}`) and durations (`{duration}`) don't "
         "seem to be in the same unit: the time from one fixation to the next is "
         f"{apart} a fixation."
     )
-    if 0 <= better < len(_UNITS_BY_LENGTH):
-        unit = _UNITS_BY_LENGTH[better]
+    if unit is not None:
         line += (
             f" `{column}` looks like {TIME_UNITS[unit]}: choose that unit for "
             f'**{name}** (`"{unit_key(name.lower())}": "{unit}"` in a mapping).'

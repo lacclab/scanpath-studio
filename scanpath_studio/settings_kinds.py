@@ -516,6 +516,14 @@ _FIGURE: Mapping[str, Setting | None] = MappingProxyType(
 )
 
 
+def _tag_list(v: object) -> list[str]:
+    """A highlight's stored tags. Anything but text or a list of it is refused:
+    read as no tags, it would mark every tagged item."""
+    if not isinstance(v, (str, list, tuple, set, frozenset)):
+        raise TypeError(f"not a list of tags: {v!r}")
+    return chosen_tags(v)
+
+
 def _words(name: str, what: str) -> Choice:
     """The figure option ``name``'s menu, a link's text read as words."""
     return Choice(ff.choice(name).values, link=Spelling.WORDS, what=what)
@@ -736,7 +744,7 @@ def _settings() -> dict[str, Setting | None]:
         ),
         **dict.fromkeys(
             ("global_fixclass_tagged_tags", "global_highlight_tags"),
-            Custom(read=read_names, check=chosen_tags),
+            Custom(read=read_names, check=_tag_list),
         ),
         "global_selected_word_style": _words("selected_word_style", "word mark"),
         "single_playback_speed": Custom(check=parse_playback_speed),

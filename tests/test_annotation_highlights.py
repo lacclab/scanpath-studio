@@ -507,10 +507,15 @@ def test_hiding_flagged_fixations_labels_no_figure_without_flags(figures):
     assert "fixations hidden" in figures[-1].to_json()
 
 
-@pytest.mark.parametrize("stored", [[1, None], {"a": 1}, [["x"]], "Review"])
+@pytest.mark.parametrize("stored", [[1, None], [["x"]], "Review"])
 def test_stored_tags_are_read_as_a_list_of_text(stored):
     value = settings_kinds.sanitize_session_value("global_highlight_tags", stored)
-    assert value is None or all(isinstance(tag, str) for tag in value)
+    assert all(isinstance(tag, str) for tag in value)
+
+
+def test_stored_tags_that_are_no_list_are_refused():
+    with pytest.raises(TypeError, match="tags"):
+        settings_kinds.sanitize_session_value("global_highlight_tags", {"a": 1})
 
 
 @pytest.fixture

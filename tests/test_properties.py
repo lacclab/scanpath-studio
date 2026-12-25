@@ -2469,6 +2469,36 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
 
 
 # ---------------------------------------------------------------------------
+# A text table read past the `#` lines above its header
+# ---------------------------------------------------------------------------
+@settings(max_examples=200)
+@given(
+    above=st.binary(max_size=20),
+    rest=st.binary(max_size=60),
+    mark=st.sampled_from([b"", b"\xef\xbb\xbf"]),
+    steps=st.lists(
+        st.tuples(st.sampled_from(["seek", "read"]), st.integers(0, 70)), max_size=12
+    ),
+)
+def test_a_stream_past_a_preamble_reads_as_the_bytes_after_it(above, rest, mark, steps):
+    """Whatever is read and sought, and wherever else the upload's own
+    position is moved meanwhile."""
+    upload = io.BytesIO(mark + above + rest)
+    past = data._TextReader(data._PastPreamble(upload, len(mark + above), mark))
+    plain = io.BytesIO(mark + rest)
+    for step, n in steps:
+        upload.seek(n)
+        if step == "seek":
+            assert past.seek(n) == plain.seek(n)
+        else:
+            assert past.read(n) == plain.read(n)
+    assert past.seek(0, io.SEEK_END) == plain.seek(0, io.SEEK_END)
+    past.close()
+    assert not upload.closed
+    assert upload.tell() == 0
+
+
+# ---------------------------------------------------------------------------
 # The sample data's name in a saved settings file
 # ---------------------------------------------------------------------------
 def _any_case(name: str) -> st.SearchStrategy[str]:
@@ -2499,6 +2529,7 @@ def _sample_data_names() -> st.SearchStrategy[str]:
 )
 @example(name="sample data", padded=False, yours=True)
 @example(name="Sample data", padded=False, yours=False)
+@example(name="Bundled demo", padded=False, yours=True)
 @example(name="Bundled demo", padded=True, yours=False)
 def test_a_settings_file_from_the_sample_data_reads_back_as_the_sample_data(
     name, padded, yours
@@ -2564,6 +2595,9 @@ def test_a_settings_file_from_the_sample_data_reads_back_as_the_sample_data(
             )
             # No other name this short is a corpus' label.
             assert (_bundle_corpus({}, saved) == "onestop") is sample
+            # The app's export says whose dataset it holds.
+            app_settings = {"data_source": name.strip(), "data_source_own": yours}
+            assert not (yours and _bundle_corpus(app_settings, ""))
     assert view.sample is sample
     assert view.dataset_name == (SAMPLE_DATA_NAME if sample else saved)
     assert view.screen == ("Paragraph" if sample else None)

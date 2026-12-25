@@ -2309,21 +2309,11 @@ def _read_by_extension(
         if nrows is not None:
             buf = _feather_head(buf, nrows)
         return pd.read_feather(buf, columns=columns)
-    # ``nrows`` stops a text or workbook parser too.
-    if name.endswith((".xlsx", ".xls")):
-        if not _is_workbook(buf):
-            if file_columns is None:
-                buf = _without_preamble(buf, name)
-            # EyeLink Data Viewer's "Excel" export is tab-separated text
-            # with an .xls name — read it as what it is.
-            return _read_delimited(
-                buf,
-                sep or _sniff_delimiter(buf, name),
-                plan,
-                file_columns=file_columns,
-                reopen=reopen,
-                nrows=nrows,
-            )
+    # From here on ``nrows`` stops the parser itself.
+    #
+    # EyeLink Data Viewer's "Excel" export is tab-separated text with an .xls
+    # name — read as what it is, below.
+    if name.endswith((".xlsx", ".xls")) and _is_workbook(buf):
         # First sheet.
         with pd.ExcelFile(buf, engine=EXCEL_ENGINE) as book:
             sheet = book.sheet_names[0]
@@ -2332,17 +2322,18 @@ def _read_by_extension(
             )
             frame.attrs["source_worksheet"] = sheet
         return frame[[c for c in columns if c in frame.columns]] if columns else frame
-    if file_columns is None:
-        # A zip member is read past its preamble already.
-        buf = _without_preamble(buf, name)
-    return _read_delimited(
-        buf,
-        sep or _sniff_delimiter(buf, name),
-        plan,
-        file_columns=file_columns,
-        reopen=reopen,
-        nrows=nrows,
-    )
+    with contextlib.ExitStack() as stack:
+        # A zip member (`file_columns` given) is read past its preamble already.
+        if file_columns is None and (text := _without_preamble(buf, name)) is not buf:
+            buf = stack.enter_context(text)
+        return _read_delimited(
+            buf,
+            sep or _sniff_delimiter(buf, name),
+            plan,
+            file_columns=file_columns,
+            reopen=reopen,
+            nrows=nrows,
+        )
 
 
 def _parquet_head(buf: _TableSource, nrows: int) -> io.BytesIO:
@@ -2485,6 +2476,69 @@ class _AfterPreamble(io.BytesIO):
         self.preamble_lines = preamble_lines
 
 
+class _PastPreamble(io.RawIOBase):
+    """A path's or a binary upload's bytes from its header line on, read as
+    they are asked for: position 0 is the header line, past ``skip`` bytes of
+    ``source``, after the byte-order ``mark`` the file opens with (or none).
+
+    Closing it closes the file it opened for a path, and rewinds an upload."""
+
+    def __init__(self, source: _TableSource, skip: int, mark: bytes) -> None:
+        super().__init__()
+        self.name = str(getattr(source, "name", source))
+        self._opened = isinstance(source, (str, os.PathLike))
+        self._source = open(source, "rb") if self._opened else source
+        self._skip = skip
+        self._mark = mark
+        self._at = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+        start = 0
+        if whence == os.SEEK_CUR:
+            start = self._at
+        elif whence == os.SEEK_END:
+            end = cast("int", self._source.seek(0, os.SEEK_END))
+            start = len(self._mark) + end - self._skip
+        self._at = max(0, start + offset)
+        return self._at
+
+    def readinto(self, buffer: WriteableBuffer) -> int:
+        out = memoryview(buffer)  # bytes, from `io.BufferedReader`
+        past_mark = self._at - len(self._mark)
+        if past_mark < 0:
+            data = self._mark[self._at :][: len(out)]
+        else:
+            # Sought on every read: an upload has one position, which others move.
+            self._source.seek(self._skip + past_mark)
+            data = self._source.read(len(out))
+        out[: len(data)] = data
+        self._at += len(data)
+        return len(data)
+
+    def close(self) -> None:
+        if not self.closed:
+            if self._opened:
+                self._source.close()
+            elif not getattr(self._source, "closed", False):
+                _rewind(self._source)
+        super().close()
+
+
+class _TextReader(io.BufferedReader):
+    """A text table's stream, carrying how many preamble lines its read
+    skips (as :class:`_AfterPreamble` does for a buffer)."""
+
+    def __init__(self, raw: io.RawIOBase, preamble_lines: int = 0) -> None:
+        super().__init__(raw)
+        self.preamble_lines = preamble_lines
+
+
 _UTF8_BOM = b"\xef\xbb\xbf"
 
 
@@ -2500,9 +2554,10 @@ def _without_preamble(
     that hold as many, and is left as it is. A stream that cannot be reread,
     and a UTF-16 or UTF-32 file, are left as they are too.
 
-    What follows the preamble is held in memory: with ``limit``, only that
-    many bytes of it, cut at the last whole line (a header or sample pass);
-    without, the rest of the file. Only a file that opens with ``#`` pays."""
+    With ``limit``, what comes back holds only that many bytes after the
+    preamble, cut at the last whole line (a header or sample pass). Without,
+    it is a stream of the rest of the file (:class:`_PastPreamble`), for the
+    caller to close; only a stream of text is held in memory."""
     if not _can_reread(buf) or not _opens_with_comment(_peek(buf, len(_UTF8_BOM) + 1)):
         return buf
     skip, count = _preamble_span(_peek(buf, _HEADER_MAX_BYTES), name)
@@ -2513,17 +2568,14 @@ def _without_preamble(
         data = _peek(buf, skip + limit)[skip:]
         if len(data) == limit and b"\n" in data:
             data = data[: data.rindex(b"\n") + 1]
-    elif isinstance(buf, (str, os.PathLike)):
-        with open(buf, "rb") as handle:
-            handle.seek(skip)
-            data = handle.read()
+    elif isinstance(buf, (str, os.PathLike)) or isinstance(buf.read(0), bytes):
+        return _TextReader(_PastPreamble(buf, skip, bom), count)
     else:
         # Read whole and cut by bytes: a text stream's `read(n)` counts
         # characters, not the bytes `skip` counts.
         _rewind(buf)
-        raw = buf.read()
+        data = str(buf.read()).encode()[skip:]
         _rewind(buf)
-        data = (raw if isinstance(raw, bytes) else str(raw).encode())[skip:]
     return _AfterPreamble(bom + data, str(getattr(buf, "name", buf)), count)
 
 
@@ -3393,6 +3445,9 @@ _UNPARSED_WORD_CONSEQUENCE = dict.fromkeys(
     _BOX_FIELDS, "those word boxes have no position"
 )
 
+#: What an event export writes as the position of a saccade or a blink.
+_NO_POSITION = "-"
+
 #: More than this share of a column's values unreadable reads as the wrong
 #: column rather than a few bad cells, and the warning says to choose another.
 WRONG_COLUMN_SHARE = 0.5
@@ -3413,6 +3468,12 @@ class UnparsedColumn:
     examples: tuple[str, ...]
     #: Every unreadable cell has the shape of a thousands-grouped number.
     thousands: bool
+
+    @property
+    def only_no_position(self) -> bool:
+        """Every unreadable cell is the ``-`` an event export writes as the
+        position of a saccade or a blink."""
+        return self.examples == (_NO_POSITION,)
 
     @property
     def wrong_column(self) -> bool:
@@ -3537,7 +3598,8 @@ def wrong_column_note(
 
     ``""`` unless most of the column's filled cells are not numbers
     (:attr:`UnparsedColumn.wrong_column`) — a few bad cells are the warning
-    above ✅ Add dataset alone. ``fingerprint`` shares the column's reading
+    above ✅ Add dataset alone, as are a fixation position's ``-`` cells: the
+    column is the right one, its rows are other events. ``fingerprint`` shares the column's reading
     with that warning (:func:`column_parse`).
     """
     if column not in raw.columns:
@@ -3547,6 +3609,8 @@ def wrong_column_note(
         return ""  # The Words mapping determines how mixed IDs are read.
     found = read.summary()
     if found is None or not found.wrong_column or found.thousands:
+        return ""
+    if fixations and key in ("x", "y") and found.only_no_position:
         return ""
     _name, holds = _field_text(key, fixations=fixations)
     examples = ", ".join(f"'{v}'" for v in found.examples)
@@ -3646,7 +3710,19 @@ def numeric_parse_issues(
             issues.append(line)
             continue
         line += f"; {consequence}."
-        if found.thousands:
+        if (
+            fixations
+            and key in ("x", "y")
+            and found.only_no_position
+            and not schema.get("event_type")
+        ):
+            line += (
+                f" A row with '{_NO_POSITION}' for its position is usually a "
+                "saccade or a blink, not a fixation. To leave those rows out, "
+                "choose the column that names each event (such as Category) as "
+                "Event type. If the table has none, export it again with it."
+            )
+        elif found.thousands:
             line += (
                 " The comma could be a decimal comma or a thousands separator, so "
                 "they were not converted. Re-export the table with a '.' decimal "
@@ -5602,15 +5678,6 @@ class _BudgetedZipMember(io.RawIOBase):
         return read
 
 
-class _MemberReader(io.BufferedReader):
-    """A zip member's stream, carrying how many preamble lines its read
-    skips (as :class:`_AfterPreamble` does for a buffer)."""
-
-    def __init__(self, raw: io.RawIOBase, preamble_lines: int = 0) -> None:
-        super().__init__(raw)
-        self.preamble_lines = preamble_lines
-
-
 @contextlib.contextmanager
 def _open_member(
     zf: zipfile.ZipFile,
@@ -5620,11 +5687,11 @@ def _open_member(
     *,
     skip: int = 0,
     preamble_lines: int = 0,
-) -> Generator[_MemberReader, None, None]:
+) -> Generator[_TextReader, None, None]:
     """A fresh read of one zip member, under its byte budget, past its first
     ``skip`` bytes: a ``#`` preamble of ``preamble_lines`` lines."""
     with zf.open(info) as inner:
-        reader = _MemberReader(
+        reader = _TextReader(
             _BudgetedZipMember(inner, budget, info.filename, limit_label=limit_label),
             preamble_lines,
         )
@@ -5975,7 +6042,7 @@ def _read_zipped_table(
                         member_plan = plan.narrowed_to(header)
                     # Past a `#` preamble, still streamed; line numbers a
                     # read reports count from the top of the member.
-                    text = _MemberReader(stream, lines)
+                    text = _TextReader(stream, lines)
                     text.read(skip)
                     try:
                         frames.append(

@@ -2328,6 +2328,11 @@ def test_uploaded_study_references_are_carried_through_a_comparison_bundle(
     assert "Second dataset in the on-screen comparison: Repeat study" in readme
     state["single_compare_toggle"] = False
     assert len(dataset_credit.references(state)) == 1
+
+    # A built-in's token names the user's dataset when they have one under it.
+    named = {"data_source_choice": "Bundled demo"}
+    assert [ref["corpus"] for ref in dataset_credit.references(named)] == ["onestop"]
+    assert dataset_credit.references({**named, "_datasets": {"Bundled demo": {}}}) == []
     dataset_credit.save_credit(state, "upload-token-1", {})
     assert dataset_credit.references(state) == []
 

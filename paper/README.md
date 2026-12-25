@@ -27,7 +27,7 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_figs.py` | `fig_scanpath`, `fig_comparison`, `fig_replay` | sample data (none) |
 | `paper_fig_architecture.py` | `fig1_architecture.pdf` | none |
 | `paper_fig_workflow.py` | `fig_scanpath_studio_workflow.pdf` (run with `uv run --with pymupdf --with matplotlib --with qtawesome`) | `figure1/` (written by `figure1_inputs.py`; see `figure1/README.md`) |
-| `paper_fig_corpus_features.py` | `fig_corpus_features.pdf` | The same four passages in `figure1/texts/` |
+| `paper_fig_corpus_features.py` | `fig_corpus_features.pdf` | four OneStop questions in `corpus_texts/` |
 | `paper_fig_static_views.py` | `fig_static_views.pdf` (run with `uv run --with pymupdf --with matplotlib`; needs Figure 1's Carlito font) | one OneStop question screen in `static_views/` |
 | `paper_fig_potec.py` | `fig_potec` | a local PoTeC copy under `data/PoTeC` |
 | `paper_fig_drift.py` | `fig_drift` | PoTeC under `data/PoTeC` |
@@ -44,11 +44,11 @@ the [same fonts and Chromium setup as Figure 1](figure1/README.md).
 uv run --with pymupdf --with matplotlib --with wordfreq==3.0.2 --with 'setuptools<81' python paper/paper_fig_corpus_features.py
 ```
 
-The script supplies each word's Zipf frequency in the passage language
-(English or Hebrew) in the `wordfreq_frequency` column. The first row is the two
-Figure 1 recipes. The second is Corpus Analysis's Text characteristics of the
-passages: their number of words and mean word frequency. The third plots the
-word-level means for Text 3 without fitted lines or correlations.
+The script supplies each word's Zipf frequency in the `wordfreq_frequency`
+column. The first row is the two recipes in `corpus_texts/recipes/`. The second is
+Corpus Analysis's Text characteristics of the questions: their number of words
+and mean word frequency. The third plots the word-level means for Text 4 without
+fitted lines or correlations.
 
 The PoTeC and OneStop scripts look for their inputs relative to the working directory.
 From the repository root, put the PoTeC checkout at `data/PoTeC/` and the two

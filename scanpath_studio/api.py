@@ -1882,7 +1882,7 @@ def check_data_health(
     | ``rows``, ``of_rows`` | How many rows, of how many |
     | ``trials`` | The trials those rows fall in |
     | ``breakdown`` | The rows by kind |
-    | ``severity`` | ``"note"`` for raw-gaze gaps, which blinks and track loss make ordinary |
+    | ``severity`` | ``"note"`` for raw-gaze gaps (blinks, track loss) and for fixations recorded with no position at all and no Words table |
     | ``what_happens`` | What the app does with those rows |
     | ``examples`` | A few of them |
 

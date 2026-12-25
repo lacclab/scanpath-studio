@@ -11462,7 +11462,7 @@ def _draw_view_figure(
         _render_plot_notes(ctx, figure)
         if _no_spatial_data(ctx, figure):
             _abandon_animation_task()
-            st.warning(
+            st.container(key="no_positions_notice").warning(
                 f"{position_summary(figure.window.fixations, imported=False)}. This selection has no screen positions to plot. You can still inspect the rows or chart duration by fixation index."
             )
             ctx.inputs.render_position_actions()

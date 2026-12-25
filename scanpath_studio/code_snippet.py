@@ -2103,6 +2103,8 @@ def _tables_key(reading: ComparedReading) -> tuple[object, ...]:
         files.words,
         files.fixations,
         files.samples_only,
+        files.loader,
+        json.dumps(dict(files.loader_options), sort_keys=True, default=str),
         json.dumps(dict(files.schemas), sort_keys=True, default=str),
         json.dumps(list(files.derive), sort_keys=True, default=str),
     )
@@ -2165,12 +2167,43 @@ def _extra_datasets_python(state: ViewRequest) -> list[str]:
 
 
 def _raw_gaze_load_python(name: str, paths: list[str], reading: ComparedReading) -> str:
-    """``name = sps.load_raw_gaze(…)`` for a reading of another dataset."""
+    """``name = sps.load_raw_gaze(…)`` for a reading of another dataset, or a
+    built-in dataset's own samples."""
+    if _bundles_raw_gaze(reading):
+        return f"{name} = {_BUNDLED_RAW_GAZE[reading.files.loader][0]}"
     schema = reading.files.schemas.get("raw_gaze_schema")
     extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
     if derive := reading.files.derive:
         extra += f", derive={_py(list(derive))}"
     return f"{name} = sps.load_raw_gaze({_py(_one_or_list(paths))}{extra})"
+
+
+def _bundles_raw_gaze(reading: ComparedReading) -> bool:
+    """Whether a script loads a reading's samples from its built-in dataset."""
+    return not reading.files.raw_gaze and reading.files.loader in _BUNDLED_RAW_GAZE
+
+
+def _names_its_tables(reading: ComparedReading) -> bool:
+    """Whether the recipe reads another dataset's reading from tables it can
+    name, or from samples alone, rather than from placeholders."""
+    files = reading.files
+    return bool(files.samples_only or files.words or files.fixations)
+
+
+def _loader_python(reading: ComparedReading) -> list[str]:
+    """The loader call of a built-in or public dataset, into a reading's own
+    ``words_b`` / ``fixations_b`` (``_c`` for C, …)."""
+    files, suffix = reading.files, reading.letter.lower()
+    write, _ = _SOURCE_WRITERS[files.loader]
+    source = SnippetSource(files.loader, options=dict(files.loader_options))
+    call = "words, fixations = "
+    return [
+        f"words_{suffix}, fixations_{suffix} = {line.removeprefix(call)}"
+        if line.startswith(call)
+        else line
+        for line in write(source)
+        if line
+    ]
 
 
 def _dataset_tables(
@@ -2182,7 +2215,7 @@ def _dataset_tables(
     for B, ``C_WORDS`` / … for C). ``owner`` is the letter of the reading
     whose placeholders name the same tables, when an earlier one does."""
     files = reading.files
-    if files.samples_only or files.words or files.fixations:
+    if _names_its_tables(reading):
         return list(files.words), list(files.fixations)
     letter = (owner or reading.letter).upper()
     return [f"{letter}_WORDS"], [f"{letter}_FIXATIONS"]
@@ -2197,6 +2230,8 @@ def _dataset_python(reading: ComparedReading, keep: list[str]) -> list[str]:
     lines = [f"# Scanpath {reading.letter} is from {which} dataset, {reading.dataset}."]
     if reading.files.samples_only:
         lines.append(f"words_{suffix}, fixations_{suffix} = None, None")
+    elif reading.files.loader:
+        lines += _loader_python(reading)
     else:
         words, fixations = _dataset_tables(reading)
         lines += [
@@ -3052,9 +3087,13 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
             f"file and loads `{_RAW_GAZE_PLACEHOLDER}` instead. Point it at your "
             "own table."
         )
-    if _second_raw_gaze(state) == [B_RAW_GAZE_PLACEHOLDER]:
+    other = second_dataset(state)
+    if other is not None and _second_raw_gaze(state) == [B_RAW_GAZE_PLACEHOLDER]:
         notes.append(
-            "Scanpath B's raw gaze was loaded in the app, so the snippet can't "
+            "On the command line, scanpath B's raw gaze is loaded from "
+            f"`{B_RAW_GAZE_PLACEHOLDER}`. Point it at a table of its samples."
+            if _bundles_raw_gaze(other)
+            else "Scanpath B's raw gaze was loaded in the app, so the snippet can't "
             f"name its file and loads `{B_RAW_GAZE_PLACEHOLDER}` instead. Point "
             "it at your own table."
         )
@@ -3100,7 +3139,15 @@ def _second_dataset_note(state: ViewRequest) -> str:
         f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
         f"`{other.participant}` is a participant in that dataset, not this one."
     )
-    if not (other.files.samples_only or other.files.words or other.files.fixations):
+    if _names_its_tables(other):
+        pass
+    elif other.files.loader:
+        note += (
+            " The Python code loads it as is. The command line reads it from "
+            f"`{B_WORDS_PLACEHOLDER}` / `{B_FIXATIONS_PLACEHOLDER}` "
+            "(`--compare-words` / `--compare-fixations`). Point those at its tables."
+        )
+    else:
         note += (
             f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
             f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "
@@ -3139,25 +3186,35 @@ def _extra_dataset_notes(state: ViewRequest) -> list[str]:
         )
         files = reading.files
         loads = loaded.owns(letter)
-        if loads and not (files.samples_only or files.words or files.fixations):
+        flag = loaded.flag_letter
+        if loads and files.loader and not _names_its_tables(reading):
+            note += (
+                " The Python code loads it as is. The command line reads it from "
+                f"`{letter}_WORDS` / `{letter}_FIXATIONS` (`--compare-words-{flag}` "
+                f"/ `--compare-fixations-{flag}`). Point those at its tables."
+            )
+        elif loads and not _names_its_tables(reading):
             note += (
                 f" The snippet loads it from `{letter}_WORDS` / "
-                f"`{letter}_FIXATIONS` (`--compare-words-{loaded.flag_letter}` / "
-                f"`--compare-fixations-{loaded.flag_letter}` on the CLI). Point "
+                f"`{letter}_FIXATIONS` (`--compare-words-{flag}` / "
+                f"`--compare-fixations-{flag}` on the CLI). Point "
                 "those at its tables."
             )
         if loaded.owns_raw_gaze(letter) and loaded.raw_gaze_paths == [
             f"{letter}_RAW_GAZE"
         ]:
             note += (
-                f" Its raw gaze was loaded in the app, so the snippet loads "
+                f" On the command line, its raw gaze is loaded from "
+                f"`{letter}_RAW_GAZE`. Point it at a table of its samples."
+                if _bundles_raw_gaze(reading)
+                else f" Its raw gaze was loaded in the app, so the snippet loads "
                 f"`{letter}_RAW_GAZE` instead. Point it at your own table."
             )
         if state.mode.animates and reading.canvas is None and not files.samples_only:
             note += (
                 " A co-animation needs every scanpath on the same screen, so "
                 f"also give {letter}'s screen, as its `setup=` "
-                f"(`--compare-canvas-{loaded.flag_letter}` on the CLI). Without it, "
+                f"(`--compare-canvas-{flag}` on the CLI). Without it, "
                 f"{letter}'s screen is read from its data and may not match."
             )
         if loads and files.caveats:

@@ -11,6 +11,7 @@ from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.html_embed import scroll_to_section_script
+from scanpath_studio.plots import _colorbar_owners
 from tests.conftest import (
     APP_SCRIPT,
     editor_key,
@@ -443,8 +444,8 @@ def test_heatmap_range_follows_the_selected_reading(monkeypatch, style, name, li
     assert not at.exception
     pinned = next(t for t in charts["single"].data if t.name == name)
     assert pinned.meta[limits] == bar.meta[limits]
-    colorbar = (pinned if style == "Smoothed" else pinned.marker).colorbar
-    assert "fixed range" in colorbar.title.text
+    (colorbar,) = _colorbar_owners(charts["single"])
+    assert "fixed range" in colorbar.colorbar.title.text
 
 
 def test_simple_picker_keeps_every_widget_alive():

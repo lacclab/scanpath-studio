@@ -458,11 +458,38 @@ class TestTheRawGazeBar:
         fig = api.animate_scanpath(
             words, fixations, raw_gaze=SAMPLES, gaze_history="all", **style
         )
-        gaze = [t for t in fig.data if t.name == "Raw gaze" and t.marker.showscale]
-        assert [(t.marker.cmin, t.marker.cmax) for t in gaze] == [(5000, 7000)]
+        gaze = [t for t in fig.data if (t.name or "").startswith("Raw gaze")]
+        # The samples, and the trace that carries their bar.
+        assert [(t.marker.cmin, t.marker.cmax) for t in gaze] == [(5000, 7000)] * 2
+        assert len({t.marker.colorscale for t in gaze}) == 1
         bars = _bars(fig)
         assert len(bars) == 2
         assert len({(bar.x, bar.y) for bar in bars}) == 2
+
+    def test_a_replay_keeps_it_through_a_blink(self):
+        """No frame draws on the trace with the bar: one that empties it, as a
+        blink empties the samples, would take the bar away."""
+        words, fixations = _frames()
+        fig = api.animate_scanpath(words, fixations, raw_gaze=SAMPLES)
+        (carrier,) = (i for i, t in enumerate(fig.data) if t.marker.showscale)
+        assert fig.frames
+        assert all(carrier not in frame.traces for frame in fig.frames)
+
+    def test_a_replay_draws_it_whatever_the_static_charts_axes(self):
+        words, fixations = _frames()
+        fig = plots.make_scanpath_animation(
+            words,
+            fixations,
+            raw_gaze=SAMPLES,
+            settings=FigureSettings(
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=16,
+                show_raw_gaze=True,
+                x_field="timestamp_ms",
+            ),
+        )
+        assert len(_bars(fig)) == 1
 
     def test_a_comparison_draws_none(self):
         words, fixations = _frames()

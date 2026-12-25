@@ -96,8 +96,14 @@ def _rail_app():
         other["duration_ms"] = 1000
         other["x"] = 2000
         pool = pd.concat([fixations, other], ignore_index=True)
+    samples = st.session_state.get("_samples")
     st.session_state["_viz"] = controls.render_plot_controls(
-        pool, words=words, trial_words=words, fix_range_fixations=fixations
+        pool,
+        words=words,
+        trial_words=words,
+        fix_range_fixations=fixations,
+        raw_gaze=samples,
+        trial_samples=samples,
     )
     st.session_state["_share_selection"] = {"participant_id": "p", "trial_id": "t"}
     query, _caveats = _build_share_query(DEMO_CHOICE)
@@ -357,6 +363,42 @@ class TestASmoothedHeatmapsRange:
         # 2% of the trial's 180 px is under the least blur.
         blur = next(w for w in at.number_input if w.key == "_heatmap_sigma_view")
         assert blur.value == 8.0
+
+    @pytest.mark.parametrize("shown", [False, True])
+    def test_shown_raw_gaze_widens_them_as_it_does_the_figures(self, shown):
+        from scanpath_studio import api
+
+        words, fixations = _frames()
+        samples = pd.DataFrame(
+            {
+                "participant_id": "p",
+                "trial_id": "t",
+                "text_id": "text",
+                "x": [0.0, 2000.0],
+                "y": [100.0, 110.0],
+                "timestamp_ms": [0.0, 900.0],
+            }
+        )
+        at = _rail(
+            **{
+                **WORD_HEAT,
+                "global_heatmap_style": "Smoothed",
+                "global_show_raw_gaze": shown,
+                "_samples": samples,
+            }
+        )
+        fig = api.plot_scanpath(
+            words,
+            fixations,
+            raw_gaze=samples,
+            show_raw_gaze=shown,
+            show_heatmap=True,
+            heatmap_style="Smoothed",
+        )
+        heatmap = next(t for t in fig.data if t.name == "Fixation heatmap")
+        assert _w(at.slider, HEAT_VIEW).max == math.ceil(heatmap.zmax)
+        blur = next(w for w in at.number_input if w.key == "_heatmap_sigma_view")
+        assert blur.value == (40.0 if shown else 8.0)
 
     def test_the_code_snippet_writes_it(self):
         from scanpath_studio.code_snippet import figure_kwargs

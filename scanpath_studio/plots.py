@@ -3356,6 +3356,19 @@ def color_with_alpha(color: str, alpha: float) -> str:
     replaced). Anything else raises ``ValueError`` naming it, rather than
     quietly drawing some other colour.
     """
+    channels = _rgb_channels(color)
+    if channels is None:
+        raise ValueError(
+            f"{color!r} is not a color a fill can take: use #rrggbb, #rgb or "
+            "rgb(r, g, b)."
+        )
+    r, g, b = channels
+    return f"rgba({r},{g},{b},{alpha})"
+
+
+def _rgb_channels(color: object) -> tuple[int, int, int] | None:
+    """A ``#rrggbb``, ``#rgb`` or ``rgb(…)`` / ``rgba(…)`` color's red, green
+    and blue, ``None`` for any other."""
     text = str(color).strip()
     match = re.fullmatch(r"#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})", text)
     if match:
@@ -3363,14 +3376,12 @@ def color_with_alpha(color: str, alpha: float) -> str:
         if len(digits) == 3:
             digits = "".join(c * 2 for c in digits)
         r, g, b = (int(digits[i : i + 2], 16) for i in (0, 2, 4))
-        return f"rgba({r},{g},{b},{alpha})"
+        return r, g, b
     match = _RGB_FUNCTION.fullmatch(text)
     if match and all(int(v) <= 255 for v in match.groups()):
-        r, g, b = match.groups()
-        return f"rgba({r},{g},{b},{alpha})"
-    raise ValueError(
-        f"{color!r} is not a color a fill can take: use #rrggbb, #rgb or rgb(r, g, b)."
-    )
+        r, g, b = map(int, match.groups())
+        return r, g, b
+    return None
 
 
 def build_word_boxes(
@@ -5247,6 +5258,10 @@ def _add_raw_gaze_layer(
     return settings.show_raw_gaze_legend
 
 
+#: The replay trace that carries the samples' colour bar.
+_GAZE_COLORBAR_NAME = "Raw gaze colorbar"
+
+
 def _raw_gaze_scale(raw_gaze: pd.DataFrame, settings: FigureSettings) -> dict[str, Any]:
     """The marker keywords that span the samples' colours over all of
     ``raw_gaze`` and draw their bar: the time since the first sample, or the
@@ -6621,6 +6636,100 @@ def heatmap_style_opacity(style: str, opacity: float | None = None) -> float:
     return HEATMAP_STYLE_OPACITY[style] if opacity is None else float(opacity)
 
 
+def _on_white(color: str | None) -> tuple[int, int, int]:
+    """The red, green and blue a CSS ``color`` shows on a white page: white for
+    none, a transparent one or one that is not a color."""
+    from PIL import ImageColor
+
+    text = str(color or "").strip().lower()
+    alpha = 1.0
+    # Pillow reads every form but a fourth value after three.
+    if match := re.fullmatch(r"(rgb|hsl)a?\((.*,.*,.*),\s*(\d*\.?\d+)(%?)\s*\)", text):
+        text = f"{match[1]}({match[2]})"
+        alpha = float(match[3]) / (100 if match[4] else 1)
+    try:
+        r, g, b, *rest = ImageColor.getrgb(re.sub(r"^(rgb|hsl)a\(", r"\1(", text))
+    except ValueError:
+        return 255, 255, 255
+    alpha = min(rest[0] / 255 if rest else alpha, 1.0)
+    r, g, b = (round(alpha * min(v, 255) + (1 - alpha) * 255) for v in (r, g, b))
+    return r, g, b
+
+
+def _colorscale_as_drawn(
+    colorscale: str, opacity: float, background: str | None
+) -> list[tuple[float, str]]:
+    """``colorscale`` as a layer of ``opacity`` shows it over ``background``.
+
+    Plotly draws every colour bar opaque, so the heatmap's own scale beside a
+    see-through heatmap would name a lower value for each colour. A stimulus
+    image under the heatmap has no one colour, so the bar shows the figure's
+    background there too, on a white page where that is see-through."""
+    behind = _on_white(background)
+    stops = []
+    for position, color in go.scatter.Marker(colorscale=colorscale).colorscale:
+        channels = _rgb_channels(color)
+        if channels is None:
+            stops.append((float(position), str(color)))
+            continue
+        mixed = (
+            round(opacity * front + (1 - opacity) * back)
+            for front, back in zip(channels, behind, strict=True)
+        )
+        stops.append((float(position), "rgb({},{},{})".format(*mixed)))
+    return stops
+
+
+def _heatmap_colorbar_marker(
+    colorscale: str,
+    z_range: tuple[float, float],
+    style: str,
+    settings: FigureSettings,
+    colorbar: dict[str, Any],
+) -> dict[str, Any]:
+    """The marker of the empty trace that carries a heatmap's colour bar: the
+    scale as the ``style`` heatmap shows it, over its ``z_range``."""
+    low, high = z_range
+    return {
+        "colorscale": _colorscale_as_drawn(
+            colorscale,
+            heatmap_style_opacity(style, settings.heatmap_opacity),
+            settings.background_color,
+        ),
+        "showscale": settings.show_heatmap_colorbar,
+        "cmin": low,
+        "cmax": high,
+        "colorbar": colorbar,
+    }
+
+
+def _add_grid_heatmap_colorbar(
+    fig: go.Figure,
+    style: str,
+    z_range: tuple[float, float],
+    settings: FigureSettings,
+    colorbar: dict[str, Any],
+) -> None:
+    """The colour bar of a ``go.Heatmap`` grid, in a trace of its own: the
+    grid's scale is the one its cells are filled from."""
+    if not settings.show_heatmap_colorbar:
+        return
+    fig.add_trace(
+        go.Scatter(
+            x=[None],
+            y=[None],
+            mode="markers",
+            marker=_heatmap_colorbar_marker(
+                settings.heatmap_colorscale, z_range, style, settings, colorbar
+            ),
+            showlegend=False,
+            hoverinfo="skip",
+            name="Fixation heatmap colorbar",
+            meta={"scanpath_layer": "heatmap"},
+        )
+    )
+
+
 class _WordMeasure(NamedTuple):
     """What a word-box heatmap's colour bar names: its title and, for one
     reading's own counts or dwell, the unit its range is quoted in (empty for
@@ -6748,12 +6857,12 @@ def _draw_word_value_heatmap(
         x=[None],
         y=[None],
         mode="markers",
-        marker=dict(
-            colorscale=settings.heatmap_colorscale,
-            showscale=show,
-            cmin=z_min,
-            cmax=z_max,
-            colorbar=_colorbar_dict(scale_title, **_colorbar_style(settings, "heatmap"))
+        marker=_heatmap_colorbar_marker(
+            settings.heatmap_colorscale,
+            (z_min, z_max),
+            "Word boxes",
+            settings,
+            _colorbar_dict(scale_title, **_colorbar_style(settings, "heatmap"))
             | _heatmap_ticks(
                 z_min, z_max, norm, counts=measure.title == "Fixation count"
             ),
@@ -6839,12 +6948,20 @@ def _add_density_heatmap(
         return
     norm, heatmap_range = settings.heatmap_norm, settings.heatmap_range
     z = np.where(grid > 0, _apply_heatmap_norm(grid, norm), np.nan)
-    z_range = (
-        _apply_heatmap_norm(np.asarray(heatmap_range, dtype=float), norm)
+    z_min, z_max = (
+        map(float, _apply_heatmap_norm(np.asarray(heatmap_range, dtype=float), norm))
         if heatmap_range
-        else (None, None)
+        else (float(np.nanmin(z)), float(np.nanmax(z)))
     )
     counts = settings.heatmap_metric != "duration_ms"
+    ticks = _heatmap_ticks(z_min, z_max, norm, counts=counts)
+    if z_min == z_max:  # one value sits mid-scale, as Plotly's own range has it
+        ticks = {
+            "tickmode": "array",
+            "tickvals": [z_min],
+            "ticktext": [f"{np.expm1(z_min) if norm == 'Log' else z_min:.5g}"],
+        }
+        z_min, z_max = z_min - 0.5, z_max + 0.5
     base_title = "Fixation density" if counts else "Dwell time per cell (ms)"
     fig.add_trace(
         go.Heatmap(
@@ -6853,22 +6970,23 @@ def _add_density_heatmap(
             z=z,
             colorscale=settings.heatmap_colorscale,
             opacity=heatmap_style_opacity("Density", settings.heatmap_opacity),
-            showscale=settings.show_heatmap_colorbar,
-            colorbar=_colorbar_dict(
-                _heatmap_title(base_title, norm), **_colorbar_style(settings, "heatmap")
-            )
-            | _heatmap_ticks(
-                cast("float", z_range[0]) if heatmap_range else np.nanmin(z),
-                cast("float", z_range[1]) if heatmap_range else np.nanmax(z),
-                norm,
-                counts=counts,
-            ),
-            zmin=z_range[0],
-            zmax=z_range[1],
+            showscale=False,
+            zmin=z_min,
+            zmax=z_max,
             hoverinfo="skip",
             name="Fixation heatmap",
             meta={"scanpath_layer": "heatmap", "scanpath_role": "heatmap"},
         )
+    )
+    _add_grid_heatmap_colorbar(
+        fig,
+        "Density",
+        (z_min, z_max),
+        settings,
+        _colorbar_dict(
+            _heatmap_title(base_title, norm), **_colorbar_style(settings, "heatmap")
+        )
+        | ticks,
     )
 
 
@@ -7004,8 +7122,9 @@ def _add_interpolated_heatmap(
     # figures on one fixed range draw a value alike. The rest maps through the
     # chosen normalization, in tenths of the scale's top: on a log of the ms
     # themselves the faint rim of a fixation would be nearly as dark as its middle.
-    unit = hi * _SMOOTHED_LOG_UNIT if settings.heatmap_norm == "Log" else 1.0
-    z = np.where(blurred < hi * _INTERP_FLOOR_FRAC, np.nan, blurred)
+    top = hi if hi > 0 else peak  # a fixed range may end at zero
+    unit = top * _SMOOTHED_LOG_UNIT if settings.heatmap_norm == "Log" else 1.0
+    z = np.where(blurred < top * _INTERP_FLOOR_FRAC, np.nan, blurred)
     z = _apply_heatmap_norm(z / unit, settings.heatmap_norm)
     z_min, z_max = _apply_heatmap_norm([lo / unit, hi / unit], settings.heatmap_norm)
     counts = settings.heatmap_metric != "duration_ms"
@@ -7022,11 +7141,9 @@ def _add_interpolated_heatmap(
             z=z,
             colorscale=settings.heatmap_colorscale,
             opacity=heatmap_style_opacity("Smoothed", settings.heatmap_opacity),
-            showscale=settings.show_heatmap_colorbar,
+            showscale=False,
             zmin=z_min,
             zmax=z_max,
-            colorbar=_colorbar_dict(title, **_colorbar_style(settings, "heatmap"))
-            | _heatmap_ticks(z_min, z_max, settings.heatmap_norm, unit=unit),
             hoverinfo="skip",
             name="Fixation heatmap",
             meta={
@@ -7037,28 +7154,53 @@ def _add_interpolated_heatmap(
             },
         )
     )
+    _add_grid_heatmap_colorbar(
+        fig,
+        "Smoothed",
+        (z_min, z_max),
+        settings,
+        _colorbar_dict(title, **_colorbar_style(settings, "heatmap"))
+        | _heatmap_ticks(z_min, z_max, settings.heatmap_norm, unit=unit),
+    )
+
+
+def heatmap_data_extent(
+    fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+) -> tuple[float, float, float, float] | None:
+    """The ``(x_min, x_max, y_min, y_max)`` a static figure of these frames
+    smooths its heatmap over on screen axes, ``None`` with nothing placed.
+    ``raw_gaze`` is the samples the figure draws."""
+    *_, x_min, x_max, y_min, y_max = compute_axis_ranges(
+        1,
+        1,
+        (fixations, "x", "y"),
+        (raw_gaze, "x", "y"),
+        word_frames=[] if words is None else [words],
+    )
+    if x_min is None or x_max is None or y_min is None or y_max is None:
+        return None
+    return x_min, x_max, y_min, y_max
 
 
 def smoothed_heatmap_peak(
     fixations: pd.DataFrame,
     words: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None = None,
     *,
     metric: str,
     sigma_px: float | None,
 ) -> float | None:
     """The largest value of a trial's Smoothed heatmap on screen axes, where
-    its colours end while the range is automatic; ``None`` when it draws none."""
+    its colours end while the range is automatic; ``None`` when it draws none.
+    ``raw_gaze`` is the samples the figure draws, which widen the automatic
+    blur."""
     points = _heatmap_points(fixations, ("x", "y"), metric)
-    if points is None:
+    extent = heatmap_data_extent(fixations, words, raw_gaze)
+    if points is None or extent is None:
         return None
-    *_, x_min, x_max, y_min, y_max = compute_axis_ranges(
-        1, 1, (fixations, "x", "y"), word_frames=[] if words is None else [words]
-    )
-    if x_min is None or x_max is None or y_min is None or y_max is None:
-        return None
-    peak = float(
-        _smoothed_grid(points, (x_min, x_max, y_min, y_max), sigma_px)[2].max()
-    )
+    peak = float(_smoothed_grid(points, extent, sigma_px)[2].max())
     return peak if peak > 0 else None
 
 
@@ -8902,6 +9044,21 @@ def _replay_exceeds_point_budget(
     return point_count > 1_000_000
 
 
+def _replay_gaze_colorbar(scale: dict[str, Any]) -> go.Scatter:
+    """The colour bar of a replay's samples, in a trace no frame touches: a
+    blink empties the sample trace, and Plotly drops an empty trace's bar."""
+    return go.Scatter(
+        x=[None],
+        y=[None],
+        mode="markers",
+        marker=dict(colorscale="Viridis", **scale),
+        showlegend=False,
+        hoverinfo="skip",
+        name=_GAZE_COLORBAR_NAME,
+        meta={"scanpath_layer": "raw_gaze"},
+    )
+
+
 def _replay_readings(
     scene: _ReplayCast,
     frame_times: Sequence[float],
@@ -8939,7 +9096,16 @@ def _replay_readings(
         readings.append(_sample_reading(scene, clock))
         layers.traces.append(dict(x=[], y=[]))
         if _samples_by_time(settings, dual=dual) and not samples_for_side.empty:
-            fig.data[idx].marker.update(_raw_gaze_scale(samples_for_side, settings))
+            # A replay is on screen axes, whatever the static chart's are.
+            scale = _raw_gaze_scale(
+                samples_for_side, settings.with_overrides(x_field="x", y_field="y")
+            )
+            bar = {
+                key: scale.pop(key) for key in ("showscale", "colorbar") if key in scale
+            }
+            fig.data[idx].marker.update(scale)
+            if bar:
+                fig.add_trace(_replay_gaze_colorbar(scale | bar))
         layers.indices.append(idx)
     terminal = _replay_terminal(layers.traces, layers.indices)
     if scene.sample_clocks or any("word_slot" in run for run in readings):
@@ -9031,7 +9197,7 @@ def _lay_out_replay(
             any(
                 getattr(t.marker, "showscale", None)
                 for t in fig.data
-                if t.name == "Raw gaze"
+                if t.name == _GAZE_COLORBAR_NAME
             ),
             settings.raw_gaze_colorbar_orientation,
         ),
@@ -10066,24 +10232,22 @@ def _comparison_heatmap_colorbar_trace(
     z_min: float,
     z_max: float,
     title: str,
-    heatmap_norm: str,
-    colorbar_style: dict[str, Any],
+    settings: FigureSettings,
 ) -> go.Scatter:
+    norm = settings.heatmap_norm
     return go.Scatter(
         x=[None],
         y=[None],
         mode="markers",
-        marker=dict(
-            colorscale=colorscale,
-            showscale=True,
-            cmin=z_min,
-            cmax=z_max,
-            colorbar=_colorbar_dict(
-                _heatmap_title(title, heatmap_norm), **colorbar_style
+        marker=_heatmap_colorbar_marker(
+            colorscale,
+            (z_min, z_max),
+            "Word boxes",
+            settings,
+            _colorbar_dict(
+                _heatmap_title(title, norm), **_colorbar_style(settings, "heatmap")
             )
-            | _heatmap_ticks(
-                z_min, z_max, heatmap_norm, counts=title == "Fixation count"
-            ),
+            | _heatmap_ticks(z_min, z_max, norm, counts=title == "Fixation count"),
         ),
         showlegend=False,
         hoverinfo="skip",
@@ -10128,8 +10292,7 @@ def _comparison_heatmap_colorbar_traces(
             z_min=heatmap.z_min,
             z_max=heatmap.z_max,
             title=heatmap.title + suffix,
-            heatmap_norm=settings.heatmap_norm,
-            colorbar_style=_colorbar_style(settings, "heatmap"),
+            settings=settings,
         )
         for scale, suffix in named
     ]

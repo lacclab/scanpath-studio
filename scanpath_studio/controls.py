@@ -3288,20 +3288,26 @@ def _heatmap_bounds_for_rail(
 
 
 def _smoothed_bounds_for_rail(
-    fixations: pd.DataFrame, words: pd.DataFrame | None, *, counts: bool
+    fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    samples: pd.DataFrame | None,
+    *,
+    counts: bool,
 ) -> tuple[float, float] | None:
-    """0 to the peak of the Smoothed heatmap of one trial's ``fixations`` and
-    ``words`` at the rail's blur, or ``None`` when it draws none."""
+    """0 to the peak of the Smoothed heatmap of one trial's ``fixations``,
+    ``words`` and shown raw gaze ``samples`` at the rail's blur, or ``None``
+    when it draws none."""
     if fixations.empty:
         return None
     peak = _smoothed_peak_cached(
         fixations,
         words,
+        samples,
         metric="counts" if counts else "duration_ms",
         sigma_px=rail_settings.heatmap_sigma_px(st.session_state),
-        cache_key=(
-            frame_fingerprint(fixations),
-            None if words is None else frame_fingerprint(words),
+        cache_key=tuple(
+            None if frame is None else frame_fingerprint(frame)
+            for frame in (fixations, words, samples)
         ),
     )
     return None if peak is None else (0.0, peak)
@@ -3311,6 +3317,7 @@ def _smoothed_bounds_for_rail(
 def _smoothed_peak_cached(
     _fixations: pd.DataFrame,
     _words: pd.DataFrame | None,
+    _samples: pd.DataFrame | None,
     *,
     metric: str,
     sigma_px: float | None,
@@ -3318,7 +3325,9 @@ def _smoothed_peak_cached(
 ) -> float | None:
     from scanpath_studio.plots import smoothed_heatmap_peak
 
-    return smoothed_heatmap_peak(_fixations, _words, metric=metric, sigma_px=sigma_px)
+    return smoothed_heatmap_peak(
+        _fixations, _words, _samples, metric=metric, sigma_px=sigma_px
+    )
 
 
 def _cheap_heatmap_bounds(
@@ -4017,6 +4026,7 @@ def _render_compare_saccade_styles() -> None:
 def _render_heatmap_blur_row(
     fixations: pd.DataFrame,
     words: pd.DataFrame | None,
+    samples: pd.DataFrame | None,
     *,
     disabled: bool,
     reason: str | None,
@@ -4024,17 +4034,16 @@ def _render_heatmap_blur_row(
     """``Blur | ☑ Auto | σ px``: the Smoothed heatmap's Gaussian σ.
 
     The box always shows the σ in use: on Auto, the one the figure computes
-    from this trial's ``fixations`` and ``words``
-    (`plots.interpolated_sigma_px`, greyed); off, the fixed
-    one, ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's
+    from this trial's ``fixations``, ``words`` and shown raw gaze ``samples``
+    (`plots.interpolated_sigma_px`, greyed); off, the fixed one, ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's
     value is never written over the user's own."""
-    from scanpath_studio.plots import compute_axis_ranges, interpolated_sigma_px
+    from scanpath_studio.plots import heatmap_data_extent, interpolated_sigma_px
 
     auto, rest = current_form().check(
         "Blur",
         gated_help(
             "Smoothed only: the Gaussian blur's σ, in px. Auto: 2% of the "
-            "larger span of fixations and word boxes, at least 8 px.",
+            "larger span of fixations, word boxes and shown raw gaze, at least 8 px.",
             reason,
         ),
         label="Auto",
@@ -4044,21 +4053,12 @@ def _render_heatmap_blur_row(
     )
     view_key = "_heatmap_sigma_view"
     if auto:
-        *_, x_min, x_max, y_min, y_max = compute_axis_ranges(
-            1,
-            1,
-            (fixations, "x", "y"),
-            word_frames=[] if words is None else [words],
-        )
-        # The ranges are all known or all None.
-        shown = (
-            interpolated_sigma_px(x_max - x_min, y_max - y_min)
-            if x_min is not None
-            and x_max is not None
-            and y_min is not None
-            and y_max is not None
-            else DEFAULT_HEATMAP_SIGMA_PX
-        )
+        extent = heatmap_data_extent(fixations, words, samples)
+        if extent is None:
+            shown = DEFAULT_HEATMAP_SIGMA_PX
+        else:
+            x_min, x_max, y_min, y_max = extent
+            shown = interpolated_sigma_px(x_max - x_min, y_max - y_min)
     else:
         shown = st.session_state.get(
             "global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX
@@ -7754,6 +7754,11 @@ def _draw_heatmap_opacity_row(
     )
 
 
+def _drawn_samples(facts: _RailFacts) -> pd.DataFrame | None:
+    """The raw gaze the static figure draws, while its layer is on."""
+    return facts.trial_samples if st.session_state.get("global_show_raw_gaze") else None
+
+
 def _draw_heatmap_scale_rows(
     form: Form, facts: _RailFacts, gate: _HeatmapGate, picks: _HeatmapPicks
 ) -> None:
@@ -7761,6 +7766,7 @@ def _draw_heatmap_scale_rows(
     _render_heatmap_blur_row(
         facts.primary_fix,
         facts.trial_words,
+        _drawn_samples(facts),
         disabled=gate.disabled
         or facts.mode.compares
         or not picks.has_positions
@@ -7814,7 +7820,7 @@ def _draw_heatmap_range_rows(
         # Its own trial's, as the figure draws it: the pool's readings would
         # add up to one heatmap.
         heat_bounds = _smoothed_bounds_for_rail(
-            facts.primary_fix, facts.trial_words, counts=counts
+            facts.primary_fix, facts.trial_words, _drawn_samples(facts), counts=counts
         )
     else:
         heat_bounds = _heatmap_bounds_for_rail(

@@ -12,6 +12,7 @@ from scanpath_studio.figure_style import (
     DEFAULT_PALETTE,
     palette_settings,
 )
+from scanpath_studio.plots import _colorscale_as_drawn
 from tests.conftest import APP_SCRIPT, editor_key, editor_owners
 
 
@@ -319,8 +320,9 @@ def test_heatmap_scale_updates_the_palette_view_and_figure_in_one_rerun(monkeypa
             app.session_state[SNIPPET_STATE_KEY].settings["heatmap_colorscale"] == scale
         )
         colorbar = next(t for t in figures[-1].data if t.name == "heatmap colorbar")
+        # The bar shows the scale through the heatmap's opacity.
         assert [color for _, color in colorbar.marker.colorscale] == [
-            color for _, color in get_colorscale(scale)
+            color for _, color in _colorscale_as_drawn(scale, 0.5, "#ffffff")
         ]
         assert not app.exception
 

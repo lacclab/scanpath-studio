@@ -479,8 +479,6 @@ _LAYERS_ON = {
     "show_saccades": True,
     "show_plot_frame": True,
     "critical_span_style": "Mark text",
-    # A smoothed heatmap scales to its own peak, so its range is not written.
-    "heatmap_style": api.figure_options("static")["heatmap_style"],
 }
 
 

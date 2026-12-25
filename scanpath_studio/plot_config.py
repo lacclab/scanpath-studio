@@ -21,6 +21,7 @@ from .documents import envelope
 from .figure_fields import COLORBAR_DEFAULTS
 from .figure_mode import Mode
 from .figure_style import (
+    COLOR_BARS,
     DEFAULT_CROP_MARGIN_PX,
     DEFAULT_HEATMAP_SIGMA_PX,
     DEFAULT_ORDER_FONT_SIZE,
@@ -437,7 +438,7 @@ def render_plot_config(
         **{
             f"{bar}_colorbar_length_auto": settings.get(f"{bar}_colorbar_length")
             is None
-            for bar in ("fixation", "heatmap")
+            for bar in COLOR_BARS
         },
     }
     for name, (flag, manual) in auto.items():

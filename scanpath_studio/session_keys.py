@@ -56,10 +56,11 @@ GLOBAL_RAW_GAZE_COLOR = "global_raw_gaze_color"
 GLOBAL_RAW_GAZE_MARKER_SIZE = "global_raw_gaze_marker_size"
 GLOBAL_RAW_GAZE_OPACITY = "global_raw_gaze_opacity"
 GLOBAL_SHOW_RAW_GAZE_LEGEND = "global_show_raw_gaze_legend"
-# Each colour scale's bar — the fixations' and the heatmap's — has its own
-# switch and style.
+# Each colour scale's bar — the fixations', the heatmap's and the raw gaze's —
+# has its own switch and style.
 GLOBAL_SHOW_FIXATION_COLORBAR = "global_show_fixation_colorbar"
 GLOBAL_SHOW_HEATMAP_COLORBAR = "global_show_heatmap_colorbar"
+GLOBAL_SHOW_RAW_GAZE_COLORBAR = "global_show_raw_gaze_colorbar"
 GLOBAL_PREPROC_MERGE_DISTANCE_CHARS = "global_preproc_merge_distance_chars"
 GLOBAL_ORDER_FONT_COLOR = "global_order_font_color"
 GLOBAL_WORD_HOVER_MEASURE = "global_word_hover_measure"
@@ -99,6 +100,9 @@ GLOBAL_FIXATION_COLORBAR_TICKFONT_SIZE = "global_fixation_colorbar_tickfont_size
 GLOBAL_HEATMAP_COLORBAR_ORIENTATION = "global_heatmap_colorbar_orientation"
 GLOBAL_HEATMAP_COLORBAR_TICKANGLE = "global_heatmap_colorbar_tickangle"
 GLOBAL_HEATMAP_COLORBAR_TICKFONT_SIZE = "global_heatmap_colorbar_tickfont_size"
+GLOBAL_RAW_GAZE_COLORBAR_ORIENTATION = "global_raw_gaze_colorbar_orientation"
+GLOBAL_RAW_GAZE_COLORBAR_TICKANGLE = "global_raw_gaze_colorbar_tickangle"
+GLOBAL_RAW_GAZE_COLORBAR_TICKFONT_SIZE = "global_raw_gaze_colorbar_tickfont_size"
 # The finer design choices. Each one's link param is its key without
 # `global_` (`DESIGN_*_PARAMS`), and the settings file keeps them by the same
 # names in its `design` section.
@@ -119,6 +123,9 @@ GLOBAL_FIXATION_COLORBAR_LENGTH = "global_fixation_colorbar_length"
 GLOBAL_HEATMAP_COLORBAR_THICKNESS = "global_heatmap_colorbar_thickness"
 GLOBAL_HEATMAP_COLORBAR_LENGTH_AUTO = "global_heatmap_colorbar_length_auto"
 GLOBAL_HEATMAP_COLORBAR_LENGTH = "global_heatmap_colorbar_length"
+GLOBAL_RAW_GAZE_COLORBAR_THICKNESS = "global_raw_gaze_colorbar_thickness"
+GLOBAL_RAW_GAZE_COLORBAR_LENGTH_AUTO = "global_raw_gaze_colorbar_length_auto"
+GLOBAL_RAW_GAZE_COLORBAR_LENGTH = "global_raw_gaze_colorbar_length"
 DESIGN_TOGGLE_PARAMS: Mapping[str, str] = MappingProxyType(
     {
         "heatmap_opacity_auto": GLOBAL_HEATMAP_OPACITY_AUTO,
@@ -126,6 +133,7 @@ DESIGN_TOGGLE_PARAMS: Mapping[str, str] = MappingProxyType(
         "show_credit": GLOBAL_SHOW_CREDIT,
         "fixation_colorbar_length_auto": GLOBAL_FIXATION_COLORBAR_LENGTH_AUTO,
         "heatmap_colorbar_length_auto": GLOBAL_HEATMAP_COLORBAR_LENGTH_AUTO,
+        "raw_gaze_colorbar_length_auto": GLOBAL_RAW_GAZE_COLORBAR_LENGTH_AUTO,
     }
 )
 DESIGN_COLOR_PARAMS: Mapping[str, str] = MappingProxyType(
@@ -142,6 +150,7 @@ DESIGN_INT_PARAMS: Mapping[str, str] = MappingProxyType(
         "coordinate_grid_font_size": GLOBAL_COORDINATE_GRID_FONT_SIZE,
         "fixation_colorbar_thickness": GLOBAL_FIXATION_COLORBAR_THICKNESS,
         "heatmap_colorbar_thickness": GLOBAL_HEATMAP_COLORBAR_THICKNESS,
+        "raw_gaze_colorbar_thickness": GLOBAL_RAW_GAZE_COLORBAR_THICKNESS,
     }
 )
 DESIGN_FLOAT_PARAMS: Mapping[str, str] = MappingProxyType(
@@ -153,6 +162,7 @@ DESIGN_FLOAT_PARAMS: Mapping[str, str] = MappingProxyType(
         "anim_fade_opacity": GLOBAL_FADE_OPACITY,
         "fixation_colorbar_length": GLOBAL_FIXATION_COLORBAR_LENGTH,
         "heatmap_colorbar_length": GLOBAL_HEATMAP_COLORBAR_LENGTH,
+        "raw_gaze_colorbar_length": GLOBAL_RAW_GAZE_COLORBAR_LENGTH,
     }
 )
 

@@ -809,10 +809,10 @@ def _colorbar_dict(
 
 
 def _colorbar_style(
-    settings: FigureSettings, bar: Literal["fixation", "heatmap"]
+    settings: FigureSettings, bar: Literal["fixation", "heatmap", "raw_gaze"]
 ) -> dict[str, Any]:
-    """The :func:`_colorbar_dict` keywords of the ``"fixation"`` or the
-    ``"heatmap"`` colour bar, from the figure's settings."""
+    """The :func:`_colorbar_dict` keywords of one of the `COLOR_BARS`, from
+    the figure's settings."""
     return {
         key: getattr(settings, f"{bar}_colorbar_{key}")
         for key in ("orientation", "tickangle", "tickfont_size", "thickness", "length")
@@ -5194,8 +5194,9 @@ def _add_raw_gaze_layer(
     ``raw_gaze_color``. *By time* maps ``timestamp_ms`` onto Viridis; samples
     imported without a clock carry ``sample_index`` instead and are coloured by
     that order, with the legend titled *Sample order*. Samples with neither take
-    ``raw_gaze_color``. The hover names the time or the sample number in either
-    mode, and never gives a sample number in milliseconds.
+    ``raw_gaze_color``. The scale has its own colour bar (`_raw_gaze_scale`).
+    The hover names the time or the sample number in either mode, and never
+    gives a sample number in milliseconds.
     """
     fields = (settings.x_field, settings.y_field)
     if raw_gaze is None or not chart_axes.drawable_raw_samples(
@@ -5227,7 +5228,8 @@ def _add_raw_gaze_layer(
                 colorscale="Viridis" if on_scale else None,
                 opacity=settings.raw_gaze_opacity,
                 showscale=False,
-            ),
+            )
+            | (_raw_gaze_scale(raw_gaze, settings) if on_scale else {}),
             hovertemplate=(
                 f"Raw gaze<br>{plotly_literal(_column_title(fields[0], 'raw_gaze'))}: %{{x:.2f}}"
                 f"<br>{plotly_literal(_column_title(fields[1], 'raw_gaze'))}: %{{y:.2f}}"
@@ -5243,6 +5245,41 @@ def _add_raw_gaze_layer(
         )
     )
     return settings.show_raw_gaze_legend
+
+
+def _raw_gaze_scale(raw_gaze: pd.DataFrame, settings: FigureSettings) -> dict[str, Any]:
+    """The marker keywords that span the samples' colours over all of
+    ``raw_gaze`` and draw their bar: the time since the first sample, or the
+    sample order without a clock.
+
+    No bar where an axis of the plot already is that time or order, and nothing
+    for samples of one moment."""
+    timed = "timestamp_ms" in raw_gaze
+    order = pd.to_numeric(
+        raw_gaze["timestamp_ms" if timed else SAMPLE_INDEX], errors="coerce"
+    )
+    lo, hi = float(order.min()), float(order.max())
+    if not lo < hi:
+        return {}
+    limits = dict(cmin=lo, cmax=hi)
+    fields = (settings.x_field, settings.y_field)
+    if not settings.show_raw_gaze_colorbar or chart_axes.ordered_axis(fields):
+        return limits
+    style = _colorbar_style(settings, "raw_gaze")
+    if not timed:
+        return limits | dict(
+            showscale=True, colorbar=_colorbar_dict("Sample order", **style)
+        )
+    # A tracker's clock starts anywhere, so the ticks count from the first sample.
+    seconds = (hi - lo) / 1000
+    step = _nice_grid_spacing(seconds / 4)
+    ticks = np.arange(0, seconds * (1 + 1e-9), step)
+    bar = _colorbar_dict("Time since first sample (s)", **style) | dict(
+        tickmode="array",
+        tickvals=(lo + ticks * 1000).tolist(),
+        ticktext=[f"{tick:g}" for tick in ticks],
+    )
+    return limits | dict(showscale=True, colorbar=bar)
 
 
 # Fixation classification (viz-only): SHORT / LONG / OUTSIDE-THE-TEXT /
@@ -6354,13 +6391,15 @@ def _static_decoration(
     view: _StaticView,
     settings: FigureSettings,
     *,
+    raw_gaze_bar: bool,
     fixation_bar: bool,
     heatmap_bar: bool,
     legend: bool,
 ) -> dict[str, Any]:
     """The figure's size and margins. On screen axes the plot keeps its fitted
-    size, and each colour bar (``fixation_bar`` / ``heatmap_bar``: drawn with
-    a scale) and the ``legend`` get margin of their own, so none shrinks the
+    size, and each colour bar (``raw_gaze_bar`` when it is drawn,
+    ``fixation_bar`` / ``heatmap_bar`` when the layer has a scale) and the
+    ``legend`` get margin of their own, so none shrinks the
     equal-aspect plot and the word labels stay matched to their boxes."""
     width, height = view.fitted
     if not view.spatial:
@@ -6373,6 +6412,7 @@ def _static_decoration(
         width,
         height,
         **_colorbar_reserves(
+            (raw_gaze_bar, settings.raw_gaze_colorbar_orientation),
             (
                 settings.show_fixation_colorbar and fixation_bar,
                 settings.fixation_colorbar_orientation,
@@ -6411,6 +6451,7 @@ def _render_scanpath_figure(
         else []
     )
     legend = _add_raw_gaze_layer(fig, view.raw_gaze, settings, view.fixations)
+    raw_gaze_bar = bool(_colorbar_owners(fig))
     heatmap_drawn, heatmap_shapes = _add_heatmap_layer(fig, view, settings)
     shapes += heatmap_shapes
     legend |= _add_saccade_layer(fig, view, settings)
@@ -6430,6 +6471,7 @@ def _render_scanpath_figure(
     decoration = _static_decoration(
         view,
         settings,
+        raw_gaze_bar=raw_gaze_bar,
         fixation_bar=numeric_color,
         heatmap_bar=heatmap_drawn,
         legend=legend or fixation_legend,
@@ -6523,36 +6565,50 @@ def _apply_heatmap_norm(values: npt.ArrayLike, norm: str) -> np.ndarray:
 #: beside it must not be mistaken for.
 _WORD_DWELL_TITLE = "Dwell time per word (ms)"
 
+#: The least room a log colour bar's last two ticks keep, as a share of the bar.
+_LOG_TICK_GAP = 0.05
+
 
 def _heatmap_ticks(
-    z_min: float, z_max: float, norm: str, *, counts: bool = False
+    z_min: float, z_max: float, norm: str, *, counts: bool = False, unit: float = 1.0
 ) -> dict[str, Any]:
-    """Tick positions share the colour transform, labels keep the recorded units."""
+    """Tick positions share the colour transform, labels keep the recorded units,
+    of which the transform saw one in ``unit``. The largest ticks crowd together
+    on a log scale, so one whose label would run into the last is left out."""
     if norm != "Log" or not np.isfinite(z_min + z_max) or z_min >= z_max:
         return {}
-    lo, hi = np.expm1([z_min, z_max])
+    lo, hi = np.expm1([z_min, z_max]) * unit
+    last = np.expm1(z_max - _LOG_TICK_GAP * (z_max - z_min)) * unit
     step = _nice_grid_spacing((hi - lo) / 4)
     if counts:
         step = max(step, 1.0)
     ticks = [
         lo,
-        *(
-            x
-            for x in np.arange(np.ceil(lo / step) * step, hi, step)
-            if lo < x < hi and not np.isclose(x, hi)
-        ),
+        *(x for x in np.arange(np.ceil(lo / step) * step, hi, step) if lo < x < last),
         hi,
     ]
     return {
         "tickmode": "array",
-        "tickvals": np.log1p(ticks).tolist(),
-        "ticktext": [f"{v:.5g}" for v in ticks],
+        "tickvals": np.log1p(np.divide(ticks, unit)).tolist(),
+        "ticktext": [_three_figures(v) for v in ticks],
     }
+
+
+def _three_figures(value: float) -> str:
+    """``value`` to three significant figures, whole from 100 up."""
+    return f"{value:.0f}" if abs(value) >= 100 else f"{value:.3g}"
 
 
 def _heatmap_title(base: str, norm: str) -> str:
     """Colour-bar title, marked ``(log)`` when the log normalization is active."""
     return f"{base} (log)" if norm == "Log" else base
+
+
+def _heatmap_scope(limits: str, settings: FigureSettings) -> str:
+    """The colour bar title's second line: the scale's ``limits``, and whether
+    they are this trial's own or fixed."""
+    scope = "fixed range" if settings.heatmap_range is not None else "this trial"
+    return f"<br>{limits} · {scope}"
 
 
 #: Each heatmap style's own opacity, kept while ``heatmap_opacity`` is unset.
@@ -6681,12 +6737,13 @@ def _draw_word_value_heatmap(
     show = settings.show_heatmap_colorbar
     if not (show or measure.unit):
         return heatmap_shapes
-    scope = "fixed range" if settings.heatmap_range is not None else "this trial"
     scale_title = _heatmap_title(measure.title, norm)
     # A caller supplying its own values can be drawing a cohort aggregate.
     # Only the per-reading count/dwell heatmaps carry this scope.
     if measure.unit:
-        scale_title += f"<br>{z_min_raw:g}–{z_max_raw:g} {measure.unit} · {scope}"
+        scale_title += _heatmap_scope(
+            f"{z_min_raw:g}–{z_max_raw:g} {measure.unit}", settings
+        )
     carrier = go.Scatter(
         x=[None],
         y=[None],
@@ -6734,17 +6791,16 @@ def _draw_word_value_heatmap(
 
 
 def _heatmap_points(
-    fixations: pd.DataFrame, settings: FigureSettings
+    fixations: pd.DataFrame, fields: tuple[str, str], metric: str | None
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
-    """The fixations' placed positions ``(x, y)`` and each one's weight —
-    its duration under the duration metric, else 1 — or ``None`` when none
-    is placed."""
-    xs = pd.to_numeric(fixations[settings.x_field], errors="coerce")
-    ys = pd.to_numeric(fixations[settings.y_field], errors="coerce")
+    """The fixations' placed positions ``(x, y)``, read from ``fields``, and
+    each one's weight — its duration under the duration ``metric``, else 1 —
+    or ``None`` when none is placed."""
+    xs, ys = (pd.to_numeric(fixations[field], errors="coerce") for field in fields)
     valid = xs.notna() & ys.notna()
     if not valid.any():
         return None
-    if settings.heatmap_metric == "duration_ms":
+    if metric == "duration_ms":
         w = (
             pd.to_numeric(fixations["duration_ms"], errors="coerce")
             .reindex(fixations.index)
@@ -6768,7 +6824,9 @@ def _add_density_heatmap(
     A go.Heatmap rather than go.Histogram2d so the colour mapping can go
     through _apply_heatmap_norm — Plotly's Histogram2d bins internally and
     can't be log-scaled."""
-    points = _heatmap_points(fixations, settings)
+    points = _heatmap_points(
+        fixations, (settings.x_field, settings.y_field), settings.heatmap_metric
+    )
     if points is None:
         return
     xv, yv, w = points
@@ -6895,7 +6953,9 @@ def interpolated_sigma_px(x_span: float, y_span: float) -> float:
     return max(_INTERP_MIN_SIGMA_PX, _INTERP_SIGMA_FRAC * max(x_span, y_span))
 
 
-_INTERP_FLOOR_FRAC = 0.02  # cells below this fraction of the peak render transparent
+# The Smoothed heatmap's log scale counts in this share of the scale's top.
+_SMOOTHED_LOG_UNIT = 0.1
+_INTERP_FLOOR_FRAC = 0.02  # cells below this share of the scale render transparent
 _INTERP_MIN_CELLS = 10  # cells along the narrower axis, at least
 _INTERP_MIN_SPAN_PX = 2.0 * _INTERP_MIN_SIGMA_PX  # narrower than this is widened
 
@@ -6921,12 +6981,15 @@ def _add_interpolated_heatmap(
     """Smooth, word-box-independent fixation heatmap (Gaussian-smoothed).
 
     Bins the fixations onto a fine grid over ``extent`` (x_min, x_max, y_min,
-    y_max), weighted by duration under the duration metric, then blurs with
-    a Gaussian (`_smoothed_grid`) — the classic eye-movement heatmap (cf.
-    PyGaze's gaze plotter). Empty cells render transparent so the reading
+    y_max), weighted by duration under the duration metric, then spreads each
+    with a Gaussian (`_smoothed_grid`) — the classic eye-movement heatmap (cf.
+    PyGaze's gaze plotter). The colours run over ``heatmap_range``, or from
+    zero to the figure's peak. Empty cells render transparent so the reading
     text stays legible underneath.
     """
-    points = _heatmap_points(fixations, settings)
+    points = _heatmap_points(
+        fixations, (settings.x_field, settings.y_field), settings.heatmap_metric
+    )
     if points is None:
         return
     x_centres, y_centres, blurred = _smoothed_grid(
@@ -6935,16 +6998,23 @@ def _add_interpolated_heatmap(
     peak = float(blurred.max())
     if peak <= 0:
         return
+    lo, hi = settings.heatmap_range or (0.0, peak)
     # Near-zero cells -> NaN so Plotly renders them transparent (only populated
-    # regions get tinted, keeping the text readable). The remaining density maps
-    # through the chosen normalization (log1p(0)=0 keeps the floor at 0).
-    z = np.where(blurred < peak * _INTERP_FLOOR_FRAC, np.nan, blurred)
-    z = _apply_heatmap_norm(z, settings.heatmap_norm)
-    base_title = (
-        "Dwell-time density"
-        if settings.heatmap_metric == "duration_ms"
-        else "Fixation density"
+    # regions get tinted, keeping the text readable): near zero on the scale, so
+    # figures on one fixed range draw a value alike. The rest maps through the
+    # chosen normalization, in tenths of the scale's top: on a log of the ms
+    # themselves the faint rim of a fixation would be nearly as dark as its middle.
+    unit = hi * _SMOOTHED_LOG_UNIT if settings.heatmap_norm == "Log" else 1.0
+    z = np.where(blurred < hi * _INTERP_FLOOR_FRAC, np.nan, blurred)
+    z = _apply_heatmap_norm(z / unit, settings.heatmap_norm)
+    z_min, z_max = _apply_heatmap_norm([lo / unit, hi / unit], settings.heatmap_norm)
+    counts = settings.heatmap_metric != "duration_ms"
+    title = _heatmap_title(
+        "Smoothed fixation count" if counts else "Smoothed dwell time (ms)",
+        settings.heatmap_norm,
     )
+    limits = f"{_three_figures(lo)}–{_three_figures(hi)}"
+    title += _heatmap_scope(f"{limits} {'fixations' if counts else 'ms'}", settings)
     fig.add_trace(
         go.Heatmap(
             x=x_centres,
@@ -6953,21 +7023,43 @@ def _add_interpolated_heatmap(
             colorscale=settings.heatmap_colorscale,
             opacity=heatmap_style_opacity("Smoothed", settings.heatmap_opacity),
             showscale=settings.show_heatmap_colorbar,
-            # z is a Gaussian-smoothed density in arbitrary (weighted) units, not
-            # the per-word counts/ms the `heatmap_range` slider is calibrated for,
-            # so it autoscales from 0 rather than borrowing that range.
-            zmin=0.0,
-            colorbar=_colorbar_dict(
-                _heatmap_title(base_title, settings.heatmap_norm)
-                + "<br>Relative to this figure’s peak",
-                **_colorbar_style(settings, "heatmap"),
-            )
-            | _heatmap_ticks(0.0, np.nanmax(z), settings.heatmap_norm),
+            zmin=z_min,
+            zmax=z_max,
+            colorbar=_colorbar_dict(title, **_colorbar_style(settings, "heatmap"))
+            | _heatmap_ticks(z_min, z_max, settings.heatmap_norm, unit=unit),
             hoverinfo="skip",
             name="Fixation heatmap",
-            meta={"scanpath_layer": "heatmap", "scanpath_role": "heatmap"},
+            meta={
+                "scanpath_layer": "heatmap",
+                "scanpath_role": "heatmap",
+                # The raw limits, which the UI can keep for other trials.
+                "smoothed_heatmap_range": (lo, hi),
+            },
         )
     )
+
+
+def smoothed_heatmap_peak(
+    fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    *,
+    metric: str,
+    sigma_px: float | None,
+) -> float | None:
+    """The largest value of a trial's Smoothed heatmap on screen axes, where
+    its colours end while the range is automatic; ``None`` when it draws none."""
+    points = _heatmap_points(fixations, ("x", "y"), metric)
+    if points is None:
+        return None
+    *_, x_min, x_max, y_min, y_max = compute_axis_ranges(
+        1, 1, (fixations, "x", "y"), word_frames=[] if words is None else [words]
+    )
+    if x_min is None or x_max is None or y_min is None or y_max is None:
+        return None
+    peak = float(
+        _smoothed_grid(points, (x_min, x_max, y_min, y_max), sigma_px)[2].max()
+    )
+    return peak if peak > 0 else None
 
 
 def _smoothed_grid(
@@ -6976,9 +7068,13 @@ def _smoothed_grid(
     sigma_px: float | None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The weighted ``points`` (x, y, weight) binned over ``extent`` and
-    blurred with a Gaussian of ``sigma_px`` (``None``: from the data,
+    spread with a Gaussian of ``sigma_px`` (``None``: from the data,
     `interpolated_sigma_px`): the cells' x and y centres, and the grid, rows
-    indexing y."""
+    indexing y.
+
+    Each point counts with its whole weight in its own cell and with less the
+    further a cell is from it, so the values keep the weights' unit (ms, or
+    fixations) whatever the size of the cells and figures can share a scale."""
     xs, ys, w = points
     x_min, x_max, y_min, y_max = extent
     x_span = max(x_max - x_min, 1.0)
@@ -7004,15 +7100,18 @@ def _smoothed_grid(
     # histogram2d returns shape (nx, ny); transpose so rows index y, cols index x
     # (the orientation go.Heatmap's z expects).
     hist, _, _ = np.histogram2d(xs, ys, bins=[x_edges, y_edges], weights=w)
-    blurred = _gaussian_blur_2d(
-        hist.T,
-        sigma_rows=sigma_px / (y_span / ny),
-        sigma_cols=sigma_px / (x_span / nx),
+    sigma_rows, sigma_cols = sigma_px / (y_span / ny), sigma_px / (x_span / nx)
+    blurred = _gaussian_blur_2d(hist.T, sigma_rows=sigma_rows, sigma_cols=sigma_cols)
+    # The blur keeps the sum of the weights; a point's share in its own cell is
+    # the product of the two kernels' middle taps.
+    own_share = math.prod(
+        _gaussian_kernel_1d(sigma, max_radius=0)[0]
+        for sigma in (sigma_rows, sigma_cols)
     )
     return (
         (x_edges[:-1] + x_edges[1:]) / 2.0,
         (y_edges[:-1] + y_edges[1:]) / 2.0,
-        blurred,
+        blurred / own_share,
     )
 
 
@@ -8396,6 +8495,7 @@ def _render_scanpath_animation(
         sliders=sliders,
         updatemenus=updatemenus,
     )
+    _arrange_colorbars(fig)
     _stamp_replay_meta(scene, frame_times, readings, compact=compact)
     if compact:
         progress.report(4, 4, unit="stages", detail="Replay ready")
@@ -8839,10 +8939,7 @@ def _replay_readings(
         readings.append(_sample_reading(scene, clock))
         layers.traces.append(dict(x=[], y=[]))
         if _samples_by_time(settings, dual=dual) and not samples_for_side.empty:
-            fig.data[idx].marker.update(
-                cmin=float(samples_for_side["timestamp_ms"].iloc[0]),
-                cmax=float(samples_for_side["timestamp_ms"].iloc[-1]),
-            )
+            fig.data[idx].marker.update(_raw_gaze_scale(samples_for_side, settings))
         layers.indices.append(idx)
     terminal = _replay_terminal(layers.traces, layers.indices)
     if scene.sample_clocks or any("word_slot" in run for run in readings):
@@ -8920,21 +9017,29 @@ def _lay_out_replay(
     # equal-aspect (`scaleanchor`) plot would shrink to fit the leftover height,
     # making the word boxes smaller than the true-to-scale label font computed
     # for fitted_h. CONTROLS_MARGIN_PX is that reserve.
-    # A single-replay numeric colorbar gets the same treatment on the right
+    # A single replay's colorbars get the same treatment on the right
     # (the dual-overlay legend overlays the plot, so it needs no reserve).
     # A HORIZONTAL colorbar stays below the plot, so it takes bottom
     # reserve rather than right — the same trade `_decoration_margins` makes for
     # the static figure.
-    anim_colorbar = bool(specs and specs[0].get("marker_extra", {}).get("showscale"))
-    horizontal_colorbar = (
-        anim_colorbar and settings.fixation_colorbar_orientation == "Horizontal"
+    bars = _colorbar_reserves(
+        (
+            bool(specs and specs[0].get("marker_extra", {}).get("showscale")),
+            settings.fixation_colorbar_orientation,
+        ),
+        (
+            any(
+                getattr(t.marker, "showscale", None)
+                for t in fig.data
+                if t.name == "Raw gaze"
+            ),
+            settings.raw_gaze_colorbar_orientation,
+        ),
     )
-    right_reserve = (
-        _COLORBAR_RESERVE_PX if (anim_colorbar and not horizontal_colorbar) else 0
-    )
+    right_reserve = _COLORBAR_RESERVE_PX if bars["colorbar_right"] else 0
     top_reserve = CONTROLS_MARGIN_PX if updatemenus else 0
     safety = _CONTROLS_SAFETY_PX if updatemenus else 0
-    bottom_reserve = _COLORBAR_BOTTOM_PX if horizontal_colorbar else 0
+    bottom_reserve = _COLORBAR_BOTTOM_PX if bars["colorbar_below"] else 0
     grid_left, grid_bottom = _grid_reserves(
         show=settings.show_coordinate_grid,
         font_px=settings.coordinate_grid_font_size,

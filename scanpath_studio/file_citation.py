@@ -12,7 +12,7 @@ Each format is stamped by editing its bytes, never by re-encoding them:
 - **PDF** — an incremental update whose new document-info dictionary keeps the
   old one's entries and adds ``Creator`` / ``Subject`` / ``Keywords``;
 - **HTML** — ``<meta name="generator">``, a citation comment and
-  :data:`HTML_PERMISSION` in ``<head>``;
+  :func:`html_permission` in ``<head>``;
 - **GIF** — a comment extension after the global colour table.
 
 MP4 has no byte-level stamp here: ``animation_export`` passes the same text to
@@ -31,15 +31,11 @@ import zlib
 from html import escape
 from typing import cast
 
+from scanpath_studio.build_info import build_info
 from scanpath_studio.citation import file_metadata
 
-#: What a page says of the app's own code in it: ``NOTICE`` exempts exported
-#: files from the GPL's conditions, and the page is often all a reader has.
-HTML_PERMISSION = (
-    "Scanpath Studio's code in this exported file may be shared under any terms: "
-    'see "Additional permission for exported files" in '
-    "https://github.com/lacclab/scanpath-studio/blob/main/NOTICE"
-)
+#: The section of ``NOTICE`` that exempts exported files from the GPL's conditions.
+PERMISSION_SECTION = "Additional permission for exported files"
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -221,12 +217,25 @@ def _stamp_pdf(data: bytes, meta: dict[str, str]) -> bytes:
 # --- HTML ---------------------------------------------------------------------
 
 
+def html_permission() -> str:
+    """What a page says of the app's own code in it, since the page is often all
+    a reader has. A release links its own ``NOTICE``, which later ones can't
+    change."""
+    info = build_info()
+    ref = f"v{info.release}" if info.channel == "stable" else "main"
+    return (
+        "Scanpath Studio's code in this exported file may be shared under any terms: "
+        f'see "{PERMISSION_SECTION}" in '
+        f"https://github.com/lacclab/scanpath-studio/blob/{ref}/NOTICE"
+    )
+
+
 def _stamp_html(data: bytes, meta: dict[str, str]) -> bytes:
     text = data.decode("utf-8")
     tags = (
         f'<meta name="generator" content="{escape(meta["Software"])}">\n'
         f"<!-- {meta['Comment'].replace('--', '-')} -->\n"
-        f"<!-- {HTML_PERMISSION} -->\n"
+        f"<!-- {html_permission()} -->\n"
     )
     head = re.search(r"<head\b[^>]*>", text, re.IGNORECASE)
     if head is None:

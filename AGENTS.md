@@ -261,7 +261,7 @@ scanpath_studio/
 
 `sample_data/` holds the bundled demo (its OneStop subset in the repository only, downloaded
 on first use elsewhere; `scripts/build_sample_data_archive.py` builds the archive); `desktop/` the PyInstaller launcher, spec
-and smoke tests, and `desktop_update.py`, the desktop app's own *Update &
+and smoke tests, `bundle_licenses.py`, which gathers the bundled libraries' license texts, and `desktop_update.py`, the desktop app's own *Update &
 restart*, which only the bundle ships, so the app imports it inside a `try`;
 `paper/` the scripts that make the manuscript's figures;
 `scripts/` docs, release and recording helpers, `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`), and `dundee_to_studio.py`, which turns a user's own copy of the Dundee corpus into a words table, a fixations table and a setup file (it may not be redistributed, so the app never downloads it).

@@ -83,7 +83,7 @@ if _build is not None:
     datas.append((str(_stamp), "scanpath_studio"))
 
 # The GPL asks that every copy come with its text; NOTICE holds the
-# attributions.
+# attributions. The texts of the libraries follow the analysis below.
 datas += [
     (str(Path(SPECPATH).parent / name), ".")  # noqa: F821
     for name in ("LICENSE", "NOTICE")
@@ -122,9 +122,20 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter"],
+    # The app reads no terminal input, so GNU Readline has no use here.
+    excludes=["tkinter", "readline"],
     noarchive=False,
 )
+
+# licenses/: the text of every library the analysis collected a file of.
+sys.path.insert(0, SPECPATH)  # noqa: F821
+from bundle_licenses import write_licenses  # noqa: E402
+
+_licenses = write_licenses(
+    Path(tempfile.mkdtemp(prefix="scanpath-licenses-")),
+    [src for toc in (a.pure, a.binaries, a.datas, a.scripts) for _, src, _ in toc if src],
+)
+a.datas += Tree(str(_licenses), prefix="licenses")  # noqa: F821
 
 pyz = PYZ(a.pure)
 

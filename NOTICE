@@ -1,5 +1,5 @@
 Scanpath Studio
-Copyright (c) the Scanpath Studio authors.
+Copyright (C) 2025-2026 the Scanpath Studio authors.
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
@@ -18,19 +18,27 @@ Additional permission for exported files
 
 Some files that Scanpath Studio exports, such as an HTML replay or the
 offline figure editor, contain parts of Scanpath Studio itself: the scripts,
-styles, markup and text that the program writes into them. An exported file here
-is one that Scanpath Studio writes to present, edit or reuse a user's figures or
-data, and it stays one after you edit it.
+styles, markup and text that the program writes into them.
+
+In this section, an "exported file" is a file or a piece of code that Scanpath
+Studio generates to present, edit or reuse a user's figures or data. The code it
+offers for copying and the R script in an export bundle are exported files too.
+An exported file stays one after you edit it, and when you include it in a
+larger work, such as a web page, a notebook or an analysis script.
 
 As an additional permission under section 7 of the GNU General Public License,
 version 3, the copyright holders of Scanpath Studio permit you to use, modify
 and convey those parts, as part of an exported file, under terms of your choice
 and without following the conditions of that License.
 
-This permission does not cover Scanpath Studio itself, or using those parts in
-or as another program, such as a general-purpose figure editor or replay player.
-It does not change the terms of other people's work in an exported file, such as
-the Plotly.js library (MIT License), the data, the texts and the images.
+This permission does not cover Scanpath Studio itself, or taking those parts out
+of exported files to make another program for creating, editing or replaying
+figures. The offline figure editor is covered as exported, although it can also
+open other figures.
+
+This permission does not change the terms of other people's work in an exported
+file, such as the Plotly.js library (MIT License), the data, the texts and the
+images.
 
 -------------------------------------------------------------------------------
 Third-party attributions
@@ -38,10 +46,16 @@ Third-party attributions
 
 FFmpeg (desktop app only)
 
-  The desktop app includes the FFmpeg program packaged by imageio-ffmpeg
-  (https://github.com/imageio/imageio-ffmpeg), which writes MP4 files. FFmpeg is
-  licensed under the GNU General Public License; its source code is at
-  https://ffmpeg.org.
+  The desktop app includes the FFmpeg program packaged by imageio-ffmpeg, which
+  writes MP4 files. It is a separate program under the GNU General Public
+  License, and has other libraries built in, such as x264 and x265.
+  licenses/ffmpeg/README.txt, beside this file in the desktop app, has its
+  version and says where its source code is.
+
+Other software in the desktop app
+
+  The licenses/ folder beside this file in the desktop app has the license
+  texts of Python and of the libraries inside the app.
 
 Vertical drift-correction algorithms (scanpath_studio/alignment.py)
 
@@ -54,10 +68,36 @@ Vertical drift-correction algorithms (scanpath_studio/alignment.py)
     data. Behavior Research Methods, 54, 287-310.
     https://doi.org/10.3758/s13428-021-01554-0
 
-  Reference code: https://github.com/jwcarr/drift  (licensed CC BY 4.0,
-  https://creativecommons.org/licenses/by/4.0/). The code here is adapted and
-  modified (returning line assignments and adding DataFrame plumbing) and is
-  distributed under that license's attribution terms.
+  Reference code: https://github.com/jwcarr/drift, licensed CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). The code here is modified: it
+  returns line assignments and works on this app's tables. The modified version
+  is part of Scanpath Studio and under its license.
+
+  Two parts of that reference code build on programs under the MIT License: the
+  dynamic time warping behind compare and warp is adapted from
+  https://github.com/talcs/simpledtw, and merge follows
+  https://github.com/uta-gasp/sgwm.
+
+    Copyright (c) 2018 talcs
+    Copyright (c) 2016 Oleg Špakov, University of Tampere
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
 
 Bundled demo corpus (scanpath_studio/sample_data/)
 
@@ -92,3 +132,7 @@ Bundled demo corpus (scanpath_studio/sample_data/)
 
   paper/static_views/ holds one more OneStop recording, of a question screen,
   under the same two licenses. It is only in the source repository.
+
+  Screenshots and videos of the app in the source repository and on the
+  documentation site show passages of the same corpus, whose texts are under the
+  Creative Commons Attribution-ShareAlike 4.0 license above.

@@ -202,7 +202,10 @@ host for the user.
 - **Ported code is separate.** If your adapter ports logic from the corpus'
   tooling, add a `NOTICE` entry and check that the license is compatible with
   GPLv3: MIT, BSD (2- or 3-clause), Apache 2.0, CC BY 4.0, CC BY-SA 4.0 and
-  GPLv3 are; GPLv2-only and non-commercial licenses aren't. Ask first about AGPL code.
+  GPLv3 are; GPLv2-only and non-commercial licenses aren't. Ask first about
+  AGPL code, and don't put ported code into anything the app writes to exported
+  files: `NOTICE` lets people share those under any terms, which only the app's
+  own authors can allow.
 
 ## Tests
 

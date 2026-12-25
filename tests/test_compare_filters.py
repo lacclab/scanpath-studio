@@ -377,7 +377,7 @@ def test_bs_own_filters_disclose_like_as():
 
     assert illustration_reasons({}) == []
     assert illustration_reasons({}, fixation_flags_b=_DISCARD_SHORT) == [
-        "flagged fixations hidden"
+        "some fixations hidden"
     ]
     assert illustration_reasons(
         {}, fix_index_range_b=(1, 2), full_fixation_range_b=(1, 4)

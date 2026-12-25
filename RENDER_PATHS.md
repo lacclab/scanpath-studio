@@ -45,7 +45,7 @@ views above. A setting that is not a figure option says where it applies.
 | `fixation_symbol` | Glyph shapes (♥) are drawn as text by `plots._glyph_scatter_traces` in every builder |
 | `marker_size_scale`, `marker_duration_range`, `duration_size_legend` | Relative sizing uses the visible durations of both readings together. Each side keeps its own pixel range. The size key is off by default. In Compare it can be shown when these ranges match. |
 | `fix_index_range` | All three builders. Sliced in `tabs._slice_fix_range`; Compare's B has its own window (`single_compare_fix_range`). The window also limits a saccades-only or fixation-based heatmap view |
-| `fixation_flags` (short / long / out-of-bounds) | Compare applies each scanpath's own (B: `cmp1_fixclass_*`) |
+| `fixation_flags` (short / long / out-of-bounds / near a blink / flagged / tagged) | Compare applies each scanpath's own (B: `cmp1_fixclass_*`) |
 | `illustration_label` / `illustration_text` | All three builders. An authored drawing on either side of a comparison qualifies for the automatic label |
 | drift correction (`align_algorithm`) | All three builders. Experimental; `tabs._drift_corrected` runs once above the mode split; "Off" returns the same frame object |
 | drift connectors (`align_connectors`) | Static figure only (`show_connectors`): only it has the original→corrected layer |
@@ -56,7 +56,7 @@ views above. A setting that is not a figure option says where it applies.
 | raw gaze (`show_raw_gaze`, `raw_gaze_color_mode`, size / opacity, `show_raw_gaze_legend`) | Animate shows the current point, a timed trail, or full history. One reading's samples follow `raw_gaze_color_mode` (time or one colour), in the static figure and the replay. Compare and co-replay use each reading's own colour. The legend entry follows `show_raw_gaze_legend` for one reading and `show_legend` for two; a replay draws it as a swatch outside the animated traces, so a blink cannot drop it. |
 | `gaze_history`, `gaze_trail_ms`, `gaze_hold`, `gaze_fade` | Animate and co-animation. Hold applies to the current point, length to the trail, and fading to either history. HTML and movie exports honour the selected display. |
 | stimulus image (`background_image*`, opacity / offset / scale) | Split layouts get one image per panel |
-| `highlight_column`, `highlight_text_color`, `text_color` | *Mark text* and *Underline* need visible labels. Underlines follow individual words and redaction blocks in the text color. *Mark border* outlines the selected stimulus even with labels and ordinary word boxes hidden. Split panels each draw their own span. A co-replay draws A for Both or A, and B for B. |
+| `highlight_column`, `highlight_tags`, `highlight_text_color`, `text_color` | *Mark text* and *Underline* need visible labels. Underlines follow individual words and redaction blocks in the text color. *Mark border* outlines the selected stimulus even with labels and ordinary word boxes hidden. Split panels each draw their own span. A co-replay draws A for Both or A, and B for B. |
 | `selected_fixations`, `selected_words` and their style | Static figure only. On screen the app draws the same marks over the figure in the browser (`data_panel._LINK_JS`); Export builds the figure with them (`tabs._exported_static_figure`), unless *Include the selection* is off. |
 | `redact_text` | `plots.redact_word_text` masks the words at each builder's entry; the blocks take the text / highlight colour |
 | `word_hover_measure` | The measure appears when the word hover includes it. |

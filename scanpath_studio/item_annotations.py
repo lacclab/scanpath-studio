@@ -22,6 +22,7 @@ import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, TypedDict, cast
 
+import numpy as np
 import pandas as pd
 
 from .constants import WORD_KEY
@@ -39,6 +40,8 @@ ID_COLUMNS = {FIXATIONS: "fixation_id", WORDS: "word_id"}
 #: The columns an exported table's rows gain for the annotations on them.
 FLAGGED_COLUMN = "annotation_flagged"
 TAGS_COLUMN = "annotation_tags"
+#: The column each highlight of annotated items reads.
+ANNOTATED_COLUMNS = {"flagged": FLAGGED_COLUMN, "tagged": TAGS_COLUMN}
 #: What separates the tags in one cell of a CSV file.
 TAG_SEPARATOR = ";"
 
@@ -136,6 +139,12 @@ def clean_tags(tags: object) -> list[str]:
     """``tags`` trimmed, sorted, each once; anything but a list is none."""
     tags = tags if isinstance(tags, (list, tuple, set, frozenset)) else []
     return sorted({str(t).strip() for t in tags if str(t).strip()})
+
+
+def chosen_tags(tags: object) -> list[str]:
+    """The tags a highlight keeps to, as `clean_tags` has them; one tag given
+    as text is a list of one."""
+    return clean_tags([tags] if isinstance(tags, str) else tags)
 
 
 def make_mark(
@@ -693,6 +702,130 @@ def with_annotation_columns(
 def tags_text(tags: Iterable[str]) -> str:
     """Tags as one cell of a CSV file."""
     return f"{TAG_SEPARATOR} ".join(tags)
+
+
+def flagged_rows(frame: pd.DataFrame) -> pd.Series:
+    """Which rows of ``frame`` its :data:`FLAGGED_COLUMN` flags."""
+    from .data import display_mask
+
+    if FLAGGED_COLUMN not in frame.columns:
+        return pd.Series(data=False, index=frame.index)
+    return display_mask(frame[FLAGGED_COLUMN])
+
+
+def tagged_rows(
+    frame: pd.DataFrame, tags: Collection[str] | str | None = None
+) -> pd.Series:
+    """Which rows of ``frame`` have one of ``tags`` in their
+    :data:`TAGS_COLUMN`; any tag when ``tags`` names none."""
+    if TAGS_COLUMN not in frame.columns:
+        return pd.Series(data=False, index=frame.index)
+    cells = frame[TAGS_COLUMN].map(lambda v: "" if is_missing(v) else str(v).strip())
+    wanted = chosen_tags(tags)
+    if not wanted:
+        return cells.ne("")
+    # Between separators, so a tag that holds one is still found whole.
+    spaced = cells.map(lambda cell: f"{TAG_SEPARATOR} {cell}{TAG_SEPARATOR} ")
+    found = pd.Series(data=False, index=frame.index)
+    for tag in wanted:
+        found |= spaced.str.contains(
+            f"{TAG_SEPARATOR} {tag}{TAG_SEPARATOR} ", regex=False
+        )
+    return found
+
+
+def highlighted_kinds(settings: Mapping[str, Any]) -> set[str]:
+    """Which of :data:`KINDS` a figure's settings mark or hide by annotation:
+    the *Flagged* and *Tagged* rules, of any compared scanpath, and a highlight
+    of the flagged or tagged words."""
+    kinds = set()
+    if settings.get("highlight_column") in ANNOTATED_COLUMNS.values():
+        kinds.add(WORDS)
+    styles = [settings, *(settings.get(f"style_{side}") for side in "abcd")]
+    flags = [style.get("fixation_flags") for style in styles if style]
+    # A replay takes B's rules as an option of its own.
+    if any(map(annotated_rules, [*flags, settings.get("fixation_flags_b")])):
+        kinds.add(FIXATIONS)
+    return kinds
+
+
+def records_of(
+    records: Iterable[Mapping[str, Any]], kinds: Collection[str]
+) -> list[dict[str, Any]]:
+    """Annotation ``records`` cut to their marks of ``kinds``."""
+    ids = ("participant_id", "trial_id", "screen_id")
+    return [
+        {name: record[name] for name in (*ids, *sorted(kinds)) if name in record}
+        for record in records
+        if any(record.get(kind) for kind in kinds)
+    ]
+
+
+def annotated_rules(flags: Mapping[str, Any] | None) -> list[str]:
+    """The fixation rules on annotations that ``flags`` turns on."""
+    return [
+        rule
+        for rule in ANNOTATED_COLUMNS
+        if str(((flags or {}).get(rule) or {}).get("mode") or "Off") != "Off"
+    ]
+
+
+def with_columns(frame: pd.DataFrame) -> pd.DataFrame:
+    """``frame`` with the annotation columns, blank where it has none."""
+    blank = {FLAGGED_COLUMN: False, TAGS_COLUMN: ""}
+    return frame.assign(**{c: v for c, v in blank.items() if c not in frame.columns})
+
+
+def _trial_positions(
+    frame: pd.DataFrame, trials: Collection[tuple[str, str]]
+) -> dict[tuple[str, str], list[int]]:
+    """Which of ``frame``'s rows, counting from 0, are on each of ``trials``."""
+    trial = trial_column(frame)
+    # The trial ids narrow a large table before any row is read as text.
+    kept = np.flatnonzero(_text_isin(frame[trial], {t for _, t in trials}))
+    ids = frame[["participant_id", trial]].iloc[kept].astype(str)
+    found: dict[tuple[str, str], list[int]] = {}
+    for position, key in zip(
+        kept.tolist(), zip(ids["participant_id"], ids[trial]), strict=True
+    ):
+        if key in trials:
+            found.setdefault(key, []).append(position)
+    return found
+
+
+def own_columns(frame: pd.DataFrame) -> list[Any]:
+    """The columns of a reading's table that a user can pick as its data: not
+    the annotation ones, which come and go with a highlight."""
+    from .data import user_columns
+
+    return [c for c in user_columns(frame) if c not in ANNOTATED_COLUMNS.values()]
+
+
+def annotated_table(
+    kind: str, frame: pd.DataFrame, store: Mapping[Key, Entry]
+) -> pd.DataFrame:
+    """A table of any number of trials with the annotation columns of ``store``
+    on its rows; ``frame`` itself when ``store`` annotates none of them."""
+    trials = annotated_trials(store, kind)
+    trial = trial_column(frame)
+    if frame.empty or not trials or not {"participant_id", trial} <= set(frame.columns):
+        return frame
+    positions = _trial_positions(frame, trials)
+    if not positions:
+        return frame
+    flagged = flagged_rows(frame).to_numpy(copy=True)
+    tags = (
+        frame[TAGS_COLUMN]
+        .map(lambda v: "" if is_missing(v) else str(v))
+        .to_numpy(object)
+        if TAGS_COLUMN in frame.columns
+        else np.full(len(frame), "", dtype=object)
+    )
+    for key, rows in positions.items():
+        own = with_annotation_columns(kind, frame.iloc[rows], store, key)
+        flagged[rows] = own[FLAGGED_COLUMN].to_numpy(dtype=bool)
+        tags[rows] = own[TAGS_COLUMN].to_numpy(object)
+    return frame.assign(**{FLAGGED_COLUMN: flagged, TAGS_COLUMN: tags})
 
 
 def readings_of_words(

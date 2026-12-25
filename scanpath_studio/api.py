@@ -185,6 +185,15 @@ from .figure_style import (  # noqa: E402
 )
 from .file_citation import stamp_file  # noqa: E402
 from .file_lock import file_lock  # noqa: E402
+from .item_annotations import (  # noqa: E402
+    ANNOTATED_COLUMNS,
+    FIXATIONS,
+    WORDS,
+    annotated_rules,
+    annotated_table,
+    highlighted_kinds,
+    with_columns,
+)
 from .multipart import (  # noqa: E402
     SCREEN_ID,
     SCREEN_INDEX,
@@ -2804,7 +2813,8 @@ _COLUMN_OPTIONS = {
         "--highlight-column",
         (),
         "It names the boolean words column marking the text to highlight "
-        "(total_skip_flag marks the words never fixated); pass "
+        "(total_skip_flag marks the words never fixated; annotation_flagged and "
+        "annotation_tags come from add_annotations, or --annotations); pass "
         "None ('' on the CLI) to highlight nothing.",
     ),
 }
@@ -2938,6 +2948,23 @@ def _check_column_options(
             f"{kind} table.{hint} {advice} Columns present ({len(visible)}): "
             f"{column_preview(frame[visible])}."
         )
+    _check_annotated_rules(overrides.get("fixation_flags"), fixations)
+
+
+def _check_annotated_rules(
+    flags: Mapping[str, Any] | None, fixations: pd.DataFrame
+) -> None:
+    """Raise when ``flags`` marks or hides annotated fixations and the table
+    does not say which those are."""
+    for rule in annotated_rules(flags):
+        column = ANNOTATED_COLUMNS[rule]
+        if not fixations.empty and column not in fixations.columns:
+            raise ValueError(
+                f"fixation_flags[{rule!r}] (--fixation-flags {rule}=… on the CLI) "
+                f"marks {rule} fixations, and the fixations table has no "
+                f"{column!r} column. Add it with add_annotations, or --annotations "
+                "on the CLI."
+            )
 
 
 def _check_picked_items(
@@ -3937,6 +3964,15 @@ def animate_scanpath(
                 ),
             ),
         )
+    _check_replay_rules(
+        [
+            (reading_b.fixations, animation_overrides.get("fixation_flags_b")),
+            *(
+                (reading.fixations, extra.fixation_flags)
+                for extra, reading in extra_readings
+            ),
+        ]
+    )
     render_settings = FigureSettings.from_mapping(
         animation_overrides,
         canvas_width=int(reading_a.screen_a.setup.canvas_width),
@@ -4386,6 +4422,17 @@ def _render_replay_labels(
                 window=window,
                 dataset=(dataset_b if key == "label_b" else None) or label.dataset,
             )
+
+
+def _check_replay_rules(
+    sides: Iterable[tuple[pd.DataFrame | None, Mapping[str, Any] | None]],
+) -> None:
+    """Hold each later scanpath's own fixation rules, given with its
+    fixations, to `_check_annotated_rules`. One that draws under A's rules
+    may lack the columns: another dataset's annotations are not read."""
+    for fixations, flags in sides:
+        if fixations is not None:
+            _check_annotated_rules(flags, fixations)
 
 
 def _replay_illustration_reasons(
@@ -5267,6 +5314,11 @@ def compare_scanpaths(
         words=pd.concat([r.trial_words for r in readings], ignore_index=True),
         fixations=pd.concat([r.trial_fix for r in readings], ignore_index=True),
     )
+    styles = (style_a, style_b, *(extra.style for extra in extras))
+    for reading, style in zip(readings, styles, strict=False):
+        flags = (style or {}).get("fixation_flags")
+        if isinstance(flags, Mapping):
+            _check_annotated_rules(flags, reading.trial_fix)
 
     screen_a = _compare_screen_a(setup, canvas_size, first)
     first.resolved = screen_a.setup
@@ -6260,7 +6312,9 @@ def export_bundle(
             in any form [`write_annotations`][scanpath_studio.api.write_annotations]
             takes. Passing annotations includes them when ``options`` is omitted.
             With explicit options, set ``include_annotations=True`` to write
-            the exported trials' annotations.
+            the exported trials' annotations. The figures mark the flagged and
+            tagged items by them either way (``fixation_flags``,
+            ``highlight_column``).
         column_names: The column map for frames loaded with
             ``names="canonical"``, as in
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath]. The tables
@@ -6318,7 +6372,8 @@ def export_bundle(
     )
     _check_canvas_size(canvas_size)
     label_mode = _label_mode(illustration_label)
-    records = _bundle_annotations(annotations) if options.include_annotations else None
+    read = options.include_annotations or highlighted_kinds(figure_overrides)
+    records = _bundle_annotations(annotations) if read else None
     words, word_names = named_in(
         words, "words", optional=True, column_names=column_names
     )
@@ -6344,7 +6399,12 @@ def export_bundle(
         words=table_names.get("words"),
         raw_gaze=table_names.get("raw_gaze"),
     )
-    _check_column_options(figure_overrides, words=words, fixations=fixations)
+    # The figures read the columns that the annotations add.
+    _check_column_options(
+        figure_overrides,
+        words=words if records is None else with_columns(words),
+        fixations=fixations if records is None else with_columns(fixations),
+    )
     settings = _figure_kwargs(figure_overrides)
     if "illustration_reasons" not in figure_overrides:
         settings.pop("illustration_reasons", None)
@@ -7832,6 +7892,63 @@ def write_annotations(
                 "word_id",
             ],
             dtype=object,
+        ),
+    )
+
+
+def add_annotations(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    annotations: pd.DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Put the flags and tags of an annotations file on the tables, for a figure
+    to mark or hide the annotated fixations and words.
+
+    Each table gains ``annotation_flagged`` (true or false) and
+    ``annotation_tags`` (text, separated by ``;``), the columns an
+    [`export_bundle`][scanpath_studio.api.export_bundle] table has. A figure
+    reads them for the ``"flagged"`` and ``"tagged"`` rules of
+    ``fixation_flags`` and for ``highlight_column="annotation_flagged"`` or
+    ``"annotation_tags"``.
+
+    Args:
+        words: The words table, of one trial or many.
+        fixations: The fixations table.
+        annotations: The app's exported annotations (🗂️ **Data** →
+            **Annotations → Export**), in any form
+            [`write_annotations`][scanpath_studio.api.write_annotations] takes.
+
+    Returns:
+        The words and the fixations, each a copy with the two columns.
+
+    Raises:
+        ValueError: The annotations are not in a form ``write_annotations`` takes.
+        TypeError: ``annotations`` is none of those forms.
+
+    Examples:
+        ```python
+        words, fixations = sps.add_annotations(
+            words, fixations, "pilot_3_annotations.json"
+        )
+        fig = sps.plot_scanpath(
+            words,
+            fixations,
+            fixation_flags={"tagged": {"mode": "Highlight", "tags": ["Regression"]}},
+            highlight_column="annotation_flagged",
+        )
+        ```
+    """
+    store = _annotation_entries(annotations)[0]
+    words, word_names = named_in(words, "words", optional=True)
+    fixations, fix_names = named_in(fixations, "fixations", optional=True)
+    return (
+        named_out(
+            with_columns(annotated_table(WORDS, words, store)), "words", word_names
+        ),
+        named_out(
+            with_columns(annotated_table(FIXATIONS, fixations, store)),
+            "fixations",
+            fix_names,
         ),
     )
 

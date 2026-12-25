@@ -56,6 +56,7 @@ from .export_formats import table_format as as_table_format
 from .export_status import EXPORTER_VERSION, ExportStage, ExportStatus, progress_caption
 from .fields import panel_field
 from .icons import ICONS
+from .item_annotations import highlighted_kinds, records_of
 from .metadata import Grain
 from .rail_settings import build_figure_settings
 from .selection import included_selection
@@ -1108,14 +1109,16 @@ def _bundle_request(
     """What the bundle exports, with the session's annotations when it asks
     for them and the dataset's column names."""
     figure_settings = spec.figure_settings
-    # The session's annotations, only when the bundle asks for them —
-    # and in the cache key then, so a note edited after a build is not served
-    # from the stale zip.
+    # The session's annotations, only when the bundle writes them, or just the
+    # marks its figures highlight. They are in the cache key then, so an edit
+    # after a build is not served from the stale zip.
     import scanpath_studio.annotations as _annotations_mod
 
-    annotation_records = (
-        _annotations_mod.current_records() if options.include_annotations else None
-    )
+    annotation_records = None
+    if options.include_annotations:
+        annotation_records = _annotations_mod.current_records()
+    elif kinds := highlighted_kinds(figure_settings):
+        annotation_records = records_of(_annotations_mod.current_records(), kinds)
     # The file names the dataset its annotations were made on, as the
     # one 🗂️ Data → Annotations exports does.
     from scanpath_studio.dataset_registry import dataset_display_name

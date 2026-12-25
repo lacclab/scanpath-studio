@@ -126,11 +126,17 @@ def default_word_hover_fields(
     return [*WORD_HOVER_BASE_FIELDS, *([measure] if measure else [])]
 
 
+# Distinct mark for fixations that fall outside every word box ("out of text").
+OUT_OF_TEXT_COLOR = "#d62728"  # red
+
+
 @dataclass(frozen=True)
 class FixationFlagCategory:
     label: str
     help: str
     has_threshold: bool = False
+    #: Read from the annotations on fixations, not from the data.
+    annotated: bool = False
 
 
 FIXATION_FLAG_CATEGORIES = {
@@ -146,6 +152,23 @@ FIXATION_FLAG_CATEGORIES = {
     "blink": FixationFlagCategory(
         "Near a blink", "Fixations at or next to a blink; needs a blink column."
     ),
+    "flagged": FixationFlagCategory(
+        "Flagged", "Fixations you flagged for review.", annotated=True
+    ),
+    "tagged": FixationFlagCategory(
+        "Tagged", "Fixations with one of the chosen tags, or any tag.", annotated=True
+    ),
+}
+#: The marker each category's Highlight starts with. *Flagged* has the
+#: color of the outline the page draws round a flagged item; the blue one round
+#: a tagged item would be lost on the fixations' own blue.
+FIXATION_FLAG_LOOKS = {
+    "short": ("triangle-up-open", "#ff7f0e"),
+    "long": ("square-open", "#9467bd"),
+    "oob": ("x", OUT_OF_TEXT_COLOR),
+    "blink": ("diamond-open", "#17becf"),
+    "flagged": ("circle-open", "#D55E00"),
+    "tagged": ("triangle-down-open", "#009E73"),
 }
 FIXATION_DURATION_FLAGS = frozenset(
     k for k, category in FIXATION_FLAG_CATEGORIES.items() if category.has_threshold
@@ -162,6 +185,11 @@ FIXATION_FLAG_MARKERS = {
     "star": "★ Star",
     "triangle-up-open": "△ Triangle",
     "triangle-down-open": "▽ Triangle (down)",
+}
+#: What the word highlight calls the annotation columns it can mark.
+ANNOTATED_WORDS = {
+    "annotation_flagged": "flagged words",
+    "annotation_tags": "tagged words",
 }
 #: How far each open shape is drawn beyond the marker it goes round, as a
 #: multiple of the marker's diameter: enough for its sides to clear the
@@ -390,8 +418,6 @@ DEFAULT_FIXATION_COLOR = "#0072B2"
 # Outline width (px) for hollow (outline-only) fixation markers.
 HOLLOW_OUTLINE_WIDTH = 2.0
 
-# Distinct mark for fixations that fall outside every word box ("out of text").
-OUT_OF_TEXT_COLOR = "#d62728"  # red
 
 # Plot background. Default white; some analyses prefer a neutral gray. The
 # rail's colour swatch takes any colour; one that matches no preset is stored

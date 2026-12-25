@@ -205,6 +205,8 @@ class FigureSettings:
     show_raw_gaze_legend: bool = False
     critical_span_style: str = "Mark text"
     highlight_column: str | None = None
+    #: The tags ``highlight_column="annotation_tags"`` marks; none is any tag.
+    highlight_tags: Sequence[str] | None = None
     saccade_color: str = SACCADE_COLOR
     saccade_style: str = "solid"
     saccade_width: float = DEFAULT_SACCADE_WIDTH
@@ -894,6 +896,11 @@ FIELDS: tuple[Field, ...] = (
         "none hides the marks (default: mark-text).",
     ),
     Column("highlight_column"),
+    Many(
+        "highlight_tags",
+        help="With --highlight-column annotation_tags, mark only the words with "
+        "one of these tags: Target,Review (default: any tag).",
+    ),
     Color(
         "saccade_color",
         views=ONE_SCANPATH,

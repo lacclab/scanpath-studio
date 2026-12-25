@@ -409,6 +409,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "text_color",
         "font_color",
         "highlight_column",
+        "highlight_tags",
         "highlight_text_color",
         "critical_span_style",
         "span_border_color",

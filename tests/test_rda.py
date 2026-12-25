@@ -1,8 +1,7 @@
 """The R data reader (`scanpath_studio.rda`).
 
-The files are written with `tests.rda_fixtures`, since no R runs in CI. The
-reader was also checked against ``pyreadr`` on MECO's full reports (1.2
-million rows, 73 columns, every value equal) when it was written.
+The files are written with `tests.rda_fixtures`, since no R runs in CI;
+`tests/test_r_files.py` reads files R itself wrote.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.rda import RDataError, read_rda
+from scanpath_studio.rda import RDataError, _number_text, read_rda
 from tests.rda_fixtures import (
     NA_INT,
     NA_REAL,
@@ -129,6 +128,24 @@ class TestWhatRWritesForADataFrame:
         assert frame["s"].iloc[0] == "7" and pd.isna(frame["s"].iloc[1])
 
 
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (100000.0, "1e+05"),
+        (123456.0, "123456"),
+        (0.0001, "1e-04"),
+        (0.00012, "0.00012"),
+        (1 / 3, "0.333333333333333"),
+        (-2.5, "-2.5"),
+        (0.0, "0"),
+        (3e5, "3e+05"),
+        (math.inf, "Inf"),
+    ],
+)
+def test_a_number_turned_into_text_is_written_as_r_writes_it(value, text):
+    assert _number_text(value) == text
+
+
 class TestWhatItRefuses:
     def test_a_file_that_is_not_r_data(self, tmp_path):
         path = tmp_path / "x.rda"
@@ -142,9 +159,9 @@ class TestWhatItRefuses:
         with pytest.raises(RDataError):
             read_rda(path)
 
-    def test_an_environment(self, tmp_path):
-        path = save(tmp_path, {"e": lambda w: w.flags(4)})
-        with pytest.raises(RDataError, match="environments"):
+    def test_an_object_of_a_kind_r_does_not_save(self, tmp_path):
+        path = save(tmp_path, {"e": lambda w: w.flags(99)})
+        with pytest.raises(RDataError, match="Unsupported R object type 99"):
             read_rda(path)
 
     def test_a_truncated_file(self, tmp_path):

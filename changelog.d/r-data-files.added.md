@@ -1,0 +1,1 @@
+R data files (`.rda`, `.RData`, `.rds`) can be imported directly, in the app, Python and the command line: from a saved workspace each row reads its own table, and a list of tables with the same columns is read as one.

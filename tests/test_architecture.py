@@ -347,6 +347,7 @@ STREAMLIT_FREE = frozenset(
         "presets",
         "progress",
         "publication",
+        "r_files",
         "rail_settings",
         "rda",
         "readings",

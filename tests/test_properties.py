@@ -9,6 +9,7 @@ blind spots; these do not.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import functools
 import io
@@ -5025,3 +5026,29 @@ def test_cells_read_back_whatever_quotes_they_hold(quoted, bare, number, sep):
     cells = _Separator(sep).cells(line)
     read = [c[1:-1].replace('""', '"') if c[:1] == '"' else c for c in cells]
     assert read == [quoted, "x" + bare, str(number)]
+
+
+@settings(deadline=None)
+@given(
+    name=st.sampled_from(["workspace.RData", "nested.rds", "list.rds"]),
+    changes=st.lists(
+        st.tuples(st.floats(0, 1, exclude_max=True), st.integers(0, 255)),
+        min_size=1,
+        max_size=4,
+    ),
+)
+def test_a_damaged_r_file_reads_or_is_refused(name, changes):
+    """Whatever bytes an R file holds, it gives tables or an `RDataError`."""
+    import gzip
+
+    from scanpath_studio.data import read_table
+    from scanpath_studio.rda import RDataError
+
+    whole = Path(__file__).parent / "fixtures" / "r" / name
+    data = bytearray(gzip.decompress(whole.read_bytes()))
+    for where, value in changes:
+        data[int(where * len(data))] = value
+    file = io.BytesIO(bytes(data))
+    file.name = name
+    with contextlib.suppress(RDataError):
+        assert read_table(file, kind="fixations").columns.is_unique

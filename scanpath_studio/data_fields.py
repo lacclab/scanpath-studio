@@ -431,6 +431,8 @@ PARTICIPANT_CANDIDATES = (
     "recording_name",  # Tobii Pro Lab — one recording per participant session
     "recording_id",  # Pupil Labs Neon
     "subject_name",  # OGAMA
+    "uniform_id",  # MECO's popEye reports: a reader's id across labs
+    "subid",  # popEye
 )
 TRIAL_CANDIDATES = (
     "unique_trial_id",
@@ -486,6 +488,7 @@ FIX_WORD_ID_CANDIDATES = (
     "word_index",
     "word_idx",  # MultiplEYE word index (resets per page)
     "char_idx",  # MultiplEYE character index
+    "ianum",  # popEye
 )
 
 _TRIAL_HELP = (
@@ -787,6 +790,7 @@ _FIX_FIELDS = (
             "eye_movement_type_index",  # Tobii Pro Lab
             "FPOGID",  # Gazepoint
             "count_in_trial",  # OGAMA
+            "fixid",  # popEye
         ),
         Value.NUMBERED,
         "Sequential fixation number within a trial. Defaults to row order.",
@@ -809,6 +813,7 @@ _FIX_FIELDS = (
             "recording_timestamp",  # Tobii Pro Lab `Recording timestamp [ms]` / Studio `RecordingTimestamp`
             "FPOGS",  # Gazepoint — seconds
             "start_time",  # OGAMA `StartTime`
+            "start",  # popEye
         ),
         Value.TIME,
         "Fixation start time (ms), on one clock for the whole trial. Orders "
@@ -829,6 +834,7 @@ _FIX_FIELDS = (
             "eye_movement_event_duration",  # Tobii Pro Lab (current name)
             "gaze_event_duration",  # Tobii Pro Lab (older) / Tobii Studio `GazeEventDuration`
             "FPOGD",  # Gazepoint — seconds, not ms (`time_unit_ms` converts)
+            "dur",  # popEye
         ),
         Value.TIME,
         "Fixation length in milliseconds; sets marker size and the dwell-time heatmap."
@@ -850,6 +856,7 @@ _FIX_FIELDS = (
             "position_x",
             "fixation_position_x",
             "norm_pos_x",
+            "xs",  # popEye: as recorded (`xn` is after its drift correction)
         ),
         Value.PIXELS,
         "Horizontal fixation position in pixels. If your data has word IDs but no"
@@ -870,6 +877,7 @@ _FIX_FIELDS = (
             "position_y",
             "fixation_position_y",
             "norm_pos_y",
+            "ys",  # popEye
         ),
         Value.PIXELS,
         "Vertical fixation position in pixels. If your data has word IDs but no "

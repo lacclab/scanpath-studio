@@ -135,6 +135,9 @@ scanpath_studio/
 │  │                     reads again, and the one conversion (normalize + harmonize) Add and Edit run
 │  ├─ text_files.py      how a text table is written (encoding, separator, a row of names or not), and
 │  │                     rewriting one the readers would misread
+│  ├─ r_files.py         an R data file's tables as the readers take them: which one a read is for, and
+│  │                     the last files' tables kept so one import parses a file once
+│  ├─ rda.py             the R serialization reader behind it, in place of AGPL pyreadr
 │  ├─ table_cleaning.py  missing-value codes and repeated rows: finding them, and cleaning a table
 │  ├─ derive_rules.py    *Extract IDs from file names or columns* as code writes it: the `derive=` / `--derive`
 │  │                     rules, read into the import screen's own lines and applied the same way
@@ -154,7 +157,6 @@ scanpath_studio/
 │  ├─ potec.py, onestop.py, meco.py  one public corpus each: its loader and its `PublicCorpus`
 │  ├─ datasets.py        checked downloads, the sample data's among them; the experimental MultiplEYE
 │  │                     reader
-│  ├─ rda.py             a reader for R `.rda` files (MECO's reports), in place of AGPL pyreadr
 │  ├─ sample_store.py    where the sample data is (the package folder, else the per-user download),
 │  │                     the archive it downloads from (URL, SHA-256) and its reproducible build
 │  ├─ eyelink.py         the experimental EyeLink EDF import: the `edf2asc` wrapper (found, never

@@ -129,7 +129,7 @@ def file_format_menu(
     form: TextFormat | None,
 ) -> None:
     """The *File format* menu of an upload box holding text files; nothing for
-    workbooks and Parquet files, which say how they are written. ``form`` is
+    workbooks, Parquet and R files, which say how they are written. ``form`` is
     the format in force; ``None``, when a setting names none or the files wait to
     be read, shows no rows."""
     texts = _text_files(files)

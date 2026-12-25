@@ -1,0 +1,23 @@
+participant_id,trial_id,text_id,word_id,text,line_idx,x,y,width,height,stimulus_font_px,stimulus_font_family,stimulus_font_weight,n_fixations,total_fixation_duration_ms
+P1,Trial 1,fence,1,The,1,358.0,176.5,76.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,120
+P1,Trial 1,fence,2,farmers,1,434.0,176.5,152.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,260
+P1,Trial 1,fence,3,built,1,586.0,176.5,114.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,2,560
+P1,Trial 1,fence,4,a,1,700.0,176.5,38.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,0,0
+P1,Trial 1,fence,5,new,1,738.0,176.5,76.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,180
+P1,Trial 1,fence,6,fence,1,814.0,176.5,114.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,300
+P1,Trial 1,fence,7,to,2,358.0,240.5,57.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,0,0
+P1,Trial 1,fence,8,keep,2,415.0,240.5,95.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,280
+P1,Trial 1,fence,9,the,2,510.0,240.5,76.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,0,0
+P1,Trial 1,fence,10,wolves,2,586.0,240.5,133.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,2,540
+P1,Trial 1,fence,11,out.,2,719.0,240.5,95.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,240
+P2,Trial 2,fence,1,The,1,358.0,176.5,76.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,0,0
+P2,Trial 2,fence,2,farmers,1,434.0,176.5,152.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,2,290
+P2,Trial 2,fence,3,built,1,586.0,176.5,114.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,230
+P2,Trial 2,fence,4,a,1,700.0,176.5,38.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,0,0
+P2,Trial 2,fence,5,new,1,738.0,176.5,76.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,0,0
+P2,Trial 2,fence,6,fence,1,814.0,176.5,114.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,2,490
+P2,Trial 2,fence,7,to,2,358.0,240.5,57.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,0,0
+P2,Trial 2,fence,8,keep,2,415.0,240.5,95.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,250
+P2,Trial 2,fence,9,the,2,510.0,240.5,76.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,0,0
+P2,Trial 2,fence,10,wolves,2,586.0,240.5,133.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,320
+P2,Trial 2,fence,11,out.,2,719.0,240.5,95.0,64,31.53322528363047,"'Lucida Sans Typewriter', monospace",400,1,170

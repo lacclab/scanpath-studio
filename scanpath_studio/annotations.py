@@ -1441,7 +1441,9 @@ def flag_counts() -> dict[tuple[str, str], int]:
 def known_item_tags() -> list[str]:
     """Preset tags plus any tag used on the open dataset's fixations or words,
     sorted. Trials' own tags are another list (:func:`known_tags`)."""
-    return sorted({*PRESET_TAGS, *item_tags(live_store())})
+    return sorted(
+        {*PRESET_TAGS, *item_tags(_session().get(ANNOTATIONS_STATE_KEY) or {})}
+    )
 
 
 def known_tags(prefix: str = "", *, trial_level: bool = False) -> list[str]:

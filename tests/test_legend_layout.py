@@ -8,6 +8,8 @@ so the equal-aspect plot region — and the true-to-scale text — keeps its siz
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pandas as pd
 import plotly.graph_objects as go
 import pytest
@@ -739,7 +741,9 @@ class TestTheHighlightNote:
     def _fig():
         fig = _figure()
         fig.update_layout(margin=dict(l=0, r=0, t=0, b=0))
-        plots._add_highlight_key(fig, "is_in_aspan", "#d55e00")
+        plots._add_highlight_key(
+            fig, SimpleNamespace(highlight_column="is_in_aspan"), "#d55e00"
+        )
         return fig
 
     @staticmethod

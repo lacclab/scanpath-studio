@@ -96,9 +96,13 @@ from .file_citation import stamp as stamp_citation
 from .file_citation import stamp_html
 from .illustration import illustration_reasons, resolve_label_reasons
 from .item_annotations import (
+    FIXATIONS,
     FLAGGED_COLUMN,
     KINDS,
     TAGS_COLUMN,
+    WORDS,
+    annotated_table,
+    highlighted_kinds,
     with_annotation_columns,
 )
 from .metadata import Grain
@@ -2371,7 +2375,8 @@ class ExportRequest:
     when ``options.include_annotations`` is set, in
     ``annotations.current_records()``'s shape; only those on the exported
     trials go in, and a screen selection keeps each selected screen's notes and
-    its parent trial's note. ``annotation_dataset`` is the dataset they were
+    its parent trial's note. The figures mark flagged and tagged items by them
+    either way. ``annotation_dataset`` is the dataset they were
     made on, which the file names.
 
     ``stimulus_image_resolver(words, fixations)`` finds a reading's stimulus
@@ -2715,6 +2720,8 @@ class _ReadmeFacts:
     units: pd.DataFrame
     cite_lines: list[str]
     has_annotations: bool
+    #: The figures mark annotations that no file of the bundle holds.
+    marks_unwritten: bool
     #: Each written table's columns, as `columns.json` lists them.
     written: dict[str, list[dict[str, Any]]]
     maps: dict[str, ColumnNames]
@@ -2777,6 +2784,14 @@ def _bundle_readme_lines(facts: _ReadmeFacts) -> list[str]:
                 f"`{FLAGGED_COLUMN}` and `{TAGS_COLUMN}` columns."
             ]
             if facts.has_annotations
+            else []
+        ),
+        *(
+            [
+                "- The figures highlight or hide fixations and words by the "
+                "annotations made on them, which this bundle leaves out."
+            ]
+            if facts.marks_unwritten
             else []
         ),
         "",
@@ -2910,14 +2925,13 @@ class _BundleWriter:
             self.units = retry.select_units(self.units)
         # The annotations, cut to the exported trials once: the README says the
         # file is there exactly when the writer below writes it.
-        self.annotations_kept = (
-            _annotations_in_scope(
-                self.units, options.screens, request.annotation_records
-            )
-            if options.include_annotations
-            else []
+        in_scope = _annotations_in_scope(
+            self.units, options.screens, request.annotation_records
         )
-        self.annotation_store = records_to_store(self.annotations_kept)
+        self.annotations_kept = in_scope if options.include_annotations else []
+        self.annotation_store = records_to_store(in_scope)
+        #: The tables whose annotations the figures read.
+        self.highlighted_kinds = highlighted_kinds(request.settings)
         #: The tables that gain annotation columns in every trial's file.
         self.annotated_kinds = _annotated_kinds(self.annotations_kept)
         self.whole = self.prepare_columns()
@@ -3075,6 +3089,17 @@ class _BundleWriter:
                 units=self.units,
                 cite_lines=_bundle_cite_lines(refs, corpus),
                 has_annotations=bool(self.annotations_kept),
+                marks_unwritten=bool(
+                    self.highlighted_kinds
+                    & {
+                        kind
+                        for entry in self.annotation_store.values()
+                        for kind in KINDS
+                        if entry.get(kind)
+                    }
+                    and not self.annotations_kept
+                    and self.options.needs_figure()
+                ),
                 written=self.written,
                 maps=self.maps,
                 measures_wanted=self.measures_wanted,
@@ -3302,6 +3327,9 @@ class _BundleWriter:
         fig_fix, connector_y = _drift_corrected_for_figure(
             trial_fix, trial_words, settings
         )
+        corrected = fig_fix is not trial_fix
+        fig_words = self.figure_table(WORDS, trial_words)
+        fig_fix = self.figure_table(FIXATIONS, fig_fix)
         render_values = {
             name: unit_settings[name]
             for name in accepted("static")
@@ -3321,20 +3349,26 @@ class _BundleWriter:
             # on-screen static path forces it (tabs.py's drift-
             # correction overrides) — else the batch differs in
             # colouring.
-            color_by_line=bool(settings.get("color_by_line", False))
-            or fig_fix is not trial_fix,
+            color_by_line=bool(settings.get("color_by_line", False)) or corrected,
             color_categories=self.color_categories,
             column_labels=self.column_labels,
         )
         # The trial's own samples, as the live figure
         # gets them (the layer self-gates on `show_raw_gaze`).
         fig = make_scanpath_figure(
-            trial_words,
+            fig_words,
             fig_fix,
             settings=render_settings,
             raw_gaze=trial_raw_gaze if not trial_raw_gaze.empty else None,
         )
         return fig, render_settings
+
+    def figure_table(self, kind: str, frame: pd.DataFrame) -> pd.DataFrame:
+        """A reading's words or fixations as its figure reads them: with their
+        flags and tags while a highlight marks those."""
+        if kind not in self.highlighted_kinds:
+            return frame
+        return annotated_table(kind, frame, self.annotation_store)
 
     def write_table(
         self, path: str, artifact: str, frame: pd.DataFrame, fmt: TableFileFormat

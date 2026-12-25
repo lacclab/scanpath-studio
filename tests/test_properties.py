@@ -181,6 +181,20 @@ def test_picked_names_read_back_as_a_link_writes_them(names):
     assert selection.read_names(selection.write_names(names)) == names
 
 
+@given(tags=st.lists(st.text(max_size=12), min_size=1, max_size=4))
+def test_the_tags_of_a_written_fixation_rule_read_back(tags):
+    """The *Tagged* rule in the code Share writes names the same tags on the
+    command line, whatever is typed in one."""
+    from scanpath_studio.cli import _parse_fixation_flags
+    from scanpath_studio.code_snippet import _fixation_flags
+    from scanpath_studio.item_annotations import clean_tags
+
+    tags = clean_tags(tags)
+    assume(tags)
+    _, spec = _fixation_flags({"tagged": {"mode": "Highlight", "tags": tags}})
+    assert _parse_fixation_flags([spec])["tagged"]["tags"] == tags
+
+
 # The spellings a setting's own menu offers, and text that looks like each
 # kind a link carries: a switch, a number, a pair, a colour, a class list.
 _SETTING_OPTIONS = sorted(

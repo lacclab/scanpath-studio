@@ -138,7 +138,6 @@ from scanpath_studio.data import (
     in_fixation_order,
     position_summary,
     text_column,
-    user_columns,
     with_onset_provenance,
 )
 from scanpath_studio.data import (
@@ -372,8 +371,10 @@ from scanpath_studio.widget_model import (
 )
 
 from . import export_ui
+from .annotation_highlights import with_annotated_rows, without_idle_rules
 from .annotations import store_for_prefix
 from .data import trial_filter_conflict_note
+from .item_annotations import own_columns
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -4818,7 +4819,7 @@ def _detect_span_columns(trial_words: pd.DataFrame) -> list[str]:
     """
     detected: list[str] = [
         c
-        for c in user_columns(trial_words)
+        for c in own_columns(trial_words)
         if any(h in c.lower() for h in _SPAN_NAME_HINTS)
         and _is_boolish(trial_words[c])
         and bool(_flag_mask(trial_words[c]).any())
@@ -4844,7 +4845,7 @@ def _detect_question_columns(trial_words: pd.DataFrame) -> list[str]:
     render as a bogus "Response time ms: 120" line.
     """
     out: list[str] = []
-    for c in user_columns(trial_words):
+    for c in own_columns(trial_words):
         lc = c.lower()
         if c == "comprehension_questions":
             continue  # structured JSON, rendered by _render_comprehension_questions
@@ -4924,7 +4925,7 @@ def _stimulus_field_candidates(
     """
     spans: list[str] = []
     qa: list[str] = []
-    for col in user_columns(trial_words):
+    for col in own_columns(trial_words):
         if col in _STIMULUS_FIELD_EXCLUDE:
             continue
         series = trial_words[col]
@@ -4958,7 +4959,7 @@ def _stimulus_fields(
     # be empty classifies that column differently — and keying the re-seed on
     # them would silently reset the user's picks on that trial, which is the
     # opposite of what the paragraph above promises.
-    signature = tuple(map(str, trial_words.columns))
+    signature = tuple(map(str, own_columns(trial_words)))
     if (
         st.session_state.get(_STIMULUS_SIG_KEY) != signature
         or _STIMULUS_SPAN_KEY not in st.session_state
@@ -5740,6 +5741,20 @@ def _build_studio_config(
     )
 
 
+def _drawn_filters(viz_settings: dict[str, Any], slot: int) -> dict[str, Any]:
+    """Compared scanpath ``slot``'s own filters as the figure has them, without
+    the rules `_drop_idle_rules` turned off."""
+    filters = compare_filters(slot)
+    styles = [
+        viz_settings.get("compare_style_b"),
+        *(viz_settings.get("compare_styles_extra") or ()),
+    ]
+    drawn = styles[slot - 1] if slot <= len(styles) else None
+    if drawn:
+        filters["fixation_flags"] = drawn["fixation_flags"]
+    return filters
+
+
 def _current_figure_config(
     selected_participant: str,
     selected_trial: str,
@@ -5806,7 +5821,7 @@ def _current_figure_config(
         for idx in indices
     ]
     for idx, style in zip(indices[1:], compare_styles[1:], strict=True):
-        style.update(compare_filters(idx))
+        style.update(_drawn_filters(viz_settings, idx))
     config = _build_studio_config(
         selected_participant=selected_participant,
         selected_trial=selected_trial,
@@ -6188,6 +6203,10 @@ def _build_compare_meta(
     compare_fix = with_onset_provenance(compare_fix)
     if elapsed_axis:
         compare_fix = chart_axes.with_origin(compare_fix)
+    if source is None:
+        compare_words, compare_fix = with_annotated_rows(
+            compare_words, compare_fix, (compare_participant, compare_trial)
+        )
     if compare_screen is not None:
         compare_words = screen_rows(compare_words, compare_screen)
         compare_fix = screen_rows(compare_fix, compare_screen)
@@ -6804,6 +6823,7 @@ def _render_extra_filters(
             status=rail_slots.get("compare_filter_status"),
             words=meta["words"],
             slot=slot,
+            foreign=bool(meta["dataset"]),
         )
 
 
@@ -9848,6 +9868,9 @@ def _resolve_reading_a(
     parent_raw_gaze = pd.DataFrame()
     if frames.raw_gaze is not None and not frames.raw_gaze.empty:
         parent_raw_gaze = extract_trial(frames.raw_gaze, participant, trial)
+    parent_words, parent_fixations = with_annotated_rows(
+        parent_words, parent_fixations, (participant, trial)
+    )
     screens, screen_error = screen_catalog_status(
         parent_words, parent_fixations, parent_raw_gaze
     )
@@ -10745,6 +10768,7 @@ def _render_b_filters(ctx: _ViewContext, footer: DeltaGenerator) -> None:
             mode=cmp.mode,
             status=rail_slots.get("compare_filter_status"),
             words=cast("dict[str, Any]", cmp.meta)["words"],
+            foreign=bool(cast("dict[str, Any]", cmp.meta)["dataset"]),
         )
     elif "compare_filter" in rail_slots:
         rail_slots["compare_filter"].caption(
@@ -10856,7 +10880,8 @@ def _illustrated_settings(
     # reads them off B's style); set only while comparing, so a single-trial
     # figure's cache key is unchanged.
     if mode.compares:
-        figure_settings["fixation_flags_b"] = compare_b_filters()["fixation_flags"]
+        style_b = viz_settings.get("compare_style_b") or compare_b_filters()
+        figure_settings["fixation_flags_b"] = style_b["fixation_flags"]
     source_names = [current_dataset_token()]
     if mode.compares and data_source is not None:
         source_names.append(data_source.name)
@@ -11117,10 +11142,40 @@ class _FigurePlan:
     settings: FigureSettings
 
 
+def _rules_read(style: dict[str, Any], meta: dict[str, Any]) -> dict[str, Any]:
+    """A compared scanpath's ``style`` without the annotation rules its reading
+    has nothing for."""
+    flags = without_idle_rules(
+        style["fixation_flags"], meta["fixations"], foreign=bool(meta["dataset"])
+    )
+    return {**style, "fixation_flags": flags}
+
+
+def _drop_idle_rules(ctx: _ViewContext, viz_settings: dict[str, Any]) -> None:
+    """Turn off, for each scanpath, the annotation rules it has nothing for
+    (`without_idle_rules`)."""
+    viz_settings["fixation_flags"] = without_idle_rules(
+        viz_settings["fixation_flags"], ctx.trial.reading.fixations
+    )
+    meta_b = ctx.compare.meta
+    if meta_b is not None and "compare_style_b" in viz_settings:
+        viz_settings["compare_style_b"] = _rules_read(
+            viz_settings["compare_style_b"], meta_b
+        )
+    styles: list[dict[str, Any]] = [*(viz_settings.get("compare_styles_extra") or ())]
+    for meta in ctx.compare.selection.extra_metas:
+        position = _extra_index(meta) - 2
+        if position < len(styles):
+            styles[position] = _rules_read(styles[position], meta)
+    if styles:
+        viz_settings["compare_styles_extra"] = tuple(styles)
+
+
 def _plan_figure(ctx: _ViewContext, rail: _RailResult) -> _FigurePlan | None:
     """Everything the figure is drawn from, or None when a conflicting screen
     mapping blocks it."""
     viz_settings = rail.viz_settings
+    _drop_idle_rules(ctx, viz_settings)
     base = _figure_base(ctx, viz_settings)
 
     ctx.selection.rail_slots["view_tiles"](comparing=ctx.compare.comparing)

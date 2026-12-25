@@ -226,7 +226,7 @@ Recording setup. Click **Stimulus** to adjust the text or image for this figure.
 | **Text appearance** → **Font** | Choose the stimulus text font (typeface). *Other font…* takes any font name. |
 | **Text appearance** → **Color** → text color | Choose the stimulus text color. |
 | **Word highlights** → **Highlight words** | Highlight words in the stimulus text, such as the answer span. |
-| **Word highlights** → word column | Choose which words to highlight: a true/false word column, such as the critical span. **Never fixated** (`total_skip_flag`) marks the words the reader never fixated. It is listed when the Words table has a fixation count or a total fixation duration. A first-pass skip column, such as `IA_SKIP`, also marks words the reader came back to later. |
+| **Word highlights** → word column | Choose which words to highlight: a true/false word column, such as the critical span. **Never fixated** (`total_skip_flag`) marks the words the reader never fixated. It is listed when the Words table has a fixation count or a total fixation duration. A first-pass skip column, such as `IA_SKIP`, also marks words the reader came back to later. **Flagged words** and **Tagged words** mark the ones you [annotated](#annotation-highlights); **Tags** keeps to some tags. |
 | **Word highlights** → **Style** | **Mark text** changes the color of the selected words. **Mark border** outlines the span. Both have a color picker. **Underline** draws a line beneath each selected word in the current text color. A border can stay visible with text and ordinary word boxes hidden. Each split panel outlines its own stimulus. |
 | **Word highlights** → **Select highlighted AOIs** | Open the AOI table with the words flagged by the selected column. To give a continuous span a name, choose **Mark as phrase** below the table. |
 | **Word highlights** → **Selected** | How the words you pick in the figure or the data panel are marked: **Shade box**, **Mark text**, **Mark border** or **Underline**, and the color. |
@@ -301,8 +301,49 @@ An **Active** label appears beside **Filters & highlights** when either reading 
 | **Short** / **Long** | Find fixations shorter or longer than the cutoff (80 ms and 800 ms by default). **Show** keeps the usual marker and **Highlight** changes its appearance. **Hide** removes the marker and skips the fixation in replay and fixation-index sequences. Replay lines connect the remaining fixations. Spatial saccade lines and heatmaps on static plots still use the hidden fixation. |
 | **Outside the text** | Highlight or hide fixations that land in no word box. |
 | **Near a blink** | Highlight or hide fixations at or next to a blink (needs a blink column, or `blink_before` / `blink_after` flags: a blink comes right after / right before this fixation). |
+| **Flagged** / **Tagged** | Highlight or hide the fixations you flagged or tagged. **Tagged** takes every tag, or only the ones you choose. See [Highlight what you flagged or tagged](#annotation-highlights). |
 | **Highlight markers** → shape and color | Choose the marker shape and color of each highlighted fixation kind, and of the **Selected** fixations. An open shape goes around the fixation; a cross or star sits on it. |
 | **Saccades** → **Types** | Show only some saccade types, such as regressions or return sweeps. Empty draws all. Needs a word ID for each fixation, as for coloring saccades by type. |
+
+#### Highlight what you flagged or tagged { #annotation-highlights }
+
+A flag or tag puts a dashed outline on the fixation or word, on screen only. To
+have it in your exports too, with a shape and color you choose:
+
+1. Right-click a fixation or word and choose **Flagged for review** or **Add tags…**. To annotate several at once, select them and choose **Annotate**.
+2. For fixations, set **Flagged** or **Tagged** to **Highlight** in **Filters & highlights**. For words, choose **Flagged words** or **Tagged words** under **Stimulus** → **Word highlights** → **Highlight words**.
+
+The highlight applies to every trial, the replay, Compare and export bundles. In Compare, a scanpath from
+another dataset shows none. A Share link carries these settings but not the
+annotations, so the person who opens it sees their own. Send them the file from
+**Data Management** → **Annotations** → **Export**.
+
+=== "Python"
+
+    ```python
+    words, fixations = sps.add_annotations(words, fixations, "annotations.json")
+    fig = sps.plot_scanpath(
+        words,
+        fixations,
+        fixation_flags={
+            "flagged": {"mode": "Highlight"},
+            "tagged": {"mode": "Highlight", "tags": ["Review"]},
+        },
+        highlight_column="annotation_tags",
+        highlight_tags=["Review"],
+    )
+    ```
+
+=== "CLI"
+
+    ```bash
+    scanpath-studio render --words words.csv --fixations fixations.csv \
+        --annotations annotations.json \
+        --fixation-flags flagged=highlight \
+        --fixation-flags "tagged=highlight,tags=Review" \
+        --highlight-column annotation_tags --highlight-tags Review \
+        -o scanpath.png
+    ```
 
 ### Axes
 

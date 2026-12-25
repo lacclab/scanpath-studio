@@ -63,6 +63,9 @@ GLOBAL_SHOW_HEATMAP_COLORBAR = "global_show_heatmap_colorbar"
 GLOBAL_PREPROC_MERGE_DISTANCE_CHARS = "global_preproc_merge_distance_chars"
 GLOBAL_ORDER_FONT_COLOR = "global_order_font_color"
 GLOBAL_WORD_HOVER_MEASURE = "global_word_hover_measure"
+#: The tags the *Tagged* fixation rule and *Tagged words* mark; none is any tag.
+FIXATION_FLAG_TAGS = "global_fixclass_tagged_tags"
+HIGHLIGHT_TAGS = "global_highlight_tags"
 GLOBAL_WORD_HOVER_FIELDS = "global_word_hover_fields"
 GLOBAL_FIXATION_HOVER_FIELDS = "global_fixation_hover_fields"
 GLOBAL_ORDER_FONT_SIZE = "global_order_font_size"
@@ -259,6 +262,8 @@ CMP_B_FIXCLASS_LONG_MODE = "cmp1_fixclass_long_mode"
 CMP_B_FIXCLASS_LONG_THRESHOLD_MS = "cmp1_fixclass_long_threshold_ms"
 CMP_B_FIXCLASS_OOB_MODE = "cmp1_fixclass_oob_mode"
 CMP_B_FIXCLASS_BLINK_MODE = "cmp1_fixclass_blink_mode"
+CMP_B_FIXCLASS_FLAGGED_MODE = "cmp1_fixclass_flagged_mode"
+CMP_B_FIXCLASS_TAGGED_MODE = "cmp1_fixclass_tagged_mode"
 CMP_B_SACCADE_CLASSES = "cmp1_saccade_classes"
 #: B's fixation-index window — A's slider, for the second scanpath.
 SINGLE_COMPARE_FIX_RANGE = "single_compare_fix_range"
@@ -274,6 +279,8 @@ COMPARE_B_FILTER_STATE_KEYS = frozenset(
         CMP_B_FIXCLASS_LONG_THRESHOLD_MS,
         CMP_B_FIXCLASS_OOB_MODE,
         CMP_B_FIXCLASS_BLINK_MODE,
+        CMP_B_FIXCLASS_FLAGGED_MODE,
+        CMP_B_FIXCLASS_TAGGED_MODE,
         CMP_B_SACCADE_CLASSES,
     }
 )

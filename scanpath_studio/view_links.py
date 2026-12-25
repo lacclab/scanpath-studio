@@ -49,7 +49,9 @@ from .figure_style import (
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
 )
+from .item_annotations import chosen_tags
 from .session_keys import (
+    FIXATION_FLAG_TAGS,
     LEGEND_PARAMS,
     PARAM_CORPUS,
     PARAM_DATASET,
@@ -142,6 +144,8 @@ def _fixation_flags(value: Mapping[str, Mapping[str, Any]] | None) -> dict[str, 
         for part in ("symbol", "color"):
             if spec.get(part):
                 state[f"global_fixclass_{cat}_{part}"] = str(spec[part])
+        if cat == "tagged" and spec.get("tags"):
+            state[FIXATION_FLAG_TAGS] = chosen_tags(spec["tags"])
     return state
 
 
@@ -392,6 +396,8 @@ def _state_fixation_flags(state: Mapping[Any, Any]) -> dict[str, dict[str, Any]]
             for part in ("threshold_ms", "symbol", "color")
             if state.get(f"{prefix}_{part}") is not None
         }
+        if cat == "tagged" and state.get(FIXATION_FLAG_TAGS):
+            flags[cat]["tags"] = list(state[FIXATION_FLAG_TAGS])
     return flags
 
 

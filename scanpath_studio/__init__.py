@@ -14,6 +14,7 @@ __all__ = [
     "OneTrial",
     "ScanpathData",
     "__version__",
+    "add_annotations",
     "add_dataset",
     "animate_scanpath",
     "app_link",

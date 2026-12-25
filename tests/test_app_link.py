@@ -328,6 +328,7 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "trail_fixations",
         "trail_length",
         "heatmap_range",
+        "highlight_tags",
         "highlight_text_color",
         "plot_frame_color",
         "show_fixations",

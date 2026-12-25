@@ -151,6 +151,7 @@ scanpath_studio/
 │  ├─ selection_ui.py    Export's and Share's *Include the selection*
 │  ├─ item_annotations.py     the flag and tags on one fixation or word: matching, tables
 │  ├─ item_annotations_ui.py  the dialog that flags and tags them
+│  ├─ annotation_highlights.py  the highlights that read them, for the open dataset
 │  ├─ phrases.py, phrases_ui.py  session-local phrase underlines for matching passages
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
 │  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
@@ -399,6 +400,12 @@ always on its screen, since a trial's IDs may restart on each screen. A mark
 from a file that names no screen or eye is on every item it matches;
 `place_marks` puts it on the exact ones. The menu and the data panel
 (`data_panel.py`) edit them, with the dialog in `item_annotations_ui.py`.
+A figure reads them from two columns of its tables, `annotation_flagged` and
+`annotation_tags` (`item_annotations.annotated_table`), for the *Flagged* and
+*Tagged* rules and word highlights: `annotation_highlights.py` joins them in the
+app, `export.py` in a bundle, and `api.add_annotations` / `--annotations` in a
+script. They are joined only while a highlight reads them, so annotating
+rebuilds no other figure.
 
 `trial_filters_ui.render_trial_filters` (read back via `trial_filters_ui.read_trial_filters` as a
 `trial_filters.TrialFilters`) and `data.filter_trials` / `data.filter_to_keys`

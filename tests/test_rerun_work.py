@@ -784,6 +784,36 @@ def test_picking_and_styling_items_draws_no_new_figure(panel, work):
         assert not redone, f"{changed} redid: {redone}"
 
 
+@pytest.mark.timeout(300)
+def test_highlighting_flagged_fixations_draws_only_on_a_change(work):
+    """The columns that a highlight reads are joined on every rerun, and give
+    the same figure until an annotation changes."""
+    from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
+
+    at = _drawn(VIEW_SCANPATH, {"global_fixclass_flagged_mode": "Highlight"})
+    shown = at.session_state["_share_selection"]
+    reading = (shown["participant_id"], shown["trial_id"])
+
+    def flag(*ids: str) -> None:
+        marks = [
+            {"fixation_id": i, "eye": None, "flagged": True, "tags": []} for i in ids
+        ]
+        entry = {"star": False, "tags": [], "note": "", "fixations": marks}
+        at.session_state[ANNOTATIONS_STATE_KEY] = {reading: entry}
+        # An entry written to session state takes a second run to settle.
+        at.run()
+        at.run()
+        assert not at.exception, at.exception
+
+    flag("3")
+    work.reset()
+    at.run()
+    redone = {name: n for name, n in work.items() if name != "drawing"}
+    assert not redone, f"an unchanged rerun redid: {redone}"
+    flag("3", "5")
+    assert work["make_scanpath_figure"] == 1
+
+
 def _hashed_and_grouped(monkeypatch) -> dict[str, list[int]]:
     """The rows of every frame hashed or whose reading keys are grouped from
     now on, by the function that did it."""

@@ -372,7 +372,7 @@ def test_deep_link_seeds_frozen_state_keys():
     validated["gaze_history"] = "trail"
     validated["marker_size_scale"] = "linear"
     validated["order_label_position"] = "inside"
-    for category in ("short", "long", "oob", "blink"):
+    for category in ("short", "long", "oob", "blink", "flagged", "tagged"):
         validated[f"fixclass_{category}_mode"] = "Hide"
         validated[f"fixclass_{category}_symbol"] = "x"
         # B's flag modes, the same closed vocabulary.
@@ -718,7 +718,10 @@ def _restore_config_app():
                 "long": flag,
                 "oob": flag,
                 "blink": flag,
+                "flagged": flag,
+                "tagged": {**flag, "tags": ["Target"]},
             },
+            "highlight_tags": ["Review"],
             "highlight_text_color": "#123456",
             # Deliberately NOT a BACKGROUND_PRESETS value, so the custom-colour
             # branch runs and both background keys are exercised.
@@ -759,6 +762,8 @@ def _restore_config_app():
                     "long": {"mode": "Highlight", "threshold_ms": 900},
                     "oob": {"mode": "Hide"},
                     "blink": {"mode": "Off"},
+                    "flagged": {"mode": "Hide"},
+                    "tagged": {"mode": "Highlight"},
                 },
                 "saccade_classes": ["forward", "regression"],
             },
@@ -771,6 +776,8 @@ def _restore_config_app():
                         "long": {"mode": "Highlight", "threshold_ms": 900},
                         "oob": {"mode": "Hide"},
                         "blink": {"mode": "Off"},
+                        "flagged": {"mode": "Hide"},
+                        "tagged": {"mode": "Highlight"},
                     },
                     "saccade_classes": ["forward"],
                 }

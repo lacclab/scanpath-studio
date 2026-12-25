@@ -279,6 +279,8 @@ sps.read_annotations("Pilot 3", "fixations")  # or "words"
 
 ::: scanpath_studio.api.write_annotations
 
+::: scanpath_studio.api.add_annotations
+
 ::: scanpath_studio.api.AnnotationsWriteResult
 
 ::: scanpath_studio.api.cache_status

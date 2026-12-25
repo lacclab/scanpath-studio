@@ -39,6 +39,7 @@ from .data import display_mask, in_fixation_order
 from .figure_fields import FigureSettings, choice_key
 from .figure_fields import parse as parse_field
 from .figure_style import (
+    ANNOTATED_WORDS,
     CANVAS_PAD_FRACTION,
     CANVAS_PAD_MIN_PX,
     CHART_FONT_FAMILY,
@@ -96,6 +97,7 @@ from .figure_style import (
     compare_palette_color,
 )
 from .illustration import MANUAL_LABEL_REASON
+from .item_annotations import TAGS_COLUMN, chosen_tags, flagged_rows, tagged_rows
 from .measures import has_durations
 from .multipart import SCREEN_ID
 from .readings import comparison_rows
@@ -3474,6 +3476,23 @@ def build_critical_span_overlay(
     return shapes
 
 
+#: The column `_span_borders` hands `build_critical_span_overlay` its mask in.
+_SPAN_MASK = "_highlighted"
+
+
+def highlighted_words(
+    words: pd.DataFrame, column: str | None, tags: Collection[str] | str | None = None
+) -> pd.Series | None:
+    """Which of ``words`` a true/false ``column`` marks, or, for the
+    annotations' tags column, which have one of ``tags`` (or any tag);
+    ``None`` without the column."""
+    if not column or column not in words.columns:
+        return None
+    if column == TAGS_COLUMN:
+        return tagged_rows(words, tags)
+    return display_mask(words[column])
+
+
 def _span_borders(
     fig: go.Figure,
     words: pd.DataFrame,
@@ -3483,14 +3502,14 @@ def _span_borders(
     yref: str = "y",
 ) -> list[dict[str, Any]]:
     """Outline the displayed stimulus and add its legend entry once."""
-    column = settings.highlight_column
-    if settings.critical_span_style != "Mark border" or not column:
+    mask = highlighted_words(words, settings.highlight_column, settings.highlight_tags)
+    if settings.critical_span_style != "Mark border" or mask is None:
         return []
     shapes = build_critical_span_overlay(
-        words, column, color=settings.span_border_color
+        words.assign(**{_SPAN_MASK: mask}), _SPAN_MASK, color=settings.span_border_color
     )
     if shapes:
-        _add_highlight_key(fig, column, settings.span_border_color, swatch="▢")
+        _add_highlight_key(fig, settings, settings.span_border_color, swatch="▢")
     return [dict(shape, xref=xref, yref=yref) for shape in shapes]
 
 
@@ -4064,7 +4083,7 @@ _HIGHLIGHT_KEY_INSET_PX = 6
 
 
 def _add_highlight_key(
-    fig: go.Figure, column: str, color: str, *, swatch: str = "■"
+    fig: go.Figure, settings: FigureSettings, color: str, *, swatch: str = "■"
 ) -> None:
     """Name the highlighted words on the figure itself: a swatch in
     the highlight's colour and "Highlighted: is_in_aspan (answer span)", in
@@ -4073,10 +4092,14 @@ def _add_highlight_key(
         return
     from .column_names import HIGHLIGHT_NOTES
 
-    note = HIGHLIGHT_NOTES.get(str(column))
+    column = str(settings.highlight_column)
+    note = HIGHLIGHT_NOTES.get(column)
+    name = ANNOTATED_WORDS.get(column) or _column_name(column)
+    if column == TAGS_COLUMN and (tags := chosen_tags(settings.highlight_tags)):
+        note = plotly_literal(", ".join(tags))
     text = (
         f'<span style="color:{color}">{swatch}</span> Highlighted: '
-        f"{plotly_literal(_column_name(column))}" + (f" ({note})" if note else "")
+        f"{plotly_literal(name)}" + (f" ({note})" if note else "")
     )
     fig.add_annotation(
         x=0,
@@ -4347,16 +4370,12 @@ def _word_label_traces(
     marked = _marked_words(words, settings)
     if marked is not None and settings.critical_span_style == "Underline":
         underline = marked
-        _add_highlight_key(
-            fig, str(settings.highlight_column), settings.text_color, swatch="━"
-        )
+        _add_highlight_key(fig, settings, settings.text_color, swatch="━")
     elif marked is not None:
         label_color = np.where(
             marked, settings.highlight_text_color, settings.text_color
         ).tolist()
-        _add_highlight_key(
-            fig, str(settings.highlight_column), settings.highlight_text_color
-        )
+        _add_highlight_key(fig, settings, settings.highlight_text_color)
     if settings.selected_word_style == "Mark text" and not settings.redact_text:
         picked = _selected_word_mask(words, settings)
         if picked.any():
@@ -4453,14 +4472,10 @@ def word_font_weights(words: pd.DataFrame) -> list[int] | None:
 def _marked_words(words: pd.DataFrame, settings: FigureSettings) -> np.ndarray | None:
     """Which words the text highlight marks in their labels (``highlight_column``
     under the *Mark text* or *Underline* style), ``None`` for none."""
-    column = settings.highlight_column
-    if not (
-        column
-        and column in words
-        and settings.critical_span_style in ("Mark text", "Underline")
-    ):
+    mask = highlighted_words(words, settings.highlight_column, settings.highlight_tags)
+    if mask is None or settings.critical_span_style not in ("Mark text", "Underline"):
         return None
-    marked = display_mask(words[column]).to_numpy(dtype=bool)
+    marked = mask.to_numpy(dtype=bool)
     return marked if marked.any() else None
 
 
@@ -5237,6 +5252,21 @@ _FIX_FLAG_SHORT_MS = 80.0
 _FIX_FLAG_LONG_MS = 800.0
 
 
+def _past_duration(
+    fixations: pd.DataFrame, category: str, spec: Mapping[str, Any]
+) -> pd.Series:
+    """The *Short* or *Long* fixations, by the flag's own threshold."""
+    duration = pd.to_numeric(
+        fixations.get("duration_ms", pd.Series(np.nan, index=fixations.index)),
+        errors="coerce",
+    )
+    if category == "short":
+        found = duration.lt(float(spec.get("threshold_ms", _FIX_FLAG_SHORT_MS)))
+    else:
+        found = duration.gt(float(spec.get("threshold_ms", _FIX_FLAG_LONG_MS)))
+    return found.fillna(False)
+
+
 def _fixation_flag_masks(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
@@ -5246,8 +5276,9 @@ def _fixation_flag_masks(
 ) -> dict[str, pd.Series]:
     """Boolean mask per fixation-flag category, over ``fixations``' index.
 
-    ``{"short": …, "long": …, "oob": …, "blink": …}``, or ``{}`` when nothing
-    is flagged. Outside-the-text uses the fixation's screen coordinates — without word boxes
+    Keyed by `FIXATION_FLAG_CATEGORIES`' names, or ``{}`` when nothing
+    is flagged. *Flagged* and *Tagged* read the annotation columns
+    (`item_annotations.annotated_table`). Outside-the-text uses the fixation's screen coordinates — without word boxes
     no fixation counts as outside the text. Shared by the static figure and the
     animated replay so the two classify identically.
     """
@@ -5255,19 +5286,9 @@ def _fixation_flag_masks(
         return {}
     active = {name for name, spec in flags.items() if spec.get("mode") in modes}
     masks = {}
-    if active & {"short", "long"}:
-        duration = pd.to_numeric(
-            fixations.get("duration_ms", pd.Series(np.nan, index=fixations.index)),
-            errors="coerce",
-        )
-        if "short" in active:
-            masks["short"] = duration.lt(
-                float(flags["short"].get("threshold_ms", _FIX_FLAG_SHORT_MS))
-            ).fillna(False)
-        if "long" in active:
-            masks["long"] = duration.gt(
-                float(flags["long"].get("threshold_ms", _FIX_FLAG_LONG_MS))
-            ).fillna(False)
+    for category in ("short", "long"):
+        if category in active:
+            masks[category] = _past_duration(fixations, category, flags[category])
     if "oob" in active:
         from .measures import fixation_in_text_mask
 
@@ -5277,12 +5298,20 @@ def _fixation_flag_masks(
             else pd.Series(False, index=fixations.index)
         )
     if "blink" in active:
-        blink = pd.Series(False, index=fixations.index)
-        for column in ("is_blink", "blink_before", "blink_after", "blink"):
-            if column in fixations:
-                blink |= fixations[column].fillna(False).astype(bool)
-        masks["blink"] = blink
+        masks["blink"] = _near_blink(fixations)
+    if "flagged" in active:
+        masks["flagged"] = flagged_rows(fixations)
+    if "tagged" in active:
+        masks["tagged"] = tagged_rows(fixations, flags["tagged"].get("tags"))
     return masks
+
+
+def _near_blink(fixations: pd.DataFrame) -> pd.Series:
+    blink = pd.Series(data=False, index=fixations.index)
+    for column in ("is_blink", "blink_before", "blink_after", "blink"):
+        if column in fixations:
+            blink |= fixations[column].fillna(False).astype(bool)
+    return blink
 
 
 def discard_flagged_fixations(

@@ -34,6 +34,7 @@ from typing import (
     cast,
     overload,
 )
+from urllib.parse import unquote
 
 import pandas as pd
 
@@ -1260,6 +1261,16 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
         "trial, in order. Use it with --words / --fixations when the tables "
         "have no screen column.",
     )
+    src.add_argument(
+        "--annotations",
+        metavar="FILE",
+        default=None,
+        help="The dataset's flags and tags, as exported from the app's Data → "
+        "Annotations (JSON, or a CSV of fixations or words), for "
+        "--fixation-flags flagged=…, tagged=… and --highlight-column "
+        "annotation_flagged or annotation_tags to read. Scanpaths from another "
+        "dataset get none. Same as api.add_annotations.",
+    )
     _add_schema_flags(src)
     _add_eye_flag(src)
     for corpus in CORPORA:
@@ -1504,6 +1515,13 @@ def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
         "words never fixated; default: none). "
         "--critical-span-style sets how they are drawn.",
     )
+    viz.add_argument(
+        "--highlight-tags",
+        dest="highlight_tags",
+        metavar="LIST",
+        type=read_names,
+        help=FIELDS_BY_NAME["highlight_tags"].help,
+    )
     _add_field_flag(viz, "critical_span_style")
     for name in SELECTION_STATE_KEYS:
         viz.add_argument(
@@ -1521,9 +1539,11 @@ def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
         metavar="SPEC",
         help="Highlight or hide one kind of fixation, like the app's Filters & "
         "highlights. Repeatable. SPEC is "
-        "CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is "
-        "short, long, oob (outside every word box) or blink. MODE is off, "
-        "highlight or hide. threshold_ms applies to short and long only. hide "
+        "CATEGORY=MODE[,threshold_ms=N][,tags=A|B][,symbol=S][,color=#RRGGBB]. "
+        "CATEGORY is short, long, oob (outside every word box), blink, or, with "
+        "--annotations, flagged or tagged. MODE is off, highlight or hide. "
+        "threshold_ms applies to short and long only, and tags, which keeps to "
+        "the fixations with one of them, to tagged only. hide "
         "removes the fixations from the figure only; measures and exports keep "
         "them. E.g. --fixation-flag short=hide,threshold_ms=80.",
     )
@@ -3314,6 +3334,8 @@ def _parse_fixation_flags(specs: list[str]) -> dict[str, Any]:
                 entry["symbol"] = raw
             elif name == "color" and HEX_COLOR.fullmatch(raw):
                 entry["color"] = raw
+            elif name == "tags" and category == "tagged" and raw:
+                entry["tags"] = [unquote(tag) for tag in raw.split("|")]
             else:
                 raise SystemExit(
                     f"--fixation-flag: unknown or invalid option {option!r} for "
@@ -3321,6 +3343,8 @@ def _parse_fixation_flags(specs: list[str]) -> dict[str, Any]:
                     + (
                         "threshold_ms=N, "
                         if FIXATION_FLAG_CATEGORIES[category].has_threshold
+                        else "tags=A|B, "
+                        if category == "tagged"
                         else ""
                     )
                     + f"symbol=<{'|'.join(FIXATION_FLAG_MARKERS)}>, color=#RRGGBB."
@@ -3892,6 +3916,8 @@ def _add_filter_overrides(args: argparse.Namespace, overrides: dict[str, Any]) -
     # the truthiness test the other options use, so it is compared against None.
     if args.highlight_column is not None:
         overrides["highlight_column"] = args.highlight_column or None
+    if args.highlight_tags is not None:
+        overrides["highlight_tags"] = args.highlight_tags
     if args.fixation_flags:
         overrides["fixation_flags"] = _parse_fixation_flags(args.fixation_flags)
     if args.legend_layout:
@@ -4680,6 +4706,11 @@ def _load_render_input(
     if eye := _chosen_eye(args, fixations, raw_gaze):
         fixations = _of_eye(fixations, eye)
         raw_gaze = None if raw_gaze is None else _of_eye(raw_gaze, eye)
+    if args.annotations:
+        try:
+            words, fixations = api.add_annotations(words, fixations, args.annotations)
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"--annotations: {exc}") from exc
     run.words, run.fixations, run.raw_gaze = words, fixations, raw_gaze
     run.column_names = column_names
 
@@ -7042,7 +7073,8 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
         metavar="FILE",
         help="An annotations.json (or CSV) to write into the bundle, for the "
         "exported trials. The fixations and word-measures tables then say which "
-        "of their rows are flagged and tagged.",
+        "of their rows are flagged and tagged, and the figures can highlight "
+        "them (--fixation-flags flagged=…, --highlight-column annotation_tags).",
     )
     scope = parser.add_argument_group(
         "trials (every trial by default; the app's Trials to include)"

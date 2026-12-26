@@ -1806,7 +1806,7 @@ class TestTimestampFreeReadingTime:
 
         _, fixations = self._load()
         ordered = fixations.sort_values("timestamp_ms")
-        onsets = measures.rebased_fixation_onsets(ordered)
+        onsets = measures.fixation_clock(ordered)[0]
         durations = ordered["duration_ms"].to_numpy()
         assert onsets[-1] + durations[-1] == pytest.approx(960.0)
 

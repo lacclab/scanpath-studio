@@ -172,7 +172,7 @@ def test_the_replay_names_a_span_without_onsets_for_what_it_is():
         }
     )
     common = dict(canvas_width=800, canvas_height=600, base_font_size=12)
-    fig = make_scanpath_animation(words, unclocked, **common)
+    fig = make_scanpath_animation(words, unclocked, estimate_onsets=True, **common)
     assert fig.layout.sliders[0].currentvalue.prefix == "Fixation time "
     fig = make_scanpath_animation(words, clocked, **common)
     assert fig.layout.sliders[0].currentvalue.prefix == "Trial time "

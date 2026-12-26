@@ -157,6 +157,7 @@ class Edit:
             "global_fade_opacity": "replay faded opacity",
             "global_trail_fixations": "replay trail",
             "global_trail_length": "replay trail length",
+            "global_estimate_onsets": "estimated start times",
             "global_fixation_gap_ms": "fixation gap",
             "global_x_range": "horizontal axis range",
             "global_y_range": "vertical axis range",

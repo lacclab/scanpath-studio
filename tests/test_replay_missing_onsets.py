@@ -6,7 +6,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import data, measures, plots, replay_frames, tabs
+from scanpath_studio import (
+    comparisons_tab,
+    data,
+    data_panel,
+    measures,
+    plots,
+    replay_frames,
+    similarity,
+    tabs,
+)
 from scanpath_studio.synthetic import load_synthetic_data
 
 
@@ -67,7 +76,7 @@ def _run(words, fixations, **options):
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,
-        **options,
+        **{"estimate_onsets": True, **options},
     )
     prefix = fig.layout.sliders[0].currentvalue.prefix
     return fig.layout.meta[replay_frames.READINGS][0], prefix
@@ -93,6 +102,7 @@ def test_the_figure_editor_gets_the_times_the_replay_plays():
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,
+        estimate_onsets=True,
         fixation_gap_ms=30,
     )
     run = fig.layout.meta[replay_frames.READINGS][0]
@@ -204,6 +214,40 @@ def test_the_note_under_the_replay_says_which_readings_are_estimated():
     assert "250 ms" in note([unmeasured], 0)
 
 
+def test_a_replay_estimates_nothing_unless_allowed():
+    words, fixations = _untimed()
+    with pytest.raises(plots.MissingOnsetsError, match="estimate_onsets=True"):
+        _run(words, fixations, estimate_onsets=False)
+    recorded_words, recorded = load_synthetic_data()
+    _run(recorded_words, recorded, estimate_onsets=False)
+    # Only the samples play here, on their own recorded times.
+    gaze = pd.DataFrame(
+        {"timestamp_ms": [0.0, 100.0], "x": [10.0, 20], "y": [10.0, 20]}
+    )
+    plots.make_scanpath_animation(
+        words,
+        fixations,
+        raw_gaze=gaze,
+        canvas_width=800,
+        canvas_height=600,
+        base_font_size=16,
+        show_raw_gaze=True,
+        show_fixations=False,
+        show_saccades=False,
+    )
+
+
+def test_the_prompt_says_what_is_missing():
+    recorded = _reading([0, 200, 500], [100, 200, 50])
+    untimed = _reading([_NAN] * 3, [100, 200, 50])
+    partial = _reading([0, _NAN, 500], [100, 200, 50])
+    ask = tabs._estimate_prompt
+    assert ask([recorded, None, pd.DataFrame()]) == ""
+    assert ask([untimed]).startswith("This trial has no recorded fixation")
+    assert ask([partial]).startswith("1 of 3 fixations have no recorded start time")
+    assert ask([recorded, untimed]).startswith("3 of 6 fixations")
+
+
 @pytest.mark.parametrize("gap", [-1, 1001])
 def test_a_pause_out_of_range_is_refused(gap):
     words, fixations = _untimed()
@@ -254,6 +298,15 @@ def test_the_playback_menu_offers_the_pause_only_without_start_times():
     assert field().disabled
     assert notes() == []
     pick("untimed")
+    # No replay until the reader allows estimated times.
+    asked = [w.value for w in at.warning if "needs estimated ones" in w.value]
+    assert len(asked) == 1 and "Your data does not change" in asked[0]
+    assert notes() == [] and field().disabled
+    assert not at.checkbox(key=editor_key(at, "global_estimate_onsets")).disabled
+    at.button(key="allow_estimated_onsets").click().run()
+    assert not at.exception
+    assert not any("needs estimated ones" in w.value for w in at.warning)
+    assert at.checkbox(key=editor_key(at, "global_estimate_onsets")).value is True
     assert not field().disabled
     assert len(notes()) == 1 and "back to back" in notes()[0]
     field().set_value(30).run()
@@ -263,3 +316,37 @@ def test_the_playback_menu_offers_the_pause_only_without_start_times():
     pick("recorded")
     assert at.session_state["global_fixation_gap_ms"] == 30
     assert notes() == []
+
+
+@pytest.mark.parametrize(
+    ("onsets", "expected"),
+    [
+        ([1000, _NAN, 1500], [0.0, None, 500.0]),
+        ([_NAN, 1000, 1500], [None, 0.0, 500.0]),
+        ([_NAN] * 3, [None] * 3),
+    ],
+)
+def test_the_data_panel_leaves_a_missing_onset_blank(onsets, expected):
+    """The replay estimates it; a table of the data does not."""
+    table = data_panel.fixation_table(
+        _reading(onsets, [100, 200, 50]), pd.DataFrame(columns=["x"])
+    )
+    shown = [None if pd.isna(v) else v for v in table["Onset (ms)"]]
+    assert shown == expected
+    missing = shown.index(None)
+    line = data_panel._detail(data_panel.PANEL_FIXATIONS, table, [missing])
+    assert "no onset recorded" in line
+
+
+def test_similarity_over_time_uses_no_estimated_onset():
+    recorded = _reading([0, 150, 400], [100, 200, 50]).assign(word_id=[0, 1, 2])
+    partly = _reading([0, _NAN, 400], [100, 200, 50]).assign(word_id=[0, 1, 2])
+    words = pd.DataFrame({"word_id": [0, 1, 2]})
+    assert similarity.nld_by_time(recorded, recorded, words)[0] == [0.0, 0.15, 0.4]
+    assert similarity.nld_by_time(recorded, partly, words) == ([], [])
+    assert similarity.nld_by_time(partly, recorded, words) == ([], [])
+
+    note = comparisons_tab._untimed_curves_note
+    assert note(recorded, 0, 4) == ""
+    assert "leaves out 1 of 4 trials" in note(recorded, 1, 4)
+    assert "the selected trial lacks" in note(partly, 4, 4)

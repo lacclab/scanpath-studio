@@ -738,7 +738,9 @@ _VIZ_WIDGET_DEFAULTS = {
     # Only the last few fixations before the current one stay drawn.
     "global_trail_fixations": False,
     "global_trail_length": DEFAULT_TRAIL_LENGTH,
-    # The pause between fixations without recorded start times.
+    # Whether a replay may estimate missing start times, and the pause it then
+    # leaves between fixations no recorded one places.
+    "global_estimate_onsets": False,
     "global_fixation_gap_ms": DEFAULT_FIXATION_GAP_MS,
     # The animation frame grid. Step = smoothness; max frames = the ceiling that
     # keeps a long reading's GIF/MP4 bounded (it coarsens the step, and the popover
@@ -1919,6 +1921,7 @@ _VIEW_MODE_KEYS = frozenset(
         "global_fade_opacity",
         "global_trail_fixations",
         "global_trail_length",
+        "global_estimate_onsets",
         "global_fixation_gap_ms",
         "global_anim_quality",
         "global_anim_grid_step_ms",
@@ -2244,12 +2247,7 @@ def on_animation_change() -> None:
     ss = st.session_state
     if not ss[SINGLE_ANIMATE]:
         leave_animation()
-    elif not (
-        ss.get("global_show_fixations", True)
-        or ss.get("global_show_saccades", True)
-        or ss.get("global_show_raw_gaze")
-        or _word_replay_on()
-    ):
+    elif not (replay_draws_events() or ss.get("global_show_raw_gaze")):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True
 
@@ -6174,6 +6172,16 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
         )
     )
     return _RawGazeGate(bool(raw_disabled), raw_reason, bool(raw_axis_off))
+
+
+def replay_draws_events() -> bool:
+    """Whether a replay would draw anything timed by the fixations."""
+    ss = st.session_state
+    return bool(
+        ss.get("global_show_fixations", True)
+        or ss.get("global_show_saccades", True)
+        or _word_replay_on()
+    )
 
 
 def _word_replay_on() -> bool:

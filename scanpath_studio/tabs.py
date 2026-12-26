@@ -117,6 +117,7 @@ from scanpath_studio.controls import (
     render_pattern_input,
     render_plot_controls,
     render_viz_reset,
+    replay_draws_events,
     retake_design_baseline,
     shadow_key_missing,
     shadow_widget_key,
@@ -6491,6 +6492,45 @@ def _estimated_readings(
     return found
 
 
+def _estimate_prompt(readings: Sequence[pd.DataFrame | None]) -> str:
+    """What a replay lacks, asked before it plays an estimated start time."""
+    known = [f for f in readings if f is not None and not f.empty]
+    missing = sum(int(synthesized_onset_mask(f).sum()) for f in known)
+    if not missing:
+        return ""
+    total = sum(map(len, known))
+    if missing < total:
+        lacks = f"{missing} of {total} fixations have no recorded start time"
+    elif len(known) > 1:
+        lacks = "These trials have no recorded fixation start times"
+    else:
+        lacks = "This trial has no recorded fixation start times"
+    return f"{lacks}, so a replay needs estimated ones. Your data does not change."
+
+
+def _allow_estimated_onsets() -> None:
+    st.session_state["global_estimate_onsets"] = True
+
+
+def _render_estimate_prompt(ctx: _ViewContext) -> None:
+    """Ask, above the still figure, whether the replay may estimate."""
+    if not ctx.compare.estimate_prompt:
+        return
+    banner = ctx.selection.layout.plot_notes_slot.container(
+        key="estimate_onsets_prompt",
+        horizontal=True,
+        horizontal_alignment="right",
+        vertical_alignment="center",
+        gap="small",
+    )
+    banner.warning(ctx.compare.estimate_prompt, icon=ICONS["warning"])
+    banner.button(
+        "Replay with estimated times",
+        key="allow_estimated_onsets",
+        on_click=_allow_estimated_onsets,
+    )
+
+
 def _replay_timing_note(
     readings: Sequence[pd.DataFrame | None], gap_ms: int, *, essentials: bool = False
 ) -> str:
@@ -7110,14 +7150,12 @@ def _plan_replay(
     max_frames = viz_settings.get("anim_max_frames")
     # Read only where it places a fixation: any other replay's key and frames
     # don't change with it.
-    uses_gap = any(
-        _replay_uses_gap(f)
-        for f in (
-            trial_fixations,
-            *((fixations_b,) if dual else ()),
-            *(extra.fixations for extra in extras),
-        )
+    replayed = (
+        trial_fixations,
+        *((fixations_b,) if dual else ()),
+        *(extra.fixations for extra in extras),
     )
+    uses_gap = any(_replay_uses_gap(f) for f in replayed)
     # The reading-time / playback info renders in the rail's Animate popover
     # (see `_render_anim_info`), not here.
     animation_settings = settings.with_overrides(
@@ -7158,6 +7196,7 @@ def _plan_replay(
         fade_opacity=float(viz_settings.get("anim_fade_opacity", DEFAULT_FADE_OPACITY)),
         trail_fixations=bool(viz_settings.get("trail_fixations")),
         trail_length=int(viz_settings.get("trail_length", DEFAULT_TRAIL_LENGTH)),
+        estimate_onsets=bool(viz_settings.get("estimate_onsets")),
         fixation_gap_ms=int(
             viz_settings.get("fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)
         ),
@@ -7211,6 +7250,11 @@ def _plan_replay(
             else {"trail_length": DEFAULT_TRAIL_LENGTH}
         ),
         **({} if uses_gap else {"fixation_gap_ms": DEFAULT_FIXATION_GAP_MS}),
+        **(
+            {}
+            if any(timestamps_synthesized(f) for f in replayed)
+            else {"estimate_onsets": False}
+        ),
         # Two readings name their samples with `show_legend` instead.
         **({"show_raw_gaze_legend": False} if dual else {}),
         # A co-animation wears `style_a` / `style_b` (the rail always fills
@@ -8057,6 +8101,10 @@ class _PlaybackFacts:
     word_reason: str = ""
     #: The *Fixation gap* places a fixation in the replay.
     uses_gap: bool = False
+    #: Some fixation of the replay has no recorded start time, and whether the
+    #: replay waits for the reader to allow an estimate.
+    lacks_onsets: bool = False
+    awaits_estimate: bool = False
 
 
 def _replay_marks_reason(
@@ -8122,6 +8170,23 @@ def _render_playback_settings(
             disabled=anim_disabled or bool(facts.word_reason),
         )
         _playback_fixation_rows(form, facts)
+        form.check(
+            "Start times",
+            "Play fixations without a recorded start time at one estimated from "
+            "the durations and the recorded start times. Off, a trial that lacks "
+            "any is not replayed. Your data does not change."
+            + (
+                ""
+                if facts.lacks_onsets
+                else " Every fixation here has a recorded start time."
+            ),
+            label="Estimate missing ones",
+            split=_ANIM_CHECK_W,
+            key="global_estimate_onsets",
+            editor=ModelMenu(),
+            disabled=not facts.lacks_onsets
+            or (anim_disabled and not facts.awaits_estimate),
+        )
         form.field(
             "number_input",
             "Fixation gap (ms)",
@@ -8131,8 +8196,8 @@ def _render_playback_settings(
             key="global_fixation_gap_ms",
             editor=ModelMenu(),
             disabled=anim_disabled or not facts.uses_gap,
-            help="The pause between two fixations when the data has no start "
-            "times to place them by. 0 plays them back to back. Recorded start "
+            help="The pause between two estimated fixations when the data has no "
+            "start times to place them by. 0 plays them back to back. Recorded start "
             "times stay as they are."
             + (
                 ""
@@ -9341,6 +9406,9 @@ class _ModesFacts:
     has_words: bool = False
     #: The *Fixation gap* places a fixation in one of the readings.
     uses_gap: bool = False
+    #: See `_PlaybackFacts`.
+    lacks_onsets: bool = False
+    awaits_estimate: bool = False
     #: ``"screen"`` when the view shows one of the trial's screens, else ``"trial"``.
     where: str = "trial"
 
@@ -9381,6 +9449,8 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
     anim_gate = (
         ""
         if facts.animate
+        else f"{ICONS['warning']} Playback needs a start time for every fixation. Turn on **Estimate missing ones** below."
+        if facts.awaits_estimate
         else f"{ICONS['warning']} Playback needs fixations or a visible raw gaze layer with recorded timestamps."
         if facts.animate_requested
         else f"{ICONS['warning']} Turn on **Playback** to change these settings."
@@ -9417,6 +9487,8 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
             raw_gaze_shown=facts.raw_gaze_shown,
             word_reason=_word_playback_reason(facts),
             uses_gap=facts.uses_gap,
+            lacks_onsets=facts.lacks_onsets,
+            awaits_estimate=facts.awaits_estimate,
             marks_reason=_replay_marks_reason(
                 trial_has_fixations=facts.has_fixations,
                 compare_meta=facts.compare_meta,
@@ -10461,6 +10533,9 @@ class _CompareFacts:
     setup_note: str
     window: _ReadingBWindow
     mode: Mode
+    #: Why the view shows no replay until the reader allows estimated start
+    #: times ("" when it needs none, or they are allowed).
+    estimate_prompt: str = ""
 
     @property
     def comparing(self) -> bool:
@@ -10530,14 +10605,39 @@ def _resolve_compare(
         animate=animate,
         raw_shown=trial.raw_shown,
     )
+    replays_b = window.can_filter_b and (
+        not window.fig_compare_fix.empty
+        or (trial.raw_shown and window.timed_b is not None)
+    )
+    estimate_prompt = (
+        _estimate_prompt(
+            [
+                reading.fixations,
+                *(
+                    [window.fig_compare_fix, *(m["fixations"] for m in b.extra_metas)]
+                    if replays_b
+                    else []
+                ),
+            ]
+        )
+        if animate
+        and replay_draws_events()
+        and not st.session_state.get("global_estimate_onsets")
+        else ""
+    )
+    if estimate_prompt:
+        # The still figure stands in, with the still view's comparison.
+        animate = False
+        window = _window_reading_b(
+            compare_meta,
+            b.extra_metas,
+            comparable=comparable,
+            animate=False,
+            raw_shown=trial.raw_shown,
+        )
     mode = Mode.from_flags(
         animate=bool(animate),
-        compare=window.can_filter_b
-        and (
-            not animate
-            or not window.fig_compare_fix.empty
-            or (trial.raw_shown and window.timed_b is not None)
-        ),
+        compare=replays_b if animate else window.can_filter_b,
     )
     return _CompareFacts(
         animate,
@@ -10548,6 +10648,7 @@ def _resolve_compare(
         setup_note,
         window,
         mode,
+        estimate_prompt,
     )
 
 
@@ -10649,6 +10750,14 @@ def _render_view_rail(ctx: _ViewContext) -> _RailResult:
                             cmp, reading.fixations, cmp.window.fig_compare_fix
                         )
                     ),
+                    lacks_onsets=any(
+                        timestamps_synthesized(f)
+                        for f in _replayed_fixations(
+                            cmp, reading.fixations, cmp.window.fig_compare_fix
+                        )
+                    )
+                    or bool(cmp.estimate_prompt),
+                    awaits_estimate=bool(cmp.estimate_prompt),
                     compare_meta=compare_meta,
                     compare_requested=cmp.compare_requested,
                     comparing=cmp.comparing,
@@ -11647,6 +11756,7 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
     raw_gaze = ctx.inputs.frames.raw_gaze
     notes = ctx.selection.layout.figure_notes_slot
     _overlay_warning(ctx, figure)
+    _render_estimate_prompt(ctx)
     compare_raw_gaze = figure.compare.raw_gaze
     window = figure.window
     any_samples = (
@@ -11680,7 +11790,9 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
         or chart_axes.drawable_raw_samples(
             figure.base.fields, reading.raw_gaze, reading.fixations
         ),
-        animate_requested=trial.animate_requested and not cmp.animate,
+        animate_requested=trial.animate_requested
+        and not cmp.animate
+        and not cmp.estimate_prompt,
         compare_requested=cmp.compare_requested and not cmp.mode.compares,
         screen=reading.screen is not None,
     )

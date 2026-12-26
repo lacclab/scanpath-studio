@@ -523,6 +523,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "estimate_onsets",
         "fixation_gap_ms",
     ),
     "Compare": (

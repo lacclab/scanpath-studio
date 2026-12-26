@@ -2200,7 +2200,13 @@ def _restore_animation(restore: _RestoreContext) -> None:
             animation["gaze_history"],
             "gaze history",
         )
-    for key in ("gaze_hold", "gaze_fade", "highlight_current_word", "trail_fixations"):
+    for key in (
+        "gaze_hold",
+        "gaze_fade",
+        "highlight_current_word",
+        "trail_fixations",
+        "estimate_onsets",
+    ):
         if key in animation:
             try:
                 restore.put("global_" + key, coerce_bool(animation[key]))

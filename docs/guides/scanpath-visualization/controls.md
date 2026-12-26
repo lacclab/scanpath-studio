@@ -100,19 +100,27 @@ of the first sample and the first recorded fixation.
 Use **Switch to a single static plot** in the data panel to highlight selected
 rows. It stops playback and closes Compare.
 
-**Fixations without start times.** When a reading has none, its replay is
-timed from the fixation durations: fixations play back to back, or with the
-pause you set under **Fixation gap (ms)**. When only some are missing,
-the recorded ones stay in place. A missing one between two recorded ones is
-placed by the durations, with the time left over shared equally between the
-pauses. Start times that are
-incomplete and out of order are not used. A note under the replay says when its
-timing is estimated. Your data
-does not change.
+**Fixations without start times.** A replay plays each fixation at its recorded
+start time. When some or all are missing, the static figure stays, with a note
+that says how many. Choose **Replay with estimated times** to
+estimate them. The choice stays on until you turn off **Start times** →
+**Estimate missing ones** in Playback settings.
+
+When a reading has no start times, the estimate comes from the fixation
+durations: fixations play back to back, or with the pause you set under
+**Fixation gap (ms)**. When only some are missing, the recorded ones stay in
+place. A missing one between two recorded ones is placed by the durations, with
+the time left over shared equally between the pauses. Start times that are
+incomplete and out of order are not used. The replay labels each estimated
+time, and a note under it says how they were estimated.
+
+Estimated times are used only to play the replay. Your data does not change:
+the data panel and exported tables leave a missing start time blank, and no
+measure or chart uses an estimated one.
 
 For a saccades-only replay, open **Full**, leave **Saccades** on, and turn
 **Fixations** off. Each line appears when the reading reaches its next fixation.
-Turn on **Raw gaze** to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled **Tracking lost**, even when the whole selected window falls inside a blink. If the reading also has fixations, choose **Gaze samples** or **Fixations** beside the arrows. In a comparison, choose the reading whose samples you want to step through. When a reading has no fixation onsets, its fixations play from the first sample, back to back unless you set a time between them. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. **Heatmap** is available in static views. For playback and frame stepping from the
+Turn on **Raw gaze** to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled **Tracking lost**, even when the whole selected window falls inside a blink. If the reading also has fixations, choose **Gaze samples** or **Fixations** beside the arrows. In a comparison, choose the reading whose samples you want to step through. When a reading has no fixation onsets, they play only once you allow estimated times, from the first sample. Their alignment with the samples is then approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. **Heatmap** is available in static views. For playback and frame stepping from the
 keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback settings** in Full for these controls:
 
 | Control | What it does |
@@ -130,7 +138,8 @@ keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback
 | **Faded opacity** | How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: `v=2&fade_opacity=0.5`; command line: `--fade-opacity 0.5`; Python: `fade_opacity=0.5`. |
 | **Fixation trail** → **Keep only the last** | Keep only the last few fixations before the current one, with their numbers and the saccades between them; older ones disappear as the reading moves on. It works with **Fade**, which then dims the ones kept. Link: `v=2&trail_fixations=1`; command line: `--trail-fixations`; Python: `trail_fixations=True`. |
 | **Fixations kept** | How many fixations before the current one stay drawn: 3 by default, 0 keeps only the current one. Link: `v=2&trail_length=5`; command line: `--trail-length 5`; Python: `trail_length=5`. |
-| **Fixation gap (ms)** | For data without fixation start times: the pause between one fixation's end and the next one's start, 0 by default (back to back). Recorded start times never move, so it is off when they already place every fixation. Link: `v=2&fixation_gap_ms=30`; command line: `--fixation-gap-ms 30`; Python: `fixation_gap_ms=30`. |
+| **Start times** → **Estimate missing ones** | Play fixations that have no recorded start time at an estimated one. Off by default. Link: `v=2&estimate_onsets=1`; command line: `--estimate-onsets`; Python: `estimate_onsets=True`. |
+| **Fixation gap (ms)** | With estimated times, for data without fixation start times: the pause between one fixation's end and the next one's start, 0 by default (back to back). Recorded start times never move, so it is off when they already place every fixation. Link: `v=2&fixation_gap_ms=30`; command line: `--fixation-gap-ms 30`; Python: `fixation_gap_ms=30`. |
 | **Duration** | For information only: the trial's reading time, and how long the video runs at this speed. It says so when the time is estimated. |
 | **Smoothness** | How smooth the video is: **Coarse**, **Standard** or **Fine**. More frames play more smoothly but take longer to build. Moving either slider below makes it **Custom**. |
 | **Frame timing** → **Frame interval** | Reading time between frames, in ms. |

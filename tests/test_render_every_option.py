@@ -194,6 +194,7 @@ NON_DEFAULT = {
     "y_range": (50.0, 600.0),
     "trail_fixations": True,
     "trail_length": 1,
+    "estimate_onsets": True,
     "fixation_gap_ms": 30,
     # The comparison's (and the co-animation's).
     "show_legend": False,  # on by default

@@ -37,8 +37,8 @@ import pandas as pd
 
 from .measures import (
     assign_word_ids_single,
+    fixation_clock,
     needs_word_assignment,
-    rebased_fixation_onsets,
 )
 
 # -----------------------------------------------------------------------------
@@ -321,15 +321,18 @@ def nld_by_fixation_index(
     return ks, nlds
 
 
-def _rebased_onsets(fixations: pd.DataFrame) -> np.ndarray:
-    """Fixation onset times (ms) rebased so the first fixation is t=0.
+def _recorded_onsets(fixations: pd.DataFrame) -> np.ndarray | None:
+    """Fixation onset times (ms) from the first fixation, in reading order.
 
-    Orders the fixations by ``timestamp_ms`` and delegates the recorded-vs-
-    synthetic-timestamp heuristic to
-    :func:`scanpath_studio.measures.rebased_fixation_onsets` (shared with the
-    animation clock).
-    """
-    return rebased_fixation_onsets(_ordered_fixations(fixations))
+    ``None`` when any of them is not recorded: a score is never worked out
+    from an estimated time."""
+    onsets, recorded = fixation_clock(_ordered_fixations(fixations))
+    return onsets if recorded else None
+
+
+def has_recorded_onsets(fixations: pd.DataFrame) -> bool:
+    """Whether :func:`nld_by_time` can place every fixation of this reading."""
+    return _recorded_onsets(fixations) is not None
 
 
 def nld_by_time(
@@ -345,17 +348,17 @@ def nld_by_time(
     reference and model are truncated to the fixations whose onset ≤ t and
     scored. Sample times are the union of both scanpaths' fixation onsets
     (subsampled to ``max_points`` for long readings). Returns ``(t_seconds,
-    nlds)``.
+    nlds)``, both empty unless both scanpaths have every onset recorded.
     """
-    # ordered_word_ids and _rebased_onsets each order by timestamp_ms internally
+    # ordered_word_ids and _recorded_onsets each order by timestamp_ms internally
     # (stable sort), so their outputs stay row-aligned without a pre-sort here.
     ref_w = ordered_word_ids(reference_fixations, words)
     mod_w = ordered_word_ids(model_fixations, words)
-    ref_on = _rebased_onsets(reference_fixations)
-    mod_on = _rebased_onsets(model_fixations)
-    times = sorted({float(t) for t in (*ref_on, *mod_on)})
-    if not times:
+    ref_on = _recorded_onsets(reference_fixations)
+    mod_on = _recorded_onsets(model_fixations)
+    if ref_on is None or mod_on is None:
         return [], []
+    times = sorted({float(t) for t in (*ref_on, *mod_on)})
     if len(times) > max_points:
         picks = np.linspace(0, len(times) - 1, max_points)
         times = sorted({times[round(i)] for i in picks})

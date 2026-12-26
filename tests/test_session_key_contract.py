@@ -655,6 +655,7 @@ def _restore_config_app():
             "highlight_current_word": True,
             "trail_fixations": True,
             "trail_length": 5,
+            "estimate_onsets": True,
             "fixation_gap_ms": 30,
         },
         # Figure → Legends: every legend, as the writer saves them.

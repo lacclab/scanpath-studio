@@ -597,6 +597,7 @@ def resolve_settings(
         anim_fade_opacity=float(ss.get("global_fade_opacity", DEFAULT_FADE_OPACITY)),
         trail_fixations=bool(ss.get("global_trail_fixations")),
         trail_length=int(ss.get("global_trail_length", DEFAULT_TRAIL_LENGTH)),
+        estimate_onsets=bool(ss.get("global_estimate_onsets")),
         fixation_gap_ms=int(ss.get("global_fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)),
         # The animation frame grid (smoothness vs. frame count).
         anim_grid_step_ms=float(ss.get("global_anim_grid_step_ms", 100) or 100),

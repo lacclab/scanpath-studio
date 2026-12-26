@@ -290,6 +290,7 @@
  },
  {
   "settings": {
+   "estimate_onsets": "0",
    "fixation_gap_ms": "0"
   }
  }

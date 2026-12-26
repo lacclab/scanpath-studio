@@ -344,6 +344,9 @@ class FigureSettings:
     #: between them; the older ones disappear.
     trail_fixations: bool = False
     trail_length: int = DEFAULT_TRAIL_LENGTH
+    #: Replay only: play fixations without a recorded start time at an
+    #: estimated one. Off, a reading that lacks any is not replayed.
+    estimate_onsets: bool = False
     #: Replay only: the pause between two fixations when the data records no
     #: start time to place them by. Recorded start times never move.
     fixation_gap_ms: int = DEFAULT_FIXATION_GAP_MS
@@ -1341,12 +1344,19 @@ FIELDS: tuple[Field, ...] = (
         f"(default: {DEFAULT_TRAIL_LENGTH}; 0 keeps only the current one).",
         metavar="N",
     ),
+    Switch(
+        "estimate_onsets",
+        views=REPLAY,
+        help="With --animate: play fixations that have no recorded start time at "
+        "one estimated from the durations and the recorded start times. Without "
+        "it, a reading that lacks any start time is not replayed.",
+    ),
     Number(
         "fixation_gap_ms",
         bounds=FIXATION_GAP_BOUNDS,
         integer=True,
         views=REPLAY,
-        help="With --animate: the pause between two fixations when the data has "
+        help="With --estimate-onsets: the pause between two fixations when the data has "
         "no start times to place them by, "
         f"{FIXATION_GAP_BOUNDS[0]}–{FIXATION_GAP_BOUNDS[1]} ms (default: "
         f"{DEFAULT_FIXATION_GAP_MS}, back to back). Recorded start times stay "

@@ -113,6 +113,7 @@
     "coordinate_grid_auto": "global_coordinate_grid_auto",
     "crop_margin_auto": "global_crop_margin_auto",
     "duration_size_legend": "global_duration_size_legend",
+    "estimate_onsets": "global_estimate_onsets",
     "fit_to_monitor": "global_fit_to_monitor",
     "fix_range_all_trials": "single_fix_range_all_trials",
     "fixation_colorbar_length_auto": "global_fixation_colorbar_length_auto",

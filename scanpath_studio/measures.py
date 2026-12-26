@@ -763,14 +763,6 @@ def fixation_clock(ordered_fixations: pd.DataFrame) -> tuple[np.ndarray, bool]:
     return clock.onsets, clock.all_recorded
 
 
-def rebased_fixation_onsets(ordered_fixations: pd.DataFrame) -> np.ndarray:
-    """The onsets of :func:`fixation_clock`, without its flag. Shared by the
-    similarity time-curve (:func:`scanpath_studio.similarity._rebased_onsets`)
-    and the data panel.
-    """
-    return fixation_clock(ordered_fixations)[0]
-
-
 # ---------------------------------------------------------------------------
 # Geometry helpers: line clustering, in-text test, fixation -> line.
 #

@@ -840,7 +840,7 @@ REGISTER: tuple[Computation, ...] = (
         id="fix.rebased_onsets",
         name="Rebased fixation onsets",
         category=CATEGORY_MEASURE,
-        summary="Trial-relative onset times for animation and time series.",
+        summary="Trial-relative onset times. Only a replay uses an estimated one.",
         formula=(
             "Onsets rebased so the trial starts at 0, from `timestamp_ms` where "
             "present. A missing onset between two recorded ones is placed by the "

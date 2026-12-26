@@ -339,7 +339,9 @@ def _static(shape: Shape, tmp_path: Path) -> None:
 def _replay(shape: Shape, tmp_path: Path) -> None:
     words, fixations, raw_gaze = shape.load()
     reading = _pool(words, fixations, raw_gaze)[0]
-    fig = api.animate_scanpath(words, fixations, *reading, raw_gaze=raw_gaze)
+    fig = api.animate_scanpath(
+        words, fixations, *reading, raw_gaze=raw_gaze, estimate_onsets=True
+    )
     if not shape.readings[reading]:
         assert any(trace.name == "Raw gaze" for trace in fig.data)
         assert fig.frames
@@ -391,7 +393,7 @@ def _render(shape: Shape, tmp_path: Path, *extra: str) -> None:
 
 
 def _render_replay(shape: Shape, tmp_path: Path) -> None:
-    _render(shape, tmp_path, "--animate")
+    _render(shape, tmp_path, "--animate", "--estimate-onsets")
 
 
 def _render_compare(shape: Shape, tmp_path: Path) -> None:

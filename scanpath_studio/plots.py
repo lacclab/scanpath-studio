@@ -7221,6 +7221,31 @@ def _transport_band(layout: Mapping[str, Any] | None) -> tuple[float, float]:
     return band, band + _CONTROLS_SAFETY_PX
 
 
+class MissingOnsetsError(ValueError):
+    """A replay was asked of fixations without a recorded start time, and not
+    allowed to estimate one (``estimate_onsets``).
+
+    ``missing`` of the ``total`` fixations lack one."""
+
+    def __init__(self, missing: int, total: int) -> None:
+        self.missing, self.total = missing, total
+        self.reason = f"{missing} of {total} fixations have no recorded start time."
+        super().__init__(
+            f"{self.reason} Pass estimate_onsets=True to replay them at start "
+            "times estimated from the durations and the recorded start times."
+        )
+
+
+def _require_onsets(specs: Sequence[dict[str, Any]], settings: FigureSettings) -> None:
+    """Refuse to time a replay by onsets nobody recorded, unless ``settings``
+    allow it. A replay that draws no fixation event has no rows here."""
+    if settings.estimate_onsets:
+        return
+    missing = sum(int((~spec["recorded_onsets"]).sum()) for spec in specs)
+    if missing:
+        raise MissingOnsetsError(missing, sum(len(spec["onsets"]) for spec in specs))
+
+
 def _scanpath_anim_specs(
     entries: Sequence[tuple[pd.DataFrame | None, str | None, str | None]],
     marker_size_range: tuple[float, float],
@@ -8775,6 +8800,7 @@ def _cast_replay(
         fixation_gap_ms=settings.fixation_gap_ms,
         **_settings_size_scale(settings),
     )
+    _require_onsets(specs, settings)
     # Side indices keep the right words and flags even when just B has fixations.
     for spec in specs:
         side = spec["side"]

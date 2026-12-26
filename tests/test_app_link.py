@@ -327,6 +327,7 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "estimate_onsets",
         "fixation_gap_ms",
         "heatmap_range",
         "highlight_tags",
@@ -357,6 +358,7 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "--trail-fixations",
         "--trail-length",
         "1",
+        "--estimate-onsets",
         "--fixation-gap-ms",
         "30",
     ]
@@ -383,6 +385,7 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
             fade_opacity=0.5,
             trail_fixations=True,
             trail_length=1,
+            estimate_onsets=True,
             fixation_gap_ms=30,
         )
     )

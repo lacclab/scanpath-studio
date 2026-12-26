@@ -97,6 +97,7 @@ from .figure_style import (
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_FIXATION_COLORSCALE,
+    DEFAULT_FIXATION_GAP_MS,
     DEFAULT_FIXATION_HOVER_FIELDS,
     DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_OUTLINE_COLOR,
@@ -737,6 +738,8 @@ _VIZ_WIDGET_DEFAULTS = {
     # Only the last few fixations before the current one stay drawn.
     "global_trail_fixations": False,
     "global_trail_length": DEFAULT_TRAIL_LENGTH,
+    # The pause between fixations without recorded start times.
+    "global_fixation_gap_ms": DEFAULT_FIXATION_GAP_MS,
     # The animation frame grid. Step = smoothness; max frames = the ceiling that
     # keeps a long reading's GIF/MP4 bounded (it coarsens the step, and the popover
     # says so).
@@ -1916,6 +1919,7 @@ _VIEW_MODE_KEYS = frozenset(
         "global_fade_opacity",
         "global_trail_fixations",
         "global_trail_length",
+        "global_fixation_gap_ms",
         "global_anim_quality",
         "global_anim_grid_step_ms",
         "global_anim_max_frames",

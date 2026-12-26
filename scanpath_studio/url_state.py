@@ -1676,7 +1676,7 @@ _PLAIN_SECTIONS = {
     "heatmap_colorbar_tickangle heatmap_colorbar_tickfont_size",
     "sizing": "marker_size_scale duration_size_legend order_font_size "
     "order_label_position order_font_color base_font_size",
-    "animation": "gaze_trail_ms grid_step_ms max_frames trail_length",
+    "animation": "gaze_trail_ms grid_step_ms max_frames trail_length fixation_gap_ms",
     "export": "dpi=export_dpi",
     "canvas_px": "width=canvas_width height=canvas_height",
     "axes": "reverse_x reverse_y coordinate_grid coordinate_grid_auto "
@@ -1718,6 +1718,7 @@ _SKIP_LABELS: dict[str, str] = {
     },
     "base_font_size": "figure font size",
     "gaze_trail_ms": "gaze trail",
+    "fixation_gap_ms": "fixation gap",
     "anim_grid_step_ms": "animation frame step",
     "anim_max_frames": "animation frame cap",
     "export_dpi": "DPI",

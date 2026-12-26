@@ -1998,6 +1998,7 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "fixation_gap_ms",
         "anim_grid_step_ms",
         "anim_max_frames",
     )
@@ -6903,6 +6904,7 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "fade_fixations",
         "fade_opacity",
         "fix_index_range",
+        "fixation_gap_ms",
         "gaze_history",
         "gaze_trail_ms",
         *SELECTION_STATE_KEYS,

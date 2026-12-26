@@ -76,16 +76,17 @@
     "fixation_colorbar_thickness": "global_fixation_colorbar_thickness",
     "fixation_colorbar_tickangle": "global_fixation_colorbar_tickangle",
     "fixation_colorbar_tickfont_size": "global_fixation_colorbar_tickfont_size",
+    "fixation_gap_ms": "global_fixation_gap_ms",
     "fixclass_long_threshold_ms": "global_fixclass_long_threshold_ms",
     "fixclass_short_threshold_ms": "global_fixclass_short_threshold_ms",
     "gaze_trail_ms": "global_gaze_trail_ms",
     "heatmap_colorbar_thickness": "global_heatmap_colorbar_thickness",
     "heatmap_colorbar_tickangle": "global_heatmap_colorbar_tickangle",
     "heatmap_colorbar_tickfont_size": "global_heatmap_colorbar_tickfont_size",
+    "match_columns": "multi_n_cols",
     "order_font_size": "global_order_font_size",
     "title_font_size": "global_title_font_size",
-    "trail_length": "global_trail_length",
-    "match_columns": "multi_n_cols"
+    "trail_length": "global_trail_length"
   },
   "INT_RANGE": {
     "cmp_a_marker_size_range": "cmp0_marker_size_range",

@@ -1,0 +1,1 @@
+Replays of data without fixation start times can leave a pause between fixations (Playback settings → Fixation gap), and a note under the replay says when its timing is estimated. On every surface: `fixation_gap_ms` in a link, a settings file and Python, `--fixation-gap-ms` on the command line.

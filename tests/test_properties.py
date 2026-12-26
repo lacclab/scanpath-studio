@@ -2814,6 +2814,39 @@ def test_a_replay_trail_shows_the_current_fixation_and_at_most_its_length_before
     assert len(lines) == 2 * max(0, len(expected) - 1)
 
 
+@given(
+    rows=st.lists(
+        st.tuples(st.integers(0, 500), st.integers(0, 2000), st.booleans()),
+        min_size=1,
+        max_size=12,
+    ),
+    gap=st.integers(*map(int, figure_fields.bounds("fixation_gap_ms"))),
+)
+def test_a_reading_clock_keeps_recorded_onsets_and_runs_forward(rows, gap):
+    """Estimating the missing onsets never moves a recorded one, and no
+    fixation starts before the one it follows."""
+    from scanpath_studio import data, measures
+
+    durations, steps, known = map(list, zip(*rows))
+    stamps = np.cumsum(steps).astype(float)
+    known = np.array(known)
+    frame = pd.DataFrame(
+        {
+            "duration_ms": np.array(durations, dtype=float),
+            "timestamp_ms": np.where(known, stamps, np.nan),
+            data.TIMESTAMP_SYNTHESIZED: ~known,
+        }
+    )
+    clock = measures.reading_clock(frame, fixation_gap_ms=gap)
+    assert clock.onsets[0] == 0
+    assert (np.diff(clock.onsets) >= -1e-6).all()
+    assert (clock.start_ms is None) == (not known.any())
+    if clock.start_ms is not None:
+        np.testing.assert_allclose(
+            clock.onsets[known] + clock.start_ms, stamps[known], atol=1e-6
+        )
+
+
 _CHOICES = [f for f in figure_fields.FIELDS if isinstance(f, figure_fields.Choice)]
 _BOUNDED = [
     f

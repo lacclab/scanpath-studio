@@ -8209,7 +8209,7 @@ def app_link(
             and the replay's ``anim_grid_step_ms``, ``anim_max_frames``,
             ``grow_fixations``, ``fade_fixations``, ``grow_start``,
             ``fade_opacity``, ``trail_fixations``, ``trail_length``,
-            ``playback_speed`` and ``autoplay``. ``None`` leaves the app's own
+            ``fixation_gap_ms``, ``playback_speed`` and ``autoplay``. ``None`` leaves the app's own
             value, except where it is a choice of its own (``heatmap_metric``
             counts fixations, ``fixation_flags`` turns them off). A link carries
             no file, so ``background_image`` and its size and origin are

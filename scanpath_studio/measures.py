@@ -31,6 +31,7 @@ The fixations dataframe is also enriched with:
 
 from __future__ import annotations
 
+import itertools
 import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -667,39 +668,98 @@ def paced_durations(ordered_fixations: pd.DataFrame) -> pd.Series:
     return pd.Series(dur.fillna(0).to_numpy(dtype=float), index=index)
 
 
-def fixation_clock(ordered_fixations: pd.DataFrame) -> tuple[np.ndarray, bool]:
-    """Fixation onset times (ms) rebased so the first fixation is t=0, and
-    whether they are the recorded ones.
+@dataclass(frozen=True)
+class FixationClock:
+    """When each fixation of one reading starts, on the replay's clock.
 
-    ``ordered_fixations`` must already be in reading order (sorted by
-    ``timestamp_ms``); the returned array is aligned to its rows. Uses the
-    recorded ``timestamp_ms`` when all onsets are known. Otherwise lays
-    fixations back-to-back by duration, as the reading summaries do.
+    ``onsets`` (ms) count from the reading's first fixation and follow its rows.
+    ``recorded`` marks the ones the data gives; the others are estimated."""
 
-    The flag is ``False`` whenever the onsets were laid end to end: their span
-    is then the summed fixation time, not the trial's duration, and nothing
-    may call it one (PoTeC, for one, ships no onsets).
+    onsets: np.ndarray
+    recorded: np.ndarray
+    #: Where the clock's zero falls on the data's own clock, or ``None`` when
+    #: the data gives no onset to place it by.
+    start_ms: float | None
+
+    @property
+    def all_recorded(self) -> bool:
+        return bool(len(self.recorded)) and bool(self.recorded.all())
+
+
+def _onsets_between(start: float, end: float, durations: np.ndarray) -> np.ndarray:
+    """Onsets for the fixations between two recorded ones.
+
+    ``durations`` begins with the earlier recorded fixation's. The time the
+    durations leave free is shared equally between the pauses. Durations too
+    long for the interval are shortened in proportion, so no fixation starts
+    after the next recorded one."""
+    free = end - start - durations.sum()
+    if free >= 0:
+        steps = durations + free / len(durations)
+    else:
+        steps = durations * ((end - start) / durations.sum())
+    return np.minimum(start + np.cumsum(steps)[:-1], end)
+
+
+def reading_clock(
+    ordered_fixations: pd.DataFrame, *, fixation_gap_ms: float = 0.0
+) -> FixationClock:
+    """The clock of one reading, whose rows must already be in reading order.
+
+    A recorded onset stays as it is. A missing one between two recorded ones
+    is placed by the durations and the time that is left between them. Before
+    the first recorded onset, after the last, or in a reading without any,
+    each fixation starts ``fixation_gap_ms`` after the previous one ends (0
+    lays them back to back). Recorded onsets that run backwards cannot be
+    filled in between, so a reading with gaps in such a clock is laid out as
+    if it had none.
     """
-    if ordered_fixations.empty:
-        return np.array([], dtype=float), False
-    dur = paced_durations(ordered_fixations).to_numpy(dtype=float)
-    contiguous = np.concatenate(([0.0], np.cumsum(dur)[:-1])) if len(dur) else dur
-    from .data import timestamps_synthesized
+    from .data import synthesized_onset_mask
 
-    if timestamps_synthesized(ordered_fixations):
-        return contiguous, False
-    if "timestamp_ms" in ordered_fixations.columns:
-        ts = pd.to_numeric(ordered_fixations["timestamp_ms"], errors="coerce").to_numpy(
-            dtype=float
-        )
-        return ts - ts[0], True
-    return contiguous, False
+    n = len(ordered_fixations)
+    if not n:
+        return FixationClock(np.array([], dtype=float), np.array([], dtype=bool), None)
+    recorded = ~synthesized_onset_mask(ordered_fixations).to_numpy(dtype=bool)
+    steps = paced_durations(ordered_fixations).to_numpy(dtype=float)
+    laid = np.concatenate(([0.0], np.cumsum(steps + fixation_gap_ms)[:-1]))
+    if not recorded.any():
+        return FixationClock(laid, recorded, None)
+    stamps = pd.to_numeric(ordered_fixations["timestamp_ms"], errors="coerce").to_numpy(
+        dtype=float
+    )
+    if recorded.all():
+        return FixationClock(stamps - stamps[0], recorded, float(stamps[0]))
+    anchors = np.flatnonzero(recorded)
+    if (np.diff(stamps[anchors]) < 0).any():
+        return FixationClock(laid, np.zeros(n, dtype=bool), None)
+    first, last = anchors[0], anchors[-1]
+    # Before the first recorded onset and after the last: durations and gap.
+    onsets = laid - laid[first] + stamps[first]
+    onsets[last:] = laid[last:] - laid[last] + stamps[last]
+    for left, right in itertools.pairwise(anchors):
+        onsets[left] = stamps[left]
+        if right > left + 1:
+            onsets[left + 1 : right] = _onsets_between(
+                stamps[left], stamps[right], steps[left:right]
+            )
+    return FixationClock(onsets - onsets[0], recorded, float(onsets[0]))
+
+
+def fixation_clock(ordered_fixations: pd.DataFrame) -> tuple[np.ndarray, bool]:
+    """The onsets of :func:`reading_clock`, and whether all are recorded.
+
+    When the flag is ``False`` at least one onset is estimated, so the span
+    is not the trial's duration, and nothing may call it one (PoTeC, for one,
+    ships no onsets).
+    """
+    clock = reading_clock(ordered_fixations)
+    return clock.onsets, clock.all_recorded
 
 
 def rebased_fixation_onsets(ordered_fixations: pd.DataFrame) -> np.ndarray:
     """The onsets of :func:`fixation_clock`, without its flag. Shared by the
     similarity time-curve (:func:`scanpath_studio.similarity._rebased_onsets`)
-    and the animation clock (:func:`scanpath_studio.plots._scanpath_anim_specs`).
+    and the data panel.
     """
     return fixation_clock(ordered_fixations)[0]
 

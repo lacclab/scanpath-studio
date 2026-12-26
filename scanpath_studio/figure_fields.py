@@ -29,6 +29,7 @@ from .figure_style import (
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_FIXATION_COLORSCALE,
+    DEFAULT_FIXATION_GAP_MS,
     DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
@@ -56,6 +57,7 @@ from .figure_style import (
     DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_FLAG_MARKERS,
+    FIXATION_GAP_BOUNDS,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
@@ -342,6 +344,9 @@ class FigureSettings:
     #: between them; the older ones disappear.
     trail_fixations: bool = False
     trail_length: int = DEFAULT_TRAIL_LENGTH
+    #: Replay only: the pause between two fixations when the data records no
+    #: start time to place them by. Recorded start times never move.
+    fixation_gap_ms: int = DEFAULT_FIXATION_GAP_MS
     label_a: str = "Scanpath A"
     label_b: str = "Scanpath B"
     show_legend: bool = False
@@ -1335,6 +1340,18 @@ FIELDS: tuple[Field, ...] = (
         f"stay drawn, {TRAIL_LENGTH_BOUNDS[0]}–{TRAIL_LENGTH_BOUNDS[1]} "
         f"(default: {DEFAULT_TRAIL_LENGTH}; 0 keeps only the current one).",
         metavar="N",
+    ),
+    Number(
+        "fixation_gap_ms",
+        bounds=FIXATION_GAP_BOUNDS,
+        integer=True,
+        views=REPLAY,
+        help="With --animate: the pause between two fixations when the data has "
+        "no start times to place them by, "
+        f"{FIXATION_GAP_BOUNDS[0]}–{FIXATION_GAP_BOUNDS[1]} ms (default: "
+        f"{DEFAULT_FIXATION_GAP_MS}, back to back). Recorded start times stay "
+        "as they are.",
+        metavar="MS",
     ),
     Text("label_a", views=CO_REPLAY),
     Text("label_b", views=CO_REPLAY),

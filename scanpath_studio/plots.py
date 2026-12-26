@@ -7213,15 +7213,17 @@ def _scanpath_anim_specs(
     duration_range: tuple[float, float] = DEFAULT_MARKER_DURATION_RANGE,
     *,
     size_ranges: Sequence[tuple[float, float]] | None = None,
+    fixation_gap_ms: float = 0.0,
 ) -> list[dict[str, Any]]:
     """Build per-scanpath animation specs from (fixations, color, label) entries.
 
     Empty/None fixations are skipped. Onsets are the recorded ``timestamp_ms``
     rebased to each reading's first fixation, so multiple scanpaths share one
-    *real reading-time* clock. When timestamps aren't real times — missing, or
+    *real reading-time* clock. Onsets the data doesn't give — missing, or
     the 0,1,2,… row index ``data.normalize`` synthesises when the
-    source has no timestamp column — fixations are instead laid out back-to-back
-    by their durations. Marker sizes use the figure's duration scale; under the
+    source has no timestamp column — are estimated by
+    :func:`measures.reading_clock`, with ``fixation_gap_ms`` between the
+    fixations no recorded onset places. Marker sizes use the figure's duration scale; under the
     relative scale they span the COMBINED durations, so equal durations still
     render at equal sizes across the two scanpaths.
 
@@ -7230,7 +7232,7 @@ def _scanpath_anim_specs(
     does: the duration scale stays shared — one duration is one *fraction* of
     the range on either side — and each side maps that fraction onto its own.
     """
-    from .measures import fixation_clock, paced_durations
+    from .measures import paced_durations, reading_clock
 
     if size_ranges is None:
         size_ranges = [marker_size_range] * len(entries)
@@ -7243,7 +7245,7 @@ def _scanpath_anim_specs(
             continue
         ordered = in_fixation_order(fix_df).reset_index(drop=True)
         # The replay and the reading summary use the same onset provenance.
-        onsets, recorded_clock = fixation_clock(ordered)
+        clock = reading_clock(ordered, fixation_gap_ms=fixation_gap_ms)
         dur = paced_durations(ordered)
         recorded.append(pd.to_numeric(ordered["duration_ms"], errors="coerce"))
         specs.append(
@@ -7251,9 +7253,12 @@ def _scanpath_anim_specs(
                 side=side,
                 ordered=ordered,
                 dur=dur,
-                onsets=onsets,
-                recorded_clock=recorded_clock,
-                end=float(np.max(onsets + dur.to_numpy())),
+                onsets=clock.onsets,
+                recorded_clock=clock.all_recorded,
+                recorded_onsets=clock.recorded,
+                start_ms=clock.start_ms,
+                fixation_gap_ms=fixation_gap_ms,
+                end=float(np.max(clock.onsets + dur.to_numpy())),
                 color=color,
                 label=label,
                 size_range=tuple(size_range),
@@ -7394,6 +7399,7 @@ def animation_timeline_summary(
     grid_step_ms: float | None = None,
     max_frames: int | None = None,
     raw_gaze_list: Sequence[pd.DataFrame | None] = (),
+    fixation_gap_ms: float = 0.0,
 ) -> dict[str, Any]:
     """What the chosen frame grid actually produces, without building the figure.
 
@@ -7403,10 +7409,13 @@ def animation_timeline_summary(
 
     Returns ``{"n_frames", "step_ms", "requested_step_ms", "max_frames",
     "coarsened", "frame_duration_ms", "reading_span_ms", "playback_ms",
-    "recorded_clock", "time_scope"}`` — ``max_frames`` being the limit in force, so a caller
+    "recorded_clock", "end_to_end", "n_fixations", "n_estimated",
+    "time_scope"}`` — ``max_frames`` being the limit in force, so a caller
     can name it. ``recorded_clock`` is ``True`` only when every scanpath plays
     on its recorded onsets; otherwise ``reading_span_ms`` is (at least partly)
-    summed fixation time, which the side panel must not call a trial duration.
+    estimated, which the side panel must not call a trial duration.
+    ``n_estimated`` of the ``n_fixations`` have no recorded onset, and
+    ``end_to_end`` is ``True`` when the span is the summed fixation time.
     ``playback_ms`` is what the replay actually takes: the wall-clock player
     (:func:`animation_player_post_script`) reaches the last frame once
     ``reading_span_ms / playback_speed`` has elapsed, so that is the time the
@@ -7414,8 +7423,12 @@ def animation_timeline_summary(
     """
     requested = float(grid_step_ms if grid_step_ms else _ANIM_GRID_STEP_MS)
     specs = _scanpath_anim_specs(
-        [(f, None, None) for f in fixations_list], DEFAULT_MARKER_SIZE_RANGE
+        [(f, None, None) for f in fixations_list],
+        DEFAULT_MARKER_SIZE_RANGE,
+        fixation_gap_ms=fixation_gap_ms,
     )
+    onsets_known = [s["recorded_onsets"] for s in specs]
+    end_to_end = _end_to_end(specs)
     samples = [replay_frames.timed_samples(frame) for frame in raw_gaze_list]
     specs += replay_frames.sample_clocks(specs, samples, bounds_only=True)
     frame_times, frame_step_ms, reading_span_ms = _anim_timeline(
@@ -7433,16 +7446,30 @@ def animation_timeline_summary(
         "reading_span_ms": float(reading_span_ms),
         "playback_ms": float(reading_span_ms) / max(playback_speed, 1e-6),
         "recorded_clock": _recorded_clock(specs),
+        "end_to_end": end_to_end,
+        "n_fixations": sum(len(known) for known in onsets_known),
+        "n_estimated": sum(int((~known).sum()) for known in onsets_known),
         "time_scope": _time_scope(fixations_list, samples),
     }
 
 
 def _recorded_clock(specs: Iterable[Mapping[str, Any]]) -> bool | None:
     """Whether the replay's clock is recorded time: ``True`` when every
-    scanpath has its own onsets, ``False`` when none has (their fixations play
-    end to end), ``None`` for a mix — or nothing to play."""
+    scanpath has all its own onsets, ``False`` when each one has estimated
+    onsets, ``None`` for a mix — or nothing to play."""
     flags = {bool(s["recorded_clock"]) for s in specs}
     return flags.pop() if len(flags) == 1 else None
+
+
+def _end_to_end(specs: Iterable[Mapping[str, Any]]) -> bool:
+    """Whether every scanpath's fixations play one right after the other, so
+    the replay's span is their summed fixation time."""
+    return all(
+        "recorded_onsets" in s
+        and not s["recorded_onsets"].any()
+        and not s["fixation_gap_ms"]
+        for s in specs
+    )
 
 
 # The replay's clock: every HTML surface (`tabs._true_scale_plot_html`,
@@ -7991,7 +8018,8 @@ def _animation_play_buttons(frame_duration: float) -> list[dict[str, Any]]:
 
 # The replay readout's name for its clock: a trial's own time only when
 # the data recorded the onsets — fixations laid end to end add up to the
-# fixation time, and a mix of the two is just "time".
+# fixation time, any other estimate is an estimated time, and a mix of
+# recorded and estimated readings is just "time".
 _REPLAY_CLOCK_PREFIX = {True: "Trial time ", False: "Fixation time ", None: "Time "}
 
 
@@ -8000,6 +8028,7 @@ def _animation_time_slider(
     total_ms: float,
     *,
     recorded_clock: bool | None = True,
+    end_to_end: bool = True,
     scope: str = "Trial",
 ) -> list[dict[str, Any]]:
     """Linear time-scrubber slider.
@@ -8013,6 +8042,11 @@ def _animation_time_slider(
     (transparent ``font``) are hidden; the readout is the one time display.
     """
     total_s = total_ms / 1000.0
+    prefix = _REPLAY_CLOCK_PREFIX[recorded_clock]
+    if recorded_clock:
+        prefix = f"{scope} time "
+    elif recorded_clock is False and not end_to_end:
+        prefix = "Estimated time "
     return [
         dict(
             active=0,
@@ -8027,10 +8061,8 @@ def _animation_time_slider(
             currentvalue=dict(
                 font=dict(size=14, color="#444", family=_REPLAY_UI_FONT),
                 # The trial's own clock, first fixation onward —
-                # or, without onsets, the fixation time.
-                prefix=f"{scope} time "
-                if recorded_clock
-                else _REPLAY_CLOCK_PREFIX[recorded_clock],
+                # or, without onsets, what stands in for it.
+                prefix=prefix,
                 visible=True,
                 xanchor="right",
             ),
@@ -8498,6 +8530,7 @@ def _render_scanpath_animation(
             frame_times,
             reading_span_ms,
             recorded_clock=_recorded_clock(timeline),
+            end_to_end=_end_to_end(scene.specs),
             scope=_time_scope(all_fixations, samples),
         )
         if frame_times
@@ -8722,6 +8755,7 @@ def _cast_replay(
             style["marker_size_range"] if dual else settings.marker_size_range
             for style in styles
         ],
+        fixation_gap_ms=settings.fixation_gap_ms,
         **_settings_size_scale(settings),
     )
     # Side indices keep the right words and flags even when just B has fixations.

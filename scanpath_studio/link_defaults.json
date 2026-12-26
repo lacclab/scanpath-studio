@@ -287,5 +287,10 @@
    "fixclass_tagged_mode": "Off",
    "fixclass_tagged_symbol": "triangle-down-open"
   }
+ },
+ {
+  "settings": {
+   "fixation_gap_ms": "0"
+  }
  }
 ]

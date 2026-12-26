@@ -147,8 +147,8 @@ def sample_clocks(
 ) -> list[dict[str, Any]]:
     """Align each reading's samples and recorded fixations to one local origin.
 
-    Fixations whose onsets were estimated keep their duration-based clock.
-    Their first fixation and the first sample both start at zero.
+    A reading with any recorded onset is placed by it. In a reading without
+    one, the first fixation and the first sample both start at zero.
     """
     fixes = {s["side"]: s for s in specs}
     clocks = []
@@ -157,8 +157,8 @@ def sample_clocks(
             continue
         origin, last = samples.attrs["_gaze_time_bounds"]
         spec = fixes.get(side)
-        if spec is not None and spec["recorded_clock"]:
-            first_fix = float(spec["ordered"]["timestamp_ms"].iloc[0])
+        if spec is not None and spec["start_ms"] is not None:
+            first_fix = spec["start_ms"]
             origin = min(origin, first_fix)
             spec["onsets"] = spec["onsets"] + (first_fix - origin)
             spec["end"] += first_fix - origin
@@ -260,7 +260,10 @@ def reading(
         ],
         "ids": spec["order_text"],
         "words": assigned_words,
-        "recorded": spec["recorded_clock"],
+        # One flag for the reading, or one per fixation when they differ.
+        "recorded": spec["recorded_onsets"].tolist()
+        if spec["recorded_onsets"].any() and not spec["recorded_clock"]
+        else spec["recorded_clock"],
         "points": [slots[idx] for idx in prefix if idx is not None],
         "saccades": slots.get(spec["idx_sac"]),
         "arrows": slots.get(spec["idx_arrow"]),

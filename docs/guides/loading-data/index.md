@@ -177,7 +177,8 @@ then matches both IDs.
   as given. A label such as `T_r2` is an ordinary ID.
 - A blank duration stays blank, including in exports. A recorded zero stays
   zero. If a reading has only some start times, the rows keep their input
-  order. Replay can estimate the timing without changing the recorded values.
+  order. The replay keeps the recorded start times and estimates the missing
+  ones from the durations, without changing your data.
 - Fixations without durations, such as a model's predicted scanpath: leave
   **Duration (ms)** empty. Fixations then draw at one size, the heatmap counts
   fixations, and the replay gives each fixation 250 ms. Duration measures are

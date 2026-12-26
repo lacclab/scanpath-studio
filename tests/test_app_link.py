@@ -327,6 +327,7 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "fixation_gap_ms",
         "heatmap_range",
         "highlight_tags",
         "highlight_text_color",
@@ -356,6 +357,8 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "--trail-fixations",
         "--trail-length",
         "1",
+        "--fixation-gap-ms",
+        "30",
     ]
     cli.main(
         ["open", "D", "-p", "p", "-t", "t", "--print", *_render_flags(options), *replay]
@@ -380,6 +383,7 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
             fade_opacity=0.5,
             trail_fixations=True,
             trail_length=1,
+            fixation_gap_ms=30,
         )
     )
 

@@ -138,6 +138,7 @@ from scanpath_studio.data import (
     in_fixation_order,
     position_summary,
     text_column,
+    timestamps_synthesized,
     with_onset_provenance,
 )
 from scanpath_studio.data import (
@@ -198,6 +199,7 @@ from scanpath_studio.figure_mode import Mode
 from scanpath_studio.figure_style import (
     COMPARE_SIDE_LETTERS,
     DEFAULT_FADE_OPACITY,
+    DEFAULT_FIXATION_GAP_MS,
     DEFAULT_GROW_START,
     DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_SIZE_RANGE,
@@ -6322,6 +6324,7 @@ def _render_anim_info(
     max_frames: int | None = None,
     raw_gaze: pd.DataFrame | None = None,
     raw_gaze_b: pd.DataFrame | None = None,
+    fixation_gap_ms: float = 0,
     show_events: bool = True,
 ) -> float:
     """Write the replay's timing and frame count into the Animate popover.
@@ -6340,16 +6343,23 @@ def _render_anim_info(
         grid_step_ms=grid_step_ms,
         max_frames=max_frames,
         raw_gaze_list=[raw_gaze, raw_gaze_b],
+        fixation_gap_ms=fixation_gap_ms,
     )
     playback_ms = summary["playback_ms"]
     if dual:
         span = _replay_span_text(
             {
                 "A": animation_timeline_summary(
-                    [trial_fixations], 1.0, raw_gaze_list=[raw_gaze]
+                    [trial_fixations],
+                    1.0,
+                    raw_gaze_list=[raw_gaze],
+                    fixation_gap_ms=fixation_gap_ms,
                 ),
                 "B": animation_timeline_summary(
-                    [fixations_b], 1.0, raw_gaze_list=[raw_gaze_b]
+                    [fixations_b],
+                    1.0,
+                    raw_gaze_list=[raw_gaze_b],
+                    fixation_gap_ms=fixation_gap_ms,
                 ),
             }
         )
@@ -6383,9 +6393,20 @@ def _render_anim_info(
 #: What a replay's span is called: the trial's duration only when the
 #: data recorded the fixation onsets. Without them the replay lays the
 #: fixations end to end, and that span is the summed fixation time — the chip
-#: table's *Total fixation time* — not how long the trial took.
+#: table's *Total fixation time* — not how long the trial took. With a pause
+#: between them, or some onsets recorded, it is an estimate of that.
 _REPLAY_SPAN_NAMES = {True: "Trial", False: "Fixation time", None: "Replay span"}
+_ESTIMATED_SPAN = "Estimated time"
 _NO_ONSETS_NOTE = "no onset times, so fixations play back to back"
+
+
+def _estimated_span_note(part: dict[str, Any]) -> str:
+    """How the onsets behind an estimated span were filled in."""
+    if part["end_to_end"]:
+        return _NO_ONSETS_NOTE
+    if part["n_estimated"] < part["n_fixations"]:
+        return f"{part['n_estimated']} of {part['n_fixations']} onset times estimated"
+    return "no onset times, so the pauses are the ones you set"
 
 
 def _replay_span_text(parts: dict[str, dict[str, Any]]) -> str:
@@ -6401,6 +6422,8 @@ def _replay_span_text(parts: dict[str, dict[str, Any]]) -> str:
     labels = {
         label: part.get("time_scope", "Trial")
         if recorded[label]
+        else _ESTIMATED_SPAN
+        if recorded[label] is False and not part["end_to_end"]
         else _REPLAY_SPAN_NAMES[recorded[label]]
         for label, part in parts.items()
     }
@@ -6417,7 +6440,82 @@ def _replay_span_text(parts: dict[str, dict[str, Any]]) -> str:
         text = f"{scope} " + " · ".join(f"**{label}** {span(label)}" for label in parts)
     if rec is None:
         return f"{text} (fixations play back to back from the first sample)"
-    return text if rec else f"{text} ({_NO_ONSETS_NOTE})"
+    if rec:
+        return text
+    notes = {label: _estimated_span_note(part) for label, part in parts.items()}
+    if len(set(notes.values())) == 1:
+        return f"{text} ({next(iter(notes.values()))})"
+    return f"{text} ({'; '.join(f'{label}: {note}' for label, note in notes.items())})"
+
+
+def _reading_has_gaps(fixations: pd.DataFrame | None) -> bool:
+    """Whether the replay estimates any of this reading's onsets."""
+    return (
+        fixations is not None
+        and not fixations.empty
+        and timestamps_synthesized(fixations)
+    )
+
+
+def _replay_timing_note(
+    readings: Sequence[pd.DataFrame | None], gap_ms: int, *, essentials: bool = False
+) -> str:
+    """Say so when a replay's timing is estimated, and how: the note under it.
+
+    ``readings`` are the fixations each scanpath plays, A first. Empty when
+    every one has its recorded onsets."""
+    from scanpath_studio.measures import (
+        NOMINAL_FIXATION_MS,
+        has_durations,
+        reading_clock,
+    )
+
+    untimed: list[str] = []
+    partly: list[str] = []
+    paced = False
+    several = sum(f is not None and not f.empty for f in readings) > 1
+    for letter, fixations in zip("ABCD", readings):
+        if fixations is None or not _reading_has_gaps(fixations):
+            continue
+        missing = int((~reading_clock(in_fixation_order(fixations)).recorded).sum())
+        if missing < len(fixations):
+            where = f" in scanpath {letter}" if several else ""
+            partly.append(f"{missing} of {len(fixations)} fixations{where}")
+        else:
+            untimed.append(letter)
+            paced = paced or not has_durations(fixations)
+    sentences = []
+    if untimed:
+        who = (
+            "This reading has"
+            if not several
+            else f"Scanpath {untimed[0]} has"
+            if len(untimed) == 1
+            else f"Scanpaths {', '.join(untimed[:-1])} and {untimed[-1]} have"
+        )
+        if gap_ms:
+            sentences.append(
+                f"{who} no fixation start times, so the replay leaves {gap_ms} ms "
+                "between fixations."
+            )
+        else:
+            action = "Switch to Full to add" if essentials else "Add"
+            sentences.append(
+                f"{who} no fixation start times, so fixations play back to back. "
+                f"{action} a pause with **Fixation gap** in Playback "
+                "settings."
+            )
+        if paced:
+            sentences.append(
+                f"A reading without durations plays each fixation for "
+                f"{NOMINAL_FIXATION_MS:.0f} ms."
+            )
+    if partly:
+        sentences.append(
+            f"{' and '.join(partly)} have no start time. The replay estimates "
+            "it from the durations and the recorded start times."
+        )
+    return " ".join(sentences)
 
 
 def _apply_preprocessing_caption(fig: go.Figure, participant: str, trial: str) -> None:
@@ -6985,6 +7083,16 @@ def _plan_replay(
     extras = tuple(extras) if dual else ()
     grid_step_ms = viz_settings.get("anim_grid_step_ms")
     max_frames = viz_settings.get("anim_max_frames")
+    # Read only where an onset is missing: a recorded replay's key and frames
+    # don't change with it.
+    estimated = any(
+        _reading_has_gaps(f)
+        for f in (
+            trial_fixations,
+            *((fixations_b,) if dual else ()),
+            *(extra.fixations for extra in extras),
+        )
+    )
     # The reading-time / playback info renders in the rail's Animate popover
     # (see `_render_anim_info`), not here.
     animation_settings = settings.with_overrides(
@@ -7025,6 +7133,9 @@ def _plan_replay(
         fade_opacity=float(viz_settings.get("anim_fade_opacity", DEFAULT_FADE_OPACITY)),
         trail_fixations=bool(viz_settings.get("trail_fixations")),
         trail_length=int(viz_settings.get("trail_length", DEFAULT_TRAIL_LENGTH)),
+        fixation_gap_ms=int(
+            viz_settings.get("fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)
+        ),
         anim_grid_step_ms=grid_step_ms,
         anim_max_frames=max_frames,
         # The co-animation wears the rail's per-scanpath styles, as the static
@@ -7074,6 +7185,7 @@ def _plan_replay(
             if animation_settings.trail_fixations
             else {"trail_length": DEFAULT_TRAIL_LENGTH}
         ),
+        **({} if estimated else {"fixation_gap_ms": DEFAULT_FIXATION_GAP_MS}),
         # Two readings name their samples with `show_legend` instead.
         **({"show_raw_gaze_legend": False} if dual else {}),
         # A co-animation wears `style_a` / `style_b` (the rail always fills
@@ -7918,6 +8030,8 @@ class _PlaybackFacts:
     #: Why the fixation marks can't grow or fade ("" when they can).
     marks_reason: str
     word_reason: str = ""
+    #: A fixation in the replay has no recorded start time.
+    estimates_onsets: bool = False
 
 
 def _replay_marks_reason(
@@ -7983,6 +8097,24 @@ def _render_playback_settings(
             disabled=anim_disabled or bool(facts.word_reason),
         )
         _playback_fixation_rows(form, facts)
+        form.field(
+            "number_input",
+            "Fixation gap (ms)",
+            min_value=field_bounds("fixation_gap_ms")[0],
+            max_value=field_bounds("fixation_gap_ms")[1],
+            step=5,
+            key="global_fixation_gap_ms",
+            editor=ModelMenu(),
+            disabled=anim_disabled or not facts.estimates_onsets,
+            help="The pause between two fixations when the data has no start "
+            "times to place them by. 0 plays them back to back. Recorded start "
+            "times stay as they are."
+            + (
+                ""
+                if facts.estimates_onsets
+                else " Every fixation here has a recorded start time."
+            ),
+        )
         # The duration depends on both readings when comparing.
         anim_timing_slot = st.container() if facts.animate else None
         anim_frames_slot = _playback_frame_rows(form, facts)
@@ -9182,6 +9314,8 @@ class _ModesFacts:
     compare_requested: bool
     comparing: bool
     has_words: bool = False
+    #: A fixation in one of the readings has no recorded start time.
+    estimates_onsets: bool = False
     #: ``"screen"`` when the view shows one of the trial's screens, else ``"trial"``.
     where: str = "trial"
 
@@ -9257,6 +9391,7 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
             has_gaze_clock=facts.has_raw_gaze or facts.b_has_clock,
             raw_gaze_shown=facts.raw_gaze_shown,
             word_reason=_word_playback_reason(facts),
+            estimates_onsets=facts.estimates_onsets,
             marks_reason=_replay_marks_reason(
                 trial_has_fixations=facts.has_fixations,
                 compare_meta=facts.compare_meta,
@@ -10483,6 +10618,10 @@ def _render_view_rail(ctx: _ViewContext) -> _RailResult:
                         else trial_words
                     ),
                     samples_play=trial.samples_play,
+                    estimates_onsets=any(
+                        _reading_has_gaps(f)
+                        for f in _replayed_fixations(cmp, reading.fixations)
+                    ),
                     compare_meta=compare_meta,
                     compare_requested=cmp.compare_requested,
                     comparing=cmp.comparing,
@@ -11369,6 +11508,9 @@ def _render_view_anim_info(
             playback_speed=rail.modes.playback_speed,
             grid_step_ms=viz_settings.get("anim_grid_step_ms"),
             max_frames=viz_settings.get("anim_max_frames"),
+            fixation_gap_ms=viz_settings.get(
+                "fixation_gap_ms", DEFAULT_FIXATION_GAP_MS
+            ),
             raw_gaze=figure.window.timed_a if trial.raw_shown else None,
             raw_gaze_b=cmp.window.timed_b
             if trial.raw_shown and cmp.mode is Mode.CO_REPLAY
@@ -11381,6 +11523,19 @@ def _render_view_anim_info(
                 and not figure.settings.redact_text
             ),
         )
+
+
+def _replayed_fixations(
+    cmp: _CompareFacts, primary: pd.DataFrame
+) -> list[pd.DataFrame | None]:
+    """The fixations each scanpath of the replay plays, A's (``primary``) first."""
+    if cmp.mode is not Mode.CO_REPLAY:
+        return [primary]
+    return [
+        primary,
+        cmp.window.fig_compare_fix,
+        *(meta["fixations"] for meta in cmp.selection.extra_metas),
+    ]
 
 
 def _show_separate_panels() -> None:
@@ -11503,6 +11658,16 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
     )
     if window_note:
         notes.info(window_note, icon=ICONS["plot_filter"])
+    if cmp.animate:
+        timing_note = _replay_timing_note(
+            _replayed_fixations(cmp, window.fixations),
+            int(
+                st.session_state.get("global_fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)
+            ),
+            essentials=ui_mode.is_simple(),
+        )
+        if timing_note:
+            notes.caption(timing_note)
 
 
 class _DrawnFigure(NamedTuple):

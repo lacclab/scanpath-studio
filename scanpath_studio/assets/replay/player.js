@@ -216,8 +216,9 @@
       var frame = frameAtTime(frameTemplate(), readings, e.ms, 'fixation-step', previewLimit, null, {run: r, index: j});
       animate(frame, leap);
       var words = r.words[j], duration = r.durations[j];
+      var recorded = Array.isArray(r.recorded) ? r.recorded[j] : r.recorded;
       var detail = (r.label ? r.label + ' · ' : '') + 'Fixation ' + (r.ids[j] || (j + 1)) +
-        ', ' + (r.recorded ? 'onset ' : 'estimated onset ') + e.ms + ' ms' +
+        ', ' + (recorded ? 'onset ' : 'estimated onset ') + e.ms + ' ms' +
         (duration == null ? '' : ', duration ' + duration + ' ms') + (words ? ', ' + words : '');
       bar.at(shown, detail);
     }

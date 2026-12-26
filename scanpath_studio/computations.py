@@ -842,13 +842,16 @@ REGISTER: tuple[Computation, ...] = (
         category=CATEGORY_MEASURE,
         summary="Trial-relative onset times for animation and time series.",
         formula=(
-            "Cumulative onsets rebased so the trial starts at 0, from "
-            "`timestamp_ms` where present, else by accumulating durations."
+            "Onsets rebased so the trial starts at 0, from `timestamp_ms` where "
+            "present. A missing onset between two recorded ones is placed by the "
+            "durations, with the time left over shared equally between the "
+            "pauses. Any other missing onset follows the previous fixation's end, "
+            "after the replay's *Fixation gap* (0 ms by default)."
         ),
-        code="scanpath_studio/measures.py:rebased_fixation_onsets",
+        code="scanpath_studio/measures.py:reading_clock",
         output="Onset array",
         unit="ms",
-        missing="A backwards clock restarts the accumulation.",
+        missing="Recorded onsets that run backwards beside missing ones ⇒ all estimated.",
         tiers="A, C",
         status=STATUS_PARTIAL,
         consumers=(_UI, _API, _CLI),

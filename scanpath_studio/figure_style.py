@@ -491,6 +491,10 @@ DEFAULT_FADE_OPACITY = 0.3
 #: most it can be set to keep.
 DEFAULT_TRAIL_LENGTH = 3
 TRAIL_LENGTH_BOUNDS = (0, 100)
+#: The replay's pause (ms) between two fixations no recorded onset places, and
+#: the longest it can be set to.
+DEFAULT_FIXATION_GAP_MS = 0
+FIXATION_GAP_BOUNDS = (0, 1000)
 CURRENT_WORD_OUTLINE = "#B56C00"
 CURRENT_WORD_FILL = "rgba(255,193,38,0.32)"
 #: The replay speeds the ⚙ Playback slider offers. A link's or settings file's

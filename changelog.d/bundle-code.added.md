@@ -1,0 +1,1 @@
+Export → Export bundle has Code for this bundle: the Python or command-line code that exports the same trials, figures and tables. `bundle_code()` and `scanpath-studio export --print-code` write it without the app.

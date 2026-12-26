@@ -3342,18 +3342,23 @@ def test_figure_code_refuses_an_extra_it_cannot_write(options, message):
         api.figure_code(**options)
 
 
-def test_render_args_hand_their_schemas_to_the_snippet_source():
-    import argparse
+def test_every_reading_is_scaled_to_the_screen_it_was_loaded_with(tmp_path, capsys):
+    """Positions recorded as fractions of the screen: A and B get the size."""
+    table = "participant_id,trial_id,x,y,duration,start\n{0},t,0.1,0.2,100,0\n"
+    for reader in "ab":
+        (tmp_path / f"{reader}.csv").write_text(table.format(reader))
+    argv = ["render", "--fixations", str(tmp_path / "a.csv"), "-p", "a", "-t", "t"]
+    argv += ["--compare-fixations", str(tmp_path / "b.csv")]
+    argv += ["--compare-participant", "b", "--compare-trial", "t"]
+    argv += ["--screen-size", "1920x1080", "-o", str(tmp_path / "o.html")]
+    cli.main([*argv, "--print-code", "python"])
+    assert capsys.readouterr().out.count("screen_size=(1920, 1080)") == 2
 
-    args = argparse.Namespace(
-        authoring=None,
-        **{corpus.key: None for corpus in CORPORA},
-        multipleye=None,
-        words=["w.csv"],
-        fixations=["f.csv"],
-        word_schema='{"trial": "TRIAL"}',
-        fix_schema=None,
-    )
+
+def test_render_args_hand_their_schemas_to_the_snippet_source():
+    argv = ["--words", "w.csv", "--fixations", "f.csv"]
+    argv += ["--word-schema", '{"trial": "TRIAL"}']
+    args = cli._render_parser().parse_args(argv)
     source = cli._snippet_source_from_args(args)
     assert source.kind == cs.SOURCE_FILES
     assert source.options["word_schema"] == {"trial": "TRIAL"}

@@ -6335,7 +6335,7 @@ def export_bundle(
 
     Raises:
         TypeError: An unknown keyword, or an ``options.scope`` that is none of
-            the four.
+            the five.
         ValueError: Options the app's panel would not offer or the data can't
             satisfy: a bundle with nothing in it, a scale, resolution or print
             width out of range, a file name pattern that names no trial field,
@@ -6523,6 +6523,15 @@ def _write_bundle(
             "These trials map no Text ID (their text ids are "
             "only trial ids), so the bundle can't be scoped by text."
         )
+    if isinstance(options.scope, _export.SomeTrials) and (
+        missing := options.scope.missing_from(request.combos)
+    ):
+        more = len(missing) - 3
+        raise ValueError(
+            f"SomeTrials names trials the data does not have: "
+            f"{', '.join(map(str, missing[:3]))}"
+            f"{f' and {more} more' if more > 0 else ''}."
+        )
     if _export.scoped_trials(request.combos, options.scope).empty:
         raise ValueError(f"No trial matches the bundle's scope, {options.scope}.")
     with TemporaryDirectory(dir=path.parent, prefix=".scanpath-bundle-") as stage:
@@ -6555,16 +6564,6 @@ def _bundle_options(
             "options.include_annotations writes annotations.json: pass "
             "annotations= too."
         )
-    if not (
-        options.needs_figure()
-        or options.include_plot_config
-        or options.include_annotations
-        or options.any_table()
-    ):
-        raise ValueError(
-            "The options ask for no figure, settings file, table or annotations: "
-            "the bundle would be empty."
-        )
     if options.include_analysis_family:
         _require_computed_measures("options.include_analysis_family")
     if options.scope == _export.AllTrials():
@@ -6574,12 +6573,21 @@ def _bundle_options(
 
 def _check_bundle_option_values(options: ExportOptions) -> None:
     """Refuse a value of ``options`` the app's panel would not offer: a scope
-    that is not one, a string for a tuple of names, an unknown table format,
-    or a scale, resolution or print width out of range."""
+    that is not one or names no trial, nothing to write, a string for a tuple
+    of names, an unknown table format, or a scale, resolution or print width
+    out of range."""
     if not isinstance(options.scope, _export.Scope):
         raise TypeError(
             "options.scope is AllTrials(), OneTrial(participant, trial), "
-            f"OneParticipant(participant) or OneText(text); got {options.scope!r}."
+            "OneParticipant(participant), OneText(text) or SomeTrials(trials); "
+            f"got {options.scope!r}."
+        )
+    if options.scope == _export.SomeTrials(()):
+        raise ValueError("options.scope is SomeTrials([]), which names no trial.")
+    if not options.writes_anything():
+        raise ValueError(
+            "The options ask for no figure, settings file, table or annotations: "
+            "the bundle would be empty."
         )
     for name in (
         "screens",
@@ -7166,6 +7174,130 @@ def figure_code(
     if flavor == "cli":
         return cli + notes
     return f"{code.python}\n\n{cli}{notes}"
+
+
+def bundle_code(
+    *,
+    source: str = "demo",
+    source_options: dict[str, Any] | None = None,
+    options: ExportOptions | None = None,
+    canvas_size: tuple[int, int] | None = None,
+    base_font_size: int = 16,
+    font_family: str | None = None,
+    metadata: Mapping[str, str | Path] | None = None,
+    annotations: str | Path | None = None,
+    illustration: bool = False,
+    illustration_label: str = "auto",
+    flavor: str = "python",
+    explicit: bool = False,
+    output: str = "scanpath_export.zip",
+    **figure_overrides: Any,  # noqa: ANN401 — figure options take values of many types
+) -> str:
+    """Write the API or CLI code that exports many trials' figures.
+
+    The headless form of **Code for this bundle** in the app's
+    :material/file_export: **Export** → **Export bundle**, and
+    [`figure_code`][scanpath_studio.api.figure_code] for more than one figure. It
+    returns the code of an [`export_bundle`][scanpath_studio.api.export_bundle]
+    call, or of the ``scanpath-studio export`` command, with the choices that
+    differ from the defaults.
+
+    Args:
+        source: How the data is loaded, as
+            [`figure_code`][scanpath_studio.api.figure_code] takes it.
+        source_options: That loader's arguments, likewise.
+        options: What goes in the bundle, as ``export_bundle`` takes it.
+        canvas_size: As ``export_bundle`` takes it.
+        base_font_size: As ``export_bundle`` takes it.
+        font_family: As ``export_bundle`` takes it.
+        metadata: The metadata tables' files, by kind: ``{"participant": path,
+            "trial": path, "text": path}``.
+        annotations: The annotations file, as ``export_bundle`` takes it.
+        illustration: As ``export_bundle`` takes it.
+        illustration_label: As ``export_bundle`` takes it.
+        flavor: ``"python"``, ``"cli"``, or ``"both"`` (separated by a blank line).
+        explicit: Write every option at its current value, not only the ones that
+            differ from the defaults.
+        output: The ZIP the code writes.
+        **figure_overrides: The figure options, as ``export_bundle`` takes them.
+            ``show_raw_gaze=True`` loads and draws the raw gaze, as it does
+            unasked for ``source="raw_gaze"``.
+
+    Returns:
+        The code. What it can't name or do follows as ``# Note:`` comments.
+
+    Raises:
+        TypeError: An option ``export_bundle`` does not take.
+        ValueError: An unknown ``flavor`` or kind of metadata, or ``options``
+            that ``export_bundle`` refuses.
+
+    Examples:
+        ```python
+        print(
+            sps.bundle_code(
+                options=sps.ExportOptions(scope=sps.OneParticipant("l7_183")),
+                show_heatmap=True,
+            )
+        )
+        ```
+    """
+    from . import bundle_snippet as _bundle
+    from . import code_snippet as _snippet
+    from .metadata import Grain
+
+    if flavor not in ("python", "cli", "both"):
+        raise ValueError(f"flavor must be 'python', 'cli' or 'both', got {flavor!r}.")
+    if options is None:
+        options = ExportOptions(include_annotations=annotations is not None)
+    _check_bundle_option_values(options)
+    figure_overrides = _bundle_figure_overrides(
+        figure_overrides, illustration=illustration
+    )
+    _label_mode(illustration_label)
+    files = metadata or {}
+    if unknown := sorted(set(files) - {str(grain) for grain in Grain}):
+        raise ValueError(
+            f"metadata takes {', '.join(Grain)}; got {', '.join(unknown)}."
+        )
+    for grain in Grain:
+        if options.metadata_fields_for(grain) and grain not in files:
+            raise ValueError(
+                f"The options pick {grain} metadata fields, but no {grain} "
+                "metadata table was given."
+            )
+    if source == _snippet.SOURCE_RAW_GAZE:
+        figure_overrides.setdefault("show_raw_gaze", True)
+    code = _bundle.bundle_code(
+        _snippet.SnippetSource(
+            kind=source, label=source, options=dict(source_options or {})
+        ),
+        _snippet.ViewRequest(
+            settings=figure_options("static") | expand_palette(figure_overrides),
+            canvas=canvas_size,
+            base_font_size=base_font_size,
+            font_family=font_family or "",
+            font_named=font_family is not None,
+            illustration_label=illustration_label,
+        ),
+        options,
+        _bundle.BundleFiles(
+            metadata={
+                grain: _bundle.MetadataFile((str(files[grain]),))
+                for grain in Grain
+                if grain in files
+            },
+            annotations=None if annotations is None else str(annotations),
+        ),
+        explicit=explicit,
+        output=output,
+    )
+    notes = "".join(f"\n# Note: {note}" for note in code.caveats)
+    cli = code.cli
+    if code.cli_unsupported:
+        cli += "\n# No `export` flag for: " + ", ".join(code.cli_unsupported)
+    parts = {"python": [code.python], "cli": [cli.lstrip()]}
+    blocks = parts.get(flavor) or [*parts["python"], *parts["cli"]]
+    return "\n\n".join(blocks) + notes
 
 
 def cache_status() -> dict[str, Any]:

@@ -50,7 +50,7 @@ from .code_snippet import (
     option_flags,
     source_canvas,
 )
-from .compared_readings import ComparedReading, ReadingFiles
+from .compared_readings import ComparedReading, ReadingFiles, parse_compare_value
 from .constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXAMPLE_NAME,
@@ -63,7 +63,7 @@ from .constants import (
 from .corpora import CORPORA
 from .corpus_spec import NamedReadings, PublicCorpus
 from .data_fields import column_fields
-from .export_formats import TABLE_FORMATS
+from .export_formats import FORMAT_FIELDS, TABLE_FIELDS, TABLE_FORMATS
 from .figure_defaults import expand_palette, figure_options, resolve_palette
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figure_fields import (
@@ -2607,7 +2607,6 @@ def _comparison_extras(args: argparse.Namespace) -> tuple[ComparedReading, ...]:
         )
     if not _check_extra_flags(args, values, screens):
         return ()
-    from .compared_readings import parse_compare_value
 
     extras: list[ComparedReading] = []
     for position, value in enumerate(values):
@@ -2778,10 +2777,11 @@ def _with_extra_dataset(
                 f"--compare-fixations-{letter}."
             )
         return reading
+    screen = _parse_canvas(canvas, f"--compare-canvas-{letter}") or reading.canvas
     return replace(
         reading,
         dataset=name or reading.dataset or f"Dataset {reading.letter}",
-        canvas=_parse_canvas(canvas, f"--compare-canvas-{letter}") or reading.canvas,
+        canvas=screen,
         files=ReadingFiles(
             words=words,
             fixations=fixations,
@@ -2789,6 +2789,7 @@ def _with_extra_dataset(
             schemas=schemas,
             derive=derive,
             samples_only=bool(samples and not (words or fixations)),
+            screen_size=screen or _screen_size(args),
         ),
     )
 
@@ -3405,6 +3406,7 @@ def _snippet_data_source(args: argparse.Namespace) -> SnippetSource:
             options={
                 "raw_gaze": list(args.raw_gaze),
                 **({"derive": list(derive)} if (derive := args.derive) else {}),
+                "reading": _files_reading(args),
             },
         )
     return cs.SnippetSource(kind=cs.SOURCE_DEMO, label=SAMPLE_DATA_NAME)
@@ -3468,7 +3470,27 @@ def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
             options[option] = schema
     if derive := getattr(args, "derive", None):
         options["derive"] = list(derive)
+    if args.keep_columns:
+        options["keep_columns"] = list(args.keep_columns)
+    options["reading"] = _files_reading(args)
     return cs.SnippetSource(kind=cs.SOURCE_FILES, label="files", options=options)
+
+
+def _files_reading(args: argparse.Namespace) -> dict[str, object]:
+    """How ``--print-code``'s code reads your own files, as the loaders'
+    keywords: what this invocation asked for, the defaults aside."""
+    reading = {
+        "setup_file": args.setup_file and args.setup_file.path,
+        "merge_character_boxes": args.merge_character_boxes,
+        **_file_format_options(args),
+        "screen_size": _screen_size(args),
+    }
+    # ``header`` is on unless its flag turns it off.
+    return {
+        name: value
+        for name, value in reading.items()
+        if (value is False if name == "header" else value)
+    }
 
 
 def _print_reproduction_code(
@@ -3621,6 +3643,7 @@ def _snippet_b_files(args: argparse.Namespace) -> ReadingFiles:
         # The mappings and derive rules this run read B's tables with.
         schemas=_compare_schemas(args),
         derive=tuple(args.compare_derive or ()),
+        screen_size=_compare_screen_size(args),
     )
 
 
@@ -3684,7 +3707,9 @@ def _snippet_source_with_inputs(args: argparse.Namespace) -> SnippetSource:
     return source
 
 
-def _print_code_blocks(flavor: str, code: ReproductionCode) -> None:
+def _print_code_blocks(
+    flavor: str, code: ReproductionCode, command: str = "render"
+) -> None:
     """Print the ``--print-code`` flavor's blocks, and the snippet's caveats."""
     blocks = []
     if flavor in ("python", "both"):
@@ -3692,7 +3717,7 @@ def _print_code_blocks(flavor: str, code: ReproductionCode) -> None:
     if flavor in ("cli", "both"):
         cli = code.cli
         if code.cli_unsupported:
-            cli += "\n# No `render` flag for: " + ", ".join(code.cli_unsupported)
+            cli += f"\n# No `{command}` flag for: " + ", ".join(code.cli_unsupported)
         blocks.append(cli)
     # stdout, not stderr: this is the requested output, and it has to survive a
     # `> recipe.py` redirect while the progress lines stay on the terminal.
@@ -6959,27 +6984,16 @@ _EXPORT_RENAMED_FLAGS = {
     "--scale": "--png-scale",
     "--width-in": "--width-mm",
 }
-#: ``--formats``' words, as `ExportOptions` fields.
-_EXPORT_FORMATS = {
-    "png": "include_png",
-    "tiff": "include_tiff",
-    "svg": "include_svg",
-    "pdf": "include_pdf",
-    "html": "include_html",
-}
 
 
 def _export_tables() -> dict[str, str]:
     """``--tables``' words, as `ExportOptions` fields: the app's computed
     measures only while they are enabled."""
-    tables = {
-        "fixations": "include_fixations",
-        "raw-gaze": "include_raw_gaze",
-        "word-measures": "include_measures",
+    return {
+        word: field
+        for word, field in TABLE_FIELDS.items()
+        if word != "computed-measures" or _computed_measures_on()
     }
-    if _computed_measures_on():
-        tables["computed-measures"] = "include_analysis_family"
-    return tables
 
 
 def _export_parser() -> argparse.ArgumentParser:
@@ -7035,6 +7049,10 @@ def _export_parser() -> argparse.ArgumentParser:
             for action in viz._group_actions
             if action.dest in _EXPORT_SKIPPED_FLAGS
         },
+        # render's other inputs, which `_snippet_source_with_inputs` reads.
+        **dict.fromkeys(
+            ("authoring", "multipleye", "settings", *(c.key for c in CORPORA))
+        ),
         _render_only=sorted(
             flag
             for action in render._actions
@@ -7109,6 +7127,14 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     )
     scope.add_argument("--text", help="Only the readings of this text.")
     scope.add_argument(
+        "--trials",
+        action="extend",
+        nargs="+",
+        metavar="PARTICIPANT:TRIAL",
+        help="Only these trials, each its participant and trial IDs with a colon "
+        "between them (a colon inside the participant ID is written '\\:').",
+    )
+    scope.add_argument(
         "--screens",
         metavar="LIST",
         help="Only these screens of a multipart trial, comma-separated screen "
@@ -7168,6 +7194,20 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
         help="Embed the plotting library in each HTML figure, so it opens "
         "offline (about 4.8 MB more each).",
     )
+    code = parser.add_argument_group("code")
+    code.add_argument(
+        "--print-code",
+        choices=["python", "cli", "both"],
+        metavar="FLAVOR",
+        help="Print the Python or CLI code that writes this bundle (python, cli "
+        "or both), then write it as usual.",
+    )
+    code.add_argument(
+        "--print-code-explicit",
+        action="store_true",
+        help="With --print-code: write every option, including the ones at their "
+        "defaults.",
+    )
 
 
 def _bounded(
@@ -7222,14 +7262,25 @@ def _export_metadata_flags(group: argparse._ArgumentGroup) -> None:
 
 def _export_options(args: argparse.Namespace) -> ExportOptions:
     """The bundle `export`'s flags ask for."""
-    from .export import AllTrials, ExportOptions, OneParticipant, OneText, OneTrial
+    from .export import (
+        AllTrials,
+        ExportOptions,
+        OneParticipant,
+        OneText,
+        OneTrial,
+        SomeTrials,
+    )
 
     if args.trial and not args.participant:
         raise SystemExit("-t/--trial names a trial of one participant: pass -p too.")
     if args.text and args.participant:
         raise SystemExit("--text and -p/--participant pick trials two ways: pass one.")
+    if args.trials and (args.text or args.participant):
+        raise SystemExit("--trials picks the trials alone: leave out -p and --text.")
     scope = (
-        OneText(args.text)
+        SomeTrials(_listed_trials(args.trials))
+        if args.trials
+        else OneText(args.text)
         if args.text
         else OneTrial(args.participant, args.trial)
         if args.trial
@@ -7238,7 +7289,7 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         else AllTrials()
     )
     return ExportOptions(
-        **_export_choices(args.formats, _EXPORT_FORMATS, "--formats"),
+        **_export_choices(args.formats, FORMAT_FIELDS, "--formats"),
         **_export_choices(args.tables or "", _export_tables(), "--tables"),
         include_annotations=args.annotations is not None,
         include_plot_config=args.include_plot_config,
@@ -7268,6 +7319,17 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         print_width_mm=args.print_width_mm,
         print_dpi=args.print_dpi,
     )
+
+
+def _listed_trials(values: list[str]) -> tuple[tuple[str, str], ...]:
+    """``--trials``' ``PARTICIPANT:TRIAL`` values as id pairs."""
+    pairs = []
+    for value in values:
+        pair = parse_compare_value(value)
+        if pair is None:
+            raise SystemExit(f"--trials expects PARTICIPANT:TRIAL, got {value!r}.")
+        pairs.append(pair)
+    return tuple(pairs)
 
 
 def _export_choices(value: str, fields: Mapping[str, str], flag: str) -> dict[str, Any]:
@@ -7486,6 +7548,23 @@ def export(argv: list[str]) -> None:
 
     from . import api
 
+    if args.print_code:
+        described = options
+        if raw_gaze is None and options.include_raw_gaze:
+            # The table asked for has nothing to list. A bundle of it alone
+            # still names it, as `export_bundle` refuses to write nothing.
+            without = replace(options, include_raw_gaze=False)
+            if without.writes_anything():
+                described = without
+        shows_samples = raw_gaze is not None and (
+            not args.illustration or api.illustration_shows_raw_gaze(fixations)
+        )
+        _print_bundle_code(
+            args,
+            described,
+            loads_samples=raw_gaze is not None,
+            shows_samples=shows_samples,
+        )
     with warnings.catch_warnings():
         # Failed figures end the command with an error, once the bundle that
         # lists them is written.
@@ -7509,6 +7588,61 @@ def export(argv: list[str]) -> None:
         except (TypeError, ValueError, OSError, api._BundleFailureWarning) as exc:
             raise SystemExit(str(exc)) from exc
     print(f"Wrote {path}", file=sys.stderr)
+
+
+def _print_bundle_code(
+    args: argparse.Namespace,
+    options: ExportOptions,
+    *,
+    loads_samples: bool,
+    shows_samples: bool,
+) -> None:
+    """Print the code that writes the bundle this invocation writes, from the
+    options and the figure settings it hands to `api.export_bundle`.
+
+    ``loads_samples`` says whether it read a raw-gaze table, and
+    ``shows_samples`` whether the figures draw it when no flag says so."""
+    from . import bundle_snippet
+    from . import code_snippet as cs
+    from .metadata import Grain
+
+    settings = {
+        **figure_options("static"),
+        "show_raw_gaze": shows_samples,
+        **expand_palette(_figure_overrides(args)),
+    }
+    state = cs.ViewRequest(
+        settings=settings,
+        canvas=_parse_canvas(args.canvas) or _setup_canvas(args),
+        base_font_size=args.font_size or 16,
+        font_family=args.font_family or "",
+        font_named=args.font_family is not None,
+        eye=_named_eye(args.eye),
+        illustration_label=str(args.illustration_label or "auto").lower(),
+    )
+    files = bundle_snippet.BundleFiles(
+        metadata={
+            grain: bundle_snippet.MetadataFile(
+                tuple(paths),
+                participant_column=args.trial_metadata_reader_column
+                if grain is Grain.TRIAL
+                else None,
+            )
+            for grain in Grain
+            if (paths := getattr(args, f"{grain}_metadata"))
+        },
+        annotations=args.annotations,
+        samples=loads_samples,
+    )
+    code = bundle_snippet.bundle_code(
+        _snippet_source_with_inputs(args),
+        state,
+        options,
+        files,
+        explicit=args.print_code_explicit,
+        output=args.output,
+    )
+    _print_code_blocks(args.print_code, code, command="export")
 
 
 def _annotations_parser() -> argparse.ArgumentParser:

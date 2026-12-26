@@ -6,6 +6,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import cached_property
+from pathlib import PurePath
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import pandas as pd
@@ -13,12 +14,20 @@ import streamlit as st
 
 from . import dataset_credit, loading, progress
 from . import metadata as _metadata_mod
+from .bundle_snippet import BundleFiles, MetadataFile, bundle_code
 from .cite_button import render_cite_button
+from .code_snippet import INSTALL_COMMAND, SNIPPET_STATE_KEY, cite_comment
 from .column_names import ColumnNames, active_all
 from .column_names import active as active_column_names
 from .constants import GENERATED_SOURCES, computed_measures_enabled
 from .controls import selected_hover_text
-from .data import FrameKey, frame_fingerprint, text_column, vouch_for_frames
+from .data import (
+    FrameKey,
+    frame_fingerprint,
+    text_column,
+    trial_keys,
+    vouch_for_frames,
+)
 from .data_source import current_dataset_name, current_dataset_token, uploaded_stimulus
 from .export import (
     DEFAULT_PATH_PATTERN,
@@ -35,6 +44,7 @@ from .export import (
     OneTrial,
     PreviousBundle,
     Scope,
+    SomeTrials,
     bulk_export,
     bundle_contents,
     bundle_member_names,
@@ -49,6 +59,7 @@ from .export import (
     scoped_trials,
     screen_choices,
     summarize_export,
+    trial_pairs,
 )
 from .export_archive import DiskBundle, build_download
 from .export_formats import TABLE_FORMAT_LABELS, TABLE_FORMATS
@@ -58,7 +69,7 @@ from .fields import panel_field
 from .icons import ICONS
 from .item_annotations import highlighted_kinds, records_of
 from .metadata import Grain
-from .rail_settings import build_figure_settings
+from .rail_settings import build_figure_settings, snippet_settings_at_api_defaults
 from .selection import included_selection
 from .selection_ui import render_include_selection
 from .session_keys import (
@@ -67,6 +78,7 @@ from .session_keys import (
     SELECTION_STATE_KEYS,
     SINGLE_COMPARE_TOGGLE,
 )
+from .view_request import ViewRequest
 from .widget_model import ModelMenu
 
 if TYPE_CHECKING:
@@ -1026,12 +1038,7 @@ def _render_build_button(
     """Build export, disabled with the reason when there is nothing to build."""
     run_col, info_col = st.columns([1, 3])
     with run_col:
-        nothing_ticked = not (
-            options.needs_figure()
-            or options.include_plot_config
-            or options.include_annotations
-            or options.any_table()
-        )
+        nothing_ticked = not options.writes_anything()
         blocked = (
             "Correct the file path pattern above."
             if not options.path_pattern
@@ -1228,6 +1235,246 @@ def _render_bundle_preview(
             preview.dataframe(pd.DataFrame(contents.files), hide_index=True)
 
 
+#: What the bundle draws or does that its code leaves out: how the note names
+#: it, and whether these settings have it.
+_CODE_LEFT_OUT: dict[str, Callable[[Mapping[str, Any]], object]] = {
+    "the drift correction": lambda s: s.get("align_algorithm", "Off") != "Off",
+    "the preprocessing": lambda s: (s.get("preprocessing") or {}).get("enabled"),
+    "the uploaded stimulus image": lambda s: (
+        s.get("show_stimulus_image") and s.get("stimulus_image_upload_uri")
+    ),
+    "the stimulus image's alignment": lambda s: (
+        s.get("show_stimulus_image")
+        and (
+            s.get("stimulus_image_offset_x")
+            or s.get("stimulus_image_offset_y")
+            or s.get("stimulus_image_scale", 1.0) != 1.0
+        )
+    ),
+    "the reference you entered for the dataset": lambda s: any(
+        ref.get("side") == "A" and ref.get("fields")
+        for ref in s.get("dataset_references") or ()
+    ),
+}
+
+
+def _code_scope(scope: Scope, filtered: ExportPool, whole: ExportPool) -> Scope:
+    """``scope`` as a script names it. A script has no trial filters, so where
+    they leave out some of the trials the scope covers, the rest are listed,
+    unless they are one participant's or one text's trials."""
+    if isinstance(scope, AllTrials) and scope.ignore_filters:
+        return AllTrials()
+    kept = scoped_trials(filtered.combos, scope)
+    candidates: list[Scope] = [scope]
+    for column, one in (
+        ("participant_id", OneParticipant),
+        (text_column(kept), OneText),
+    ):
+        if column in kept and kept[column].nunique(dropna=False) == 1:
+            candidates.append(one(str(kept[column].iloc[0])))
+    for candidate in candidates:
+        if len(kept) == len(scoped_trials(whole.combos, candidate)):
+            return candidate
+    return SomeTrials(tuple(trial_pairs(kept)))
+
+
+def _code_metadata(options: ExportOptions) -> dict[Grain, MetadataFile]:
+    """The attached metadata tables the bundle writes or names, as files the
+    code reads: under the name each was added with when that is a file's."""
+    patterns = options.path_pattern + options.title_pattern + options.caption_pattern
+    files = {}
+    for grain in Grain:
+        table = _metadata_mod.active(grain)
+        if table is None or table.frame.empty:
+            continue
+        if options.metadata_fields_for(grain) == () and f"{{{grain}s." not in patterns:
+            continue
+        columns = table.id_columns or (table.id_column,)
+        # The loader picks an ID column among all of the file's, and a table can
+        # hold two that would do. Without the file as read, the app's own
+        # column stands for one it may have had.
+        raw = st.session_state.get(grain.raw_key)
+        header = [grain.key] if raw is None else [str(c) for c in raw.columns]
+        header = list(dict.fromkeys([*header, *columns]))
+        named = grain.infer_id_column(
+            pd.DataFrame([[""] * len(header)], columns=header)
+        )
+        file = PurePath(table.source_name).name
+        files[grain] = MetadataFile(
+            (file if PurePath(file).suffix else f"{grain}s.csv",),
+            id_column=None if columns == (named,) else columns,
+            participant_column=table.participant_column,
+        )
+    return files
+
+
+def _names_own_columns(options: ExportOptions) -> bool:
+    """Whether the bundle shows the dataset's own columns: in a table, or in
+    a name, whose pattern can hold any."""
+    patterns = ("path_pattern", "title_pattern", "caption_pattern")
+    defaults = ExportOptions()
+    return options.any_table() or any(
+        getattr(options, name) != getattr(defaults, name) for name in patterns
+    )
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_trial_keys(_frame: pd.DataFrame, fkey: FrameKey) -> set[Any]:
+    """`data.trial_keys`, once per table."""
+    del fkey  # the cache's key for the frame, not read
+    return trial_keys(_frame)
+
+
+def _needs_samples(chosen: pd.DataFrame, whole: ExportPool) -> bool:
+    """Whether some of the ``chosen`` trials are recorded as raw gaze alone."""
+    if whole.raw_gaze.empty:
+        return False
+    recorded = set().union(
+        *(
+            _c_trial_keys(t, frame_fingerprint(t))
+            for t in (whole.words, whole.fixations)
+        )
+    )
+    return not recorded.issuperset(trial_pairs(chosen))
+
+
+def _bundle_code_state(spec: BundleSpec, whole: ExportPool) -> ViewRequest:
+    """The bundle's figure settings as the code writes them: the plot's own
+    screen, eye and font beside the settings every figure is built with."""
+    drawn = st.session_state.get(SNIPPET_STATE_KEY)
+    if not isinstance(drawn, ViewRequest):
+        drawn = ViewRequest()
+    given = spec.figure_settings
+    settings = {
+        **snippet_settings_at_api_defaults(given),
+        "x_field": spec.x_field,
+        "y_field": spec.y_field,
+        "show_raw_gaze": bool(given.get("show_raw_gaze")) and not whole.raw_gaze.empty,
+    }
+    if given.get("show_stimulus_image") and "stimulus_image_opacity" in given:
+        settings["background_image_opacity"] = given["stimulus_image_opacity"]
+    return ViewRequest(
+        settings=settings,
+        canvas=(int(spec.canvas_width), int(spec.canvas_height)),
+        base_font_size=int(spec.base_font_size),
+        font_family=spec.font_family,
+        declared_font_family=drawn.declared_font_family,
+        eye=drawn.eye,
+        illustration_label=str(given.get("illustration_label", "Auto")).lower(),
+    )
+
+
+def _code_notes(
+    spec: BundleSpec, chosen: pd.DataFrame, metadata: Mapping[Grain, MetadataFile]
+) -> tuple[str, ...]:
+    """What the code leaves out of this bundle, and the files it can't name."""
+    settings = spec.figure_settings
+    left_out = [what for what, has in _CODE_LEFT_OUT.items() if has(settings)]
+    if _bundle_picks(settings, chosen):
+        left_out.append("the selected fixations and words")
+    notes = []
+    if left_out:
+        *others, last = left_out
+        listed = f"{', '.join(others)} and {last}" if others else last
+        notes.append(f"The code leaves out {listed}.")
+    if metadata:
+        paths = ", ".join(
+            f"`{path}`" for file in metadata.values() for path in file.paths
+        )
+        notes.append(
+            f"The metadata was added in the app, so the code reads it from {paths}. "
+            "Point it at your own files."
+        )
+    return tuple(notes)
+
+
+def _render_bundle_code(
+    options: ExportOptions, filtered: ExportPool, whole: ExportPool, spec: BundleSpec
+) -> None:
+    """*Code for this bundle*: the Python or the command that writes the same
+    ZIP without the app, while open."""
+    panel = st.expander(
+        "Code for this bundle", key="bulk_export_code", on_change="rerun"
+    )
+    if not panel.open:
+        return
+    from .url_state import bundle_source, snippet_controls
+
+    if whole.raw_gaze.empty:
+        # The table is offered for every dataset, and lists nothing here.
+        options = replace(options, include_raw_gaze=False)
+    with panel:
+        active = whole if options.export_unfiltered else filtered
+        chosen = scoped_trials(active.combos, options.scope)
+        if chosen.empty or not options.path_pattern or not options.writes_anything():
+            st.caption("Choose the trials and files above to see the code.")
+            return
+        python, explicit = snippet_controls(
+            "The compact code lists the choices that differ from the defaults. "
+            "Select this to include the others too.",
+            view="bundle",
+        )
+        scope = _code_scope(options.scope, filtered, whole)
+        if isinstance(scope, SomeTrials):
+            st.caption(
+                f"The code lists the {len(chosen):,} trials that pass your filters."
+            )
+        state = _bundle_code_state(spec, whole)
+        metadata = _code_metadata(options)
+        code = bundle_code(
+            bundle_source(
+                current_dataset_token() or "",
+                whole.words,
+                whole.fixations,
+                keep=_names_own_columns(options),
+            ),
+            state,
+            replace(options, scope=scope),
+            BundleFiles(metadata, samples=_needs_samples(chosen, whole)),
+            explicit=explicit,
+            extra_caveats=_code_notes(spec, chosen, metadata),
+        )
+        st.session_state["_bundle_code_current"] = code
+        for note in code.caveats:
+            st.caption(f"{ICONS['warning']} {note}")
+        if python:
+            _show_code(
+                f"{cite_comment(python=True)}\n# {INSTALL_COMMAND}\n{code.python}",
+                language="python",
+                file_name="export_bundle.py",
+            )
+            return
+        if code.cli_unsupported:
+            st.caption(
+                f"{ICONS['warning']} The `export` command doesn't cover "
+                + ", ".join(code.cli_unsupported)
+                + f". Use the {ICONS['python']} Python code instead."
+            )
+        if code.cli:
+            _show_code(
+                f"{cite_comment(python=False)}\n{INSTALL_COMMAND}\n\n{code.cli}",
+                language="bash",
+                file_name="export_bundle.sh",
+            )
+
+
+#: The most lines of code drawn on the page. The browser slows down on a block
+#: of many thousands, so a longer one is a file to download.
+_CODE_LINES_SHOWN = 2000
+
+
+def _show_code(code: str, *, language: str, file_name: str) -> None:
+    """``code``, scrolling inside its block when it lists many trials."""
+    lines = code.count("\n") + 1
+    if lines > _CODE_LINES_SHOWN:
+        st.caption(f"The code is {lines:,} lines long, so it comes as a file.")
+        st.download_button(
+            "Download the code", code, file_name, key="bulk_export_code_file"
+        )
+        return
+    st.code(code, language=language, height=480 if lines > 40 else "content")
+
+
 @dataclass
 class ExportIndicator:
     """Show one step at a time for a clip or bundle, in the final result's slot."""
@@ -1396,6 +1643,7 @@ def render_bulk_export(
     _handle_interrupted_build(row)
     bundle = _bundle_request(active, spec, options)
     _render_bundle_preview(bundle, options, active, (x_field, y_field))
+    _render_bundle_code(options, filtered, whole, spec)
     sig = (
         *active.keys,
         int(spec.canvas_width),

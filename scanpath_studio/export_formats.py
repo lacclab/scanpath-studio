@@ -23,6 +23,22 @@ TABLE_FORMAT_LABELS: dict[ExportTableFormat, str] = {
     "both": "Both",
 }
 
+#: ``export --formats``' words, as `ExportOptions` fields.
+FORMAT_FIELDS = {
+    "png": "include_png",
+    "tiff": "include_tiff",
+    "svg": "include_svg",
+    "pdf": "include_pdf",
+    "html": "include_html",
+}
+#: ``export --tables``' words, likewise.
+TABLE_FIELDS = {
+    "fixations": "include_fixations",
+    "raw-gaze": "include_raw_gaze",
+    "word-measures": "include_measures",
+    "computed-measures": "include_analysis_family",
+}
+
 
 def table_format(value: object) -> ExportTableFormat:
     """``value`` as a table format: CSV, the default, when it names none."""

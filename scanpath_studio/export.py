@@ -298,8 +298,41 @@ class OneText:
     text: str | None
 
 
+@dataclass(frozen=True)
+class SomeTrials:
+    """The trials listed, whoever read them.
+
+    Attributes:
+        trials: ``(participant, trial)`` id pairs.
+    """
+
+    trials: tuple[tuple[str, str], ...]
+
+    def __post_init__(self) -> None:
+        pairs = tuple(
+            (str(participant), str(trial)) for participant, trial in self.trials
+        )
+        object.__setattr__(self, "trials", pairs)
+
+    def missing_from(self, combos: pd.DataFrame) -> list[tuple[str, str]]:
+        """The listed pairs that are no trial of ``combos``."""
+        present = set(trial_pairs(combos))
+        return [pair for pair in self.trials if pair not in present]
+
+
 #: Which trials of the given frames a bundle covers.
-Scope = AllTrials | OneTrial | OneParticipant | OneText
+Scope = AllTrials | OneTrial | OneParticipant | OneText | SomeTrials
+
+
+def trial_pairs(combos: pd.DataFrame) -> list[tuple[str, str]]:
+    """The ``(participant, trial)`` ids of ``combos`` as text, row by row."""
+    return list(
+        zip(
+            combos["participant_id"].astype(str),
+            combos["trial_id"].astype(str),
+            strict=True,
+        )
+    )
 
 
 def scoped_trials(combos: pd.DataFrame, scope: Scope) -> pd.DataFrame:
@@ -317,6 +350,10 @@ def scoped_trials(combos: pd.DataFrame, scope: Scope) -> pd.DataFrame:
             if text_col is None:
                 return combos.iloc[0:0]
             required = {text_col: text}
+        case SomeTrials(trials=trials):
+            listed = set(trials)
+            picked = [pair in listed for pair in trial_pairs(combos)]
+            return combos[pd.Series(picked, index=combos.index, dtype=bool)]
         case _:
             assert_never(scope)
     for column, value in required.items():
@@ -390,8 +427,9 @@ class ExportOptions:
         scope: The trials the bundle covers:
             [`AllTrials`][scanpath_studio.export.AllTrials],
             [`OneTrial`][scanpath_studio.export.OneTrial],
-            [`OneParticipant`][scanpath_studio.export.OneParticipant] or
-            [`OneText`][scanpath_studio.export.OneText].
+            [`OneParticipant`][scanpath_studio.export.OneParticipant],
+            [`OneText`][scanpath_studio.export.OneText] or
+            [`SomeTrials`][scanpath_studio.export.SomeTrials].
         screens: Which screens of a multipart trial go in, by screen id, one
             id across trials (OneStop's ``"Paragraph"``). ``None`` for every
             screen; a trial showing none of them is left out.
@@ -499,6 +537,15 @@ class ExportOptions:
         """Whether the export builds each trial's figure at all (combined figure
         formats, or the per-layer breakdown)."""
         return bool(self.figure_formats()) or self.separable_layers
+
+    def writes_anything(self) -> bool:
+        """Whether the bundle holds any file of the data at all."""
+        return (
+            self.needs_figure()
+            or self.include_plot_config
+            or self.include_annotations
+            or self.any_table()
+        )
 
     def needs_kaleido(self) -> bool:
         """Whether any figure render goes through Kaleido/Chrome (combined raster
@@ -2331,6 +2378,8 @@ def _scope_lines(
             chosen = f"one participant ({participant})"
         case OneText(text=text):
             chosen = f"one text ({text})"
+        case SomeTrials():
+            chosen = "the trials picked for it"
         case AllTrials(ignore_filters=True):
             chosen = "the whole dataset, ignoring the trial filters"
         case AllTrials():

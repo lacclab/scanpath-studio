@@ -197,6 +197,10 @@ VIEWS = {
         f"scanpath · {name}": (VIEW_SCANPATH, {"single_subtab": _subtab(name)})
         for name in ("Stimulus & context", "Comparisons", "Export", "Share")
     },
+    "scanpath · Export · Code for this bundle": (
+        VIEW_SCANPATH,
+        {"single_subtab": _subtab("Export"), "bulk_export_code": True},
+    ),
     "scanpath · Share · Code · Open it in the app": (
         VIEW_SCANPATH,
         {

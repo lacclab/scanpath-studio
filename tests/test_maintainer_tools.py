@@ -153,13 +153,13 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
     drawn = {}
     draw, read_report = paper_positions.draw, paper_positions.read_report
 
-    def draw_once(trials, out):
+    def draw_once(screens, out):
         if not drawn:
-            drawn.update(draw(trials, out))
+            drawn.update(draw(screens, out))
         return drawn
 
     monkeypatch.setattr(paper_positions, "draw", draw_once)
-    distance, edge = paper_positions.validate(tmp_path, trials=1)
+    distance, edge = paper_positions.validate(tmp_path, screens=3)
     assert 0 < len(distance) and 0 < len(edge)
     assert distance.max() < 0.02 and edge.max() < 0.02
 
@@ -169,9 +169,56 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
         return report.assign(**{c: report[c] + 3 for c in columns})
 
     monkeypatch.setattr(paper_positions, "read_report", shifted)
-    distance, edge = paper_positions.validate(tmp_path, trials=1)
+    distance, edge = paper_positions.validate(tmp_path, screens=3)
     assert distance == pytest.approx(3, abs=0.02)
     assert edge == pytest.approx(3, abs=0.02)
+
+
+@pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")
+def test_made_up_trials_are_drawn_as_made_up_and_a_change_is_noticed(tmp_path):
+    from paper import paper_made_up_trials as check
+
+    tables = check.validate(tmp_path, trials=1)
+    edges, ends = check.EDGES, check.ENDS
+    off = check.largest_difference
+    assert off(tables["fixations"], ["x", "y", "diameter"]) < 0.02
+    assert off(tables["saccades"], ends) < 0.02
+    assert off(tables["fixation_numbers"], ["number", "x"]) < 0.02
+    assert tables["fixation_numbers"]["gap_above_circle"].between(0, 10).all()
+    assert off(tables["word_boxes"], edges) < 0.02
+    heatmap = tables["heatmap"]
+    assert off(heatmap, edges) < 0.02
+    # Colors are saved as whole RGB values, so one reads back slightly off.
+    assert off(heatmap, ["dwell_ms"]) < 0.01 * heatmap["color_bar_top_ms"].iloc[0]
+
+    trial = ("reader1", "trial1")
+    words, fixations = check.make_up_trials()
+    words = words.set_index(check.TRIAL).loc[[trial]].reset_index()
+    fixations = fixations.set_index(check.TRIAL).loc[[trial]].reset_index()
+    svg = (tmp_path / "reader1_trial1.svg").read_text(encoding="utf-8")
+    drawn = check.read_figure(svg, words["screen_width"].iloc[0])
+
+    moved = check.compare(words, fixations.assign(x=fixations["x"] + 1), drawn)
+    assert off(moved["fixations"], ["x"]) == pytest.approx(1, abs=0.02)
+    assert off(moved["saccades"], ends) == pytest.approx(1, abs=0.02)
+    longer = fixations.assign(duration_ms=fixations["duration_ms"] + 100)
+    longer = check.compare(words, longer, drawn)
+    assert off(longer["fixations"], ["diameter"]) > 1
+    assert off(longer["heatmap"], ["dwell_ms"]) > 90
+    wider = check.compare(words.assign(width=words["width"] + 1), fixations, drawn)
+    assert off(wider["word_boxes"], edges) == pytest.approx(1, abs=0.02)
+    seen = "stroke: rgb(108, 117, 125); stroke-opacity: "
+    assert seen + "1;" in svg
+    with pytest.raises(ValueError, match="invisible"):
+        check.read_figure(svg.replace(seen + "1;", seen + "0;"), 1)
+    faded = check.read_figure(
+        svg.replace('style="opacity: 0.5;', 'style="opacity: 0.4;'),
+        words["screen_width"].iloc[0],
+    )
+    faded = check.compare(words, fixations, faded)["heatmap"]
+    assert off(faded, ["dwell_ms"]) > 0.05 * faded["color_bar_top_ms"].iloc[0]
+    with pytest.raises(ValueError, match="Fixations: 29 made up, 30 drawn"):
+        check.compare(words, fixations.iloc[1:], drawn)
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

@@ -1,10 +1,12 @@
 """Compare what Scanpath Studio draws with what EyeLink Data Viewer reports.
 
 Reproduces the position check in the manuscript's Technical Validation section.
-For each of the 24 sample OneStop trials (two participants reading the same 12
-paragraphs), the script saves the figure as SVG (a text file that lists every
-drawn shape), reads the coordinates back and compares them with Data Viewer's
-fixation and interest area reports. All distances are in screen pixels.
+The sample data has 24 OneStop trials: two participants read the same 12
+paragraphs and answered a question about each. For every screen of these trials
+(such as the paragraph and the question), the script saves the figure as SVG (a
+text file that lists every drawn shape), reads the coordinates back and compares
+them with Data Viewer's fixation and interest area reports. All distances are in
+screen pixels.
 
 Nine of the fixations were recorded outside the screen. The SVG lists their
 positions, so they are compared too, but the edge of the figure hides them.
@@ -33,9 +35,9 @@ import pandas as pd
 
 import scanpath_studio as sps
 
-SCREEN = (2560, 1440)  # the screen the paragraphs were shown on, in pixels
+MONITOR = (2560, 1440)  # the size of the display, in pixels
 REPORTS = Path(sps.__file__).parent / "sample_data"
-TRIAL = ["participant_id", "unique_trial_id"]
+SCREEN = ["participant_id", "unique_trial_id", "part"]
 POSITION = ["CURRENT_FIX_X", "CURRENT_FIX_Y"]
 EDGES = ["IA_LEFT", "IA_TOP", "IA_RIGHT", "IA_BOTTOM"]
 
@@ -49,9 +51,8 @@ WIDTH = re.compile(r'viewBox="0 0 ([\d.]+)')
 
 
 def read_report(name: str, order: str) -> pd.DataFrame:
-    """Data Viewer's rows for the paragraph screens, in the order drawn."""
-    report = pd.read_csv(REPORTS / name)
-    return report[report["part"] == "Paragraph"].sort_values([*TRIAL, order])
+    """Data Viewer's rows for every screen, in the order drawn."""
+    return pd.read_csv(REPORTS / name).sort_values([*SCREEN, order])
 
 
 def drawn_positions(svg: str, shape: re.Pattern[str]) -> np.ndarray:
@@ -59,20 +60,20 @@ def drawn_positions(svg: str, shape: re.Pattern[str]) -> np.ndarray:
     width = WIDTH.search(svg)
     if width is None or PLOT_AT_ORIGIN not in svg:
         raise ValueError("The plot must fill the SVG for its coordinates to be read.")
-    return np.array(shape.findall(svg), dtype=float) * SCREEN[0] / float(width[1])
+    return np.array(shape.findall(svg), dtype=float) * MONITOR[0] / float(width[1])
 
 
 def compare(
-    report: pd.DataFrame, columns: list[str], svgs: dict[tuple[str, str], str]
+    report: pd.DataFrame, columns: list[str], svgs: dict[tuple[str, str, str], str]
 ) -> pd.DataFrame:
     """The reported and drawn coordinates of every row, side by side."""
     shape = CIRCLE if columns == POSITION else RECTANGLE
     tables = []
-    for trial, rows in report.groupby(TRIAL):
-        drawn = drawn_positions(svgs[trial], shape)
+    for screen, rows in report.groupby(SCREEN):
+        drawn = drawn_positions(svgs[screen], shape)
         if len(drawn) != len(rows):
-            raise ValueError(f"{trial}: {len(rows)} reported, {len(drawn)} drawn")
-        table = rows[[*TRIAL, *columns]].reset_index(drop=True)
+            raise ValueError(f"{screen}: {len(rows)} reported, {len(drawn)} drawn")
+        table = rows[[*SCREEN, *columns]].reset_index(drop=True)
         table[[f"drawn_{column}" for column in columns]] = drawn
         tables.append(table)
     return pd.concat(tables, ignore_index=True)
@@ -84,36 +85,38 @@ def differences(table: pd.DataFrame, columns: list[str]) -> np.ndarray:
     return drawn - table[columns].to_numpy()
 
 
-def draw(trials: list[tuple[str, str]], out: Path) -> dict[tuple[str, str], str]:
-    """Save each trial's figure as SVG and return the SVG text."""
+def draw(
+    screens: list[tuple[str, str, str]], out: Path
+) -> dict[tuple[str, str, str], str]:
+    """Save each screen's figure as SVG and return the SVG text."""
     data = sps.load_sample_data()
     svgs = {}
-    for participant, trial in trials:
+    for participant, trial, part in screens:
         figure = sps.plot_scanpath(
             data.words,
             data.fixations,
             participant=participant,
             trial=trial,
-            screen="Paragraph",
-            canvas_size=SCREEN,
+            screen=part,
+            canvas_size=MONITOR,
             show_words=True,
             show_saccades=False,
             show_plot_frame=False,
         )
-        path = out / f"{trial}.svg"
+        path = out / f"{trial}_{part}.svg"
         sps.save_figure(figure, path)
-        svgs[participant, trial] = path.read_text(encoding="utf-8")
+        svgs[participant, trial, part] = path.read_text(encoding="utf-8")
     return svgs
 
 
-def validate(out: Path, trials: int | None = None) -> tuple[np.ndarray, np.ndarray]:
+def validate(out: Path, screens: int | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Each fixation's distance and each area's largest edge difference."""
     fixations = read_report("fixations.csv", "CURRENT_FIX_INDEX")
     areas = read_report("ia.csv", "IA_ID")
-    keys = list(fixations.groupby(TRIAL).groups)[:trials]
+    keys = list(fixations.groupby(SCREEN).groups)[:screens]
     svgs = draw(keys, out)
     fixations, areas = (
-        report[pd.MultiIndex.from_frame(report[TRIAL]).isin(keys)]
+        report[pd.MultiIndex.from_frame(report[SCREEN]).isin(keys)]
         for report in (fixations, areas)
     )
     fixation_table = compare(fixations, POSITION, svgs)

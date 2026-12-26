@@ -159,7 +159,7 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
         return drawn
 
     monkeypatch.setattr(paper_positions, "draw", draw_once)
-    distance, edge = paper_positions.validate(tmp_path, screens=1)
+    distance, edge = paper_positions.validate(tmp_path, screens=3)
     assert 0 < len(distance) and 0 < len(edge)
     assert distance.max() < 0.02 and edge.max() < 0.02
 
@@ -169,7 +169,7 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
         return report.assign(**{c: report[c] + 3 for c in columns})
 
     monkeypatch.setattr(paper_positions, "read_report", shifted)
-    distance, edge = paper_positions.validate(tmp_path, screens=1)
+    distance, edge = paper_positions.validate(tmp_path, screens=3)
     assert distance == pytest.approx(3, abs=0.02)
     assert edge == pytest.approx(3, abs=0.02)
 
@@ -207,6 +207,10 @@ def test_made_up_trials_are_drawn_as_made_up_and_a_change_is_noticed(tmp_path):
     assert off(longer["heatmap"], ["dwell_ms"]) > 90
     wider = check.compare(words.assign(width=words["width"] + 1), fixations, drawn)
     assert off(wider["word_boxes"], edges) == pytest.approx(1, abs=0.02)
+    seen = "stroke: rgb(108, 117, 125); stroke-opacity: "
+    assert seen + "1;" in svg
+    with pytest.raises(ValueError, match="invisible"):
+        check.read_figure(svg.replace(seen + "1;", seen + "0;"), 1)
     faded = check.read_figure(
         svg.replace('style="opacity: 0.5;', 'style="opacity: 0.4;'),
         words["screen_width"].iloc[0],

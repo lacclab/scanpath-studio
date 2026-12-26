@@ -234,7 +234,12 @@ def read_figure(svg: str, screen_width: int) -> Drawn:
     is_tint = np.array(["stroke-width: 0px" in style for *_, style in rectangles])
     edges = numbers([edge for *edge, _ in rectangles]) - [left, top, left, top]
     colors = numbers([FILL.findall(style)[0] for *_, style in rectangles])
-    if min(map(float, OPACITY.findall(svg))) == 0:
+    # A word box is seen by its outline, and the heatmap by its fill.
+    unseen = [
+        ("fill-opacity: 0;" if tint else "stroke-opacity: 0;") in style
+        for tint, (*_, style) in zip(is_tint, rectangles, strict=True)
+    ]
+    if any(unseen) or min(map(float, OPACITY.findall(svg))) == 0:
         raise ValueError("The figure has an invisible shape.")
     opacity = numbers([OPACITY.findall(style)[:1] for *_, style in rectangles])
     colors_on_white = opacity * colors + (1 - opacity) * 255

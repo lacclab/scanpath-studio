@@ -5536,6 +5536,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>With <code>--trail-fixations</code>: how many fixations before the current one stay drawn, 0–100 (default: 3; 0 keeps only the current one).</td>
 </tr>
 <tr>
+<td><code>--estimate-onsets</code><br><code>--no-estimate-onsets</code></td>
+<td>switch</td>
+<td>—</td>
+<td>With <code>--animate</code>: play fixations that have no recorded start time at one estimated from the durations and the recorded start times. Without it, a reading that lacks any start time is not replayed.</td>
+</tr>
+<tr>
+<td><code>--fixation-gap-ms</code></td>
+<td><code>MS</code></td>
+<td>—</td>
+<td>With <code>--estimate-onsets</code>: the pause between two fixations when the data has no start times to place them by, 0–1000 ms (default: 0, back to back). Recorded start times stay as they are.</td>
+</tr>
+<tr>
 <td><code>--anim-grid-step-ms</code></td>
 <td><code>MS</code></td>
 <td>—</td>

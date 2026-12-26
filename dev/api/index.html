@@ -8263,6 +8263,14 @@ filter), or B frames holding several trials without <code>trial_b</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
+              <code>MissingOnsetsError</code>
+            –
+          <div class="doc-md-description">
+            <p>Some fixation has no recorded start time and
+<code>estimate_onsets</code> is off. A <code>ValueError</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
               <code>IncomparableScreensError</code>
             –
           <div class="doc-md-description">
@@ -9833,7 +9841,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single replay, Compare + Animate</td>
-<td><code>highlight_current_word</code>, <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code>, <code>trail_fixations</code>, <code>trail_length</code></td>
+<td><code>highlight_current_word</code>, <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code>, <code>trail_fixations</code>, <code>trail_length</code>, <code>estimate_onsets</code>, <code>fixation_gap_ms</code></td>
 </tr>
 <tr>
 <td>Compare, Compare + Animate</td>
@@ -10748,6 +10756,16 @@ subset), or <code>"comparison"</code> for
 <td><code>trail_length</code><br><code>--trail-length</code></td>
 <td><code>3</code></td>
 <td>With <code>--trail-fixations</code>: how many fixations before the current one stay drawn, 0–100.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>estimate_onsets</code><br><code>--no-estimate-onsets</code><br><code>--estimate-onsets</code></td>
+<td><code>False</code></td>
+<td>With <code>--animate</code>: play fixations that have no recorded start time at one estimated from the durations and the recorded start times. Without it, a reading that lacks any start time is not replayed.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>fixation_gap_ms</code><br><code>--fixation-gap-ms</code></td>
+<td><code>0</code></td>
+<td>With <code>--estimate-onsets</code>: the pause between two fixations when the data has no start times to place them by, 0–1000 ms. Recorded start times stay as they are.<br><em>Single replay, Compare + Animate.</em></td>
 </tr>
 </tbody>
 </table>
@@ -13269,7 +13287,7 @@ its <code>fix_index_range</code> and <code>illustration_label</code>, plus <code
 and the replay's <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>,
 <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>,
 <code>fade_opacity</code>, <code>trail_fixations</code>, <code>trail_length</code>,
-<code>playback_speed</code> and <code>autoplay</code>. <code>None</code> leaves the app's own
+<code>estimate_onsets</code>, <code>fixation_gap_ms</code>, <code>playback_speed</code> and <code>autoplay</code>. <code>None</code> leaves the app's own
 value, except where it is a choice of its own (<code>heatmap_metric</code>
 counts fixations, <code>fixation_flags</code> turns them off). A link carries
 no file, so <code>background_image</code> and its size and origin are

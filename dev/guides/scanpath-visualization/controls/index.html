@@ -3095,9 +3095,24 @@ window starts its own clock. With raw gaze, the replay starts at the earlier
 of the first sample and the first recorded fixation.</p>
 <p>Use <strong>Switch to a single static plot</strong> in the data panel to highlight selected
 rows. It stops playback and closes Compare.</p>
+<p><strong>Fixations without start times.</strong> A replay plays each fixation at its recorded
+start time. When some or all are missing, the static figure stays, with a note
+that says how many. Choose <strong>Replay with estimated times</strong> to
+estimate them. The choice stays on until you turn off <strong>Start times</strong> →
+<strong>Estimate missing ones</strong> in Playback settings.</p>
+<p>When a reading has no start times, the estimate comes from the fixation
+durations: fixations play back to back, or with the pause you set under
+<strong>Fixation gap (ms)</strong>. When only some are missing, the recorded ones stay in
+place. A missing one between two recorded ones is placed by the durations, with
+the time left over shared equally between the pauses. Start times that are
+incomplete and out of order are not used. The replay labels each estimated
+time, and a note under it says how they were estimated.</p>
+<p>Estimated times are used only to play the replay. Your data does not change:
+the data panel and exported tables leave a missing start time blank, and no
+measure or chart uses an estimated one.</p>
 <p>For a saccades-only replay, open <strong>Full</strong>, leave <strong>Saccades</strong> on, and turn
 <strong>Fixations</strong> off. Each line appears when the reading reaches its next fixation.
-Turn on <strong>Raw gaze</strong> to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled <strong>Tracking lost</strong>, even when the whole selected window falls inside a blink. If the reading also has fixations, choose <strong>Gaze samples</strong> or <strong>Fixations</strong> beside the arrows. In a comparison, choose the reading whose samples you want to step through. When fixation onsets are missing, fixations play back to back from the first sample. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. <strong>Heatmap</strong> is available in static views. For playback and frame stepping from the
+Turn on <strong>Raw gaze</strong> to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled <strong>Tracking lost</strong>, even when the whole selected window falls inside a blink. If the reading also has fixations, choose <strong>Gaze samples</strong> or <strong>Fixations</strong> beside the arrows. In a comparison, choose the reading whose samples you want to step through. When a reading has no fixation onsets, they play only once you allow estimated times, from the first sample. Their alignment with the samples is then approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. <strong>Heatmap</strong> is available in static views. For playback and frame stepping from the
 keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <strong>Playback settings</strong> in Full for these controls:</p>
 <table>
 <thead>
@@ -3160,8 +3175,16 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <td>How many fixations before the current one stay drawn: 3 by default, 0 keeps only the current one. Link: <code>v=2&amp;trail_length=5</code>; command line: <code>--trail-length 5</code>; Python: <code>trail_length=5</code>.</td>
 </tr>
 <tr>
+<td><strong>Start times</strong> → <strong>Estimate missing ones</strong></td>
+<td>Play fixations that have no recorded start time at an estimated one. Off by default. Link: <code>v=2&amp;estimate_onsets=1</code>; command line: <code>--estimate-onsets</code>; Python: <code>estimate_onsets=True</code>.</td>
+</tr>
+<tr>
+<td><strong>Fixation gap (ms)</strong></td>
+<td>With estimated times, for data without fixation start times: the pause between one fixation's end and the next one's start, 0 by default (back to back). Recorded start times never move, so it is off when they already place every fixation. Link: <code>v=2&amp;fixation_gap_ms=30</code>; command line: <code>--fixation-gap-ms 30</code>; Python: <code>fixation_gap_ms=30</code>.</td>
+</tr>
+<tr>
 <td><strong>Duration</strong></td>
-<td>For information only: the trial's reading time, and how long the video runs at this speed.</td>
+<td>For information only: the trial's reading time, and how long the video runs at this speed. It says so when the time is estimated.</td>
 </tr>
 <tr>
 <td><strong>Smoothness</strong></td>

@@ -53,6 +53,7 @@
 - Corpus Analysis charts the texts themselves: Texts → Text characteristics compares their number of words and the mean of each word feature, such as word length or frequency, with a recipe that redraws the chart. `corpus --overview-spread none` and `plot_corpus_figure(overview_spread="none")` draw one value per group.
 - The color scale menus mark the scales that don't suit amounts: Turbo and Spectral (rainbow) and RdBu (two-sided). Picking one shows the reason under the menu.
 - Raw gaze samples colored by time have a color bar, in seconds since the first sample. Figures that draw raw gaze by time get it by default, which makes them a little wider; turn it off with Raw gaze → Color bar, `--no-raw-gaze-colorbar` or `show_raw_gaze_colorbar=False`.
+- A replay with estimated start times can leave a pause between fixations (Playback settings → Fixation gap), and a note under it says how its timing was estimated. On every surface: `fixation_gap_ms` in a link, a settings file and Python, `--fixation-gap-ms` on the command line.
 
 ### Changed
 
@@ -81,6 +82,8 @@
 - The smoothed heatmap's colors start at zero, as its color bar says, so its lowest areas look slightly darker.
 - Colors that looked alike with a color-vision deficiency are now different: scanpaths C and D in a comparison, the groups of Corpus Analysis, the High contrast palette's saccade types and the unclassified saccades. Share links from version 0.53 or earlier that compare three or four scanpaths open with the new C and D colors.
 - The smoothed heatmap's color bar now shows milliseconds or fixations, and its color range can be fixed to compare trials. A saved range that a smoothed heatmap used to ignore now applies, and its Log scale lifts low values more than before.
+- A replay no longer makes up times silently: when fixations have no recorded start time, the app shows the static figure and asks before it replays them at estimated times, and `render --animate` and `animate_scanpath` need `--estimate-onsets` / `estimate_onsets=True` (`estimate_onsets` in a link or settings file). Older links and scripts that replay such data have to allow it too.
+- When only some fixations have a start time, a replay with estimated times keeps the recorded ones in place and estimates the missing ones between them, instead of laying the whole reading back to back.
 
 ### Removed
 
@@ -143,6 +146,8 @@
 - Scanpaths C and D from the sample data open on the paragraph screen when scanpath B comes from another dataset.
 - The code printed for a comparison under a palette no longer changes the saccade color and line of a scanpath C or D that sets only some of its style.
 - With Auto on, the smoothed heatmap's Blur box shows the blur of the trial on screen; it showed one worked out from the whole dataset, without the raw gaze samples that widen it.
+- Estimated fixation start times are used only to play a replay: the data panel's Onset column is blank where the data has none, a saccade next to such a fixation has a blank duration instead of 0 ms, and *NLD vs time* in Comparisons leaves out trials without a recorded start time for every fixation and says so.
+- A table without fixation start times no longer takes another start time for them, such as the trial's (`TRIAL_START_TIME`), which made its replay show every fixation at once, or a saccade's (`NEXT_SAC_START_TIME`).
 
 ## Release v0.53.0
 

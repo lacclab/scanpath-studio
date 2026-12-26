@@ -68,9 +68,11 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | save_panel_proof                                                                                              | Save a split comparison as an SVG with its manuscript width in millimetres.                                                                                                                                                                                                                                                                 |
 | save_figure_layers                                                                                            | Save a scanpath figure as one file per layer, for editing.                                                                                                                                                                                                                                                                                  |
 | export_bundle                                                                                                 | Write many trials' figures and tables into one ZIP, as the app's Export bundle.                                                                                                                                                                                                                                                             |
+| bundle_code                                                                                                   | Write the API or CLI code that exports many trials' figures.                                                                                                                                                                                                                                                                                |
 | ExportOptions                                                                                                 | What an export bundle holds: the choices of the app's **Export bundle**.                                                                                                                                                                                                                                                                    |
 | AllTrials                                                                                                     | Every trial the bundle is given.                                                                                                                                                                                                                                                                                                            |
 | OneTrial                                                                                                      | One participant's reading of one trial.                                                                                                                                                                                                                                                                                                     |
+| SomeTrials                                                                                                    | The trials listed, whoever read them.                                                                                                                                                                                                                                                                                                       |
 | OneParticipant                                                                                                | Every trial one participant read.                                                                                                                                                                                                                                                                                                           |
 | OneText                                                                                                       | Every reading of one text.                                                                                                                                                                                                                                                                                                                  |
 | **Recovery cache**                                                                                            |                                                                                                                                                                                                                                                                                                                                             |
@@ -1778,6 +1780,8 @@ print(
 )
 ```
 
+For the code that exports many figures at once, see [Export bundles](#export-bundles).
+
 ## Save
 
 ### save_figure
@@ -1905,7 +1909,7 @@ Returns:
 
 ### Export bundles
 
-`export_bundle` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
+`export_bundle` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
 
 ```
 words, fixations = sps.load_sample_data()
@@ -1920,6 +1924,40 @@ sps.export_bundle(
         scope=sps.OneParticipant("l7_183"),
         dataset_name="Sample data",
     ),
+)
+```
+
+The app writes this code for you: set the figure and the bundle there, then copy **Code for this bundle** from the Export bundle panel. `bundle_code` writes the same code without the app, and `scanpath-studio export --print-code` prints it for an `export` command you already have.
+
+```
+print(
+    sps.bundle_code(
+        options=sps.ExportOptions(
+            include_fixations=True,
+            scope=sps.OneParticipant("l7_183"),
+            screens=("Paragraph",),
+        ),
+        show_heatmap=True,
+    )
+)
+```
+
+```
+import scanpath_studio as sps
+
+words, fixations = sps.load_sample_data()
+
+sps.export_bundle(
+    words,
+    fixations,
+    'scanpath_export.zip',
+    options=sps.ExportOptions(
+        include_fixations=True,
+        dataset_name='Sample data',
+        scope=sps.OneParticipant('l7_183'),
+        screens=('Paragraph',),
+    ),
+    show_heatmap=True,
 )
 ```
 
@@ -1972,7 +2010,7 @@ Returns:
 
 Raises:
 
-- `TypeError` – An unknown keyword, or an options.scope that is none of the four.
+- `TypeError` – An unknown keyword, or an options.scope that is none of the five.
 - `ValueError` – Options the app's panel would not offer or the data can't satisfy: a bundle with nothing in it, a scale, resolution or print width out of range, a file name pattern that names no trial field, a scope or screen no trial matches, a metadata field its table lacks, options.include_annotations without annotations, or the computed measures while they are experimental.
 
 Warns:
@@ -1996,6 +2034,69 @@ sps.export_bundle(
         dataset_name="Sample data",
     ),
     show_heatmap=True,
+)
+```
+
+### bundle_code
+
+```
+bundle_code(
+    *,
+    source="demo",
+    source_options=None,
+    options=None,
+    canvas_size=None,
+    base_font_size=16,
+    font_family=None,
+    metadata=None,
+    annotations=None,
+    illustration=False,
+    illustration_label="auto",
+    flavor="python",
+    explicit=False,
+    output="scanpath_export.zip",
+    **figure_overrides,
+)
+```
+
+Write the API or CLI code that exports many trials' figures.
+
+The headless form of **Code for this bundle** in the app's :material/file_export: **Export** → **Export bundle**, and figure_code for more than one figure. It returns the code of an export_bundle call, or of the `scanpath-studio export` command, with the choices that differ from the defaults.
+
+Parameters:
+
+- **`source`** (`str`, default: `'demo'` ) – How the data is loaded, as figure_code takes it.
+- **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments, likewise.
+- **`options`** (`ExportOptions | None`, default: `None` ) – What goes in the bundle, as export_bundle takes it.
+- **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – As export_bundle takes it.
+- **`base_font_size`** (`int`, default: `16` ) – As export_bundle takes it.
+- **`font_family`** (`str | None`, default: `None` ) – As export_bundle takes it.
+- **`metadata`** (`Mapping[str, str | Path] | None`, default: `None` ) – The metadata tables' files, by kind: {"participant": path, "trial": path, "text": path}.
+- **`annotations`** (`str | Path | None`, default: `None` ) – The annotations file, as export_bundle takes it.
+- **`illustration`** (`bool`, default: `False` ) – As export_bundle takes it.
+- **`illustration_label`** (`str`, default: `'auto'` ) – As export_bundle takes it.
+- **`flavor`** (`str`, default: `'python'` ) – "python", "cli", or "both" (separated by a blank line).
+- **`explicit`** (`bool`, default: `False` ) – Write every option at its current value, not only the ones that differ from the defaults.
+- **`output`** (`str`, default: `'scanpath_export.zip'` ) – The ZIP the code writes.
+- **`**figure_overrides`** (`Any`, default: `{}` ) – The figure options, as export_bundle takes them. show_raw_gaze=True loads and draws the raw gaze, as it does unasked for source="raw_gaze".
+
+Returns:
+
+- `str` – The code. What it can't name or do follows as # Note: comments.
+
+Raises:
+
+- `TypeError` – An option export_bundle does not take.
+- `ValueError` – An unknown flavor or kind of metadata, or options that export_bundle refuses.
+
+Examples:
+
+```
+print(
+    sps.bundle_code(
+        options=sps.ExportOptions(scope=sps.OneParticipant("l7_183")),
+        show_heatmap=True,
+    )
 )
 ```
 
@@ -2062,7 +2163,7 @@ Attributes:
 - **`trial_metadata_fields`** (`tuple[str, ...] | None`) – The same for the trial metadata table.
 - **`text_metadata_fields`** (`tuple[str, ...] | None`) – The same for the text metadata table.
 - **`html_self_contained`** (`bool`) – HTML figures embed the plotting library, so they open offline, about 4.8 MB larger each, instead of loading it from cdn.plot.ly.
-- **`scope`** (`Scope`) – The trials the bundle covers: AllTrials, OneTrial, OneParticipant or OneText.
+- **`scope`** (`Scope`) – The trials the bundle covers: AllTrials, OneTrial, OneParticipant, OneText or SomeTrials.
 - **`screens`** (`tuple[str, ...] | None`) – Which screens of a multipart trial go in, by screen id, one id across trials (OneStop's "Paragraph"). None for every screen; a trial showing none of them is left out.
 - **`compact_pngs`** (`bool`) – Compress PNG figures and layers losslessly: the same pixels in a smaller file, for a slower build.
 - **`print_width_mm`** (`float | None`) – Size each PNG, TIFF, SVG and PDF figure to this print width in mm. None keeps each figure's own size.
@@ -2093,6 +2194,26 @@ Attributes:
 
 - **`participant`** (`str | None`) – The participant id. None (nothing picked) matches no trial, as in every scope.
 - **`trial`** (`str | None`) – The trial id.
+
+### SomeTrials
+
+```
+SomeTrials(trials)
+```
+
+The trials listed, whoever read them.
+
+Attributes:
+
+- **`trials`** (`tuple[tuple[str, str], ...]`) – (participant, trial) id pairs.
+
+#### missing_from
+
+```
+missing_from(combos)
+```
+
+The listed pairs that are no trial of `combos`.
 
 ### OneParticipant
 

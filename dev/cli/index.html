@@ -6018,13 +6018,20 @@ Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;do
 <a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-o<span class="w"> </span>bundle.zip<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span>--trial-metadata<span class="w"> </span>trials.csv<span class="w"> </span>--path-pattern<span class="w"> </span><span class="s1">'{trials.condition}/{trial_id}/{artifact}.{ext}'</span><span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">  </span>--heatmap
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>two.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">  </span>--trials<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>l37_273:l37_273_2_2_2_Adv
 </code></pre></div>
 <p>Every trial goes in unless <code>-p</code> (one participant's trials), <code>-p</code> with <code>-t</code>
-(one trial) or <code>--text</code> (one text's readings) narrows it. The figures take the
+(one trial), <code>--text</code> (one text's readings) or <code>--trials</code> (the ones you list,
+as <code>PARTICIPANT:TRIAL</code>) narrows it. The figures take the
 figure flags <a href="#render-flags"><code>render</code></a> takes, spelled the same. HTML figures
 need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
 figure that fails is listed in <code>index.csv</code>, the rest of the bundle is written,
 and the command exits with an error that names it.</p>
+<p>In the app, <strong>Code for this bundle</strong> in the Export bundle panel shows the
+<code>export</code> command for the figure and the choices on screen. <code>--print-code python</code>
+(or <code>cli</code> / <code>both</code>) prints the equivalent code for the command you ran, and
+<code>--print-code-explicit</code> spells out every option in it.</p>
 <p><strong>Options</strong></p>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -6119,6 +6126,12 @@ and the command exits with an error that names it.</p>
 <td>Only the readings of this text.</td>
 </tr>
 <tr>
+<td><code>--trials</code></td>
+<td><code>PARTICIPANT:TRIAL [PARTICIPANT:TRIAL ...]</code></td>
+<td>—</td>
+<td>Only these trials, each its participant and trial IDs with a colon between them (a colon inside the participant ID is written ':').</td>
+</tr>
+<tr>
 <td><code>--screens</code></td>
 <td><code>LIST</code></td>
 <td>—</td>
@@ -6207,6 +6220,33 @@ and the command exits with an error that names it.</p>
 <td>switch</td>
 <td>—</td>
 <td>Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each).</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Code</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--print-code</code></td>
+<td><code>python</code>, <code>cli</code>, <code>both</code></td>
+<td>—</td>
+<td>Print the Python or CLI code that writes this bundle (python, cli or both), then write it as usual.</td>
+</tr>
+<tr>
+<td><code>--print-code-explicit</code></td>
+<td>switch</td>
+<td>—</td>
+<td>With <code>--print-code</code>: write every option, including the ones at their defaults.</td>
 </tr>
 </tbody>
 </table>

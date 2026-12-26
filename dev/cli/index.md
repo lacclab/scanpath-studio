@@ -657,9 +657,13 @@ scanpath-studio export --example -o example.zip --formats html --screens passage
 scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --trial-metadata trials.csv --path-pattern '{trials.condition}/{trial_id}/{artifact}.{ext}' \
   --heatmap
+scanpath-studio export --sample -o two.zip --formats html \
+  --trials l7_183:l7_183_2_1_1_Ele l37_273:l37_273_2_2_2_Adv
 ```
 
-Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one trial) or `--text` (one text's readings) narrows it. The figures take the figure flags [`render`](#render-flags) takes, spelled the same. HTML figures need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A figure that fails is listed in `index.csv`, the rest of the bundle is written, and the command exits with an error that names it.
+Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one trial), `--text` (one text's readings) or `--trials` (the ones you list, as `PARTICIPANT:TRIAL`) narrows it. The figures take the figure flags [`render`](#render-flags) takes, spelled the same. HTML figures need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A figure that fails is listed in `index.csv`, the rest of the bundle is written, and the command exits with an error that names it.
+
+In the app, **Code for this bundle** in the Export bundle panel shows the `export` command for the figure and the choices on screen. `--print-code python` (or `cli` / `both`) prints the equivalent code for the command you ran, and `--print-code-explicit` spells out every option in it.
 
 **Options**
 
@@ -676,12 +680,13 @@ Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one 
 
 **Trials (every trial by default; the app's Trials to include)**
 
-| Option               | Value         | Default | Description                                                                           |
-| -------------------- | ------------- | ------- | ------------------------------------------------------------------------------------- |
-| `-p` `--participant` | `PARTICIPANT` | —       | Only this participant's trials.                                                       |
-| `-t` `--trial`       | `TRIAL`       | —       | Only this trial of the participant -p names.                                          |
-| `--text`             | `TEXT`        | —       | Only the readings of this text.                                                       |
-| `--screens`          | `LIST`        | —       | Only these screens of a multipart trial, comma-separated screen IDs (e.g. Paragraph). |
+| Option               | Value                                       | Default | Description                                                                                                                         |
+| -------------------- | ------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `-p` `--participant` | `PARTICIPANT`                               | —       | Only this participant's trials.                                                                                                     |
+| `-t` `--trial`       | `TRIAL`                                     | —       | Only this trial of the participant -p names.                                                                                        |
+| `--text`             | `TEXT`                                      | —       | Only the readings of this text.                                                                                                     |
+| `--trials`           | `PARTICIPANT:TRIAL [PARTICIPANT:TRIAL ...]` | —       | Only these trials, each its participant and trial IDs with a colon between them (a colon inside the participant ID is written ':'). |
+| `--screens`          | `LIST`                                      | —       | Only these screens of a multipart trial, comma-separated screen IDs (e.g. Paragraph).                                               |
 
 **File names, title and caption**
 
@@ -701,6 +706,13 @@ Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one 
 | `--dpi`                 | `N`                | `300`   | The PNG and TIFF resolution at `--width-mm` (default: 300).                                   |
 | `--compact-png`         | switch             | —       | Compress PNG files losslessly: smaller files, a slower build.                                 |
 | `--html-self-contained` | switch             | —       | Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each). |
+
+**Code**
+
+| Option                  | Value                   | Default | Description                                                                                         |
+| ----------------------- | ----------------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `--print-code`          | `python`, `cli`, `both` | —       | Print the Python or CLI code that writes this bundle (python, cli or both), then write it as usual. |
+| `--print-code-explicit` | switch                  | —       | With `--print-code`: write every option, including the ones at their defaults.                      |
 
 **Input (the sample data, the example study or your own tables, as for render)**
 

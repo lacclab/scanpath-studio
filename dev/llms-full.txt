@@ -445,7 +445,7 @@ Large bundles are kept on temporary disk and download as one ZIP in a new tab. K
 
 Keep each trial's `plot_config.json` for the design, `README.md` for the build details and `index.csv` for the file list and failures. Keep your original data and record its version and the selected trial filters separately.
 
-For a [scripted batch](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#batch-pattern), use the Python recipe in Export and share.
+To run the same export from a script, copy **Code for this bundle** below **Preview bundle contents**. [Code for a bundle](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#code-for-a-bundle) says what it includes.
 
 # Export one figure
 
@@ -617,13 +617,14 @@ Save a figure, export many trials at once, or reuse a view in the app or in code
 
 ## In the app
 
-| Goal                                  | Where                                            |
-| ------------------------------------- | ------------------------------------------------ |
-| Save the figure or replay on screen   | **Export** → **Current figure**                  |
-| Prepare a figure for a paper or slide | **Export** → **Prepare figure for export**       |
-| Export many trials and their tables   | **Export** → **Export bundle**                   |
-| Share a view or copy its code         | **Share** → **Link** or **Code**                 |
-| Reuse the figure settings             | **My presets**, or **Share** → **Settings file** |
+| Goal                                  | Where                                                     |
+| ------------------------------------- | --------------------------------------------------------- |
+| Save the figure or replay on screen   | **Export** → **Current figure**                           |
+| Prepare a figure for a paper or slide | **Export** → **Prepare figure for export**                |
+| Export many trials and their tables   | **Export** → **Export bundle**                            |
+| Get the code that exports many trials | **Export** → **Export bundle** → **Code for this bundle** |
+| Share a view or copy its code         | **Share** → **Link** or **Code**                          |
+| Reuse the figure settings             | **My presets**, or **Share** → **Settings file**          |
 
 To export multiple trials, switch to Full and open **Export bundle**. Essentials offers **Current figure** for the figure or replay on screen.
 
@@ -683,7 +684,11 @@ If a figure fails, the download includes the files that succeeded. With the same
 
 CSV bundles include `columns.json` and an editable `read_csv.R`. In R, set the working directory to the extracted bundle and run `source("read_csv.R")` with the jsonlite package installed. The example preserves reader IDs such as `01` and `1` as text. A blank measurement becomes `NA` and zero stays zero.
 
-From a script, [`export_bundle`](https://lacclab.github.io/scanpath-studio/dev/api/#export-bundles) writes the same bundle, and from the command line [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/dev/cli/#export) does. To save figures one at a time instead, loop over the trial list.
+### Code for a bundle
+
+To export the same bundle from a script, open **Code for this bundle** under **Preview bundle contents** and copy the Python or CLI code. It holds the figure's settings, the trials you chose, the formats, the tables and the file names, and follows them as you change them. If a filter leaves out some trials, the code lists the ones that remain. For a dataset you imported, replace the placeholder file paths with your own. A note names what the code can't repeat, such as a drift correction or fixations you selected in the figure.
+
+The Python code calls [`export_bundle`](https://lacclab.github.io/scanpath-studio/dev/api/#export-bundles) and the command is [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/dev/cli/#export). The command loads the sample data, the example study and your own tables; a public dataset has Python code only. To save figures one at a time instead, loop over the trial list.
 
 Python: one HTML figure per trial
 
@@ -1742,9 +1747,11 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | save_panel_proof                                                                                              | Save a split comparison as an SVG with its manuscript width in millimetres.                                                                                                                                                                                                                                                                 |
 | save_figure_layers                                                                                            | Save a scanpath figure as one file per layer, for editing.                                                                                                                                                                                                                                                                                  |
 | export_bundle                                                                                                 | Write many trials' figures and tables into one ZIP, as the app's Export bundle.                                                                                                                                                                                                                                                             |
+| bundle_code                                                                                                   | Write the API or CLI code that exports many trials' figures.                                                                                                                                                                                                                                                                                |
 | ExportOptions                                                                                                 | What an export bundle holds: the choices of the app's **Export bundle**.                                                                                                                                                                                                                                                                    |
 | AllTrials                                                                                                     | Every trial the bundle is given.                                                                                                                                                                                                                                                                                                            |
 | OneTrial                                                                                                      | One participant's reading of one trial.                                                                                                                                                                                                                                                                                                     |
+| SomeTrials                                                                                                    | The trials listed, whoever read them.                                                                                                                                                                                                                                                                                                       |
 | OneParticipant                                                                                                | Every trial one participant read.                                                                                                                                                                                                                                                                                                           |
 | OneText                                                                                                       | Every reading of one text.                                                                                                                                                                                                                                                                                                                  |
 | **Recovery cache**                                                                                            |                                                                                                                                                                                                                                                                                                                                             |
@@ -3452,6 +3459,8 @@ print(
 )
 ```
 
+For the code that exports many figures at once, see [Export bundles](#export-bundles).
+
 ## Save
 
 ### save_figure
@@ -3579,7 +3588,7 @@ Returns:
 
 ### Export bundles
 
-`export_bundle` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
+`export_bundle` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
 
 ```
 words, fixations = sps.load_sample_data()
@@ -3594,6 +3603,40 @@ sps.export_bundle(
         scope=sps.OneParticipant("l7_183"),
         dataset_name="Sample data",
     ),
+)
+```
+
+The app writes this code for you: set the figure and the bundle there, then copy **Code for this bundle** from the Export bundle panel. `bundle_code` writes the same code without the app, and `scanpath-studio export --print-code` prints it for an `export` command you already have.
+
+```
+print(
+    sps.bundle_code(
+        options=sps.ExportOptions(
+            include_fixations=True,
+            scope=sps.OneParticipant("l7_183"),
+            screens=("Paragraph",),
+        ),
+        show_heatmap=True,
+    )
+)
+```
+
+```
+import scanpath_studio as sps
+
+words, fixations = sps.load_sample_data()
+
+sps.export_bundle(
+    words,
+    fixations,
+    'scanpath_export.zip',
+    options=sps.ExportOptions(
+        include_fixations=True,
+        dataset_name='Sample data',
+        scope=sps.OneParticipant('l7_183'),
+        screens=('Paragraph',),
+    ),
+    show_heatmap=True,
 )
 ```
 
@@ -3646,7 +3689,7 @@ Returns:
 
 Raises:
 
-- `TypeError` – An unknown keyword, or an options.scope that is none of the four.
+- `TypeError` – An unknown keyword, or an options.scope that is none of the five.
 - `ValueError` – Options the app's panel would not offer or the data can't satisfy: a bundle with nothing in it, a scale, resolution or print width out of range, a file name pattern that names no trial field, a scope or screen no trial matches, a metadata field its table lacks, options.include_annotations without annotations, or the computed measures while they are experimental.
 
 Warns:
@@ -3670,6 +3713,69 @@ sps.export_bundle(
         dataset_name="Sample data",
     ),
     show_heatmap=True,
+)
+```
+
+### bundle_code
+
+```
+bundle_code(
+    *,
+    source="demo",
+    source_options=None,
+    options=None,
+    canvas_size=None,
+    base_font_size=16,
+    font_family=None,
+    metadata=None,
+    annotations=None,
+    illustration=False,
+    illustration_label="auto",
+    flavor="python",
+    explicit=False,
+    output="scanpath_export.zip",
+    **figure_overrides,
+)
+```
+
+Write the API or CLI code that exports many trials' figures.
+
+The headless form of **Code for this bundle** in the app's :material/file_export: **Export** → **Export bundle**, and figure_code for more than one figure. It returns the code of an export_bundle call, or of the `scanpath-studio export` command, with the choices that differ from the defaults.
+
+Parameters:
+
+- **`source`** (`str`, default: `'demo'` ) – How the data is loaded, as figure_code takes it.
+- **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments, likewise.
+- **`options`** (`ExportOptions | None`, default: `None` ) – What goes in the bundle, as export_bundle takes it.
+- **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – As export_bundle takes it.
+- **`base_font_size`** (`int`, default: `16` ) – As export_bundle takes it.
+- **`font_family`** (`str | None`, default: `None` ) – As export_bundle takes it.
+- **`metadata`** (`Mapping[str, str | Path] | None`, default: `None` ) – The metadata tables' files, by kind: {"participant": path, "trial": path, "text": path}.
+- **`annotations`** (`str | Path | None`, default: `None` ) – The annotations file, as export_bundle takes it.
+- **`illustration`** (`bool`, default: `False` ) – As export_bundle takes it.
+- **`illustration_label`** (`str`, default: `'auto'` ) – As export_bundle takes it.
+- **`flavor`** (`str`, default: `'python'` ) – "python", "cli", or "both" (separated by a blank line).
+- **`explicit`** (`bool`, default: `False` ) – Write every option at its current value, not only the ones that differ from the defaults.
+- **`output`** (`str`, default: `'scanpath_export.zip'` ) – The ZIP the code writes.
+- **`**figure_overrides`** (`Any`, default: `{}` ) – The figure options, as export_bundle takes them. show_raw_gaze=True loads and draws the raw gaze, as it does unasked for source="raw_gaze".
+
+Returns:
+
+- `str` – The code. What it can't name or do follows as # Note: comments.
+
+Raises:
+
+- `TypeError` – An option export_bundle does not take.
+- `ValueError` – An unknown flavor or kind of metadata, or options that export_bundle refuses.
+
+Examples:
+
+```
+print(
+    sps.bundle_code(
+        options=sps.ExportOptions(scope=sps.OneParticipant("l7_183")),
+        show_heatmap=True,
+    )
 )
 ```
 
@@ -3736,7 +3842,7 @@ Attributes:
 - **`trial_metadata_fields`** (`tuple[str, ...] | None`) – The same for the trial metadata table.
 - **`text_metadata_fields`** (`tuple[str, ...] | None`) – The same for the text metadata table.
 - **`html_self_contained`** (`bool`) – HTML figures embed the plotting library, so they open offline, about 4.8 MB larger each, instead of loading it from cdn.plot.ly.
-- **`scope`** (`Scope`) – The trials the bundle covers: AllTrials, OneTrial, OneParticipant or OneText.
+- **`scope`** (`Scope`) – The trials the bundle covers: AllTrials, OneTrial, OneParticipant, OneText or SomeTrials.
 - **`screens`** (`tuple[str, ...] | None`) – Which screens of a multipart trial go in, by screen id, one id across trials (OneStop's "Paragraph"). None for every screen; a trial showing none of them is left out.
 - **`compact_pngs`** (`bool`) – Compress PNG figures and layers losslessly: the same pixels in a smaller file, for a slower build.
 - **`print_width_mm`** (`float | None`) – Size each PNG, TIFF, SVG and PDF figure to this print width in mm. None keeps each figure's own size.
@@ -3767,6 +3873,26 @@ Attributes:
 
 - **`participant`** (`str | None`) – The participant id. None (nothing picked) matches no trial, as in every scope.
 - **`trial`** (`str | None`) – The trial id.
+
+### SomeTrials
+
+```
+SomeTrials(trials)
+```
+
+The trials listed, whoever read them.
+
+Attributes:
+
+- **`trials`** (`tuple[tuple[str, str], ...]`) – (participant, trial) id pairs.
+
+#### missing_from
+
+```
+missing_from(combos)
+```
+
+The listed pairs that are no trial of `combos`.
 
 ### OneParticipant
 
@@ -4913,9 +5039,13 @@ scanpath-studio export --example -o example.zip --formats html --screens passage
 scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --trial-metadata trials.csv --path-pattern '{trials.condition}/{trial_id}/{artifact}.{ext}' \
   --heatmap
+scanpath-studio export --sample -o two.zip --formats html \
+  --trials l7_183:l7_183_2_1_1_Ele l37_273:l37_273_2_2_2_Adv
 ```
 
-Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one trial) or `--text` (one text's readings) narrows it. The figures take the figure flags [`render`](#render-flags) takes, spelled the same. HTML figures need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A figure that fails is listed in `index.csv`, the rest of the bundle is written, and the command exits with an error that names it.
+Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one trial), `--text` (one text's readings) or `--trials` (the ones you list, as `PARTICIPANT:TRIAL`) narrows it. The figures take the figure flags [`render`](#render-flags) takes, spelled the same. HTML figures need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A figure that fails is listed in `index.csv`, the rest of the bundle is written, and the command exits with an error that names it.
+
+In the app, **Code for this bundle** in the Export bundle panel shows the `export` command for the figure and the choices on screen. `--print-code python` (or `cli` / `both`) prints the equivalent code for the command you ran, and `--print-code-explicit` spells out every option in it.
 
 **Options**
 
@@ -4932,12 +5062,13 @@ Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one 
 
 **Trials (every trial by default; the app's Trials to include)**
 
-| Option               | Value         | Default | Description                                                                           |
-| -------------------- | ------------- | ------- | ------------------------------------------------------------------------------------- |
-| `-p` `--participant` | `PARTICIPANT` | —       | Only this participant's trials.                                                       |
-| `-t` `--trial`       | `TRIAL`       | —       | Only this trial of the participant -p names.                                          |
-| `--text`             | `TEXT`        | —       | Only the readings of this text.                                                       |
-| `--screens`          | `LIST`        | —       | Only these screens of a multipart trial, comma-separated screen IDs (e.g. Paragraph). |
+| Option               | Value                                       | Default | Description                                                                                                                         |
+| -------------------- | ------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `-p` `--participant` | `PARTICIPANT`                               | —       | Only this participant's trials.                                                                                                     |
+| `-t` `--trial`       | `TRIAL`                                     | —       | Only this trial of the participant -p names.                                                                                        |
+| `--text`             | `TEXT`                                      | —       | Only the readings of this text.                                                                                                     |
+| `--trials`           | `PARTICIPANT:TRIAL [PARTICIPANT:TRIAL ...]` | —       | Only these trials, each its participant and trial IDs with a colon between them (a colon inside the participant ID is written ':'). |
+| `--screens`          | `LIST`                                      | —       | Only these screens of a multipart trial, comma-separated screen IDs (e.g. Paragraph).                                               |
 
 **File names, title and caption**
 
@@ -4957,6 +5088,13 @@ Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one 
 | `--dpi`                 | `N`                | `300`   | The PNG and TIFF resolution at `--width-mm` (default: 300).                                   |
 | `--compact-png`         | switch             | —       | Compress PNG files losslessly: smaller files, a slower build.                                 |
 | `--html-self-contained` | switch             | —       | Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each). |
+
+**Code**
+
+| Option                  | Value                   | Default | Description                                                                                         |
+| ----------------------- | ----------------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `--print-code`          | `python`, `cli`, `both` | —       | Print the Python or CLI code that writes this bundle (python, cli or both), then write it as usual. |
+| `--print-code-explicit` | switch                  | —       | With `--print-code`: write every option, including the ones at their defaults.                      |
 
 **Input (the sample data, the example study or your own tables, as for render)**
 
@@ -6133,6 +6271,8 @@ Developed with AI assistance. Cross-check results before publishing.
 - The color scale menus mark the scales that don't suit amounts: Turbo and Spectral (rainbow) and RdBu (two-sided). Picking one shows the reason under the menu.
 - Raw gaze samples colored by time have a color bar, in seconds since the first sample. Figures that draw raw gaze by time get it by default, which makes them a little wider; turn it off with Raw gaze → Color bar, `--no-raw-gaze-colorbar` or `show_raw_gaze_colorbar=False`.
 - A replay with estimated start times can leave a pause between fixations (Playback settings → Fixation gap), and a note under it says how its timing was estimated. On every surface: `fixation_gap_ms` in a link, a settings file and Python, `--fixation-gap-ms` on the command line.
+- Export → Export bundle has Code for this bundle: the Python or command-line code that exports the same trials, figures and tables. `bundle_code()` and `scanpath-studio export --print-code` write it without the app.
+- `export_bundle` takes `scope=SomeTrials([...])` and `scanpath-studio export` takes `--trials PARTICIPANT:TRIAL ...` to export the trials you list.
 
 ### Changed
 
@@ -6227,6 +6367,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - With Auto on, the smoothed heatmap's Blur box shows the blur of the trial on screen; it showed one worked out from the whole dataset, without the raw gaze samples that widen it.
 - Estimated fixation start times are used only to play a replay: the data panel's Onset column is blank where the data has none, a saccade next to such a fixation has a blank duration instead of 0 ms, and *NLD vs time* in Comparisons leaves out trials without a recorded start time for every fixation and says so.
 - A table without fixation start times no longer takes another start time for them, such as the trial's (`TRIAL_START_TIME`), which made its replay show every fixation at once, or a saccade's (`NEXT_SAC_START_TIME`).
+- `scanpath-studio render --print-code` writes the flags that say how your files are read (such as `--missing-code`, `--delimiter`, `--keep-columns`, `--setup-file` and `--screen-size`) into the code. It left them out.
 
 ## Release v0.53.0
 

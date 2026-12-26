@@ -4,13 +4,14 @@ Save a figure, export many trials at once, or reuse a view in the app or in code
 
 ## In the app
 
-| Goal                                  | Where                                            |
-| ------------------------------------- | ------------------------------------------------ |
-| Save the figure or replay on screen   | **Export** → **Current figure**                  |
-| Prepare a figure for a paper or slide | **Export** → **Prepare figure for export**       |
-| Export many trials and their tables   | **Export** → **Export bundle**                   |
-| Share a view or copy its code         | **Share** → **Link** or **Code**                 |
-| Reuse the figure settings             | **My presets**, or **Share** → **Settings file** |
+| Goal                                  | Where                                                     |
+| ------------------------------------- | --------------------------------------------------------- |
+| Save the figure or replay on screen   | **Export** → **Current figure**                           |
+| Prepare a figure for a paper or slide | **Export** → **Prepare figure for export**                |
+| Export many trials and their tables   | **Export** → **Export bundle**                            |
+| Get the code that exports many trials | **Export** → **Export bundle** → **Code for this bundle** |
+| Share a view or copy its code         | **Share** → **Link** or **Code**                          |
+| Reuse the figure settings             | **My presets**, or **Share** → **Settings file**          |
 
 To export multiple trials, switch to Full and open **Export bundle**. Essentials offers **Current figure** for the figure or replay on screen.
 
@@ -70,7 +71,11 @@ If a figure fails, the download includes the files that succeeded. With the same
 
 CSV bundles include `columns.json` and an editable `read_csv.R`. In R, set the working directory to the extracted bundle and run `source("read_csv.R")` with the jsonlite package installed. The example preserves reader IDs such as `01` and `1` as text. A blank measurement becomes `NA` and zero stays zero.
 
-From a script, [`export_bundle`](https://lacclab.github.io/scanpath-studio/dev/api/#export-bundles) writes the same bundle, and from the command line [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/dev/cli/#export) does. To save figures one at a time instead, loop over the trial list.
+### Code for a bundle
+
+To export the same bundle from a script, open **Code for this bundle** under **Preview bundle contents** and copy the Python or CLI code. It holds the figure's settings, the trials you chose, the formats, the tables and the file names, and follows them as you change them. If a filter leaves out some trials, the code lists the ones that remain. For a dataset you imported, replace the placeholder file paths with your own. A note names what the code can't repeat, such as a drift correction or fixations you selected in the figure.
+
+The Python code calls [`export_bundle`](https://lacclab.github.io/scanpath-studio/dev/api/#export-bundles) and the command is [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/dev/cli/#export). The command loads the sample data, the example study and your own tables; a public dataset has Python code only. To save figures one at a time instead, loop over the trial list.
 
 Python: one HTML figure per trial
 

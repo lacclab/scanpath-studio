@@ -13,9 +13,9 @@ Nothing here imports Scanpath Studio: the expected values are calculated below
 from the made-up tables, and the drawn ones are read from the saved file. The
 words' text, and the colors of the circles and lines, are not compared.
 
-The heatmap is drawn opaque, and the word boxes as outlines, so that a word has
-the color of its value on the color bar. The app's default heatmap is half
-transparent, which makes every word lighter than its value on the bar.
+The heatmap is half transparent, as it is by default in the app. A word's color is
+therefore taken as it looks on the white background. The word boxes are drawn as
+outlines, because their fill would lie over the heatmap's colors.
 
 Run from the repo root:
 
@@ -55,7 +55,7 @@ DIAMETERS = (8, 24)
 RENDER = [
     *("--word-boxes", "--fixation-index", "--heatmap", "--no-plot-frame"),
     *("--heatmap-style", "word-boxes", "--heatmap-metric", "duration_ms"),
-    *("--heatmap-opacity", "1", "--word-box-fill-opacity", "0"),
+    *("--heatmap-opacity", "0.5", "--word-box-fill-opacity", "0"),
     *("--marker-size-scale", "sqrt"),
     *("--marker-duration-range", *map(str, DURATIONS)),
     *("--marker-size-range", *map(str, DIAMETERS)),
@@ -236,8 +236,8 @@ def read_figure(svg: str, screen_width: int) -> Drawn:
     colors = numbers([FILL.findall(style)[0] for *_, style in rectangles])
     if min(map(float, OPACITY.findall(svg))) == 0:
         raise ValueError("The figure has an invisible shape.")
-    if any(float(OPACITY.findall(style)[0]) != 1 for *_, style in rectangles):
-        raise ValueError("A transparent color can't be read off the color bar.")
+    opacity = numbers([OPACITY.findall(style)[:1] for *_, style in rectangles])
+    colors_on_white = opacity * colors + (1 - opacity) * 255
     return Drawn(
         centers=circles[:, :2] * scale,
         diameters=2 * circles[:, 2],
@@ -247,7 +247,7 @@ def read_figure(svg: str, screen_width: int) -> Drawn:
         gaps=circle_top - (labels[:, 1] + labels[:, 3]),
         boxes=edges[~is_tint] * scale,
         tints=edges[is_tint] * scale,
-        tint_values=read_color_bar(svg, colors[is_tint]),
+        tint_values=read_color_bar(svg, colors_on_white[is_tint]),
     )
 
 

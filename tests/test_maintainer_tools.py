@@ -153,13 +153,13 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
     drawn = {}
     draw, read_report = paper_positions.draw, paper_positions.read_report
 
-    def draw_once(trials, out):
+    def draw_once(screens, out):
         if not drawn:
-            drawn.update(draw(trials, out))
+            drawn.update(draw(screens, out))
         return drawn
 
     monkeypatch.setattr(paper_positions, "draw", draw_once)
-    distance, edge = paper_positions.validate(tmp_path, trials=1)
+    distance, edge = paper_positions.validate(tmp_path, screens=1)
     assert 0 < len(distance) and 0 < len(edge)
     assert distance.max() < 0.02 and edge.max() < 0.02
 
@@ -169,7 +169,7 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
         return report.assign(**{c: report[c] + 3 for c in columns})
 
     monkeypatch.setattr(paper_positions, "read_report", shifted)
-    distance, edge = paper_positions.validate(tmp_path, trials=1)
+    distance, edge = paper_positions.validate(tmp_path, screens=1)
     assert distance == pytest.approx(3, abs=0.02)
     assert edge == pytest.approx(3, abs=0.02)
 
@@ -189,7 +189,7 @@ def test_made_up_trials_are_drawn_as_made_up_and_a_change_is_noticed(tmp_path):
     heatmap = tables["heatmap"]
     assert off(heatmap, edges) < 0.02
     # Colors are saved as whole RGB values, so one reads back slightly off.
-    assert off(heatmap, ["dwell_ms"]) < 0.004 * heatmap["color_bar_top_ms"].iloc[0]
+    assert off(heatmap, ["dwell_ms"]) < 0.01 * heatmap["color_bar_top_ms"].iloc[0]
 
     trial = ("reader1", "trial1")
     words, fixations = check.make_up_trials()
@@ -207,8 +207,12 @@ def test_made_up_trials_are_drawn_as_made_up_and_a_change_is_noticed(tmp_path):
     assert off(longer["heatmap"], ["dwell_ms"]) > 90
     wider = check.compare(words.assign(width=words["width"] + 1), fixations, drawn)
     assert off(wider["word_boxes"], edges) == pytest.approx(1, abs=0.02)
-    with pytest.raises(ValueError, match="transparent"):
-        check.read_figure(svg.replace("opacity: 1; stroke", "opacity: 0.5; stroke"), 1)
+    faded = check.read_figure(
+        svg.replace('style="opacity: 0.5;', 'style="opacity: 0.4;'),
+        words["screen_width"].iloc[0],
+    )
+    faded = check.compare(words, fixations, faded)["heatmap"]
+    assert off(faded, ["dwell_ms"]) > 0.05 * faded["color_bar_top_ms"].iloc[0]
     with pytest.raises(ValueError, match="Fixations: 29 made up, 30 drawn"):
         check.compare(words, fixations.iloc[1:], drawn)
 

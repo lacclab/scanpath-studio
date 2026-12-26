@@ -1784,7 +1784,21 @@ def _pick(frame: pd.DataFrame, wanted: Field) -> str | None:
         return None
     if wanted.word_key:
         return pick_column(frame, [WORD_KEY]) or pick_column(frame, wanted.candidates)
+    if wanted.key == "timestamp" and wanted.table == TableKind.FIXATIONS:
+        frame = frame[[c for c in frame.columns if not _starts_a_span(c)]]
     return pick_column(frame, wanted.candidates, skip_empty=wanted.skip_empty)
+
+
+#: What a column such as ``TRIAL_START_TIME`` or ``IP_START_TIME`` (an EyeLink
+#: interest period) gives the start of: one time for all the fixations in it.
+_SPANS = frozenset({"trial", "ip", "block", "session", "screen", "page", "recording"})
+
+
+def _starts_a_span(column: object) -> bool:
+    """Whether ``column`` names the start of a span of fixations, so it can't
+    be the start time of each one."""
+    tokens = _col_tokens(column)
+    return any(a in _SPANS and b == "start" for a, b in itertools.pairwise(tokens))
 
 
 def _names_exactly(wanted: Field, column: str) -> bool:

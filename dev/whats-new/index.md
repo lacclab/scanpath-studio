@@ -51,6 +51,8 @@
 - The import warns when fixation start times and durations are not in the same unit, as in older Tobii Pro Lab exports whose `Recording timestamp` is in microseconds, and names the unit to choose.
 - Flagged and tagged fixations and words can be highlighted in the figure, and fixations hidden, with your own shape, color and choice of tags: **Flagged** and **Tagged** in Filters & highlights, and **Flagged words** and **Tagged words** in Word highlights. The highlights are in exports, Compare and Replay; scripts read an annotations file with `add_annotations` or `render --annotations`.
 - Corpus Analysis charts the texts themselves: Texts → Text characteristics compares their number of words and the mean of each word feature, such as word length or frequency, with a recipe that redraws the chart. `corpus --overview-spread none` and `plot_corpus_figure(overview_spread="none")` draw one value per group.
+- The color scale menus mark the scales that don't suit amounts: Turbo and Spectral (rainbow) and RdBu (two-sided). Picking one shows the reason under the menu.
+- Raw gaze samples colored by time have a color bar, in seconds since the first sample. Figures that draw raw gaze by time get it by default, which makes them a little wider; turn it off with Raw gaze → Color bar, `--no-raw-gaze-colorbar` or `show_raw_gaze_colorbar=False`.
 
 ### Changed
 
@@ -77,6 +79,8 @@
 - Highlight markers with an open shape (circle, square, diamond, triangle) are drawn around the fixation instead of inside it, in every view and export.
 - The install page says that an ARM Windows PC needs x64 Python or the Windows installer.
 - The smoothed heatmap's colors start at zero, as its color bar says, so its lowest areas look slightly darker.
+- Colors that looked alike with a color-vision deficiency are now different: scanpaths C and D in a comparison, the groups of Corpus Analysis, the High contrast palette's saccade types and the unclassified saccades. Share links from version 0.53 or earlier that compare three or four scanpaths open with the new C and D colors.
+- The smoothed heatmap's color bar now shows milliseconds or fixations, and its color range can be fixed to compare trials. A saved range that a smoothed heatmap used to ignore now applies, and its Log scale lifts low values more than before.
 
 ### Removed
 
@@ -138,6 +142,7 @@
 - The heatmap's color bar now shows the colors as they look in the figure, at the heatmap's opacity, so a word's color matches its value on the bar.
 - Scanpaths C and D from the sample data open on the paragraph screen when scanpath B comes from another dataset.
 - The code printed for a comparison under a palette no longer changes the saccade color and line of a scanpath C or D that sets only some of its style.
+- With Auto on, the smoothed heatmap's Blur box shows the blur of the trial on screen; it showed one worked out from the whole dataset, without the raw gaze samples that widen it.
 
 ## Release v0.53.0
 

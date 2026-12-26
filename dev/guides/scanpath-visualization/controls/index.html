@@ -3277,7 +3277,7 @@ saved:</p>
 </tr>
 <tr>
 <td>color box</td>
-<td>With <strong>One color</strong>: the fixation marker color. With a number column: the color scale.</td>
+<td>With <strong>One color</strong>: the fixation marker color. With a number column: the color scale, with the same marks as in <strong>Heatmap</strong> → <strong>Colors</strong>.</td>
 </tr>
 <tr>
 <td><strong>Color range and color bar</strong> → <strong>Range</strong></td>
@@ -3530,7 +3530,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 </tr>
 <tr>
 <td><strong>Colors</strong></td>
-<td>Choose the heatmap colors (color scale).</td>
+<td>Choose the heatmap colors (color scale). Most scales go steadily from light to dark or back, which suits amounts such as reading time. The menu marks those that don't: <strong>Turbo</strong> and <strong>Spectral</strong> (rainbow) and <strong>RdBu</strong> (two-sided).</td>
 </tr>
 <tr>
 <td><strong>Smoothing and scale</strong> → <strong>Scale</strong></td>
@@ -3538,7 +3538,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 </tr>
 <tr>
 <td><strong>Smoothing and scale</strong> → <strong>Range</strong></td>
-<td>A word-box legend gives the reading’s dwell-time or count limits. Choose <strong>Use this heatmap range for other trials</strong> under the plot to keep those limits. Smoothed heatmaps scale to each figure’s peak.</td>
+<td>The values at the two ends of the color scale: dwell time (ms) or fixation count. <strong>Auto</strong> runs from 0 to the trial’s highest value. Set the range, or choose <strong>Use this heatmap range for other trials</strong> under the plot, to compare trials on one scale. With <strong>Smoothed</strong>, one fixation counts in full where it landed and fades with distance, and nearby fixations add up.</td>
 </tr>
 <tr>
 <td><strong>Opacity</strong></td>
@@ -3572,6 +3572,10 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 <tr>
 <td><strong>Opacity</strong></td>
 <td>Set the raw gaze sample opacity.</td>
+</tr>
+<tr>
+<td><strong>Color bar</strong> → <strong>Show</strong>, orientation, <strong>Angle</strong>, <strong>Size</strong>, <strong>Thickness</strong>, <strong>Length</strong></td>
+<td>With <strong>By time</strong>: show the color bar, in seconds since the reading’s first sample, or in sample order when timestamps are missing. Set its orientation, label angle and size, thickness and length. A chart whose axis is already the time draws none.</td>
 </tr>
 <tr>
 <td><strong>Legend</strong> → <strong>Show</strong></td>

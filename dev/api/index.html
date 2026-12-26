@@ -9825,7 +9825,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single plot, Single replay</td>
-<td><code>fixation_color</code>, <code>fixation_opacity</code>, <code>hollow_fixations</code>, <code>order_font_color</code>, <code>saccade_color</code>, <code>saccade_style</code>, <code>saccade_width</code>, <code>raw_gaze_color_mode</code>, <code>raw_gaze_color</code>, <code>show_raw_gaze_legend</code></td>
+<td><code>fixation_color</code>, <code>fixation_opacity</code>, <code>hollow_fixations</code>, <code>order_font_color</code>, <code>saccade_color</code>, <code>saccade_style</code>, <code>saccade_width</code>, <code>raw_gaze_color_mode</code>, <code>raw_gaze_color</code>, <code>show_raw_gaze_legend</code>, <code>show_raw_gaze_colorbar</code>, <code>raw_gaze_colorbar_orientation</code>, <code>raw_gaze_colorbar_length</code>, <code>raw_gaze_colorbar_thickness</code>, <code>raw_gaze_colorbar_tickangle</code>, <code>raw_gaze_colorbar_tickfont_size</code></td>
 </tr>
 <tr>
 <td>Single plot, Compare</td>
@@ -10345,6 +10345,36 @@ subset), or <code>"comparison"</code> for
 <td><code>show_raw_gaze_legend</code><br><code>--no-show-raw-gaze-legend</code><br><code>--show-raw-gaze-legend</code></td>
 <td><code>False</code></td>
 <td>Name the raw gaze samples in the legend.<br><em>Single plot, Single replay.</em></td>
+</tr>
+<tr>
+<td><code>show_raw_gaze_colorbar</code><br><code>--no-show-raw-gaze-colorbar</code><br><code>--show-raw-gaze-colorbar</code></td>
+<td><code>True</code></td>
+<td>Draw the color bar of raw gaze samples colored by time.<br><em>Single plot, Single replay.</em></td>
+</tr>
+<tr>
+<td><code>raw_gaze_colorbar_orientation</code><br><code>--raw-gaze-colorbar-orientation</code></td>
+<td><code>'Vertical'</code></td>
+<td>Raw gaze color bar: beside the plot (vertical, default) or below it. One of <code>'Vertical'</code>, <code>'Horizontal'</code>.<br><em>Single plot, Single replay.</em></td>
+</tr>
+<tr>
+<td><code>raw_gaze_colorbar_length</code><br><code>--raw-gaze-colorbar-length</code></td>
+<td><code>None</code></td>
+<td>Raw gaze color bar: length as a share of the plot's side, 0.1–1.0.<br><em>Single plot, Single replay.</em></td>
+</tr>
+<tr>
+<td><code>raw_gaze_colorbar_thickness</code><br><code>--raw-gaze-colorbar-thickness</code></td>
+<td><code>14</code></td>
+<td>Raw gaze color bar: thickness, 4–40 px.<br><em>Single plot, Single replay.</em></td>
+</tr>
+<tr>
+<td><code>raw_gaze_colorbar_tickangle</code><br><code>--raw-gaze-colorbar-tickangle</code></td>
+<td><code>0</code></td>
+<td>Raw gaze color bar: tick-label angle, -90–90.<br><em>Single plot, Single replay.</em></td>
+</tr>
+<tr>
+<td><code>raw_gaze_colorbar_tickfont_size</code><br><code>--raw-gaze-colorbar-tickfont-size</code></td>
+<td><code>12</code></td>
+<td>Raw gaze color bar: tick-label size.<br><em>Single plot, Single replay.</em></td>
 </tr>
 </tbody>
 </table>

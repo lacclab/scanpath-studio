@@ -82,6 +82,8 @@ Hover over a fixation to read its details. Use **+** to zoom in, then drag to mo
 
 [All controls → Plot controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#plot-controls) describes every setting in each menu.
 
+The default settings follow common recommendations for scientific figures: colors that readers with color blindness can tell apart, color scales that go steadily between light and dark, and the same size and color scales for all scanpaths in a figure ([Wilke, 2019](https://clauswilke.com/dataviz/); [Crameri et al., 2020](https://doi.org/10.1038/s41467-020-19160-7)). They are a starting point that you can adapt to your needs.
+
 \[!\[
 
 \](../../assets/workflows/plot-controls_poster.webp)\](../../assets/workflows/plot-controls.mp4)

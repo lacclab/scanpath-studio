@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import dataclasses
 import functools
 import io
 import itertools
@@ -34,6 +35,9 @@ from scanpath_studio import (
     api,
     authored_trials,
     authoring,
+    bundle_snippet,
+    cli,
+    code_snippet,
     cohort_audit,
     context_menu,
     controls,
@@ -84,6 +88,7 @@ from scanpath_studio.data_fields import (
     Place,
     TableKind,
 )
+from scanpath_studio.export_formats import FORMAT_FIELDS, TABLE_FIELDS
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.figure_style import (
     LEGEND_ARRANGEMENTS,
@@ -418,6 +423,51 @@ def test_compare_link_value_round_trips(participant, trial):
     colons and backslashes included."""
     value = url_state.compare_value(participant, trial)
     assert url_state.parse_compare_value(value) == (participant, trial)
+
+
+_IDS = st.text(min_size=1, max_size=8)
+_FIELD_NAMES = st.none() | st.lists(st.text("ab ,-", max_size=4), max_size=3).map(tuple)
+_SCOPES = st.one_of(
+    st.just(export.AllTrials()),
+    st.builds(export.OneParticipant, _IDS),
+    st.builds(export.OneText, _IDS),
+    st.builds(export.OneTrial, _IDS, _IDS),
+    st.lists(st.tuples(_IDS, _IDS), min_size=1, max_size=3).map(export.SomeTrials),
+)
+_BUNDLES = st.builds(
+    export.ExportOptions,
+    **dict.fromkeys(
+        [
+            *FORMAT_FIELDS.values(),
+            *TABLE_FIELDS.values(),
+            *bundle_snippet._SWITCH_FLAGS,
+            "include_plot_config",
+        ],
+        st.booleans(),
+    ),
+    **dict.fromkeys(bundle_snippet._LIST_FLAGS, _FIELD_NAMES),
+    **dict.fromkeys(["title_pattern", "caption_pattern", "dataset_name"], _IDS),
+    table_format=st.sampled_from(["csv", "parquet", "both"]),
+    png_scale=st.sampled_from([1, 2, 3, 4]),
+    print_width_mm=st.none() | st.floats(min_value=20, max_value=400),
+    print_dpi=st.sampled_from([150, 300, 600]),
+    scope=_SCOPES,
+)
+
+
+@given(_BUNDLES, st.booleans())
+def test_the_export_command_asks_for_the_bundle_it_was_written_for(options, explicit):
+    """`scanpath-studio export` reads back the bundle its generated flags
+    describe, the lists it says it can't name aside."""
+    source = code_snippet.SnippetSource(kind=code_snippet.SOURCE_DEMO, label="")
+    unsupported: list[str] = []
+    argv = [
+        *bundle_snippet._scope_cli(options.scope),
+        *bundle_snippet._options_cli(source, options, unsupported, explicit=explicit),
+    ]
+    args = cli._export_parser().parse_args(["--sample", "-o", "bundle.zip", *argv])
+    asked = dataclasses.replace(options, **dict.fromkeys(unsupported))
+    assert cli._export_options(args) == asked
 
 
 @given(st.sampled_from(sorted(url_state.SHAREABLE_SOURCES.items())))

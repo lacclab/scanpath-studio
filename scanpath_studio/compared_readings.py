@@ -143,6 +143,8 @@ class ReadingFiles:
     #: It supplies only sample rows, so a recipe can omit word and fixation
     #: files.
     samples_only: bool = False
+    #: The screen its positions were scaled to, when they are fractions of it.
+    screen_size: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)

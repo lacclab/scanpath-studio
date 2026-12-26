@@ -220,6 +220,7 @@ scanpath_studio/
 │  ├─ corpus_style.py    Streamlit-free: `CorpusStyle`, a Corpus figure's saved layout (titles, ticks, ranges,
 │  │                     legend, mark sizes), read from a recipe and applied to a drawn figure
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
+│  ├─ bundle_snippet.py  the Python / CLI code that writes an export bundle
 │  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
 │  ├─ export_ui.py       the Current figure and Export bundle panels, scope, preview and download controls
 │  ├─ export.py          bulk export (figures + tables, per trial or combined)

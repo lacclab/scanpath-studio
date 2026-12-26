@@ -54,6 +54,8 @@ class ImportSetup:
     merge_character_boxes: bool = False
     #: The recording setup, when the file states its screen.
     recording: SetupSnapshot | None = None
+    #: The file it was read from, when it was read by path.
+    path: str | None = field(default=None, compare=False)
 
     def saved(self, kind: TableKind) -> dict[str, Any] | None:
         """The fields the file maps for ``kind``, or ``None`` when it maps
@@ -114,6 +116,7 @@ def read_setup_file(source: SetupFileLike) -> ImportSetup:
         keep_columns=_kept(config.get("keep_and_filter")),
         merge_character_boxes=_merges(config.get("steps")),
         recording=_recording(config),
+        path=None if isinstance(source, Mapping) else str(source),
     )
 
 

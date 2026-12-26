@@ -276,6 +276,7 @@ STREAMLIT_FREE = frozenset(
         "authored_trials",
         "authoring",
         "axis_style",
+        "bundle_snippet",
         "build_info",
         "bulk_renderer",
         "caller_frames",

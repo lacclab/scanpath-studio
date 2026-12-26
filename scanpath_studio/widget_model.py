@@ -120,11 +120,12 @@ def edit_model(
     widget: Callable[..., _T],
     label: str,
     *,
-    key: str,
+    key: str | tuple[str, str],
     on_change: Callable[[], None] | Literal["ignore"] | None = None,
     **options: object,
 ) -> _T:
-    """Edit a setting shared by several controls, links, files and history."""
+    """Edit a setting shared by several controls, links, files and history. A
+    second control of one setting has a ``(key, view)`` of its own."""
     editor = ModelMenu(owner=() if on_change == "ignore" else None)
     return editor.draw(widget, label, key=key, on_change=on_change, **options)
 

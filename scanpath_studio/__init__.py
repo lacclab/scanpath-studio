@@ -13,6 +13,7 @@ __all__ = [
     "OneText",
     "OneTrial",
     "ScanpathData",
+    "SomeTrials",
     "__version__",
     "add_annotations",
     "add_dataset",
@@ -20,6 +21,7 @@ __all__ = [
     "app_link",
     "attach_stimulus_images",
     "build_authored_scanpath",
+    "bundle_code",
     "cache_status",
     "check_for_updates",
     "choose_eye",
@@ -107,7 +109,14 @@ _DATASET_EXPORTS = {
 }
 # What an export bundle takes: its options, and the trials their scope names.
 _BUNDLE_EXPORTS = frozenset(
-    {"AllTrials", "ExportOptions", "OneParticipant", "OneText", "OneTrial"}
+    {
+        "AllTrials",
+        "ExportOptions",
+        "OneParticipant",
+        "OneText",
+        "OneTrial",
+        "SomeTrials",
+    }
 )
 _API_EXPORTS = (
     (frozenset(__all__) | _HELD_BACK_EXPORTS)

@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, SupportsFloat, TypeGuard, cast
 from urllib.parse import parse_qsl, urlencode
 
@@ -42,10 +44,12 @@ from .code_snippet import (
     SOURCE_ONESTOP,
     SOURCE_SYNTHETIC,
     SOURCE_UNKNOWN,
+    SOURCE_UPLOAD,
     UNKNOWN_SOURCE_NOTE,
     SnippetSource,
     app_code,
     cite_comment,
+    own_columns,
     reproduction_code,
     upload_caveats,
     upload_source,
@@ -3704,6 +3708,34 @@ def _with_stimulus_folder(source: SnippetSource) -> SnippetSource:
     )
 
 
+def _matched_images(folder: str, tables: Iterable[pd.DataFrame]) -> bool:
+    """Whether any row's stimulus image lies in ``folder``. A dataset can have
+    images of its own elsewhere, which stand while the folder matches none."""
+    root = Path(folder).expanduser().resolve()
+    return any(
+        Path(os.path.normpath(str(path))).is_relative_to(root)
+        for table in tables
+        if "image_path" in table
+        for path in table["image_path"].dropna().unique()
+    )
+
+
+def bundle_source(data_choice: str, *tables: pd.DataFrame, keep: bool) -> SnippetSource:
+    """How the export bundle's code loads the open dataset, whose Words and
+    Fixations are ``tables``. Its image folder is named when it matched any of
+    their rows, and with ``keep`` the columns kept at its import are too."""
+    source = _snippet_source(data_choice)
+    folder = _with_stimulus_folder(source)
+    if folder is not source and _matched_images(folder.options["image_root"], tables):
+        source = folder
+    if not keep or source.kind != SOURCE_UPLOAD:
+        return source
+    kept = dict.fromkeys(source.options.get("keep_columns", ()))
+    for table in tables:
+        kept.update(dict.fromkeys(own_columns(table.columns)))
+    return replace(source, options={**source.options, "keep_columns": list(kept)})
+
+
 def _snippet_source(data_choice: str) -> SnippetSource:
     """Describe the loaded data the way a script would have to load it.
 
@@ -3949,22 +3981,23 @@ def _render_code_snippet_body(data_choice: str) -> None:
         _render_figure_code(data_choice, state)
 
 
-def _snippet_controls(explicit_help: str) -> tuple[bool, bool]:
-    """The language and **Show every option**, which both kinds of code share:
-    ``(python, explicit)``."""
+def snippet_controls(explicit_help: str, *, view: str = "") -> tuple[bool, bool]:
+    """The language and **Show every option**, which every panel of code shares:
+    ``(python, explicit)``. ``view`` names a panel other than Share's, whose
+    controls are drawn in the same run."""
     flavor_col, explicit_col = st.columns([2, 3], vertical_alignment="center")
     flavor = edit_model(
         flavor_col.segmented_control,
         "Code language",
         options=_SNIPPET_FLAVORS,
         default=_SNIPPET_FLAVORS[0],
-        key=SNIPPET_FLAVOR_KEY,
+        key=(SNIPPET_FLAVOR_KEY, view),
         label_visibility="collapsed",
     )
     explicit = edit_model(
         explicit_col.checkbox,
         "Show every option",
-        key=SNIPPET_EXPLICIT_KEY,
+        key=(SNIPPET_EXPLICIT_KEY, view),
         help=explicit_help,
     )
     return flavor != _SNIPPET_FLAVORS[1], bool(explicit)
@@ -3979,7 +4012,7 @@ def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
         "**Reproduce this figure in code.** Paste it into a notebook or a "
         "terminal to rebuild this plot without the app."
     )
-    python, explicit = _snippet_controls(
+    python, explicit = snippet_controls(
         "The compact code lists changes that apply to this view. "
         "Select this to include the other figure options at their current values."
     )
@@ -4038,6 +4071,10 @@ def _render_figure_code(data_choice: str, state: ViewRequest) -> None:
             language="python",
         )
     render_cite_button(st, key="share_code", what="the figure this code draws")
+    st.caption(
+        f"{ICONS['info']} For the code that exports many trials, open "
+        "**Export** → **Export bundle** → **Code for this bundle**."
+    )
 
 
 def _app_code_name(data_choice: str) -> str | None:
@@ -4205,7 +4242,7 @@ def _render_app_code(data_choice: str, state: ViewRequest) -> None:
     if name is None:
         st.caption("Save this drawing as a dataset to open it from code.")
         return
-    python, explicit = _snippet_controls(
+    python, explicit = snippet_controls(
         "The compact code lists the settings you changed. The app keeps its last "
         "value for any other. Select this to set the others too."
     )

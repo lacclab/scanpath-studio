@@ -173,6 +173,9 @@ print(
 
 ::: scanpath_studio.api.figure_code
 
+For the code that exports many figures at once, see
+[Export bundles](#export-bundles).
+
 ## Save
 
 ::: scanpath_studio.api.save_figure
@@ -203,7 +206,7 @@ sps.save_publication(recipe, "figure-2.svg")
 `export_bundle` writes many trials' figures and tables into one ZIP: the
 bundle the app's :material/file_export: **Export** → **Export bundle** builds.
 An `ExportOptions` holds the panel's choices, and its `scope` the trials, as
-`AllTrials`, `OneTrial`, `OneParticipant` or `OneText`. Its `dataset_name`,
+`AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`,
 spelled as the app's dataset list spells a public corpus, puts that corpus'
 citation in the bundle's `README.md` and `CITATION.bib`.
 
@@ -223,7 +226,27 @@ sps.export_bundle(
 )
 ```
 
+The app writes this code for you: set the figure and the bundle there, then copy
+**Code for this bundle** from the Export bundle panel. `bundle_code` writes the
+same code without the app, and `scanpath-studio export --print-code` prints it
+for an `export` command you already have.
+
+```python exec="true" source="above" result="python" session="api"
+print(
+    sps.bundle_code(
+        options=sps.ExportOptions(
+            include_fixations=True,
+            scope=sps.OneParticipant("l7_183"),
+            screens=("Paragraph",),
+        ),
+        show_heatmap=True,
+    )
+)
+```
+
 ::: scanpath_studio.api.export_bundle
+
+::: scanpath_studio.api.bundle_code
 
 ::: scanpath_studio.export.ExportOptions
     options:
@@ -232,6 +255,8 @@ sps.export_bundle(
 ::: scanpath_studio.export.AllTrials
 
 ::: scanpath_studio.export.OneTrial
+
+::: scanpath_studio.export.SomeTrials
 
 ::: scanpath_studio.export.OneParticipant
 

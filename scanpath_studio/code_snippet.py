@@ -1047,7 +1047,7 @@ def _figure_kwargs(
 ) -> dict[str, Any]:
     out = {}
     for key, default in defaults.items():
-        if _left_out(key, settings, mode, explicit=explicit):
+        if _left_out(key, settings, explicit=explicit):
             continue
         value = settings[key]
         if key == "fixation_flags_b" and _same_flags(
@@ -1073,17 +1073,12 @@ def _figure_kwargs(
     return out
 
 
-def _left_out(
-    key: str, settings: dict[str, Any], mode: Mode, *, explicit: bool
-) -> bool:
+def _left_out(key: str, settings: dict[str, Any], *, explicit: bool) -> bool:
     """Whether the figure option ``key`` is not written at all: unset,
-    derived, styling nothing drawn, or a range nothing reads."""
+    derived, or styling nothing drawn."""
     if key not in settings or key in _DERIVED_SETTINGS:
         return True
-    if not explicit and _inert(key, settings):
-        return True  # styles nothing that is drawn
-    # Kept for Word boxes, but it pins nothing here.
-    return key == "heatmap_range" and _heatmap_self_scaled(settings, mode)
+    return not explicit and _inert(key, settings)
 
 
 def _style_side_value(
@@ -1261,17 +1256,6 @@ _INERT_WHEN: dict[str, Callable[[dict[str, Any]], bool]] = {
         for key in ("critical_span_style", "highlight_text_color", "span_border_color")
     },
 }
-
-
-def _heatmap_self_scaled(settings: dict[str, Any], mode: Mode) -> bool:
-    """Whether the figure's heatmap ignores ``heatmap_range``: a smoothed style,
-    which scales to its own peak, outside a comparison (always word boxes)."""
-    from .figure_style import SELF_SCALED_HEATMAP_STYLES
-
-    return (
-        mode is not Mode.COMPARISON
-        and settings.get("heatmap_style") in SELF_SCALED_HEATMAP_STYLES
-    )
 
 
 #: The per-scanpath style options → which scanpath each styles.

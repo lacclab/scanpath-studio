@@ -10,12 +10,12 @@
   "options": {}
  },
  "static-default": {
-  "digest": "1f67c3a0f96e6fc29d640021c6c1c330ebaa5ff7d41a75edca2922da1ada40ac",
+  "digest": "b95293b8331be521be7d8aea73cda19d616a08e3c8e8546fff9872498d4ca20f",
   "kind": "static",
   "options": {}
  },
  "static-maximal": {
-  "digest": "0df4848bb350b68da20de98ca0a97cfdb6ead86254f9c604c6ea24b75eb8bf7e",
+  "digest": "45c4d67104cd30dffbb917fa3b92fb2ea382806b20aa0cabe4a4845a8cc7a6c1",
   "kind": "static",
   "options": {
    "color_by": "duration_ms",

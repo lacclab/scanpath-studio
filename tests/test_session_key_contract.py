@@ -369,6 +369,7 @@ def test_deep_link_seeds_frozen_state_keys():
     validated["fixation_colorbar_orientation"] = "Horizontal"
     validated["heatmap_style"] = "Smoothed"
     validated["heatmap_colorbar_orientation"] = "Horizontal"
+    validated["raw_gaze_colorbar_orientation"] = "Horizontal"
     validated["gaze_history"] = "trail"
     validated["marker_size_scale"] = "linear"
     validated["order_label_position"] = "inside"
@@ -597,6 +598,7 @@ def _restore_config_app():
             "heatmap_metric": "duration_ms",
             "show_fixation_colorbar": True,
             "show_heatmap_colorbar": True,
+            "show_raw_gaze_colorbar": True,
             "fixation_colorscale": "Blues",
             "heatmap_colorscale": "Greens",
             "fixation_range": [0, 1],
@@ -633,6 +635,9 @@ def _restore_config_app():
             "heatmap_colorbar_orientation": "Horizontal",
             "heatmap_colorbar_tickangle": -10,
             "heatmap_colorbar_tickfont_size": 14,
+            "raw_gaze_colorbar_orientation": "Horizontal",
+            "raw_gaze_colorbar_tickangle": 20,
+            "raw_gaze_colorbar_tickfont_size": 11,
         },
         "sizing": {
             "marker_size_range": [4, 10],
@@ -836,7 +841,7 @@ def _restore_config_app():
             "coordinate_grid_font_size": 12,
             **{
                 f"{bar}_colorbar_{name}": value
-                for bar in ("fixation", "heatmap")
+                for bar in ("fixation", "heatmap", "raw_gaze")
                 for name, value in (
                     ("thickness", 20),
                     ("length_auto", False),

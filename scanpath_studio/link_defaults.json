@@ -318,5 +318,11 @@
    "raw_gaze_colorbar_tickfont_size": "12",
    "show_raw_gaze_colorbar": "1"
   }
+ },
+ {
+  "settings": {
+   "estimate_onsets": "0",
+   "fixation_gap_ms": "0"
+  }
  }
 ]

@@ -816,9 +816,9 @@ def _saccade_row(
     next_onset = pd.to_numeric(end["timestamp_ms"], errors="coerce")
     duration = max(next_onset - start_end, 0.0)
     peak_velocity = np.nan
-    if not (
-        start.get(TIMESTAMP_SYNTHESIZED, False) or end.get(TIMESTAMP_SYNTHESIZED, False)
-    ):
+    if start.get(TIMESTAMP_SYNTHESIZED, False) or end.get(TIMESTAMP_SYNTHESIZED, False):
+        duration = np.nan
+    else:
         peak_velocity = _peak_sample_speed(gaze, start_end, next_onset)
 
     key = tuple(identity.values())
@@ -880,7 +880,9 @@ def saccade_table(
     ):
         pixels_per_degree = None
     out = []
-    analysis = fixations
+    # A frame without the flag still says which onsets are made up: resolve that
+    # on the whole reading, before any fixation is left out.
+    analysis = with_onset_provenance(fixations)
     if "excluded" in analysis:
         analysis = analysis.loc[~analysis["excluded"].fillna(False).astype(bool)]
     keys = grouping_columns(analysis)
@@ -900,10 +902,7 @@ def saccade_table(
         and {"timestamp_ms", "x", "y"} <= set(raw_gaze)
         and keys == grouping_columns(raw_gaze)
     ):
-        analysis = with_onset_provenance(fixations)
         velocities = _gaze_velocities(raw_gaze, keys, pixels_per_degree)
-    if "excluded" in analysis:
-        analysis = analysis.loc[~analysis["excluded"].fillna(False).astype(bool)]
     for identity, chunk in analysis.groupby(keys, sort=False, dropna=False):
         identity = identity if isinstance(identity, tuple) else (identity,)
         samples_by_eye = velocities.get(identity, {})

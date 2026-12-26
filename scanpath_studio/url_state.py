@@ -102,6 +102,7 @@ from .dataset_identity import (
 )
 from .documents import DocumentError
 from .experimental_setup import format_provenance_param, parse_provenance_param
+from .figure_mode import Mode
 from .figure_style import (
     BACKGROUND_PRESETS,
     COLOR_BARS,
@@ -1680,7 +1681,7 @@ _PLAIN_SECTIONS = {
     "raw_gaze_colorbar_tickfont_size",
     "sizing": "marker_size_scale duration_size_legend order_font_size "
     "order_label_position order_font_color base_font_size",
-    "animation": "gaze_trail_ms grid_step_ms max_frames trail_length",
+    "animation": "gaze_trail_ms grid_step_ms max_frames trail_length fixation_gap_ms",
     "export": "dpi=export_dpi",
     "canvas_px": "width=canvas_width height=canvas_height",
     "axes": "reverse_x reverse_y coordinate_grid coordinate_grid_auto "
@@ -1722,6 +1723,7 @@ _SKIP_LABELS: dict[str, str] = {
     },
     "base_font_size": "figure font size",
     "gaze_trail_ms": "gaze trail",
+    "fixation_gap_ms": "fixation gap",
     "anim_grid_step_ms": "animation frame step",
     "anim_max_frames": "animation frame cap",
     "export_dpi": "DPI",
@@ -2203,7 +2205,13 @@ def _restore_animation(restore: _RestoreContext) -> None:
             animation["gaze_history"],
             "gaze history",
         )
-    for key in ("gaze_hold", "gaze_fade", "highlight_current_word", "trail_fixations"):
+    for key in (
+        "gaze_hold",
+        "gaze_fade",
+        "highlight_current_word",
+        "trail_fixations",
+        "estimate_onsets",
+    ):
         if key in animation:
             try:
                 restore.put("global_" + key, coerce_bool(animation[key]))
@@ -4203,7 +4211,16 @@ def _render_app_code(data_choice: str, state: ViewRequest) -> None:
     )
     code = app_code(
         name,
-        replace(state, settings=_app_code_options(explicit=explicit)),
+        replace(
+            state,
+            # As the link: a replay that is asked for, also while the still
+            # figure stands in for it.
+            mode=Mode.from_flags(
+                animate=bool(st.session_state.get(SINGLE_ANIMATE)),
+                compare=state.mode.compares,
+            ),
+            settings=_app_code_options(explicit=explicit),
+        ),
         _app_code_page(explicit=explicit),
     )
     st.session_state["_app_code_current"] = code

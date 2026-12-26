@@ -143,7 +143,7 @@ def test_the_replay_names_a_span_without_onsets_for_what_it_is():
     assert summary["recorded_clock"] is False
     assert summary["reading_span_ms"] == pytest.approx(1000.0)
     text = tabs._replay_span_text({"": summary})
-    assert text.startswith("Fixation time 1.0 s")
+    assert text.startswith("Estimated time 1.0 s")
     assert "Trial" not in text and "back to back" in text
 
     clocked = unclocked.assign(timestamp_ms=[0.0, 300.0, 600.0, 900.0, 1200.0]).drop(
@@ -154,9 +154,9 @@ def test_the_replay_names_a_span_without_onsets_for_what_it_is():
     assert tabs._replay_span_text({"": recorded}) == "Trial 1.4 s"
     # A co-animation of one of each names each side's span.
     mixed = tabs._replay_span_text({"A": recorded, "B": summary})
-    assert mixed == "**A** trial 1.4 s · **B** fixation time 1.0 s"
+    assert mixed == "**A** trial 1.4 s · **B** estimated time 1.0 s"
     assert tabs._replay_span_text({"A": summary, "B": summary}).startswith(
-        "Fixation time **A** 1.0 s · **B** 1.0 s"
+        "Estimated time **A** 1.0 s · **B** 1.0 s"
     )
 
     words = pd.DataFrame(
@@ -172,8 +172,8 @@ def test_the_replay_names_a_span_without_onsets_for_what_it_is():
         }
     )
     common = dict(canvas_width=800, canvas_height=600, base_font_size=12)
-    fig = make_scanpath_animation(words, unclocked, **common)
-    assert fig.layout.sliders[0].currentvalue.prefix == "Fixation time "
+    fig = make_scanpath_animation(words, unclocked, estimate_onsets=True, **common)
+    assert fig.layout.sliders[0].currentvalue.prefix == "Estimated time "
     fig = make_scanpath_animation(words, clocked, **common)
     assert fig.layout.sliders[0].currentvalue.prefix == "Trial time "
 

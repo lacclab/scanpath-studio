@@ -7,9 +7,10 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import plot_config, tabs, url_state
+from scanpath_studio import measures, plot_config, tabs, url_state
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.compared_readings import ComparedReading, read_compared
+from scanpath_studio.controls import compare_window_keys
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     compare_extra_key,
@@ -82,6 +83,26 @@ def test_the_co_animation_replays_c_and_d(monkeypatch):
     assert len(kwargs["fixations_extra"]) == 2
     assert len(kwargs["settings"].labels_extra) == 2
     assert len(kwargs["settings"].styles_extra) == 2
+
+
+def test_waiting_for_estimated_times_keeps_c_s_window(monkeypatch):
+    """The still figure stands in for a replay that lacks start times; the link,
+    the code and C's filters stay those of the view that was asked for."""
+    monkeypatch.setattr(
+        tabs, "synthesized_onset_mask", lambda f: pd.Series(True, index=f.index)
+    )
+    monkeypatch.setattr(
+        measures, "missing_onsets_text", lambda _readings: "No start times"
+    )
+    at = _open({**FOUR, "tab": "animation"})
+    at.session_state[compare_window_keys(2)[0]] = (11, 13)
+    at.session_state[f"{compare_window_keys(2)[0]}_user_set"] = True
+    at.run()
+    assert any("needs estimated ones" in w.value for w in at.warning)
+    drawn = at.session_state[SNIPPET_STATE_KEY].compare.extras[0]
+    assert drawn.window == (11, 13)
+    shared = at.session_state["_share_selection"]["compare_extras"][0]
+    assert shared.full_window[1] > 13
 
 
 def test_add_and_remove_a_slot():

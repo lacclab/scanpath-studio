@@ -1217,9 +1217,9 @@ def _trial_reading_time_ms(fixations: pd.DataFrame) -> pd.DataFrame:
     Recorded timestamps give the span, last fixation end − first fixation
     start. Without them — no timestamp column, or one normalization numbered
     0, 1, 2, … because the table had no onset (``data.TIMESTAMP_SYNTHESIZED``)
-    — the fixations are laid end to end by their durations, the clock the
-    replay uses (``measures.rebased_fixation_onsets``): an estimate that leaves
-    out every gap between them, so ``reading_time_source`` says so."""
+    — it is the sum of the fixations' durations: an estimate that leaves out
+    every gap between them, so ``reading_time_source`` says so. A reading with
+    only some onsets is summed too."""
     from .data import synthesized_onset_mask
 
     columns = ["reading_time_ms", "reading_time_source"]

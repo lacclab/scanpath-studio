@@ -3366,7 +3366,11 @@ class TestNonFiniteValues:
                 **self._SETTINGS,
             )
         anim = make_scanpath_animation(
-            words, fixations, fixations_b=fixations, **self._SETTINGS
+            words,
+            fixations,
+            fixations_b=fixations,
+            estimate_onsets=True,
+            **self._SETTINGS,
         )
         assert anim.frames
         both_words = pd.concat([words, words.assign(participant_id="q")])

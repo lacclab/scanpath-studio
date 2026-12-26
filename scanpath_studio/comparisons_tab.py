@@ -72,6 +72,7 @@ from scanpath_studio.settings_kinds import MATCH_COLUMN_BOUNDS
 from scanpath_studio.similarity import (
     METRICS,
     compute_similarity_table,
+    has_recorded_onsets,
     nld_by_fixation_index,
     nld_by_time,
 )
@@ -1567,6 +1568,21 @@ def _render_convergence_chart(
     )
 
 
+def _untimed_curves_note(selected: pd.DataFrame, left_out: int, total: int) -> str:
+    """Why *NLD vs time* has no curve for ``left_out`` of ``total`` matches."""
+    if not left_out:
+        return ""
+    if not has_recorded_onsets(selected):
+        return (
+            "**NLD vs time** needs a recorded start time for every fixation, "
+            "and the selected trial lacks some or all of them."
+        )
+    return (
+        f"**NLD vs time** leaves out {left_out} of {total} trials: they lack a "
+        "recorded start time for some or all fixations."
+    )
+
+
 def _render_match_similarity(
     page: _MatchPage,
     table: pd.DataFrame,
@@ -1596,7 +1612,10 @@ def _render_match_similarity(
         card=("comparison_curves", "Drawing the convergence curves"),
     )
     fix_curves = {reading_labels[name]: curve for name, curve in by_fixation.items()}
-    time_curves = {reading_labels[name]: curve for name, curve in by_time.items()}
+    # An empty curve has no recorded time to be drawn over.
+    time_curves = {
+        reading_labels[name]: curve for name, curve in by_time.items() if curve[0]
+    }
 
     conv_cols = st.columns(2)
     with conv_cols[0]:
@@ -1604,9 +1623,14 @@ def _render_match_similarity(
             fix_curves, "Cumulative fixation index", "NLD vs fixation index", screen
         )
     with conv_cols[1]:
-        _render_convergence_chart(
-            time_curves, "Elapsed reading time (s)", "NLD vs time", screen
-        )
+        if time_curves:
+            _render_convergence_chart(
+                time_curves, "Elapsed reading time (s)", "NLD vs time", screen
+            )
+        if note := _untimed_curves_note(
+            page.selected.fixations, len(conv_gens) - len(time_curves), len(conv_gens)
+        ):
+            st.caption(note)
 
 
 def _render_match_pager(

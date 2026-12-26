@@ -637,7 +637,7 @@ def _profile_largest_trial(
     profiler.run(
         "rebased_fixation_onsets",
         ["fix.rebased_onsets"],
-        lambda: measures.rebased_fixation_onsets(trial_fixations),
+        lambda: measures.fixation_clock(trial_fixations),
         rows_in=len(trial_fixations),
         scope="trial",
     )

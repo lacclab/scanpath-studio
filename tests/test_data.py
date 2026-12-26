@@ -376,6 +376,29 @@ class TestProposeWordSchemaMatching:
         assert schema["bottom"] == "BOTTOM_px"
 
 
+@pytest.mark.parametrize(
+    ("columns", "proposed"),
+    [
+        (["TRIAL_START_TIME"], None),
+        (["IP_START_TIME"], None),
+        (["TrialStart"], None),
+        (["trial_onset"], None),
+        (["NEXT_SAC_START_TIME"], None),
+        (["TRIAL_START_TIME", "PREVIOUS_SAC_START_TIME"], None),
+        (["trial_start_ms", "start_x"], None),
+        (["IP_START_TIME", "stimulus_start"], None),
+        (["TRIAL_START_TIME", "fix_start"], "fix_start"),
+        (["fix_start_trial"], "fix_start_trial"),
+        (["TRIAL_START_TIME", "CURRENT_FIX_START"], "CURRENT_FIX_START"),
+    ],
+)
+def test_the_start_of_something_else_is_not_a_fixation_start_time(columns, proposed):
+    """Every fixation of a trial shares its start, so the replay would show
+    them all at once; a saccade's start is near the fixation's end."""
+    frame = pd.DataFrame({"x": [1.0], "y": [2.0], **{c: [5] for c in columns}})
+    assert propose_fix_schema(frame)["timestamp"] == proposed
+
+
 class TestProposeFixSchemaMatching:
     """propose_fix_schema resolves EyeGenBench's harmonized column names.
 

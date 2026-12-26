@@ -66,7 +66,7 @@ from .item_annotations import (
     row_items,
     row_screens,
 )
-from .measures import assign_fixations_to_words, fixation_clock, word_box_rectangles
+from .measures import assign_fixations_to_words, word_box_rectangles
 from .multipart import SCREEN_ID, grouping_columns
 from .phrases_ui import render_aoi_phrase
 from .selection import fixation_names, names_of_words
@@ -129,7 +129,9 @@ _COLUMN_WIDTHS = {
     "Tags": st.column_config.ListColumn(width=110),
     "Word": st.column_config.TextColumn(width=96),
     "Onset (ms)": st.column_config.NumberColumn(
-        "Onset", width=64, help="ms from the first fixation"
+        "Onset",
+        width=64,
+        help="ms from the first recorded onset. Blank where the data has none.",
     ),
     "Screen (ms)": st.column_config.NumberColumn(
         "Screen", width=72, help="Milliseconds since the first fixation on this screen"
@@ -240,7 +242,8 @@ def fixation_table(
     """The fixations in reading order, one row each.
 
     ``#`` is the displayed ``order_in_trial``;
-    ``Onset (ms)`` is from the reading's first fixation (`measures.fixation_clock`).
+    ``Onset (ms)`` counts from the first recorded onset and is blank for a
+    fixation without one: the times a replay estimates stay in the replay.
     A fixation the data gives no word is placed in the word box it falls in,
     as the reading measures place it (`measures.assign_fixations_to_words`).
     ``marks`` are the reading's annotated fixations (:func:`_add_marks`).
@@ -249,23 +252,28 @@ def fixation_table(
     if fixations.empty or "order_in_trial" not in fixations.columns:
         return pd.DataFrame(columns=columns)
     ordered = in_fixation_order(fixations).reset_index(drop=True)
-    onsets, recorded = fixation_clock(ordered)
+    stamp = (
+        chart_axes.recorded_onsets(ordered).astype(float)
+        if "timestamp_ms" in ordered
+        else pd.Series(np.nan, index=ordered.index)
+    )
+    known = stamp.dropna()
+    zero = known.iloc[0] if len(known) else np.nan
     measurements = recorded_fixations(ordered)
     table = pd.DataFrame(
         {
             "#": pd.to_numeric(ordered["order_in_trial"], errors="coerce").astype(
                 "Int64"
             ),
-            "Onset (ms)": np.round(onsets, 1),
+            "Onset (ms)": (stamp - zero).round(1),
             "Duration (ms)": _rounded(measurements.get("duration_ms", pd.Series()), 1),
             "X": _rounded(measurements["x"], 1),
             "Y": _rounded(measurements["y"], 1),
         }
     )
-    if recorded and SCREEN_ID in ordered:
+    if len(known) == len(ordered) and SCREEN_ID in ordered:
         table = table.rename(columns={"Onset (ms)": "Screen (ms)"})
         columns[2] = "Screen (ms)"
-        stamp = chart_axes.recorded_onsets(ordered)
         if chart_axes.SCREEN_START in ordered.attrs:
             table["Screen (ms)"] = (
                 stamp - ordered.attrs[chart_axes.SCREEN_START]
@@ -549,6 +557,8 @@ def _detail(table: str, frame: pd.DataFrame, rows: list[int]) -> str:
         onset = (
             f"{num(rec['Screen (ms)'], ' ms')} on this screen · {num(rec['Trial (ms)'], ' ms')} into the trial"
             if "Screen (ms)" in rec
+            else "no onset recorded"
+            if pd.isna(rec["Onset (ms)"])
             else f"onset {num(rec['Onset (ms)'], ' ms')}"
         )
         return (

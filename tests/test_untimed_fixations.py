@@ -258,4 +258,4 @@ def test_nullable_times_keep_blanks_in_measures_and_pace_replay(dtype):
         "total_fixation_duration_ms"
     ]
     assert totals.loc[1] == 100 and pd.isna(totals.loc[3])
-    api.animate_scanpath(words, fixations)
+    api.animate_scanpath(words, fixations, estimate_onsets=True)

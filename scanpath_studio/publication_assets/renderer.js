@@ -468,6 +468,7 @@ async function capture(source, p) {
             match?.[1] ??
             (/^\d+$/.test(tr.text?.[j]) ? tr.text[j] : null);
           const onset = tr.meta?.publication_onset?.[j];
+          const recorded = tr.meta?.publication_recorded_clock;
           if (order != null)
             events.push({
               x,
@@ -476,7 +477,7 @@ async function capture(source, p) {
               key: tr.meta?.publication_event?.[j] ?? String(order),
               onset,
               spatial: tr.meta?.publication_spatial ?? !!(xa.scaleanchor || ya.scaleanchor),
-              recorded: tr.meta?.publication_recorded_clock,
+              recorded: Array.isArray(recorded) ? recorded[j] : recorded,
               axis: [
                 tr.xaxis + tr.yaxis,
                 tr.meta?.publication_reading || tr.legendgroup,

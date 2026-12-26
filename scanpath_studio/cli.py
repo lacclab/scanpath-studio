@@ -2008,6 +2008,8 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "estimate_onsets",
+        "fixation_gap_ms",
         "anim_grid_step_ms",
         "anim_max_frames",
     )
@@ -5110,12 +5112,13 @@ def _render_replay(
 
     args = run.args
     animation_options = _replay_options(run, overrides, common)
-    if args.all_screens:
-        figures = _render_screens(run, animation_options)
-        return next(iter(figures.values())), figures
     from .experimental_setup import IncomparableScreensError
+    from .plots import MissingOnsetsError
 
     try:
+        if args.all_screens:
+            figures = _render_screens(run, animation_options)
+            return next(iter(figures.values())), figures
         fig = api.animate_scanpath(
             run.words,
             run.fixations,
@@ -5134,6 +5137,12 @@ def _render_replay(
             "needs one screen too. Drop --animate and pass "
             "--compare-layout side-by-side (or stacked) to compare "
             "them in separate panels." + _inferred_screen_hint(args, run.canvas)
+        ) from None
+    except MissingOnsetsError as exc:
+        raise SystemExit(
+            f"{exc.reason} Pass --estimate-onsets to replay them at start times "
+            "estimated from the durations and the recorded start times, or drop "
+            "--animate."
         ) from None
     return fig, None
 
@@ -6913,6 +6922,8 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "fade_fixations",
         "fade_opacity",
         "fix_index_range",
+        "estimate_onsets",
+        "fixation_gap_ms",
         "gaze_history",
         "gaze_trail_ms",
         *SELECTION_STATE_KEYS,

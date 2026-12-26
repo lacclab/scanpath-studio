@@ -3837,6 +3837,8 @@ def animate_scanpath(
         ValueError: An option the replay does not take (the message names the valid
             ones), a style naming ``saccade_classes`` (the replay has no saccade-class
             filter), or B frames holding several trials without ``trial_b``.
+        MissingOnsetsError: Some fixation has no recorded start time and
+            ``estimate_onsets`` is off. A ``ValueError``.
         IncomparableScreensError: B's dataset has a different canvas from A's. A
             ``ValueError``.
     """
@@ -8209,7 +8211,7 @@ def app_link(
             and the replay's ``anim_grid_step_ms``, ``anim_max_frames``,
             ``grow_fixations``, ``fade_fixations``, ``grow_start``,
             ``fade_opacity``, ``trail_fixations``, ``trail_length``,
-            ``playback_speed`` and ``autoplay``. ``None`` leaves the app's own
+            ``estimate_onsets``, ``fixation_gap_ms``, ``playback_speed`` and ``autoplay``. ``None`` leaves the app's own
             value, except where it is a choice of its own (``heatmap_metric``
             counts fixations, ``fixation_flags`` turns them off). A link carries
             no file, so ``background_image`` and its size and origin are

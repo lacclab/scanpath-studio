@@ -1723,13 +1723,28 @@ _GLYPH_DIAMETER_PER_STROKE_PX = 2 * FIXATION_GLYPH_SIZE_SCALE
 _HOLLOW_GLYPHS = {"♥": "♡"}
 
 
-def _publication_events(
-    rows: pd.DataFrame, *, spatial: bool, side: str = "", keys: list[str] | None = None
-) -> dict[str, Any]:
-    """Point identities and displayed-reading times, independent of marker labels."""
-    from .measures import fixation_clock
+def _recorded_flags(recorded: np.ndarray) -> bool | list[bool]:
+    """Which onsets are recorded, for a page script: one flag for the reading,
+    or one per fixation when they differ."""
+    if len(recorded) and recorded.any() and not recorded.all():
+        return [bool(known) for known in recorded]
+    return bool(len(recorded) and recorded.all())
 
-    onsets, recorded = fixation_clock(rows)
+
+def _publication_events(
+    rows: pd.DataFrame,
+    *,
+    spatial: bool,
+    side: str = "",
+    keys: list[str] | None = None,
+    fixation_gap_ms: float = 0.0,
+) -> dict[str, Any]:
+    """Point identities and displayed-reading times, independent of marker labels.
+
+    A replay passes its ``fixation_gap_ms``, so both name one time."""
+    from .measures import reading_clock
+
+    clock = reading_clock(rows, fixation_gap_ms=fixation_gap_ms)
     order = rows.get("order_in_trial")
     if order is None:
         order = pd.Series(range(1, len(rows) + 1))
@@ -1739,8 +1754,8 @@ def _publication_events(
         "publication_event": keys if keys is not None else chart_axes.event_keys(order),
         "publication_order": order.tolist(),
         "publication_spatial": spatial,
-        "publication_onset": onsets.tolist(),
-        "publication_recorded_clock": recorded,
+        "publication_onset": clock.onsets.tolist(),
+        "publication_recorded_clock": _recorded_flags(clock.recorded),
         "publication_reading": side,
     }
 
@@ -7256,6 +7271,7 @@ def _scanpath_anim_specs(
                 onsets=clock.onsets,
                 recorded_clock=clock.all_recorded,
                 recorded_onsets=clock.recorded,
+                recorded_flags=_recorded_flags(clock.recorded),
                 start_ms=clock.start_ms,
                 fixation_gap_ms=fixation_gap_ms,
                 end=float(np.max(clock.onsets + dur.to_numpy())),
@@ -8233,6 +8249,7 @@ def _add_replay_trail(
             spec["ordered"],
             spatial=True,
             side=COMPARE_SIDE_LETTERS[spec["side"]] if dual else "",
+            fixation_gap_ms=spec["fixation_gap_ms"],
         ),
         showlegend=dual and settings.show_legend and not own_entries,
         hovertemplate=(label + "<br>" if dual else "") + hover,

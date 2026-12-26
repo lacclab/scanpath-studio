@@ -1785,20 +1785,39 @@ def _pick(frame: pd.DataFrame, wanted: Field) -> str | None:
     if wanted.word_key:
         return pick_column(frame, [WORD_KEY]) or pick_column(frame, wanted.candidates)
     if wanted.key == "timestamp" and wanted.table == TableKind.FIXATIONS:
-        frame = frame[[c for c in frame.columns if not _starts_a_span(c)]]
+        return _pick_onset(frame, wanted)
     return pick_column(frame, wanted.candidates, skip_empty=wanted.skip_empty)
 
 
-#: What a column such as ``TRIAL_START_TIME`` or ``IP_START_TIME`` (an EyeLink
-#: interest period) gives the start of: one time for all the fixations in it.
-_SPANS = frozenset({"trial", "ip", "block", "session", "screen", "page", "recording"})
+#: What a column such as ``TRIAL_START_TIME``, ``IP_START_TIME`` (an EyeLink
+#: interest period) or ``NEXT_SAC_START_TIME`` gives the start of, when it is
+#: not the fixation's own.
+_OTHER_STARTS = frozenset(
+    {"trial", "ip", "block", "session", "screen", "page", "recording"}
+    | {"sac", "saccade", "blink"}
+)
 
 
-def _starts_a_span(column: object) -> bool:
-    """Whether ``column`` names the start of a span of fixations, so it can't
-    be the start time of each one."""
-    tokens = _col_tokens(column)
-    return any(a in _SPANS and b == "start" for a, b in itertools.pairwise(tokens))
+def _starts_something_else(column: object) -> bool:
+    """Whether ``column`` names the start of a trial, a screen, a saccade, …"""
+    return any(
+        a in _OTHER_STARTS and b in {"start", "onset"}
+        for a, b in itertools.pairwise(_col_tokens(column))
+    )
+
+
+def _pick_onset(frame: pd.DataFrame, wanted: Field) -> str | None:
+    """The column that holds each fixation's start time.
+
+    The start of something else is not it. Once such a column is set aside, a
+    partial match is no longer safe for being the only one, so it must name
+    the fixation."""
+    columns = [c for c in frame.columns if not _starts_something_else(c)]
+    pick = pick_column(frame[columns], wanted.candidates)
+    if pick is None or len(columns) == len(frame.columns):
+        return pick
+    names_fixation = {"fix", "fixation"} & set(_col_tokens(pick))
+    return pick if names_fixation or _names_exactly(wanted, pick) else None
 
 
 def _names_exactly(wanted: Field, column: str) -> bool:
@@ -6953,8 +6972,8 @@ FIX_WORD_ID_MAPPED = "_fix_word_id_mapped"
 #: On a fixation: its `timestamp_ms` was made up by `normalize`
 #: because the table mapped no onset — the reading order 0, 1, 2, …, kept so
 #: fixations still sort, but not a time. Anything that needs elapsed time
-#: (the summaries' reading time and speed, the replay clock) lays the
-#: fixations end to end by their durations instead and says it is an estimate.
+#: (the summaries' reading time and speed, the replay clock) works from the
+#: fixations' durations instead and says it is an estimate.
 TIMESTAMP_SYNTHESIZED = "_timestamp_synthesized"
 #: On a multi-screen row: its `screen_index` was derived from the order the
 #: table first lists its screens, because the mapping gave no screen number —

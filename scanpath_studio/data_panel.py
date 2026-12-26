@@ -66,7 +66,7 @@ from .item_annotations import (
     row_items,
     row_screens,
 )
-from .measures import assign_fixations_to_words, fixation_clock, word_box_rectangles
+from .measures import assign_fixations_to_words, reading_clock, word_box_rectangles
 from .multipart import SCREEN_ID, grouping_columns
 from .phrases_ui import render_aoi_phrase
 from .selection import fixation_names, names_of_words
@@ -74,6 +74,7 @@ from .session_keys import (
     EXPORT_SELECTION,
     SELECTION_READING,
     SELECTION_STATE_KEYS,
+    SINGLE_ANIMATE,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_DATA_PANEL,
 )
@@ -236,11 +237,13 @@ def fixation_table(
     words: pd.DataFrame,
     *,
     marks: Sequence[Mark] = (),
+    fixation_gap_ms: float = 0.0,
 ) -> pd.DataFrame:
     """The fixations in reading order, one row each.
 
     ``#`` is the displayed ``order_in_trial``;
-    ``Onset (ms)`` is from the reading's first fixation (`measures.fixation_clock`).
+    ``Onset (ms)`` is from the reading's first fixation (`measures.reading_clock`), estimated
+    with ``fixation_gap_ms`` where the data records none.
     A fixation the data gives no word is placed in the word box it falls in,
     as the reading measures place it (`measures.assign_fixations_to_words`).
     ``marks`` are the reading's annotated fixations (:func:`_add_marks`).
@@ -249,7 +252,8 @@ def fixation_table(
     if fixations.empty or "order_in_trial" not in fixations.columns:
         return pd.DataFrame(columns=columns)
     ordered = in_fixation_order(fixations).reset_index(drop=True)
-    onsets, recorded = fixation_clock(ordered)
+    clock = reading_clock(ordered, fixation_gap_ms=fixation_gap_ms)
+    onsets, recorded = clock.onsets, clock.all_recorded
     measurements = recorded_fixations(ordered)
     table = pd.DataFrame(
         {
@@ -1632,7 +1636,15 @@ def render_panel(
     with host:
         table = panel_table() or PANEL_FIXATIONS
         frame = (
-            fixation_table(fixations, words, marks=_reading_marks(FIXATIONS, reading))
+            fixation_table(
+                fixations,
+                words,
+                marks=_reading_marks(FIXATIONS, reading),
+                # Beside a replay, the times are the replay's.
+                fixation_gap_ms=st.session_state.get("global_fixation_gap_ms", 0)
+                if st.session_state.get(SINGLE_ANIMATE)
+                else 0,
+            )
             if table == PANEL_FIXATIONS
             else aoi_table(words, marks=_reading_marks(WORDS, reading))
         )

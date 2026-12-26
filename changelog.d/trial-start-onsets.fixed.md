@@ -1,1 +1,1 @@
-A table without fixation start times no longer takes the trial's start time (`TRIAL_START_TIME`, `IP_START_TIME`) for them, which made its replay show every fixation at once.
+A table without fixation start times no longer takes another start time for them, such as the trial's (`TRIAL_START_TIME`), which made its replay show every fixation at once, or a saccade's (`NEXT_SAC_START_TIME`).

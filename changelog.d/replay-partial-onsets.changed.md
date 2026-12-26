@@ -1,1 +1,1 @@
-When only some fixations have a start time, the replay keeps the recorded ones in place and estimates the missing ones between them, instead of playing the whole reading back to back.
+When only some fixations have a start time, the replay and the similarity over reading time keep the recorded ones in place and estimate the missing ones between them, instead of laying the whole reading back to back.

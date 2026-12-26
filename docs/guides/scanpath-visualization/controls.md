@@ -105,7 +105,9 @@ timed from the fixation durations: fixations play back to back, or with the
 pause you set under **Fixation gap (ms)**. When only some are missing,
 the recorded ones stay in place. A missing one between two recorded ones is
 placed by the durations, with the time left over shared equally between the
-pauses. A note under the replay says when its timing is estimated. Your data
+pauses. Start times that are
+incomplete and out of order are not used. A note under the replay says when its
+timing is estimated. Your data
 does not change.
 
 For a saccades-only replay, open **Full**, leave **Saccades** on, and turn
@@ -128,7 +130,7 @@ keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback
 | **Faded opacity** | How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: `v=2&fade_opacity=0.5`; command line: `--fade-opacity 0.5`; Python: `fade_opacity=0.5`. |
 | **Fixation trail** → **Keep only the last** | Keep only the last few fixations before the current one, with their numbers and the saccades between them; older ones disappear as the reading moves on. It works with **Fade**, which then dims the ones kept. Link: `v=2&trail_fixations=1`; command line: `--trail-fixations`; Python: `trail_fixations=True`. |
 | **Fixations kept** | How many fixations before the current one stay drawn: 3 by default, 0 keeps only the current one. Link: `v=2&trail_length=5`; command line: `--trail-length 5`; Python: `trail_length=5`. |
-| **Fixation gap (ms)** | For data without fixation start times: the pause between one fixation's end and the next one's start, 0 by default (back to back). Recorded start times never move, so it is off when every fixation has one. Link: `v=2&fixation_gap_ms=30`; command line: `--fixation-gap-ms 30`; Python: `fixation_gap_ms=30`. |
+| **Fixation gap (ms)** | For data without fixation start times: the pause between one fixation's end and the next one's start, 0 by default (back to back). Recorded start times never move, so it is off when they already place every fixation. Link: `v=2&fixation_gap_ms=30`; command line: `--fixation-gap-ms 30`; Python: `fixation_gap_ms=30`. |
 | **Duration** | For information only: the trial's reading time, and how long the video runs at this speed. It says so when the time is estimated. |
 | **Smoothness** | How smooth the video is: **Coarse**, **Standard** or **Fine**. More frames play more smoothly but take longer to build. Moving either slider below makes it **Custom**. |
 | **Frame timing** → **Frame interval** | Reading time between frames, in ms. |

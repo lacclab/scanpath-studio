@@ -680,6 +680,8 @@ class FixationClock:
     #: Where the clock's zero falls on the data's own clock, or ``None`` when
     #: the data gives no onset to place it by.
     start_ms: float | None
+    #: Some onset follows the fixation gap, not the recorded onsets round it.
+    uses_gap: bool = False
 
     @property
     def all_recorded(self) -> bool:
@@ -723,7 +725,7 @@ def reading_clock(
     steps = paced_durations(ordered_fixations).to_numpy(dtype=float)
     laid = np.concatenate(([0.0], np.cumsum(steps + fixation_gap_ms)[:-1]))
     if not recorded.any():
-        return FixationClock(laid, recorded, None)
+        return FixationClock(laid, recorded, None, uses_gap=n > 1)
     stamps = pd.to_numeric(ordered_fixations["timestamp_ms"], errors="coerce").to_numpy(
         dtype=float
     )
@@ -731,7 +733,7 @@ def reading_clock(
         return FixationClock(stamps - stamps[0], recorded, float(stamps[0]))
     anchors = np.flatnonzero(recorded)
     if (np.diff(stamps[anchors]) < 0).any():
-        return FixationClock(laid, np.zeros(n, dtype=bool), None)
+        return FixationClock(laid, np.zeros(n, dtype=bool), None, uses_gap=True)
     first, last = anchors[0], anchors[-1]
     # Before the first recorded onset and after the last: durations and gap.
     onsets = laid - laid[first] + stamps[first]
@@ -742,7 +744,12 @@ def reading_clock(
             onsets[left + 1 : right] = _onsets_between(
                 stamps[left], stamps[right], steps[left:right]
             )
-    return FixationClock(onsets - onsets[0], recorded, float(onsets[0]))
+    return FixationClock(
+        onsets - onsets[0],
+        recorded,
+        float(onsets[0]),
+        uses_gap=bool(first > 0 or last < n - 1),
+    )
 
 
 def fixation_clock(ordered_fixations: pd.DataFrame) -> tuple[np.ndarray, bool]:

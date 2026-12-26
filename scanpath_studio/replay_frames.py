@@ -260,10 +260,7 @@ def reading(
         ],
         "ids": spec["order_text"],
         "words": assigned_words,
-        # One flag for the reading, or one per fixation when they differ.
-        "recorded": spec["recorded_onsets"].tolist()
-        if spec["recorded_onsets"].any() and not spec["recorded_clock"]
-        else spec["recorded_clock"],
+        "recorded": spec["recorded_flags"],
         "points": [slots[idx] for idx in prefix if idx is not None],
         "saccades": slots.get(spec["idx_sac"]),
         "arrows": slots.get(spec["idx_arrow"]),

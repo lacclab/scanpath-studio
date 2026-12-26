@@ -85,6 +85,35 @@ def test_the_pause_reaches_the_replay_and_its_readout():
     assert spaced_prefix == "Estimated time "
 
 
+def test_the_figure_editor_gets_the_times_the_replay_plays():
+    words, fixations = _untimed()
+    fig, _ = plots.build_scanpath_replay(
+        words,
+        fixations,
+        canvas_width=800,
+        canvas_height=600,
+        base_font_size=16,
+        fixation_gap_ms=30,
+    )
+    run = fig.layout.meta[replay_frames.READINGS][0]
+    events = [t.meta for t in fig.data if t.meta and "publication_onset" in t.meta]
+    assert events
+    for meta in events:
+        assert list(meta["publication_onset"]) == run["times"]
+
+
+def test_the_gap_counts_only_where_it_places_a_fixation():
+    """Moving it rebuilds nothing when the recorded onsets place every one."""
+    interior = _reading([0, _NAN, 500], [100, 200, 50])
+    assert not tabs._replay_uses_gap(interior)
+    assert tabs._replay_uses_gap(_reading([0, 200, _NAN], [100, 200, 50]))
+    assert tabs._replay_uses_gap(_reading([_NAN] * 3, [100, 200, 50]))
+    assert not tabs._replay_uses_gap(_reading([0, 200, 500], [100, 200, 50]))
+    near = measures.reading_clock(interior, fixation_gap_ms=0)
+    far = measures.reading_clock(interior, fixation_gap_ms=500)
+    np.testing.assert_array_equal(near.onsets, far.onsets)
+
+
 def test_a_recorded_replay_ignores_the_pause():
     words, fixations = load_synthetic_data()
     run, prefix = _run(words, fixations)
@@ -137,6 +166,25 @@ def test_the_duration_row_says_how_the_time_was_estimated():
     assert text([0, 200, 500], 100) == "Trial 0.6 s"
 
 
+@pytest.mark.parametrize(
+    ("onsets", "gap", "said"),
+    [
+        ([_NAN] * 3, 0, "back to back from the first sample"),
+        ([_NAN] * 3, 300, "the gaps are the ones you set"),
+        ([1000, _NAN, 1500], 0, "1 of 3 onset times estimated"),
+    ],
+)
+def test_the_duration_row_says_so_beside_raw_gaze_too(onsets, gap, said):
+    gaze = pd.DataFrame({"timestamp_ms": [900.0, 1600.0], "x": [1.0, 2], "y": [1.0, 2]})
+    summary = plots.animation_timeline_summary(
+        [_reading(onsets, [100, 200, 50])],
+        1.0,
+        raw_gaze_list=[gaze],
+        fixation_gap_ms=gap,
+    )
+    assert said in tabs._replay_span_text({"": summary})
+
+
 def test_the_note_under_the_replay_says_which_readings_are_estimated():
     recorded = _reading([0, 200, 500], [100, 200, 50])
     untimed = _reading([_NAN] * 3, [100, 200, 50])
@@ -150,6 +198,8 @@ def test_the_note_under_the_replay_says_which_readings_are_estimated():
     assert note([partial], 0).startswith("1 of 3 fixations have no start time.")
     assert note([recorded, untimed], 0).startswith("Scanpath B has no")
     assert note([untimed, recorded, untimed], 0).startswith("Scanpaths A and C have")
+    backwards = _reading([500, _NAN, 100], [100, 200, 50])
+    assert "incomplete and out of order" in note([backwards], 0)
     unmeasured = _reading([_NAN] * 3, [_NAN] * 3)
     assert "250 ms" in note([unmeasured], 0)
 

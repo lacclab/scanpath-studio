@@ -172,6 +172,12 @@ NON_DEFAULT = {
     "raw_gaze_color": "#666666",
     "raw_gaze_marker_size": 3.0,
     "raw_gaze_opacity": 0.4,
+    "show_raw_gaze_colorbar": False,
+    "raw_gaze_colorbar_orientation": "Horizontal",
+    "raw_gaze_colorbar_tickangle": 45,
+    "raw_gaze_colorbar_tickfont_size": 11,
+    "raw_gaze_colorbar_thickness": 18,
+    "raw_gaze_colorbar_length": 0.6,
     "word_box_color": "#777777",
     "word_box_fill_color": "#888888",
     "word_box_fill_opacity": 0.3,
@@ -419,6 +425,18 @@ _COMPARE = ["--compare-participant", OTHER[0], "--compare-trial", OTHER[1]]
             "heatmap_colorbar_tickfont_size",
             14,
         ),
+        (["--no-raw-gaze-colorbar"], "show_raw_gaze_colorbar", False),
+        (
+            ["--raw-gaze-colorbar-orientation", "horizontal"],
+            "raw_gaze_colorbar_orientation",
+            "Horizontal",
+        ),
+        (["--raw-gaze-colorbar-tickangle", "-30"], "raw_gaze_colorbar_tickangle", -30),
+        (
+            ["--raw-gaze-colorbar-tickfont-size", "14"],
+            "raw_gaze_colorbar_tickfont_size",
+            14,
+        ),
         (
             ["--raw-gaze-color-mode", "one-color"],
             "raw_gaze_color_mode",
@@ -463,8 +481,6 @@ _LAYERS_ON = {
     "show_saccades": True,
     "show_plot_frame": True,
     "critical_span_style": "Mark text",
-    # A smoothed heatmap scales to its own peak, so its range is not written.
-    "heatmap_style": api.figure_options("static")["heatmap_style"],
 }
 
 
@@ -799,6 +815,9 @@ STATIC_FLAGS = [
     "30",
     "--heatmap-colorbar-tickfont-size",
     "14",
+    "--no-raw-gaze-colorbar",
+    "--raw-gaze-colorbar-orientation",
+    "horizontal",
     "--saccade-color-by-direction",
     "--saccade-type-color",
     "regression=#abcdef",
@@ -812,6 +831,7 @@ def test_every_new_static_option_round_trips(monkeypatch, capsys):
         "--no-fit-to-monitor",
         "--no-show-fixation-colorbar",
         "--no-show-heatmap-colorbar",
+        "--no-show-raw-gaze-colorbar",
     ):
         assert flag in printed
     assert "Raw gaze" in {trace.name for trace in first.data}

@@ -205,6 +205,14 @@ class FigureSettings:
     raw_gaze_marker_size: float = 4.0
     raw_gaze_opacity: float = 0.6
     show_raw_gaze_legend: bool = False
+    #: The colour bar of samples coloured "By time", which a plot with a time
+    #: or sample axis leaves out.
+    show_raw_gaze_colorbar: bool = True
+    raw_gaze_colorbar_orientation: str = "Vertical"
+    raw_gaze_colorbar_tickangle: int = 0
+    raw_gaze_colorbar_tickfont_size: int = 12
+    raw_gaze_colorbar_thickness: int = DEFAULT_COLORBAR_THICKNESS
+    raw_gaze_colorbar_length: float | None = None
     critical_span_style: str = "Mark text"
     highlight_column: str | None = None
     #: The tags ``highlight_column="annotation_tags"`` marks; none is any tag.
@@ -628,8 +636,8 @@ def _chart_axis_text(axis: str, direction: str) -> tuple[Field, ...]:
 
 
 def _colorbar_style(bar: str, views: frozenset[Mode]) -> tuple[Field, ...]:
-    """The fixations' (``bar="fixation"``) or the heatmap's colour bar style."""
-    title = f"{bar.capitalize()} color bar:"
+    """The style of one of the `COLOR_BARS`."""
+    title = f"{bar.replace('_', ' ').capitalize()} color bar:"
     return (
         Choice(
             f"{bar}_colorbar_orientation",
@@ -896,6 +904,12 @@ FIELDS: tuple[Field, ...] = (
         views=ONE_SCANPATH,
         help="Name the raw gaze samples in the legend (default: off).",
     ),
+    Switch(
+        "show_raw_gaze_colorbar",
+        views=ONE_SCANPATH,
+        help="Draw the color bar of raw gaze samples colored by time.",
+    ),
+    *_colorbar_style("raw_gaze", ONE_SCANPATH),
     Choice(
         "critical_span_style",
         values=("Mark text", "Mark border", "Underline", "None"),
@@ -1459,7 +1473,7 @@ STYLE_KEY_FIELDS: Mapping[str, str] = MappingProxyType(
 INDEX_LABEL_OPTIONS = ("order_font_size", "order_font_color", "order_label_position")
 #: The fixation markers' and the saccades' opacity.
 MARK_OPACITIES = ("fixation_opacity", "saccade_opacity")
-#: The two colour bars' settings (fixations', heatmap's) and their defaults —
+#: The colour bars' settings (`COLOR_BARS`) and their defaults —
 #: the one list the app's settings dicts and saved config copy them by.
 COLORBAR_DEFAULTS: Mapping[str, Any] = MappingProxyType(
     FigureSettings.defaults(

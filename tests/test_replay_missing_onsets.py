@@ -12,6 +12,7 @@ from scanpath_studio import (
     data_panel,
     measures,
     plots,
+    preprocessing,
     replay_frames,
     similarity,
     tabs,
@@ -90,8 +91,7 @@ def test_the_pause_reaches_the_replay_and_its_readout():
         np.subtract(spaced["times"], run["times"]), 30 * np.arange(len(run["times"]))
     )
     assert run["recorded"] is False and spaced["recorded"] is False
-    assert prefix == "Fixation time "
-    assert spaced_prefix == "Estimated time "
+    assert prefix == spaced_prefix == "Estimated time "
 
 
 def test_the_figure_editor_gets_the_times_the_replay_plays():
@@ -168,7 +168,7 @@ def test_the_duration_row_says_how_the_time_was_estimated():
             {"": plots.animation_timeline_summary([reading], 1.0, fixation_gap_ms=gap)}
         )
 
-    assert text([_NAN] * 3).startswith("Fixation time 0.3 s (no onset times")
+    assert text([_NAN] * 3).startswith("Estimated time 0.3 s (no onset times")
     assert text([_NAN] * 3, 100).startswith("Estimated time 0.6 s (no onset times")
     assert text([0, _NAN, 500]) == (
         "Estimated time 0.6 s (1 of 3 onset times estimated)"
@@ -246,6 +246,18 @@ def test_the_prompt_says_what_is_missing():
     assert ask([untimed]).startswith("This trial has no recorded fixation")
     assert ask([partial]).startswith("1 of 3 fixations have no recorded start time")
     assert ask([recorded, untimed]).startswith("3 of 6 fixations")
+    backwards = _reading([500, _NAN, 100], [100, 200, 50])
+    said = "1 of 3 fixations have no recorded start time, and recorded ones are out of"
+    assert ask([backwards]).startswith(said)
+    assert measures.missing_onsets_text([backwards]).startswith(said)
+
+
+def test_a_saccade_between_untimed_fixations_has_no_duration():
+    table = preprocessing.saccade_table(
+        _reading([0, _NAN, 500, 700], [100, 200, 50, 60])
+    )
+    assert table["duration_ms"].isna().tolist() == [True, True, False]
+    assert table["duration_ms"].iloc[2] == 150
 
 
 @pytest.mark.parametrize("gap", [-1, 1001])
@@ -255,25 +267,30 @@ def test_a_pause_out_of_range_is_refused(gap):
         _run(words, fixations, fixation_gap_ms=gap)
 
 
-def test_the_playback_menu_offers_the_pause_only_without_start_times():
+_TRIALS = ("recorded", "untimed", "second", "third")
+
+
+def _app():
+    """The app on a dataset of a recorded reading and three without start times."""
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio import api
     from scanpath_studio.synthetic import example_import_tables
-    from tests.conftest import APP_SCRIPT, editor_key
+    from tests.conftest import APP_SCRIPT
 
     words, fix = api.load_scanpath_data(*example_import_tables(), names="canonical")
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.query_params["ui"] = "full"
     at.session_state["_datasets"] = {
         "Mixed": {
-            "words": pd.concat(
-                [words.assign(trial_id=trial) for trial in ("recorded", "untimed")]
-            ),
+            "words": pd.concat([words.assign(trial_id=trial) for trial in _TRIALS]),
             "fixations": pd.concat(
                 [
                     fix.assign(trial_id="recorded"),
-                    fix.assign(trial_id="untimed", timestamp_ms=np.nan),
+                    *(
+                        fix.assign(trial_id=trial, timestamp_ms=np.nan)
+                        for trial in _TRIALS[1:]
+                    ),
                 ]
             ),
             "raw_gaze": pd.DataFrame(),
@@ -281,7 +298,13 @@ def test_the_playback_menu_offers_the_pause_only_without_start_times():
         }
     }
     at.session_state["data_source_choice"] = "Mixed"
-    at.run()
+    return at
+
+
+def test_the_playback_menu_offers_the_pause_only_without_start_times():
+    from tests.conftest import editor_key
+
+    at = _app().run()
     at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
 
     def pick(trial):
@@ -316,6 +339,39 @@ def test_the_playback_menu_offers_the_pause_only_without_start_times():
     pick("recorded")
     assert at.session_state["global_fixation_gap_ms"] == 30
     assert notes() == []
+
+
+def _asks(at) -> bool:
+    assert not at.exception
+    return any("needs estimated ones" in w.value for w in at.warning)
+
+
+def test_a_replay_with_every_layer_off_asks_first_too():
+    """The rail turns the fixations on for it, after the view decided."""
+    at = _app()
+    at.session_state["single_trial_id"] = "untimed"
+    at.session_state["single_animate"] = True
+    at.session_state["global_show_fixations"] = False
+    at.session_state["global_show_saccades"] = False
+    assert _asks(at.run())
+    at.button(key="allow_estimated_onsets").click().run()
+    assert not _asks(at)
+
+
+def test_only_the_fixations_in_the_window_are_asked_about():
+    at = _app()
+    fixations = at.session_state["_datasets"]["Mixed"]["fixations"]
+    last = (fixations["trial_id"] == "recorded") & (
+        fixations["order_in_trial"] == fixations["order_in_trial"].max()
+    )
+    fixations.loc[last, "timestamp_ms"] = np.nan
+    fixations.loc[last, data.TIMESTAMP_SYNTHESIZED] = True
+    at.session_state["single_trial_id"] = "recorded"
+    at.session_state["single_animate"] = True
+    assert _asks(at.run())
+    at.session_state["single_fix_range"] = (1, 3)
+    at.session_state["single_fix_range_user_set"] = True
+    assert not _asks(at.run())
 
 
 @pytest.mark.parametrize(

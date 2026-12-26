@@ -192,6 +192,7 @@ from scanpath_studio.fields import (
 )
 from scanpath_studio.figure_defaults import figure_options
 from scanpath_studio.figure_fields import (
+    COLORBAR_DEFAULTS,
     STATIC_COMPARISON_LAYER_STYLES,
     accepted,
 )
@@ -6393,12 +6394,8 @@ def _render_anim_info(
 
 
 #: What a replay's span is called: the trial's duration only when the
-#: data recorded the fixation onsets. Without them the replay lays the
-#: fixations end to end, and that span is the summed fixation time — the chip
-#: table's *Total fixation time* — not how long the trial took. With a pause
-#: between them, or some onsets recorded, it is an estimate of that.
-_REPLAY_SPAN_NAMES = {True: "Trial", False: "Fixation time", None: "Replay span"}
-_ESTIMATED_SPAN = "Estimated time"
+#: data recorded every fixation onset, and an estimate of it otherwise.
+_REPLAY_SPAN_NAMES = {True: "Trial", False: "Estimated time", None: "Replay span"}
 _NO_ONSETS_NOTE = "no onset times, so fixations play back to back"
 
 
@@ -6426,8 +6423,6 @@ def _replay_span_text(parts: dict[str, dict[str, Any]]) -> str:
     labels = {
         label: part.get("time_scope", "Trial")
         if recorded[label]
-        else _ESTIMATED_SPAN
-        if recorded[label] is False and not part["end_to_end"]
         else _REPLAY_SPAN_NAMES[recorded[label]]
         for label, part in parts.items()
     }
@@ -6494,17 +6489,17 @@ def _estimated_readings(
 
 def _estimate_prompt(readings: Sequence[pd.DataFrame | None]) -> str:
     """What a replay lacks, asked before it plays an estimated start time."""
-    known = [f for f in readings if f is not None and not f.empty]
-    missing = sum(int(synthesized_onset_mask(f).sum()) for f in known)
-    if not missing:
+    from scanpath_studio.measures import missing_onsets_text
+
+    known = [in_fixation_order(f) for f in readings if f is not None and not f.empty]
+    lacks = missing_onsets_text(known)
+    if not lacks:
         return ""
-    total = sum(map(len, known))
-    if missing < total:
-        lacks = f"{missing} of {total} fixations have no recorded start time"
-    elif len(known) > 1:
-        lacks = "These trials have no recorded fixation start times"
-    else:
-        lacks = "This trial has no recorded fixation start times"
+    if all(synthesized_onset_mask(f).all() for f in known):
+        lacks = (
+            f"{'These trials have' if len(known) > 1 else 'This trial has'} "
+            "no recorded fixation start times"
+        )
     return f"{lacks}, so a replay needs estimated ones. Your data does not change."
 
 
@@ -6925,6 +6920,13 @@ def _release_animation_task(task_key: tuple[Any, ...]) -> None:
         st.session_state.pop(ANIM_TASK_KEY, None)
 
 
+#: The raw gaze keys a co-replay never reads: its samples take one flat color
+#: per scanpath, so they have no color bar, and its own legend names them.
+_DUAL_UNREAD_RAW_GAZE = {
+    "show_raw_gaze_legend": False,
+    **{name: value for name, value in COLORBAR_DEFAULTS.items() if "raw_gaze" in name},
+    "show_raw_gaze_colorbar": False,
+}
 # The figure-wide marker and saccade look a co-animation never reads (each
 # scanpath draws in its own style), at the builder's defaults.
 _DUAL_UNREAD_STYLE = {
@@ -7256,7 +7258,7 @@ def _plan_replay(
             else {"estimate_onsets": False}
         ),
         # Two readings name their samples with `show_legend` instead.
-        **({"show_raw_gaze_legend": False} if dual else {}),
+        **(_DUAL_UNREAD_RAW_GAZE if dual else {}),
         # A co-animation wears `style_a` / `style_b` (the rail always fills
         # every key), so the figure-wide look is never read — pinned, it can't
         # split the key over a value last set in another mode.
@@ -8811,21 +8813,23 @@ def _cached_static_figure(
 
 
 def _offer_heatmap_range_pin(fig: go.Figure, static_settings: FigureSettings) -> None:
-    """Offer to keep a word heatmap's automatic range for other trials.
+    """Offer to keep a heatmap's automatic range for other trials.
 
     Under the figure, not above it: a button that comes with the heatmap
     would push the figure down as the heatmap is switched on."""
     if not static_settings.show_heatmap or static_settings.heatmap_range is not None:
         return
     for trace in fig.data:
-        if trace.name == "heatmap colorbar" and trace.meta:
-            bounds = tuple(trace.meta["word_heatmap_range"])
+        meta = trace.meta if isinstance(trace.meta, dict) else {}
+        if bounds := (
+            meta.get("word_heatmap_range") or meta.get("smoothed_heatmap_range")
+        ):
             st.button(
                 "Use this heatmap range for other trials",
                 key="pin_word_heatmap_range",
                 on_click=pin_word_heatmap_range,
-                args=(bounds,),
-                help="Keep the raw values shown on this reading’s word-box legend as the fixed range.",
+                args=(tuple(bounds),),
+                help="Keep the values at the two ends of this figure’s color scale as the fixed range.",
             )
             break
 
@@ -9982,6 +9986,15 @@ class _ReadingBWindow(NamedTuple):
     window_b: Any
 
 
+def _own_window(fixations: pd.DataFrame) -> pd.DataFrame:
+    """A's fixations within its fixation window, before the rail draws it."""
+    full = prepare_fix_range(fixations)
+    window = st.session_state.get("single_fix_range")
+    if window is None or tuple(window) == full:
+        return fixations
+    return _slice_fix_range(fixations, window)
+
+
 def _window_reading_b(
     compare_meta: dict[str, Any] | None,
     extra_metas: list[dict[str, Any]],
@@ -10609,10 +10622,13 @@ def _resolve_compare(
         not window.fig_compare_fix.empty
         or (trial.raw_shown and window.timed_b is not None)
     )
+    samples_play = trial.samples_play or (
+        trial.raw_shown and replays_b and window.timed_b is not None
+    )
     estimate_prompt = (
         _estimate_prompt(
             [
-                reading.fixations,
+                _own_window(reading.fixations),
                 *(
                     [window.fig_compare_fix, *(m["fixations"] for m in b.extra_metas)]
                     if replays_b
@@ -10621,19 +10637,16 @@ def _resolve_compare(
             ]
         )
         if animate
-        and replay_draws_events()
+        # With nothing else to play, the rail turns the fixations on.
+        and (replay_draws_events() or not samples_play)
         and not st.session_state.get("global_estimate_onsets")
         else ""
     )
     if estimate_prompt:
-        # The still figure stands in, with the still view's comparison.
+        # The still figure stands in, and compares what the still view would.
         animate = False
-        window = _window_reading_b(
-            compare_meta,
-            b.extra_metas,
-            comparable=comparable,
-            animate=False,
-            raw_shown=trial.raw_shown,
+        window = window._replace(
+            timed_b=None, can_filter_b=window.can_filter_b or compare_meta is not None
         )
     mode = Mode.from_flags(
         animate=bool(animate),

@@ -1,0 +1,1 @@
+Raw gaze samples colored by time have a color bar, in seconds since the first sample. Figures that draw raw gaze by time get it by default, which makes them a little wider; turn it off with Raw gaze → Color bar, `--no-raw-gaze-colorbar` or `show_raw_gaze_colorbar=False`.

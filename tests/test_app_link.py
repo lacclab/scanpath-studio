@@ -15,7 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 
 import scanpath_studio.api as sps
-from scanpath_studio import cli, code_snippet, persistence, url_state, view_links
+from scanpath_studio import cli, code_snippet, persistence, tabs, url_state, view_links
 from scanpath_studio.code_snippet import _comparable
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.link_defaults import expand
@@ -918,6 +918,18 @@ def share_app(monkeypatch):
     at.session_state["share_section"] = url_state.SHARE_CODE
     at.session_state["snippet_purpose"] = url_state.SNIPPET_APP
     return at
+
+
+def test_the_code_asks_for_the_replay_the_still_figure_stands_in_for(
+    share_app, monkeypatch
+):
+    monkeypatch.setattr(tabs, "_estimate_prompt", lambda _readings: "Ask first.")
+    share_app.session_state["single_animate"] = True
+    at = share_app.run()
+    assert not at.exception, at.exception
+    assert any(w.value == "Ask first." for w in at.warning)
+    code = at.session_state["_app_code_current"]
+    assert "animate=True" in code.python and "--animate" in code.cli
 
 
 @pytest.mark.timeout(300)

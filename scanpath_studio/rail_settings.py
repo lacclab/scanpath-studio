@@ -28,6 +28,7 @@ from .figure_style import (
     BACKGROUND_PRESETS,
     BG_CHOICES,
     BG_CUSTOM_CHOICE,
+    COLOR_BARS,
     CUSTOM_PALETTE,
     DEFAULT_BACKGROUND_COLOR,
     DEFAULT_CAPTION_COLOR,
@@ -288,6 +289,13 @@ def ordered_saccade_classes(ss: Mapping[Any, Any], key: str) -> list[str]:
     return [cls_name for cls_name in SACCADE_CLASS_ORDER if cls_name in chosen]
 
 
+def heatmap_sigma_px(ss: Mapping[Any, Any]) -> float | None:
+    """The Smoothed heatmap's blur σ in px; ``None`` on *Auto*."""
+    if ss.get("global_heatmap_sigma_auto", True):
+        return None
+    return float(ss.get("global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX))
+
+
 def axis_limits(ss: Mapping[str, Any]) -> dict[str, tuple[float, float] | None]:
     """The screen view's ``x_range`` / ``y_range``: each axis's stored limits,
     or ``None`` while it is Auto. A pair with no width is no limit. Kept on
@@ -487,9 +495,7 @@ def resolve_settings(
         # falls back instead of propagating None into the figure builders.
         heatmap_style=ss.get("global_heatmap_style") or "Word boxes",
         heatmap_norm=ss.get("global_heatmap_norm") or "Linear",
-        heatmap_sigma_px=None
-        if ss.get("global_heatmap_sigma_auto", True)
-        else float(ss.get("global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX)),
+        heatmap_sigma_px=heatmap_sigma_px(ss),
         # Raw gaze's own style.
         raw_gaze_color_mode=ss.get("global_raw_gaze_color_mode") or "By time",
         raw_gaze_color=ss.get("global_raw_gaze_color") or "#888888",
@@ -529,7 +535,7 @@ def resolve_settings(
         },
         **{
             f"show_{bar}_colorbar": bool(ss.get(f"global_show_{bar}_colorbar"))
-            for bar in ("fixation", "heatmap")
+            for bar in COLOR_BARS
         },
         fit_to_monitor=bool(ss.get("global_fit_to_monitor")),
         # A margin only while cropping; `None` is the automatic one.
@@ -630,7 +636,7 @@ def resolve_settings(
         },
         **{
             key: value
-            for bar in ("fixation", "heatmap")
+            for bar in COLOR_BARS
             for key, value in (
                 (
                     f"{bar}_colorbar_orientation",

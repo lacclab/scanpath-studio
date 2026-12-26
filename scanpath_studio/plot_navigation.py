@@ -64,6 +64,7 @@ _DESTINATIONS = {
     "Heatmap color bar": ("Layers", "plot_menu_heatmap", "plot_detail_heat_bar"),
     "Raw gaze sample size and opacity": ("Layers", "plot_menu_rawgaze", None),
     "Raw gaze sample colors": ("Layers", "plot_menu_rawgaze", "plot_detail_raw_color"),
+    "Raw gaze color bar": ("Layers", "plot_menu_rawgaze", "plot_detail_raw_bar"),
     "Filter fixations and saccades by range, duration or class": (
         "Layers",
         "plot_menu_filter",

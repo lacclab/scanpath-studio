@@ -3837,6 +3837,8 @@ def animate_scanpath(
         ValueError: An option the replay does not take (the message names the valid
             ones), a style naming ``saccade_classes`` (the replay has no saccade-class
             filter), or B frames holding several trials without ``trial_b``.
+        MissingOnsetsError: Some fixation has no recorded start time and
+            ``estimate_onsets`` is off. A ``ValueError``.
         IncomparableScreensError: B's dataset has a different canvas from A's. A
             ``ValueError``.
     """

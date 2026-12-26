@@ -41,6 +41,7 @@ from .figure_fields import BY_NAME, Context
 from .figure_style import (
     BACKGROUND_PRESETS,
     BG_CUSTOM_CHOICE,
+    COLOR_BARS,
     FIXATION_FLAG_CATEGORIES,
     NO_SACCADE_TYPES,
     PALETTES,
@@ -84,7 +85,7 @@ _AUTO_VALUE = {
             f"global_{bar}_colorbar_length_auto",
             f"global_{bar}_colorbar_length",
         )
-        for bar in ("fixation", "heatmap")
+        for bar in COLOR_BARS
     },
 }
 

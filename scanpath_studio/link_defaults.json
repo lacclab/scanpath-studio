@@ -289,6 +289,37 @@
   }
  },
  {
+  "implied": {
+   "cmp_c_fix_color": "#a39800",
+   "cmp_c_saccade_color": "#a39800",
+   "cmp_d_fix_color": "#3f007d",
+   "cmp_d_saccade_color": "#3f007d"
+  },
+  "palettes": {
+   "High contrast": {
+    "fixation_color": "#0033cc",
+    "fixation_colorscale": "Cividis",
+    "heatmap_colorscale": "Cividis",
+    "highlight_text_color": "#cc0066",
+    "saccade_color": "#cc0000",
+    "saccade_color_forward": "#0a5952",
+    "saccade_color_refixation": "#801b86",
+    "saccade_color_regression": "#df2a05",
+    "saccade_color_return_sweep": "#4e2908",
+    "saccade_color_skip": "#1c6be4"
+   }
+  },
+  "settings": {
+   "raw_gaze_colorbar_length": "0.33",
+   "raw_gaze_colorbar_length_auto": "1",
+   "raw_gaze_colorbar_orientation": "Vertical",
+   "raw_gaze_colorbar_thickness": "14",
+   "raw_gaze_colorbar_tickangle": "0",
+   "raw_gaze_colorbar_tickfont_size": "12",
+   "show_raw_gaze_colorbar": "1"
+  }
+ },
+ {
   "settings": {
    "estimate_onsets": "0",
    "fixation_gap_ms": "0"

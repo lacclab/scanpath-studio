@@ -454,6 +454,12 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "raw_gaze_marker_size",
         "raw_gaze_opacity",
         "show_raw_gaze_legend",
+        "show_raw_gaze_colorbar",
+        "raw_gaze_colorbar_orientation",
+        "raw_gaze_colorbar_length",
+        "raw_gaze_colorbar_thickness",
+        "raw_gaze_colorbar_tickangle",
+        "raw_gaze_colorbar_tickfont_size",
     ),
     "Filters & highlights": (
         "fixation_flags",

@@ -816,9 +816,9 @@ def _saccade_row(
     next_onset = pd.to_numeric(end["timestamp_ms"], errors="coerce")
     duration = max(next_onset - start_end, 0.0)
     peak_velocity = np.nan
-    if not (
-        start.get(TIMESTAMP_SYNTHESIZED, False) or end.get(TIMESTAMP_SYNTHESIZED, False)
-    ):
+    if start.get(TIMESTAMP_SYNTHESIZED, False) or end.get(TIMESTAMP_SYNTHESIZED, False):
+        duration = np.nan
+    else:
         peak_velocity = _peak_sample_speed(gaze, start_end, next_onset)
 
     key = tuple(identity.values())

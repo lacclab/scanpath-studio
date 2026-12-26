@@ -59,14 +59,31 @@ COLORSCALES = [
     "Spectral",
 ]
 
+#: The scales that don't go steadily from light to dark (or back), so a color's
+#: lightness doesn't say how large its value is: a tag for their name in the
+#: menus, and the reason shown once one is picked.
+COLORSCALE_NOTES = {
+    "Turbo": (
+        "rainbow",
+        "Low and high values are both dark, so amounts are hard to compare.",
+    ),
+    "Spectral": (
+        "rainbow",
+        "Low and high values are both dark, so amounts are hard to compare.",
+    ),
+    "RdBu": (
+        "two-sided",
+        "Made for values above and below a midpoint, not for amounts.",
+    ),
+}
+
+#: The layers with a colour bar of their own, by the start of its settings'
+#: names (``<layer>_colorbar_…``, ``show_<layer>_colorbar``).
+COLOR_BARS = ("fixation", "heatmap", "raw_gaze")
+
 # Both colour scales open in Blues: one hue, light to dark, colourblind-safe.
 DEFAULT_FIXATION_COLORSCALE = "Blues"
 DEFAULT_HEATMAP_COLORSCALE = "Blues"
-#: Heatmap styles that scale their smoothed density to each figure's own peak
-#: (`plots._add_interpolated_heatmap`), so a ``heatmap_range`` does nothing to
-#: them: the rail greys the range for these, and the code snippet omits it.
-#: Compare always draws word boxes, where the range applies again.
-SELF_SCALED_HEATMAP_STYLES = frozenset({"Smoothed"})
 
 DEFAULT_MARKER_SIZE_RANGE = (8, 24)
 # How fixation duration maps onto that size range. The three *fixed* scales map
@@ -228,26 +245,30 @@ TRENDLINE_COLOR = "#dc3545"
 CURRENT_FIX_COLOR = "rgba(255, 127, 14, 0.6)"
 CURRENT_FIX_OUTLINE = "#ff7f0e"
 FIX_MARKER_OUTLINE = "#111"
-#: One flat colour per comparison scanpath, A to D: blue and red, then a green
-#: and a purple that stay apart from both and from each other.
-COMPARISON_PALETTE = ["#1f77b4", "#e45756", "#2ca02c", "#9467bd"]
+#: One flat colour per comparison scanpath, A to D: blue, red, olive and deep
+#: purple. Lightness as well as hue tells them apart, so every two stay apart
+#: with a color-vision deficiency, also at the markers' own opacity
+#: (``tests/test_viz_palette.py`` measures it, as for the palettes below).
+COMPARISON_PALETTE = ["#1f77b4", "#e45756", "#a39800", "#3f007d"]
 #: The most scanpaths one comparison draws: A, B and up to two more.
 MAX_COMPARE_SCANPATHS = 4
 #: Each comparison scanpath's letter, by index.
 COMPARE_SIDE_LETTERS = "ABCD"
-# Plotly's own qualitative colours: the series of a chart, in turn, and the
-# number of entries a scanpath's colour legend lists by name.
+# The series of a chart, in turn: Okabe & Ito's blue, orange, green and
+# vermillion, then six that stay apart from them and from each other with a
+# color-vision deficiency. Its length is also the number of entries a scanpath's
+# colour legend lists by name.
 QUALITATIVE_PALETTE = [
-    "#1f77b4",
-    "#ff7f0e",
-    "#2ca02c",
-    "#d62728",
-    "#9467bd",
-    "#8c564b",
-    "#e377c2",
-    "#7f7f7f",
-    "#bcbd22",
-    "#17becf",
+    "#0072b2",
+    "#e69f00",
+    "#009e73",
+    "#d55e00",
+    "#84106b",
+    "#947b42",
+    "#00429c",
+    "#8c1042",
+    "#cc79a7",
+    "#7b94ff",
 ]
 
 
@@ -343,7 +364,9 @@ SACCADE_CLASS_COLORS = {
     "refixation": "#CC79A7",  # reddish purple — lands back on the same word
     "return_sweep": "#E69F00",  # orange — long sweep to the next line
     "regression": "#D55E00",  # vermillion — moves backward
-    "other": "#999999",  # grey — unclassifiable (off-text endpoint)
+    # Dark grey — unclassifiable (off-text endpoint). A mid grey is what the
+    # reddish purple looks like without a green cone.
+    "other": "#595959",
 }
 # The five reading classes the palette UI lets the user recolour (``other`` is
 # fixed grey).
@@ -593,12 +616,15 @@ PALETTES: dict[str, dict[str, Any]] = {
         "heatmap_colorscale": "Cividis",
         "saccade_color": "#cc0000",
         "saccade_class_colors": {
-            "forward": "#006600",
-            "skip": "#0033cc",
-            "refixation": "#6600cc",
-            "return_sweep": "#cc6600",
-            "regression": "#cc0000",
-            "other": "#4d4d4d",
+            # Each at least 4.5:1 on white, and light or dark as well as hued:
+            # with red-green deficiency a dark green and a dark red are one
+            # brown, a dark teal and a bright red are not.
+            "forward": "#0a5952",
+            "skip": "#1c6be4",
+            "refixation": "#801b86",
+            "return_sweep": "#4e2908",
+            "regression": "#df2a05",
+            "other": "#181818",
         },
         "word_label_color": "#000000",
         "highlight_text_color": "#cc0066",

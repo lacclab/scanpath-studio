@@ -305,6 +305,29 @@ def test_a_link_value_at_the_length_limit_reads_and_one_past_it_is_refused():
         settings_kinds.read_link_value("font_family", "x" * (limit + 1))
 
 
+@settings(deadline=None)
+@given(
+    points=st.lists(
+        st.tuples(st.floats(0, 1200), st.floats(0, 800), st.floats(1, 5000)),
+        min_size=1,
+        max_size=12,
+    ),
+    sigma_px=st.none() | st.floats(1, 200),
+)
+def test_a_smoothed_heatmap_keeps_the_fixations_unit(points, sigma_px):
+    """Its peak is at least the longest fixation, which counts in full where it
+    is, and at most the whole dwell time, when every fixation is in one place."""
+    x, y, duration = (np.array(column) for column in zip(*points, strict=True))
+    peak = plots.smoothed_heatmap_peak(
+        pd.DataFrame({"x": x, "y": y, "duration_ms": duration}),
+        None,
+        metric="duration_ms",
+        sigma_px=sigma_px,
+    )
+    assert peak is not None
+    assert duration.max() * (1 - 1e-9) <= peak <= duration.sum() * (1 + 1e-9)
+
+
 @given(st.lists(st.integers(), min_size=1, max_size=50, unique=True))
 def test_plot_history_round_trips_the_last_thirty_edits(values):
     from scanpath_studio.viz_history import Design, PlotHistory

@@ -752,6 +752,27 @@ def reading_clock(
     )
 
 
+def missing_onsets_text(readings: Iterable[pd.DataFrame]) -> str:
+    """What the recorded onsets of ``readings`` leave to estimate, as a clause
+    without its full stop; ``""`` when every fixation has one. Rows must be in
+    reading order."""
+    from .data import synthesized_onset_mask
+
+    missing = total = 0
+    disordered = False
+    for ordered in readings:
+        unknown = int(synthesized_onset_mask(ordered).sum())
+        missing += unknown
+        total += len(ordered)
+        disordered |= (
+            0 < unknown < len(ordered) and not reading_clock(ordered).recorded.any()
+        )
+    if not missing:
+        return ""
+    text = f"{missing} of {total} fixations have no recorded start time"
+    return f"{text}, and recorded ones are out of order" if disordered else text
+
+
 def fixation_clock(ordered_fixations: pd.DataFrame) -> tuple[np.ndarray, bool]:
     """The onsets of :func:`reading_clock`, and whether all are recorded.
 

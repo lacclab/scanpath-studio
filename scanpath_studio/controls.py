@@ -80,8 +80,10 @@ from .figure_style import (
     BG_CHOICES,
     BG_CUSTOM_CHOICE,
     CAPTION_FONT_SIZE_BOUNDS,
+    COLOR_BARS,
     COLORBAR_LENGTH_BOUNDS,
     COLORBAR_THICKNESS_BOUNDS,
+    COLORSCALE_NOTES,
     COLORSCALES,
     COMPARE_FIXATION_OPACITY,
     COMPARE_SIDE_LETTERS,
@@ -156,7 +158,6 @@ from .figure_style import (
     SACCADE_DIRECTION_CLASSES,
     SACCADE_WIDTH_BOUNDS,
     SELECTED_WORD_STYLES,
-    SELF_SCALED_HEATMAP_STYLES,
     SNAP_POSITION_BOUNDS,
     STIMULUS_IMAGE_OFFSET_BOUNDS,
     TICK_STEP_BOUNDS,
@@ -806,6 +807,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_heatmap_norm": "Linear",
     "global_show_fixation_colorbar": True,
     "global_show_heatmap_colorbar": True,
+    "global_show_raw_gaze_colorbar": True,
     # Frame the view to the whole presentation monitor (scanpath sits at its true
     # on-screen position) rather than cropping to the data extent. Default on.
     "global_fit_to_monitor": True,
@@ -859,10 +861,10 @@ _VIZ_WIDGET_DEFAULTS = {
     # Reading measure shown in the word hover tooltip. "Off" (None) hides
     # the measure line; any canonical measure column name shows it.
     "global_word_hover_measure": DEFAULT_WORD_HOVER_MEASURE,
-    # Colour-bar styling, one set per bar (fixations, heatmap).
+    # Colour-bar styling, one set per bar.
     **{
         f"global_{bar}_colorbar_{name}": default
-        for bar in ("fixation", "heatmap")
+        for bar in COLOR_BARS
         for name, default in (
             ("orientation", "Vertical"),
             ("tickangle", 0),
@@ -3159,7 +3161,7 @@ def forget_color_range(state_key: str) -> None:
 
 
 def pin_word_heatmap_range(bounds: tuple[float, float]) -> None:
-    """Use the current word-box legend limits on subsequent readings. The rail's
+    """Use the current color bar's limits on subsequent readings. The rail's
     range and *Auto* are shadows of the setting, so they follow it."""
     st.session_state["global_heatmap_range"] = bounds
 
@@ -3285,6 +3287,49 @@ def _heatmap_bounds_for_rail(
             frame_fingerprint(fixations),
             None if words is None else frame_fingerprint(words),
         ),
+    )
+
+
+def _smoothed_bounds_for_rail(
+    fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    samples: pd.DataFrame | None,
+    *,
+    counts: bool,
+) -> tuple[float, float] | None:
+    """0 to the peak of the Smoothed heatmap of one trial's ``fixations``,
+    ``words`` and shown raw gaze ``samples`` at the rail's blur, or ``None``
+    when it draws none."""
+    if fixations.empty:
+        return None
+    peak = _smoothed_peak_cached(
+        fixations,
+        words,
+        samples,
+        metric="counts" if counts else "duration_ms",
+        sigma_px=rail_settings.heatmap_sigma_px(st.session_state),
+        cache_key=tuple(
+            None if frame is None else frame_fingerprint(frame)
+            for frame in (fixations, words, samples)
+        ),
+    )
+    return None if peak is None else (0.0, peak)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _smoothed_peak_cached(
+    _fixations: pd.DataFrame,
+    _words: pd.DataFrame | None,
+    _samples: pd.DataFrame | None,
+    *,
+    metric: str,
+    sigma_px: float | None,
+    cache_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+) -> float | None:
+    from scanpath_studio.plots import smoothed_heatmap_peak
+
+    return smoothed_heatmap_peak(
+        _fixations, _words, _samples, metric=metric, sigma_px=sigma_px
     )
 
 
@@ -3435,6 +3480,18 @@ def _render_color_range(
     )
 
 
+def _colorscale_label(name: str) -> str:
+    """``Turbo (rainbow)``: a scale's name, tagged when it doesn't suit amounts."""
+    note = COLORSCALE_NOTES.get(name)
+    return f"{name} ({note[0]})" if note else name
+
+
+def _colorscale_caution(host: DeltaGenerator, name: str | None) -> None:
+    """Under a scale's menu: why the picked one doesn't suit amounts, if so."""
+    if name in COLORSCALE_NOTES:
+        host.caption(f":material/warning: {COLORSCALE_NOTES[name][1]}")
+
+
 def _colorscale_picker(
     host: DeltaGenerator,
     label: str,
@@ -3468,6 +3525,7 @@ def _colorscale_picker(
         COLORSCALES,
         key=pick_key,
         index=COLORSCALES.index(displayed),
+        format_func=_colorscale_label,
         on_change=apply_scale,
         disabled=disabled,
         help=help_text,
@@ -3482,6 +3540,7 @@ def _colorscale_picker(
             'style="height:0.35rem;border-radius:2px;border:1px solid #80808066;'
             f'background:linear-gradient(to right,{stops})"></div>'
         )
+        _colorscale_caution(host, shown)
 
 
 #: The help on the duration-scale rows — shared with nothing else, but long
@@ -3982,8 +4041,9 @@ def _render_compare_saccade_styles() -> None:
 
 
 def _render_heatmap_blur_row(
-    fixations: pd.DataFrame | None,
+    fixations: pd.DataFrame,
     words: pd.DataFrame | None,
+    samples: pd.DataFrame | None,
     *,
     disabled: bool,
     reason: str | None,
@@ -3991,16 +4051,17 @@ def _render_heatmap_blur_row(
     """``Blur | ☑ Auto | σ px``: the Smoothed heatmap's Gaussian σ.
 
     The box always shows the σ in use: on Auto, the one the figure computes
-    from this trial (`plots.interpolated_sigma_px`, greyed); off, the fixed
-    one, ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's
-    value is never written over the user's own."""
-    from scanpath_studio.plots import compute_axis_ranges, interpolated_sigma_px
+    from this trial's ``fixations``, ``words`` and shown raw gaze ``samples``
+    (`plots.interpolated_sigma_px`, greyed); off, the fixed one,
+    ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's value is
+    never written over the user's own."""
+    from scanpath_studio.plots import heatmap_data_extent, interpolated_sigma_px
 
     auto, rest = current_form().check(
         "Blur",
         gated_help(
             "Smoothed only: the Gaussian blur's σ, in px. Auto: 2% of the "
-            "larger span of fixations and word boxes, at least 8 px.",
+            "larger span of fixations, word boxes and shown raw gaze, at least 8 px.",
             reason,
         ),
         label="Auto",
@@ -4010,26 +4071,12 @@ def _render_heatmap_blur_row(
     )
     view_key = "_heatmap_sigma_view"
     if auto:
-        trial_words = (
-            _trial_rows(words, fixations)
-            if words is not None and fixations is not None
-            else None
-        )
-        *_, x_min, x_max, y_min, y_max = compute_axis_ranges(
-            1,
-            1,
-            (fixations, "x", "y"),
-            word_frames=[] if trial_words is None else [trial_words],
-        )
-        # The ranges are all known or all None.
-        shown = (
-            interpolated_sigma_px(x_max - x_min, y_max - y_min)
-            if x_min is not None
-            and x_max is not None
-            and y_min is not None
-            and y_max is not None
-            else DEFAULT_HEATMAP_SIGMA_PX
-        )
+        extent = heatmap_data_extent(fixations, words, samples)
+        if extent is None:
+            shown = DEFAULT_HEATMAP_SIGMA_PX
+        else:
+            x_min, x_max, y_min, y_max = extent
+            shown = interpolated_sigma_px(x_max - x_min, y_max - y_min)
     else:
         shown = st.session_state.get(
             "global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX
@@ -4058,10 +4105,9 @@ def _render_heatmap_blur_row(
 
 def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> None:
     """One colour scale's bar: ``Color bar | ☑ Show | orientation``, then the
-    tick labels' angle and size — for ``bar`` ``"fixation"`` or ``"heatmap"``.
+    tick labels' angle and size — for ``bar``, one of the `COLOR_BARS`.
 
-    Each bar has its own keys, so the fixations' and the heatmap's can be styled
-    apart. ``disabled`` greys all four (the scale itself is idle) without
+    Each bar has its own keys, so they can be styled apart. ``disabled`` greys all four (the scale itself is idle) without
     touching a stored value."""
     form = current_form()
     shown, rest = form.check(
@@ -5243,8 +5289,12 @@ def corpus_style_controls(
             st.selectbox,
             "Heatmap color scale",
             options=COLORSCALES,
+            format_func=_colorscale_label,
             key="global_heatmap_colorscale",
             help="Used by word matrices and stimulus heatmaps.",
+        )
+        _colorscale_caution(
+            style_panel, st.session_state.get("global_heatmap_colorscale")
         )
         if canvas_renderer is not None:
             canvas_renderer(style_panel)
@@ -7677,8 +7727,8 @@ def _draw_heatmap_measure_rows(
     has_positions = charts.drawable_fixations(("x", "y"), facts.primary_fix)
     style_text = gated_help(
         "Word boxes: color each word box by its fixations. Smoothed: "
-        "the fixations blurred with a Gaussian (see Blur), scaled to the "
-        "figure's peak. Compare always uses word boxes.",
+        "each fixation spread out with a Gaussian (see Blur). Compare always "
+        "uses word boxes.",
         "Comparison heatmaps use split word boxes."
         if facts.mode.compares
         else gate.reason,
@@ -7736,13 +7786,19 @@ def _draw_heatmap_opacity_row(
     )
 
 
+def _drawn_samples(facts: _RailFacts) -> pd.DataFrame | None:
+    """The raw gaze the static figure draws, while its layer is on."""
+    return facts.trial_samples if st.session_state.get("global_show_raw_gaze") else None
+
+
 def _draw_heatmap_scale_rows(
     form: Form, facts: _RailFacts, gate: _HeatmapGate, picks: _HeatmapPicks
 ) -> None:
     """Smoothing and scale: the blur, and linear or log scaling."""
     _render_heatmap_blur_row(
-        facts.trial_fixations,
-        facts.words,
+        facts.primary_fix,
+        facts.trial_words,
+        _drawn_samples(facts),
         disabled=gate.disabled
         or facts.mode.compares
         or not picks.has_positions
@@ -7752,8 +7808,8 @@ def _draw_heatmap_scale_rows(
         else gate.reason,
     )
     norm_text = gated_help(
-        "Linear: color follows the value. Log: color follows log(1 + "
-        "value), so a few high values don't wash out the rest.",
+        "Linear: color follows the value. Log: color follows its logarithm, so a "
+        "few high values don't wash out the rest.",
         gate.reason,
     )
     norm_disabled, norm_help = form.grey(gate.disabled, norm_text)
@@ -7780,34 +7836,45 @@ def _draw_heatmap_range_rows(
     *,
     shown: bool,
 ) -> None:
-    """The heatmap's colour range, bounded by what a word box maps. ``shown``:
-    the Heatmap layer is on."""
-    # Bounded by what a word box maps — its summed dwell —
-    # not by the longest single fixation, which refixations exceed.
-    # The dwell groupby runs only while the heatmap is shown; switched off,
-    # the greyed range is drawn from the single-fixation span instead.
+    """The heatmap's colour range, bounded by what a word box maps, or by the
+    Smoothed heatmap's peak. ``shown``: the Heatmap layer is on."""
+    # A word box maps its summed dwell, which refixations take past the longest
+    # single fixation, and neighbouring fixations add up in a Smoothed heatmap.
+    # Both are worked out only while the heatmap is shown; switched off, the
+    # greyed range is drawn from the single-fixation span instead.
     counts = picks.metric == "counts" or picks.untimed
-    heat_bounds = (
-        _heatmap_bounds_for_rail(facts.trial_fixations, facts.words, counts=counts)
-        if shown
-        else _cheap_heatmap_bounds(facts.trial_fixations, counts=counts)
+    smoothed = (
+        picks.style == "Smoothed" and picks.has_positions and not facts.mode.compares
     )
+    if not shown:
+        heat_bounds = _cheap_heatmap_bounds(facts.trial_fixations, counts=counts)
+    elif smoothed:
+        # Its own trial's, as the figure draws it: the pool's readings would
+        # add up to one heatmap.
+        heat_bounds = _smoothed_bounds_for_rail(
+            facts.primary_fix, facts.trial_words, _drawn_samples(facts), counts=counts
+        )
+    else:
+        heat_bounds = _heatmap_bounds_for_rail(
+            facts.trial_fixations, facts.words, counts=counts
+        )
     if heat_bounds is not None:
         # The scale starts at 0 (an empty word), as the figure's auto does.
         hmin = 0.0
         hmax = float(math.ceil(heat_bounds[1]))
         hmax_eff = hmax if hmax > hmin else hmin + 1.0
-        range_text = ("Fixations per word" if counts else "Word dwell time (ms)") + (
-            " at the two ends of the color scale. Auto runs from 0 to the "
-            "trial's highest value. You can type values beyond the slider's "
+        measure = "Fixations per word" if counts else "Word dwell time (ms)"
+        if smoothed:
+            measure = (
+                "Smoothed fixation count" if counts else "Smoothed dwell time (ms)"
+            )
+        range_text = (
+            f"{measure} at the two ends of the color scale. Auto runs from 0 to "
+            "the trial's highest value. You can type values beyond the slider's "
             "range."
         )
-        # The smoothed styles scale their density to their own
-        # peak, so a range does nothing there — greyed, and kept for Word
-        # boxes. Compare always draws word boxes, so it applies again.
-        self_scaled = (
-            not facts.mode.compares and picks.style in SELF_SCALED_HEATMAP_STYLES
-        )
+        # A smoothed count is a sum of parts of fixations, often a small one.
+        parts = smoothed and counts
         # Auto (per trial, like the API) until a range is chosen.
         _render_color_range(
             form.sub("Range", range_text),
@@ -7815,16 +7882,12 @@ def _draw_heatmap_range_rows(
             "global_heatmap_range",
             hmin,
             hmax_eff,
-            disabled=gate.disabled or self_scaled,
-            reason=gate.reason
-            or (
-                f"{ICONS['warning']} **{picks.style}** is scaled to each "
-                "figure's peak, so the range has no effect."
-                if self_scaled
-                else ""
-            ),
+            disabled=gate.disabled,
+            reason=gate.reason,
             help=range_text,
-            slider_format="%d" if counts else "%d ms",
+            slider_format="%.1f" if parts else "%d" if counts else "%d ms",
+            number_format="%.1f" if parts else "%d",
+            step=0.1 if parts else 1.0,
         )
 
     elif (
@@ -7851,11 +7914,12 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
         popover_rows("rawgaze") as form,
     ):
         primary = st.container()
-        sample_color = (
-            detail_section("Sample color", key="plot_detail_raw_color")
-            if not facts.mode.compares
-            else None
-        )
+        sample_color = gaze_bar = None
+        if not facts.mode.compares:
+            sample_color = detail_section("Sample color", key="plot_detail_raw_color")
+            gaze_bar = detail_section(
+                "Color bar", key="plot_detail_raw_bar", track=True
+            )
         if _menu_drawn(layer.menu):
             with primary:
                 size_help = "Diameter of each raw-gaze sample dot, in px."
@@ -7895,6 +7959,35 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
                 )
 
                 _draw_raw_gaze_color_rows(form, facts, gate, sample_color)
+            if gaze_bar is not None and _details_drawn(layer.menu, gaze_bar):
+                with gaze_bar:
+                    _draw_raw_gaze_bar_rows(facts, gate)
+
+
+def _raw_gaze_on_scale(facts: _RailFacts) -> bool:
+    """Whether the samples run along a colour scale: *By time*, on samples with
+    a clock or an order to run along."""
+    if st.session_state.get("global_raw_gaze_color_mode") == "One color":
+        return False
+    return facts.trial_samples is None or not {
+        "timestamp_ms",
+        "sample_index",
+    }.isdisjoint(facts.trial_samples)
+
+
+def _draw_raw_gaze_bar_rows(facts: _RailFacts, gate: _RawGazeGate) -> None:
+    """The samples' colour bar, greyed where it would show no scale, or one
+    that an axis shows already."""
+    fields = ("x", "y") if facts.mode.animates else facts.fields
+    if gate.disabled:
+        reason = gate.reason
+    elif not _raw_gaze_on_scale(facts):
+        reason = "Samples in one color have no color scale. Set Color to By time."
+    elif charts.ordered_axis(fields):
+        reason = "An axis of the plot already shows the samples' time or order."
+    else:
+        reason = ""
+    _render_colorbar_rows("raw_gaze", disabled=bool(reason), reason=reason or None)
 
 
 def _draw_raw_gaze_color_rows(
@@ -7930,7 +8023,7 @@ def _draw_raw_gaze_color_rows(
             )
             mode_disabled, mode_help = form.grey(gate.disabled, mode_text)
             mode_col, swatch_col = split_row(form.sub("Color", mode_text), 0.6, 0.4)
-            color_mode = edit_model(
+            edit_model(
                 mode_col.selectbox,
                 "Raw gaze color",
                 options=RAW_GAZE_COLOR_MODES,
@@ -7941,12 +8034,7 @@ def _draw_raw_gaze_color_rows(
             )
             # Samples with neither a clock nor an order have no scale to run
             # along, so they are drawn in this color in either mode.
-            on_scale = color_mode != "One color" and (
-                facts.trial_samples is None
-                or bool(
-                    {"timestamp_ms", "sample_index"}.intersection(facts.trial_samples)
-                )
-            )
+            on_scale = _raw_gaze_on_scale(facts)
             color_disabled, color_help = form.grey(
                 gate.disabled,
                 gated_help(

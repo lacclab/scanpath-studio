@@ -102,8 +102,10 @@ from .dataset_identity import (
 )
 from .documents import DocumentError
 from .experimental_setup import format_provenance_param, parse_provenance_param
+from .figure_mode import Mode
 from .figure_style import (
     BACKGROUND_PRESETS,
+    COLOR_BARS,
     COLORSCALES,
     COMPARE_SIDE_LETTERS,
     CUSTOM_PALETTE,
@@ -279,7 +281,7 @@ _DESIGN_PARAMS = (
     "coordinate_grid_font_size",
     *(
         f"{bar}_colorbar_{name}"
-        for bar in ("fixation", "heatmap")
+        for bar in COLOR_BARS
         for name in ("thickness", "length_auto", "length")
     ),
 )
@@ -1665,7 +1667,8 @@ _PLAIN_SECTIONS = {
     "short_threshold_ms=preproc_short_threshold_ms "
     "merge_distance_chars=preproc_merge_distance_chars",
     "coloring": "heatmap_style heatmap_sigma_auto heatmap_sigma_px heatmap_norm "
-    "heatmap_metric show_fixation_colorbar show_heatmap_colorbar saccade_color "
+    "heatmap_metric show_fixation_colorbar show_heatmap_colorbar "
+    "show_raw_gaze_colorbar saccade_color "
     "saccade_style saccade_width saccade_opacity saccade_render_mode saccade_source "
     "fixation_snap_to_line fixation_snap_position saccade_color_mode "
     "saccade_type_legend show_color_legend show_highlight_legend fixation_symbol "
@@ -1673,7 +1676,9 @@ _PLAIN_SECTIONS = {
     "stimulus_image_offset_x stimulus_image_offset_y stimulus_image_scale "
     "fixation_colorbar_orientation fixation_colorbar_tickangle "
     "fixation_colorbar_tickfont_size heatmap_colorbar_orientation "
-    "heatmap_colorbar_tickangle heatmap_colorbar_tickfont_size",
+    "heatmap_colorbar_tickangle heatmap_colorbar_tickfont_size "
+    "raw_gaze_colorbar_orientation raw_gaze_colorbar_tickangle "
+    "raw_gaze_colorbar_tickfont_size",
     "sizing": "marker_size_scale duration_size_legend order_font_size "
     "order_label_position order_font_color base_font_size",
     "animation": "gaze_trail_ms grid_step_ms max_frames trail_length fixation_gap_ms",
@@ -1708,8 +1713,8 @@ _SKIP_LABELS: dict[str, str] = {
     "stimulus_image_offset_x": "stimulus image X offset",
     "stimulus_image_offset_y": "stimulus image Y offset",
     **{
-        f"{bar}_colorbar_{part}": f"{bar} {label}"
-        for bar in ("fixation", "heatmap")
+        f"{bar}_colorbar_{part}": f"{bar.replace('_', ' ')} {label}"
+        for bar in COLOR_BARS
         for part, label in (
             ("orientation", "color bar orientation"),
             ("tickangle", "tick angle"),
@@ -1755,7 +1760,7 @@ _NULL_KEEPS = frozenset(
         "global_crop_margin",
         *(
             f"global_{bar}_colorbar_{part}"
-            for bar in ("fixation", "heatmap")
+            for bar in COLOR_BARS
             for part in ("orientation", "tickangle", "tickfont_size")
         ),
     }
@@ -4206,7 +4211,16 @@ def _render_app_code(data_choice: str, state: ViewRequest) -> None:
     )
     code = app_code(
         name,
-        replace(state, settings=_app_code_options(explicit=explicit)),
+        replace(
+            state,
+            # As the link: a replay that is asked for, also while the still
+            # figure stands in for it.
+            mode=Mode.from_flags(
+                animate=bool(st.session_state.get(SINGLE_ANIMATE)),
+                compare=state.mode.compares,
+            ),
+            settings=_app_code_options(explicit=explicit),
+        ),
         _app_code_page(explicit=explicit),
     )
     st.session_state["_app_code_current"] = code

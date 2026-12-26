@@ -414,6 +414,7 @@ _SWITCH_OFF = {
     "show_raw_gaze": ("--no-raw-gaze",),
     "show_fixation_colorbar": ("--no-fixation-colorbar",),
     "show_heatmap_colorbar": ("--no-heatmap-colorbar",),
+    "show_raw_gaze_colorbar": ("--no-raw-gaze-colorbar",),
     "show_plot_frame": ("--no-plot-frame",),
     "fit_to_monitor": ("--crop-to-data", "--no-full-monitor"),
     "show_color_legend": ("--no-color-legend",),
@@ -1867,6 +1868,15 @@ def _add_raw_gaze_flags(viz: argparse._ArgumentGroup) -> None:
         "raw_gaze_marker_size",
         "raw_gaze_opacity",
         "show_raw_gaze_legend",
+    )
+    _add_field_flag(viz, "show_raw_gaze_colorbar")
+    _add_field_flags(
+        viz,
+        "raw_gaze_colorbar_orientation",
+        "raw_gaze_colorbar_tickangle",
+        "raw_gaze_colorbar_tickfont_size",
+        "raw_gaze_colorbar_thickness",
+        "raw_gaze_colorbar_length",
     )
 
 

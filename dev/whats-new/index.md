@@ -76,6 +76,7 @@
 - The Comparisons tab names readings by their participant alone (“SWIFT”, not “Participant SWIFT”), and the selected trial by its own name, marked “(selected)”, in the overlay's legend and the table. Participants with number ids are headed “Participant” once.
 - Highlight markers with an open shape (circle, square, diamond, triangle) are drawn around the fixation instead of inside it, in every view and export.
 - The install page says that an ARM Windows PC needs x64 Python or the Windows installer.
+- The smoothed heatmap's colors start at zero, as its color bar says, so its lowest areas look slightly darker.
 
 ### Removed
 
@@ -134,6 +135,7 @@
 - On an ARM Windows PC, the update check and the desktop updater find the Windows downloads instead of reporting that there is no desktop build.
 - A dataset of your own named "Bundled demo" is no longer taken for the sample data when a settings file or an export names it, and its export no longer cites OneStop.
 - `write_annotations` keeps the `favorite` of records given as a list, as it does for a table; only `star` was read before.
+- The heatmap's color bar now shows the colors as they look in the figure, at the heatmap's opacity, so a word's color matches its value on the bar.
 - Scanpaths C and D from the sample data open on the paragraph screen when scanpath B comes from another dataset.
 - The code printed for a comparison under a palette no longer changes the saccade color and line of a scanpath C or D that sets only some of its style.
 

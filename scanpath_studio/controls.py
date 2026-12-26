@@ -83,6 +83,7 @@ from .figure_style import (
     COLOR_BARS,
     COLORBAR_LENGTH_BOUNDS,
     COLORBAR_THICKNESS_BOUNDS,
+    COLORSCALE_NOTES,
     COLORSCALES,
     COMPARE_FIXATION_OPACITY,
     COMPARE_SIDE_LETTERS,
@@ -3477,6 +3478,18 @@ def _render_color_range(
     )
 
 
+def _colorscale_label(name: str) -> str:
+    """``Turbo (rainbow)``: a scale's name, tagged when it doesn't suit amounts."""
+    note = COLORSCALE_NOTES.get(name)
+    return f"{name} ({note[0]})" if note else name
+
+
+def _colorscale_caution(host: DeltaGenerator, name: str | None) -> None:
+    """Under a scale's menu: why the picked one doesn't suit amounts, if so."""
+    if name in COLORSCALE_NOTES:
+        host.caption(f":material/warning: {COLORSCALE_NOTES[name][1]}")
+
+
 def _colorscale_picker(
     host: DeltaGenerator,
     label: str,
@@ -3510,6 +3523,7 @@ def _colorscale_picker(
         COLORSCALES,
         key=pick_key,
         index=COLORSCALES.index(displayed),
+        format_func=_colorscale_label,
         on_change=apply_scale,
         disabled=disabled,
         help=help_text,
@@ -3524,6 +3538,7 @@ def _colorscale_picker(
             'style="height:0.35rem;border-radius:2px;border:1px solid #80808066;'
             f'background:linear-gradient(to right,{stops})"></div>'
         )
+        _colorscale_caution(host, shown)
 
 
 #: The help on the duration-scale rows — shared with nothing else, but long
@@ -5272,8 +5287,12 @@ def corpus_style_controls(
             st.selectbox,
             "Heatmap color scale",
             options=COLORSCALES,
+            format_func=_colorscale_label,
             key="global_heatmap_colorscale",
             help="Used by word matrices and stimulus heatmaps.",
+        )
+        _colorscale_caution(
+            style_panel, st.session_state.get("global_heatmap_colorscale")
         )
         if canvas_renderer is not None:
             canvas_renderer(style_panel)

@@ -59,6 +59,24 @@ COLORSCALES = [
     "Spectral",
 ]
 
+#: The scales that don't go steadily from light to dark (or back), so a color's
+#: lightness doesn't say how large its value is: a tag for their name in the
+#: menus, and the reason shown once one is picked.
+COLORSCALE_NOTES = {
+    "Turbo": (
+        "rainbow",
+        "Low and high values are both dark, so amounts are hard to compare.",
+    ),
+    "Spectral": (
+        "rainbow",
+        "Low and high values are both dark, so amounts are hard to compare.",
+    ),
+    "RdBu": (
+        "two-sided",
+        "Made for values above and below a midpoint, not for amounts.",
+    ),
+}
+
 #: The layers with a colour bar of their own, by the start of its settings'
 #: names (``<layer>_colorbar_…``, ``show_<layer>_colorbar``).
 COLOR_BARS = ("fixation", "heatmap", "raw_gaze")

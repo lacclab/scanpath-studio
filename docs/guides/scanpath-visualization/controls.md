@@ -172,7 +172,7 @@ Click **Fixations** to edit the markers. The switch shows or hides them.
 | Control | What it does |
 | --- | --- |
 | **Color** | **One color** paints all fixations alike. A number such as duration uses a continuous scale. A category, such as a condition or a part of speech, keeps the same color in every trial of the dataset, even when filtering removes other categories. Up to 20 categories in the dataset get clearly different colors; with more, some colors are closer. The legend identifies missing values separately. |
-| color box | With **One color**: the fixation marker color. With a number column: the color scale. |
+| color box | With **One color**: the fixation marker color. With a number column: the color scale, with the same marks as in **Heatmap** → **Colors**. |
 | **Color range and color bar** → **Range** | When markers are colored by a number: the values at the two ends of the color scale. **Auto** fits each trial. |
 | **Marker appearance** → **Shape** | Choose the fixation marker shape: circle, square, diamond, triangle, cross, X, star, hexagon or heart. |
 | **Size** | Set the marker size range: the smallest and largest marker diameter, in px. |
@@ -263,7 +263,7 @@ The **Heatmap** switch shows where reading concentrated. Click **Heatmap** to ch
 | **Draw as** | Choose the heatmap style: **Word boxes** colors each word box, **Smoothed** blurs the fixations with a Gaussian. Compare always uses word boxes. |
 | **Smoothing and scale** → **Blur** | For **Smoothed**: how far each fixation spreads, in px. **Auto** picks it from the size of the data. |
 | **Measure** | Choose what the heatmap measures: total fixation duration (dwell time), or **Fixation count**. |
-| **Colors** | Choose the heatmap colors (color scale). |
+| **Colors** | Choose the heatmap colors (color scale). Most scales go steadily from light to dark or back, which suits amounts such as reading time. The menu marks those that don't: **Turbo** and **Spectral** (rainbow) and **RdBu** (two-sided). |
 | **Smoothing and scale** → **Scale** | Choose a linear or log heatmap scale. |
 | **Smoothing and scale** → **Range** | The values at the two ends of the color scale: dwell time (ms) or fixation count. **Auto** runs from 0 to the trial’s highest value. Set the range, or choose **Use this heatmap range for other trials** under the plot, to compare trials on one scale. With **Smoothed**, one fixation counts in full where it landed and fades with distance, and nearby fixations add up. |
 | **Opacity** | Set the heatmap opacity. **Auto** uses 0.5 for word boxes and 0.45 for smoothed. |

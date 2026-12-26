@@ -13,9 +13,12 @@ import math
 
 import numpy as np
 import pytest
+from plotly.colors import sample_colorscale, unlabel_rgb
 
 from scanpath_studio import api, plots
 from scanpath_studio.figure_style import (
+    COLORSCALE_NOTES,
+    COLORSCALES,
     COMPARISON_PALETTE,
     CUSTOM_PALETTE,
     DEFAULT_FIXATION_OPACITY,
@@ -124,6 +127,25 @@ def _fixation_marker(fig):
         if getattr(trace, "name", None) == "Fixations":
             return trace.marker
     raise AssertionError("no fixation trace in the figure")
+
+
+def _lightness(name: str, vision: str) -> np.ndarray:
+    """CIE L* along a color scale, as ``vision`` sees it."""
+    colors = sample_colorscale(name, np.linspace(0, 1, 101).tolist())
+    rgb = np.array([unlabel_rgb(color) for color in colors]) / 255
+    seen = (_linear(rgb) @ np.transpose(_VISION[vision])).clip(0, 1)
+    luminance = seen @ [0.2126729, 0.7151522, 0.0721750]
+    return np.where(
+        luminance > 0.008856, 116 * np.cbrt(luminance) - 16, 903.3 * luminance
+    )
+
+
+@pytest.mark.parametrize("vision", _VISION)
+@pytest.mark.parametrize("name", COLORSCALES)
+def test_the_menus_mark_the_scales_without_a_steady_lightness(name, vision):
+    steps = np.diff(_lightness(name, vision))
+    turns_back = min(steps[steps > 0].sum(), -steps[steps < 0].sum())
+    assert (turns_back > 1) == (name in COLORSCALE_NOTES)
 
 
 class TestUniformFixationColor:

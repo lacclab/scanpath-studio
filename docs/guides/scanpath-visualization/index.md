@@ -129,6 +129,13 @@ back your last hand-edited figure.
 [All controls → Plot controls](controls.md#plot-controls) describes every
 setting in each menu.
 
+The default settings follow common recommendations for scientific figures: colors
+that readers with color blindness can tell apart, color scales that go steadily
+between light and dark, and the same size and color scales for all scanpaths in a
+figure ([Wilke, 2019](https://clauswilke.com/dataviz/);
+[Crameri et al., 2020](https://doi.org/10.1038/s41467-020-19160-7)). They are a
+starting point that you can adapt to your needs.
+
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../../assets/workflows/plot-controls_poster.webp" data-autoplay
        aria-label="Changing the plot layers and their settings">

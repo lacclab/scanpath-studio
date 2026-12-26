@@ -8,6 +8,7 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import tabs
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.figure_style import (
+    COLORSCALE_NOTES,
     CUSTOM_PALETTE,
     DEFAULT_PALETTE,
     palette_settings,
@@ -290,6 +291,31 @@ def test_compare_heatmap_scales_inherit_the_palette_until_a_reading_gets_its_own
     assert all(
         f"{inherited} color scale" in scale for scale in _previews(app, "heatmap")
     )
+    assert not app.exception
+
+
+def test_a_color_scale_that_does_not_suit_amounts_is_marked_in_the_menu():
+    app = _app("demo")
+    app.button(key="viz_view_heatmap").click().run()
+    app.selectbox(key="plot_setting_finder").set_value(
+        "Heatmap measure, colors and opacity"
+    ).run()
+
+    def picker():
+        return next(s for s in _menu(app, "heatmap").selectbox if s.label == "Colors")
+
+    def cautions():
+        return [c.value for c in _menu(app, "heatmap").caption if "warning" in c.value]
+
+    marked = [option for option in picker().options if "(" in option]
+    assert marked == ["Turbo (rainbow)", "RdBu (two-sided)", "Spectral (rainbow)"]
+    assert cautions() == []
+    picker().set_value("Turbo").run()
+    assert app.session_state["global_heatmap_colorscale"] == "Turbo"
+    assert len(cautions()) == 1
+    assert COLORSCALE_NOTES["Turbo"][1] in cautions()[0]
+    picker().set_value("Viridis").run()
+    assert cautions() == []
     assert not app.exception
 
 

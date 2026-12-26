@@ -562,6 +562,41 @@ def test_render_prints_a_recipe_that_names_c_and_d(tmp_path, monkeypatch, capsys
     )
 
 
+def test_figure_code_writes_c_and_d_as_render_does(tmp_path, monkeypatch, capsys):
+    from scanpath_studio import api
+
+    _render_four(
+        tmp_path,
+        monkeypatch,
+        *("--palette", "print", "--style-c", "fix_color=#112233"),
+        *("--compare-extra-label", "", "--compare-extra-label", "Fourth"),
+        *("--fix-index-range-c", "2:3", "--fixation-flags-d", "long=hide"),
+        *("--print-code", "both"),
+    )
+    written = api.figure_code(
+        kind="comparison",
+        participant=SAMPLE_A[0],
+        trial=SAMPLE_A[1],
+        compare=SAMPLE_B,
+        compare_extras=[
+            {
+                "trial": SAMPLE_C,
+                "style": {"fix_color": "#112233"},
+                "fix_index_range": (2, 3),
+            },
+            {
+                "trial": SAMPLE_D,
+                "label": "Fourth",
+                "fixation_flags": {"long": {"mode": "Hide"}},
+            },
+        ],
+        palette="print",
+        flavor="both",
+        output=str(tmp_path / "four.html"),
+    )
+    assert written.strip() in capsys.readouterr().out
+
+
 def _marker_colors(fig) -> list:
     return [str(trace.marker.color) for trace in _markers(fig)]
 

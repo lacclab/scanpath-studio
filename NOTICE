@@ -55,4 +55,5 @@ Bundled demo corpus (scanpath_studio/sample_data/)
   sample-data-v<N> release), and the same licenses apply to that copy.
 
   paper/static_views/ holds one more OneStop recording, of a question screen,
-  under the same two licenses. It is only in the source repository.
+  and paper/corpus_texts/ the recordings of four question screens, under the
+  same two licenses. They are only in the source repository.

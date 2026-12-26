@@ -644,7 +644,7 @@ def test_a_compared_dataset_added_with_rules_loads_with_them(
         {"table": "raw_gaze", "pattern": PARTICIPANT},
     )
     assert not any("recreate" in caveat for caveat in files.caveats)
-    assert url_state.second_dataset_load("PoTeC") == ReadingFiles()
+    assert url_state.second_dataset_load("Nothing stored") == ReadingFiles()
 
 
 def test_figure_code_writes_bs_derive_rules(per_participant):

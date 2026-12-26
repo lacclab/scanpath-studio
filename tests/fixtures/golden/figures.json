@@ -15,7 +15,7 @@
   "options": {}
  },
  "static-maximal": {
-  "digest": "4d36e39234b414dbd1fc5f383916123a6c415fed3f4a80021b23673965a22dcc",
+  "digest": "0df4848bb350b68da20de98ca0a97cfdb6ead86254f9c604c6ea24b75eb8bf7e",
   "kind": "static",
   "options": {
    "color_by": "duration_ms",

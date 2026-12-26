@@ -455,7 +455,10 @@ class TestApi:
             timestamp_ms=[105, 100, 105, 110], x=[2, 1, 3, 4], y=20
         )
         fig = sps.animate_scanpath(raw_gaze=gaze, anim_grid_step_ms=5)
-        assert [t.name for t in fig.data] == ["Raw gaze"]
+        # The samples, then the time color bar on a trace no frame touches.
+        assert [t.name for t in fig.data] == ["Raw gaze", "Raw gaze colorbar"]
+        assert [t.marker.showscale for t in fig.data] == [False, True]
+        assert {i for frame in fig.frames for i in frame.traces} == {0}
         assert not fig.data[0].showlegend
         assert list(fig.data[0].x) == [1]
         assert [list(frame.data[0].x) for frame in fig.frames] == [[1], [3], [4]]

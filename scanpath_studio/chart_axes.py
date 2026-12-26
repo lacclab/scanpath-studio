@@ -162,6 +162,11 @@ def comparison_coordinates(
     return fixations, samples
 
 
+def ordered_axis(fields: tuple[str, str]) -> bool:
+    """Whether an axis is the samples' own time or order."""
+    return any(field in (*CLOCK_FIELDS, SAMPLE_INDEX) for field in fields)
+
+
 def has_word_boxes(words: pd.DataFrame | None) -> bool:
     """Whether any word has a drawable rectangle in recorded screen coordinates."""
     fields = ("x", "y", "width", "height")

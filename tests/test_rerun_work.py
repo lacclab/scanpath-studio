@@ -232,6 +232,16 @@ VIEWS = {
         VIEW_SCANPATH,
         {"global_x_range": (100.0, 900.0), "global_y_range": (50.0, 600.0)},
     ),
+    # Its menu open, so the rail works out the peak its range ends at.
+    "scanpath · smoothed heatmap": (
+        VIEW_SCANPATH,
+        {
+            "global_show_heatmap": True,
+            "global_heatmap_style": "Smoothed",
+            "plot_menu_heatmap": True,
+            "plot_detail_heat_scale": True,
+        },
+    ),
     "compare": (VIEW_SCANPATH, {"single_compare_toggle": True}),
     "compare · raw gaze": (
         VIEW_SCANPATH,

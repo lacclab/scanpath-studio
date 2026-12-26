@@ -189,6 +189,7 @@ from scanpath_studio.fields import (
 )
 from scanpath_studio.figure_defaults import figure_options
 from scanpath_studio.figure_fields import (
+    COLORBAR_DEFAULTS,
     STATIC_COMPARISON_LAYER_STYLES,
     accepted,
 )
@@ -6762,6 +6763,13 @@ def _release_animation_task(task_key: tuple[Any, ...]) -> None:
         st.session_state.pop(ANIM_TASK_KEY, None)
 
 
+#: The raw gaze keys a co-replay never reads: its samples take one flat color
+#: per scanpath, so they have no color bar, and its own legend names them.
+_DUAL_UNREAD_RAW_GAZE = {
+    "show_raw_gaze_legend": False,
+    **{name: value for name, value in COLORBAR_DEFAULTS.items() if "raw_gaze" in name},
+    "show_raw_gaze_colorbar": False,
+}
 # The figure-wide marker and saccade look a co-animation never reads (each
 # scanpath draws in its own style), at the builder's defaults.
 _DUAL_UNREAD_STYLE = {
@@ -7075,7 +7083,7 @@ def _plan_replay(
             else {"trail_length": DEFAULT_TRAIL_LENGTH}
         ),
         # Two readings name their samples with `show_legend` instead.
-        **({"show_raw_gaze_legend": False} if dual else {}),
+        **(_DUAL_UNREAD_RAW_GAZE if dual else {}),
         # A co-animation wears `style_a` / `style_b` (the rail always fills
         # every key), so the figure-wide look is never read — pinned, it can't
         # split the key over a value last set in another mode.
@@ -8589,21 +8597,23 @@ def _cached_static_figure(
 
 
 def _offer_heatmap_range_pin(fig: go.Figure, static_settings: FigureSettings) -> None:
-    """Offer to keep a word heatmap's automatic range for other trials.
+    """Offer to keep a heatmap's automatic range for other trials.
 
     Under the figure, not above it: a button that comes with the heatmap
     would push the figure down as the heatmap is switched on."""
     if not static_settings.show_heatmap or static_settings.heatmap_range is not None:
         return
     for trace in fig.data:
-        if trace.name == "heatmap colorbar" and trace.meta:
-            bounds = tuple(trace.meta["word_heatmap_range"])
+        meta = trace.meta if isinstance(trace.meta, dict) else {}
+        if bounds := (
+            meta.get("word_heatmap_range") or meta.get("smoothed_heatmap_range")
+        ):
             st.button(
                 "Use this heatmap range for other trials",
                 key="pin_word_heatmap_range",
                 on_click=pin_word_heatmap_range,
-                args=(bounds,),
-                help="Keep the raw values shown on this reading’s word-box legend as the fixed range.",
+                args=(tuple(bounds),),
+                help="Keep the values at the two ends of this figure’s color scale as the fixed range.",
             )
             break
 

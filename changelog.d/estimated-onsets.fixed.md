@@ -1,1 +1,1 @@
-Estimated fixation start times are used only to play a replay: the data panel's Onset column is blank where the data has none, and *NLD vs time* in Comparisons leaves out trials without a recorded start time for every fixation and says so.
+Estimated fixation start times are used only to play a replay: the data panel's Onset column is blank where the data has none, a saccade next to such a fixation has a blank duration instead of 0 ms, and *NLD vs time* in Comparisons leaves out trials without a recorded start time for every fixation and says so.

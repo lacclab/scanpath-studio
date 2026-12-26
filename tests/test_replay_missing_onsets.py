@@ -258,6 +258,9 @@ def test_a_saccade_between_untimed_fixations_has_no_duration():
     )
     assert table["duration_ms"].isna().tolist() == [True, True, False]
     assert table["duration_ms"].iloc[2] == 150
+    counted = _reading([0, 1, 2, 3], [200] * 4)
+    counted = counted.drop(columns=data.TIMESTAMP_SYNTHESIZED, errors="ignore")
+    assert preprocessing.saccade_table(counted)["duration_ms"].isna().all()
 
 
 @pytest.mark.parametrize("gap", [-1, 1001])

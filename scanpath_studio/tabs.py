@@ -4384,7 +4384,7 @@ def _render_compare_sort_menu(
                 else TRIAL_SORT_DEFAULT
             )
             st.caption(
-                f"Sorted by **{order_choice}** while *Step · A and B together* "
+                f"Sorted by **{order_choice}** while *Step A and B together* "
                 "is on, so B keeps its place in the list when A changes text."
             )
         else:
@@ -4634,7 +4634,9 @@ def _render_compare_steps(
         else []
     )
     step_help = (
-        " With *A and B together* on, this also steps scanpath A." if linked else ""
+        " With *Step A and B together* on, this also steps scanpath A."
+        if linked
+        else ""
     )
     step_col = cast("DeltaGenerator", cells.step_col)
     step_col.button(

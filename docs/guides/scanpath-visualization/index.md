@@ -78,7 +78,7 @@ each control.
 | The **Replay time** slider | ++home++ / ++end++ | Jump to the first or last frame |
 | The **Replay time** slider | ++space++ | Play or pause from the current frame |
 
-**Help → Keyboard shortcuts** lists them in the app. With **A and B together** on, either pair of trial shortcuts steps both
+**Help → Keyboard shortcuts** lists them in the app. With **Step A and B together** on, either pair of trial shortcuts steps both
 readings. Use ++tab++ and ++shift+tab++ to reach the replay controls. The slider keys
 also work in downloaded HTML replays.
 

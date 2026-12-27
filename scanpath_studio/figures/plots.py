@@ -825,6 +825,16 @@ def _colorbar_style(
     }
 
 
+#: The axis and legend text on a dark background, unless a colour was chosen.
+FONT_COLOR_ON_DARK = "#f2f2f2"
+
+
+def _is_dark(color: str | None) -> bool:
+    """Whether ``color`` is dark enough that near-black text is hard to read."""
+    lab = _color_lab(color) if color else None
+    return lab is not None and lab[0] < 50
+
+
 def _figure_font(settings: FigureSettings) -> dict[str, Any]:
     """The figure's body font: its family, the house font when unset, at the
     base size, in the axis and legend text colour. A new dict each call, so a
@@ -836,6 +846,8 @@ def _figure_font(settings: FigureSettings) -> dict[str, Any]:
     # default colour already; only another one is written out.
     if settings.font_color and settings.font_color.lower() != DEFAULT_FONT_COLOR:
         font["color"] = settings.font_color
+    elif _is_dark(settings.background_color):
+        font["color"] = FONT_COLOR_ON_DARK
     return font
 
 
@@ -2137,10 +2149,19 @@ _ROW_SPOTS = ("top-center", "bottom-center")
 
 
 def _legend_text_color(fig: go.Figure) -> str:
-    """The legends' and keys' text colour: the figure's text colour when one
-    was chosen (`_figure_font` writes it only then), else black."""
+    """The legends' and keys' text colour: the figure's font colour when
+    `_figure_font` wrote one (chosen, or light on a dark background), else
+    black."""
     chosen = fig.layout.font.color if fig.layout.font else None
     return str(chosen) if chosen else LEGEND_TEXT_COLOR
+
+
+def _legend_panel(text: str, background: str | None, opacity: float) -> str:
+    """The translucent panel behind a legend drawn over the plot: white, or
+    black under light text on a dark ``background``, so the text stays
+    readable on it."""
+    shade = 0 if _is_dark(background) and not _is_dark(text) else 255
+    return f"rgba({shade},{shade},{shade},{opacity:g})"
 
 
 def normalize_legend_layout(layout: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -2717,8 +2738,8 @@ def apply_legend_layout(
         for trace in fig.data:
             if _trace_legend_kind(trace, comparing=comparing) == "colors":
                 trace.showlegend = False
-    # Every legend's text is black, the default one's included (the template's
-    # is a grey-blue), unless a text colour was chosen for the figure.
+    # One text colour for every legend, the default one included (the
+    # template's own is a grey-blue).
     fig.update_layout(legend_font_color=_legend_text_color(fig))
     specs = normalize_legend_layout(layout)
     moved = {
@@ -2825,7 +2846,9 @@ def _moved_legend_config(
     plot_w, plot_h, _margin = _plot_px(fig)
     cfg: dict[str, Any] = {
         "orientation": "h" if horizontal else "v",
-        "bgcolor": "rgba(255,255,255,0.75)",
+        "bgcolor": _legend_panel(
+            _legend_text_color(fig), fig.layout.paper_bgcolor, 0.75
+        ),
         "xanchor": at["xanchor"],
         "yanchor": at["yanchor"],
         "x": at["x"] + at["dx"] / plot_w,
@@ -4171,7 +4194,7 @@ def _add_highlight_key(
         showarrow=False,
         align="left",
         font=dict(size=12, color=_legend_text_color(fig)),
-        bgcolor="rgba(255,255,255,0.75)",
+        bgcolor=_legend_panel(_legend_text_color(fig), fig.layout.paper_bgcolor, 0.75),
         name=_HIGHLIGHT_KEY_NAME,
     )
 
@@ -8223,14 +8246,20 @@ _REPLAY_CLOCK_PREFIX = {
 }
 
 
+def replay_readout_color(background: str | None) -> str:
+    """The time readout's color, in a replay and in a movie of it."""
+    return FONT_COLOR_ON_DARK if _is_dark(background) else "#444"
+
+
 def _animation_time_slider(
     frame_times: Sequence[float],
     total_ms: float,
     *,
     recorded_clock: bool | None = True,
     scope: str = "Trial",
+    background: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Linear time-scrubber slider.
+    """Linear time-scrubber slider, its readout legible on ``background``.
 
     Frame times sit on a uniform grid, so the handle moves linearly through
     reading time. Each step's label is **"elapsed / total s"** (e.g. "1.2 /
@@ -8256,7 +8285,11 @@ def _animation_time_slider(
             # track, so draw them fully transparent.
             font=dict(color="rgba(0,0,0,0)"),
             currentvalue=dict(
-                font=dict(size=14, color="#444", family=_REPLAY_UI_FONT),
+                font=dict(
+                    size=14,
+                    color=replay_readout_color(background),
+                    family=_REPLAY_UI_FONT,
+                ),
                 # The trial's own clock, first fixation onward —
                 # or, without onsets, what stands in for it.
                 prefix=prefix,
@@ -8729,6 +8762,7 @@ def _render_scanpath_animation(
             reading_span_ms,
             recorded_clock=_recorded_clock(timeline),
             scope=_time_scope(all_fixations, samples),
+            background=settings.background_color,
         )
         if frame_times
         else []
@@ -9364,7 +9398,11 @@ def _lay_out_replay(
             y=0.99,
             xanchor="right",
             x=0.99,
-            bgcolor="rgba(255,255,255,0.7)",
+            bgcolor=_legend_panel(
+                font_settings.get("color") or LEGEND_TEXT_COLOR,
+                settings.background_color,
+                0.7,
+            ),
             bordercolor="#cccccc",
             borderwidth=1,
         )

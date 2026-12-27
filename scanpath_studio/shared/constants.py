@@ -619,6 +619,9 @@ SETUP_OVERRIDE_SESSION_KEYS = (
     "global_font_family",
     "global_line_spacing",
     "global_scale_text_to_boxes",
+    "global_text_color",
+    "global_bg_choice",
+    "global_bg_custom",
 )
 
 #: The folder every public corpus downloads into, each in a subfolder

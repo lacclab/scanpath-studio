@@ -329,6 +329,8 @@ def _add_elapsed_annotation(base: go.Figure) -> int:
     array and stamps the readout over every caption, duration key and
     Illustration disclosure the figure already carries.
     """
+    from .plots import replay_readout_color
+
     base.add_annotation(
         text="",
         name=_ELAPSED_ANNOTATION_NAME,
@@ -339,7 +341,7 @@ def _add_elapsed_annotation(base: go.Figure) -> int:
         xanchor="right",
         yanchor="bottom",
         showarrow=False,
-        font=dict(size=14, color="#444"),
+        font=dict(size=14, color=replay_readout_color(base.layout.paper_bgcolor)),
     )
     return len(base.layout.annotations) - 1
 

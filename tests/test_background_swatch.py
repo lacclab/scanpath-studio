@@ -11,9 +11,10 @@ import pytest
 
 from scanpath_studio.figures.figure_style import (
     BACKGROUND_PRESETS,
+    BG_CUSTOM_CHOICE,
     DEFAULT_BACKGROUND_COLOR,
 )
-from scanpath_studio.ui.controls import BG_CUSTOM_CHOICE, resolved_background_color
+from scanpath_studio.ui.controls import resolved_background_color
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest

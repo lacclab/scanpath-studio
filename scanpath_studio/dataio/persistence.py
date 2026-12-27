@@ -100,6 +100,7 @@ from ..shared.documents import (
     version_of,
 )
 from ..shared.file_lock import file_lock
+from ..shared.link_names import RENAMED_COLUMNS, renamed
 from ..shared.session_keys import (
     COLUMN_MAPPING_PREFIX,
     COMPARE_B_FILTER_STATE_KEYS,
@@ -1621,6 +1622,31 @@ def _frame_path(root: Path, relative: object) -> Path:
     return path
 
 
+def _current_word_columns(words: pd.DataFrame) -> pd.DataFrame:
+    """A stored Words table with its columns under the names they have now. In
+    a table that has the current name too, the former one is the user's own
+    column and stays."""
+    return words.rename(
+        columns={
+            f"{old}{part}": f"{name}{part}"
+            for old, name in RENAMED_COLUMNS.items()
+            if name not in words.columns
+            # A measure's own column, and where each of its values came from.
+            for part in ("", "_source")
+        }
+    )
+
+
+def _name_words_currently(payload: dict[str, Any]) -> None:
+    """Put a stored dataset's Words table, and the record of its source columns,
+    under the names those columns have now."""
+    payload["words"] = _current_word_columns(payload["words"])
+    names = payload.get("column_names")
+    if isinstance(names, dict) and isinstance(names.get("words"), dict):
+        words = renamed(names["words"], RENAMED_COLUMNS)
+        payload["column_names"] = {**names, "words": words}
+
+
 def _read_dataset(root: Path, entry: object) -> dict[str, Any]:
     """One stored dataset's payload, frames read and named by the files they
     were read from (:func:`_stored_versions`) — or the exception that stopped it.
@@ -1641,6 +1667,7 @@ def _read_dataset(root: Path, entry: object) -> dict[str, Any]:
         payload[frame_key] = pd.read_parquet(_frame_path(root, relative))
     for frame_key in _FRAME_KEYS:
         payload.setdefault(frame_key, pd.DataFrame())
+    _name_words_currently(payload)
     if (kept := _read_kept(root, entry.get("sources"))) is not None:
         payload[KEPT_UPLOAD_KEY] = kept
     fixations = payload["fixations"]
@@ -2873,7 +2900,7 @@ def _stored_tables(
         else pd.DataFrame()
         for key in ("words", "fixations")
     )
-    return words, fixations
+    return _current_word_columns(words), fixations
 
 
 def stored_item_table(

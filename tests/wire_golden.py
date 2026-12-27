@@ -34,7 +34,7 @@ COMPARED_LINK = (
     "&compare=l7_183:l7_183_2_1_1_Ele&cmp_screen=Paragraph"
     "&compare2=l37_273:l37_273_2_1_2_Ele&cmp2_screen=Paragraph"
     "&compare3=l7_183:l7_183_2_1_2_Ele&cmp3_screen=Paragraph"
-    "&fix_index_range_c=14,22&cmp_c_fix_color=%23aa3300&cmp_d_opacity=0.5"
+    "&fixation_index_range_c=14,22&cmp_c_fixation_color=%23aa3300&cmp_d_fixation_opacity=0.5"
     "&cmp_c_label_pattern=Third+%7Btrial_id%7D"
 )
 #: What opening a link selects, besides the settings `read_link` covers.
@@ -117,19 +117,42 @@ def snapshot(state: Mapping[str, Any]) -> dict[str, Any]:
     return json.loads(json.dumps(out, sort_keys=True))
 
 
+def _current_styles(value: Any) -> Any:
+    """``value`` with the keys of each scanpath style in it, however deep, under
+    the names they have now (`link_names.RENAMED_STYLE_KEYS`)."""
+    from scanpath_studio.shared.link_names import RENAMED_STYLE_KEYS, renamed
+
+    if isinstance(value, list):
+        return [_current_styles(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {key: _current_styles(item) for key, item in value.items()}
+    return renamed(out, RENAMED_STYLE_KEYS) if "fix_color" in out else out
+
+
 def differences(expected: Mapping[str, Any], actual: Mapping[str, Any]) -> list[str]:
     """Each captured key whose restored value differs, or that is now missing.
 
     Keys the session has and the capture lacks are ignored, so adding a
     setting never fails here; renaming or re-reading one does. A captured key
     renamed on purpose is looked up under its new name once its old one is
-    registered in `session_keys.LEGACY_SESSION_KEYS`. The list of linked
+    registered in `session_keys.LEGACY_SESSION_KEYS`, or in `link_names` for a
+    figure option and a scanpath style's key. The list of linked
     settings that win over the dataset's own setup may grow in the same way."""
+    from scanpath_studio.shared.link_names import RENAMED_OPTIONS
     from scanpath_studio.shared.session_keys import (
         LINK_SETUP_STATE_KEY,
         rename_legacy_keys,
     )
 
+    options = {
+        f"{part}{old}": f"{part}{new}"
+        for old, new in RENAMED_OPTIONS.items()
+        for part in ("", "settings.")
+    }
+    expected = {
+        options.get(key, key): _current_styles(value) for key, value in expected.items()
+    }
     problems = []
     for key, value in rename_legacy_keys(expected).items():
         if key not in actual:
@@ -718,10 +741,10 @@ FIGURE_CASES: dict[str, tuple[str, dict[str, Any]]] = {
     "static-maximal": (
         "static",
         {
-            "show_words": True,
-            "show_word_labels": True,
+            "show_word_boxes": True,
+            "show_text": True,
             "show_fixations": True,
-            "show_order": True,
+            "show_fixation_index": True,
             "show_saccades": True,
             "show_saccade_arrows": True,
             "show_heatmap": True,

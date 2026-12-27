@@ -105,7 +105,7 @@ def test_undo_names_the_restored_value_after_navigating_to_another_trial():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.session_state["plot_menu_fix"] = True
     at.run()
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     _click(at, "single_next_trial")
     held = at.selectbox(key=editor_key(at, "single_trial_id")).value
     undo = at.button(key="viz_undo")
@@ -129,7 +129,7 @@ def test_presets_reset_and_edits_round_trip_on_the_current_trial():
     preset.set_value("Elapsed time by fixation index").run()
     custom = ("order_in_trial", "@elapsed_seconds")
     assert _axis_pair(at) == custom
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     _click(at, "viz_view_heatmap")
     _click(at, "reset_viz_settings_btn")
     _click(at, "reset_viz_confirm")
@@ -139,7 +139,7 @@ def test_presets_reset_and_edits_round_trip_on_the_current_trial():
     _click(at, "viz_undo")
     assert (
         _axis_pair(at) == custom
-        and at.checkbox(key=editor_key(at, "global_show_order")).value
+        and at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
     )
     for mode in ("essentials", "full"):
         at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(mode).run()
@@ -160,7 +160,7 @@ def test_presets_reset_and_edits_round_trip_on_the_current_trial():
     _click(at, "viz_undo")
     _click(at, "viz_undo")
     assert (
-        not at.checkbox(key=editor_key(at, "global_show_order")).value
+        not at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
         and _axis_pair(at) == custom
     )
     _click(at, "viz_undo")
@@ -174,7 +174,7 @@ def test_navigating_trials_drops_only_the_local_fixation_window_edit():
     # fixations are numbered after the earlier screens' in the reading.
     at.query_params["screen"] = "Paragraph"
     at.run()
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     window = next(s for s in at.slider if s.label == "Fixation index range")
     picked = (window.min + 4, window.min + 11)
     window.set_range(*picked).run()
@@ -184,7 +184,7 @@ def test_navigating_trials_drops_only_the_local_fixation_window_edit():
     assert tuple(at.session_state["single_fix_range"]) == picked
     _click(at, "single_next_trial")
     _click(at, "viz_undo")
-    assert not at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert not at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
     assert not at.session_state["single_fix_range_user_set"]
     assert at.button(key="viz_undo").disabled
 
@@ -194,10 +194,10 @@ def test_compare_and_animate_accept_an_edit_immediately_after_undo():
     at.session_state["plot_menu_fix"] = True
     at.run()
     at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     _click(at, "viz_undo")
     assert at.toggle(key=editor_key(at, "single_compare_toggle")).value
-    assert not at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert not at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
     _click(at, "viz_undo")
     at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     _click(at, "viz_undo")
@@ -218,7 +218,7 @@ def test_linked_axes_and_window_survive_undo_and_a_reset_round_trip():
     )
     at.run()
     link = dict(at.query_params)
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     _click(at, "viz_undo")
     assert dict(at.query_params) == link
     _click(at, "reset_viz_settings_btn")
@@ -233,7 +233,7 @@ def test_linked_axes_and_window_survive_undo_and_a_reset_round_trip():
 
 
 @pytest.mark.parametrize(
-    "params", [{"fix_range": "2,6"}, {"v": "2", "fix_index_range": "2,6"}]
+    "params", [{"fix_range": "2,6"}, {"v": "2", "fixation_index_range": "2,6"}]
 )
 def test_undo_cannot_reapply_a_linked_window_to_another_trial(params):
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
@@ -243,14 +243,14 @@ def test_undo_cannot_reapply_a_linked_window_to_another_trial(params):
     _click(at, "reset_viz_confirm")
     _click(at, "single_next_trial")
     assert at.button(key="viz_undo").disabled
-    assert {"fix_range", "fix_index_range"}.isdisjoint(at.query_params)
+    assert {"fix_range", "fixation_index_range"}.isdisjoint(at.query_params)
 
 
 def test_redo_then_custom_cannot_bring_a_local_window_to_another_reading():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.session_state["plot_menu_fix"] = True
     at.run()
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     next(s for s in at.slider if s.label == "Fixation index range").set_range(
         5, 12
     ).run()
@@ -300,19 +300,19 @@ def test_renaming_an_upload_preserves_undo_and_redo(monkeypatch):
         "_datasets": {"local-key": {}},
         "data_source_choice": "local-key",
         DATASET_ALIASES_KEY: {"local-key": "First name"},
-        "global_show_order": False,
+        "global_show_fixation_index": False,
     }
     monkeypatch.setattr(controls.st, "session_state", state)
     monkeypatch.setattr(controls.st, "query_params", {})
     controls._record_plot_edit()
-    state["global_show_order"] = True
+    state["global_show_fixation_index"] = True
     controls._record_plot_edit()
     state[DATASET_ALIASES_KEY]["local-key"] = "New name"
     controls._record_plot_edit()
     controls._step_plot_history(redo=False)
-    assert state["global_show_order"] is False
+    assert state["global_show_fixation_index"] is False
     controls._step_plot_history(redo=True)
-    assert state["global_show_order"] is True
+    assert state["global_show_fixation_index"] is True
     # Remove the upload and import a replacement under the same key and label.
     forget_dataset_identity(state, "local-key")
     state["_datasets"]["local-key"] = {}
@@ -343,7 +343,7 @@ def test_delayed_layer_edit_cannot_replace_a_second_undo():
     at.session_state["data_source_choice"] = "Synthetic test trial"
     at.session_state["plot_menu_fix"] = True
     at.run()
-    key = "global_show_order"
+    key = "global_show_fixation_index"
 
     def number_fixations():
         return at.checkbox(key=editor_key(at, key))

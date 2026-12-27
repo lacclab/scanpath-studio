@@ -76,7 +76,7 @@ def test_bs_filters_the_export_size_and_view_preferences_survive_the_cache(tmp_p
         "global_fixclass_short_mode": "Hide",
         "cmp1_fixclass_short_mode": "Highlight",
         "cmp1_fixclass_long_threshold_ms": 950,
-        "cmp1_saccade_classes": ["forward", "skip"],
+        "cmp1_saccade_types": ["forward", "skip"],
         sk.EXPORT_FIGURE_DPI: 600,
         sk.EXPORT_FIGURE_WIDTH: 85.0,
         sk.EXPORT_FIGURE_WIDTH_UNIT: "in",

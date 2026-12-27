@@ -76,7 +76,7 @@ from .dataio.caller_frames import (  # noqa: E402
     call_names,
     column_preview,
     draws_positions,
-    list_parts,
+    list_screens,
     list_trials,  # noqa: F401
     named_in,
     named_out,
@@ -129,7 +129,7 @@ from .dataio.multipart import (  # noqa: E402
     SCREEN_ID,
     SCREEN_INDEX,
     DatasetCanvas,
-    apply_trial_parts_manifest,
+    apply_trial_screens_manifest,
     extract_part,
     part_catalog,
     screen_canvas_size,
@@ -246,6 +246,7 @@ from .shared.constants import (  # noqa: E402
     drift_correction_enabled,
 )
 from .shared.file_lock import file_lock  # noqa: E402
+from .shared.link_names import RENAMED_KEYWORDS  # noqa: E402
 from .shared.updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
@@ -385,7 +386,7 @@ class _SchemaSpec:
 
 _SCHEMA_SPECS: dict[TableKind, _SchemaSpec] = {
     TableKind.WORDS: _SchemaSpec("Words", "words", "word_schema"),
-    TableKind.FIXATIONS: _SchemaSpec("Fixations", "fixations", "fix_schema"),
+    TableKind.FIXATIONS: _SchemaSpec("Fixations", "fixations", "fixation_schema"),
     TableKind.RAW_GAZE: _SchemaSpec("Raw gaze", "raw gaze", "raw_gaze_schema"),
 }
 
@@ -649,7 +650,7 @@ def propose_schema(
 
     It is the mapping [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]
     infers, so it is the place to start when detection got a field wrong or could not
-    find one: edit the dict and pass it back as ``word_schema=`` or ``fix_schema=``.
+    find one: edit the dict and pass it back as ``word_schema=`` or ``fixation_schema=``.
 
     Args:
         table: A raw, not yet normalized table: a DataFrame, a path, a glob or a list of
@@ -804,8 +805,8 @@ def load_scanpath_data(
     fixations: TablesLike | None = None,
     *,
     word_schema: dict[str, Any] | None = None,
-    fix_schema: dict[str, Any] | None = None,
-    trial_parts_manifest: dict[str, Any] | None = None,
+    fixation_schema: dict[str, Any] | None = None,
+    trial_screens_manifest: dict[str, Any] | None = None,
     image_root: str | Path | None = None,
     image_pattern: str = DEFAULT_STIMULUS_IMAGE_PATTERN,
     keep_columns: Iterable[str] | None = None,
@@ -875,8 +876,8 @@ def load_scanpath_data(
             [`propose_schema`][scanpath_studio.api.propose_schema].
             Set `word_order` to `"@rows"` or a position column to use exact
             Word IDs as labels. Omit it for automatic ordering.
-        fix_schema: The same for the Fixations table.
-        trial_parts_manifest: A nested parent-trial/parts definition, for datasets whose
+        fixation_schema: The same for the Fixations table.
+        trial_screens_manifest: A nested parent-trial/parts definition, for datasets whose
             tables identify screens through arbitrary selector columns. Explicit
             ``screen_id`` / ``screen_index`` columns can instead be mapped in each
             schema.
@@ -914,7 +915,7 @@ def load_scanpath_data(
             order, each reading the columns made before it. A derived column named
             like an ID (``participant``, ``trial``, ``stimulus``, ``text_id`` …)
             fills that ID when the mapping leaves it empty; any derived column can
-            also be named in ``word_schema`` / ``fix_schema``.
+            also be named in ``word_schema`` / ``fixation_schema``.
         screen_size: The screen, ``(width, height)`` in px or ``"1920x1080"``, that
             fixation positions recorded as fractions of the screen (Gazepoint's
             ``FPOGX``, Pupil Labs' normalized positions) are scaled to, when the
@@ -932,7 +933,7 @@ def load_scanpath_data(
             the number columns alone, never to the text of a word or the ID of a
             participant, trial, text or screen. A code only one table uses goes in
             that table's mapping instead, as ``"missing_codes": [-99]`` in
-            ``word_schema`` or ``fix_schema``. The load warns when a number column
+            ``word_schema`` or ``fixation_schema``. The load warns when a number column
             repeats a value that looks like a code. ``render --missing-code``.
         drop_repeated_rows: Leave out each row that repeats an earlier one of its
             table in every column loaded, as when a release holds the same rows
@@ -955,7 +956,7 @@ def load_scanpath_data(
         setup_file: A setup saved with the import screen's *Download setup file*:
             its path, or its contents as a dict. It loads the tables as that import
             did: each table's column mapping (where ``word_schema`` /
-            ``fix_schema`` is not given; fields it leaves out are auto-detected),
+            ``fixation_schema`` is not given; fields it leaves out are auto-detected),
             its *Extract IDs* lines (before ``derive``'s rules), its
             kept fields (with ``keep_columns``, kept from whichever table has
             them) and its character-box merge, which ``merge_character_boxes``
@@ -1003,7 +1004,7 @@ def load_scanpath_data(
         word_schema=_plan_schema(word_schema, setup),
         keep_columns=_setup_keep_columns(keep_columns, setup),
         include_source_cells=include_source_cells,
-        trial_parts_manifest=trial_parts_manifest,
+        trial_screens_manifest=trial_screens_manifest,
         screen_size=screen_size,
         derive=_setup_derive(setup) + parse_derive(derive),
         merge_character_boxes=merge_character_boxes
@@ -1021,7 +1022,7 @@ def load_scanpath_data(
         name: (table, schema)
         for name, table, schema in (
             ("words", words, word_schema),
-            ("fixations", fixations, fix_schema),
+            ("fixations", fixations, fixation_schema),
         )
         if table is not None
     }
@@ -1116,7 +1117,7 @@ class _LoadOptions:
     word_schema: dict[str, Any] | None
     keep_columns: Iterable[str] | None
     include_source_cells: bool
-    trial_parts_manifest: dict[str, Any] | None
+    trial_screens_manifest: dict[str, Any] | None
     screen_size: tuple[int, int] | str | None
     derive: tuple[Derivation, ...] = ()
     merge_character_boxes: bool = False
@@ -1261,7 +1262,7 @@ def _load_table(
     problems = (
         _data.validate_word_schema(schema)
         if words
-        else _data.validate_fix_schema(schema)
+        else _data.validate_fixation_schema(schema)
     )
     if problems:
         raise _schema_error(name, frame, schema, problems, explicit=explicit)
@@ -1284,10 +1285,10 @@ def _load_table(
         row_counts[name] = _data.input_row_counts(
             kind, boxes, schema, len(normalized.frame), keep_columns=keep
         )
-    if options.trial_parts_manifest is not None:
+    if options.trial_screens_manifest is not None:
         normalized = normalized._replace(
-            frame=apply_trial_parts_manifest(
-                normalized.frame, boxes, options.trial_parts_manifest, kind=name
+            frame=apply_trial_screens_manifest(
+                normalized.frame, boxes, options.trial_screens_manifest, kind=name
             )
         )
     return normalized, schema
@@ -1557,7 +1558,7 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
     Answers rows again, so ``combined_screen`` is True on them: leave them out of
     anything that adds screens up. The answers' letters, a) to d), are only in the
     image, so draw an answer screen with ``show_stimulus_image=True,
-    show_word_labels=False``. The frames carry the recording's screen (2560×1440),
+    show_text=False``. The frames carry the recording's screen (2560×1440),
     so ``plot_scanpath`` draws them on it without a ``canvas_size``, as
     ``scanpath-studio render --sample`` does. The readings are a subset of OneStop
     Eye Movements (Berzak et al., 2025), the corpus to cite for them.
@@ -1934,7 +1935,7 @@ def compute_word_metrics(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Dat
     return named_out(_data.compute_word_metrics(words, fixations), "words", word_names)
 
 
-def texts_table(
+def list_texts(
     words: pd.DataFrame,
     fixations: pd.DataFrame | None = None,
     *,
@@ -2640,9 +2641,9 @@ def _requested_window(value: object) -> tuple[int, int] | None:
     return fixation_window(value) if value is not None else None
 
 
-def _apply_fix_index_range(
+def _apply_fixation_index_range(
     trial_fixations: pd.DataFrame,
-    fix_index_range: tuple[int, int] | None,
+    fixation_index_range: tuple[int, int] | None,
     pid: str,
     tid: str,
 ) -> pd.DataFrame:
@@ -2651,14 +2652,14 @@ def _apply_fix_index_range(
     The headless form of the app's fixation-index slider: both bounds inclusive,
     1-based, and applied only to the frame that feeds the figure. Raises rather
     than silently drawing an empty scanpath when the window misses the trial."""
-    if fix_index_range is None:
+    if fixation_index_range is None:
         return trial_fixations
-    lo, hi = fix_index_range
+    lo, hi = fixation_index_range
     if trial_fixations.empty:
         return trial_fixations
     if "order_in_trial" not in trial_fixations.columns:
         raise ValueError(
-            "fix_index_range needs the 'order_in_trial' column, which "
+            "fixation_index_range needs the 'order_in_trial' column, which "
             "load_scanpath_data() adds during normalization — pass the frames it "
             "returns."
         )
@@ -2666,7 +2667,7 @@ def _apply_fix_index_range(
     if windowed.empty:
         order = trial_fixations["order_in_trial"]
         raise ValueError(
-            f"fix_index_range=({lo}, {hi}) selects no fixations: participant={pid!r}, "
+            f"fixation_index_range=({lo}, {hi}) selects no fixations: participant={pid!r}, "
             f"trial={tid!r} has {len(trial_fixations)} fixations "
             f"(order_in_trial {int(order.min())}–{int(order.max())})."
         )
@@ -2696,7 +2697,7 @@ _NAMED_FIGURE_PARAMS = frozenset(
         "raw_gaze",
         "illustration",
         "illustration_label",
-        "fix_index_range",
+        "fixation_index_range",
         "column_names",
     }
 )
@@ -2715,6 +2716,9 @@ def _reject_unknown_options(
     parts = []
     for key in unknown:
         # The builders' named parameters too: `canvas=` means `canvas_size=`.
+        if (name := RENAMED_KEYWORDS.get(key)) in {*valid, *_NAMED_FIGURE_PARAMS}:
+            parts.append(f"{key!r} (it is now {name!r})")
+            continue
         close = difflib.get_close_matches(
             key, sorted(set(valid) | _NAMED_FIGURE_PARAMS), n=3, cutoff=0.6
         )
@@ -2761,14 +2765,14 @@ _ONE_COLUMN_OPTIONS = (
     "highlight_column",
     "heatmap_metric",
     "word_hover_measure",
-    "word_heatmap_col",
+    "heatmap_column",
     "x_field",
     "y_field",
 )
 _COLUMN_LIST_OPTIONS = ("word_hover_fields", "fixation_hover_fields")
 #: …and of those, the ones naming a column of the words table.
 _WORD_OPTIONS = frozenset(
-    ("highlight_column", "word_hover_measure", "word_heatmap_col", "word_hover_fields")
+    ("highlight_column", "word_hover_measure", "heatmap_column", "word_hover_fields")
 )
 
 
@@ -3047,10 +3051,10 @@ def _check_canvas_size(canvas_size: Iterable[object] | None) -> None:
 #: `illustration_shows_raw_gaze`, not an entry here: a link carrying the preset
 #: leaves the layer to the app, which applies the same rule.
 ILLUSTRATION_PRESET = {
-    "show_words": False,
-    "show_word_labels": True,
+    "show_word_boxes": False,
+    "show_text": True,
     "show_fixations": True,
-    "show_order": False,
+    "show_fixation_index": False,
     "show_saccades": True,
     "show_saccade_arrows": False,
     "show_heatmap": False,
@@ -3382,7 +3386,7 @@ def plot_scanpath(
     raw_gaze: pd.DataFrame | None = None,
     drift_correction: str | None = None,
     drift_connectors: bool = False,
-    fix_index_range: tuple[int, int] | None = None,
+    fixation_index_range: tuple[int, int] | None = None,
     illustration: bool = False,
     illustration_label: str = "auto",
     title: str = "",
@@ -3434,7 +3438,7 @@ def plot_scanpath(
         drift_correction: Experimental. Without ``SCANPATH_EXPERIMENTAL=1``, anything
             but ``None`` or ``"off"`` raises ``ValueError``.
         drift_connectors: Experimental, with ``drift_correction``.
-        fix_index_range: ``(start, end)``: draw only fixations ``start`` to ``end`` of
+        fixation_index_range: ``(start, end)``: draw only fixations ``start`` to ``end`` of
             the trial, 1-based and both inclusive. The app's **Filters & highlights** →
             **Fixations** → *Index range*.
         illustration: Apply the Illustration design: fixations snapped to their lines,
@@ -3462,7 +3466,7 @@ def plot_scanpath(
               rows carry (from ``load_scanpath_data(image_root=…)`` or
               [`attach_stimulus_images`][scanpath_studio.api.attach_stimulus_images];
               the sample data ships its pages), at its ``image_x`` / ``image_y``. A
-              ``background_image=`` you pass wins.
+              ``stimulus_image=`` you pass wins.
             - ``fixation_snap_to_line=True`` moves each fixation up or down onto its
               text line, keeping its x: its word's line, else the nearest.
               ``fixation_snap_position`` says where, in line heights from the line's
@@ -3533,8 +3537,10 @@ def plot_scanpath(
     # Window first, correct second — the app's order (tabs._slice_fix_range runs
     # before alignment.correct), so a windowed correction sees only the kept
     # fixations.
-    fix_index_range = _requested_window(fix_index_range)
-    trial_fixations = _apply_fix_index_range(trial_fixations, fix_index_range, pid, tid)
+    fixation_index_range = _requested_window(fixation_index_range)
+    trial_fixations = _apply_fixation_index_range(
+        trial_fixations, fixation_index_range, pid, tid
+    )
     settings = _figure_kwargs(figure_overrides)
     label_mode = _label_mode(illustration_label)
     if "illustration_reasons" not in figure_overrides:
@@ -3549,7 +3555,7 @@ def plot_scanpath(
                     "playback_speed": 1.0,
                 },
                 synthetic=is_authored(words, fixations, raw_gaze),
-                fix_index_range=fixation_range(trial_fixations),
+                fixation_index_range=fixation_range(trial_fixations),
                 full_fixation_range=full_fix_range,
             ),
         )
@@ -3669,8 +3675,8 @@ def animate_scanpath(
     compact: bool | None = None,
     playback_speed: float = 1.0,
     autoplay: bool = True,
-    fix_index_range: tuple[int, int] | None = None,
-    fix_index_range_b: ComparisonWindow | None = None,
+    fixation_index_range: tuple[int, int] | None = None,
+    fixation_index_range_b: ComparisonWindow | None = None,
     illustration_label: str = "auto",
     title: str = "",
     caption: str = "",
@@ -3745,10 +3751,10 @@ def animate_scanpath(
         autoplay: Start the saved HTML's replay when it opens, at ``playback_speed``.
             ``False`` saves it paused, to start with ▶ Play. A GIF or MP4 always plays
             from its first frame.
-        fix_index_range: ``(start, end)``: replay only that window of the trial's
+        fixation_index_range: ``(start, end)``: replay only that window of the trial's
             fixations, 1-based and inclusive. In a co-animation it windows A only, as in
             the app, where A's slider never cuts B.
-        fix_index_range_b: B's window, in a co-animation. ``"all"`` keeps every fixation.
+        fixation_index_range_b: B's window, in a co-animation. ``"all"`` keeps every fixation.
         illustration_label: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         title: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
         caption: As in [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
@@ -3775,8 +3781,8 @@ def animate_scanpath(
               hold one trial.
             - ``style_a`` / ``style_b``: each scanpath's style, with the keys
               [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] takes for
-              markers and saccades (``fix_color``, ``marker_size_range``, ``opacity``,
-              ``hollow``, ``saccade_color``, ``saccade_style``, ``saccade_width``), so
+              markers and saccades (``fixation_color``, ``marker_size_range``, ``fixation_opacity``,
+              ``hollow_fixations``, ``saccade_color``, ``saccade_style``, ``saccade_width``), so
               the replay and the static comparison draw each trial alike. A lone replay
               ignores them.
             - ``fixation_flags_b``: B's own fixation flags. ``None`` uses A's
@@ -3796,7 +3802,7 @@ def animate_scanpath(
         ValueError: The selected reading has neither visible fixations nor
             timestamped gaze samples to replay.
         ValueError: An option the replay does not take (the message names the valid
-            ones), a style naming ``saccade_classes`` (the replay has no saccade-class
+            ones), a style naming ``saccade_types`` (the replay has no saccade-class
             filter), or B frames holding several trials without ``trial_b``.
         MissingOnsetsError: Some fixation has no recorded start time and
             ``estimate_onsets`` is off. A ``ValueError``.
@@ -3841,7 +3847,7 @@ def animate_scanpath(
         or animation_overrides.get("show_saccades", True)
         or (
             animation_overrides.get("highlight_current_word", False)
-            and animation_overrides.get("show_word_labels", True)
+            and animation_overrides.get("show_text", True)
             and not animation_overrides.get("redact_text", False)
         )
     )
@@ -3850,7 +3856,7 @@ def animate_scanpath(
             participant=participant,
             trial=trial,
             screen=screen,
-            window=fix_index_range,
+            window=fixation_index_range,
             setup=setup,
             canvas_size=canvas_size,
         ),
@@ -3866,7 +3872,7 @@ def animate_scanpath(
         screen=screen_b,
         dataset=dataset_b,
         setup=setup_b,
-        window=fix_index_range_b,
+        window=fixation_index_range_b,
     )
     reading_b = _select_replay_b(request_b, reading_a, (words, fixations, raw_gaze))
     show_samples = animation_overrides["show_raw_gaze"]
@@ -4018,8 +4024,14 @@ def _replay_options(
     overrides = {k: v for k, v in overrides.items() if k in valid or k in explicit}
     unknown = explicit - valid
     if unknown:
+        named = [
+            f"{name} (it is now {RENAMED_KEYWORDS[name]})"
+            if RENAMED_KEYWORDS.get(name) in valid
+            else name
+            for name in sorted(unknown)
+        ]
         raise ValueError(
-            f"animate_scanpath() does not support: {', '.join(sorted(unknown))}. "
+            f"animate_scanpath() does not support: {', '.join(named)}. "
             "figure_options('animation') lists the options it takes."
         )
     styles = [
@@ -4031,9 +4043,9 @@ def _replay_options(
         ),
     ]
     for side, style in styles:
-        if isinstance(style, dict) and style.get("saccade_classes") is not None:
+        if isinstance(style, dict) and style.get("saccade_types") is not None:
             raise ValueError(
-                f"{side}['saccade_classes'] filters a comparison figure's "
+                f"{side}['saccade_types'] filters a comparison figure's "
                 "saccades; the co-animation has no saccade-class filter. Drop "
                 "it, or draw the pair with compare_scanpaths."
             )
@@ -4066,7 +4078,7 @@ class _ReplayA:
 @dataclass(frozen=True)
 class _ReplayRequestA:
     """The scanpath A ``animate_scanpath`` was asked to replay: its
-    ``participant``, ``trial`` and ``screen``, its ``fix_index_range``, and
+    ``participant``, ``trial`` and ``screen``, its ``fixation_index_range``, and
     the ``setup`` / ``canvas_size`` that state its screen."""
 
     participant: str | None
@@ -4107,7 +4119,7 @@ def _select_replay_a(
         )
     full_fix_range = fixation_range(trial_fixations)
     window = _requested_window(request.window)
-    trial_fixations = _apply_fix_index_range(trial_fixations, window, pid, tid)
+    trial_fixations = _apply_fixation_index_range(trial_fixations, window, pid, tid)
     trial_samples = _samples_in_window(
         trial_samples, trial_fixations, window, full_fix_range
     )
@@ -4158,7 +4170,7 @@ def _samples_in_window(
 class _ReplayRequestB:
     """The scanpath B ``animate_scanpath`` was asked to co-animate: its
     ``trial_b``, ``words_b`` / ``fixations_b`` / ``raw_gaze_b``, ``screen_b``,
-    ``dataset_b``, ``setup_b`` and ``fix_index_range_b``."""
+    ``dataset_b``, ``setup_b`` and ``fixation_index_range_b``."""
 
     trial: tuple[str, str] | None
     words: pd.DataFrame | None
@@ -4252,7 +4264,7 @@ def _select_replay_b(
     window = None if requested == "all" else requested
     if window is not None and fixations_b is not None:
         pid_b, tid_b = (str(v) for v in (request.trial or ("B", "B")))
-        fixations_b = _apply_fix_index_range(fixations_b, window, pid_b, tid_b)
+        fixations_b = _apply_fixation_index_range(fixations_b, window, pid_b, tid_b)
         samples_b = _samples_in_window(samples_b, fixations_b, window, full_range)
     return _ReplayB(words_b, fixations_b, samples_b, window, full_range)
 
@@ -4417,13 +4429,13 @@ def _replay_illustration_reasons(
         synthetic=is_authored(*frames),
         # The replay draws neither the snap nor the arcs.
         static=False,
-        fix_index_range=reading_a.window,
+        fixation_index_range=reading_a.window,
         full_fixation_range=reading_a.full_range,
         # B's own flags and window, when it co-animates.
         fixation_flags_b=settings.get("fixation_flags_b")
         if reading_b.fixations is not None
         else None,
-        fix_index_range_b=reading_b.window,
+        fixation_index_range_b=reading_b.window,
         full_fixation_range_b=reading_b.full_range,
         extra_filters=[
             (extra.fixation_flags, reading.window, reading.full_range)
@@ -4770,11 +4782,11 @@ def _windowed_extra(
         fixations.get("order_in_trial", pd.Series(dtype=float)), errors="coerce"
     ).dropna()
     full_range = None if order.empty else (int(order.min()), int(order.max()))
-    requested = comparison_window(extra.fix_index_range)
+    requested = comparison_window(extra.fixation_index_range)
     window = None if requested == "all" else requested
     if window is not None:
         pid, tid = (str(value) for value in extra.trial)
-        fixations = _apply_fix_index_range(fixations, window, pid, tid)
+        fixations = _apply_fixation_index_range(fixations, window, pid, tid)
     if qualify and extra.dataset is not None:
         from .dataio.readings import qualify_for_compare
 
@@ -4784,7 +4796,7 @@ def _windowed_extra(
     return _ExtraReplay(words, fixations, window, full_range, position=0)
 
 
-def render_parent_trial(
+def render_trial_screens(
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
     participant: str | None = None,
@@ -4828,7 +4840,7 @@ def render_parent_trial(
             no screens to choose from, a screen named in ``screens`` with no
             fixations to replay, or a replay of a trial no screen of which has any.
     """
-    return _render_parent_trial(
+    return _render_trial_screens(
         words,
         fixations,
         participant,
@@ -4899,7 +4911,7 @@ def _time_transition(previous: go.Figure, fig: go.Figure) -> None:
         prev_meta["transition_after_ms"] = max(0.0, start - prev_start - times[-1])
 
 
-def _render_parent_trial(
+def _render_trial_screens(
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
     participant: str | None,
@@ -4924,7 +4936,7 @@ def _render_parent_trial(
     # Read here under the internal names; the renderers take the frames as
     # given and name their figures as they were named.
     catalog = _cn.to_canonical_frame(
-        list_parts(words, fixations, pid, tid, raw_gaze=raw_gaze)
+        list_screens(words, fixations, pid, tid, raw_gaze=raw_gaze)
     )
     if catalog.empty:
         if screens is not None:
@@ -5057,8 +5069,8 @@ def compare_scanpaths(
     extra_scanpaths: Sequence[CompareScanpath | tuple[str, str]] = (),
     base_font_size: int = 16,
     font_family: str | None = None,
-    fix_index_range: tuple[int, int] | None = None,
-    fix_index_range_b: ComparisonWindow | None = None,
+    fixation_index_range: tuple[int, int] | None = None,
+    fixation_index_range_b: ComparisonWindow | None = None,
     drift_correction: str | None = None,
     title: str = "",
     caption: str = "",
@@ -5070,7 +5082,7 @@ def compare_scanpaths(
 
     **Multipart trials.** Each scanpath is one screen, never a whole multipart trial:
     every screen is its own coordinate space, so pooling them would draw saccades across
-    page boundaries. ``list_parts()`` lists the screens.
+    page boundaries. ``list_screens()`` lists the screens.
 
     **A B without fixations.** B may be any reading ``list_trials`` lists: one only
     the words or the raw gaze has is drawn without a scanpath (its word boxes and
@@ -5103,17 +5115,17 @@ def compare_scanpaths(
 
     | Key | What it sets | Left out |
     | --- | --- | --- |
-    | ``fix_color`` | Fixation markers and index numbers | The scanpath's palette color |
+    | ``fixation_color`` | Fixation markers and index numbers | The scanpath's palette color |
     | ``saccade_color`` | Saccade lines | The scanpath's palette color |
     | ``marker_size_range`` | Smallest and largest fixation markers | The figure's ``marker_size_range`` |
-    | ``opacity``, ``hollow`` | Its fixation markers | Its default |
+    | ``fixation_opacity``, ``hollow_fixations`` | Its fixation markers | Its default |
     | ``saccade_style``, ``saccade_width`` | Its saccade lines | Its default |
-    | ``box_color`` | The outline of that reading's word boxes | Its ``fix_color`` |
-    | ``box_fill_color`` | Their fill | ``word_box_fill_color`` |
-    | ``box_line_opacity``, ``box_fill_opacity`` | Their outline's and fill's opacity, 0–1 (0 hides it) | ``word_box_line_opacity``, ``word_box_fill_opacity`` |
-    | ``raw_gaze_color`` | That reading's raw-gaze samples | Its ``fix_color`` |
+    | ``word_box_color`` | The outline of that reading's word boxes | Its ``fixation_color`` |
+    | ``word_box_fill_color`` | Their fill | ``word_box_fill_color`` |
+    | ``word_box_line_opacity``, ``word_box_fill_opacity`` | Their outline's and fill's opacity, 0–1 (0 hides it) | ``word_box_line_opacity``, ``word_box_fill_opacity`` |
+    | ``raw_gaze_color`` | That reading's raw-gaze samples | Its ``fixation_color`` |
     | ``heatmap_colorscale`` | That reading's word-box heatmap color scale, on the range both share; two different scales get a color bar each | ``heatmap_colorscale`` |
-    | ``fixation_flags``, ``saccade_classes`` | That scanpath's own filters, in place of the figure's | The figure's |
+    | ``fixation_flags``, ``saccade_types`` | That scanpath's own filters, in place of the figure's | The figure's |
 
     For a replay of two scanpaths, see
     [`animate_scanpath`][scanpath_studio.api.animate_scanpath] for the supported styles.
@@ -5165,9 +5177,9 @@ def compare_scanpaths(
         base_font_size: The base font size in px.
         font_family: The font family. Left out, the font the data declares for
             its stimulus (OneStop's Lucida Sans Typewriter), else ``monospace``.
-        fix_index_range: ``(start, end)``: draw only that window of both scanpaths'
+        fixation_index_range: ``(start, end)``: draw only that window of both scanpaths'
             fixations.
-        fix_index_range_b: B's own window, as the app's B slider sets it. Pass
+        fixation_index_range_b: B's own window, as the app's B slider sets it. Pass
             ``"all"`` to keep every fixation on B when A has a window.
         drift_correction: Experimental, as in
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
@@ -5180,11 +5192,11 @@ def compare_scanpaths(
         **figure_overrides: Any figure option a comparison takes
             (``figure_options("comparison")``). Some act per scanpath:
 
-            - ``fixation_flags`` and ``saccade_classes`` filter both scanpaths, unless a
+            - ``fixation_flags`` and ``saccade_types`` filter both scanpaths, unless a
               style gives one its own.
-            - ``background_image`` is A's page. A split layout draws B's panel over
-              ``background_image_b`` (with ``background_image_size_b`` /
-              ``background_image_origin_b``), and over nothing without it, never A's,
+            - ``stimulus_image`` is A's page. A split layout draws B's panel over
+              ``stimulus_image_b`` (with ``stimulus_image_size_b`` /
+              ``stimulus_image_origin_b``), and over nothing without it, never A's,
               since sharing a dataset says nothing about sharing a page.
             - ``show_stimulus_image=True`` takes each reading's own page from its rows:
               a split layout draws A's and B's, each in its panel, and an overlay the
@@ -5242,7 +5254,7 @@ def compare_scanpaths(
         raw_gaze=raw_gaze,
         screen=screen,
         setup=setup,
-        window=_requested_window(fix_index_range),
+        window=_requested_window(fixation_index_range),
     )
     # B and the extras read alike: their own frames make them another
     # dataset's, namespaced by its name; without them they are A's dataset's.
@@ -5255,7 +5267,7 @@ def compare_scanpaths(
             screen=screen_b,
             raw_gaze=raw_gaze_b,
             setup=setup_b,
-            fix_index_range=fix_index_range_b,
+            fixation_index_range=fixation_index_range_b,
         ),
         *extras,
     ]
@@ -5293,7 +5305,7 @@ def compare_scanpaths(
 
     for reading in readings:
         _finish_compare_reading(
-            reading, _requested_window(fix_index_range), fields, drift_correction
+            reading, _requested_window(fixation_index_range), fields, drift_correction
         )
     labels = _with_extra_labels(readings, labels, extras)
     merged_words, merged_fix, merged_raw = _merged_compare_frames(readings)
@@ -5650,7 +5662,7 @@ def _later_reading(
         dataset=spec.dataset or f"Dataset {letter}",
         screen=spec.screen,
         setup=spec.setup,
-        window=spec.fix_index_range,
+        window=spec.fixation_index_range,
     )
 
 
@@ -5792,7 +5804,7 @@ def _finish_compare_reading(
         # have no slider and keep every fixation, in the replay as here.
         window = window_a if reading.letter == "B" else "all"
     reading.full_range = fixation_range(reading.trial_fix)
-    reading.trial_fix = _apply_fix_index_range(
+    reading.trial_fix = _apply_fixation_index_range(
         reading.trial_fix,
         None if window == "all" else window,
         reading.pid,
@@ -6387,7 +6399,6 @@ def export_bundle(
     # What the app's settings file records beside the figure options.
     settings.update(
         illustration_label=label_mode,
-        stimulus_image_opacity=settings["background_image_opacity"],
         synthetic_source=is_authored(words, fixations, raw_gaze),
         title_pattern=options.title_pattern,
         caption_pattern=options.caption_pattern,
@@ -6581,8 +6592,8 @@ def _check_bundle_option_values(options: ExportOptions) -> None:
         )
     for name, value, low, high in (
         ("png_scale", options.png_scale, 1, 4),
-        ("print_dpi", options.print_dpi, 50, 1200),
-        ("print_width_mm", options.print_width_mm, 1, 1000),
+        ("dpi", options.dpi, 50, 1200),
+        ("width_mm", options.width_mm, 1, 1000),
     ):
         if value is not None and not low <= value <= high:
             raise ValueError(f"options.{name} is {low} to {high}; got {value}.")
@@ -6680,7 +6691,7 @@ _COMPARE_SOURCE_KEYS = (
     "fixations",
     "raw_gaze",
     "word_schema",
-    "fix_schema",
+    "fixation_schema",
     "raw_gaze_schema",
     "derive",
 )
@@ -6748,7 +6759,7 @@ def _snippet_compare_tables(
         "fixations": paths("fixations"),
         "schemas": {
             option: dict(options[option])
-            for option in ("word_schema", "fix_schema", "raw_gaze_schema")
+            for option in ("word_schema", "fixation_schema", "raw_gaze_schema")
             if options.get(option)
         },
     }
@@ -6770,7 +6781,7 @@ _COMPARE_EXTRA_KEYS = (
     "screen",
     "label",
     "style",
-    "fix_index_range",
+    "fixation_index_range",
     "fixation_flags",
     "dataset",
     "canvas",
@@ -6816,7 +6827,7 @@ def _snippet_extra(
         screen=str(screen) if screen else None,
         dataset=dataset or None,
         canvas=_snippet_canvas(canvas, files),
-        window=_requested_window(given.get("fix_index_range")),
+        window=_requested_window(given.get("fixation_index_range")),
         slot=slot,
         label=str(label) if label else None,
         style=style,
@@ -6893,8 +6904,8 @@ def figure_code(
     font_family: str | None = None,
     title: str = "",
     caption: str = "",
-    fix_index_range: tuple[int, int] | None = None,
-    fix_index_range_b: ComparisonWindow | None = None,
+    fixation_index_range: tuple[int, int] | None = None,
+    fixation_index_range_b: ComparisonWindow | None = None,
     illustration_label: str = "auto",
     drift_correction: str | None = None,
     drift_connectors: bool = False,
@@ -6950,7 +6961,7 @@ def figure_code(
         compare_source_options: How B's tables load when B is a second dataset, as
             ``source_options`` says it for A's files: ``"words"`` / ``"fixations"``
             / ``"raw_gaze"`` paths in place of the placeholders, and
-            ``"word_schema"`` / ``"fix_schema"`` / ``"raw_gaze_schema"`` mappings
+            ``"word_schema"`` / ``"fixation_schema"`` / ``"raw_gaze_schema"`` mappings
             (``--compare-word-schema`` and its siblings), and ``"derive"``, the
             rules that make columns from B's file names (``derive=`` in its
             loads, ``--compare-derive``). For a built-in or public dataset, give
@@ -6961,7 +6972,7 @@ def figure_code(
         compare_extras: Scanpaths C and D (at most two), drawn or co-animated after B
             (``extra_scanpaths=``, ``--compare-extra``). Each is a ``(participant,
             trial)`` pair, or a dict with that pair under ``"trial"`` and any of
-            ``"screen"``, ``"label"``, ``"style"``, ``"fix_index_range"`` and
+            ``"screen"``, ``"label"``, ``"style"``, ``"fixation_index_range"`` and
             ``"fixation_flags"``, as
             [`CompareScanpath`][scanpath_studio.api.CompareScanpath] takes them. For
             one of another dataset, ``"dataset"`` names it, ``"canvas"`` is its screen
@@ -6977,11 +6988,11 @@ def figure_code(
         font_family: As the builders take it.
         title: As the builders take it.
         caption: As the builders take it.
-        fix_index_range: As the builders take it.
-        fix_index_range_b: B's window, with ``compare``, as
+        fixation_index_range: As the builders take it.
+        fixation_index_range_b: B's window, with ``compare``, as
             [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] and
             [`animate_scanpath`][scanpath_studio.api.animate_scanpath] take it
-            (``--compare-fix-index-range``).
+            (``--compare-fixation-index-range``).
         illustration_label: As the builders take it.
         drift_correction: Experimental, as in
             [`plot_scanpath`][scanpath_studio.api.plot_scanpath].
@@ -7116,8 +7127,8 @@ def figure_code(
         font_named=font_family is not None,
         title=title,
         caption=caption,
-        fix_index_range=_requested_window(fix_index_range),
-        fix_index_range_b=comparison_window(fix_index_range_b)
+        fixation_index_range=_requested_window(fixation_index_range),
+        fixation_index_range_b=comparison_window(fixation_index_range_b)
         if compare is not None and mode.compares
         else None,
         illustration_label=illustration_label,
@@ -7336,9 +7347,9 @@ def add_dataset(
     *,
     raw_gaze: TablesLike | None = None,
     word_schema: dict[str, Any] | None = None,
-    fix_schema: dict[str, Any] | None = None,
+    fixation_schema: dict[str, Any] | None = None,
     raw_gaze_schema: dict[str, Any] | None = None,
-    trial_parts_manifest: dict[str, Any] | None = None,
+    trial_screens_manifest: dict[str, Any] | None = None,
     keep_columns: Iterable[str] | None = None,
     derive: DeriveLike | None = None,
     merge_character_boxes: bool = False,
@@ -7369,7 +7380,7 @@ def add_dataset(
     A copy of the files the tables were read from is saved in the cache with the
     dataset, so ✏️ **Edit dataset** can read them again under another mapping,
     every column included. It never leaves the app. A dataset with any table
-    given as a data frame, or with a ``trial_parts_manifest``, keeps no copy:
+    given as a data frame, or with a ``trial_screens_manifest``, keeps no copy:
     the editor then offers only the columns the dataset kept.
 
     It works for a local app only: the app on this computer, the desktop app, or a
@@ -7384,10 +7395,10 @@ def add_dataset(
         word_schema: The Words table's column mapping, replacing auto-detection, as
             ``load_scanpath_data`` takes it. The app shows it as the dataset's
             mapping, and ✏️ **Edit dataset** starts from it.
-        fix_schema: The same for the Fixations table.
+        fixation_schema: The same for the Fixations table.
         raw_gaze_schema: The same for the Raw gaze table, as ``load_raw_gaze`` takes
             it.
-        trial_parts_manifest: As ``load_scanpath_data`` takes it.
+        trial_screens_manifest: As ``load_scanpath_data`` takes it.
         keep_columns: As ``load_scanpath_data`` takes it.
         derive: Columns to make from the file names, as ``load_scanpath_data``
             takes it. The dataset keeps the rules, so ✏️ **Edit dataset** makes the
@@ -7483,8 +7494,8 @@ def add_dataset(
             words,
             fixations,
             word_schema=word_schema,
-            fix_schema=fix_schema,
-            trial_parts_manifest=trial_parts_manifest,
+            fixation_schema=fixation_schema,
+            trial_screens_manifest=trial_screens_manifest,
             keep_columns=keep_columns,
             derive=derive,
             screen_size=screen,
@@ -7550,7 +7561,7 @@ def add_dataset(
     recipe = _cn.stored_source_recipe({"schemas": schemas, "column_names": names})
     recipe["steps"] = [
         *([AGGREGATE_STEP] if merge else []),
-        *(["trial_parts_manifest"] if trial_parts_manifest else []),
+        *(["trial_screens_manifest"] if trial_screens_manifest else []),
     ]
     recipe.update(_derive_recipe(derived, schemas))
     if keep := kept_for_copies(
@@ -7578,7 +7589,7 @@ def add_dataset(
                 TableKind.WORDS: (words, _plan_schema(word_schema, imported)),
                 TableKind.FIXATIONS: (
                     fixations,
-                    _plan_schema(fix_schema, imported, TableKind.FIXATIONS),
+                    _plan_schema(fixation_schema, imported, TableKind.FIXATIONS),
                 ),
                 TableKind.RAW_GAZE: (
                     raw_gaze,
@@ -7586,7 +7597,7 @@ def add_dataset(
                 ),
             },
             keep_columns,
-            trial_parts_manifest,
+            trial_screens_manifest,
             derived,
             schemas=schemas,
             aggregate=merge,
@@ -7671,7 +7682,7 @@ def _derive_recipe(
 def _kept_files(
     tables: dict[TableKind, tuple[TablesLike | None, dict[str, Any] | None]],
     keep_columns: Iterable[str] | None,
-    trial_parts_manifest: dict[str, Any] | None,
+    trial_screens_manifest: dict[str, Any] | None,
     derived: Mapping[TableKind, Derived] | None = None,
     *,
     schemas: Mapping[str, Any] | None = None,
@@ -7682,9 +7693,9 @@ def _kept_files(
     reads again as the add read them, under an edited mapping (``schemas``, each
     table's mapping in full, states how its text files are written) — or ``{}`` when
     a converted copy would not give the dataset: any table given as a data
-    frame, or the frames shaped by a trial parts manifest after
+    frame, or the frames shaped by a trial-screens manifest after
     normalization."""
-    if trial_parts_manifest:
+    if trial_screens_manifest:
         return {}
     kept = {}
     registries = {
@@ -8310,14 +8321,14 @@ def app_link(
         eye: One eye, ``"L"`` or ``"R"``, of a recording with both: the app's
             *Eye* filter (``None`` or ``"Both"`` for every eye).
         **figure_options: Figure options, as ``plot_scanpath`` takes them, with
-            its ``fix_index_range`` and ``illustration_label``, plus ``palette``
+            its ``fixation_index_range`` and ``illustration_label``, plus ``palette``
             and the replay's ``anim_grid_step_ms``, ``anim_max_frames``,
             ``grow_fixations``, ``fade_fixations``, ``grow_start``,
             ``fade_opacity``, ``trail_fixations``, ``trail_length``,
             ``estimate_onsets``, ``fixation_gap_ms``, ``playback_speed`` and ``autoplay``. ``None`` leaves the app's own
             value, except where it is a choice of its own (``heatmap_metric``
             counts fixations, ``fixation_flags`` turns them off). A link carries
-            no file, so ``background_image`` and its size and origin are
+            no file, so ``stimulus_image`` and its size and origin are
             refused (``show_stimulus_image=True`` draws the dataset's own
             pages), and no ``title`` or ``caption``, which the app writes from
             its own patterns.

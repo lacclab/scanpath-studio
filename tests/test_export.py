@@ -72,21 +72,21 @@ def minimal_fixations():
 @pytest.fixture
 def base_settings():
     return dict(
-        show_words=True,
-        show_word_labels=False,
+        show_word_boxes=True,
+        show_text=False,
         show_fixations=True,
-        show_order=False,
+        show_fixation_index=False,
         show_saccades=True,
         show_heatmap=False,
         color_by="duration_ms",
         heatmap_metric=None,
         marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#111111",
+        fixation_index_font_size=10,
+        fixation_index_font_color="#111111",
         show_fixation_colorbar=False,
         show_heatmap_colorbar=False,
         fixation_color_range=None,
-        heatmap_range=None,
+        heatmap_color_range=None,
         fixation_colorscale="Blues",
         heatmap_colorscale="Oranges",
     )
@@ -510,8 +510,8 @@ class TestExportComputesNoMeasures:
         # The imported values, not the fixations' 200 / 250 ms…
         assert measures["total_fixation_duration_ms"].tolist() == [1.0, 2.0]
         # …and no measure the dataset did not bring.
-        assert "first_fixation_ms" not in measures.columns
-        assert "skip_flag" not in measures.columns
+        assert "first_fixation_duration_ms" not in measures.columns
+        assert "first_pass_skip_flag" not in measures.columns
         assert "- total_fixation_duration_ms" in archive.read("README.md").decode()
 
 
@@ -2648,7 +2648,7 @@ def test_a_bundle_draws_the_answer_screens_on_their_original_image(base_settings
             settings=base_settings
             | {
                 "show_stimulus_image": False,
-                "show_word_labels": True,
+                "show_text": True,
                 "original_image_screens": ["Answers", "QA"],
             },
         ),

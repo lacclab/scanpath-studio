@@ -460,7 +460,7 @@ def test_mapping_blocker_links_follow_the_fields_and_duration_units():
 
     schema = {"trial": "trial_id", "x": "gaze_x"}
     errors = data.mapping_blockers("fixations", schema)
-    assert [issue.message for issue in errors] == data.validate_fix_schema(schema)
+    assert [issue.message for issue in errors] == data.validate_fixation_schema(schema)
     links, targets = wizard._mapping_blocker_links(
         [("Fixations", "col_map_fix", errors)]
     )

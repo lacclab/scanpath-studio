@@ -41,32 +41,32 @@ SETUP_SENT = {
 
 #: Both scanpaths' styles, every value off its default.
 STYLES_SENT = {
-    "cmp0_fix_color": "#aa0000",
+    "cmp0_fixation_color": "#aa0000",
     "cmp0_saccade_color": "#00aa00",
     "cmp0_saccade_style": "Dash-dot",
     "cmp0_saccade_width": 3.5,
     "cmp0_marker_size_range": (6, 18),
-    "cmp0_opacity": 0.4,
-    "cmp0_hollow": True,
+    "cmp0_fixation_opacity": 0.4,
+    "cmp0_hollow_fixations": True,
     "cmp0_label_pattern": "A: {trial_id}",
-    "cmp0_box_color": "#cc6600",
-    "cmp0_box_fill_color": "#ccee00",
-    "cmp0_box_line_opacity": 0.6,
-    "cmp0_box_fill_opacity": 0.0,
+    "cmp0_word_box_color": "#cc6600",
+    "cmp0_word_box_fill_color": "#ccee00",
+    "cmp0_word_box_line_opacity": 0.6,
+    "cmp0_word_box_fill_opacity": 0.0,
     "cmp0_raw_gaze_color": "#ee0011",
     "cmp0_heatmap_colorscale": "Blues",
-    "cmp1_fix_color": "#0000aa",
+    "cmp1_fixation_color": "#0000aa",
     "cmp1_saccade_color": "#aa00aa",
     "cmp1_saccade_style": "Dotted",
     "cmp1_saccade_width": 1.5,
     "cmp1_marker_size_range": (5, 30),
-    "cmp1_opacity": 0.9,
-    "cmp1_hollow": True,
+    "cmp1_fixation_opacity": 0.9,
+    "cmp1_hollow_fixations": True,
     "cmp1_label_pattern": "B: {participant_id}",
-    "cmp1_box_color": "#6600cc",
-    "cmp1_box_fill_color": "#00eecc",
-    "cmp1_box_line_opacity": 0.25,
-    "cmp1_box_fill_opacity": 0.4,
+    "cmp1_word_box_color": "#6600cc",
+    "cmp1_word_box_fill_color": "#00eecc",
+    "cmp1_word_box_line_opacity": 0.25,
+    "cmp1_word_box_fill_opacity": 0.4,
     "cmp1_raw_gaze_color": "#1100ee",
     "cmp1_heatmap_colorscale": "Greens",
     # B's own filters ride the same group.
@@ -78,34 +78,34 @@ STYLES_SENT = {
     "cmp1_fixclass_blink_mode": "Highlight",
     "cmp1_fixclass_flagged_mode": "Hide",
     "cmp1_fixclass_tagged_mode": "Highlight",
-    "cmp1_saccade_classes": ["forward", "regression"],
+    "cmp1_saccade_types": ["forward", "regression"],
     # C's and D's styles, beside the `compare2` / `compare3` naming them.
-    "cmp2_fix_color": "#118800",
+    "cmp2_fixation_color": "#118800",
     "cmp2_saccade_color": "#881100",
     "cmp2_saccade_style": "Dashed",
     "cmp2_saccade_width": 2.5,
     "cmp2_marker_size_range": (7, 21),
-    "cmp2_opacity": 0.3,
-    "cmp2_hollow": True,
+    "cmp2_fixation_opacity": 0.3,
+    "cmp2_hollow_fixations": True,
     "cmp2_label_pattern": "C: {trial_id}",
-    "cmp2_box_color": "#223344",
-    "cmp2_box_fill_color": "#445566",
-    "cmp2_box_line_opacity": 0.5,
-    "cmp2_box_fill_opacity": 0.2,
+    "cmp2_word_box_color": "#223344",
+    "cmp2_word_box_fill_color": "#445566",
+    "cmp2_word_box_line_opacity": 0.5,
+    "cmp2_word_box_fill_opacity": 0.2,
     "cmp2_raw_gaze_color": "#667788",
     "cmp2_heatmap_colorscale": "Reds",
-    "cmp3_fix_color": "#008811",
+    "cmp3_fixation_color": "#008811",
     "cmp3_saccade_color": "#110088",
     "cmp3_saccade_style": "Dotted",
     "cmp3_saccade_width": 4.0,
     "cmp3_marker_size_range": (8, 22),
-    "cmp3_opacity": 0.6,
-    "cmp3_hollow": True,
+    "cmp3_fixation_opacity": 0.6,
+    "cmp3_hollow_fixations": True,
     "cmp3_label_pattern": "D: {participant_id}",
-    "cmp3_box_color": "#998877",
-    "cmp3_box_fill_color": "#776655",
-    "cmp3_box_line_opacity": 0.75,
-    "cmp3_box_fill_opacity": 0.1,
+    "cmp3_word_box_color": "#998877",
+    "cmp3_word_box_fill_color": "#776655",
+    "cmp3_word_box_line_opacity": 0.75,
+    "cmp3_word_box_fill_opacity": 0.1,
     "cmp3_raw_gaze_color": "#554433",
     "cmp3_heatmap_colorscale": "Purples",
     # …and their own filters.
@@ -121,7 +121,7 @@ STYLES_SENT = {
             (f"{side}_fixclass_blink_mode", "Hide"),
             (f"{side}_fixclass_flagged_mode", "Highlight"),
             (f"{side}_fixclass_tagged_mode", "Hide"),
-            (f"{side}_saccade_classes", ["regression"]),
+            (f"{side}_saccade_types", ["regression"]),
         )
     },
 }
@@ -224,8 +224,8 @@ def test_the_params_are_spelled_by_side():
     `--label-a` / `cmp_stimulus=A` name them everywhere else."""
     at = _round_trip(SENT)
     emitted = parse_qs(at.session_state["_query"])
-    assert emitted["cmp_a_fix_color"] == ["#aa0000"]
-    assert emitted["cmp_b_fix_color"] == ["#0000aa"]
+    assert emitted["cmp_a_fixation_color"] == ["#aa0000"]
+    assert emitted["cmp_b_fixation_color"] == ["#0000aa"]
     assert emitted["canvas_width"] == ["1920"]
     assert emitted["cmp_a_marker_size_range"] == ["6,18"]
 
@@ -363,7 +363,7 @@ def test_c_and_d_styles_travel_only_with_their_reading():
     assert "compare2" in emitted and "compare3" not in emitted
     assert sk.COMPARE_EXTRA_STYLE_PARAMS[2] <= emitted
     assert not emitted & sk.COMPARE_EXTRA_STYLE_PARAMS[3]
-    assert at.session_state["_got"]["cmp2_fix_color"] == "#118800"
+    assert at.session_state["_got"]["cmp2_fixation_color"] == "#118800"
 
 
 def test_d_keeps_its_own_settings_when_the_link_leaves_c_out():
@@ -390,13 +390,13 @@ def test_d_keeps_its_own_settings_when_the_link_leaves_c_out():
         key: values[0] for key, values in parse_qs(at.session_state["_query"]).items()
     }
     assert query["compare2"] == "p4:t4" and "compare3" not in query
-    assert query["cmp_c_fix_color"] == STYLES_SENT["cmp3_fix_color"]
+    assert query["cmp_c_fixation_color"] == STYLES_SENT["cmp3_fixation_color"]
     assert query["cmp_c_saccade_style"] == STYLES_SENT["cmp3_saccade_style"]
-    assert query["fix_index_range_c"] == "3,5"
+    assert query["fixation_index_range_c"] == "3,5"
     assert not set(query) & sk.COMPARE_EXTRA_STYLE_PARAMS[3]
-    assert "fix_index_range_d" not in query
+    assert "fixation_index_range_d" not in query
     got = at.session_state["_got"]
-    assert got["cmp2_fix_color"] == STYLES_SENT["cmp3_fix_color"]
+    assert got["cmp2_fixation_color"] == STYLES_SENT["cmp3_fixation_color"]
     assert tuple(got["single_compare2_fix_range"]) == (3, 5)
 
 
@@ -410,7 +410,7 @@ def test_a_moved_d_keeps_its_default_colour():
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = {
         **STYLES_SENT,
-        "cmp3_fix_color": defaults["cmp3_fix_color"],
+        "cmp3_fixation_color": defaults["cmp3_fixation_color"],
     }
     at.session_state["_choice"] = DEMO_CHOICE
     at.session_state["_extras"] = [
@@ -419,10 +419,13 @@ def test_a_moved_d_keeps_its_default_colour():
     ]
     at.run(timeout=60)
     assert not at.exception, at.exception
-    assert defaults["cmp3_fix_color"] != defaults["cmp2_fix_color"]
+    assert defaults["cmp3_fixation_color"] != defaults["cmp2_fixation_color"]
     query = parse_qs(at.session_state["_query"])
-    assert query["cmp_c_fix_color"] == [defaults["cmp3_fix_color"]]
-    assert at.session_state["_got"]["cmp2_fix_color"] == defaults["cmp3_fix_color"]
+    assert query["cmp_c_fixation_color"] == [defaults["cmp3_fixation_color"]]
+    assert (
+        at.session_state["_got"]["cmp2_fixation_color"]
+        == defaults["cmp3_fixation_color"]
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -458,14 +461,14 @@ def test_setup_controls_clamp_and_comparison_styles_reject_invalid_links():
         viewing_distance_mm="99999",
         display_dpi="5000",
         stimulus_font_pt="1",
-        cmp_a_opacity="3",
+        cmp_a_fixation_opacity="3",
         cmp_a_saccade_width="99",
         cmp_b_marker_size_range="1,99",
     )
     warned = [w.value for w in at.warning]
     assert len(warned) == 10, warned
     assert sum("outside the control's range" in w for w in warned) == 8
-    assert any("invalid cmp_a_opacity=3" in w for w in warned)
+    assert any("invalid cmp_a_fixation_opacity=3" in w for w in warned)
     assert any("invalid cmp_a_saccade_width=99" in w for w in warned)
     seeded = at.session_state["_seeded"]
     assert seeded["global_canvas_width"] == 100
@@ -475,7 +478,7 @@ def test_setup_controls_clamp_and_comparison_styles_reject_invalid_links():
     assert seeded["global_viewing_distance_mm"] == 3000.0
     assert seeded["global_display_dpi"] == 1000.0
     assert seeded["global_stimulus_font_pt"] == 4.0
-    assert seeded["cmp0_opacity"] is None
+    assert seeded["cmp0_fixation_opacity"] is None
     assert seeded["cmp0_saccade_width"] is None
     assert seeded["cmp1_marker_size_range"] == (4, 40)
 
@@ -484,7 +487,7 @@ def test_setup_controls_clamp_and_comparison_styles_reject_invalid_links():
     ("param", "value"),
     [
         ("cmp_a_saccade_style", "Wavy"),  # not one of the selectbox's labels
-        ("cmp_b_fix_color", "zzz"),
+        ("cmp_b_fixation_color", "zzz"),
         ("cmp_a_saccade_color", "red"),  # the pickers only ever hold #rrggbb
         ("canvas_width", "wide"),
     ],
@@ -576,7 +579,7 @@ def test_a_linked_canvas_and_font_survive_the_source_snap():
 
 
 def test_the_reader_names_what_it_seeded_for_the_snap():
-    at = _open_link(canvas_width="1920", base_font_size="20", show_words="1")
+    at = _open_link(canvas_width="1920", base_font_size="20", show_word_boxes="1")
     marker = at.session_state[sk.LINK_SETUP_STATE_KEY]
     assert marker["keys"] == ["global_base_font_size", "global_canvas_width"]
     # Unscoped until `app.main` knows which source the link resolved to.
@@ -778,9 +781,12 @@ def test_the_whole_app_reopens_the_senders_comparison():
     assert not sender.exception, [e.message for e in sender.exception]
     query, caveats = sender.session_state["_share_query_current"]
     assert caveats == []
-    assert {"compare2", "compare3", "cmp_c_fix_color", "cmp_d_fix_color"} <= set(
-        parse_qs(query)
-    )
+    assert {
+        "compare2",
+        "compare3",
+        "cmp_c_fixation_color",
+        "cmp_d_fixation_color",
+    } <= set(parse_qs(query))
     sent_state = sender.session_state["_snippet_state"]
     assert sent_state.mode.builder == "comparison"
 

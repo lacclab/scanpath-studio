@@ -154,7 +154,11 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
     for layer, common, details in (
         (
             "fix",
-            ("global_color_by", "global_marker_size_range", "global_show_order"),
+            (
+                "global_color_by",
+                "global_marker_size_range",
+                "global_show_fixation_index",
+            ),
             (
                 "plot_detail_fix_marker",
                 "plot_detail_fix_duration",
@@ -169,7 +173,7 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
         ),
         (
             "stim",
-            ("global_show_word_labels", "global_redact_text"),
+            ("global_show_text", "global_redact_text"),
             (
                 "plot_detail_stim_text",
                 "plot_detail_stim_highlight",

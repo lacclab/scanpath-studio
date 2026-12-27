@@ -114,7 +114,7 @@ def test_only_a_real_cut_on_any_path_discloses_a_subset():
             fixations,
             a,
             a,
-            extra_scanpaths=[api.CompareScanpath(trial=a, fix_index_range=window)],
+            extra_scanpaths=[api.CompareScanpath(trial=a, fixation_index_range=window)],
             show_saccades=False,
         )
 

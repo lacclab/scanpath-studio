@@ -18,7 +18,7 @@ from scanpath_studio import api
 from scanpath_studio.dataio.data import (
     diagnose_trial_identity,
     normalize,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_word_schema,
     read_table,
     read_table_columns,
@@ -128,7 +128,7 @@ def test_identity_warning_names_mixed_files_not_source_file():
     fixations = normalize(
         TableKind.FIXATIONS,
         raw,
-        propose_fix_schema(raw),
+        propose_fixation_schema(raw),
         keep_columns=list(raw.columns),
     ).frame
     words = normalize(

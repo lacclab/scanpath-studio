@@ -1105,7 +1105,7 @@ def test_recipe_preparation_reads_both_word_id_columns_as_literal_keys(tmp_path)
         fixations,
         None,
         word_schema={"word_id": "id", "text": "word", "word_order": "@rows"},
-        fix_schema={"word_id": "target"},
+        fixation_schema={"word_id": "target"},
         gaze_schema=None,
     )
     assert frames[TableKind.WORDS]["id"].tolist() == ["01", "1"]

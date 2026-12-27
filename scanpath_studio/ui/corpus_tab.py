@@ -398,7 +398,7 @@ _TEXT_RATE_COLUMNS = (
     SCREEN_INDEX,
     "word_id",
     "text",
-    "skip_flag",
+    "first_pass_skip_flag",
     "regression_in_flag",
 )
 
@@ -2753,7 +2753,7 @@ def _text_measure(
 def _render_text_rates(t: _TextScope) -> None:
     """Skip / regression rate: each word's share of skips and regressions in."""
     words = t.ctx.words
-    flags = {"skip_flag", "regression_in_flag"}
+    flags = {"first_pass_skip_flag", "regression_in_flag"}
     computed = not flags & set(words.columns) and computed_measures_enabled()
     fkey: object = t.fkey
     if computed:
@@ -2778,7 +2778,7 @@ def _render_text_rates(t: _TextScope) -> None:
     rates = [
         name
         for column, name in (
-            ("skip_flag", "Skip rate"),
+            ("first_pass_skip_flag", "Skip rate"),
             ("regression_in_flag", "Regression-in rate"),
         )
         if column in words
@@ -3089,10 +3089,10 @@ def _render_text_stimulus(t: _TextScope) -> None:
             column_labels=active_figure_labels(
                 st.session_state, words=agg_words.columns
             ),
-            show_words=True,
-            show_word_labels=viz_settings.get("show_labels", True),
+            show_word_boxes=True,
+            show_text=viz_settings.get("show_labels", True),
             show_fixations=False,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=True,
             color_by="value",
@@ -3111,7 +3111,7 @@ def _render_text_stimulus(t: _TextScope) -> None:
                 for key, default in COLORBAR_DEFAULTS.items()
             },
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
             heatmap_colorscale=viz_settings.get(
                 "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
             ),
@@ -3124,8 +3124,8 @@ def _render_text_stimulus(t: _TextScope) -> None:
             crop_margin=viz_settings.get("crop_margin"),
             x_range=viz_settings.get("x_range"),
             y_range=viz_settings.get("y_range"),
-            word_heatmap_col="value",
-            word_heatmap_title=measure.axis_label,
+            heatmap_column="value",
+            heatmap_title=measure.axis_label,
         ),
     )
     if chosen:

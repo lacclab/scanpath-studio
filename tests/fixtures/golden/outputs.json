@@ -344,7 +344,7 @@
       "unit": "px"
      },
      {
-      "canonical": "first_fixation_ms",
+      "canonical": "first_fixation_duration_ms",
       "column": "IA_FIRST_FIXATION_DURATION",
       "identifier": false,
       "r_type": "numeric",
@@ -393,22 +393,15 @@
       "unit": null
      },
      {
-      "canonical": "skip_flag",
+      "canonical": "first_pass_skip_flag",
       "column": "IA_SKIP",
       "identifier": false,
       "r_type": "logical",
       "unit": null
      },
      {
-      "canonical": "number_of_regressions_in",
-      "column": "IA_REGRESSION_IN_COUNT",
-      "identifier": false,
-      "r_type": "numeric",
-      "unit": null
-     },
-     {
       "canonical": "regression_in_count",
-      "column": "regression_in_count",
+      "column": "IA_REGRESSION_IN_COUNT",
       "identifier": false,
       "r_type": "numeric",
       "unit": null
@@ -1012,7 +1005,7 @@
       ]
      },
      {
-      "canonical": "first_fixation_ms",
+      "canonical": "first_fixation_duration_ms",
       "column": "IA_FIRST_FIXATION_DURATION",
       "kind": "mapped",
       "note": "",
@@ -1075,7 +1068,7 @@
       ]
      },
      {
-      "canonical": "skip_flag",
+      "canonical": "first_pass_skip_flag",
       "column": "IA_SKIP",
       "kind": "mapped",
       "note": "",
@@ -1084,17 +1077,8 @@
       ]
      },
      {
-      "canonical": "number_of_regressions_in",
-      "column": "IA_REGRESSION_IN_COUNT",
-      "kind": "mapped",
-      "note": "",
-      "sources": [
-       "IA_REGRESSION_IN_COUNT"
-      ]
-     },
-     {
       "canonical": "regression_in_count",
-      "column": "regression_in_count",
+      "column": "IA_REGRESSION_IN_COUNT",
       "kind": "mapped",
       "note": "",
       "sources": [
@@ -1317,7 +1301,6 @@
     "IA_FIXATION_COUNT",
     "IA_SKIP",
     "IA_REGRESSION_IN_COUNT",
-    "regression_in_count",
     "IA_REGRESSION_OUT_COUNT",
     "IA_REGRESSION_IN",
     "IA_REGRESSION_OUT",

@@ -57,9 +57,9 @@ def scanpath_fig(words: pd.DataFrame, fixations: pd.DataFrame) -> None:
         tid,
         canvas_size=figure_style.DEFAULT_FIGURE_SIZE,
         fit_to_monitor=False,
-        show_order=True,
+        show_fixation_index=True,
         show_heatmap=False,
-        show_words=False,  # no AOI grid; keep just text + fixations + saccades
+        show_word_boxes=False,  # no AOI grid; keep just text + fixations + saccades
         color_by="duration_ms",
     )
     save_figure(fig, str(FIGS / "fig_scanpath.png"))
@@ -84,9 +84,9 @@ def comparison_fig(words: pd.DataFrame, fixations: pd.DataFrame) -> None:
         canvas_height=figure_style.DEFAULT_FIGURE_SIZE[1],
         font_family=figure_style.FONT_FAMILY,
         base_font_size=16,
-        show_words=False,
-        show_word_labels=True,
-        show_order=False,
+        show_word_boxes=False,
+        show_text=True,
+        show_fixation_index=False,
         color_by=None,
         layout="overlay",
         show_legend=True,
@@ -119,9 +119,9 @@ def replay_fig(words: pd.DataFrame, fixations: pd.DataFrame) -> None:
             tid,
             canvas_size=figure_style.DEFAULT_FIGURE_SIZE,
             fit_to_monitor=False,
-            show_order=True,
+            show_fixation_index=True,
             show_heatmap=False,
-            show_words=False,
+            show_word_boxes=False,
             color_by="duration_ms",
         )
         png = FIGS / f"_replay_{k}.png"

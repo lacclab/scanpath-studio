@@ -19,9 +19,9 @@ def test_trace_layers_and_print_proof_survive_legend_changes():
         a,
         a,
         fixation_symbol="heart",
-        show_order=True,
+        show_fixation_index=True,
         show_heatmap=True,
-        show_word_labels=True,
+        show_text=True,
         layout="side_by_side",
         show_legend=False,
     )

@@ -526,12 +526,12 @@ def test_reading_measures_attach_per_reader_page_and_word(full_tree):
     key = ["participant_id", "trial_id", "screen_id", "word_id"]
     assert words.groupby(key).size().max() == 1
 
-    # FFD → IA_FIRST_FIXATION_DURATION → first_fixation_ms, per reader.
-    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
-    assert _word_row(words, READER_B, LIT_P1, 0)["first_fixation_ms"] == 111
+    # FFD → IA_FIRST_FIXATION_DURATION → first_fixation_duration_ms, per reader.
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_duration_ms"] == 210
+    assert _word_row(words, READER_B, LIT_P1, 0)["first_fixation_duration_ms"] == 111
     # word_idx restarts per page: page_2 word 0 keeps page_2's own value.
-    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_ms"] == 240
-    assert _word_row(words, READER_B, LIT_P2, 1)["first_fixation_ms"] == 114
+    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_duration_ms"] == 240
+    assert _word_row(words, READER_B, LIT_P2, 1)["first_fixation_duration_ms"] == 114
 
     a_p1_w0 = _word_row(words, READER_A, LIT_P1, 0)
     assert a_p1_w0["total_fixation_duration_ms"] == 430  # TFT → IA_DWELL_TIME
@@ -545,12 +545,12 @@ def test_reading_measures_attach_per_reader_page_and_word(full_tree):
     a_p1_w1 = _word_row(words, READER_A, LIT_P1, 1)
     assert a_p1_w1["regression_in_count"] == 2
     assert bool(a_p1_w1["regression_in_flag"]) is True
-    # skipped → IA_SKIP → skip_flag, on that word only.
-    assert bool(_word_row(words, READER_A, LIT_P2, 1)["skip_flag"]) is True
-    assert bool(_word_row(words, READER_A, LIT_P2, 0)["skip_flag"]) is False
+    # skipped → IA_SKIP → first_pass_skip_flag, on that word only.
+    assert bool(_word_row(words, READER_A, LIT_P2, 1)["first_pass_skip_flag"]) is True
+    assert bool(_word_row(words, READER_A, LIT_P2, 0)["first_pass_skip_flag"]) is False
 
     # Arg_Other_2 ships no reading-measures file: the box survives, unmeasured.
-    assert pd.isna(_word_row(words, READER_B, ARG_P1, 0)["first_fixation_ms"])
+    assert pd.isna(_word_row(words, READER_B, ARG_P1, 0)["first_fixation_duration_ms"])
 
 
 def test_reading_measures_rr_column_is_not_a_regression_flag(full_tree):
@@ -586,13 +586,13 @@ def test_partial_reading_measures_only_map_the_columns_present(tmp_path):
     _assert_canonical_intact(words, fixations)
 
     assert len(words) == 9  # the stray word_idx=99 row added nothing
-    assert _word_row(words, READER_B, LIT_P1, 0)["first_fixation_ms"] == 777
-    assert pd.isna(_word_row(words, READER_B, LIT_P2, 0)["first_fixation_ms"])
+    assert _word_row(words, READER_B, LIT_P1, 0)["first_fixation_duration_ms"] == 777
+    assert pd.isna(_word_row(words, READER_B, LIT_P2, 0)["first_fixation_duration_ms"])
     # No TFT/TFC column in the file → no such canonical column at all.
     assert "total_fixation_duration_ms" not in words.columns
     assert "n_fixations" not in words.columns
     # Reader A shipped no file: their boxes are present and unmeasured.
-    assert pd.isna(_word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"])
+    assert pd.isna(_word_row(words, READER_A, LIT_P1, 0)["first_fixation_duration_ms"])
 
 
 def test_reading_measures_file_without_word_idx_is_skipped(tmp_path):
@@ -605,7 +605,7 @@ def test_reading_measures_file_without_word_idx_is_skipped(tmp_path):
     _assert_canonical_intact(words, fixations)
 
     assert len(words) == 9
-    assert "first_fixation_ms" not in words.columns
+    assert "first_fixation_duration_ms" not in words.columns
 
 
 def test_word_boxes_stay_stimulus_level_without_reading_measures(bare_tree):
@@ -619,7 +619,7 @@ def test_word_boxes_stay_stimulus_level_without_reading_measures(bare_tree):
     # Normalizing the words broadcasts the participant-less boxes onto the readers who
     # read each trial — same 9 rows as the per-reader path, no measures.
     assert len(words) == 9
-    assert "first_fixation_ms" not in words.columns
+    assert "first_fixation_duration_ms" not in words.columns
     _assert_canonical_intact(words, fixations)
 
 
@@ -730,7 +730,7 @@ def test_side_data_is_scoped_to_the_narrowed_load(full_tree):
     assert _reader_value(fixations, READER_B, "pp_age") == 31
     # Lit_Demo's reading-measures files resolve to a stimulus outside this load,
     # so they are skipped entirely — no IA_* column is created at all.
-    assert "first_fixation_ms" not in words.columns
+    assert "first_fixation_duration_ms" not in words.columns
     # Arg_Other_2 has no questions: the column exists (Lit's payload was parsed)
     # but stays empty here rather than picking up another stimulus' questions.
     assert words["comprehension_questions"].isna().all()
@@ -767,10 +767,10 @@ def test_duplicate_reading_measures_files_do_not_multiply_word_rows(tmp_path):
     assert len(words) == 9
     _assert_canonical_intact(words, fixations)
     # The non-practice trial_1 file wins over both the practice and the later run.
-    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
-    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_ms"] == 240
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_duration_ms"] == 210
+    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_duration_ms"] == 240
     # Reader B's single file is untouched by reader A's extras.
-    assert _word_row(words, READER_B, LIT_P1, 0)["first_fixation_ms"] == 111
+    assert _word_row(words, READER_B, LIT_P1, 0)["first_fixation_duration_ms"] == 111
 
 
 @pytest.mark.parametrize(
@@ -807,8 +807,8 @@ def test_an_empty_or_partial_first_attempt_never_beats_the_full_run(
     words, fixations = datasets.load_multipleye(root, names="canonical")
 
     _assert_canonical_intact(words, fixations)
-    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
-    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_ms"] == 240
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_duration_ms"] == 210
+    assert _word_row(words, READER_A, LIT_P2, 0)["first_fixation_duration_ms"] == 240
     assert f"using {READER_A}_trial_9_Lit_Demo" in caplog.text
     assert f"skipping {READER_A}_trial_1_Lit_Demo" in caplog.text
 
@@ -827,7 +827,7 @@ def test_a_real_run_beats_a_practice_run_with_more_rows(tmp_path):
     )
     words, _fixations = datasets.load_multipleye(root, names="canonical")
 
-    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_duration_ms"] == 210
 
 
 def test_a_practice_run_with_measures_beats_a_real_run_with_none(tmp_path):
@@ -846,7 +846,7 @@ def test_a_practice_run_with_measures_beats_a_real_run_with_none(tmp_path):
     pd.DataFrame(zeros).to_csv(real, index=False)
     words, _fixations = datasets.load_multipleye(root, names="canonical")
 
-    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_duration_ms"] == 210
 
 
 def test_a_non_numeric_measure_reads_as_missing(tmp_path):
@@ -863,8 +863,8 @@ def test_a_non_numeric_measure_reads_as_missing(tmp_path):
     words, fixations = datasets.load_multipleye(root, names="canonical")
 
     _assert_canonical_intact(words, fixations)
-    assert pd.isna(_word_row(words, READER_A, LIT_P1, 1)["first_fixation_ms"])
-    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_ms"] == 210
+    assert pd.isna(_word_row(words, READER_A, LIT_P1, 1)["first_fixation_duration_ms"])
+    assert _word_row(words, READER_A, LIT_P1, 0)["first_fixation_duration_ms"] == 210
 
 
 def test_a_reader_with_no_usable_measures_file_is_named(tmp_path, caplog):

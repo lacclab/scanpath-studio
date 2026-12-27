@@ -46,7 +46,7 @@ from scanpath_studio.dataio.data import (
 from scanpath_studio.dataio.data_fields import TableKind
 from scanpath_studio.figures import corpus_figures, plots
 from scanpath_studio.figures.figure_style import DEFAULT_MARKER_SIZE_RANGE
-from tests.conftest import infer_fix_schema, infer_word_schema
+from tests.conftest import infer_fixation_schema, infer_word_schema
 
 # Canvas/font args every analysis builder takes.
 _FW = dict(canvas_width=700, base_font_size=12, font_family="Arial")
@@ -67,7 +67,7 @@ def demo():
     words_raw, fixations_raw = load_sample_data()
     words = normalize(TableKind.WORDS, words_raw, infer_word_schema(words_raw)).frame
     fixations = normalize(
-        TableKind.FIXATIONS, fixations_raw, infer_fix_schema(fixations_raw)
+        TableKind.FIXATIONS, fixations_raw, infer_fixation_schema(fixations_raw)
     ).frame
     words = words[words["screen_id"] == "Paragraph"]
     fixations = fixations[fixations["screen_id"] == "Paragraph"]
@@ -415,24 +415,24 @@ class TestPerTextFigures:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=False,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=True,
             color_by="value",
             heatmap_metric=None,
             marker_size_range=DEFAULT_MARKER_SIZE_RANGE,
-            order_font_size=10,
-            order_font_color="#111111",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#111111",
             show_fixation_colorbar=True,
             show_heatmap_colorbar=True,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
             heatmap_style="Word boxes",
-            word_heatmap_col="value",
-            word_heatmap_title=_TFD.axis_label,
+            heatmap_column="value",
+            heatmap_title=_TFD.axis_label,
         )
         names = [t.name for t in fig.data]
         assert "words" in names  # the reading text, drawn as labels

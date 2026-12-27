@@ -81,7 +81,7 @@ def page(monkeypatch):
 
 def _render(speed: float = 1.0, *, autoplay: bool = True, figure=None, **viz):
     frames = (_words(), _fixations(), None, None, "p1", "t1", None, None)
-    viz_settings = {"anim_autoplay": autoplay, "critical_span_style": "None", **viz}
+    viz_settings = {"anim_autoplay": autoplay, "highlight_style": "None", **viz}
     plan = tabs._plan_replay(
         *frames[:4],
         selected_participant=frames[4],
@@ -201,7 +201,7 @@ class TestTheSaccadeOpacityRebuildsNoFrame:
                 compare_participant=frames[6],
                 compare_trial=frames[7],
                 settings=plots.FigureSettings.from_mapping(figure, **_CANVAS),
-                viz_settings={"critical_span_style": "None"},
+                viz_settings={"highlight_style": "None"},
                 playback_speed=1.0,
             ).key
 

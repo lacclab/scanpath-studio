@@ -14,10 +14,10 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.dataio import metadata as md
 from scanpath_studio.dataio.data import (
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
-    validate_fix_schema,
+    validate_fixation_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
 )
@@ -315,11 +315,11 @@ def infer_word_schema(words: pd.DataFrame) -> dict | None:
     return None if validate_word_schema(schema) else schema
 
 
-def infer_fix_schema(fixations: pd.DataFrame) -> dict | None:
+def infer_fixation_schema(fixations: pd.DataFrame) -> dict | None:
     """The fixations mapping the app auto-detects from ``fixations``, or
     ``None`` when that mapping fails validation."""
-    schema = propose_fix_schema(fixations)
-    return None if validate_fix_schema(schema) else schema
+    schema = propose_fixation_schema(fixations)
+    return None if validate_fixation_schema(schema) else schema
 
 
 def infer_raw_gaze_schema(raw_gaze: pd.DataFrame) -> dict | None:

@@ -211,7 +211,7 @@ def list_trials(
     return named_out(combos, "trials", names.identity() if names else None)
 
 
-def list_parts(
+def list_screens(
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
     participant: str | None = None,

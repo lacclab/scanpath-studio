@@ -1280,7 +1280,7 @@ export default function (component) {
         items.push('-');
         settings('boxes', 'Word box style…');
         settings('stim', 'Text style…');
-        layers(['global_show_words', 'global_show_stimulus', 'global_show_heatmap']);
+        layers(['global_show_word_boxes', 'global_show_stimulus', 'global_show_heatmap']);
       } else {
         title = '';  // the section headers name what each part is about
         if (d.menu_trial) {
@@ -1868,7 +1868,7 @@ MENU_LAYERS = {
     "global_show_fixations": "Fixations",
     "global_show_saccades": "Saccades",
     "global_show_stimulus": "Text",
-    "global_show_words": "Word boxes",
+    "global_show_word_boxes": "Word boxes",
     "global_show_heatmap": "Heatmap",
     "global_show_raw_gaze": "Raw gaze",
 }
@@ -1900,7 +1900,7 @@ def _menu_saccades(*, spatial: bool) -> dict[str, object]:
     from ..figures.figure_style import SACCADE_CLASS_ORDER
 
     state = st.session_state
-    shown = list(state.get("global_saccade_classes") or SACCADE_CLASS_ORDER)
+    shown = list(state.get("global_saccade_types") or SACCADE_CLASS_ORDER)
     return {
         "live": bool(spatial and state.get("global_show_saccades", True)),
         "filtered": set(shown) != set(SACCADE_CLASS_ORDER),
@@ -1983,12 +1983,12 @@ def _c_fixation_words(
 
 #: The measures *Copy this word's measures* writes, tab-separated, in order.
 WORD_COPY_MEASURES = (
-    "first_fixation_ms",
+    "first_fixation_duration_ms",
     "first_pass_gaze_duration_ms",
     "regression_path_duration_ms",
     "total_fixation_duration_ms",
     "n_fixations",
-    "skip_flag",
+    "first_pass_skip_flag",
 )
 #: A *Copy this word's measures* pick waiting for this run: ``(row, nonce)``.
 _WORD_COPY_KEY = "_data_panel_word_copy"
@@ -2060,17 +2060,17 @@ def _saccade_filter(which: object) -> None:
     from ..figures.figure_style import SACCADE_CLASS_ORDER
 
     state = st.session_state
-    shown = list(state.get("global_saccade_classes") or SACCADE_CLASS_ORDER)
+    shown = list(state.get("global_saccade_types") or SACCADE_CLASS_ORDER)
     if which == "hide_regressions":
-        state["global_saccade_classes"] = [c for c in shown if c != _REGRESSION]
+        state["global_saccade_types"] = [c for c in shown if c != _REGRESSION]
     elif which == "show_regressions":
-        state["global_saccade_classes"] = [
+        state["global_saccade_types"] = [
             c for c in SACCADE_CLASS_ORDER if c in shown or c == _REGRESSION
         ]
     elif which == "only_regressions":
-        state["global_saccade_classes"] = [_REGRESSION]
+        state["global_saccade_types"] = [_REGRESSION]
     elif which == "all":
-        state["global_saccade_classes"] = list(SACCADE_CLASS_ORDER)
+        state["global_saccade_types"] = list(SACCADE_CLASS_ORDER)
 
 
 #: The reading the figure's menu is about: ``(participant, trial, screen)``,

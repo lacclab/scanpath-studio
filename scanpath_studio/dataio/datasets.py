@@ -1154,7 +1154,7 @@ MULTIPLEYE_FIX_SCHEMA = dict(
 )
 
 
-def multipleye_fix_schema(fixations: pd.DataFrame) -> dict[str, Any]:
+def multipleye_fixation_schema(fixations: pd.DataFrame) -> dict[str, Any]:
     """The fixation schema matching a raw MultiplEYE fixation frame.
 
     The word index comes only with the ``scanpaths`` export, and the screen only
@@ -2012,7 +2012,7 @@ def load_multipleye(
         words=words_raw,
         fixations=fixations_raw,
         word_schema=multipleye_word_schema(words_raw),
-        fix_schema=multipleye_fix_schema(fixations_raw),
+        fixation_schema=multipleye_fixation_schema(fixations_raw),
         names=names,
     )
 
@@ -2227,6 +2227,8 @@ def load_multipleye_uploads(
         words=words_raw if not words_raw.empty else None,
         fixations=fix_raw if not fix_raw.empty else None,
         word_schema=multipleye_word_schema(words_raw) if not words_raw.empty else None,
-        fix_schema=multipleye_fix_schema(fix_raw) if not fix_raw.empty else None,
+        fixation_schema=multipleye_fixation_schema(fix_raw)
+        if not fix_raw.empty
+        else None,
         names=names,
     )

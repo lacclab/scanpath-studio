@@ -146,12 +146,12 @@ class TestTheShadowsCarryTheirOwnDefault:
 
             from scanpath_studio.ui import controls
 
-            st.session_state.setdefault("cmp1_box_color", "#123456")
+            st.session_state.setdefault("cmp1_word_box_color", "#123456")
             controls._compare_follow_color_picker(
-                st, 1, "box", follow="#abcdef", help="", what="word box line"
+                st, 1, "word_box", follow="#abcdef", help="", what="word box line"
             )
             controls._compare_follow_color_picker(
-                st, 0, "box", follow="#abcdef", help="", what="word box line"
+                st, 0, "word_box", follow="#abcdef", help="", what="word box line"
             )
 
         at = AppTest.from_function(app)
@@ -159,6 +159,25 @@ class TestTheShadowsCarryTheirOwnDefault:
         assert not at.exception, at.exception
         defaults = sorted(p.proto.default.lower() for p in at.color_picker)
         assert defaults == ["#123456", "#abcdef"]
+
+    def test_a_fill_color_picked_in_compare_shows_a_transparent_fill(self):
+        def app():
+            import streamlit as st
+
+            from scanpath_studio.ui import controls
+
+            st.session_state.setdefault("global_word_box_fill_opacity", 0.0)
+            controls._compare_follow_color_picker(
+                st, 1, "word_box_fill", follow="#abcdef", help="", what="word fill"
+            )
+
+        at = AppTest.from_function(app)
+        at.run(timeout=30)
+        at.color_picker[0].set_value("#123456")
+        at.run(timeout=30)
+        assert not at.exception, at.exception
+        assert at.session_state["cmp1_word_box_fill_color"] == "#123456"
+        assert at.session_state["cmp1_word_box_fill_opacity"] > 0
 
     def test_the_opacity_sliders_default_to_what_is_drawn(self):
         def app():
@@ -199,6 +218,6 @@ class TestTheShadowsCarryTheirOwnDefault:
         at.run(timeout=30)
         at.run(timeout=30)
         assert not at.exception, at.exception
-        assert at.session_state["cmp1_box_fill_opacity"] == pytest.approx(0.8)
+        assert at.session_state["cmp1_word_box_fill_opacity"] == pytest.approx(0.8)
         (box,) = at.number_input
         assert box.value == pytest.approx(0.8)

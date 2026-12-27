@@ -59,7 +59,7 @@ from ..dataio.data import (
     normalization_issues,
     pick_column,
     position_summary,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
     screen_fraction_issues,
@@ -318,7 +318,7 @@ _TABLES = {
         needs="Needs a Trial ID, a Duration, and X and Y or a Word ID.",
         field_specs=FIX_FIELD_SPECS,
         optional_fields=FIX_OPTIONAL_FIELDS,
-        propose=propose_fix_schema,
+        propose=propose_fixation_schema,
     ),
     TableKind.RAW_GAZE: _TableSpec(
         slug="raw_gaze",
@@ -1366,7 +1366,7 @@ def c_estimate_canvas(
     _words: pd.DataFrame | None,
     _word_schema: dict[str, Any] | None,
     _fix: pd.DataFrame | None,
-    _fix_schema: dict[str, Any] | None,
+    _fixation_schema: dict[str, Any] | None,
     fingerprints: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
     keys: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> tuple[int, int]:
@@ -1377,7 +1377,7 @@ def c_estimate_canvas(
     size alone — returning the projected frames would copy them on every hit.
     """
     return compute_canvas_size(
-        *canvas_geometry_frames(_words, _word_schema, _fix, _fix_schema)
+        *canvas_geometry_frames(_words, _word_schema, _fix, _fixation_schema)
     )
 
 
@@ -4569,7 +4569,7 @@ class _NormalizedSessionSet:
     fixations: pd.DataFrame
     column_names: dict[str, ColumnNames]
     word_schema: dict[str, Any] | None
-    fix_schema: dict[str, Any]
+    fixation_schema: dict[str, Any]
     keep_words: set[Any] | None
     keep_fix: set[Any] | None
     #: Why it cannot be added yet, or ``None``.
@@ -4607,14 +4607,14 @@ def _multipleye_files_choice(s1: DeltaGenerator, *, active: bool) -> bool:
 def _multipleye_keep_columns(
     words_raw: pd.DataFrame,
     word_schema: dict[str, Any] | None,
-    fix_schema: dict[str, Any],
+    fixation_schema: dict[str, Any],
 ) -> tuple[set[Any] | None, set[Any]]:
     """The (words, fixations) columns normalization keeps beyond the mapped
     ones: the corpus' facets and side data."""
     # Normalization keeps only named columns, so the corpus' facets and
     # side data are named here to survive it.
     keep_fix = compute_keep_columns(
-        fix_schema,
+        fixation_schema,
         keep_columns={
             "genre",
             "session",
@@ -4664,7 +4664,7 @@ def _multipleye_keep_columns(
 def _normalize_multipleye(read: _SessionSet) -> _NormalizedSessionSet:
     """Normalize a session set's tables, or say why they cannot be."""
     from scanpath_studio.dataio.datasets import (
-        multipleye_fix_schema,
+        multipleye_fixation_schema,
         multipleye_word_schema,
     )
 
@@ -4675,18 +4675,18 @@ def _normalize_multipleye(read: _SessionSet) -> _NormalizedSessionSet:
     column_names: dict[str, ColumnNames] = {}
     has_words = not words_raw.empty
     word_schema = multipleye_word_schema(words_raw) if has_words else None
-    fix_schema = multipleye_fix_schema(fix_raw)
+    fixation_schema = multipleye_fixation_schema(fix_raw)
     keep_fix = keep_words = None
     if problem is None:
         keep_words, keep_fix = _multipleye_keep_columns(
-            words_raw, word_schema, fix_schema
+            words_raw, word_schema, fixation_schema
         )
         try:
             pair = uploads.normalize_pair(
                 words_raw if has_words else empty_words_frame(),
                 word_schema,
                 fix_raw,
-                fix_schema,
+                fixation_schema,
                 keeps=(keep_words, keep_fix),
             )
             words_norm, fixations_norm = pair.words, pair.fixations
@@ -4700,7 +4700,7 @@ def _normalize_multipleye(read: _SessionSet) -> _NormalizedSessionSet:
         fixations_norm,
         column_names,
         word_schema,
-        fix_schema,
+        fixation_schema,
         keep_words,
         keep_fix,
         problem,
@@ -4754,7 +4754,7 @@ def _multipleye_finalize_payload(
     has_words = not read.words.empty
     schemas = {
         "words": norm.word_schema,
-        "fixations": norm.fix_schema,
+        "fixations": norm.fixation_schema,
         "raw_gaze": None,
     }
     return {
@@ -4854,7 +4854,7 @@ def _render_multipleye_setup(
     column_names = norm.column_names
     uploads.stash_active_mapping("words", norm.word_schema, column_names.get("words"))
     uploads.stash_active_mapping(
-        "fixations", norm.fix_schema, column_names.get("fixations")
+        "fixations", norm.fixation_schema, column_names.get("fixations")
     )
     if active:
         st.session_state["_wizard_finalize_payload"] = _multipleye_finalize_payload(

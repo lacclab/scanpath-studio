@@ -24,8 +24,8 @@ C = ("l37_273", "l37_273_2_1_2_Ele")
 D = ("l7_183", "l7_183_2_1_2_Ele")
 SCREEN = "Paragraph"
 
-C_STYLE = {"fix_color": "#aa3300", "saccade_width": 3.0}
-D_STYLE = {"fix_color": "#0033aa", "hollow": True}
+C_STYLE = {"fixation_color": "#aa3300", "saccade_width": 3.0}
+D_STYLE = {"fixation_color": "#0033aa", "hollow_fixations": True}
 C_WINDOW = (14, 22)
 
 
@@ -71,7 +71,7 @@ def _file(mode: str = "comparison") -> dict:
 def _extras(*, animates: bool = False) -> list[CompareScanpath]:
     return [
         CompareScanpath(
-            trial=C, screen=SCREEN, style=C_STYLE, fix_index_range=C_WINDOW
+            trial=C, screen=SCREEN, style=C_STYLE, fixation_index_range=C_WINDOW
         ),
         CompareScanpath(trial=D, screen=SCREEN, style=D_STYLE),
     ]
@@ -92,11 +92,11 @@ def _expected(sample, mode: str):
             trial_b=B,
             label_a=" · ".join(A),
             label_b=" · ".join(B),
-            fix_index_range_b="all",
+            fixation_index_range_b="all",
             **common,
         )
     return api.compare_scanpaths(
-        *sample, A, B, fix_index_range_b="all", style_a={}, style_b={}, **common
+        *sample, A, B, fixation_index_range_b="all", style_a={}, style_b={}, **common
     )
 
 
@@ -169,7 +169,7 @@ def test_the_cli_restyles_and_rewindows_the_saved_c(tmp_path, monkeypatch):
         [
             "--settings",
             str(path),
-            "--fix-index-range-c",
+            "--fixation-index-range-c",
             "15:16",
             "-o",
             str(tmp_path / "figure.html"),
@@ -283,7 +283,7 @@ def test_the_api_draws_a_saved_c_of_another_dataset_from_its_tables(sample):
 
 
 def test_the_cli_keeps_each_saved_reading_s_letter(tmp_path, monkeypatch):
-    """With the saved C left out, ``--fix-index-range-d`` still windows D and
+    """With the saved C left out, ``--fixation-index-range-d`` still windows D and
     ``--style-c`` names a scanpath the run does not draw, and how to draw it."""
     config = _file()
     config["selection"]["compare_extras"][0]["source"] = "Another study"
@@ -295,9 +295,9 @@ def test_the_cli_keeps_each_saved_reading_s_letter(tmp_path, monkeypatch):
     )
     out = ["-o", str(tmp_path / "figure.html")]
     with pytest.warns(UserWarning, match="Scanpath C comes from another dataset"):
-        cli.render(["--settings", str(path), "--fix-index-range-d", "14:15", *out])
+        cli.render(["--settings", str(path), "--fixation-index-range-d", "14:15", *out])
     marked = [t for t in drawn[0].data if t.mode == "markers" and t.name]
     assert len(marked) == 3
     assert len(marked[2].x) == 2
     with pytest.raises(SystemExit, match="does not draw.*--compare-words-c"):
-        cli.render(["--settings", str(path), "--style-c", "fix_color=red", *out])
+        cli.render(["--settings", str(path), "--style-c", "fixation_color=red", *out])

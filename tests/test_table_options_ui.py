@@ -368,7 +368,7 @@ def test_the_command_line_reads_and_cleans_a_file_as_told(tmp_path):
     out = tmp_path / "out.zip"
     cli.main(
         [
-            *("export", "--fixations", str(path), "--fix-schema", str(schema)),
+            *("export", "--fixations", str(path), "--fixation-schema", str(schema)),
             *("--no-header", "--delimiter", "space", "--encoding", "utf-8"),
             *("--missing-code", "-99", "--drop-repeated-rows"),
             *("--formats", "html", "--tables", "fixations", "--combine-trials"),

@@ -59,9 +59,7 @@ def test_each_reader_uses_its_own_match_to_the_displayed_page():
     assert _position(fig, 150, 1) == (300, 100)
 
 
-@pytest.mark.parametrize(
-    "options", [{"show_word_labels": False}, {"redact_text": True}]
-)
+@pytest.mark.parametrize("options", [{"show_text": False}, {"redact_text": True}])
 def test_hidden_text_suppresses_the_outline(options):
     w, f = synthetic.load_synthetic_data()
     fig = _compact(w, f, **options)

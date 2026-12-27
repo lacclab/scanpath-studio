@@ -91,7 +91,7 @@ def _stored_editor_app() -> None:
 
     name = "Probe"
     if "_datasets" not in st.session_state:
-        fix_schema = {
+        fixation_schema = {
             "participant": "reader",
             "trial": ["item", "block"],
             "x": "fx",
@@ -111,7 +111,7 @@ def _stored_editor_app() -> None:
                     "alternative": [333, 343, 300],
                 }
             ),
-            fix_schema,
+            fixation_schema,
             keep_columns={"alternative", "block", "item"},
         )
         word_schema = {
@@ -146,7 +146,7 @@ def _stored_editor_app() -> None:
             name: {
                 "fixations": fixations.frame,
                 "words": words.frame,
-                "schemas": {"fixations": fix_schema, "words": word_schema},
+                "schemas": {"fixations": fixation_schema, "words": word_schema},
                 "column_names": {
                     "fixations": fixations.names.to_payload(),
                     "words": words.names.to_payload(),

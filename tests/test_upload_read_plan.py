@@ -63,7 +63,7 @@ class TestColumnsChosenInState:
         assert _columns_chosen_in_state(state, HEADER) == set()
 
     def test_ignores_unrelated_state(self):
-        state = {"global_show_words": True, "wizard_dataset_name": "IA_AREA"}
+        state = {"global_show_word_boxes": True, "wizard_dataset_name": "IA_AREA"}
         assert _columns_chosen_in_state(state, HEADER) == set()
 
 

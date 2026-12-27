@@ -11,6 +11,7 @@ from ..analysis.preprocessing import DEFAULT_PREPROCESSING
 from ..dataio.selection import included_selection
 from ..shared.constants import drift_correction_enabled
 from ..shared.documents import envelope
+from ..shared.link_names import LINK_ALIASES
 from ..shared.session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_FIX_RANGES,
@@ -44,7 +45,6 @@ from .figure_style import (
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
 )
-from .link_names import LINK_ALIASES
 from .plots import FigureSettings, normalize_legend_layout
 from .settings_document import PORTABLE_FIELDS, SETTINGS_FILE
 from .view_request import ViewRequest
@@ -120,7 +120,7 @@ def _editor_choices(viz: Mapping[str, Any], state: Mapping[str, Any]) -> dict[st
         # their choices so showing the stimulus again restores both layers.
         **{
             name: bool(state[f"global_{name}"])
-            for name in ("show_word_labels", "show_stimulus_image")
+            for name in ("show_text", "show_stimulus_image")
             if f"global_{name}" in state
         },
         "show_title": bool(state.get("global_show_title", False)),
@@ -152,7 +152,7 @@ def _editor_choices(viz: Mapping[str, Any], state: Mapping[str, Any]) -> dict[st
         "fade_fixations": bool(viz.get("anim_fade_fixations", False)),
         "highlight_current_word": bool(viz.get("highlight_current_word", False)),
         "saccade_style": viz.get("saccade_style", "Solid"),
-        "background_image_opacity": float(viz.get("stimulus_image_opacity", 1.0)),
+        "stimulus_image_opacity": float(viz.get("stimulus_image_opacity", 1.0)),
         "layout": state.get(SINGLE_COMPARE_LAYOUT, "Overlay"),
         "compare_stimulus": state.get(SINGLE_COMPARE_STIMULUS, "Both"),
         "show_legend": bool(viz.get("show_compare_legend", True)),
@@ -183,25 +183,25 @@ def _portable_options(view: ViewRequest, choices: Mapping[str, Any]) -> dict[str
     for name, default in _EDITOR_DEFAULTS.items():
         values[name] = view.settings.get(name, default)
     values.update(choices)
-    values["saccade_classes"] = list(
+    values["saccade_types"] = list(
         SACCADE_CLASS_ORDER
-        if values["saccade_classes"] is None
-        else values["saccade_classes"]
+        if values["saccade_types"] is None
+        else values["saccade_types"]
     )
-    values["saccade_class_colors"] = dict(values["saccade_class_colors"] or {})
+    values["saccade_type_colors"] = dict(values["saccade_type_colors"] or {})
     values["illustration_reasons"] = list(values["illustration_reasons"] or [])
     values["anim_grid_step_ms"] = int(values["anim_grid_step_ms"] or 100)
     values["anim_max_frames"] = int(values["anim_max_frames"] or 360)
     if values["color_by_line"]:
         values["color_by"] = "line"
-    values["order_font_size"] = int(
-        values["order_font_size"] or DEFAULT_ORDER_FONT_SIZE
+    values["fixation_index_font_size"] = int(
+        values["fixation_index_font_size"] or DEFAULT_ORDER_FONT_SIZE
     )
     for name in (
         "marker_size_range",
         "marker_duration_range",
         "fixation_color_range",
-        "heatmap_range",
+        "heatmap_color_range",
         "x_range",
         "y_range",
         "chart_x_range",
@@ -404,7 +404,7 @@ def render_plot_config(
         },
         "show_stimulus": True,
         "show_stimulus_image": bool(
-            settings.get("show_stimulus_image") or settings.get("background_image")
+            settings.get("show_stimulus_image") or settings.get("stimulus_image")
         ),
         "show_title": bool(settings.get("title_pattern")),
         # A hidden chart title is "", the field's own None.
@@ -424,9 +424,7 @@ def render_plot_config(
             ),
             "Solid",
         ),
-        "background_image_opacity": settings.get(
-            "stimulus_image_opacity", settings.get("background_image_opacity", 1.0)
-        ),
+        "stimulus_image_opacity": settings.get("stimulus_image_opacity", 1.0),
         "layout": str(
             settings.get("layout") or settings.get("compare_layout") or "overlay"
         )

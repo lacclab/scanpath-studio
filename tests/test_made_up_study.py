@@ -53,16 +53,16 @@ _DESIGN = {
 }
 _MEASURES = {
     "total_fixation_duration_ms": "float",
-    "first_fixation_ms": "float",
+    "first_fixation_duration_ms": "float",
     "first_pass_gaze_duration_ms": "float",
     "regression_path_duration_ms": "float",
     "second_pass_duration_ms": "float",
     "single_fixation_duration_ms": "float",
     "n_fixations": "integer",
-    "skip_flag": "integer",
+    "first_pass_skip_flag": "integer",
     "regression_in_flag": "integer",
     "regression_out_flag": "integer",
-    "number_of_regressions_in": "float",
+    "regression_in_count": "float",
     "initial_landing_position": "float",
     "initial_landing_distance": "float",
 }
@@ -297,11 +297,11 @@ class TestTheMeasures:
                 10,
                 {
                     "text": "passengers",
-                    "first_fixation_ms": 364.0,
+                    "first_fixation_duration_ms": 364.0,
                     "first_pass_gaze_duration_ms": 574.0,
                     "total_fixation_duration_ms": 574.0,
                     "n_fixations": 2,
-                    "skip_flag": 0,
+                    "first_pass_skip_flag": 0,
                     "regression_in_flag": 0,
                 },
             ),
@@ -314,7 +314,7 @@ class TestTheMeasures:
                     "text": "at",
                     "total_fixation_duration_ms": 0.0,
                     "n_fixations": 0,
-                    "skip_flag": 1,
+                    "first_pass_skip_flag": 1,
                 },
             ),
             # The Hebrew text's first word, which is its rightmost.
@@ -324,7 +324,7 @@ class TestTheMeasures:
                 1,
                 {
                     "text": "בכל",
-                    "first_fixation_ms": 102.0,
+                    "first_fixation_duration_ms": 102.0,
                     "first_pass_gaze_duration_ms": 102.0,
                     "total_fixation_duration_ms": 102.0,
                     "n_fixations": 1,
@@ -337,7 +337,7 @@ class TestTheMeasures:
                 4,
                 {
                     "text": "maps",
-                    "first_fixation_ms": 242.0,
+                    "first_fixation_duration_ms": 242.0,
                     "first_pass_gaze_duration_ms": 242.0,
                     "total_fixation_duration_ms": 490.0,
                     "n_fixations": 2,
@@ -357,10 +357,10 @@ class TestTheMeasures:
         words = made_up_study.load(names="canonical").words
         brought = [column for column in READING_MEASURE_COLUMNS if column in words]
         assert {
-            "first_fixation_ms",
+            "first_fixation_duration_ms",
             "first_pass_gaze_duration_ms",
             "total_fixation_duration_ms",
-            "skip_flag",
+            "first_pass_skip_flag",
             "regression_in_flag",
         } <= set(brought)
 
@@ -373,7 +373,7 @@ class TestTheMeasures:
         ]
         by_group = english.groupby("reader_group")
         reading_time = by_group["total_fixation_duration_ms"].mean()
-        skipping = by_group["skip_flag"].mean()
+        skipping = by_group["first_pass_skip_flag"].mean()
         assert reading_time["L2"] > 1.2 * reading_time["L1"]
         assert skipping["L1"] > skipping["L2"]
 
@@ -382,7 +382,7 @@ class TestTheMeasures:
         duration = fixations.groupby("condition")["duration_ms"].mean()
         assert duration["Skimming"] < duration["Reading"]
         words = study.words[study.words["screen_id"] == PASSAGE]
-        skipping = words.groupby("condition")["skip_flag"].mean()
+        skipping = words.groupby("condition")["first_pass_skip_flag"].mean()
         assert skipping["Skimming"] > skipping["Reading"]
 
 

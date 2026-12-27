@@ -67,7 +67,9 @@ def _in_editor(doc: dict, *expressions: str, **page) -> list:
 def _replay_recipe(**kwargs) -> dict:
     words, fixations = sps.load_sample_data(names="canonical")
     pid, tid = sps.list_trials(words, fixations).iloc[0]
-    replay = sps.animate_scanpath(words, fixations, pid, tid, fix_index_range=(1, 40))
+    replay = sps.animate_scanpath(
+        words, fixations, pid, tid, fixation_index_range=(1, 40)
+    )
     return sps.publication_figure(replay, name="Replay", **kwargs)
 
 
@@ -285,7 +287,7 @@ def test_batch_raster_records_measured_physical_size(fmt):
         fmt,
         600,
         300,
-        options=ExportOptions(print_width_mm=85, print_dpi=300),
+        options=ExportOptions(width_mm=85, dpi=300),
     )
     with Image.open(io.BytesIO(data)) as im:
         assert im.size == (1004, 502)

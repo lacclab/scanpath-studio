@@ -24,7 +24,7 @@ def _kwargs(**over) -> dict:
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,
-        duration_size_legend=False,
+        show_duration_size_legend=False,
         **over,
     )
 
@@ -269,7 +269,7 @@ def test_the_replay_key_ignores_what_no_frame_draws():
             settings=plots.FigureSettings.from_mapping(
                 figure, canvas_width=800, canvas_height=600, base_font_size=16
             ),
-            viz_settings={"critical_span_style": "None"},
+            viz_settings={"highlight_style": "None"},
             playback_speed=1.0,
         ).key
 

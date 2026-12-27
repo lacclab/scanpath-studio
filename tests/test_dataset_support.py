@@ -144,7 +144,7 @@ def test_read_table_zip_same_stem_in_different_folders_stays_distinct():
         "reader-b/fixations",
         "words",
     ]
-    schema = data_module.propose_fix_schema(raw)
+    schema = data_module.propose_fixation_schema(raw)
     schema["participant"] = data_module.SOURCE_FILE_COLUMN
     normalized = data_module.normalize(TableKind.FIXATIONS, raw, schema).frame
     readings = normalized[["participant_id", "trial_id"]].drop_duplicates()
@@ -322,21 +322,21 @@ def test_words_only_heatmap_uses_preaggregated_measures(sample_words_df):
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=False,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=show_heatmap,
             color_by="duration_ms",
             heatmap_metric="duration_ms",
             marker_size_range=(6, 30),
-            order_font_size=12,
-            order_font_color="#000",
+            fixation_index_font_size=12,
+            fixation_index_font_color="#000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         return len(fig.layout.shapes or [])
 
@@ -433,7 +433,7 @@ def test_a_repeated_reading_gets_the_stimulus_words_too(stimulus_words_df):
     words, fixations = sps.load_scanpath_data(
         words=stimulus_words_df,
         fixations=fixations,
-        fix_schema={
+        fixation_schema={
             "participant": "reader_id",
             "trial": "TRIAL_INDEX",
             "text_id": "text_id",
@@ -479,7 +479,7 @@ def test_aoi_fixations_without_words_raise_on_plot(aoi_fixations_df):
         sps.plot_scanpath(words, fixations, "7", "t1")
 
 
-def test_fix_schema_requires_xy_or_word_id():
+def test_fixation_schema_requires_xy_or_word_id():
     no_position = pd.DataFrame(
         {"participant_id": ["p"], "trial_id": ["t"], "duration_ms": [100]}
     )
@@ -897,9 +897,9 @@ def test_onestop_raw_frames_auto_detect_and_plot(onestop_offline, tmp_path):
         tmp_path, regime="repeated", download=True
     )
     ws = data_module.propose_word_schema(words)
-    fs = data_module.propose_fix_schema(fixations)
+    fs = data_module.propose_fixation_schema(fixations)
     assert data_module.validate_word_schema(ws) == []
-    assert data_module.validate_fix_schema(fs) == []
+    assert data_module.validate_fixation_schema(fs) == []
     nw = data_module.normalize(TableKind.WORDS, words, ws).frame
     nf = data_module.normalize(TableKind.FIXATIONS, fixations, fs).frame
     nw, nf = data_module.harmonize_frames(nw, nf)
@@ -1678,19 +1678,21 @@ def test_multipleye_raw_frames_auto_detect_path(multipleye_root):
         multipleye_root, sessions=["001_ZH_CH_1_ET1"]
     )
     word_schema = data_module.propose_word_schema(words_raw)
-    fix_schema = data_module.propose_fix_schema(fix_raw)
+    fixation_schema = data_module.propose_fixation_schema(fix_raw)
     assert not data_module.validate_word_schema(word_schema)
-    assert not data_module.validate_fix_schema(fix_schema)
+    assert not data_module.validate_fixation_schema(fixation_schema)
     assert word_schema["participant"] is None  # stimulus-level -> broadcast
-    assert fix_schema["participant"] == "participant_id"  # the session string
+    assert fixation_schema["participant"] == "participant_id"  # the session string
 
     # The screen columns auto-detect too ("page" is a SCREEN_ID candidate), so the
     # app's public-dataset path gets the same multipart identity.
     assert word_schema["screen_id"] == "page"
-    assert fix_schema["screen_id"] == "page"
+    assert fixation_schema["screen_id"] == "page"
 
     words = data_module.normalize(TableKind.WORDS, words_raw, word_schema).frame
-    fixations = data_module.normalize(TableKind.FIXATIONS, fix_raw, fix_schema).frame
+    fixations = data_module.normalize(
+        TableKind.FIXATIONS, fix_raw, fixation_schema
+    ).frame
     words, fixations = data_module.harmonize_frames(words, fixations)
     assert set(words["text_id"]) == {"Lit_Demo_1"}
     assert set(words["participant_id"]) == {"001_ZH_CH_1_ET1"}  # broadcast worked
@@ -1856,7 +1858,7 @@ def test_auto_detect_multipleye_columns():
             "word_idx": [3],
         }
     )
-    sf = data_module.propose_fix_schema(fix)
+    sf = data_module.propose_fixation_schema(fix)
     assert sf["x"] == "location_x"
     assert sf["y"] == "location_y"
     assert sf["timestamp"] == "onset"
@@ -2289,7 +2291,7 @@ def test_generic_wizard_tools_reproduce_multipleye_upload_recipe():
         "screen_id": "page",
     }
     aoi_raw = data_module.aggregate_char_boxes(aoi_raw, word_schema)
-    fix_schema = {
+    fixation_schema = {
         "participant": "session",
         "trial": "stimulus",
         "text_id": "stimulus",
@@ -2304,7 +2306,7 @@ def test_generic_wizard_tools_reproduce_multipleye_upload_recipe():
         words=aoi_raw,
         fixations=fix_raw,
         word_schema=word_schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
         names="canonical",
     )
 
@@ -2723,7 +2725,9 @@ def test_load_multipleye_real_sample_side_data():
     )
     # Per-reader words with pre-aggregated reading measures (IA_* → canonical).
     assert "participant_id" in words.columns
-    assert words["first_fixation_ms"].notna().any()  # FFD → IA_FIRST_FIXATION_DURATION
+    assert (
+        words["first_fixation_duration_ms"].notna().any()
+    )  # FFD → IA_FIRST_FIXATION_DURATION
     assert words["total_fixation_duration_ms"].notna().any()  # TFT → IA_DWELL_TIME
     # Reader metadata + image path on the fixations, the questions on the words.
     assert fixations["pp_age"].notna().any()

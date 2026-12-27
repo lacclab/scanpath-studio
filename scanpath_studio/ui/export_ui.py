@@ -497,7 +497,7 @@ def _render_bundle_figures(st: ModuleType, key_prefix: str) -> ExportOptions:
         )
     else:
         png_scale = int(st.session_state.get(f"{key_prefix}_scale", 2))
-    compact_pngs = include_png and _bundle_field(
+    compact_png = include_png and _bundle_field(
         st,
         "toggle",
         "Smaller PNG files",
@@ -508,14 +508,14 @@ def _render_bundle_figures(st: ModuleType, key_prefix: str) -> ExportOptions:
     return ExportOptions(
         include_png=include_png,
         include_tiff=include_tiff,
-        print_width_mm=width_mm,
-        print_dpi=int(dpi),
+        width_mm=width_mm,
+        dpi=int(dpi),
         include_svg=include_svg,
         include_pdf=include_pdf,
         include_html=include_html,
         html_self_contained=html_self_contained,
         png_scale=int(png_scale),
-        compact_pngs=compact_pngs,
+        compact_png=compact_png,
     )
 
 
@@ -811,7 +811,7 @@ def bundle_figure_settings(
         # for the answer screens and draws the others' words.
         bulk_settings.update(
             show_stimulus_image=False,
-            show_word_labels=True,
+            show_text=True,
             original_image_screens=sorted(original_screen.ANSWER_SCREENS),
         )
     # The export may include an uploaded page while another screen is open.
@@ -1243,10 +1243,10 @@ def _render_bundle_preview(
         if isinstance(contents, str):
             preview.error(contents)
         else:
-            if options.print_width_mm and options.raster_formats():
-                sizing = f"{options.print_width_mm:g} mm wide"
+            if options.width_mm and options.raster_formats():
+                sizing = f"{options.width_mm:g} mm wide"
                 if options.include_png or options.include_tiff:
-                    sizing += f" · {options.print_dpi} dpi for raster figures"
+                    sizing += f" · {options.dpi} dpi for raster figures"
                 preview.caption(sizing)
             for note in contents.notes:
                 preview.caption(note)
@@ -1373,7 +1373,7 @@ def _bundle_code_state(spec: BundleSpec, whole: ExportPool) -> ViewRequest:
         "show_raw_gaze": bool(given.get("show_raw_gaze")) and not whole.raw_gaze.empty,
     }
     if given.get("show_stimulus_image") and "stimulus_image_opacity" in given:
-        settings["background_image_opacity"] = given["stimulus_image_opacity"]
+        settings["stimulus_image_opacity"] = given["stimulus_image_opacity"]
     return ViewRequest(
         settings=settings,
         canvas=(int(spec.canvas_width), int(spec.canvas_height)),

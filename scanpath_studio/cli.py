@@ -64,7 +64,6 @@ from .figures.figure_defaults import expand_palette, figure_options, resolve_pal
 from .figures.figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figures.figure_fields import (
     REPLAY,
-    STYLE_KEY_FIELDS,
     Choice,
     Color,
     Column,
@@ -115,6 +114,11 @@ from .shared.constants import (
     multipleye_format_enabled,
     parse_switch,
 )
+from .shared.link_names import (
+    RENAMED_KEYWORDS,
+    RENAMED_STYLE_KEYS,
+    with_current_columns,
+)
 from .shared.session_keys import SELECTION_STATE_KEYS
 
 if TYPE_CHECKING:
@@ -161,6 +165,38 @@ _REMOVED_FLAGS = {
 }
 
 
+#: Former flags that are no figure keyword's, spelled as their options.
+_RENAMED_FLAG_WORDS = {
+    "saccade_classes_c": "saccade_types_c",
+    "saccade_classes_d": "saccade_types_d",
+    "compare_saccade_classes": "compare_saccade_types",
+    "compare_fix_index_range": "compare_fixation_index_range",
+    "fix_schema": "fixation_schema",
+    "compare_fix_schema": "compare_fixation_schema",
+    "compare_fix_schema_c": "compare_fixation_schema_c",
+    "compare_fix_schema_d": "compare_fixation_schema_d",
+    "trial_parts_manifest": "trial_screens_manifest",
+    "list_parts": "list_screens",
+}
+#: Former flags, and the flag each is read as.
+_RENAMED_FLAGS = {
+    f"{prefix}{old.replace('_', '-')}": f"{prefix}{name.replace('_', '-')}"
+    for old, name in {**RENAMED_KEYWORDS, **_RENAMED_FLAG_WORDS}.items()
+    for prefix in ("--", "--no-")
+}
+
+
+def _current_flags(argv: list[str]) -> list[str]:
+    """Every former flag as its current one, so a saved command still runs."""
+    out = []
+    for token in argv:
+        if isinstance(token, str) and token.startswith("--"):
+            flag, sep, value = token.partition("=")
+            token = _RENAMED_FLAGS.get(flag, flag) + sep + value
+        out.append(token)
+    return out
+
+
 _N = TypeVar("_N")
 
 
@@ -185,7 +221,7 @@ class _ShortErrorParser(argparse.ArgumentParser):
         self, args: Iterable[str] | None = None, namespace: object = None
     ) -> tuple[object, list[str]]:
         args = sys.argv[1:] if args is None else list(args)
-        return super().parse_known_args(_spell_color(args), namespace)
+        return super().parse_known_args(_current_flags(_spell_color(args)), namespace)
 
     def _suggestions(self, message: str) -> str:
         import difflib
@@ -396,8 +432,8 @@ class _SaccadeColorShortcut(argparse.Action):
 
 # Released switches that turn the corresponding field on or off.
 _SWITCH_ON = {
-    "show_words": ("--word-boxes",),
-    "show_order": ("--fixation-index",),
+    "show_word_boxes": ("--word-boxes",),
+    "show_fixation_index": ("--fixation-index",),
     "show_saccade_arrows": ("--saccade-arrows",),
     "show_heatmap": ("--heatmap",),
     "show_coordinate_grid": ("--coordinate-grid",),
@@ -408,9 +444,9 @@ _SWITCH_ON = {
     "show_legend": ("--compare-legend",),
 }
 _SWITCH_OFF = {
-    "show_words": ("--no-words",),
-    "show_order": ("--no-order",),
-    "show_word_labels": ("--no-text", "--no-labels"),
+    "show_word_boxes": ("--no-words",),
+    "show_fixation_index": ("--no-order",),
+    "show_text": ("--no-text", "--no-labels"),
     "show_fixations": ("--no-fixations",),
     "show_saccades": ("--no-saccades",),
     "show_raw_gaze": ("--no-raw-gaze",),
@@ -512,13 +548,13 @@ def _add_field_flags(group: argparse._ArgumentGroup, *names: str) -> None:
 #: The API keyword each schema flag stands for.
 _SCHEMA_FLAGS = {
     "word_schema": "--word-schema",
-    "fix_schema": "--fix-schema",
+    "fixation_schema": "--fixation-schema",
     "raw_gaze_schema": "--raw-gaze-schema",
 }
 #: The same, for the second comparison dataset's tables (B's).
 _COMPARE_SCHEMA_FLAGS = {
     "word_schema": "--compare-word-schema",
-    "fix_schema": "--compare-fix-schema",
+    "fixation_schema": "--compare-fixation-schema",
     "raw_gaze_schema": "--compare-raw-gaze-schema",
 }
 
@@ -529,10 +565,13 @@ def _add_schema_flags(
     screen_size: bool = True,
     setup_file: bool = True,
 ) -> None:
-    """``--word-schema`` / ``--fix-schema`` / ``--keep-columns`` (and
+    """``--word-schema`` / ``--fixation-schema`` / ``--keep-columns`` (and
     ``--screen-size``, which ``add`` spells ``--canvas``) on ``render`` and
     ``analyze`` — the loader's own options."""
-    for flag, table in (("--word-schema", "--words"), ("--fix-schema", "--fixations")):
+    for flag, table in (
+        ("--word-schema", "--words"),
+        ("--fixation-schema", "--fixations"),
+    ):
         group.add_argument(
             flag,
             metavar="JSON",
@@ -615,7 +654,7 @@ def _add_file_format_flags(group: argparse._ActionsContainer) -> None:
         "cell of a number column holding it is read as missing. Repeat it for "
         "several. Word text and participant, trial, text and screen IDs are "
         'left alone. For one table only, put "missing_codes": [-99] in its '
-        "--word-schema, --fix-schema or --raw-gaze-schema. Same as "
+        "--word-schema, --fixation-schema or --raw-gaze-schema. Same as "
         "missing_codes= in api.load_scanpath_data and the app's Missing-value "
         "codes.",
     )
@@ -626,7 +665,7 @@ def _add_file_format_flags(group: argparse._ActionsContainer) -> None:
         help="Leave out each row that repeats an earlier one of its table in "
         "every column loaded. Fixations need a Timestamp or Fixation ID column "
         "to tell a copy from an alike fixation. For scanpath B's "
-        "tables, --compare-word-schema and --compare-fix-schema take these "
+        "tables, --compare-word-schema and --compare-fixation-schema take these "
         'settings, e.g. {"drop_repeated_rows": true}. '
         "Same as drop_repeated_rows=True "
         "in api.load_scanpath_data and the app's Remove repeated rows.",
@@ -653,7 +692,7 @@ def _add_file_format_flags(group: argparse._ActionsContainer) -> None:
         default=False,
         help="The first row of your text files holds data, not column names. "
         "The columns are named column_1, column_2, …, for --word-schema and "
-        "--fix-schema to map. Same as header=False in api.load_scanpath_data.",
+        "--fixation-schema to map. Same as header=False in api.load_scanpath_data.",
     )
 
 
@@ -705,7 +744,7 @@ def _add_setup_file_flags(group: argparse._ActionsContainer) -> None:
         help="A setup saved with the import screen's Download setup file: load "
         "your --words, --fixations and --raw-gaze (not the --compare-* ones) "
         "as that import did, with its column mapping (where --word-schema, "
-        "--fix-schema or --raw-gaze-schema is not given; fields it leaves out "
+        "--fixation-schema or --raw-gaze-schema is not given; fields it leaves out "
         "are auto-detected), its Extract IDs from file names or columns lines (before "
         "--derive), its kept fields (with --keep-columns), its character-box "
         "merge and, where --canvas is not given, its screen. Same as "
@@ -858,19 +897,19 @@ def _eye_tables(
     return fixations, raw_gaze
 
 
-def _trial_parts_manifest(path: str | None) -> dict[str, Any] | None:
+def _trial_screens_manifest(path: str | None) -> dict[str, Any] | None:
     if path is None:
         return None
     try:
         return json.loads(Path(path).read_bytes())
     except (OSError, ValueError) as exc:
         raise SystemExit(
-            f"Could not read trial-parts manifest {path!r}: {exc}"
+            f"Could not read trial-screens manifest {path!r}: {exc}"
         ) from None
 
 
 def _parse_schema_arg(value: str | None, flag: str) -> dict[str, Any] | None:
-    """``--word-schema`` / ``--fix-schema`` → the mapping dict.
+    """``--word-schema`` / ``--fixation-schema`` → the mapping dict.
 
     Inline JSON when it starts with ``{``, a path to a ``.json`` file otherwise,
     so a mapping too long for a shell line can live next to the data."""
@@ -927,7 +966,7 @@ def _load_error_message(
 
     A :class:`api.SchemaError` ends with the API's "pass ``word_schema={…}``"
     hint, which a shell user has no way to act on; this swaps it for the
-    ``--word-schema`` / ``--fix-schema`` form. ``schema_flags`` names the flags
+    ``--word-schema`` / ``--fixation-schema`` form. ``schema_flags`` names the flags
     of the tables that failed: :data:`_COMPARE_SCHEMA_FLAGS` for the second
     comparison dataset's."""
     from .api import SchemaError
@@ -938,7 +977,7 @@ def _load_error_message(
         message = str(exc).replace("`", "'")
         return (
             f"{message}\nOn the command line, map them with "
-            f"{schema_flags['fix_schema']}: the fixations' full mapping as JSON (or "
+            f"{schema_flags['fixation_schema']}: the fixations' full mapping as JSON (or "
             'a path to a .json file), with "x" and "y" naming its columns.'
         )
     if isinstance(exc, StimulusJoinError):
@@ -946,7 +985,7 @@ def _load_error_message(
         message = str(exc).replace("`", "'")
         return (
             f"{message}\nOn the command line, map it with "
-            f"{schema_flags['word_schema']} and {schema_flags['fix_schema']}: each "
+            f"{schema_flags['word_schema']} and {schema_flags['fixation_schema']}: each "
             "takes that table's full mapping as JSON (or a path to a .json file), "
             'with "text_id" naming its text column.'
         )
@@ -1246,7 +1285,7 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
         "e.g. '{text_id}.png' or '{participant_id}/{trial_id}.png'.",
     )
     src.add_argument(
-        "--trial-parts-manifest",
+        "--trial-screens-manifest",
         metavar="PATH",
         help="A JSON manifest that assigns source rows to the screens of each "
         "trial, in order. Use it with --words / --fixations when the tables "
@@ -1380,7 +1419,7 @@ def _add_reading_flags(parser: argparse.ArgumentParser) -> None:
         "exit. Pass a trial ID to -t.",
     )
     parser.add_argument(
-        "--list-parts",
+        "--list-screens",
         action="store_true",
         help="Print the screens of each multipart trial in order, then exit. "
         "-p and -t narrow the list.",
@@ -1395,7 +1434,7 @@ def _add_reading_flags(parser: argparse.ArgumentParser) -> None:
         "--screens",
         metavar="ID[,ID...]",
         help="Like --all-screens, for only these screens: comma-separated "
-        "screen IDs, e.g. Title,Paragraph. See --list-parts.",
+        "screen IDs, e.g. Title,Paragraph. See --list-screens.",
     )
     parser.add_argument(
         "--screen-transition",
@@ -1426,7 +1465,7 @@ def _add_layer_flags(viz: argparse._ArgumentGroup) -> None:
     # Every layer switch defaults to None — "not given" — so only a
     # flag on the line overrides the API's default (the app's Scanpath design).
     _add_field_flags(
-        viz, "show_words", "show_word_labels", "show_fixations", "show_order"
+        viz, "show_word_boxes", "show_text", "show_fixations", "show_fixation_index"
     )
     for table in ("word", "fixation"):
         hover = viz.add_mutually_exclusive_group()
@@ -1470,7 +1509,7 @@ def _add_layer_flags(viz: argparse._ArgumentGroup) -> None:
     )
     viz.add_argument(
         "--saccade-type-color",
-        "--saccade-class-colors",
+        "--saccade-type-colors",
         dest="saccade_type_colors",
         metavar="CLASS=COLOR",
         action="append",
@@ -1482,20 +1521,20 @@ def _add_layer_flags(viz: argparse._ArgumentGroup) -> None:
     )
     _add_field_flag(viz, "show_highlight_legend")
     _add_field_flag(viz, "show_color_legend")
-    _add_field_flag(viz, "saccade_type_legend")
+    _add_field_flag(viz, "show_saccade_type_legend")
 
 
 def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
     """The fixation window, the highlighted words, the fixation and saccade
     filters, the saccade shape, line snapping and the Illustration design."""
     viz.add_argument(
-        "--fix-index-range",
-        dest="fix_index_range",
+        "--fixation-index-range",
+        dest="fixation_index_range",
         metavar="START:END",
         help="Draw only fixations START to END, counting from 1, both "
-        "included, e.g. --fix-index-range 1:40. --animate then replays only "
+        "included, e.g. --fixation-index-range 1:40. --animate then replays only "
         "that range. A saved comparison keeps B’s own window. In a new "
-        "comparison this range also applies to B unless you set --compare-fix-index-range.",
+        "comparison this range also applies to B unless you set --compare-fixation-index-range.",
     )
     viz.add_argument(
         "--highlight-column",
@@ -1504,7 +1543,7 @@ def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
         help="Boolean Words table column that marks the words to highlight "
         "(e.g. is_in_aspan, OneStop's answer span, or total_skip_flag, the "
         "words never fixated; default: none). "
-        "--critical-span-style sets how they are drawn.",
+        "--highlight-style sets how they are drawn.",
     )
     viz.add_argument(
         "--highlight-tags",
@@ -1513,7 +1552,7 @@ def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
         type=read_names,
         help=FIELDS_BY_NAME["highlight_tags"].help,
     )
-    _add_field_flag(viz, "critical_span_style")
+    _add_field_flag(viz, "highlight_style")
     for name in SELECTION_STATE_KEYS:
         viz.add_argument(
             field_flag(name),
@@ -1556,11 +1595,11 @@ def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
         "still decides whether it is drawn.",
     )
     viz.add_argument(
-        "--saccade-classes",
-        dest="saccade_classes",
+        "--saccade-types",
+        dest="saccade_types",
         metavar="CLASSES",
         help="Draw only these saccade types, comma-separated, e.g. "
-        "--saccade-classes regression,return_sweep. Types: forward, skip, "
+        "--saccade-types regression,return_sweep. Types: forward, skip, "
         "refixation, return_sweep, regression, other (off the text). A hidden "
         "type loses its line and its arrow. Use none to hide every type. Default: all.",
     )
@@ -1665,7 +1704,7 @@ def _add_color_flags(viz: argparse._ArgumentGroup) -> None:
         "marker_size_scale",
         "marker_duration_range",
     )
-    _add_field_flag(viz, "duration_size_legend")
+    _add_field_flag(viz, "show_duration_size_legend")
 
 
 def _add_screen_flags(viz: argparse._ArgumentGroup) -> None:
@@ -1691,11 +1730,10 @@ def _add_screen_flags(viz: argparse._ArgumentGroup) -> None:
     _add_field_flag(viz, "show_coordinate_grid")
     _add_field_flags(viz, "coordinate_grid_spacing", "coordinate_grid_font_size")
     # Overlay an image stimulus (a screenshot of the reading screen) under the
-    # scanpath: the API's background_image* options on the CLI. Works with
+    # scanpath: the API's stimulus_image* options on the CLI. Works with
     # --animate too.
     viz.add_argument(
         "--stimulus-image",
-        "--background-image",
         metavar="PATH",
         help="Draw an image (PNG or JPG) under the scanpath as the stimulus. It "
         "is sized to the PNG's pixel size, else to the canvas. Use "
@@ -1704,20 +1742,18 @@ def _add_screen_flags(viz: argparse._ArgumentGroup) -> None:
     )
     viz.add_argument(
         "--stimulus-image-size",
-        "--background-image-size",
         metavar="WxH",
         help="Stimulus image size in px, e.g. 1310x991 (default: the PNG's "
         "pixel size, else the canvas). Use with --stimulus-image.",
     )
     viz.add_argument(
         "--stimulus-image-origin",
-        "--background-image-origin",
         metavar="X,Y",
         help="Top-left corner of the stimulus image in screen px, e.g. 305,44 "
         "(default: 0,0). Use with --stimulus-image to line a centered crop up "
         "with the fixations.",
     )
-    _add_field_flag(viz, "background_image_opacity")
+    _add_field_flag(viz, "stimulus_image_opacity")
     # The trial's own page, which `--image-root` (or a dataset that
     # ships its pages, like --sample) put on its rows as `image_path`.
     _add_field_flag(viz, "show_stimulus_image")
@@ -1745,14 +1781,14 @@ def _add_design_flags(viz: argparse._ArgumentGroup) -> None:
         "hollow_fixations",
         "color_by_line",
         "fixation_color_range",
-        "heatmap_range",
-        "order_font_size",
-        "order_font_color",
-        "order_label_position",
+        "heatmap_color_range",
+        "fixation_index_font_size",
+        "fixation_index_font_color",
+        "fixation_index_position",
         "text_color",
         "redact_text",
         "highlight_text_color",
-        "span_border_color",
+        "highlight_border_color",
         "selected_fixation_symbol",
         "selected_fixation_color",
         "selected_word_style",
@@ -1767,8 +1803,8 @@ def _add_design_flags(viz: argparse._ArgumentGroup) -> None:
         "line_spacing",
         "scale_text_to_boxes",
         "word_hover_measure",
-        "word_heatmap_col",
-        "word_heatmap_title",
+        "heatmap_column",
+        "heatmap_title",
         "x_field",
         "y_field",
     )
@@ -1837,7 +1873,7 @@ def _add_raw_gaze_flags(viz: argparse._ArgumentGroup) -> None:
         "--raw-gaze-schema",
         metavar="JSON",
         help="Column mapping for the --raw-gaze table, replacing "
-        "auto-detection, in the form --fix-schema takes. Needed only when a "
+        "auto-detection, in the form --fixation-schema takes. Needed only when a "
         "column isn't recognized.",
     )
     _add_field_flags(
@@ -2135,15 +2171,15 @@ def _add_compare_reading_flags(cmp_group: argparse._ArgumentGroup) -> None:
             action="append",
             metavar="SPEC",
             help=f"Style for scanpath {which}, repeatable: KEY=VALUE[,...]. "
-            "Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box "
-            "outline; default fix_color), box_fill_color (default "
-            "--word-box-fill-color), raw_gaze_color (default fix_color). Also "
+            "Colors (#RRGGBB): fixation_color, saccade_color, word_box_color (word-box "
+            "outline; default fixation_color), word_box_fill_color (default "
+            "--word-box-fill-color), raw_gaze_color (default fixation_color). Also "
             "heatmap_colorscale (default --heatmap-colorscale, on the shared "
             f"range), saccade_style ({'|'.join(SACCADE_DASH_OPTIONS.values())}), "
-            "saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), "
-            "box_line_opacity / box_fill_opacity (0–1; default "
+            "saccade_width (px), marker_size_range (MIN:MAX), fixation_opacity (0–1), "
+            "word_box_line_opacity / word_box_fill_opacity (0–1; default "
             "--word-box-line-opacity / --word-box-fill-opacity), "
-            f"hollow (on|off). E.g. --style-{side} fix_color=#D55E00,opacity=0.5. "
+            f"hollow_fixations (on|off). E.g. --style-{side} fixation_color=#D55E00,fixation_opacity=0.5. "
             "A replay uses the fixation and saccade styles."
             + (f" Needs a scanpath {which} (--compare-extra)." if side in "cd" else ""),
         )
@@ -2152,8 +2188,8 @@ def _add_compare_reading_flags(cmp_group: argparse._ArgumentGroup) -> None:
 def _add_compare_filter_flags(cmp_group: argparse._ArgumentGroup) -> None:
     """B's, C's and D's own fixation flags, saccade classes and windows."""
     # Scanpath B's own filters — the app's "· B" blocks under 🧹 Filter.
-    # A's are the ordinary --fixation-flag / --saccade-classes /
-    # --fix-index-range, which on their own filter both scanpaths.
+    # A's are the ordinary --fixation-flag / --saccade-types /
+    # --fixation-index-range, which on their own filter both scanpaths.
     cmp_group.add_argument(
         "--compare-fixation-flag",
         "--fixation-flags-b",
@@ -2165,23 +2201,23 @@ def _add_compare_filter_flags(cmp_group: argparse._ArgumentGroup) -> None:
         "short=hide,threshold_ms=80. Replaces --fixation-flag for B.",
     )
     cmp_group.add_argument(
-        "--compare-saccade-classes",
-        dest="compare_saccade_classes",
+        "--compare-saccade-types",
+        dest="compare_saccade_types",
         metavar="CLASSES",
         help="The saccade types scanpath B draws, comma-separated, named as in "
-        "--saccade-classes. Replaces --saccade-classes for B. Not with "
+        "--saccade-types. Replaces --saccade-types for B. Not with "
         "--animate, which draws every type.",
     )
     cmp_group.add_argument(
-        "--compare-fix-index-range",
-        "--fix-index-range-b",
-        dest="compare_fix_index_range",
+        "--compare-fixation-index-range",
+        "--fixation-index-range-b",
+        dest="compare_fixation_index_range",
         metavar="START:END|all",
         help="Draw only fixations START to END of scanpath B, counting from 1, "
         "both included. Use all to keep B’s full reading when A has a window.",
     )
     # C's and D's own filters and window, named after their letters as B's
-    # `--fixation-flags-b` / `--fix-index-range-b` aliases are.
+    # `--fixation-flags-b` / `--fixation-index-range-b` aliases are.
     for letter in ("c", "d"):
         which = letter.upper()
         cmp_group.add_argument(
@@ -2194,17 +2230,17 @@ def _add_compare_filter_flags(cmp_group: argparse._ArgumentGroup) -> None:
             f"{which}. Needs a scanpath {which} (--compare-extra).",
         )
         cmp_group.add_argument(
-            f"--saccade-classes-{letter}",
-            dest=f"saccade_classes_{letter}",
+            f"--saccade-types-{letter}",
+            dest=f"saccade_types_{letter}",
             metavar="CLASSES",
             help=f"The saccade types scanpath {which} draws, comma-separated, "
-            f"named as in --saccade-classes. Replaces --saccade-classes for "
+            f"named as in --saccade-types. Replaces --saccade-types for "
             f"{which}. Not with --animate. Needs a scanpath {which} "
             "(--compare-extra).",
         )
         cmp_group.add_argument(
-            f"--fix-index-range-{letter}",
-            dest=f"fix_index_range_{letter}",
+            f"--fixation-index-range-{letter}",
+            dest=f"fixation_index_range_{letter}",
             metavar="START:END",
             help=f"Draw only fixations START to END of scanpath {which}, "
             "counting from 1, both included. Without it, every fixation of "
@@ -2217,7 +2253,6 @@ def _add_compare_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
     """B's stimulus image, and B's, C's and D's own datasets."""
     cmp_group.add_argument(
         "--stimulus-image-b",
-        "--background-image-b",
         metavar="PATH",
         help="Scanpath B's stimulus image, for a side-by-side or stacked "
         "comparison across two datasets, where each panel draws its image. "
@@ -2225,14 +2260,12 @@ def _add_compare_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
     )
     cmp_group.add_argument(
         "--stimulus-image-size-b",
-        "--background-image-size-b",
         metavar="WxH",
         help="Size of --stimulus-image-b in px (default: the PNG's pixel size, "
         "else --compare-canvas, else --canvas).",
     )
     cmp_group.add_argument(
         "--stimulus-image-origin-b",
-        "--background-image-origin-b",
         metavar="X,Y",
         help="Top-left corner of --stimulus-image-b in B's screen px (default: 0,0).",
     )
@@ -2261,7 +2294,7 @@ def _add_compare_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
     )
     for flag, table, mirrors in (
         ("--compare-word-schema", "--compare-words", "--word-schema"),
-        ("--compare-fix-schema", "--compare-fixations", "--fix-schema"),
+        ("--compare-fixation-schema", "--compare-fixations", "--fixation-schema"),
         ("--compare-raw-gaze-schema", "--compare-raw-gaze", "--raw-gaze-schema"),
     ):
         cmp_group.add_argument(
@@ -2330,7 +2363,7 @@ _EXTRA_DATASET_OPTIONS = (
     "compare_fixations",
     "compare_raw_gaze",
     "compare_word_schema",
-    "compare_fix_schema",
+    "compare_fixation_schema",
     "compare_raw_gaze_schema",
     "compare_derive",
     "compare_dataset_name",
@@ -2351,7 +2384,7 @@ def _add_extra_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
                 help=f"Like --compare-{table}, for scanpath {which}'s dataset "
                 "when it is not A's.",
             )
-        for table in ("word", "fix", "raw-gaze"):
+        for table in ("word", "fixation", "raw-gaze"):
             cmp_group.add_argument(
                 f"--compare-{table}-schema-{letter}",
                 metavar="JSON",
@@ -2372,7 +2405,7 @@ def _add_extra_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
 
 
 #: The options whose ``None`` is a choice, written ``''`` on the command line.
-_NONE_WHEN_EMPTY = frozenset({"word_heatmap_col", "word_heatmap_title"})
+_NONE_WHEN_EMPTY = frozenset({"heatmap_column", "heatmap_title"})
 
 #: The generated options a blank value leaves at their default rather than
 #: hands to the builder.
@@ -2414,25 +2447,31 @@ def _animation_only(args: argparse.Namespace) -> dict[str, object]:
 
 #: The keys `--style-a` / `--style-b` take, each with its value parser.
 _STYLE_KEYS = (
-    "fix_color",
+    "fixation_color",
     "saccade_color",
-    "box_color",
-    "box_fill_color",
+    "word_box_color",
+    "word_box_fill_color",
     "raw_gaze_color",
     "heatmap_colorscale",
     "saccade_style",
     "saccade_width",
     "marker_size_range",
-    "opacity",
-    "box_line_opacity",
-    "box_fill_opacity",
-    "hollow",
+    "fixation_opacity",
+    "word_box_line_opacity",
+    "word_box_fill_opacity",
+    "hollow_fixations",
 )
 
 
 #: The ``--style-*`` keys whose value is a ``#RRGGBB`` color.
 _STYLE_COLOR_KEYS = frozenset(
-    {"fix_color", "saccade_color", "box_color", "box_fill_color", "raw_gaze_color"}
+    {
+        "fixation_color",
+        "saccade_color",
+        "word_box_color",
+        "word_box_fill_color",
+        "raw_gaze_color",
+    }
 )
 
 
@@ -2472,7 +2511,7 @@ _STYLE_PARSERS: dict[str, Callable[[str], object]] = {
     "heatmap_colorscale": _style_colorscale,
     "saccade_style": _style_dash,
     "marker_size_range": _style_size_range,
-    "hollow": _style_switch,
+    "hollow_fixations": _style_switch,
 }
 
 
@@ -2483,13 +2522,13 @@ def _style_value(name: str, raw: str) -> object:
         return _style_color(raw)
     if (parse := _STYLE_PARSERS.get(name)) is not None:
         return parse(raw)
-    if name in STYLE_KEY_FIELDS:
-        return parse_field(STYLE_KEY_FIELDS[name], raw)
+    if name.endswith("_opacity"):
+        return parse_field(name, raw)
     return float(raw)  # saccade_width
 
 
 def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | None:
-    """``["fix_color=#aa0000,opacity=0.5"]`` → ``compare_scanpaths``'s style dict.
+    """``["fixation_color=#aa0000,fixation_opacity=0.5"]`` → ``compare_scanpaths``'s style dict.
 
     The inverse of `code_snippet._style_spec`. Colors are ``#RRGGBB`` only —
     the value is split on commas, so a CSS ``rgb(…)`` could never arrive whole —
@@ -2503,6 +2542,7 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | No
         for option in (part.strip() for part in spec.split(",") if part.strip()):
             name, sep, raw = option.partition("=")
             name, raw = name.strip(), raw.strip()
+            name = RENAMED_STYLE_KEYS.get(name, name)
             try:
                 if not sep or name not in _STYLE_KEYS:
                     raise ValueError
@@ -2513,7 +2553,7 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | No
                     f"one of {', '.join(_STYLE_KEYS)} — colors as #RRGGBB, "
                     "heatmap_colorscale a Plotly color scale, "
                     f"saccade_style one of {', '.join(dashes)}, marker_size_range "
-                    "as MIN:MAX, hollow as on/off (or true/false)."
+                    "as MIN:MAX, hollow_fixations as on/off (or true/false)."
                 )
     return style
 
@@ -2550,14 +2590,14 @@ def _comparison_ids(args: argparse.Namespace) -> tuple[str, str] | None:
 _EXTRA_OPTIONS = (
     "style",
     "fixation_flags",
-    "saccade_classes",
-    "fix_index_range",
+    "saccade_types",
+    "fixation_index_range",
     *_EXTRA_DATASET_OPTIONS,
 )
 
 
 def _refuse_orphan_extra_flags(args: argparse.Namespace, count: int) -> None:
-    """Stop on a C or D flag (``--style-c``, ``--fix-index-range-d``, …) whose
+    """Stop on a C or D flag (``--style-c``, ``--fixation-index-range-d``, …) whose
     scanpath ``--compare-extra`` does not add."""
     for position, letter in enumerate("cd"):
         if count > position:
@@ -2703,14 +2743,16 @@ def _with_extra_flags(
 ) -> ComparedReading:
     """``reading`` with the label, style, filters and window its own letter's
     flags (``--style-c`` for C, …) give it over what it already has.
-    ``--fix-index-range-c all`` draws every fixation of a saved C."""
+    ``--fixation-index-range-c all`` draws every fixation of a saved C."""
     from dataclasses import replace
 
     letter = reading.letter.lower()
     labels = _extra_labels(args)
     position = reading.slot - 2
     style = _extra_style(args, letter)
-    window = _parse_compare_window(getattr(args, f"fix_index_range_{letter}", None))
+    window = _parse_compare_window(
+        getattr(args, f"fixation_index_range_{letter}", None)
+    )
     if window is None:
         window = reading.window
     return replace(
@@ -2732,7 +2774,11 @@ def _with_extra_dataset(
         tuple(getattr(args, f"compare_{table}_{letter}", None) or ())
         for table in ("words", "fixations", "raw_gaze")
     )
-    tables = {"word_schema": words, "fix_schema": fixations, "raw_gaze_schema": samples}
+    tables = {
+        "word_schema": words,
+        "fixation_schema": fixations,
+        "raw_gaze_schema": samples,
+    }
     schemas = {}
     for option, given in tables.items():
         flag = f"--compare-{option.replace('_', '-')}-{letter}"
@@ -2815,7 +2861,7 @@ def _with_own_tables(
                 list(files.words) or None,
                 list(files.fixations) or None,
                 word_schema=files.schemas.get("word_schema"),
-                fix_schema=files.schemas.get("fix_schema"),
+                fixation_schema=files.schemas.get("fixation_schema"),
                 keep_columns=args.keep_columns,
                 derive=list(files.derive) or None,
                 screen_size=reading.canvas or _screen_size(args),
@@ -2849,8 +2895,8 @@ def _with_own_tables(
 
 def _extra_style(args: argparse.Namespace, letter: str) -> dict[str, Any]:
     """C's style (``letter`` ``"c"``) or D's: ``--style-c``, with
-    ``--fixation-flags-c`` / ``--saccade-classes-c`` as its
-    ``fixation_flags`` / ``saccade_classes``."""
+    ``--fixation-flags-c`` / ``--saccade-types-c`` as its
+    ``fixation_flags`` / ``saccade_types``."""
     style = dict(
         _parse_style_spec(getattr(args, f"style_{letter}", None), f"--style-{letter}")
         or {}
@@ -2858,15 +2904,15 @@ def _extra_style(args: argparse.Namespace, letter: str) -> dict[str, Any]:
     flags = getattr(args, f"fixation_flags_{letter}", None)
     if flags:
         style["fixation_flags"] = _parse_fixation_flags(flags)
-    classes = getattr(args, f"saccade_classes_{letter}", None)
+    classes = getattr(args, f"saccade_types_{letter}", None)
     if classes:
         if getattr(args, "animate", False):
             raise SystemExit(
-                f"--saccade-classes-{letter} filters a comparison figure; "
+                f"--saccade-types-{letter} filters a comparison figure; "
                 "the --animate co-animation has no saccade-class filter."
             )
-        style["saccade_classes"] = _parse_saccade_classes_arg(
-            classes, f"--saccade-classes-{letter}"
+        style["saccade_types"] = _parse_saccade_types_arg(
+            classes, f"--saccade-types-{letter}"
         )
     return style
 
@@ -2880,7 +2926,7 @@ def _extra_labels(args: argparse.Namespace) -> tuple[str | None, ...]:
 
 def _compare_schemas(args: argparse.Namespace) -> dict[str, dict[str, Any]]:
     """The second dataset's column mappings, keyed as the loaders take them
-    (``word_schema`` / ``fix_schema`` / ``raw_gaze_schema``); only those given.
+    (``word_schema`` / ``fixation_schema`` / ``raw_gaze_schema``); only those given.
 
     Parsed once, when ``render`` checks its flags before loading anything, and
     kept on ``args``: a mapping can be a file, read once."""
@@ -2917,7 +2963,7 @@ def _compare_second_dataset(
                     args.compare_words,
                     args.compare_fixations,
                     word_schema=schemas.get("word_schema"),
-                    fix_schema=schemas.get("fix_schema"),
+                    fixation_schema=schemas.get("fixation_schema"),
                     keep_columns=args.keep_columns,
                     derive=args.compare_derive,
                     screen_size=_compare_screen_size(args),
@@ -3006,7 +3052,7 @@ def _report_render_metadata(
 
 def _listed(table: pd.DataFrame, column_names: dict[str, Any]) -> pd.DataFrame:
     """A trial or screen listing with its ids under the dataset's own names —
-    what ``--list-trials`` / ``--list-parts`` print."""
+    what ``--list-trials`` / ``--list-screens`` print."""
     if not column_names:
         return table
     return _cn.as_written(table, _cn.across_tables(column_names).identity())
@@ -3202,7 +3248,7 @@ def _parse_canvas(value: str | None, flag: str = "--canvas") -> tuple[Any, ...] 
 
 # Flags that imply a figure option without sharing its argparse destination.
 _IMPLIED_FLAGS = {
-    "saccade_color_mode": ("--saccade-class-colors", "--saccade-type-color"),
+    "saccade_color_mode": ("--saccade-type-colors", "--saccade-type-color"),
     "show_connectors": ("--drift-connectors",),
     "connector_y": ("--drift-connectors",),
     "illustration_reasons": ("--illustration",),
@@ -3216,7 +3262,9 @@ def _flags_for(
     """Name the spelling the user supplied in a warning about an ignored setting."""
     from .api import ILLUSTRATION_PRESET
 
-    supplied = [word.partition("=")[0] for word in argv if word.startswith("--")]
+    supplied = [
+        word.partition("=")[0] for word in _current_flags(argv) if word.startswith("--")
+    ]
     flags = parser._option_string_actions
     names = []
     for key in keys:
@@ -3244,8 +3292,8 @@ def _require_image(path: str, flag: str) -> None:
         raise SystemExit(f"{flag}: image not found: {path}. Nothing was written.")
 
 
-def _parse_saccade_classes_arg(value: str, flag: str) -> list[str]:
-    """A ``--saccade-classes``-style list → the classes in canonical order."""
+def _parse_saccade_types_arg(value: str, flag: str) -> list[str]:
+    """A ``--saccade-types``-style list → the classes in canonical order."""
     names = [p.strip() for p in value.split(",") if p.strip()]
     if names == [NO_SACCADE_TYPES]:
         return []
@@ -3258,7 +3306,7 @@ def _parse_saccade_classes_arg(value: str, flag: str) -> list[str]:
     return [cls for cls in SACCADE_CLASS_ORDER if cls in set(names)]
 
 
-def _parse_fix_index_range(value: str | None) -> tuple[int, int] | None:
+def _parse_fixation_index_range(value: str | None) -> tuple[int, int] | None:
     """``"1:40"`` → ``(1, 40)`` — the fixation-index window (both inclusive)."""
     if not value:
         return None
@@ -3266,12 +3314,12 @@ def _parse_fix_index_range(value: str | None) -> tuple[int, int] | None:
         return fixation_window(value.split(":" if ":" in value else "-"))
     except ValueError as exc:
         raise SystemExit(
-            f"--fix-index-range expects START:END (1-based, both inclusive): {exc}"
+            f"--fixation-index-range expects START:END (1-based, both inclusive): {exc}"
         ) from exc
 
 
 def _parse_compare_window(value: str | None) -> ComparisonWindow | None:
-    return "all" if value == "all" else _parse_fix_index_range(value)
+    return "all" if value == "all" else _parse_fixation_index_range(value)
 
 
 def _parse_legend_layout(specs: list[str]) -> dict[str, Any]:
@@ -3445,7 +3493,7 @@ def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
     # auto-detects columns this command was told to read otherwise.
     for option, flag in (
         ("word_schema", "--word-schema"),
-        ("fix_schema", "--fix-schema"),
+        ("fixation_schema", "--fixation-schema"),
     ):
         schema = _parse_schema_arg(getattr(args, option, None), flag)
         if schema:
@@ -3518,9 +3566,9 @@ def _print_reproduction_code(
         # A builder *parameter* rather than a figure keyword, like the drift
         # pair above — so it has to be named here or the printed recipe would
         # silently widen the window back to the whole trial.
-        fix_index_range=_parse_fix_index_range(args.fix_index_range),
+        fixation_index_range=_parse_fixation_index_range(args.fixation_index_range),
         # B's own window, which both builders that draw a B take.
-        fix_index_range_b=_parse_compare_window(args.compare_fix_index_range)
+        fixation_index_range_b=_parse_compare_window(args.compare_fixation_index_range)
         if compare is not None
         else None,
         playback_speed=args.playback_speed,
@@ -3653,12 +3701,12 @@ def _snippet_caveats(args: argparse.Namespace) -> list[str]:
     if args.screens:
         caveats.append(
             "--screens renders the screens named; the snippet rebuilds one "
-            "screen. Use api.render_parent_trial(..., screens=[...]) for the set."
+            "screen. Use api.render_trial_screens(..., screens=[...]) for the set."
         )
     elif args.all_screens:
         caveats.append(
             "--all-screens renders every screen of the parent trial; the "
-            "snippet rebuilds one screen. Use api.render_parent_trial(...) for "
+            "snippet rebuilds one screen. Use api.render_trial_screens(...) for "
             "the whole set."
         )
     if args.all_screens and args.screen_transition != "instant":
@@ -3716,8 +3764,7 @@ def _parse_xy(
         return None
     try:
         x, y = (
-            parse_field_text("background_image_origin", part)
-            for part in value.split(",")
+            parse_field_text("stimulus_image_origin", part) for part in value.split(",")
         )
     except ValueError:
         raise SystemExit(f"{flag} expects X,Y (e.g. 305,44), got {value!r}")
@@ -3874,7 +3921,7 @@ def _figure_overrides(args: argparse.Namespace) -> dict[str, Any]:
     if args.crop_margin is not None and args.fit_to_monitor is None:
         # A margin is only drawn around a cropped view.
         overrides["fit_to_monitor"] = False
-    return overrides
+    return with_current_columns(overrides)
 
 
 def _add_layer_overrides(args: argparse.Namespace, overrides: dict[str, Any]) -> None:
@@ -3912,7 +3959,7 @@ def _add_saccade_color_overrides(
     # from the stock set would put back every class the flags left alone —
     # and a printed recipe restates only the classes the palette got wrong.
     class_colors = dict(
-        palette_settings(args.palette)["saccade_class_colors"]
+        palette_settings(args.palette)["saccade_type_colors"]
         if args.palette
         else SACCADE_CLASS_COLORS
     )
@@ -3925,7 +3972,7 @@ def _add_saccade_color_overrides(
                 f"{', '.join(SACCADE_CLASS_EDITABLE)}; got {pair!r}."
             )
         class_colors[cls_name] = color.strip()
-    overrides["saccade_class_colors"] = class_colors
+    overrides["saccade_type_colors"] = class_colors
 
 
 def _add_filter_overrides(args: argparse.Namespace, overrides: dict[str, Any]) -> None:
@@ -3944,9 +3991,9 @@ def _add_filter_overrides(args: argparse.Namespace, overrides: dict[str, Any]) -
     # The reading-class filter. Independent of the colour mode above —
     # "only the regressions, in one colour" is as valid as "all of them, coloured
     # by type" — so it is its own flag rather than a mode.
-    if args.saccade_classes:
-        overrides["saccade_classes"] = _parse_saccade_classes_arg(
-            args.saccade_classes, "--saccade-classes"
+    if args.saccade_types:
+        overrides["saccade_types"] = _parse_saccade_types_arg(
+            args.saccade_types, "--saccade-types"
         )
 
 
@@ -4010,8 +4057,8 @@ def _saved_view_defaults(
     )
     defaults.update(_saved_sample_defaults(args, view))
     for name, window in (
-        ("fix_index_range", view.fix_index_range),
-        ("compare_fix_index_range", view.fix_index_range_b),
+        ("fixation_index_range", view.fixation_index_range),
+        ("compare_fixation_index_range", view.fixation_index_range_b),
     ):
         if window:
             defaults[name] = "all" if window == "all" else f"{window[0]}:{window[1]}"
@@ -4190,11 +4237,11 @@ def _render_eyelink(args: argparse.Namespace) -> _RenderTables:
 def _render_own_tables(
     args: argparse.Namespace,
     word_schema: dict[str, Any] | None,
-    fix_schema: dict[str, Any] | None,
+    fixation_schema: dict[str, Any] | None,
 ) -> _RenderTables:
     from . import api
 
-    manifest = _trial_parts_manifest(args.trial_parts_manifest)
+    manifest = _trial_screens_manifest(args.trial_screens_manifest)
     # Guarded like every other input source: otherwise a missing file or an
     # unrecognised column ends the run in a traceback whose hint names a
     # `word_schema=` argument the command line cannot pass.
@@ -4210,10 +4257,10 @@ def _render_own_tables(
             args.words,
             args.fixations,
             word_schema=word_schema,
-            fix_schema=fix_schema,
+            fixation_schema=fixation_schema,
             image_root=args.image_root,
             image_pattern=args.image_pattern,
-            trial_parts_manifest=manifest,
+            trial_screens_manifest=manifest,
             keep_columns=args.keep_columns,
             derive=args.derive,
             screen_size=_screen_size(args),
@@ -4245,7 +4292,7 @@ _RENDER_SOURCES = (
 def _load_render_tables(
     args: argparse.Namespace,
     word_schema: dict[str, Any] | None,
-    fix_schema: dict[str, Any] | None,
+    fixation_schema: dict[str, Any] | None,
 ) -> _RenderTables:
     """``render``'s words and fixations from whichever input it was given.
 
@@ -4260,7 +4307,7 @@ def _load_render_tables(
     for flag, load in _RENDER_SOURCES:
         if getattr(args, flag):
             return load(args)
-    return _render_own_tables(args, word_schema, fix_schema)
+    return _render_own_tables(args, word_schema, fixation_schema)
 
 
 @dataclass(kw_only=True)
@@ -4298,8 +4345,8 @@ def render(argv: list[str]) -> None:
     """``scanpath-studio render``: draw one reading to a file, or list the
     trials or screens of the input."""
     run = _parse_render(argv)
-    word_schema, fix_schema, raw_gaze_schema = _check_render_flags(run)
-    _load_render_input(run, word_schema, fix_schema, raw_gaze_schema)
+    word_schema, fixation_schema, raw_gaze_schema = _check_render_flags(run)
+    _load_render_input(run, word_schema, fixation_schema, raw_gaze_schema)
     if _list_render_input(run):
         return
     _resolve_render_reading(run)
@@ -4351,7 +4398,7 @@ def _check_render_flags(
     args = run.args
     _check_render_input_choice(args)
     word_schema = _parse_schema_arg(args.word_schema, "--word-schema")
-    fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
+    fixation_schema = _parse_schema_arg(args.fixation_schema, "--fixation-schema")
     # Raw gaze is a third table, from a file or, for the sample data, its own
     # one. Checked before the load, like the two schemas above.
     _check_bundled_raw_gaze(args)
@@ -4363,7 +4410,7 @@ def _check_render_flags(
     _check_render_labels(run)
     run.canvas = _parse_canvas(args.canvas) or _setup_canvas(args)
     _check_render_drawing(args, run.mode, run.output)
-    return word_schema, fix_schema, raw_gaze_schema
+    return word_schema, fixation_schema, raw_gaze_schema
 
 
 def _corpus_folders(args: argparse.Namespace) -> list[str | None]:
@@ -4400,16 +4447,18 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
             "--fixations; one of them is enough for single-report datasets; "
             f"--raw-gaze alone for raw gaze only), or {', '.join(inputs)}."
         )
-    if not (args.list_trials or args.list_parts) and not args.output:
-        raise SystemExit("Missing -o/--output (or use --list-trials/--list-parts).")
-    if args.trial_parts_manifest and not (args.words or args.fixations):
-        raise SystemExit("--trial-parts-manifest requires --words and/or --fixations.")
+    if not (args.list_trials or args.list_screens) and not args.output:
+        raise SystemExit("Missing -o/--output (or use --list-trials/--list-screens).")
+    if args.trial_screens_manifest and not (args.words or args.fixations):
+        raise SystemExit(
+            "--trial-screens-manifest requires --words and/or --fixations."
+        )
     # A mapping describes one of *your* tables, so it needs that table.
     if args.word_schema is not None and not args.words:
         raise SystemExit("--word-schema maps the --words table; pass --words too.")
-    if args.fix_schema is not None and not args.fixations:
+    if args.fixation_schema is not None and not args.fixations:
         raise SystemExit(
-            "--fix-schema maps the --fixations table; pass --fixations too."
+            "--fixation-schema maps the --fixations table; pass --fixations too."
         )
     flag = _own_file_flag(args)
     if flag and not (args.words or args.fixations or args.raw_gaze):
@@ -4480,7 +4529,7 @@ def _check_compare_tables(args: argparse.Namespace, mode: Mode) -> None:
         )
     for option, table, table_flag in (
         ("word_schema", args.compare_words, "--compare-words"),
-        ("fix_schema", args.compare_fixations, "--compare-fixations"),
+        ("fixation_schema", args.compare_fixations, "--compare-fixations"),
         ("raw_gaze_schema", args.compare_raw_gaze, "--compare-raw-gaze"),
     ):
         if getattr(args, f"compare_{option}") is not None and not table:
@@ -4505,8 +4554,8 @@ def _check_compare_only_flags(args: argparse.Namespace, mode: Mode) -> None:
             ("--stimulus-image-size-b", args.stimulus_image_size_b),
             ("--stimulus-image-origin-b", args.stimulus_image_origin_b),
             ("--compare-fixation-flag", args.compare_fixation_flags),
-            ("--compare-saccade-classes", args.compare_saccade_classes),
-            ("--compare-fix-index-range", args.compare_fix_index_range),
+            ("--compare-saccade-types", args.compare_saccade_types),
+            ("--compare-fixation-index-range", args.compare_fixation_index_range),
             ("--compare-screen", args.compare_screen),
         )
         if given
@@ -4646,7 +4695,7 @@ def _check_render_drawing(
 def _load_render_input(
     run: _RenderRun,
     word_schema: dict[str, Any] | None,
-    fix_schema: dict[str, Any] | None,
+    fixation_schema: dict[str, Any] | None,
     raw_gaze_schema: dict[str, Any] | None,
 ) -> None:
     """Load the input's tables into ``run``, with the stimulus pages
@@ -4655,7 +4704,7 @@ def _load_render_input(
 
     args = run.args
     words, fixations, column_names, source_screen = _load_render_tables(
-        args, word_schema, fix_schema
+        args, word_schema, fixation_schema
     )
     run.canvas = run.canvas or source_screen
 
@@ -4692,7 +4741,7 @@ def _load_render_input(
 
 def _list_render_input(run: _RenderRun) -> bool:
     """Report the metadata joins, and print ``--list-trials`` /
-    ``--list-parts``; whether that was all the command asked for."""
+    ``--list-screens``; whether that was all the command asked for."""
     args = run.args
     if (
         args.list_trials
@@ -4706,19 +4755,19 @@ def _list_render_input(run: _RenderRun) -> bool:
         )
     if args.list_trials:
         return True
-    if args.list_parts:
+    if args.list_screens:
         _print_render_parts(run)
         return True
     return False
 
 
 def _print_render_parts(run: _RenderRun) -> None:
-    """``--list-parts``: each multipart trial's screens, in order."""
+    """``--list-screens``: each multipart trial's screens, in order."""
     from . import api
     from .dataio import caller_frames
 
     args = run.args
-    parts = api.list_parts(
+    parts = api.list_screens(
         run.words, run.fixations, args.participant, args.trial, raw_gaze=run.raw_gaze
     )
     if parts.empty:
@@ -4852,13 +4901,13 @@ def _stimulus_image_overrides(
     from .figures.plots import png_pixel_size
 
     _require_image(args.stimulus_image, "--stimulus-image")
-    overrides: dict[str, Any] = {"background_image": args.stimulus_image}
-    overrides["background_image_size"] = (
+    overrides: dict[str, Any] = {"stimulus_image": args.stimulus_image}
+    overrides["stimulus_image_size"] = (
         _parse_canvas(args.stimulus_image_size, "--stimulus-image-size")
         or png_pixel_size(args.stimulus_image)
         or canvas
     )
-    overrides["background_image_origin"] = _parse_xy(args.stimulus_image_origin) or (
+    overrides["stimulus_image_origin"] = _parse_xy(args.stimulus_image_origin) or (
         0.0,
         0.0,
     )
@@ -4894,16 +4943,14 @@ def _add_b_filter_overrides(
         else None
     )
     b_classes = (
-        _parse_saccade_classes_arg(
-            args.compare_saccade_classes, "--compare-saccade-classes"
-        )
-        if args.compare_saccade_classes
+        _parse_saccade_types_arg(args.compare_saccade_types, "--compare-saccade-types")
+        if args.compare_saccade_types
         else None
     )
     if mode.animates:
         if b_classes is not None:
             raise SystemExit(
-                "--compare-saccade-classes filters a comparison figure; the "
+                "--compare-saccade-types filters a comparison figure; the "
                 "--animate co-animation has no saccade-class filter."
             )
         if b_flags is not None:
@@ -4913,7 +4960,7 @@ def _add_b_filter_overrides(
         if b_flags is not None:
             style_b["fixation_flags"] = b_flags
         if b_classes is not None:
-            style_b["saccade_classes"] = b_classes
+            style_b["saccade_types"] = b_classes
         overrides["style_b"] = style_b
 
 
@@ -4925,14 +4972,14 @@ def _stimulus_image_b_overrides(
     from .figures.plots import png_pixel_size
 
     _require_image(args.stimulus_image_b, "--stimulus-image-b")
-    overrides: dict[str, Any] = {"background_image_b": args.stimulus_image_b}
-    overrides["background_image_size_b"] = (
+    overrides: dict[str, Any] = {"stimulus_image_b": args.stimulus_image_b}
+    overrides["stimulus_image_size_b"] = (
         _parse_canvas(args.stimulus_image_size_b, "--stimulus-image-size-b")
         or png_pixel_size(args.stimulus_image_b)
         or _parse_canvas(args.compare_canvas, "--compare-canvas")
         or canvas
     )
-    overrides["background_image_origin_b"] = _parse_xy(
+    overrides["stimulus_image_origin_b"] = _parse_xy(
         args.stimulus_image_origin_b, "--stimulus-image-origin-b"
     ) or (0.0, 0.0)
     return overrides
@@ -5022,7 +5069,7 @@ def _render_screens(run: _RenderRun, options: dict[str, Any]) -> dict[str, go.Fi
     def screen_options(screen: str | None) -> dict[str, Any]:
         return _saved_screen_options(run, screen)
 
-    return api._render_parent_trial(
+    return api._render_trial_screens(
         run.words,
         run.fixations,
         run.participant,
@@ -5046,7 +5093,7 @@ def _saved_screen_options(run: _RenderRun, screen: str | None) -> dict[str, Any]
     changes = {
         key: value
         for key, value in resolved.settings.items()
-        if key.startswith("background_image")
+        if key.startswith("stimulus_image")
         and key not in saved_view.settings
         and not args.stimulus_image
     }
@@ -5129,7 +5176,7 @@ def _replay_options(
         autoplay=args.autoplay,
         # The fixation-index window replays too — same parameter, same
         # semantics.
-        fix_index_range=_parse_fix_index_range(args.fix_index_range),
+        fixation_index_range=_parse_fixation_index_range(args.fixation_index_range),
         illustration_label=args.illustration_label,
         **(anim_kwargs | _animation_only(args)),
         **common,
@@ -5207,9 +5254,9 @@ def _add_co_replay_kwargs(
     # one flag pair serves both.
     anim_kwargs.update(_replay_label_overrides(args))
     # B's own window.
-    if args.compare_fix_index_range:
-        anim_kwargs["fix_index_range_b"] = _parse_compare_window(
-            args.compare_fix_index_range
+    if args.compare_fixation_index_range:
+        anim_kwargs["fixation_index_range_b"] = _parse_compare_window(
+            args.compare_fixation_index_range
         )
 
 
@@ -5248,9 +5295,11 @@ def _render_comparison(
             # so it has to be named here — it is not in `overrides`.
             # Left out, a windowed comparison would draw both whole
             # trials while the `--print-code` recipe said otherwise.
-            fix_index_range=_parse_fix_index_range(args.fix_index_range),
+            fixation_index_range=_parse_fixation_index_range(args.fixation_index_range),
             # B's own window, when given.
-            fix_index_range_b=_parse_compare_window(args.compare_fix_index_range),
+            fixation_index_range_b=_parse_compare_window(
+                args.compare_fixation_index_range
+            ),
             # Each reading's samples under its scanpath.
             raw_gaze=run.raw_gaze,
             raw_gaze_b=raw_gaze_b,
@@ -5306,7 +5355,7 @@ def _render_static(
         # The fixation-index window is a `plot_scanpath` parameter
         # rather than a figure keyword, so it is named here alongside
         # drift correction rather than folded into `overrides`.
-        fix_index_range=_parse_fix_index_range(args.fix_index_range),
+        fixation_index_range=_parse_fixation_index_range(args.fixation_index_range),
         illustration_label=args.illustration_label,
         **overrides,
         **common,
@@ -5401,7 +5450,7 @@ def _analyze_parser() -> argparse.ArgumentParser:
         help="Fixations table(s), as for render.",
     )
     parser.add_argument(
-        "--trial-parts-manifest",
+        "--trial-screens-manifest",
         help="JSON manifest assigning source rows to ordered screens.",
     )
     parser.add_argument(
@@ -5452,19 +5501,19 @@ def analyze(argv: list[str]) -> None:
     """Preprocess data and export the complete analysis family."""
     args = _analyze_parser().parse_args(argv)
     word_schema = _parse_schema_arg(args.word_schema, "--word-schema")
-    fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
+    fixation_schema = _parse_schema_arg(args.fixation_schema, "--fixation-schema")
 
     from . import api
 
     _refuse_sample_derive(args)
-    manifest = _trial_parts_manifest(args.trial_parts_manifest)
+    manifest = _trial_screens_manifest(args.trial_screens_manifest)
     try:
         words, fixations = api.load_scanpath_data(
             args.words,
             args.fixations,
             word_schema=word_schema,
-            fix_schema=fix_schema,
-            trial_parts_manifest=manifest,
+            fixation_schema=fixation_schema,
+            trial_screens_manifest=manifest,
             keep_columns=args.keep_columns,
             eye=args.eye,
             derive=args.derive,
@@ -5574,7 +5623,7 @@ def _texts_parser() -> argparse.ArgumentParser:
         "they name get a row too, as in the app.",
     )
     parser.add_argument(
-        "--trial-parts-manifest",
+        "--trial-screens-manifest",
         help="JSON manifest assigning source rows to ordered screens.",
     )
     parser.add_argument(
@@ -5592,7 +5641,7 @@ def _texts_parser() -> argparse.ArgumentParser:
 
 
 def texts(argv: list[str]) -> None:
-    """Write the Texts table (`api.texts_table`)."""
+    """Write the Texts table (`api.list_texts`)."""
     args = _texts_parser().parse_args(argv)
     from . import api
 
@@ -5609,8 +5658,12 @@ def texts(argv: list[str]) -> None:
                 args.words,
                 args.fixations,
                 word_schema=_parse_schema_arg(args.word_schema, "--word-schema"),
-                fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
-                trial_parts_manifest=_trial_parts_manifest(args.trial_parts_manifest),
+                fixation_schema=_parse_schema_arg(
+                    args.fixation_schema, "--fixation-schema"
+                ),
+                trial_screens_manifest=_trial_screens_manifest(
+                    args.trial_screens_manifest
+                ),
                 keep_columns=args.keep_columns,
                 eye=args.eye,
                 derive=args.derive,
@@ -5630,7 +5683,7 @@ def texts(argv: list[str]) -> None:
             if args.raw_gaze
             else None
         )
-        table = api.texts_table(words, fixations, raw_gaze=raw_gaze, screen=args.screen)
+        table = api.list_texts(words, fixations, raw_gaze=raw_gaze, screen=args.screen)
     except (ValueError, OSError) as exc:
         raise SystemExit(_load_error_message(exc)) from exc
     if args.output:
@@ -5663,7 +5716,7 @@ def _recipe_parser() -> argparse.ArgumentParser:
         help="Original raw gaze table(s) when a text metadata filter uses their IDs.",
     )
     parser.add_argument(
-        "--trial-parts-manifest", help="Multipart trial manifest used at import."
+        "--trial-screens-manifest", help="Multipart trial manifest used at import."
     )
     _add_schema_flags(parser, setup_file=False)
     for grain in ("participant", "trial", "text"):
@@ -5712,7 +5765,7 @@ def _add_recipe_compare_flags(parser: argparse.ArgumentParser) -> None:
     )
     for flag, table in (
         ("--compare-word-schema", "--compare-words"),
-        ("--compare-fix-schema", "--compare-fixations"),
+        ("--compare-fixation-schema", "--compare-fixations"),
     ):
         other.add_argument(
             flag,
@@ -5788,8 +5841,8 @@ def recipe(argv: list[str]) -> None:
             args.fixations,
             args.raw_gaze,
             args.word_schema,
-            args.fix_schema,
-            args.trial_parts_manifest,
+            args.fixation_schema,
+            args.trial_screens_manifest,
             args.keep_columns,
             _own_file_flag(args),
         )
@@ -5804,16 +5857,18 @@ def recipe(argv: list[str]) -> None:
     try:
         saved = json.loads(Path(args.recipe).read_bytes())
         words, fixations, raw_gaze = _input_tables(args)
-        manifest = _trial_parts_manifest(args.trial_parts_manifest)
+        manifest = _trial_screens_manifest(args.trial_screens_manifest)
         tables, raw_gaze = load_recipe_sources(
             saved,
             words,
             fixations,
             raw_gaze,
             word_schema=_parse_schema_arg(args.word_schema, "--word-schema"),
-            fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
+            fixation_schema=_parse_schema_arg(
+                args.fixation_schema, "--fixation-schema"
+            ),
             keep_columns=args.keep_columns,
-            trial_parts_manifest=manifest,
+            trial_screens_manifest=manifest,
             derive=args.derive,
             screen_size=_screen_size(args),
         )
@@ -5844,14 +5899,20 @@ def _recipe_compared_dataset(
 
     given = args.compare_sample or args.compare_words
     if not given:
-        for flag in ("compare_fixations", "compare_word_schema", "compare_fix_schema"):
+        for flag in (
+            "compare_fixations",
+            "compare_word_schema",
+            "compare_fixation_schema",
+        ):
             if getattr(args, flag):
                 raise SystemExit(
                     f"--{flag.replace('_', '-')} needs --compare-words or "
                     "--compare-sample."
                 )
     if args.compare_sample and (
-        args.compare_fixations or args.compare_word_schema or args.compare_fix_schema
+        args.compare_fixations
+        or args.compare_word_schema
+        or args.compare_fixation_schema
     ):
         raise SystemExit(
             "--compare-sample uses the bundled tables and their mappings. "
@@ -5894,7 +5955,9 @@ def _recipe_compared_dataset(
         word_schema=_parse_schema_arg(
             args.compare_word_schema, "--compare-word-schema"
         ),
-        fix_schema=_parse_schema_arg(args.compare_fix_schema, "--compare-fix-schema"),
+        fixation_schema=_parse_schema_arg(
+            args.compare_fixation_schema, "--compare-fixation-schema"
+        ),
         screen_size=_screen_size(args),
     )
     return {names[0]: tuple(tables)}
@@ -6264,10 +6327,10 @@ def _add_parser() -> argparse.ArgumentParser:
         "--raw-gaze-schema",
         metavar="JSON",
         help="Column mapping for the --raw-gaze table, replacing "
-        "auto-detection, in the form --fix-schema takes.",
+        "auto-detection, in the form --fixation-schema takes.",
     )
     parser.add_argument(
-        "--trial-parts-manifest",
+        "--trial-screens-manifest",
         metavar="PATH",
         help="JSON manifest assigning source rows to ordered screens. The "
         "dataset then keeps no copy of its files.",
@@ -6313,7 +6376,7 @@ def add(argv: list[str]) -> None:
             "--raw-gaze-schema maps the --raw-gaze table; pass --raw-gaze too."
         )
     word_schema = _parse_schema_arg(args.word_schema, "--word-schema")
-    fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
+    fixation_schema = _parse_schema_arg(args.fixation_schema, "--fixation-schema")
     raw_gaze_schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
     canvas = _parse_canvas(args.canvas)
     _refuse_sample_derive(args)
@@ -6333,9 +6396,9 @@ def add(argv: list[str]) -> None:
             args.fixations,
             raw_gaze=args.raw_gaze,
             word_schema=word_schema,
-            fix_schema=fix_schema,
+            fixation_schema=fixation_schema,
             raw_gaze_schema=raw_gaze_schema,
-            trial_parts_manifest=_trial_parts_manifest(args.trial_parts_manifest),
+            trial_screens_manifest=_trial_screens_manifest(args.trial_screens_manifest),
             keep_columns=args.keep_columns,
             derive=args.derive,
             merge_character_boxes=args.merge_character_boxes,
@@ -6814,8 +6877,10 @@ def _open_link_options(
             )
     options = _figure_overrides(args)
     options.update(_animation_only(args))
-    if args.fix_index_range:
-        options["fix_index_range"] = _parse_fix_index_range(args.fix_index_range)
+    if args.fixation_index_range:
+        options["fixation_index_range"] = _parse_fixation_index_range(
+            args.fixation_index_range
+        )
     for name in ("illustration_label", "playback_speed", "autoplay"):
         if (value := getattr(args, name)) is not None:
             options[name] = value
@@ -6870,7 +6935,7 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "drift_correction",
         "fade_fixations",
         "fade_opacity",
-        "fix_index_range",
+        "fixation_index_range",
         "estimate_onsets",
         "fixation_gap_ms",
         "gaze_history",
@@ -6964,13 +7029,15 @@ def _export_parser() -> argparse.ArgumentParser:
         elif action.dest not in _EXPORT_SKIPPED_FLAGS:
             figure._add_action(action)
     taken = {flag for action in parser._actions for flag in action.option_strings}
+    bundle_dests = {action.dest for action in parser._actions}
     parser.set_defaults(
         # The skipped flags stay in the namespace at render's defaults, so
-        # `_figure_overrides` reads them as not given.
+        # `_figure_overrides` reads them as not given. A bundle flag of the same
+        # name (`--dpi`) keeps the bundle's own default.
         **{
             action.dest: action.default
             for action in viz._group_actions
-            if action.dest in _EXPORT_SKIPPED_FLAGS
+            if action.dest in _EXPORT_SKIPPED_FLAGS - bundle_dests
         },
         # render's other inputs, which `_snippet_source_with_inputs` reads.
         **dict.fromkeys(
@@ -6992,7 +7059,7 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     from .api import ExportOptions
 
     defaults = ExportOptions()
-    default_pattern, default_dpi = defaults.path_pattern, defaults.print_dpi
+    default_pattern, default_dpi = defaults.path_pattern, defaults.dpi
 
     parser.add_argument(
         "-o", "--output", required=True, metavar="PATH", help="The .zip to write."
@@ -7093,14 +7160,14 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     )
     size.add_argument(
         "--width-mm",
-        dest="print_width_mm",
+        dest="width_mm",
         type=_bounded(float, 1, 1000),
         metavar="MM",
         help="Size every figure to this print width, in place of --png-scale.",
     )
     size.add_argument(
         "--dpi",
-        dest="print_dpi",
+        dest="dpi",
         type=_bounded(int, 50, 1200),
         default=default_dpi,
         metavar="N",
@@ -7236,9 +7303,9 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         html_self_contained=args.html_self_contained,
         scope=scope,
         screens=_parse_screen_list(args.screens),
-        compact_pngs=args.compact_png,
-        print_width_mm=args.print_width_mm,
-        print_dpi=args.print_dpi,
+        compact_png=args.compact_png,
+        width_mm=args.width_mm,
+        dpi=args.dpi,
     )
 
 
@@ -7344,7 +7411,9 @@ def _export_frames(
                 args.words,
                 args.fixations,
                 word_schema=_parse_schema_arg(args.word_schema, "--word-schema"),
-                fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
+                fixation_schema=_parse_schema_arg(
+                    args.fixation_schema, "--fixation-schema"
+                ),
                 image_root=args.image_root,
                 image_pattern=args.image_pattern,
                 keep_columns=args.keep_columns,
@@ -7948,10 +8017,10 @@ def _check_parser() -> argparse.ArgumentParser:
         "--raw-gaze-schema",
         metavar="JSON",
         help="Column mapping for the --raw-gaze table, replacing "
-        "auto-detection, in the form --fix-schema takes.",
+        "auto-detection, in the form --fixation-schema takes.",
     )
     parser.add_argument(
-        "--trial-parts-manifest",
+        "--trial-screens-manifest",
         metavar="PATH",
         help="JSON manifest assigning source rows to ordered screens.",
     )
@@ -8057,7 +8126,7 @@ def check(argv: list[str]) -> None:
             "--raw-gaze-schema maps the --raw-gaze table; pass --raw-gaze too."
         )
     word_schema = _parse_schema_arg(args.word_schema, "--word-schema")
-    fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
+    fixation_schema = _parse_schema_arg(args.fixation_schema, "--fixation-schema")
     raw_gaze_schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
 
     from . import api
@@ -8065,7 +8134,7 @@ def check(argv: list[str]) -> None:
     # The findings-only JSON response keeps its established list shape.
     counts = None if args.json else {}
     words, fixations, raw_gaze = _checked_tables(
-        args, word_schema, fix_schema, counts=counts
+        args, word_schema, fixation_schema, counts=counts
     )
     if args.raw_gaze:
         try:
@@ -8096,7 +8165,7 @@ def check(argv: list[str]) -> None:
 def _checked_tables(
     args: argparse.Namespace,
     word_schema: dict[str, Any] | None,
-    fix_schema: dict[str, Any] | None,
+    fixation_schema: dict[str, Any] | None,
     *,
     counts: dict[str, dict[str, Any]] | None,
 ) -> tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
@@ -8112,14 +8181,14 @@ def _checked_tables(
         words, fixations = api.load_scanpath_data(words, fixations, _row_counts=counts)
         raw_gaze = api.load_raw_gaze(raw_gaze, _row_counts=counts)
     elif args.words or args.fixations:
-        manifest = _trial_parts_manifest(args.trial_parts_manifest)
+        manifest = _trial_screens_manifest(args.trial_screens_manifest)
         try:
             words, fixations = api.load_scanpath_data(
                 args.words,
                 args.fixations,
                 word_schema=word_schema,
-                fix_schema=fix_schema,
-                trial_parts_manifest=manifest,
+                fixation_schema=fixation_schema,
+                trial_screens_manifest=manifest,
                 keep_columns=args.keep_columns,
                 derive=args.derive,
                 screen_size=_screen_size(args),

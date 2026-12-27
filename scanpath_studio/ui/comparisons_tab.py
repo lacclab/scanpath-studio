@@ -417,8 +417,8 @@ def render_alignment_comparison_tab(
             **_comparison_base_settings(viz_settings, screen),
             "show_heatmap": False,
             "show_raw_gaze": False,
-            "show_word_labels": False,
-            "show_order": False,
+            "show_text": False,
+            "show_fixation_index": False,
             "fixation_flags": None,
             "color_by_line": True,
         },
@@ -1072,7 +1072,7 @@ def _comparison_panel_settings(base_settings: dict[str, Any]) -> dict[str, Any]:
         "show_raw_gaze": False,
         "color_by_line": False,
         "fixation_flags": None,
-        "show_order": False,
+        "show_fixation_index": False,
     }
     # The builders read `color_by="line"` as colour-by-line too, so the
     # rail's "line" has to be neutralised here or the switch-off above is moot.

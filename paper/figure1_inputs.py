@@ -98,11 +98,11 @@ SIZE_BY_DURATION = {
 }
 # Each Scanpath View panel's figure options, as plot_scanpath takes them.
 PANELS: dict[str, dict[str, Any]] = {
-    "scanpath": {"show_words": False, **SIZE_BY_DURATION, **SCREEN, **TRIAL_1},
+    "scanpath": {"show_word_boxes": False, **SIZE_BY_DURATION, **SCREEN, **TRIAL_1},
     # Two overlaid readings: the words become light blocks, so the two
     # scanpaths drawn over them carry the comparison.
     "compare": {
-        "show_words": False,
+        "show_word_boxes": False,
         "redact_text": True,
         "text_color": "#d9d9d9",
         "saccade_opacity": 0.8,
@@ -114,7 +114,7 @@ PANELS: dict[str, dict[str, Any]] = {
         "show_heatmap": True,
         "show_fixations": False,
         "show_saccades": False,
-        "show_words": False,
+        "show_word_boxes": False,
         **SCREEN,
         **TRIAL_1,
     },
@@ -143,8 +143,8 @@ PANELS: dict[str, dict[str, Any]] = {
         "illustration": True,
         "illustration_label": "hide",
         "fixation_snap_position": -0.3,
-        "show_order": True,
-        "order_font_size": 44,
+        "show_fixation_index": True,
+        "fixation_index_font_size": 44,
         "show_saccade_arrows": True,
         "saccade_arrow_size": 18,
         # The panel's own frame stands in for the plot's border.

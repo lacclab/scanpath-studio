@@ -6,7 +6,7 @@ dropped with the "Ignored the link's invalid …" notice (`_parse_hex_color`), a
 every param whose control offers a closed set of options is checked against
 that set (its `settings_kinds.Choice`, the recovery cache's rule too). Without
 a bound, ``?raw_gaze_opacity=5`` would crash the slider; read as any string,
-``?order_font_color=zzz`` would crash Plotly inside the figure builder. This boots
+``?fixation_index_font_color=zzz`` would crash Plotly inside the figure builder. This boots
 the real app with garbage in *every* such param at once, so a param added later
 without a bound or a validator fails here by name.
 """
@@ -144,10 +144,10 @@ def test_garbage_choices_are_dropped_with_a_warning():
 
 
 def test_a_valid_colour_still_lands():
-    at = _boot({"order_font_color": "#123456", "raw_gaze_color": " #ABCDEF "})
+    at = _boot({"fixation_index_font_color": "#123456", "raw_gaze_color": " #ABCDEF "})
 
     assert not at.exception
-    assert at.session_state["global_order_font_color"] == "#123456"
+    assert at.session_state["global_fixation_index_font_color"] == "#123456"
     assert at.session_state["global_raw_gaze_color"] == "#ABCDEF"
 
 
@@ -316,14 +316,14 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "cmp3_heatmap_colorscale": _COLORSCALE_PICKER,
     "cmp2_saccade_style": _NO_EXTRAS,
     "cmp3_saccade_style": _NO_EXTRAS,
-    "cmp2_saccade_classes": _NO_EXTRAS,
+    "cmp2_saccade_types": _NO_EXTRAS,
     "cmp2_fixclass_short_mode": _NO_EXTRAS,
     "cmp2_fixclass_long_mode": _NO_EXTRAS,
     "cmp2_fixclass_blink_mode": _NO_EXTRAS,
     "cmp2_fixclass_oob_mode": _NO_EXTRAS,
     "cmp2_fixclass_flagged_mode": _NO_EXTRAS,
     "cmp2_fixclass_tagged_mode": _NO_EXTRAS,
-    "cmp3_saccade_classes": _NO_EXTRAS,
+    "cmp3_saccade_types": _NO_EXTRAS,
     "cmp3_fixclass_short_mode": _NO_EXTRAS,
     "cmp3_fixclass_long_mode": _NO_EXTRAS,
     "cmp3_fixclass_blink_mode": _NO_EXTRAS,
@@ -333,7 +333,7 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "global_palette": "the palette is a row of tiles (buttons), not a menu",
     "global_marker_size_scale": "its control writes the key from a callback",
     "global_highlight_tags": "drawn only while the tagged words are highlighted",
-    "global_critical_span_style": "drawn only while a highlight column is on",
+    "global_highlight_style": "drawn only while a highlight column is on",
     "export_figure_width_unit": "the Export subtab's print size",
     "single_data_panel": "drawn only while the data panel is open",
     "single_eye": "drawn only for data recorded with both eyes",
@@ -401,7 +401,7 @@ def _refused_menu_values(offered: dict[str, list]) -> dict[str, list]:
         parse = partial(sanitize_session_value, key)
         values = (
             [[option] for option in options]
-            if key.endswith("_classes") or key in _ANY_TAG
+            if key.endswith("_saccade_types") or key in _ANY_TAG
             else options
         )
         dropped = [value for value in values if not _reads_back(parse, value)]
@@ -435,7 +435,7 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
             "plot_menu_legends",
             "global_show_heatmap",
             "global_show_raw_gaze",
-            "global_show_order",
+            "global_show_fixation_index",
         ):
             at.session_state[key] = True
         for key, value in state.items():

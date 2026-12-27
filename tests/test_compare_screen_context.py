@@ -150,7 +150,7 @@ def _image_app(folder: str, scenario: str) -> None:
 
     from scanpath_studio import api
     from scanpath_studio.dataio.readings import comparison_frame
-    from scanpath_studio.figures.plots import FigureSettings, _background_image_spec
+    from scanpath_studio.figures.plots import FigureSettings, _stimulus_image_spec
     from scanpath_studio.ui import tabs
 
     def png(name, color):
@@ -159,7 +159,7 @@ def _image_app(folder: str, scenario: str) -> None:
         return path
 
     def source(path):
-        return _background_image_spec(path, (800, 900), (0, 0))["source"]
+        return _stimulus_image_spec(path, (800, 900), (0, 0))["source"]
 
     red, blue = png("red", "red"), png("blue", "blue")
 
@@ -224,9 +224,9 @@ def _image_app(folder: str, scenario: str) -> None:
                 canvas_width=800,
                 canvas_height=900,
                 base_font_size=16,
-                background_image=a_image,
-                background_image_size=(800.0, 900.0),
-                background_image_origin=(0.0, 0.0),
+                stimulus_image=a_image,
+                stimulus_image_size=(800.0, 900.0),
+                stimulus_image_origin=(0.0, 0.0),
             ),
             viz_settings=viz,
             layout="side_by_side",

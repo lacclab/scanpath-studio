@@ -166,7 +166,7 @@ _A_STATES = {
     "A draws": ({}, True),
     "A has no fixations": ({}, False),
     "A hides them all": ({"style_a": _HIDE_ALL}, False),
-    "A is hollow": ({"style_a": {"hollow": True}}, False),
+    "A is hollow_fixations": ({"style_a": {"hollow_fixations": True}}, False),
 }
 
 
@@ -194,7 +194,7 @@ def test_a_bar_is_drawn_and_given_room_only_when_a_track_can_draw_it(
     options = {
         **options,
         "fixation_colorbar_orientation": orientation,
-        **({"style_b": {"hollow": True}} if b_hollow else {}),
+        **({"style_b": {"hollow_fixations": True}} if b_hollow else {}),
     }
     coloured = _comparison(fixations, layout, **options)
     plain = _comparison(fixations, layout, **options, color_by=None)
@@ -315,7 +315,7 @@ def test_the_word_heatmap_bar_names_dwell_not_fixation_duration():
     other = plots.make_scanpath_figure(words, fourfold, **options)
     assert any("0–2400 ms · this trial" in bar.title.text for bar in _bars(other))
     shared = plots.make_scanpath_figure(
-        words, fourfold, **{**options, "heatmap_range": (0, 600)}
+        words, fourfold, **{**options, "heatmap_color_range": (0, 600)}
     )
     assert any("0–600 ms · fixed range" in bar.title.text for bar in _bars(shared))
 

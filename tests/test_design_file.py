@@ -83,8 +83,8 @@ def test_compare_settings_come_in_with_the_design():
             "schema": presets.DESIGNS_FILE_SCHEMA,
             "designs": {
                 "Mine": {
-                    "cmp0_box_color": "",
-                    "cmp1_fix_color": "#123456",
+                    "cmp0_word_box_color": "",
+                    "cmp1_fixation_color": "#123456",
                     "single_playback_speed": 2.0,
                     "global_show_fixations": True,
                 }
@@ -93,8 +93,8 @@ def test_compare_settings_come_in_with_the_design():
     )
     assert presets.designs_from_json(text) == {
         "Mine": {
-            "cmp0_box_color": "",
-            "cmp1_fix_color": "#123456",
+            "cmp0_word_box_color": "",
+            "cmp1_fixation_color": "#123456",
             "single_playback_speed": 2.0,
             "global_show_fixations": True,
         }
@@ -126,20 +126,20 @@ def test_a_design_saved_under_a_renamed_key_keeps_the_setting():
         "Old": {
             "global_marker_size_scale": "relative",
             "global_show_fixations": False,
-            "global_show_word_labels": False,
+            "global_show_text": False,
             "global_grow_start": 0.4,
             "global_crop_margin": 12.0,
             "global_drift_correction": "Warp",
             "global_saccade_color_regression": "#010203",
-            "global_background_image_opacity": 0.5,
+            "global_stimulus_image_opacity": 0.5,
         }
     }
 
 
 def test_designs_keep_their_names_when_a_new_tile_shares_one():
     designs = {
-        "gaze_over_time": {"global_show_order": True},
-        "gaze_over_time (mine)": {"global_show_order": False},
+        "gaze_over_time": {"global_show_fixation_index": True},
+        "gaze_over_time (mine)": {"global_show_fixation_index": False},
     }
     assert presets.designs_from_json(presets.designs_to_json(designs)) == designs
 

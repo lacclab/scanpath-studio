@@ -105,9 +105,17 @@ def _tidy_words() -> pd.DataFrame:
                 150.0,
                 900.0,
             ],
-            "first_fixation_ms": [80.0, 120.0, np.nan, 90.0, 140.0, 100.0, 200.0],
+            "first_fixation_duration_ms": [
+                80.0,
+                120.0,
+                np.nan,
+                90.0,
+                140.0,
+                100.0,
+                200.0,
+            ],
             "n_fixations": [1, 2, 0, 1, 3, 1, 4],
-            "skip_flag": [False, False, True, False, False, False, False],
+            "first_pass_skip_flag": [False, False, True, False, False, False, False],
             "regression_in_flag": [False, True, False, False, True, False, False],
             "gpt2_surprisal": [2.0, 8.0, 5.0, 2.0, 8.0, 5.0, 1.0],
             "universal_pos": ["DET", "NOUN", "VERB", "DET", "NOUN", "VERB", "NOUN"],
@@ -301,7 +309,9 @@ class TestMeasureRegistry:
         assert next(iter(MEASURES)) == "tfd"
 
     def test_available_measures_filters_on_backing_column(self):
-        words = pd.DataFrame({"total_fixation_duration_ms": [1.0], "skip_flag": [True]})
+        words = pd.DataFrame(
+            {"total_fixation_duration_ms": [1.0], "first_pass_skip_flag": [True]}
+        )
         fixations = pd.DataFrame({"duration_ms": [1.0]})
         assert [m.key for m in available_measures(words, fixations)] == [
             "tfd",
@@ -731,7 +741,7 @@ class TestWordRateProfile:
         assert not out["enough_regression_in"].any()
 
     def test_missing_flag_columns_yield_nan_rates(self):
-        w = _tidy_words().drop(columns=["skip_flag", "regression_in_flag"])
+        w = _tidy_words().drop(columns=["first_pass_skip_flag", "regression_in_flag"])
         out = word_rate_profile(w, "text_id", "A")
         assert out["skip_rate"].isna().all()
         assert out["regression_in_rate"].isna().all()
@@ -767,7 +777,7 @@ class TestMissingIsNotFalse:
                 "text_id": ["text", "text"],
                 "word_id": [1, 1],
                 "text": ["test", "test"],
-                "skip_flag": [0, np.nan],
+                "first_pass_skip_flag": [0, np.nan],
                 "regression_in_flag": [1, np.nan],
             }
         )
@@ -786,7 +796,7 @@ class TestMissingIsNotFalse:
         words = data.normalize(
             TableKind.WORDS, raw, data.propose_word_schema(raw)
         ).frame
-        assert words["skip_flag"].isna().tolist() == [False, True]
+        assert words["first_pass_skip_flag"].isna().tolist() == [False, True]
         assert words["regression_in_flag"].isna().tolist() == [False, True]
         out = word_rate_profile(words, "text_id", "text", min_readers=2)
         row = out.iloc[0]
@@ -814,7 +824,9 @@ class TestMissingIsNotFalse:
                 "participant_id": ["p1", "p1", "p2", "p2"],
                 "text_id": "text",
                 "word_id": [1, 2, 1, 2],
-                "skip_flag": pd.array([False, True, False, False], dtype="boolean"),
+                "first_pass_skip_flag": pd.array(
+                    [False, True, False, False], dtype="boolean"
+                ),
                 "regression_in_flag": pd.array(
                     [False, pd.NA, True, False], dtype="boolean"
                 ),
@@ -905,9 +917,9 @@ def test_measured_zero_missing_time_and_unfixated_words_have_distinct_denominato
             "trial_id": "t",
             "text_id": "story",
             "word_id": [1, 2, 3],
-            "first_fixation_ms": [0.0, np.nan, 0.0],
+            "first_fixation_duration_ms": [0.0, np.nan, 0.0],
             "n_fixations": [1, 1, 0],
-            "skip_flag": [False, np.nan, True],
+            "first_pass_skip_flag": [False, np.nan, True],
             "total_fixation_duration_ms": [0.0, np.nan, 0.0],
         }
     )
@@ -1584,7 +1596,7 @@ def _multipart_words() -> pd.DataFrame:
                 3000.0,
                 4000.0,
             ],
-            "skip_flag": [False] * 8,
+            "first_pass_skip_flag": [False] * 8,
             "regression_in_flag": [False] * 8,
             "gpt2_surprisal": [2.0, 8.0, 1.0, 9.0, 2.0, 8.0, 1.0, 9.0],
         }
@@ -1847,7 +1859,7 @@ class TestTimestampFreeReadingTime:
         from scanpath_studio.dataio import data
 
         _, fixations = self._load()
-        schema = data.propose_fix_schema(fixations)
+        schema = data.propose_fixation_schema(fixations)
         assert schema["timestamp"] == "timestamp_ms"
         remapped = data.remap_normalized_frame(
             fixations, schema, kind="fixations"
@@ -2176,7 +2188,7 @@ def test_per_text_rates_computed_from_fixations_match_the_whole_corpus_measures(
             words, fixations, text_col, text_id, *keys
         )
         assert set(text_words[text_col].astype(str)) == {str(text_id)}
-        flags = ["skip_flag", "regression_in_flag"]
+        flags = ["first_pass_skip_flag", "regression_in_flag"]
         mine = whole[whole[text_col] == text_id]
         assert text_words[flags].notna().any().all()
         pd.testing.assert_frame_equal(

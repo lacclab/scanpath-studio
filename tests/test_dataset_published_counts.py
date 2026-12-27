@@ -23,7 +23,7 @@ import pytest
 from scanpath_studio.dataio.data import (
     load_sample_data,
     normalize,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_word_schema,
     read_sample_raw_gaze,
     text_ids,
@@ -73,7 +73,7 @@ def _normalized(
         normalize(
             TableKind.FIXATIONS,
             fixations_raw,
-            propose_fix_schema(fixations_raw),
+            propose_fixation_schema(fixations_raw),
             keep_columns=None,
         ).frame,
         raw_gaze,
@@ -355,7 +355,7 @@ class TestUnnamedParticipantsAreNotCounted:
     def test_named_participants_are_still_counted(self):
         fixations = self.fixations.assign(participant_id=["p1", "p2", "p2"])
         fixations = normalize(
-            TableKind.FIXATIONS, fixations, propose_fix_schema(fixations)
+            TableKind.FIXATIONS, fixations, propose_fixation_schema(fixations)
         ).frame
         counts = _measure(pd.DataFrame(), fixations, key=("named-participants",))
         assert counts["Participants"] == 2

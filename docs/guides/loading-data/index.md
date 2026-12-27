@@ -636,7 +636,7 @@ feature your Words table brings, such as GPT-2 surprisal or word frequency, gets
 its own mean. When the texts have more than one screen, **Screen** limits the
 counts, the means and the text to one screen, such as the passage without the
 question after it. `scanpath-studio texts` and
-[`texts_table`][scanpath_studio.api.texts_table] write the same table:
+[`list_texts`][scanpath_studio.api.list_texts] write the same table:
 
 ```bash
 scanpath-studio texts --sample --screen Paragraph -o texts.csv
@@ -682,7 +682,7 @@ they were added:
   this computer: it removes the copies it does not know
 - MultiplEYE session sets and drawn scanpaths
 - datasets added from a script with any table given as a data frame, or with
-  a trial parts manifest, and EyeLink imports
+  a trial-screens manifest, and EyeLink imports
 - a dataset whose copy could not be saved: one added in the app once the page
   is reloaded, and until then its editor says so; one added with
   `add_dataset` or `scanpath-studio add` from the start

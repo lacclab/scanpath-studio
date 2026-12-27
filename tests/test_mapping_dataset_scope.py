@@ -101,7 +101,7 @@ def _mapping_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.dataio.data import propose_fix_schema
+    from scanpath_studio.dataio.data import propose_fixation_schema
     from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
     from scanpath_studio.ui.url_state import seed_column_mapping
 
@@ -126,7 +126,7 @@ def _mapping_app():
         table_label="Fixations",
         state_key_prefix="col_map_fix",
         field_specs=FIX_FIELD_SPECS,
-        proposed=propose_fix_schema(df),
+        proposed=propose_fixation_schema(df),
         dataset=st.session_state["_dataset"],
     )
 

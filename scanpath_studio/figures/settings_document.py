@@ -7,6 +7,13 @@ from types import MappingProxyType
 from typing import Any
 
 from ..shared.documents import Document, DocumentFormat, decode, version_of
+from ..shared.link_names import (
+    RENAMED_OPTIONS,
+    RENAMED_STYLE_KEYS,
+    renamed,
+    state_key,
+    with_current_columns,
+)
 from ..shared.session_keys import (
     DESIGN_COLOR_PARAMS,
     DESIGN_FLOAT_PARAMS,
@@ -17,7 +24,6 @@ from ..shared.session_keys import (
 from .compared_readings import join_compared
 from .figure_fields import COLORBAR_DEFAULTS
 from .figure_mode import Mode
-from .link_names import state_key
 from .view_request import LINK_ALIASES
 
 _MODE_NAMES = frozenset(mode.value for mode in Mode)
@@ -27,7 +33,8 @@ def _fields(names: str, **aliases: str) -> dict[str, str]:
     return {**{name: name for name in names.split()}, **aliases}
 
 
-# The section and key on the left are the schema 1–10 setting. Each current
+# The section and key on the left are the schema 1–10 setting; one that a file
+# holds under a former name (`RENAMED_OPTIONS`) is renamed first. Each current
 # name identifies just one value, including the fixed values kept behind Auto.
 _SECTIONS = {
     "axes": _fields(
@@ -42,11 +49,11 @@ _SECTIONS = {
     ),
     "layers": _fields(
         "autoplay grow_fixations fade_fixations",
-        words="show_words",
-        word_labels="show_word_labels",
+        words="show_word_boxes",
+        word_labels="show_text",
         stimulus="show_stimulus",
         fixations="show_fixations",
-        order_labels="show_order",
+        order_labels="show_fixation_index",
         saccades="show_saccades",
         saccade_arrows="show_saccade_arrows",
         heatmap="show_heatmap",
@@ -69,20 +76,20 @@ _SECTIONS = {
     "coloring": {
         **_fields(
             "color_by color_by_line heatmap_metric heatmap_style heatmap_sigma_auto heatmap_sigma_px "
-            "heatmap_norm heatmap_range fixation_colorscale heatmap_colorscale saccade_color "
-            "saccade_style saccade_width saccade_opacity saccade_color_mode saccade_type_legend "
-            "show_color_legend show_highlight_legend saccade_class_colors saccade_classes "
+            "heatmap_norm heatmap_color_range fixation_colorscale heatmap_colorscale saccade_color "
+            "saccade_style saccade_width saccade_opacity saccade_color_mode show_saccade_type_legend "
+            "show_color_legend show_highlight_legend saccade_type_colors saccade_types "
             "saccade_render_mode saccade_source fixation_snap_to_line fixation_snap_position drift_correction "
             "drift_connectors hollow_fixations fixation_opacity fixation_color fixation_symbol "
-            "palette stimulus_image_offset_x stimulus_image_offset_y stimulus_image_scale",
+            "palette stimulus_image_offset_x stimulus_image_offset_y stimulus_image_scale "
+            "stimulus_image_opacity",
             fixation_range="fixation_color_range",
-            stimulus_image_opacity="background_image_opacity",
         ),
         **{name: name for name in COLORBAR_DEFAULTS},
     },
     "sizing": _fields(
-        "marker_size_range marker_size_scale marker_duration_range duration_size_legend "
-        "order_font_size order_font_color order_label_position base_font_size"
+        "marker_size_range marker_size_scale marker_duration_range show_duration_size_legend "
+        "fixation_index_font_size fixation_index_font_color fixation_index_position base_font_size"
     ),
     "text": _fields(
         "scale_text_to_boxes line_spacing font_family text_color font_color redact_text "
@@ -90,8 +97,8 @@ _SECTIONS = {
     ),
     "labels": _fields("show_title show_caption title_pattern caption_pattern"),
     "highlighting": _fields(
-        "critical_span_style highlight_column highlight_tags fixation_flags highlight_text_color "
-        "background_color span_border_color selected_fixation_symbol "
+        "highlight_style highlight_column highlight_tags fixation_flags highlight_text_color "
+        "background_color highlight_border_color selected_fixation_symbol "
         "selected_fixation_color selected_word_style selected_word_color"
     ),
     "design": {
@@ -151,6 +158,7 @@ def _pack_section(
     values = document.get(section)
     if not isinstance(values, dict) or not values:
         return
+    values = renamed(values, RENAMED_OPTIONS)
     remainder = values.copy()
     for old, name in names.items():
         if old in values:
@@ -283,9 +291,26 @@ def has_plot_section(config: Document) -> bool:
 REPLAY_ONLY_FIXATIONS = "_replay_only_fixations"
 
 
+def rename_options(config: Document) -> Document:
+    """Upgrade a schema 12 settings file: its options, comparison styles and
+    word columns under their current names."""
+    document = config.copy()
+    for part in ("settings", "editor_values"):
+        values = document.get(part)
+        if isinstance(values, dict):
+            document[part] = with_current_columns(renamed(values, RENAMED_OPTIONS))
+    styles = document.get("compare")
+    if isinstance(styles, list):
+        document["compare"] = [
+            renamed(style, RENAMED_STYLE_KEYS) if isinstance(style, dict) else style
+            for style in styles
+        ]
+    return document
+
+
 # version N -> callable that upgrades an N config to N+1, keyed by the
 # *source* version; `SETTINGS_FILE` runs them in order.
-MIGRATIONS = {10: pack_settings, 11: join_compared}
+MIGRATIONS = {10: pack_settings, 11: join_compared, 12: rename_options}
 
 #: Schema 10 is the oldest read: a file without a ``schema`` (a hand-written
 #: one) is read as schema 10, and a file with an older one is refused. A file

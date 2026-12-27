@@ -18,6 +18,7 @@ from types import MappingProxyType
 from typing import Any, Literal, SupportsFloat, assert_never, cast
 
 from ..dataio.selection import picked_names
+from ..shared.link_names import RENAMED_STYLE_KEYS
 from .figure_mode import Builder, Mode
 from .figure_style import (
     CAPTION_FONT_SIZE_BOUNDS,
@@ -130,19 +131,19 @@ class FigureSettings:
     y_tick_step: float | None = None
     y_tick_suffix: str = ""
     chart_y_range: tuple[float, float] | None = None
-    show_words: bool = True
+    show_word_boxes: bool = True
     #: The word boxes' outline colour at ``word_box_line_opacity``, and their
     #: fill — a colour drawn at ``word_box_fill_opacity``. A comparison outlines
-    #: each reading's boxes in its scanpath's ``box_color`` style (its fixation
+    #: each reading's boxes in its scanpath's ``word_box_color`` style (its fixation
     #: colour by default) instead, so ``word_box_color`` is static/replay only;
     #: the line opacity applies to every outline.
     word_box_color: str = WORD_BOX_COLOR
     word_box_line_opacity: float = WORD_BOX_LINE_OPACITY
     word_box_fill_color: str = WORD_BOX_FILL_COLOR
     word_box_fill_opacity: float = WORD_BOX_FILL_OPACITY
-    show_word_labels: bool = True
+    show_text: bool = True
     show_fixations: bool = True
-    show_order: bool = True
+    show_fixation_index: bool = True
     show_saccades: bool = True
     show_heatmap: bool = False
     color_by: str | None = UNIFORM_COLOR_FIELD
@@ -165,17 +166,17 @@ class FigureSettings:
     marker_size_scale: str = DEFAULT_MARKER_SIZE_SCALE
     marker_duration_range: tuple[float, float] = DEFAULT_MARKER_DURATION_RANGE
     #: A few reference circles labelled in ms, drawn under a fixed scale.
-    duration_size_legend: bool = DEFAULT_DURATION_SIZE_LEGEND
+    show_duration_size_legend: bool = DEFAULT_DURATION_SIZE_LEGEND
     #: Where each legend sits, as ``{kind: {"position", "arrangement", "size"}}``
     #: for the kinds in ``LEGEND_KINDS``. A kind left out, or set to "auto"
     #: throughout, is drawn in its default place; whether it is drawn at all is
     #: still its own layer's switch. See :func:`normalize_legend_layout`.
     legend_layout: dict[str, dict[str, object]] | None = None
-    order_font_size: int | None = DEFAULT_ORDER_FONT_SIZE
-    order_font_color: str = DEFAULT_ORDER_FONT_COLOR
+    fixation_index_font_size: int | None = DEFAULT_ORDER_FONT_SIZE
+    fixation_index_font_color: str = DEFAULT_ORDER_FONT_COLOR
     #: Where the index number sits on its fixation: "above", "inside" or
     #: "below" (``figure_style.ORDER_LABEL_POSITIONS``).
-    order_label_position: str = DEFAULT_ORDER_LABEL_POSITION
+    fixation_index_position: str = DEFAULT_ORDER_LABEL_POSITION
     #: Each colour scale's bar has its own switch and style: the fixations'
     #: (a numeric ``color_by``) and the heatmap's.
     show_fixation_colorbar: bool = True
@@ -194,7 +195,7 @@ class FigureSettings:
     heatmap_colorbar_thickness: int = DEFAULT_COLORBAR_THICKNESS
     heatmap_colorbar_length: float | None = None
     fixation_color_range: tuple[float, float] | None = None
-    heatmap_range: tuple[float, float] | None = None
+    heatmap_color_range: tuple[float, float] | None = None
     fixation_colorscale: str = DEFAULT_FIXATION_COLORSCALE
     heatmap_colorscale: str = DEFAULT_HEATMAP_COLORSCALE
     show_raw_gaze: bool = False
@@ -213,7 +214,7 @@ class FigureSettings:
     raw_gaze_colorbar_tickfont_size: int = 12
     raw_gaze_colorbar_thickness: int = DEFAULT_COLORBAR_THICKNESS
     raw_gaze_colorbar_length: float | None = None
-    critical_span_style: str = "Mark text"
+    highlight_style: str = "Mark text"
     highlight_column: str | None = None
     #: The tags ``highlight_column="annotation_tags"`` marks; none is any tag.
     highlight_tags: Sequence[str] | None = None
@@ -226,15 +227,15 @@ class FigureSettings:
     #: The direction arrowheads' size, in px.
     saccade_arrow_size: float = DEFAULT_SACCADE_ARROW_SIZE
     saccade_color_mode: str = "One color"
-    saccade_class_colors: dict[str, str] | None = None
-    saccade_type_legend: bool = True
+    saccade_type_colors: dict[str, str] | None = None
+    show_saccade_type_legend: bool = True
     #: The legend of a categorical ``color_by`` (and the Highlight entries,
     #: raw gaze) — Figure → Legends → Fixation colors → Show.
     show_color_legend: bool = True
     #: The note naming the highlighted words (``highlight_column``) —
     #: Figure → Legends → Text highlight → Show.
     show_highlight_legend: bool = True
-    saccade_classes: Iterable[str] | None = None
+    saccade_types: Iterable[str] | None = None
     saccade_render_mode: str = "Straight"
     #: Where the saccade lines run: between consecutive fixations
     #: ("Derived"), or from each recorded saccade's own start to its end
@@ -272,7 +273,7 @@ class FigureSettings:
     #: Scanpath B's own flags in a co-animation (Animate + Compare);
     #: ``None`` gives B the same ``fixation_flags`` as A.
     fixation_flags_b: dict[str, dict[str, object]] | None = None
-    span_border_color: str = "#000000"
+    highlight_border_color: str = "#000000"
     #: The fixations and words picked by hand (`selection`), marked on the
     #: still figure in a style of their own.
     selected_fixations: Sequence[str] | None = None
@@ -283,14 +284,14 @@ class FigureSettings:
     selected_word_color: str = DEFAULT_SELECTION_COLOR
     line_spacing: float = DEFAULT_LINE_SPACING
     scale_text_to_boxes: bool = True
-    background_image: str | None = None
-    background_image_size: tuple[float, float] | None = None
-    background_image_origin: tuple[float, float] | None = None
-    background_image_opacity: float = 1.0
+    stimulus_image: str | None = None
+    stimulus_image_size: tuple[float, float] | None = None
+    stimulus_image_origin: tuple[float, float] | None = None
+    stimulus_image_opacity: float = 1.0
     #: Draw each reading's own stimulus page: the ``image_path`` on its rows,
     #: at its ``image_x`` / ``image_y`` (`reading_stimulus_image`). Fills only
-    #: an empty ``background_image`` (and a split comparison's
-    #: ``background_image_b``); an image given explicitly wins. The app places
+    #: an empty ``stimulus_image`` (and a split comparison's
+    #: ``stimulus_image_b``); an image given explicitly wins. The app places
     #: the page itself, behind its rule on what its server may read, and never
     #: sets this.
     show_stimulus_image: bool = False
@@ -312,8 +313,8 @@ class FigureSettings:
     coordinate_grid_spacing: float | None = None
     #: The grid's tick labels, in px.
     coordinate_grid_font_size: int = DEFAULT_GRID_FONT_SIZE
-    word_heatmap_col: str | None = None
-    word_heatmap_title: str | None = None
+    heatmap_column: str | None = None
+    heatmap_title: str | None = None
     word_hover_measure: str | None = DEFAULT_WORD_HOVER_MEASURE
     word_hover_fields: Sequence[str] | None = None
     fixation_hover_fields: Sequence[str] | None = None
@@ -375,9 +376,9 @@ class FigureSettings:
     # only when both screens are equal, so there is no second canvas for it to
     # reconcile.
     canvas_b: tuple[int, int] | None = None
-    background_image_b: str | None = None
-    background_image_size_b: tuple[float, float] | None = None
-    background_image_origin_b: tuple[float, float] | None = None
+    stimulus_image_b: str | None = None
+    stimulus_image_size_b: tuple[float, float] | None = None
+    stimulus_image_origin_b: tuple[float, float] | None = None
     # Which reading supplies the stimulus layer (word boxes + labels) on an
     # OVERLAY: "both" (the default), "a", or "b". Two datasets' AOIs coincide
     # only when the text is identical, so an overlay across corpora can
@@ -389,14 +390,14 @@ class FigureSettings:
     #: entry ``i`` is scanpath ``i + 2``'s, read as its B counterpart is.
     #: ``labels_extra`` names a co-animation's trails (``label_b``),
     #: ``styles_extra`` styles each (``style_b``), ``canvases_extra`` /
-    #: ``background_images_extra`` (``(path, size, origin)``) give a split
+    #: ``stimulus_images_extra`` (``(path, size, origin)``) give a split
     #: layout's panel its own screen and page (``canvas_b`` /
-    #: ``background_image*_b``), and ``fixation_flags_extra`` filters a
+    #: ``stimulus_image*_b``), and ``fixation_flags_extra`` filters a
     #: co-animation's trail (``fixation_flags_b``). A missing entry is unset.
     labels_extra: tuple[str, ...] = ()
     styles_extra: tuple[dict[str, object] | None, ...] = ()
     canvases_extra: tuple[tuple[int, int] | None, ...] = ()
-    background_images_extra: tuple[
+    stimulus_images_extra: tuple[
         tuple[str | None, tuple[float, float] | None, tuple[float, float] | None]
         | None,
         ...,
@@ -716,7 +717,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     *_chart_axis_text("x", "horizontal"),
     *_chart_axis_text("y", "vertical"),
-    Switch("show_words", help="Draw the word boxes."),
+    Switch("show_word_boxes", help="Draw the word boxes."),
     Color(
         "word_box_color",
         views=NOT_STILL_COMPARISON,
@@ -743,9 +744,9 @@ FIELDS: tuple[Field, ...] = (
         help="Word-box fill opacity, 0–1; 0 draws outlines only (default: 0.05).",
         metavar="O",
     ),
-    Switch("show_word_labels", help="Draw the stimulus text."),
+    Switch("show_text", help="Draw the stimulus text."),
     Switch("show_fixations", help="Draw the fixations."),
-    Switch("show_order", help="Number the fixations in reading order."),
+    Switch("show_fixation_index", help="Number the fixations in reading order."),
     Switch("show_saccades", help="Draw the saccades."),
     Switch("show_heatmap", views=STILL, help="Draw the heatmap."),
     Column(
@@ -812,25 +813,25 @@ FIELDS: tuple[Field, ...] = (
         metavar=("LO", "HI"),
     ),
     Switch(
-        "duration_size_legend",
+        "show_duration_size_legend",
         help="Draw reference circles labeled in milliseconds for the sqrt, linear or log fixation size scale.",
     ),
     Composite("legend_layout"),
     Number(
-        "order_font_size",
+        "fixation_index_font_size",
         integer=True,
         help=f"Size of the fixation index numbers (default: {DEFAULT_ORDER_FONT_SIZE}).",
         metavar="PX",
     ),
     Color(
-        "order_font_color",
+        "fixation_index_font_color",
         views=ONE_SCANPATH,
         help="Color of the fixation index numbers for a single scanpath "
         f"(default: {DEFAULT_ORDER_FONT_COLOR}).",
         metavar="COLOR",
     ),
     Choice(
-        "order_label_position",
+        "fixation_index_position",
         values=tuple(ORDER_LABEL_POSITIONS),
         aliases={
             "top": "above",
@@ -854,7 +855,7 @@ FIELDS: tuple[Field, ...] = (
         metavar=("LO", "HI"),
     ),
     Pair(
-        "heatmap_range",
+        "heatmap_color_range",
         views=STILL,
         help="Fix the heatmap's color scale to LO..HI instead of the trial's range.",
         metavar=("LO", "HI"),
@@ -913,7 +914,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     *_colorbar_style("raw_gaze", ONE_SCANPATH),
     Choice(
-        "critical_span_style",
+        "highlight_style",
         values=("Mark text", "Mark border", "Underline", "None"),
         help="How the --highlight-column words are marked: mark-text recolors "
         "them, mark-border outlines their boxes, underline underlines each word, "
@@ -975,9 +976,9 @@ FIELDS: tuple[Field, ...] = (
         views=STATIC_ONLY,
         help="Color saccades uniformly, by direction, or by reading type.",
     ),
-    Composite("saccade_class_colors", views=STATIC_ONLY),
+    Composite("saccade_type_colors", views=STATIC_ONLY),
     Switch(
-        "saccade_type_legend",
+        "show_saccade_type_legend",
         views=STATIC_ONLY,
         help="Draw the Saccade types legend when saccades are colored by reading type.",
     ),
@@ -988,7 +989,7 @@ FIELDS: tuple[Field, ...] = (
     Switch(
         "show_highlight_legend", help="Draw the legend naming the highlighted words."
     ),
-    Many("saccade_classes", views=STILL),
+    Many("saccade_types", views=STILL),
     Choice(
         "saccade_render_mode",
         values=("Straight", "Arc"),
@@ -1063,7 +1064,7 @@ FIELDS: tuple[Field, ...] = (
     ),
     Color(
         "highlight_text_color",
-        help="Color of the --highlight-column words under --critical-span-style "
+        help="Color of the --highlight-column words under --highlight-style "
         "mark-text (default: #D55E00).",
         metavar="COLOR",
     ),
@@ -1094,8 +1095,8 @@ FIELDS: tuple[Field, ...] = (
     Composite("fixation_flags"),
     Composite("fixation_flags_b", views=CO_REPLAY),
     Color(
-        "span_border_color",
-        help="Box color under --critical-span-style mark-border (default: #000000).",
+        "highlight_border_color",
+        help="Box color under --highlight-style mark-border (default: #000000).",
         metavar="COLOR",
     ),
     Many(
@@ -1150,13 +1151,12 @@ FIELDS: tuple[Field, ...] = (
         "scale_text_to_boxes",
         help="Scale the stimulus text to its recorded word boxes. Turn this off to draw it at the base font size.",
     ),
-    Text("background_image"),
-    Pair("background_image_size"),
-    Pair("background_image_origin"),
+    Text("stimulus_image"),
+    Pair("stimulus_image_size"),
+    Pair("stimulus_image_origin"),
     Number(
-        "background_image_opacity",
+        "stimulus_image_opacity",
         bounds=(0.1, 1.0),
-        flags=("--stimulus-image-opacity",),
         metavar="O",
         help="Stimulus image opacity, 0.1–1.0 (default: 1.0 = opaque). Lower it "
         "so the fixations, saccades and word boxes stand out on a busy image.",
@@ -1216,7 +1216,7 @@ FIELDS: tuple[Field, ...] = (
         metavar="PX",
     ),
     Column(
-        "word_heatmap_col",
+        "heatmap_column",
         views=STATIC_ONLY,
         help="With --heatmap, for a dataset with no fixations: tint each word box "
         "by this numeric Words table column, e.g. gpt2_surprisal, instead of its "
@@ -1224,9 +1224,9 @@ FIELDS: tuple[Field, ...] = (
         metavar="COLUMN",
     ),
     Text(
-        "word_heatmap_title",
+        "heatmap_title",
         views=STATIC_ONLY,
-        help="Color-bar title for --word-heatmap-col (default: Value).",
+        help="Color-bar title for --heatmap-column (default: Value).",
         metavar="TEXT",
     ),
     Column(
@@ -1408,16 +1408,16 @@ FIELDS: tuple[Field, ...] = (
     Composite("style_a", views=TWO_SCANPATHS),
     Composite("style_b", views=TWO_SCANPATHS),
     Context("canvas_b", views=COMPARISON_ONLY),
-    Text("background_image_b", views=COMPARISON_ONLY),
-    Pair("background_image_size_b", views=COMPARISON_ONLY),
-    Pair("background_image_origin_b", views=COMPARISON_ONLY),
+    Text("stimulus_image_b", views=COMPARISON_ONLY),
+    Pair("stimulus_image_size_b", views=COMPARISON_ONLY),
+    Pair("stimulus_image_origin_b", views=COMPARISON_ONLY),
     Choice(
         "compare_stimulus", values=("both", "a", "b", "c", "d"), views=TWO_SCANPATHS
     ),
     Context("labels_extra", views=CO_REPLAY),
     Context("styles_extra", views=TWO_SCANPATHS),
     Context("canvases_extra", views=COMPARISON_ONLY),
-    Context("background_images_extra", views=COMPARISON_ONLY),
+    Context("stimulus_images_extra", views=COMPARISON_ONLY),
     Context("fixation_flags_extra", views=CO_REPLAY),
     Context("column_labels", views=NOWHERE),
     Context("color_categories", views=NOWHERE),
@@ -1442,10 +1442,10 @@ _SECOND_SCANPATH_HELP: Mapping[str, str] = MappingProxyType(
 #: (``style_a`` / ``style_b``).
 STYLE_KEYS_FOR_TWO_SCANPATHS: Mapping[str, str] = MappingProxyType(
     {
-        "order_font_color": "fix_color",
-        "fixation_color": "fix_color",
-        "fixation_opacity": "opacity",
-        "hollow_fixations": "hollow",
+        "fixation_index_font_color": "fixation_color",
+        "fixation_color": "fixation_color",
+        "fixation_opacity": "fixation_opacity",
+        "hollow_fixations": "hollow_fixations",
         "saccade_color": "saccade_color",
         "saccade_style": "saccade_style",
         "saccade_width": "saccade_width",
@@ -1455,25 +1455,19 @@ STYLE_KEYS_FOR_TWO_SCANPATHS: Mapping[str, str] = MappingProxyType(
 #: scanpaths' markers.
 STATIC_COMPARISON_LAYER_STYLES = frozenset(
     {
-        "box_color",
-        "box_fill_color",
-        "box_line_opacity",
-        "box_fill_opacity",
+        "word_box_color",
+        "word_box_fill_color",
+        "word_box_line_opacity",
+        "word_box_fill_opacity",
         "heatmap_colorscale",
     }
 )
-#: The ``style_a`` / ``style_b`` keys read as a field's value.
-STYLE_KEY_FIELDS: Mapping[str, str] = MappingProxyType(
-    {
-        "opacity": "fixation_opacity",
-        "box_line_opacity": "word_box_line_opacity",
-        "box_fill_opacity": "word_box_fill_opacity",
-    }
-)
-
-
 #: The fixation index numbers' options, styling the Order layer.
-INDEX_LABEL_OPTIONS = ("order_font_size", "order_font_color", "order_label_position")
+INDEX_LABEL_OPTIONS = (
+    "fixation_index_font_size",
+    "fixation_index_font_color",
+    "fixation_index_position",
+)
 #: The fixation markers' and the saccades' opacity.
 MARK_OPACITIES = ("fixation_opacity", "saccade_opacity")
 #: The colour bars' settings (`COLOR_BARS`) and their defaults —
@@ -1645,12 +1639,14 @@ def comparison_window(value: object) -> ComparisonWindow | None:
 def fixation_window(value: object, *, order_bounds: bool = False) -> tuple[int, int]:
     """Two inclusive, one-based fixation indices in the parent reading."""
     if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
-        raise ValueError(f"fix_index_range must be a (start, end) pair, got {value!r}.")
+        raise ValueError(
+            f"fixation_index_range must be a (start, end) pair, got {value!r}."
+        )
     try:
         start, end = value
     except ValueError as exc:
         raise ValueError(
-            f"fix_index_range must be a (start, end) pair, got {value!r}."
+            f"fixation_index_range must be a (start, end) pair, got {value!r}."
         ) from exc
 
     def index(bound: object) -> int:
@@ -1661,19 +1657,19 @@ def fixation_window(value: object, *, order_bounds: bool = False) -> tuple[int, 
             return int(number)
         except (InvalidOperation, ValueError, OverflowError) as exc:
             raise ValueError(
-                f"fix_index_range bounds must be integers, got {value!r}."
+                f"fixation_index_range bounds must be integers, got {value!r}."
             ) from exc
 
     lo, hi = index(start), index(end)
     if lo < 1 or hi < 1:
         raise ValueError(
-            f"fix_index_range needs 1 <= start <= end (1-based), got {value!r}."
+            f"fixation_index_range needs 1 <= start <= end (1-based), got {value!r}."
         )
     if lo > hi:
         if order_bounds:
             return hi, lo
         raise ValueError(
-            f"fix_index_range={value!r} is empty: start {lo} is after end {hi}."
+            f"fixation_index_range={value!r} is empty: start {lo} is after end {hi}."
         )
     return lo, hi
 
@@ -1730,7 +1726,7 @@ def parse(name: str, value: object) -> object:
     """``value`` for the field ``name``, spelt as the builders compare it: a
     choice in any spelling, a number checked against its bounds. Any other
     field's value is returned as it is; ``ValueError`` for one that is out of
-    range or none of the choices. ``critical_span_style=None`` is "None"."""
+    range or none of the choices. ``highlight_style=None`` is "None"."""
     return _parse_as(name, name, value)
 
 
@@ -1761,11 +1757,12 @@ def parse_text(name: str, text: str) -> object:
 
 def parse_style(side: str, style: Mapping[str, object]) -> dict[str, object]:
     """One scanpath's style (``side`` is ``style_a`` or ``style_b``), each key
-    read as the field it stands for; an error names the side and the key."""
-    return {
-        key: _parse_as(STYLE_KEY_FIELDS.get(key, key), f"{side} {key}", value)
-        for key, value in style.items()
-    }
+    read as the field of that name; an error names the side and the key. A key's
+    former name is refused, since a builder would draw as if it were not there."""
+    for key in style:
+        if key in RENAMED_STYLE_KEYS:
+            raise ValueError(f"{side}: {key!r} is now {RENAMED_STYLE_KEYS[key]!r}.")
+    return {key: _parse_as(key, f"{side} {key}", value) for key, value in style.items()}
 
 
 def parse_all(options: Mapping[str, object]) -> dict[str, Any]:

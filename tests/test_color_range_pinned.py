@@ -20,9 +20,9 @@ from scanpath_studio.ui import tabs
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
 FIX_KEY = "global_fixation_color_range"
-HEAT_KEY = "global_heatmap_range"
+HEAT_KEY = "global_heatmap_color_range"
 FIX_VIEW = "fixation_color_range_view"
-HEAT_VIEW = "heatmap_range_view"
+HEAT_VIEW = "heatmap_color_range_view"
 
 
 def _w(widgets, stem: str):
@@ -229,7 +229,7 @@ class TestAPinnedRangeSurvivesANarrowerPool:
         at.session_state["_wide"] = False
         _rerun(at)
         viz = at.session_state["_viz"]
-        assert viz["heatmap_range"] == (100.0, 1000.0)
+        assert viz["heatmap_color_range"] == (100.0, 1000.0)
         assert _heat_fills(_static(viz)) == wide
 
     def test_auto_still_follows_the_trial(self):
@@ -253,11 +253,11 @@ class TestTheWordHeatmapRangeIsInDwell:
     def test_unticking_auto_pins_the_dwell_span_and_keeps_the_words_apart(self):
         at = _rail(**WORD_HEAT)
         auto_fills = _heat_fills(_static(at.session_state["_viz"]))
-        _w(at.checkbox, "heatmap_range_auto").uncheck()
+        _w(at.checkbox, "heatmap_color_range_auto").uncheck()
         _rerun(at)
         viz = at.session_state["_viz"]
         # The scale starts at 0, as the figure's auto range does.
-        assert viz["heatmap_range"] == (0.0, 600.0)
+        assert viz["heatmap_color_range"] == (0.0, 600.0)
         fills = _heat_fills(_static(viz))
         assert fills == auto_fills
         assert len(set(fills)) == 2
@@ -268,19 +268,19 @@ class TestTheWordHeatmapRangeIsInDwell:
         at = _rail(**WORD_HEAT, **{HEAT_KEY: (0.0, 600.0)})
         _w(at.slider, HEAT_VIEW).set_value((100.0, 500.0))
         _rerun(at)
-        assert at.session_state["_viz"]["heatmap_range"] == (100.0, 500.0)
+        assert at.session_state["_viz"]["heatmap_color_range"] == (100.0, 500.0)
         assert _box(at, HEAT_VIEW, "lo").value == 100.0
         assert _box(at, HEAT_VIEW, "hi").value == 500.0
         _box(at, HEAT_VIEW, "hi").set_value(550)
         _rerun(at)
-        assert at.session_state["_viz"]["heatmap_range"] == (100.0, 550.0)
+        assert at.session_state["_viz"]["heatmap_color_range"] == (100.0, 550.0)
 
     def test_an_endpoint_beyond_the_observed_dwell_can_be_typed(self):
         at = _rail(**WORD_HEAT)
         _box(at, HEAT_VIEW, "lo").set_value(0)
         _box(at, HEAT_VIEW, "hi").set_value(900)
         _rerun(at)
-        assert at.session_state["_viz"]["heatmap_range"] == (0.0, 900.0)
+        assert at.session_state["_viz"]["heatmap_color_range"] == (0.0, 900.0)
         slider = _w(at.slider, HEAT_VIEW)
         assert slider.value == (0.0, 900.0)
         assert slider.proto.max >= 900
@@ -298,14 +298,14 @@ class TestTheWordHeatmapRangeIsInDwell:
 
     def test_counts_get_a_range_from_zero(self):
         at = _rail(**{**WORD_HEAT, "global_heatmap_metric": "counts"})
-        assert at.session_state["_viz"]["heatmap_range"] is None  # auto
+        assert at.session_state["_viz"]["heatmap_color_range"] is None  # auto
         slider = _w(at.slider, HEAT_VIEW)
         assert slider.proto.min == 0
         assert slider.proto.max >= 2
         assert "Fixations per word" in slider.proto.help
         _box(at, HEAT_VIEW, "hi").set_value(20)
         _rerun(at)
-        assert at.session_state["_viz"]["heatmap_range"] == (0.0, 20.0)
+        assert at.session_state["_viz"]["heatmap_color_range"] == (0.0, 20.0)
 
 
 class TestHeatmapValueBounds:
@@ -347,7 +347,7 @@ class TestASmoothedHeatmapsRange:
         slider = _w(at.slider, HEAT_VIEW)
         assert not slider.proto.disabled
         assert slider.proto.help.startswith("Smoothed dwell time (ms)")
-        assert at.session_state["_viz"]["heatmap_range"] == (0.0, 600.0)
+        assert at.session_state["_viz"]["heatmap_color_range"] == (0.0, 600.0)
 
     @pytest.mark.parametrize("wide", [False, True])
     def test_the_auto_range_and_blur_are_the_figures(self, wide):
@@ -405,11 +405,11 @@ class TestASmoothedHeatmapsRange:
         from scanpath_studio.figures.code_snippet import figure_kwargs
 
         settings = {
-            "heatmap_range": (0.0, 600.0),
+            "heatmap_color_range": (0.0, 600.0),
             "show_heatmap": True,
             "heatmap_style": "Smoothed",
         }
-        assert figure_kwargs(settings)["heatmap_range"] == (0.0, 600.0)
+        assert figure_kwargs(settings)["heatmap_color_range"] == (0.0, 600.0)
 
 
 class TestHeatmapBoundsOnlyWhenShown:

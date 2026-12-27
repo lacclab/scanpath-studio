@@ -33,7 +33,7 @@ ANSWER_SCREENS = frozenset({"Answers", "QA"})
 #: The two settings, as the app opens with them and on an answer screen.
 _DRAWN: Mapping[str, bool] = {
     "global_show_stimulus_image": False,
-    "global_show_word_labels": True,
+    "global_show_text": True,
 }
 _ORIGINAL: Mapping[str, bool] = {key: not value for key, value in _DRAWN.items()}
 

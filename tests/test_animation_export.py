@@ -71,13 +71,13 @@ def anim_fig(normalized_words_df, normalized_fixations_df):
         base_font_size=12,
         font_family="Arial",
         playback_speed=1.0,
-        show_words=True,
-        show_word_labels=True,
+        show_word_boxes=True,
+        show_text=True,
         show_saccades=True,
-        show_order=True,
+        show_fixation_index=True,
         marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#000000",
+        fixation_index_font_size=10,
+        fixation_index_font_color="#000000",
     )
 
 
@@ -189,7 +189,7 @@ class TestRasterFrameAnnotations:
             canvas_width=800,
             canvas_height=600,
             base_font_size=12,
-            duration_size_legend=True,
+            show_duration_size_legend=True,
         )
         # What the app's finishing step adds before handing the figure over.
         add_illustration_label(fig, ["Playback speed changed"])

@@ -8488,21 +8488,16 @@ def _render_corpus_view(view: _ViewInputs) -> None:
         },
     }
     # Charts over many readings pool their screens, so each fixation and word is
-    # in the pool once.
-    with loading.card(
-        st.empty(),
-        key="separate_screens",
-        title="Preparing the screens",
-        reveal_on_work=True,
-    ):
-        pool_words, pool_fixations = (
-            separate_screens_cached(frame, slot=slot)
-            for frame, slot in zip(
-                (view.words_filtered, view.fixations_filtered),
-                _SEPARATE_SCREEN_SLOTS,
-                strict=True,
-            )
+    # in the pool once. No loading card of its own: opening one would take down
+    # the view switch's skeleton before the page is drawn.
+    pool_words, pool_fixations = (
+        separate_screens_cached(frame, slot=slot)
+        for frame, slot in zip(
+            (view.words_filtered, view.fixations_filtered),
+            _SEPARATE_SCREEN_SLOTS,
+            strict=True,
         )
+    )
     with st.container(key="tutorial_corpus_analysis"):
         render_corpus_analysis_tab(
             CorpusContext(

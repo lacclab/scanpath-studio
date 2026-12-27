@@ -3356,7 +3356,7 @@ def _render_remap_editor(
         st.divider(gap=DATA_PAGE_DIVIDER_GAP)
         st.markdown("##### Recording setup")
         st.caption(
-            "Screen resolution, monitor dimensions, and the size and font of the "
+            "Screen resolution, monitor dimensions, and the size, font and colors of the "
             "reading text."
         )
     initial_setup = SetupSnapshot.from_dict(
@@ -3517,12 +3517,12 @@ def _setup_groups_differing(a: SetupSnapshot, b: SetupSnapshot) -> list[str]:
     fields = {
         "screen": ("canvas_width", "canvas_height"),
         "geometry": ("monitor_width_mm", "viewing_distance_mm"),
-        "text": (
-            "base_font_size",
-            "font_family",
-            "line_spacing",
-            "scale_text_to_boxes",
-        ),
+        "text": ("base_font_size", "line_spacing", "scale_text_to_boxes"),
+    }
+    # The font and the colors have no provenance of their own.
+    unmarked = {
+        "Font": ("font_family",),
+        "Colors": ("text_color", "background_color"),
     }
     from scanpath_studio.dataio.experimental_setup import SETUP_GROUP_LABELS
 
@@ -3531,6 +3531,10 @@ def _setup_groups_differing(a: SetupSnapshot, b: SetupSnapshot) -> list[str]:
         for group, names in fields.items()
         if a.provenance[group] != b.provenance[group]
         or any(getattr(a, n) != getattr(b, n) for n in names)
+    ] + [
+        label
+        for label, names in unmarked.items()
+        if any(getattr(a, n) != getattr(b, n) for n in names)
     ]
 
 
@@ -4152,6 +4156,11 @@ def _render_setup_provenance_note(host: DeltaGenerator | None = None) -> None:
             else f"{snapshot.base_font_size} px · {snapshot.font_family}"
         ),
     }
+    if snapshot.text_color or snapshot.background_color:
+        values["text"] += (
+            f" · {snapshot.text_color or 'black'} on "
+            f"{snapshot.background_color or 'white'}"
+        )
     for cell, group in zip(box.columns(3, gap="medium"), SETUP_GROUPS):
         label = html.escape(SETUP_GROUP_LABELS[group])
         value = html.escape(values[group])

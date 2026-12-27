@@ -83,7 +83,6 @@ from ..figures.compared_readings import (
 )
 from ..figures.figure_mode import Mode
 from ..figures.figure_style import (
-    BACKGROUND_PRESETS,
     COLOR_BARS,
     COLORSCALES,
     COMPARE_SIDE_LETTERS,
@@ -101,6 +100,7 @@ from ..figures.figure_style import (
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
     UNIFORM_COLOR_FIELD,
+    background_state,
     default_word_hover_fields,
 )
 from ..figures.link_defaults import latest_version, link_version, shorten
@@ -2404,16 +2404,8 @@ def _restore_highlighting(restore: _RestoreContext) -> None:
                 _restore_fixation_flag(restore, cat, spec)
     bg = highlighting.get("background_color")
     if isinstance(bg, str) and bg:
-        # Map a saved colour back to a preset name, else fall to the custom slot.
-        preset = next(
-            (n for n, v in BACKGROUND_PRESETS.items() if str(v).lower() == bg.lower()),
-            None,
-        )
-        if preset is not None:
-            restore.put("global_bg_choice", preset)
-        else:
-            restore.put("global_bg_choice", "Custom…")
-            restore.put("global_bg_custom", bg)
+        for key, value in background_state(bg).items():
+            restore.put(key, value)
 
 
 def _restore_fixation_flag(
@@ -4112,16 +4104,22 @@ def _app_code_name(data_choice: str) -> str | None:
 def _app_code_options(*, explicit: bool) -> dict[str, Any]:
     """The figure settings as `api.app_link` keywords, read where the Share link
     reads them: those a fresh session would not have, or all of them."""
+    from scanpath_studio.ui.dataset_setup import open_setup_values
+
     state = st.session_state
     options = everything = state_options(state)
     window = chosen_window(state, SINGLE_FIX_RANGE, "full_fix_range")
     if not explicit:
         fresh = fresh_settings(options.get("palette"))
+        # The dataset may open in its own font and colors, so a setting is left
+        # out only when it matches those too.
+        own = open_setup_values()
         options = {
             name: value
             for name, value in options.items()
             if any(
                 not _same_setting(setting, fresh.get(key))
+                or (key in own and not _same_setting(setting, own[key]))
                 for key, setting in options_state({name: value}).items()
             )
         }

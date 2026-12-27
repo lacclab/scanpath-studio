@@ -4948,6 +4948,18 @@ def test_a_saved_setups_mapping_reads_back_as_the_mapping_saved(
     assert setup.saved(TableKind.WORDS) is None
 
 
+_HEX_COLORS = st.from_regex(r"#[0-9a-fA-F]{6}", fullmatch=True)
+
+
+@given(st.none() | st.tuples(_HEX_COLORS, _HEX_COLORS))
+def test_a_recording_setups_colors_read_back_as_saved(colors):
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+
+    text, background = colors or (None, None)
+    setup = SetupSnapshot(text_color=text, background_color=background)
+    assert SetupSnapshot.from_dict(setup.to_dict()) == setup
+
+
 # A dataset's name is typed or read from a UTF-8 file, so it never holds a
 # lone surrogate (Arrow-backed strings can't store one).
 _STACKED_NAME = st.text(

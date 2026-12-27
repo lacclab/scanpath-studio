@@ -357,14 +357,21 @@ For a walkthrough inside the import wizard, choose **Setup help → Show setup g
 
 1. Choose **+** → :material/upload: **Import files** and name the dataset.
 2. Upload your tables and check the column mapping.
-3. Under **Recording setup**, enter the **Screen**, **Monitor width** and
-   **Text size** if you know them.
+3. Under **Recording setup**, enter the **Screen**, **Monitor width**,
+   **Text size**, **Font** and **Colors** (text and background) if you know
+   them. The dataset's figures then open looking like the stimulus.
 4. Optionally, in the desktop app or a local install, attach the stimulus
    images: type their path in **Image files**, with the part that changes as
    a field name in braces, such as `/path/to/images/{text_id}.png`.
 5. Click :material/check: **Add dataset**, then :material/route: **Open in
    Scanpath View** to see its first trial. You can also open the figure from
    **Data Management → Current dataset**.
+
+The app redraws the text from your Words table, with one font and one text
+color for all words. For stimuli that mix fonts or colors, or that show
+pictures or text without an interest area (such as the labels of answer
+options), use the stimulus images instead. Without a local install, upload an
+image for one screen under **Stimulus → Stimulus image** in the Scanpath View.
 
 When some fixations have no usable position, the import reports how many it can
 plot. This count includes positions recovered from matching word boxes. Review

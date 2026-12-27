@@ -252,7 +252,7 @@ Click **Saccades** to edit the lines between fixations. The switch shows or hide
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/stimulus.webp" title="Open full size"><img src="../../../assets/screenshots/controls/stimulus.webp" alt="The Stimulus menu" loading="lazy"></a>
 
 
-The **Stimulus** switch draws the text and the stimulus image. The text rows start from the dataset's
+The **Stimulus** switch draws the text and the stimulus image. The text rows, color included, start from the dataset's
 Recording setup. Click **Stimulus** to adjust the text or image for this figure.
 
 | Control | What it does |

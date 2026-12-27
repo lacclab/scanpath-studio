@@ -11,8 +11,10 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import aggregation as agg
-from scanpath_studio import api, cli, corpus_tab, data
+from scanpath_studio import api, cli
+from scanpath_studio.analysis import aggregation as agg
+from scanpath_studio.dataio import data
+from scanpath_studio.ui import corpus_tab
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -95,7 +97,7 @@ def test_figure_one_bars_span_one_sample_sd_of_six_reader_means():
 def _overview_app():
     import streamlit as st
 
-    from scanpath_studio.corpus_overview import render_corpus_overview
+    from scanpath_studio.ui.corpus_overview import render_corpus_overview
 
     render_corpus_overview(
         st.session_state["words"],
@@ -140,7 +142,7 @@ def test_unmapped_trial_numbers_and_nullable_empty_readings():
 
 
 def test_shared_measure_flags_are_cached_by_frame_and_measure(monkeypatch):
-    from scanpath_studio import corpus_overview as overview
+    from scanpath_studio.ui import corpus_overview as overview
 
     original = overview.shared_word_values
     calls = []
@@ -202,7 +204,7 @@ def test_shared_stimulus_values_do_not_enter_reading_summaries():
 
 
 def test_shared_word_values_tint_boxes_without_becoming_reading_observations():
-    from scanpath_studio import measures
+    from scanpath_studio.analysis import measures
 
     stimulus = pd.DataFrame(
         {
@@ -542,7 +544,7 @@ def _participant_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.corpus_tab import CorpusContext, render_per_reader_tab
+    from scanpath_studio.ui.corpus_tab import CorpusContext, render_per_reader_tab
 
     render_per_reader_tab(
         CorpusContext(
@@ -632,7 +634,7 @@ def test_compare_groups_shows_rate_changes_in_percentage_points():
 
 
 def test_deselection_after_leaving_the_chart_keeps_the_inspected_text(monkeypatch):
-    from scanpath_studio import corpus_overview
+    from scanpath_studio.ui import corpus_overview
 
     state = {"corpus_inspect_text": "passage"}
     monkeypatch.setattr(corpus_overview.st, "session_state", state)

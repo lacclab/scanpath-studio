@@ -119,9 +119,9 @@ scanpath-studio render --meco ./meco --meco-release l1_wave1 \
 ```
 
 The Python API loads the same datasets with
-[`load_potec`][scanpath_studio.potec.load_potec],
-[`load_onestop`][scanpath_studio.onestop.load_onestop] and
-[`load_meco`][scanpath_studio.meco.load_meco].
+[`load_potec`][scanpath_studio.dataio.potec.load_potec],
+[`load_onestop`][scanpath_studio.dataio.onestop.load_onestop] and
+[`load_meco`][scanpath_studio.dataio.meco.load_meco].
 
 ### Common tasks
 
@@ -140,6 +140,8 @@ The Python API loads the same datasets with
 | size fixations by duration | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--duration-size-legend` (show the optional size key) |
 | draw only part of a trial | `--fix-index-range START:END` (1-based, both inclusive; `--animate` and comparisons honor it too) |
 | draw the stimulus | `--stimulus-image PATH` for one image. `--show-stimulus-image` draws each trial's stimulus image, named in the `image_path` column (`--sample` ships its images). `--image-root DIR --image-pattern '{text_id}.png'` fills `image_path` from a folder |
+| mark single fixations or words | `--selected-fixations 12,26`, with `--selected-fixation-symbol` and `--selected-fixation-color`; `--selected-words 4,5`, with `--selected-word-style` and `--selected-word-color`. Fixations go by their number in the trial, words by their word ID |
+| highlight what you flagged or tagged in the app | `--annotations FILE`, exported from **Data Management** → **Annotations**, with `--fixation-flags flagged=highlight`, `--fixation-flags "tagged=highlight,tags=Review"` or `--highlight-column annotation_tags --highlight-tags Review` |
 | smooth the heatmap | `--heatmap-style smoothed --heatmap-sigma 20` (σ in px; leave it out for an automatic σ) |
 | style the word boxes | `--word-box-color`, `--word-box-line-opacity`, `--word-box-fill-color`, `--word-box-fill-opacity`. A fill opacity of 0 draws outlines only, and a line opacity of 0 the fill only |
 | size the figure | `--width`, `--height`, `--scale`. For print, `--width-mm MM` or `--width-in IN` with `--dpi N` (default 300) |
@@ -275,8 +277,10 @@ The current point disappears during tracking loss unless you pass `--gaze-hold`.
 `--show-raw-gaze-legend` names the samples in the legend, which they leave out by default. For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position
 reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
 
-One reading's samples are colored by time. `--raw-gaze-color-mode one-color` draws
-them all in `--raw-gaze-color`.
+One reading's samples are colored by time, with a color bar in seconds since the
+first sample. `--no-raw-gaze-colorbar` leaves the bar out, and the
+`--raw-gaze-colorbar-…` flags set its look. `--raw-gaze-color-mode one-color` draws
+all samples in `--raw-gaze-color`.
 
 ```bash
 scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragraph \
@@ -287,6 +291,11 @@ scanpath-studio render --example -p p01 -t ferry --screen passage \
 
 To plot the same reading's pupil area over its recorded clock, use
 `--x-field timestamp_ms --y-field pupil_area` with `--sample-raw-gaze`.
+
+To follow the samples through the text by word number, use
+`--x-field @elapsed_seconds --y-field word_id`. Each sample is on the word
+whose box it falls in, also when your Raw gaze table has a Word ID column.
+Samples outside every word box are not drawn.
 
 When `--raw-gaze` is the only input, it is the dataset. `--list-trials` lists
 its trials, and `render` draws the chosen trial's samples as recorded. Use `--animate` for timestamped samples or choose a static plot to inspect samples recorded without timestamps.
@@ -319,7 +328,8 @@ scanpath-studio render --words ia.csv --fixations fix.csv \
 ### When a column isn't recognized
 
 Column names are auto-detected (EyeLink, Tobii, SMI, Pupil Labs, Gazepoint, OGAMA,
-popEye and snake_case spellings). When one isn't, `render` stops and prints which field it
+popEye and snake_case spellings; see
+[every name](guides/loading-data/column-names.md)). When one isn't, `render` stops and prints which field it
 could not find, the names it looked for, the columns your table has, and a
 mapping to start from. Pass that mapping back as JSON, inline or as a path to
 a `.json` file, with `--word-schema` (the `--words` table) and/or
@@ -370,14 +380,22 @@ scanpath-studio export --example -o example.zip --formats html --screens passage
 scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --trial-metadata trials.csv --path-pattern '{trials.condition}/{trial_id}/{artifact}.{ext}' \
   --heatmap
+scanpath-studio export --sample -o two.zip --formats html \
+  --trials l7_183:l7_183_2_1_1_Ele l37_273:l37_273_2_2_2_Adv
 ```
 
 Every trial goes in unless `-p` (one participant's trials), `-p` with `-t`
-(one trial) or `--text` (one text's readings) narrows it. The figures take the
+(one trial), `--text` (one text's readings) or `--trials` (the ones you list,
+as `PARTICIPANT:TRIAL`) narrows it. The figures take the
 figure flags [`render`](#render-flags) takes, spelled the same. HTML figures
 need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
 figure that fails is listed in `index.csv`, the rest of the bundle is written,
 and the command exits with an error that names it.
+
+In the app, **Code for this bundle** in the Export bundle panel shows the
+`export` command for the figure and the choices on screen. `--print-code python`
+(or `cli` / `both`) prints the equivalent code for the command you ran, and
+`--print-code-explicit` spells out every option in it.
 
 ```python exec="true"
 from docs_support import cli_reference
@@ -407,7 +425,16 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
 The default range uses the `lo` and `hi` columns. For an overview exported
 with **Spread** set to **SD**, add `--overview-spread sd`. The chart draws the
 mean ± one sample standard deviation from the `sd` column. A blank SD leaves
-the mean visible without an error bar.
+the mean visible without an error bar. For a table with one value per group,
+such as the word counts `texts` writes, `--overview-spread none` draws the dots
+alone and needs neither:
+
+```bash
+scanpath-studio texts --sample -o texts.csv
+scanpath-studio corpus --input texts.csv --kind overview --overview-spread none \
+  --series-col "Text ID" --value-col "# Words" --measure-label "Number of words" \
+  -o words.html
+```
 
 The chart layout flags set what Corpus Analysis's **Chart layout** does: size,
 fonts, titles, ticks, axis ranges, legend and dot sizes. With `--recipe`, the
@@ -427,7 +454,7 @@ print(cli_reference("corpus"))
 
 ## recipe
 
-Recreate an **Overview**, **Cohort profile**, **Measure vs feature**,
+Recreate an **Overview**, **Text characteristics**, **Cohort profile**, **Measure vs feature**,
 **Difference word profile** or **Overlaid word profiles** CSV from its downloaded JSON recipe and source
 tables, and with `--figure` its chart. Recipes include the original column mappings. If raw gaze
 supplied the text IDs used by a metadata filter, pass its files with `--raw-gaze`.
@@ -727,7 +754,7 @@ params and for `hollow` in `--style-a` / `--style-b`.
 | `SCANPATH_DATA_ROOT` | keeps every folder path inside this one |
 | `SCANPATH_OPEN_EMPTY` | `1` starts a session with no dataset open, as an installed copy does; `0` opens the default dataset, as the online app does |
 | `SCANPATH_PUBLIC_DATASETS` | `0` hides the Public datasets source |
-| `SCANPATH_MAX_UPLOAD_MB` | a lower per-file upload limit, in MB |
+| `SCANPATH_MAX_UPLOAD_MB` | a lower upload limit, in MB, for a dataset's files together; a zip counts as its tables' unzipped size |
 | `SCANPATH_ZIP_MAX_MEMBER_GB` | the largest file a zip may unpack to (default 32) |
 | `SCANPATH_ZIP_MAX_TOTAL_GB` | the most a whole zip may unpack to (default 64) |
 | `SCANPATH_ZIP_MAX_RATIO` | how far a large zip may expand before it is refused (default 200×) |

@@ -11,26 +11,23 @@ time names none here, and stays a reviewer's check (REVIEW.md).
 from __future__ import annotations
 
 import ast
-import importlib
-import pkgutil
 import re
 from collections.abc import Mapping
 from functools import cache
-from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
-import scanpath_studio
-from scanpath_studio.constants import (
+from scanpath_studio.shared.constants import (
     DATA_INSPECTION_KEY,
     VIEW_CORPUS,
     VIEW_DATA,
     VIEW_SCANPATH,
 )
-from scanpath_studio.session_keys import CORPUS_SUBTAB
-from scanpath_studio.widget_model import editor_bindings
+from scanpath_studio.shared.session_keys import CORPUS_SUBTAB
+from scanpath_studio.ui.widget_model import editor_bindings
 from tests.conftest import APP_SCRIPT, pin_view
+from tests.package_modules import MODULE_FILES, load
 
 _ANIMATE = {"single_animate": True}
 _COMPARE = {"single_compare_toggle": True}
@@ -40,7 +37,7 @@ def _states() -> list[tuple[str, Mapping[str, object], str]]:
     """``(view, state, ui)`` for every view, subtab and mode that draws a
     popover: the plot alone, replayed and compared, in both modes; each
     Scanpath subtab; each Corpus Analysis subtab; each Data page panel."""
-    from scanpath_studio.tabs import subtab_labels_for
+    from scanpath_studio.ui.tabs import subtab_labels_for
 
     states: list[tuple[str, Mapping[str, object], str]] = [
         (VIEW_SCANPATH, state, ui)
@@ -59,6 +56,7 @@ def _states() -> list[tuple[str, Mapping[str, object], str]]:
         (VIEW_CORPUS, {CORPUS_SUBTAB: name}, "full")
         for name in (
             "Overview",
+            "Text characteristics",
             "Per text",
             "Per participant",
             "Groups",
@@ -75,9 +73,9 @@ def _states() -> list[tuple[str, Mapping[str, object], str]]:
 #: Plain writes to a popover key: ``module.function`` → the keys it writes,
 #: and why the browser's echo cannot undo them.
 ALLOWED = {
-    "plot_navigation._open_setting": (
+    "plot_navigation.open_destination": (
         {"plot_filter_readings"},
-        "the setting finder's callback opens the menu and section holding the "
+        "the callback opens the menu and section holding the "
         "widget in the same write, so the widget mounts with the written value",
     ),
     "tabs._apply_anim_quality": (
@@ -165,7 +163,7 @@ def _keys_named(key: ast.AST, module_name: str, popover: frozenset[str]) -> set[
         )
         return {k for k in popover if re.fullmatch(pattern, k)}
     if isinstance(key, (ast.Name, ast.Attribute)):
-        value = importlib.import_module(f"scanpath_studio.{module_name}")
+        value = load(module_name)
         for part in ast.unparse(key).split("."):
             value = getattr(value, part, None)
         return {value} & popover if isinstance(value, str) else set()
@@ -175,10 +173,9 @@ def _keys_named(key: ast.AST, module_name: str, popover: frozenset[str]) -> set[
 def _direct_writes(popover: frozenset[str]) -> dict[str, set[str]]:
     """``module.function`` → the popover keys it writes to session state with
     a plain assignment."""
-    package = Path(scanpath_studio.__file__).parent
     writes: dict[str, set[str]] = {}
-    for info in pkgutil.iter_modules([str(package)]):
-        tree = ast.parse((package / f"{info.name}.py").read_text(encoding="utf-8"))
+    for module_name, path in MODULE_FILES.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         functions = [
             node
             for node in ast.walk(tree)
@@ -210,9 +207,9 @@ def _direct_writes(popover: frozenset[str]) -> dict[str, set[str]]:
                     holder = ast.unparse(target.value)
                     if holder != "st.session_state" and holder not in session:
                         continue
-                    keys = _keys_named(target.slice, info.name, popover)
+                    keys = _keys_named(target.slice, module_name, popover)
                     if keys:
-                        where = f"{info.name}.{function.name}"
+                        where = f"{module_name}.{function.name}"
                         writes.setdefault(where, set()).update(keys)
     return writes
 
@@ -229,7 +226,7 @@ def test_a_write_to_a_popover_widget_holds_against_its_echo():
 
     # A preset or a settings file writes the figure model directly. No
     # popover may send a native widget value on one of those same keys.
-    from scanpath_studio.presets import is_design_key
+    from scanpath_studio.figures.presets import is_design_key
 
     assert not {key for key in popover if is_design_key(key)}
     writes = _direct_writes(popover)

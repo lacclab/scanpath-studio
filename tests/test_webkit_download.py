@@ -21,8 +21,9 @@ pytestmark = pytest.mark.skipif(
 def test_webkit_saves_and_reopens_the_standalone_figure(tmp_path):
     from playwright.sync_api import sync_playwright
 
-    from scanpath_studio import api, page_scripts
-    from scanpath_studio.tabs import _figure_download_data
+    from scanpath_studio import api
+    from scanpath_studio.ui import page_scripts
+    from scanpath_studio.ui.tabs import _figure_download_data
 
     words, fix = api.build_authored_scanpath("Read this")
     participant, trial = api.list_trials(words, fix).iloc[0]
@@ -86,7 +87,7 @@ def test_keyboard_picker_opens_and_focuses_the_selected_full_tool(
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
     from playwright.sync_api import sync_playwright
 
-    from scanpath_studio import ui_mode
+    from scanpath_studio.ui import ui_mode
 
     with sync_playwright() as playwright, playwright.webkit.launch() as browser:
         page = smoke._open(browser, f"{local_app_url}/?ui=essentials")

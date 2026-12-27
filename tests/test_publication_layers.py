@@ -8,13 +8,14 @@ import pandas as pd
 import pytest
 from PIL import Image
 
-from scanpath_studio import api, export
-from scanpath_studio.synthetic import (
+from scanpath_studio import api
+from scanpath_studio.dataio.synthetic import (
     PARTICIPANT,
     TRIAL,
     make_synthetic_fixations,
     make_synthetic_words,
 )
+from scanpath_studio.figures import export
 
 
 @pytest.mark.parametrize(

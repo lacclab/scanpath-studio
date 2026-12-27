@@ -1,1 +1,0 @@
-The Comparisons tab names readings by their participant alone (“SWIFT”, not “Participant SWIFT”), and the selected trial by its own name, marked “(selected)”, in the overlay's legend and the table. Participants with number ids are headed “Participant” once.

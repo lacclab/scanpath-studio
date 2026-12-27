@@ -79,13 +79,13 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_example_raw_gaze
 
-::: scanpath_studio.datasets.download_sample_data
+::: scanpath_studio.dataio.datasets.download_sample_data
 
-::: scanpath_studio.potec.load_potec
+::: scanpath_studio.dataio.potec.load_potec
 
-::: scanpath_studio.onestop.load_onestop
+::: scanpath_studio.dataio.onestop.load_onestop
 
-::: scanpath_studio.meco.load_meco
+::: scanpath_studio.dataio.meco.load_meco
 
 ## Draw a scanpath
 
@@ -175,6 +175,9 @@ print(
 
 ::: scanpath_studio.api.figure_code
 
+For the code that exports many figures at once, see
+[Export bundles](#export-bundles).
+
 ## Save
 
 ::: scanpath_studio.api.save_figure
@@ -205,7 +208,7 @@ sps.save_publication(recipe, "figure-2.svg")
 `export_bundle` writes many trials' figures and tables into one ZIP: the
 bundle the app's :material/file_export: **Export** → **Export bundle** builds.
 An `ExportOptions` holds the panel's choices, and its `scope` the trials, as
-`AllTrials`, `OneTrial`, `OneParticipant` or `OneText`. Its `dataset_name`,
+`AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`,
 spelled as the app's dataset list spells a public corpus, puts that corpus'
 citation in the bundle's `README.md` and `CITATION.bib`.
 
@@ -225,19 +228,41 @@ sps.export_bundle(
 )
 ```
 
+The app writes this code for you: set the figure and the bundle there, then copy
+**Code for this bundle** from the Export bundle panel. `bundle_code` writes the
+same code without the app, and `scanpath-studio export --print-code` prints it
+for an `export` command you already have.
+
+```python exec="true" source="above" result="python" session="api"
+print(
+    sps.bundle_code(
+        options=sps.ExportOptions(
+            include_fixations=True,
+            scope=sps.OneParticipant("l7_183"),
+            screens=("Paragraph",),
+        ),
+        show_heatmap=True,
+    )
+)
+```
+
 ::: scanpath_studio.api.export_bundle
 
-::: scanpath_studio.export.ExportOptions
+::: scanpath_studio.api.bundle_code
+
+::: scanpath_studio.figures.export.ExportOptions
     options:
       members: false
 
-::: scanpath_studio.export.AllTrials
+::: scanpath_studio.figures.export.AllTrials
 
-::: scanpath_studio.export.OneTrial
+::: scanpath_studio.figures.export.OneTrial
 
-::: scanpath_studio.export.OneParticipant
+::: scanpath_studio.figures.export.SomeTrials
 
-::: scanpath_studio.export.OneText
+::: scanpath_studio.figures.export.OneParticipant
+
+::: scanpath_studio.figures.export.OneText
 
 ## Recovery cache
 
@@ -280,6 +305,8 @@ sps.read_annotations("Pilot 3", "fixations")  # or "words"
 ::: scanpath_studio.api.read_annotations
 
 ::: scanpath_studio.api.write_annotations
+
+::: scanpath_studio.api.add_annotations
 
 ::: scanpath_studio.api.AnnotationsWriteResult
 

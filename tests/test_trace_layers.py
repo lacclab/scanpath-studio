@@ -13,7 +13,8 @@ from collections import Counter
 
 import pytest
 
-from scanpath_studio import api, plots
+from scanpath_studio import api
+from scanpath_studio.figures import plots
 
 #: Each layer switch, and the layer it draws.
 SWITCHES = {

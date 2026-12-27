@@ -9,9 +9,9 @@ import pandas as pd
 import pytest
 import streamlit as st
 
-from scanpath_studio import data_panel
-from scanpath_studio.item_annotations import Item, make_mark
-from scanpath_studio.session_keys import SINGLE_DATA_PANEL
+from scanpath_studio.dataio.item_annotations import Item, make_mark
+from scanpath_studio.shared.session_keys import SINGLE_DATA_PANEL
+from scanpath_studio.ui import data_panel
 from tests.conftest import find_keyed, keys_around
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")

@@ -49,8 +49,8 @@ from typing import Any, BinaryIO, cast
 
 from packaging.version import InvalidVersion, Version
 
-from scanpath_studio import progress, updates
-from scanpath_studio.updates import Asset, Release, UpdateCheck, UpdateCheckError
+from scanpath_studio.shared import progress, updates
+from scanpath_studio.shared.updates import Asset, Release, UpdateCheck, UpdateCheckError
 
 APP_NAME = "ScanpathStudio"
 #: The macOS tools the updater trusts, by absolute path so nothing earlier on
@@ -97,10 +97,12 @@ LOCK = "update.lock"
 #: The archive the updater installs per (platform, machine) — the names
 #: ``.github/workflows/desktop.yml`` gives them. Windows takes the ``.zip``,
 #: not the installer *Download* offers: the updater swaps files itself.
+#: Windows on ARM runs the x64 build, and names itself ARM64 to it.
 UPDATE_ARCHIVES = {
     ("darwin", "arm64"): "ScanpathStudio-macos-arm64.dmg",
     ("win32", "amd64"): "ScanpathStudio-windows-x86_64.zip",
     ("win32", "x86_64"): "ScanpathStudio-windows-x86_64.zip",
+    ("win32", "arm64"): "ScanpathStudio-windows-x86_64.zip",
     ("linux", "x86_64"): "ScanpathStudio-linux-x86_64.tar.gz",
 }
 
@@ -568,7 +570,7 @@ def download(
             "This release's download has no checksum to verify it against, so "
             "it can't be installed automatically."
         )
-    from scanpath_studio.build_info import build_info
+    from scanpath_studio.shared.build_info import build_info
 
     opener = updates._urlopen if opener is None else opener
     folder.mkdir(parents=True, exist_ok=True)

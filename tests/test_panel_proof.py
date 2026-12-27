@@ -5,7 +5,8 @@ import xml.etree.ElementTree as ET
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, cli, export, panel_proof
+from scanpath_studio import api, cli
+from scanpath_studio.figures import export, panel_proof
 from tests.test_split_label_scale import _figure, _frames
 
 

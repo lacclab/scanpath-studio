@@ -50,6 +50,19 @@ Shared word boxes can carry a value for the stimulus. It can tint the word
 but contributes no participant measurements. A measure calculated separately
 for each reading still counts.
 
+## Compare the texts themselves
+
+Beside **Texts**, choose **Text characteristics** to compare the texts in your
+selection by their own properties instead of how they were read. **Text
+characteristic** picks the number of words, or the mean of a word feature in
+your data over each text's words, such as word length or word frequency. Words
+without a value are left out of the mean. For texts with several screens,
+**Screen** keeps one of them, such as the passage without its question.
+
+**Table and downloads** holds every characteristic of every text, and a recipe
+that redraws the chart. **Back to reading measures** returns to the comparison
+of reading measures.
+
 ## Choose a view
 
 Beside **Texts**, choose **Open word profile** to see where in a passage the
@@ -163,7 +176,7 @@ reader’s value for that word. Each reader contributes once to the profile.
 
 ### Rerun an overview or word profile { #rerun-a-cohort-or-group-difference-profile }
 
-Save the recipe alongside the CSV from a text or participant summary, a **Cohort profile**,
+Save the recipe alongside the CSV from a text or participant summary, **Text characteristics**, a **Cohort profile**,
 **Measure vs feature**, or **Groups → Difference word profile** or **Overlaid word profiles**. For two
 groups, the recipe records each group’s name and constraints, and for a
 difference which group was subtracted. Add `--figure profile.pdf` to draw the
@@ -203,7 +216,8 @@ For a text or participant summary CSV of skip or regression rates, use `kind="ov
 `as_percent=True` in Python, or `--kind overview --percent` with the CLI.
 Set `series_col` or `--series-col` to the CSV’s text or participant ID column.
 For a summary with an `sd` column, set `overview_spread="sd"` in Python or
-add `--overview-spread sd` on the command line.
+add `--overview-spread sd` on the command line. For one value per text, such as
+its number of words, set it to `none`.
 For a trend over trial order, see [Across the experiment](../../gallery/across-experiment.md).
 
 ??? example "Python and CLI: word profile"

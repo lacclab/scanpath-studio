@@ -5,12 +5,13 @@ import re
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import dialogs, tabs, ui_mode
-from scanpath_studio import session_keys as sk
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.html_embed import scroll_to_section_script
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.plots import _colorbar_owners
+from scanpath_studio.shared import session_keys as sk
+from scanpath_studio.shared.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
+from scanpath_studio.ui import dialogs, tabs, ui_mode
+from scanpath_studio.ui.html_embed import scroll_to_section_script
 from tests.conftest import (
     APP_SCRIPT,
     editor_key,
@@ -112,7 +113,7 @@ def test_starting_over_keeps_the_chosen_mode(monkeypatch):
     picked with the switch comes back on the next run, not Essentials."""
     from unittest.mock import patch
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     session = {
         sk.UI_MODE: "full",
@@ -248,7 +249,7 @@ def test_switch_stacks_between_the_header_and_the_tour():
     """Above Streamlit's header (999990), whose bar it sits in; under the tour's
     card and tab, so a running tour is never covered; under Streamlit's popovers
     and modals (1000060 and up)."""
-    from scanpath_studio import tour
+    from scanpath_studio.ui import tour
 
     header, guide = 999990, 999995
     assert header < ui_mode.SWITCH_Z_INDEX < guide < 1000060
@@ -419,7 +420,14 @@ def test_every_picker_tool_opens_full_mode(index):
     assert at.segmented_control(key=editor_key(at, SWITCH)).value == "full"
 
 
-def test_heatmap_range_follows_the_selected_reading(monkeypatch):
+@pytest.mark.parametrize(
+    ("style", "name", "limits"),
+    [
+        ("Word boxes", "heatmap colorbar", "word_heatmap_range"),
+        ("Smoothed", "Fixation heatmap", "smoothed_heatmap_range"),
+    ],
+)
+def test_heatmap_range_follows_the_selected_reading(monkeypatch, style, name, limits):
     charts = {}
 
     def chart(fig, *, key, **kwargs):
@@ -428,13 +436,16 @@ def test_heatmap_range_follows_the_selected_reading(monkeypatch):
     monkeypatch.setattr(tabs, "render_true_scale_chart", chart)
     at = _boot(mode="full", menus=("heatmap",))
     at.button(key="viz_view_heatmap").click().run()
-    bar = next(t for t in charts["single"].data if t.name == "heatmap colorbar")
+    at.session_state["global_heatmap_style"] = style
+    at.run()
+    bar = next(t for t in charts["single"].data if t.name == name)
     at.button(key="pin_word_heatmap_range").click().run()
     at.button(key="single_next_trial").click().run()
     assert not at.exception
-    pinned = next(t for t in charts["single"].data if t.name == "heatmap colorbar")
-    assert pinned.meta["word_heatmap_range"] == bar.meta["word_heatmap_range"]
-    assert "fixed range" in pinned.marker.colorbar.title.text
+    pinned = next(t for t in charts["single"].data if t.name == name)
+    assert pinned.meta[limits] == bar.meta[limits]
+    (colorbar,) = _colorbar_owners(charts["single"])
+    assert "fixed range" in colorbar.colorbar.title.text
 
 
 def test_simple_picker_keeps_every_widget_alive():
@@ -464,7 +475,7 @@ def test_simple_css_collapses_the_slider_column():
 
 
 def test_compare_pickers_are_never_hidden_in_simple():
-    from scanpath_studio import trial_picker
+    from scanpath_studio.ui import trial_picker
 
     class Host:
         def container(self, key):
@@ -486,7 +497,7 @@ def test_simple_css_drops_the_cell_of_the_hidden_sort():
 
 
 def test_more_triggers_are_muted_by_the_stylesheet():
-    from scanpath_studio.styles import get_app_css
+    from scanpath_studio.ui.styles import get_app_css
 
     css = " ".join(get_app_css().split())
     rule = css.split(
@@ -940,7 +951,7 @@ def test_raw_gaze_only_trial_in_simple_stays_on_the_scanpath_design():
 
 def _open_samples_only(mode: str = "essentials") -> AppTest:
     from scanpath_studio import api
-    from scanpath_studio.data import empty_fixations_frame, empty_words_frame
+    from scanpath_studio.dataio.data import empty_fixations_frame, empty_words_frame
 
     return _open_gaze_dataset(
         empty_words_frame(),
@@ -1000,7 +1011,7 @@ def test_mode_css_drops_the_rail_wrapper_of_a_hidden_part(mode, hidden):
 
 
 def test_rail_mode_wrappers_keep_the_rail_spacing():
-    from scanpath_studio.styles import get_app_css
+    from scanpath_studio.ui.styles import get_app_css
 
     css = " ".join(get_app_css().split())
     assert (
@@ -1014,7 +1025,7 @@ HIGH_CONTRAST = "High contrast"
 
 
 def _palette_colors(at: AppTest, name: str) -> dict:
-    from scanpath_studio import presets
+    from scanpath_studio.figures import presets
 
     return {key: at.session_state[key] for key in presets.palette_state(name)}
 
@@ -1032,7 +1043,8 @@ def test_simple_palette_pick_keeps_the_tile_lit():
 
 
 def test_simple_tile_keeps_the_palette():
-    from scanpath_studio import controls, presets
+    from scanpath_studio.figures import presets
+    from scanpath_studio.ui import controls
 
     at = _boot()
     at.button(key="viz_view_scanpath").click().run()

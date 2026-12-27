@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.plots import compute_axis_ranges
+from scanpath_studio.figures.plots import compute_axis_ranges
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -113,7 +113,7 @@ def test_the_cli_flags_reach_the_builder(monkeypatch, tmp_path):
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     st.session_state["_limits"] = (
@@ -125,8 +125,8 @@ def _link_app():
 def _share_app():
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["global_x_range"] = (100.0, 900.0)
     st.session_state["_query"], _ = _build_share_query(DEMO_CHOICE)
@@ -151,8 +151,8 @@ def _figure_settings_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import _collect_viz_settings
-    from scanpath_studio.rail_settings import build_figure_settings
+    from scanpath_studio.figures.rail_settings import build_figure_settings
+    from scanpath_studio.ui.controls import _collect_viz_settings
 
     fixations = pd.DataFrame({"x": [1.0], "y": [2.0], "duration_ms": [100.0]})
     out = []
@@ -191,7 +191,7 @@ def test_the_screen_menu_draws_an_auto_row_per_axis():
 
 
 def test_the_caption_names_the_range_shown():
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     note = tabs._full_screen_note(
         {"fit_to_monitor": True, "x_range": (100.0, 900.0)}, 2560, 1440
@@ -201,7 +201,7 @@ def test_the_caption_names_the_range_shown():
 
 @pytest.mark.parametrize("key", ["global_x_range", "global_y_range"])
 def test_a_link_range_with_no_width_is_refused(key):
-    from scanpath_studio.settings_kinds import read_text
+    from scanpath_studio.figures.settings_kinds import read_text
 
     assert read_text(key, "900,100") == (100.0, 900.0)
     with pytest.raises(ValueError, match="two different ends"):

@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.measures import assign_fixations_to_words
-from scanpath_studio.plots import _word_label_rtl
+from scanpath_studio.analysis.measures import assign_fixations_to_words
+from scanpath_studio.figures.plots import _word_label_rtl
 
 
 def mixed_script_figure():

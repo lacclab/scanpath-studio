@@ -11,8 +11,14 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.figure_style import COMPARISON_PALETTE, MAX_COMPARE_SCANPATHS
-from scanpath_studio.plots import make_comparison_figure, make_scanpath_animation
+from scanpath_studio.figures.figure_style import (
+    COMPARISON_PALETTE,
+    MAX_COMPARE_SCANPATHS,
+)
+from scanpath_studio.figures.plots import (
+    make_comparison_figure,
+    make_scanpath_animation,
+)
 
 READERS = ("p1", "p2", "p3", "p4")
 
@@ -248,7 +254,7 @@ def test_co_animation_filters_a_later_scanpath_by_its_own_flags():
 
 
 def _api_frames():
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
 
     words, fixations = _frames(3)
     setup = SetupSnapshot(
@@ -324,7 +330,7 @@ def test_api_keeps_a_repeated_reading_apart():
 
 def test_api_refuses_an_overlay_onto_a_later_reading_on_another_screen():
     from scanpath_studio import api
-    from scanpath_studio.experimental_setup import (
+    from scanpath_studio.dataio.experimental_setup import (
         IncomparableScreensError,
         Provenance,
         SetupSnapshot,
@@ -560,6 +566,41 @@ def test_render_prints_a_recipe_that_names_c_and_d(tmp_path, monkeypatch, capsys
     assert (
         "extra_scanpaths=[('l37_273', 'l37_273_2_1_2_Ele')" in capsys.readouterr().out
     )
+
+
+def test_figure_code_writes_c_and_d_as_render_does(tmp_path, monkeypatch, capsys):
+    from scanpath_studio import api
+
+    _render_four(
+        tmp_path,
+        monkeypatch,
+        *("--palette", "print", "--style-c", "fix_color=#112233"),
+        *("--compare-extra-label", "", "--compare-extra-label", "Fourth"),
+        *("--fix-index-range-c", "2:3", "--fixation-flags-d", "long=hide"),
+        *("--print-code", "both"),
+    )
+    written = api.figure_code(
+        kind="comparison",
+        participant=SAMPLE_A[0],
+        trial=SAMPLE_A[1],
+        compare=SAMPLE_B,
+        compare_extras=[
+            {
+                "trial": SAMPLE_C,
+                "style": {"fix_color": "#112233"},
+                "fix_index_range": (2, 3),
+            },
+            {
+                "trial": SAMPLE_D,
+                "label": "Fourth",
+                "fixation_flags": {"long": {"mode": "Hide"}},
+            },
+        ],
+        palette="print",
+        flavor="both",
+        output=str(tmp_path / "four.html"),
+    )
+    assert written.strip() in capsys.readouterr().out
 
 
 def _marker_colors(fig) -> list:

@@ -45,6 +45,8 @@ description: "Download Scanpath Studio for Windows, macOS or Linux, install it w
     scanpath-studio
     ```
 
+    On an ARM Windows PC, use x64 Python or the Windows installer.
+
 </div>
 
 ## Try the Dev build

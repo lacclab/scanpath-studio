@@ -15,7 +15,7 @@ import plotly.graph_objects as go
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.plots import FigureSettings, make_comparison_figure
+from scanpath_studio.figures.plots import FigureSettings, make_comparison_figure
 from tests.conftest import APP_SCRIPT, editor_key, editor_owners, widget_named
 
 
@@ -277,9 +277,12 @@ class TestTheRail:
 
 
 def test_replay_styles_follow_bs_window_while_the_window_stays_editable():
-    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-    from scanpath_studio.figure_mode import Mode
-    from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+    from scanpath_studio.dataio.synthetic import (
+        make_synthetic_fixations,
+        make_synthetic_words,
+    )
+    from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figures.figure_mode import Mode
 
     words = make_synthetic_words().assign(participant_id="A", trial_id="a")
     fix = make_synthetic_fixations().assign(participant_id="A", trial_id="a")
@@ -346,8 +349,8 @@ class TestTheShareLink:
 def _share_app():
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["_share_selection"] = {
         "participant_id": "p1",
@@ -373,11 +376,11 @@ def test_the_compare_legend_reads_larger_than_the_body(layout):
 def test_bs_own_filters_disclose_like_as():
     """B's Hide flags and B's window alter the figure as much
     as A's do, so they reach the Illustration disclosure too."""
-    from scanpath_studio.illustration import illustration_reasons
+    from scanpath_studio.analysis.illustration import illustration_reasons
 
     assert illustration_reasons({}) == []
     assert illustration_reasons({}, fixation_flags_b=_DISCARD_SHORT) == [
-        "flagged fixations hidden"
+        "some fixations hidden"
     ]
     assert illustration_reasons(
         {}, fix_index_range_b=(1, 2), full_fixation_range_b=(1, 4)

@@ -11,8 +11,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.constants import DEMO_CHOICE
-from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio.shared.constants import DEMO_CHOICE
 
 pytest.importorskip("streamlit.testing.v1")
 
@@ -65,7 +65,7 @@ def _open(choice):
     """One run's canvas resolution for ``choice``, as `main` does it."""
     import streamlit as st
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     st.session_state["data_source_choice"] = choice
     return app.seed_canvas_state(_WORDS, _FIXATIONS, data_choice=choice)
@@ -73,7 +73,7 @@ def _open(choice):
 
 def _add(session, name, setup: SetupSnapshot):
     """➕ Add dataset → ✅ Add dataset, over whichever dataset is open."""
-    from scanpath_studio import wizard
+    from scanpath_studio.ui import wizard
 
     wizard.enter_add_data_wizard()
     session["_wizard_finalize_payload"] = {
@@ -121,7 +121,7 @@ class TestAddingADataset:
     def test_answers_typed_on_the_add_screen_do_not_reach_the_demo(self, session):
         """The add screen publishes a chosen answer as it is given; adding the
         dataset files it under the new dataset, not the one it was opened over."""
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         _open(DEMO_CHOICE)
         wizard.enter_add_data_wizard()
@@ -145,7 +145,7 @@ class TestAddingADataset:
         assert _figure(session) == (2560, 1440, True)
 
     def test_cancelling_the_add_screen_puts_the_demo_back(self, session):
-        from scanpath_studio import app, wizard
+        from scanpath_studio.ui import app, wizard
 
         _open(DEMO_CHOICE)
         wizard.enter_add_data_wizard()
@@ -175,7 +175,7 @@ class TestAddingADataset:
         assert session["global_canvas_width"] == 2200
 
     def test_renaming_it_keeps_the_visit(self, session):
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         _open(DEMO_CHOICE)
         added = _add(session, "Mine", _ESTIMATED)

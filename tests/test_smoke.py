@@ -11,11 +11,15 @@ import plotly.graph_objects as go
 import pytest
 from PIL import Image
 
-from scanpath_studio.aggregation import MEASURES, corpus_overview
+from scanpath_studio.analysis.aggregation import MEASURES, corpus_overview
 from scanpath_studio.api import plot_corpus_figure
-from scanpath_studio.data import compute_word_metrics, load_sample_data, normalize
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.plots import (
+from scanpath_studio.dataio.data import (
+    compute_word_metrics,
+    load_sample_data,
+    normalize,
+)
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures.plots import (
     make_comparison_figure,
     make_scanpath_animation,
     make_scanpath_figure,
@@ -80,7 +84,7 @@ class TestSampleDataPipeline:
         """A demo reader with word boxes and no fixations would be counted on
         the 🗂️ Data page but unreachable in the trial picker. Checked on the raw
         files, both formats, before any join."""
-        from scanpath_studio.update_sample_data import (
+        from scanpath_studio.dataio.update_sample_data import (
             DEFAULT_OUTPUT_DIR,
             check_fixations_cover_words,
         )
@@ -93,7 +97,9 @@ class TestSampleDataPipeline:
             check_fixations_cover_words(ia, fixations)
 
     def test_the_build_refuses_a_trial_without_fixations(self):
-        from scanpath_studio.update_sample_data import check_fixations_cover_words
+        from scanpath_studio.dataio.update_sample_data import (
+            check_fixations_cover_words,
+        )
 
         ia = pd.DataFrame(
             {"participant_id": ["a", "b"], "unique_trial_id": ["a_t1", "b_t1"]}
@@ -339,7 +345,7 @@ class TestPipelineFigures:
     def test_marker_sizes_consistent_across_figure_types(self, normalized_demo):
         """The same fixation should render at the same size in single-trial
         and comparison figures."""
-        from scanpath_studio.plots import compute_marker_sizes
+        from scanpath_studio.figures.plots import compute_marker_sizes
 
         words, fixations = normalized_demo
         pid = words["participant_id"].iloc[0]
@@ -357,8 +363,8 @@ class TestStimuliTable:
     the word table (`data_page._build_stimuli_table_cached`)."""
 
     def _build(self, words):
-        from scanpath_studio.data import frame_fingerprint
-        from scanpath_studio.data_page import (
+        from scanpath_studio.dataio.data import frame_fingerprint
+        from scanpath_studio.ui.data_page import (
             _build_stimuli_table_cached,
         )
 
@@ -528,7 +534,7 @@ class TestStimuliTable:
         )
 
     def test_a_words_only_table_names_each_reading_by_its_trial(self):
-        from scanpath_studio.data import STIMULUS_PARTICIPANT
+        from scanpath_studio.dataio.data import STIMULUS_PARTICIPANT
 
         words = self._one_text(
             [(STIMULUS_PARTICIPANT, "t1"), (STIMULUS_PARTICIPANT, "t2")],
@@ -783,7 +789,7 @@ class TestStimulusImageAlignment:
 
 def test_true_scale_html_carries_zoom_transform() -> None:
     """The embed magnifies via the fit transform, not a Plotly axis re-layout."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     html, iframe_height = tabs._true_scale_html(
         '<div id="truescale-single"></div>',
@@ -809,7 +815,7 @@ def test_true_scale_frame_document_never_scrolls() -> None:
     the figure would flip between the two sizes. A zoomed figure pans inside
     its own ``fit-`` box instead.
     """
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     html, _height = tabs._true_scale_html(
         '<div id="truescale-single"></div>',
@@ -825,7 +831,7 @@ def test_true_scale_frame_document_never_scrolls() -> None:
 
 def test_true_scale_html_small_multiples_have_no_zoom() -> None:
     """Capped grid panels keep the plain fit-to-cell behaviour."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     html, iframe_height = tabs._true_scale_html(
         '<div id="truescale-grid"></div>',
@@ -847,7 +853,7 @@ def test_true_scale_html_offers_fullscreen() -> None:
     spatial figures deliberately do not go through it: a responsive re-layout
     is exactly what breaks the data-to-pixel scale this embed exists to hold.
     """
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     html, _ = tabs._true_scale_html(
         '<div id="truescale-single"></div>',
@@ -879,7 +885,7 @@ def test_true_scale_html_small_multiples_have_no_fullscreen() -> None:
     grid is chrome on every tile for a figure sized to a cell, so the capped
     call sites keep the plain fit-to-cell behaviour — one predicate, not two.
     """
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     html, _ = tabs._true_scale_html(
         '<div id="truescale-grid"></div>',

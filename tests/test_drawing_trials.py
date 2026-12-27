@@ -2,11 +2,11 @@
 
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.authored_trials import parse_trials, trials_json
-from scanpath_studio.drawing_trials import BOOKS
-from scanpath_studio.readings import reading_key
-from scanpath_studio.session_keys import SINGLE_TRIAL_ID
-from scanpath_studio.url_state import PENDING_TRIAL_KEY
+from scanpath_studio.dataio.readings import reading_key
+from scanpath_studio.figures.authored_trials import parse_trials, trials_json
+from scanpath_studio.shared.session_keys import SINGLE_TRIAL_ID
+from scanpath_studio.ui.drawing_trials import BOOKS
+from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 from tests.conftest import editor_key, widget_named
 from tests.test_authoring_drafts import _button, _custom_draft, authoring_app
 
@@ -124,8 +124,8 @@ def test_loading_a_multitrial_draft_waits_before_replacing_current_work():
 def test_the_draft_download_keeps_both_trials_but_the_link_shares_only_one(monkeypatch):
     import streamlit as st
 
-    from scanpath_studio.constants import AUTHOR_CHOICE
-    from scanpath_studio.url_state import _build_share_query, _render_draft_download
+    from scanpath_studio.shared.constants import AUTHOR_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query, _render_draft_download
 
     at = _custom_draft()
     _add(at, "New passage", "Different passage.")
@@ -143,7 +143,7 @@ def test_the_draft_download_keeps_both_trials_but_the_link_shares_only_one(monke
 
 
 def test_hand_drawn_sample_code_selects_the_active_trial_in_the_full_draft():
-    from scanpath_studio.url_state import SHARE_CODE, SHARE_SECTION_KEY
+    from scanpath_studio.ui.url_state import SHARE_CODE, SHARE_SECTION_KEY
     from tests.conftest import APP_SCRIPT, SUBTAB_KEY, SUBTAB_SHARE
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)

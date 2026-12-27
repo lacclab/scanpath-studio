@@ -1,6 +1,6 @@
 """What a row of 📂 Available datasets says, and how the list orders.
 
-The row model (`scanpath_studio.dataset_table`) is pure, so every rule —
+The row model (`scanpath_studio.ui.dataset_table`) is pure, so every rule —
 grouped numbers, a reason in place of every missing count, zero only
 when it was measured, numeric sorting with the gaps last, a list that does not
 move when the open dataset changes — is checked here without booting the app.
@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import dataset_table as dt
-from scanpath_studio.dataset_table import DatasetRow
+from scanpath_studio.ui import dataset_table as dt
+from scanpath_studio.ui.dataset_table import DatasetRow
 
 
 def _row(name: str, order: int, **kwargs) -> DatasetRow:
@@ -324,7 +324,7 @@ def test_a_blank_count_cell_says_why_on_hover(row, field):
     for that field as its hover title, quoted for the attribute."""
     import html
 
-    from scanpath_studio.app import _dataset_count_cell_html
+    from scanpath_studio.ui.app import _dataset_count_cell_html
 
     cell = _dataset_count_cell_html(row, field)
     assert f'title="{html.escape(row.gap_explanation(field), quote=True)}"' in cell
@@ -335,7 +335,7 @@ def test_a_blank_count_cell_says_why_on_hover(row, field):
 def test_only_the_blank_count_s_word_takes_the_pointer():
     """The row opens on a click through its cells; the reason's word alone
     takes the pointer for its title, and on a touch screen not even that."""
-    from scanpath_studio.styles import get_app_css
+    from scanpath_studio.ui.styles import get_app_css
 
     css = " ".join(get_app_css().split())
     assert ".sps-ds-why { pointer-events: auto; cursor: help; }" in css

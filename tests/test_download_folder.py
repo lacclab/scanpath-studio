@@ -6,12 +6,13 @@ import os
 
 import pytest
 
-from scanpath_studio import app, cli, dataset_registry
-from scanpath_studio.constants import (
+from scanpath_studio import cli
+from scanpath_studio.shared.constants import (
     DOWNLOAD_DIR_ENV,
     DOWNLOAD_DIR_KEY,
     ONESTOP_REGIME_CHOICES,
 )
+from scanpath_studio.ui import app, dataset_registry
 from tests.conftest import editor_key
 
 
@@ -51,7 +52,7 @@ def test_the_run_flag_needs_a_folder():
 
 
 def test_the_choice_survives_a_restart_and_only_as_a_string():
-    from scanpath_studio.persistence import _SESSION_KEYS, _restorable_session
+    from scanpath_studio.dataio.persistence import _SESSION_KEYS, _restorable_session
 
     assert DOWNLOAD_DIR_KEY in _SESSION_KEYS
     assert _restorable_session({DOWNLOAD_DIR_KEY: "/corpora"}) == {
@@ -107,7 +108,7 @@ def test_compare_looks_in_the_download_folder_too(monkeypatch, tmp_path):
     after every restart), so it has to default to the same folder."""
     import streamlit as st
 
-    from scanpath_studio import data_source
+    from scanpath_studio.ui import data_source
 
     monkeypatch.setenv(DOWNLOAD_DIR_ENV, str(tmp_path))
     for key in ("potec_dir", "onestop_public_dir", "onestop_variant"):
@@ -136,7 +137,7 @@ def _write(path, size: int):
 
 def _onestop_reports(root, regime: str) -> list:
     """Every report the regime's dataset reads, written into ``root``."""
-    from scanpath_studio import onestop
+    from scanpath_studio.dataio import onestop
 
     return [
         _write(onestop.onestop_report_path(root, kind, regime, part), 10)
@@ -171,7 +172,7 @@ def test_each_download_is_its_own_files_and_the_ones_it_shares(monkeypatch, tmp_
 def test_datasets_of_the_same_files_are_one_download(monkeypatch, tmp_path):
     """A MECO wave's languages all read its one report: one row under the
     wave's name, and deleting it deletes the report."""
-    from scanpath_studio import meco
+    from scanpath_studio.dataio import meco
 
     _fresh_folder_state(monkeypatch, tmp_path)
     monkeypatch.delitem(app.st.session_state, "meco_dir", raising=False)
@@ -195,7 +196,7 @@ def test_nothing_downloaded_lists_nothing(monkeypatch, tmp_path):
 
 def test_a_server_lists_no_downloads(monkeypatch, tmp_path):
     """Where the app may not touch local folders, the files are the server's."""
-    from scanpath_studio import potec
+    from scanpath_studio.dataio import potec
 
     _fresh_folder_state(monkeypatch, tmp_path)
     monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "0")
@@ -226,7 +227,7 @@ def test_deleting_a_download_keeps_what_others_use(monkeypatch, tmp_path):
 
 
 def test_removing_files_stays_inside_the_folder(tmp_path):
-    from scanpath_studio import datasets
+    from scanpath_studio.dataio import datasets
 
     root = tmp_path / "PoTeC"
     tsv = _write(root / "eyetracking_data" / "scanpaths" / "reader1.tsv", 7)
@@ -241,7 +242,7 @@ def test_removing_files_stays_inside_the_folder(tmp_path):
 
 
 def test_potec_files_are_the_ones_its_download_writes(tmp_path):
-    from scanpath_studio import potec
+    from scanpath_studio.dataio import potec
 
     root = tmp_path / "PoTeC"
     tsv = _write(root / "eyetracking_data" / "scanpaths" / "reader1.tsv", 1)

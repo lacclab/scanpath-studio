@@ -7,7 +7,7 @@ from __future__ import annotations
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import app, uploads, wizard
+from scanpath_studio.ui import app, uploads, wizard
 from tests.conftest import APP_SCRIPT, answer_setup_step, editor_key
 
 _FIXATIONS = pd.DataFrame(

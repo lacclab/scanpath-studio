@@ -23,7 +23,7 @@ from pathlib import Path
 import desktop_update as du
 import pytest
 
-from scanpath_studio import progress, updates
+from scanpath_studio.shared import progress, updates
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -115,6 +115,7 @@ def test_executable_in_each_os():
     [
         ("darwin", "arm64", "ScanpathStudio-macos-arm64.dmg"),
         ("win32", "AMD64", "ScanpathStudio-windows-x86_64.zip"),
+        ("win32", "ARM64", "ScanpathStudio-windows-x86_64.zip"),
         ("linux", "x86_64", "ScanpathStudio-linux-x86_64.tar.gz"),
         ("linux2", "x86_64", "ScanpathStudio-linux-x86_64.tar.gz"),
         ("darwin", "x86_64", None),
@@ -1078,7 +1079,7 @@ def test_ci_runs_the_end_to_end_update_on_every_os():
 def test_the_e2e_driver_is_stdlib_plus_the_package():
     source = (ROOT / "desktop/update_e2e.py").read_text(encoding="utf-8")
     assert "\nimport desktop_update\n" in source
-    assert "\nfrom scanpath_studio import updates\n" in source
+    assert "\nfrom scanpath_studio.shared import updates\n" in source
     assert "import streamlit" not in source
 
 

@@ -15,8 +15,8 @@ import re
 import pandas as pd
 import pytest
 
-from scanpath_studio import tabs
-from scanpath_studio.tabs import ChipEntry, _chip_table_html
+from scanpath_studio.ui import tabs
+from scanpath_studio.ui.tabs import ChipEntry, _chip_table_html
 
 BLUE, RED = "#1f77b4", "#d62728"
 # The drawn element — the stylesheet names the class too.
@@ -245,7 +245,7 @@ class TestOneReading:
 class TestBsSampleCount:
     @staticmethod
     def _count(frame, screen=None):
-        from scanpath_studio.data import frame_fingerprint
+        from scanpath_studio.dataio.data import frame_fingerprint
 
         return tabs._c_gaze_sample_count(
             frame, frame_fingerprint(frame), "p2", "t2", screen
@@ -301,7 +301,7 @@ class TestTheAppDrawsTheTable:
         assert ">A</th>" in tables[0] and ">B</th>" in tables[0]
 
     def test_scanpaths_c_and_d_get_rows_of_their_own(self):
-        from scanpath_studio.session_keys import COMPARE_EXTRA_COUNT
+        from scanpath_studio.shared.session_keys import COMPARE_EXTRA_COUNT
         from tests.conftest import APP_SCRIPT
 
         streamlit_testing = pytest.importorskip("streamlit.testing.v1")

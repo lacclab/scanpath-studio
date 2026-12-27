@@ -12,10 +12,12 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, data, plots
-from scanpath_studio.column_names import GENERATED
-from scanpath_studio.constants import SAMPLE_INDEX
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio import api
+from scanpath_studio.dataio import data
+from scanpath_studio.dataio.column_names import GENERATED
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures import plots
+from scanpath_studio.shared.constants import SAMPLE_INDEX
 
 SCHEMA = {"participant": "reader", "trial": "trial", "x": "x", "y": "y"}
 

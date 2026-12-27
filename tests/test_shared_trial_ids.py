@@ -14,8 +14,11 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.readings import reading_key, split_reading_key
-from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+from scanpath_studio.dataio.readings import reading_key, split_reading_key
+from scanpath_studio.dataio.synthetic import (
+    make_synthetic_fixations,
+    make_synthetic_words,
+)
 from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -29,8 +32,8 @@ def _picker_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_picker import build_combo_options, select_trial
-    from scanpath_studio.url_state import _match_selection, _restore_selection
+    from scanpath_studio.ui.trial_picker import build_combo_options, select_trial
+    from scanpath_studio.ui.url_state import _match_selection, _restore_selection
 
     fixations = pd.DataFrame(
         {
@@ -157,7 +160,7 @@ class TestHeadless:
         return words, pd.concat([fixations, second], ignore_index=True)
 
     def test_a_shared_trial_id_without_a_participant_is_refused(self):
-        from scanpath_studio import caller_frames
+        from scanpath_studio.dataio import caller_frames
 
         words, fixations = self._two_readers()
         trial = str(fixations["trial_id"].iloc[0])
@@ -177,8 +180,8 @@ class TestHeadless:
 def test_switching_a_keeps_bs_participant_when_the_displayed_labels_swap():
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio.session_keys import COMPARE_IDENTITY_STATE_KEY
-    from scanpath_studio.trial_picker import COMPARE_OPTIONS_SNAPSHOT_KEY
+    from scanpath_studio.shared.session_keys import COMPARE_IDENTITY_STATE_KEY
+    from scanpath_studio.ui.trial_picker import COMPARE_OPTIONS_SNAPSHOT_KEY
 
     at = _app()
     at.session_state["single_compare_toggle"] = True

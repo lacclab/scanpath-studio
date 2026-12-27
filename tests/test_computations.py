@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from scanpath_studio import computations as reg
+from scanpath_studio.analysis import computations as reg
 
 REPO = Path(__file__).resolve().parents[1]
 #: Every register entry, by its id.
@@ -76,7 +76,7 @@ class TestNothingUserVisibleIsMissing:
     """The catalogue must not fall behind the code it describes."""
 
     def test_every_canonical_measure_has_an_entry(self):
-        from scanpath_studio.aggregation import MEASURES
+        from scanpath_studio.analysis.aggregation import MEASURES
 
         described = " ".join(
             f"{entry.output} {entry.formula} {entry.summary}" for entry in reg.REGISTER
@@ -88,7 +88,7 @@ class TestNothingUserVisibleIsMissing:
             )
 
     def test_every_drift_correction_algorithm_is_covered(self):
-        from scanpath_studio.alignment import ALGORITHMS
+        from scanpath_studio.analysis.alignment import ALGORITHMS
 
         entry = BY_ID["align.algorithms"]
         for name in ALGORITHMS:
@@ -148,7 +148,7 @@ class TestMeasureEntry:
     """The Corpus Analysis measure note quotes the register, not a second list."""
 
     def test_every_measure_but_recorded_duration_has_its_entry(self):
-        from scanpath_studio.aggregation import MEASURES
+        from scanpath_studio.analysis.aggregation import MEASURES
 
         for key, measure in MEASURES.items():
             entry = reg.measure_entry(measure.column)

@@ -8,8 +8,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from scanpath_studio import api, figure_fields, plots
-from scanpath_studio.figure_style import (
+from scanpath_studio import api
+from scanpath_studio.figures import figure_fields, plots
+from scanpath_studio.figures.figure_style import (
     DEFAULT_FIXATION_HOVER_FIELDS,
     DEFAULT_WORD_HOVER_MEASURE,
     WORD_HOVER_BASE_FIELDS,
@@ -76,7 +77,7 @@ def _hover_list_copies(source: str) -> list[tuple[str, ...]]:
 def test_no_other_module_spells_out_a_default_hover_list():
     copies = {
         path.name: found
-        for path in PACKAGE.glob("*.py")
+        for path in PACKAGE.rglob("*.py")
         if path.name != "figure_style.py"
         and (found := _hover_list_copies(path.read_text("utf-8")))
     }

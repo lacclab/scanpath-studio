@@ -78,7 +78,7 @@ each control.
 | The **Replay time** slider | ++home++ / ++end++ | Jump to the first or last frame |
 | The **Replay time** slider | ++space++ | Play or pause from the current frame |
 
-**Help → Keyboard shortcuts** lists them in the app. With **A and B together** on, either pair of trial shortcuts steps both
+**Help → Keyboard shortcuts** lists them in the app. With **Step A and B together** on, either pair of trial shortcuts steps both
 readings. Use ++tab++ and ++shift+tab++ to reach the replay controls. The slider keys
 also work in downloaded HTML replays.
 
@@ -105,7 +105,11 @@ plot, including framing, titles and legends.
 screen position in pixels on the vertical axis. The line steps through the
 reading: it stays flat for as long as each fixation lasts, then jumps to the
 next fixation, so a forward saccade is a rise and a regression or return sweep
-a drop. Choose **Animation** to replay the
+a drop. To chart word numbers instead of pixels, open **Axes** and set **Axis
+layout** to **Word number over time**. With **Raw gaze** on, each gaze sample is
+drawn on the word whose box it falls in, and so is each fixation your data gives
+no Word ID. Those outside every word box are not drawn, and a note under the
+figure counts them. Choose **Animation** to replay the
 reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings
 back your last hand-edited figure.
 
@@ -128,6 +132,13 @@ back your last hand-edited figure.
 
 [All controls → Plot controls](controls.md#plot-controls) describes every
 setting in each menu.
+
+The default settings follow common recommendations for scientific figures: colors
+that readers with color blindness can tell apart, color scales that go steadily
+between light and dark, and the same size and color scales for all scanpaths in a
+figure ([Wilke, 2019](https://clauswilke.com/dataviz/);
+[Crameri et al., 2020](https://doi.org/10.1038/s41467-020-19160-7)). They are a
+starting point that you can adapt to your needs.
 
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../../assets/workflows/plot-controls_poster.webp" data-autoplay

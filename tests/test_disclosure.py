@@ -16,7 +16,7 @@ import pathlib
 import pandas as pd
 import pytest
 
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 
@@ -29,7 +29,7 @@ class TestTheNoteIsOnEverySurface:
     """The citation lives in three places; so does this."""
 
     @pytest.mark.parametrize(
-        "path", ["README.md", "docs/index.md", "scanpath_studio/app.py"]
+        "path", ["README.md", "docs/index.md", "scanpath_studio/ui/app.py"]
     )
     def test_the_surface_carries_the_disclosure(self, path):
         body = _text(path)
@@ -48,17 +48,17 @@ class TestTheNoteIsOnEverySurface:
 
     @pytest.mark.parametrize("path", ["README.md", "docs/index.md"])
     def test_the_surface_accepts_suggestions_in_github_ideas(self, path):
-        from scanpath_studio.constants import CITATION
+        from scanpath_studio.shared.constants import CITATION
 
         assert CITATION["ideas_url"] in _text(path)
 
     def test_about_opens_support_over_the_current_view(self):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.constants import CITATION
+        from scanpath_studio.shared.constants import CITATION
 
         def script():
-            from scanpath_studio import app, dialogs
+            from scanpath_studio.ui import app, dialogs
 
             if dialogs.armed() == dialogs.Feedback():
                 app._show_page_dialog("")
@@ -74,7 +74,7 @@ class TestTheNoteIsOnEverySurface:
         assert at.button(key="help_report_bug")
 
     def test_about_identifies_a_paused_recovery_session(self):
-        from scanpath_studio.app import _about_privacy_line
+        from scanpath_studio.ui.app import _about_privacy_line
 
         assert "saving is paused" in _about_privacy_line(
             local=True, saving=True, paused=True
@@ -83,7 +83,7 @@ class TestTheNoteIsOnEverySurface:
     def test_no_liability_disclaimer_language(self):
         """Deliberately not a warranty notice — MIT already carries that, and
         legal boilerplate is what makes people stop reading these."""
-        for path in ("README.md", "docs/index.md", "scanpath_studio/app.py"):
+        for path in ("README.md", "docs/index.md", "scanpath_studio/ui/app.py"):
             body = _text(path).lower()
             section = body[body.find("ai assistance") :][:2000]
             for phrase in ("no warranty", "as is", "not liable", "disclaim"):
@@ -118,7 +118,7 @@ class TestTheGroundTruthFixtureIsReal:
         """One live spot-check, so the claim isn't purely bibliographic. Word 1
         is the interesting one: it's re-fixated after a regression, so its TFD
         (230 ms) exceeds its first-pass gaze duration (150 ms)."""
-        from scanpath_studio.measures import compute_per_word_measures
+        from scanpath_studio.analysis.measures import compute_per_word_measures
         from tests.synthetic_data import (
             EXPECTED,
             make_synthetic_fixations,
@@ -143,7 +143,7 @@ class TestEyeLinkMeasuresWin:
     survive both normalization and the end of the pipeline."""
 
     def test_a_precomputed_column_survives_normalization_unchanged(self):
-        from scanpath_studio.data import normalize
+        from scanpath_studio.dataio.data import normalize
         from tests.conftest import infer_word_schema
 
         raw = pd.DataFrame(
@@ -166,7 +166,7 @@ class TestEyeLinkMeasuresWin:
     def test_compute_word_metrics_keeps_the_precomputed_values(self):
         """The end of the pipeline, not just normalization: a trial whose
         fixations would imply different numbers must still report the export's."""
-        from scanpath_studio.data import compute_word_metrics
+        from scanpath_studio.dataio.data import compute_word_metrics
 
         words = pd.DataFrame(
             {

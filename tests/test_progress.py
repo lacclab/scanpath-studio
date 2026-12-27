@@ -1,4 +1,4 @@
-"""The Streamlit-free progress hook (`scanpath_studio.progress`)."""
+"""The Streamlit-free progress hook (`scanpath_studio.shared.progress`)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,11 @@ import threading
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, plots, progress, tabs
-from scanpath_studio.synthetic import load_synthetic_data
+from scanpath_studio import api
+from scanpath_studio.dataio.synthetic import load_synthetic_data
+from scanpath_studio.figures import plots
+from scanpath_studio.shared import progress
+from scanpath_studio.ui import tabs
 
 
 def test_calls_without_an_active_task_do_nothing():

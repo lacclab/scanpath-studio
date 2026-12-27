@@ -8,8 +8,8 @@ import pandas as pd
 def test_combos_keep_the_text_mapped_flag_when_words_add_a_trial():
     """A trial only the Words table has joins the combos; the text-mapped
     flag rides along, so a trial-id fallback still names no text."""
-    from scanpath_studio.data import TEXT_ID_MAPPED, text_column
-    from scanpath_studio.trial_picker import build_combo_options_for, combo_source
+    from scanpath_studio.dataio.data import TEXT_ID_MAPPED, text_column
+    from scanpath_studio.ui.trial_picker import build_combo_options_for, combo_source
 
     fixations = pd.DataFrame(
         {

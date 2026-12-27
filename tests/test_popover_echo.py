@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.session_keys import PLOT_CONFIG_SCHEMA_VERSION
+from scanpath_studio.shared.session_keys import PLOT_CONFIG_SCHEMA_VERSION
 from tests.conftest import APP_SCRIPT, editor_key
 
 STYLE = "global_critical_span_style"
@@ -105,8 +105,9 @@ def test_the_style_chosen_while_on_is_kept_while_off():
 
 @pytest.mark.timeout(180)
 def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
-    from scanpath_studio import controls, presets
-    from scanpath_studio.constants import VIEW_CORPUS
+    from scanpath_studio.figures import presets
+    from scanpath_studio.shared.constants import VIEW_CORPUS
+    from scanpath_studio.ui import controls
     from tests.conftest import pin_view
 
     picked, restored = list(controls.PALETTES)[1:3]
@@ -134,8 +135,8 @@ def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
 def test_restoring_a_different_custom_palette_retires_the_old_choice():
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio.constants import VIEW_CORPUS
-    from scanpath_studio.figure_style import CUSTOM_PALETTE, PALETTES
+    from scanpath_studio.figures.figure_style import CUSTOM_PALETTE, PALETTES
+    from scanpath_studio.shared.constants import VIEW_CORPUS
     from tests.conftest import pin_view
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
@@ -175,7 +176,7 @@ def test_a_dataset_switch_reseeds_the_stimulus_fields_against_the_menus_echo():
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio import tabs
+        from scanpath_studio.ui import tabs
 
         if st.session_state.get("second"):
             columns = {"in_span": [False, True], "answer": ["x", "x"]}
@@ -203,8 +204,8 @@ def test_a_datasets_text_sizing_holds_against_the_text_menus_echo():
     """Switching to an added dataset puts its own text sizing on the figure,
     in the script; the closed Text menu then sends back what it showed for the
     dataset before, and must not undo it."""
-    from scanpath_studio.experimental_setup import SetupSnapshot
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     keys = (
         "global_base_font_size",
@@ -355,7 +356,7 @@ def test_a_colour_range_a_settings_file_sets_holds_against_the_menus_echo(before
 def test_hover_fields_survive_undo_and_an_unmounted_menu():
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
     from tests.conftest import pin_view
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)

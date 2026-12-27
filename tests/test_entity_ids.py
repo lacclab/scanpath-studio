@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from scanpath_studio.data_page import (
+from scanpath_studio.ui.data_page import (
     _ids_from_data,
 )
 
@@ -113,7 +113,7 @@ def test_gaze_only_readings_supply_participants_trials_and_texts() -> None:
 
 
 def test_recorded_text_outranks_the_gaze_fallback_in_all_tables() -> None:
-    from scanpath_studio import data
+    from scanpath_studio.dataio import data
 
     words, fixations = _frames()
     words = words.assign(unique_text_id="story")

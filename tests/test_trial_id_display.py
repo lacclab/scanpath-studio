@@ -12,7 +12,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.readings import (
+from scanpath_studio.dataio.readings import (
     trial_id_display,
     trial_id_help,
     trial_id_layout,
@@ -157,7 +157,7 @@ class TestTrialIdLayout:
 
 
 def test_compare_label_keeps_markers_and_participant_suffix():
-    from scanpath_studio.tabs import _compare_label_display
+    from scanpath_studio.ui.tabs import _compare_label_display
 
     shown = {"p_1_r0": "p · 1 · r0"}
     assert _compare_label_display("📄 p_1_r0", "p_1_r0", "📄", shown) == "p · 1 · r0 📄"
@@ -170,7 +170,7 @@ def test_compare_label_keeps_markers_and_participant_suffix():
 def test_iframes_sit_off_the_text_baseline():
     """An inline iframe leaves a descender's gap under the plot, which its
     overflow:auto container shows as a scrollbar with nothing to scroll."""
-    from scanpath_studio.styles import get_app_css
+    from scanpath_studio.ui.styles import get_app_css
 
     css = get_app_css()
     assert 'iframe[data-testid="stIFrame"] {display: block;}' in css

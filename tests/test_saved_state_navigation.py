@@ -30,8 +30,16 @@ from urllib.parse import parse_qs, urlencode
 
 import pytest
 
-from scanpath_studio import controls, session_keys, tabs
-from scanpath_studio.constants import (
+from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
+from scanpath_studio.figures.figure_fields import FIELDS, Choice, Color
+from scanpath_studio.figures.figure_style import PALETTES
+from scanpath_studio.figures.settings_kinds import (
+    LINK_FIELDS,
+    WireType,
+    sanitize_session_value,
+)
+from scanpath_studio.shared import session_keys
+from scanpath_studio.shared.constants import (
     DATA_CURRENT,
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
@@ -44,10 +52,12 @@ from scanpath_studio.constants import (
     drift_correction_enabled,
     sentence_analysis_enabled,
 )
-from scanpath_studio.figure_fields import FIELDS, Choice, Color
-from scanpath_studio.figure_style import PALETTES
-from scanpath_studio.session_keys import CORPUS_GROUP_BY, CORPUS_SUBTAB, CorpusSection
-from scanpath_studio.settings_kinds import LINK_FIELDS, WireType, sanitize_session_value
+from scanpath_studio.shared.session_keys import (
+    CORPUS_GROUP_BY,
+    CORPUS_SUBTAB,
+    CorpusSection,
+)
+from scanpath_studio.ui import controls, tabs
 from tests.conftest import (
     APP_SCRIPT,
     NAV_KEY,
@@ -88,6 +98,21 @@ _UNDRAWN_LEGEND_ROWS = {
     "global_legend_size_key_arrangement": "stacked",
     "global_legend_size_key_position": "top-right-inside",
     "global_legend_size_key_size": 14,
+}
+
+#: The tags highlighted among the words, drawn only for *Tagged words*.
+_UNDRAWN_TAGS = {"global_highlight_tags": ["Review"]}
+
+#: One flagged and tagged fixation, which the rules on those wait for.
+_ANNOTATIONS = {
+    ("reader", "trial"): {
+        "star": False,
+        "tags": [],
+        "note": "",
+        "fixations": [
+            {"fixation_id": "1", "eye": None, "flagged": True, "tags": ["Review"]}
+        ],
+    }
 }
 
 #: The figure modes the rail draws its menus for.
@@ -214,6 +239,8 @@ def _move(widget) -> None:
             widget.select_index(((widget.index or 0) + 1) % len(widget.options))
         case "Multiselect" if widget.value:
             widget.set_value(list(widget.value)[:1])
+        case "Multiselect" if widget.options:
+            widget.set_value(list(widget.options)[:1])
         case "ColorPicker":
             widget.set_value("#8b1f3a" if widget.value == "#1f6f8b" else "#1f6f8b")
         case "TextInput":
@@ -348,6 +375,7 @@ def _open_at_link(ui: str) -> _Visit:
     default, then the maximal link's switches flipped."""
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=180)
     at.query_params["ui"] = ui
+    at.session_state[ANNOTATIONS_STATE_KEY] = _ANNOTATIONS
     for key, value in parse_qs(urlencode(_link())).items():
         at.query_params[key] = value[0]
     visit = _Visit(at)
@@ -358,6 +386,7 @@ def _open_at_link(ui: str) -> _Visit:
     for key, value in {
         **_MODES[0],
         **_UNDRAWN_LEGEND_ROWS,
+        **_UNDRAWN_TAGS,
         **_flipped_switches(),
     }.items():
         at.session_state[key] = value

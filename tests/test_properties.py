@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import dataclasses
 import functools
 import io
 import itertools
@@ -28,53 +29,20 @@ import pytest
 from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
-from scanpath_studio import (
-    aggregation,
-    analysis_recipe,
-    api,
-    authored_trials,
-    authoring,
-    cohort_audit,
-    context_menu,
-    controls,
-    corpus_style,
-    data,
-    dataset_table,
-    dialogs,
-    documents,
-    export,
-    eyelink,
-    figure_fields,
-    figure_style,
-    mapping_ui,
-    measures,
-    persistence,
-    plots,
-    presets,
-    rail_form,
-    settings_document,
-    settings_kinds,
-    trial_filters_ui,
-    url_state,
-    view_links,
-)
-from scanpath_studio import annotations as annotations_file
-from scanpath_studio import metadata as md
-from scanpath_studio.column_names import (
+from scanpath_studio import api, cli
+from scanpath_studio.analysis import aggregation, analysis_recipe, measures
+from scanpath_studio.dataio import annotations as annotations_file
+from scanpath_studio.dataio import cohort_audit, data, eyelink, persistence, selection
+from scanpath_studio.dataio import metadata as md
+from scanpath_studio.dataio.column_names import (
     COMPOSITE,
     CONVERTED,
     MAPPED,
     ColumnNames,
     encode_field_list,
 )
-from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
-from scanpath_studio.constants import (
-    SWITCH_OFF,
-    SWITCH_ON,
-    WORD_KEY,
-)
-from scanpath_studio.corpora import RESERVED_SOURCE_NAMES
-from scanpath_studio.data_fields import (
+from scanpath_studio.dataio.corpora import RESERVED_SOURCE_NAMES
+from scanpath_studio.dataio.data_fields import (
     BOX_ROW,
     BROUGHT_MEASURES,
     FIELD,
@@ -83,21 +51,54 @@ from scanpath_studio.data_fields import (
     Place,
     TableKind,
 )
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.figure_style import (
-    LEGEND_ARRANGEMENTS,
-    LEGEND_POSITIONS,
-    PLAYBACK_SPEED_OPTIONS,
-)
-from scanpath_studio.rda import read_rda
-from scanpath_studio.readings import extract_trial
-from scanpath_studio.trial_filters import (
+from scanpath_studio.dataio.rda import read_rda
+from scanpath_studio.dataio.readings import extract_trial
+from scanpath_studio.dataio.trial_filters import (
     Filter,
     Membership,
     Participants,
     Range,
     Readings,
     TrialFilters,
+)
+from scanpath_studio.figures import (
+    authored_trials,
+    authoring,
+    bundle_snippet,
+    code_snippet,
+    corpus_style,
+    export,
+    figure_fields,
+    figure_style,
+    plots,
+    presets,
+    settings_document,
+    settings_kinds,
+    view_links,
+)
+from scanpath_studio.figures.compared_readings import ComparedReading, ReadingFiles
+from scanpath_studio.figures.export_formats import FORMAT_FIELDS, TABLE_FIELDS
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.figure_style import (
+    LEGEND_ARRANGEMENTS,
+    LEGEND_POSITIONS,
+    PLAYBACK_SPEED_OPTIONS,
+)
+from scanpath_studio.shared import documents
+from scanpath_studio.shared.constants import (
+    SWITCH_OFF,
+    SWITCH_ON,
+    WORD_KEY,
+)
+from scanpath_studio.ui import (
+    context_menu,
+    controls,
+    dataset_table,
+    dialogs,
+    mapping_ui,
+    rail_form,
+    trial_filters_ui,
+    url_state,
 )
 from tests import rda_fixtures
 
@@ -120,7 +121,7 @@ _ID_TEXT = st.text(
 def test_smaller_pngs_preserve_every_channel_and_embedded_metadata(mode, pixels, text):
     from PIL import Image, PngImagePlugin
 
-    from scanpath_studio.export_png import compact_png
+    from scanpath_studio.figures.export_png import compact_png
 
     channels = 3 if mode == "RGB" else 4
     values = np.resize(np.frombuffer(pixels, dtype=np.uint8), (24, 48, channels))
@@ -145,7 +146,7 @@ def test_smaller_pngs_preserve_every_channel_and_embedded_metadata(mode, pixels,
     st.integers(min_value=4, max_value=96),
 )
 def test_disk_bundle_reads_members_across_part_boundaries(members, part_size):
-    from scanpath_studio import export_archive
+    from scanpath_studio.figures import export_archive
 
     def write(*, sink):
         for i, value in enumerate(members):
@@ -174,6 +175,26 @@ def test_shared_field_lists_preserve_exact_names_and_order(fields):
     for param in settings_kinds._FIELD_LIST_PARAMS:
         key = param + ("_json" if as_json else "")
         assert settings_kinds.read_link_value(key, value)[1] == fields
+
+
+@given(st.lists(st.text(max_size=30).map(str.strip).filter(bool), max_size=8))
+def test_picked_names_read_back_as_a_link_writes_them(names):
+    names = list(dict.fromkeys(names))
+    assert selection.read_names(selection.write_names(names)) == names
+
+
+@given(tags=st.lists(st.text(max_size=12), min_size=1, max_size=4))
+def test_the_tags_of_a_written_fixation_rule_read_back(tags):
+    """The *Tagged* rule in the code Share writes names the same tags on the
+    command line, whatever is typed in one."""
+    from scanpath_studio.cli import _parse_fixation_flags
+    from scanpath_studio.dataio.item_annotations import clean_tags
+    from scanpath_studio.figures.code_snippet import _fixation_flags
+
+    tags = clean_tags(tags)
+    assume(tags)
+    _, spec = _fixation_flags({"tagged": {"mode": "Highlight", "tags": tags}})
+    assert _parse_fixation_flags([spec])["tagged"]["tags"] == tags
 
 
 # The spellings a setting's own menu offers, and text that looks like each
@@ -286,9 +307,32 @@ def test_a_link_value_at_the_length_limit_reads_and_one_past_it_is_refused():
         settings_kinds.read_link_value("font_family", "x" * (limit + 1))
 
 
+@settings(deadline=None)
+@given(
+    points=st.lists(
+        st.tuples(st.floats(0, 1200), st.floats(0, 800), st.floats(1, 5000)),
+        min_size=1,
+        max_size=12,
+    ),
+    sigma_px=st.none() | st.floats(1, 200),
+)
+def test_a_smoothed_heatmap_keeps_the_fixations_unit(points, sigma_px):
+    """Its peak is at least the longest fixation, which counts in full where it
+    is, and at most the whole dwell time, when every fixation is in one place."""
+    x, y, duration = (np.array(column) for column in zip(*points, strict=True))
+    peak = plots.smoothed_heatmap_peak(
+        pd.DataFrame({"x": x, "y": y, "duration_ms": duration}),
+        None,
+        metric="duration_ms",
+        sigma_px=sigma_px,
+    )
+    assert peak is not None
+    assert duration.max() * (1 - 1e-9) <= peak <= duration.sum() * (1 + 1e-9)
+
+
 @given(st.lists(st.integers(), min_size=1, max_size=50, unique=True))
 def test_plot_history_round_trips_the_last_thirty_edits(values):
-    from scanpath_studio.viz_history import Design, PlotHistory
+    from scanpath_studio.ui.viz_history import Design, PlotHistory
 
     history = PlotHistory("demo")
     states = [{}] + [{"value": v} for v in values]
@@ -378,11 +422,56 @@ def test_compare_link_value_round_trips(participant, trial):
     assert url_state.parse_compare_value(value) == (participant, trial)
 
 
+_IDS = st.text(min_size=1, max_size=8)
+_FIELD_NAMES = st.none() | st.lists(st.text("ab ,-", max_size=4), max_size=3).map(tuple)
+_SCOPES = st.one_of(
+    st.just(export.AllTrials()),
+    st.builds(export.OneParticipant, _IDS),
+    st.builds(export.OneText, _IDS),
+    st.builds(export.OneTrial, _IDS, _IDS),
+    st.lists(st.tuples(_IDS, _IDS), min_size=1, max_size=3).map(export.SomeTrials),
+)
+_BUNDLES = st.builds(
+    export.ExportOptions,
+    **dict.fromkeys(
+        [
+            *FORMAT_FIELDS.values(),
+            *TABLE_FIELDS.values(),
+            *bundle_snippet._SWITCH_FLAGS,
+            "include_plot_config",
+        ],
+        st.booleans(),
+    ),
+    **dict.fromkeys(bundle_snippet._LIST_FLAGS, _FIELD_NAMES),
+    **dict.fromkeys(["title_pattern", "caption_pattern", "dataset_name"], _IDS),
+    table_format=st.sampled_from(["csv", "parquet", "both"]),
+    png_scale=st.sampled_from([1, 2, 3, 4]),
+    print_width_mm=st.none() | st.floats(min_value=20, max_value=400),
+    print_dpi=st.sampled_from([150, 300, 600]),
+    scope=_SCOPES,
+)
+
+
+@given(_BUNDLES, st.booleans())
+def test_the_export_command_asks_for_the_bundle_it_was_written_for(options, explicit):
+    """`scanpath-studio export` reads back the bundle its generated flags
+    describe, the lists it says it can't name aside."""
+    source = code_snippet.SnippetSource(kind=code_snippet.SOURCE_DEMO, label="")
+    unsupported: list[str] = []
+    argv = [
+        *bundle_snippet._scope_cli(options.scope),
+        *bundle_snippet._options_cli(source, options, unsupported, explicit=explicit),
+    ]
+    args = cli._export_parser().parse_args(["--sample", "-o", "bundle.zip", *argv])
+    asked = dataclasses.replace(options, **dict.fromkeys(unsupported))
+    assert cli._export_options(args) == asked
+
+
 @given(st.sampled_from(sorted(url_state.SHAREABLE_SOURCES.items())))
 def test_a_shared_source_token_opens_the_dataset_it_was_written_for(item):
     """Every ``?source=`` token Share writes reads back as its dataset, as B's
     ``cmp_source`` and, for a dataset every build ships, as A's ``source``."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     choice, token = item
     assert url_state._source_choice_for_param(token) == choice
@@ -413,8 +502,8 @@ _READING = st.tuples(
 def test_compare_extras_link_round_trips(extras):
     """C and D on a Share link read back as the readings and screens they
     named, whatever their ids hold."""
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.session_keys import (
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.shared.session_keys import (
         COMPARE_EXTRA_COUNT,
         COMPARE_EXTRA_SLOTS,
         compare_extra_key,
@@ -467,7 +556,10 @@ def test_compared_readings_round_trip_through_a_settings_file(readings):
     screens, datasets, canvases and windows they were, numbered by position."""
     from dataclasses import replace
 
-    from scanpath_studio.compared_readings import compared_entries, read_compared
+    from scanpath_studio.figures.compared_readings import (
+        compared_entries,
+        read_compared,
+    )
 
     document = json.loads(json.dumps({"compared": compared_entries(readings)}))
     assert read_compared(document) == tuple(
@@ -489,8 +581,8 @@ _V11_READING = st.fixed_dictionaries(
 def test_a_schema_11_comparison_migrates_to_the_same_readings(second, extras):
     """A schema 11 file's ``compare`` and ``compare_extras`` read as one
     ``compared`` list, B first, and migrating twice changes nothing more."""
-    from scanpath_studio.compared_readings import join_compared, read_compared
-    from scanpath_studio.settings_document import read_document
+    from scanpath_studio.figures.compared_readings import join_compared, read_compared
+    from scanpath_studio.figures.settings_document import read_document
 
     selection = {"participant_id": "a", "trial_id": "t", "compare": second}
     if extras:
@@ -510,8 +602,12 @@ def test_a_schema_11_comparison_migrates_to_the_same_readings(second, extras):
 def test_compare_upload_link_recovers_display_name_and_reading(
     name, participant, trial
 ):
-    from scanpath_studio.constants import DATASET_ALIASES_KEY, DEMO_CHOICE
-    from scanpath_studio.session_keys import PENDING_COMPARE_STATE_KEY
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY, DEMO_CHOICE
+    from scanpath_studio.shared.session_keys import (
+        COMPARE_EXTRA_COUNT,
+        PENDING_COMPARE_STATE_KEY,
+        compare_extra_key,
+    )
 
     sender = {
         "_datasets": {"sender key": {}},
@@ -521,7 +617,11 @@ def test_compare_upload_link_recovers_display_name_and_reading(
                 "source": "sender key",
                 "participant_id": participant,
                 "trial_id": trial,
-            }
+            },
+            "compare_extras": (
+                ComparedReading(trial, participant, slot=2),
+                ComparedReading(participant, trial, slot=3),
+            ),
         },
     }
     recipient = {
@@ -539,16 +639,22 @@ def test_compare_upload_link_recovers_display_name_and_reading(
         "participant_id": participant,
         "trial_id": trial,
     }
+    assert recipient[COMPARE_EXTRA_COUNT] == 2
+    assert [
+        url_state.parse_compare_value(recipient[compare_extra_key(slot, "trial")])
+        for slot in (2, 3)
+    ] == [(trial, participant), (participant, trial)]
 
 
 @given(st.from_regex(r"[A-Za-z][A-Za-z0-9_-]{0,25}", fullmatch=True))
 def test_shared_public_b_survives_a_catalogue_label_change(short):
-    from scanpath_studio import data_source, dataset_registry
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui import data_source, dataset_registry
 
     state = {
         "_share_selection": {
-            "compare": {"source": "Old label", "participant_id": "p", "trial_id": "t"}
+            "compare": {"source": "Old label", "participant_id": "p", "trial_id": "t"},
+            "compare_extras": (ComparedReading("p", "u", slot=2),),
         }
     }
     with pytest.MonkeyPatch.context() as patch:
@@ -573,6 +679,7 @@ def test_shared_public_b_survives_a_catalogue_label_change(short):
         )
         assert url_state.resolve_link_compare_source(DEMO_CHOICE) is None
     assert state["cmp_dataset"] == "New label"
+    assert state["single_compare2_trial"] == "p:u"
 
 
 @given(st.booleans(), st.booleans(), st.booleans(), st.booleans())
@@ -580,7 +687,7 @@ def test_a_shared_replay_reopens_with_its_layers(animate, fixations, saccades, a
     """A link reopens the mode and gaze layers it was shared with, and a
     replay that showed fixations for itself still returns to a static figure
     without them."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     # Only a replay turns its fixations on for itself, and it shows them.
     auto = auto and animate and fixations
@@ -616,7 +723,7 @@ def test_a_shared_replay_reopens_with_its_layers(animate, fixations, saccades, a
 def test_a_shared_fixation_window_keeps_its_scope(window, full, chosen, all_trials):
     """A link carries a chosen window and whether it is kept across trials;
     a window kept across trials travels even when it spans this trial."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     window, full = tuple(sorted(window)), tuple(sorted(full))
     sender = {
@@ -933,8 +1040,8 @@ def test_a_version_reads_as_the_same_number_however_it_is_written(fmt, version):
 def test_samples_are_numbered_in_recorded_order_within_their_group(rows):
     """Each reading, screen and eye numbers its samples 1 … n, in the order
     of their clock, every sample counted, whatever order the table holds."""
-    from scanpath_studio.chart_axes import with_sample_index
-    from scanpath_studio.constants import SAMPLE_INDEX
+    from scanpath_studio.figures.chart_axes import with_sample_index
+    from scanpath_studio.shared.constants import SAMPLE_INDEX
 
     samples = pd.DataFrame(
         rows, columns=["trial_id", "screen_id", "eye", "timestamp_ms"]
@@ -1008,7 +1115,11 @@ def test_word_metrics_name_every_word_once(readings, screened, draw):
     words' own key — participant, trial, the screen when there is one, word —
     so the measures merge back one-to-one, however the screens repeat ids."""
     from scanpath_studio import api
-    from scanpath_studio.multipart import SCREEN_ID, SCREEN_INDEX, grouping_columns
+    from scanpath_studio.dataio.multipart import (
+        SCREEN_ID,
+        SCREEN_INDEX,
+        grouping_columns,
+    )
 
     if not screened:
         readings = [layout[:1] for layout in readings]
@@ -1083,11 +1194,11 @@ def test_non_finite_range_is_refused(value):
 
 @given(st.text(min_size=1), st.text(min_size=1))
 def test_upload_reference_survives_a_new_label_and_name_reuse(old, new):
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
-    from scanpath_studio.dataset_identity import (
+    from scanpath_studio.dataio.dataset_identity import (
         dataset_share_id,
         resolve_dataset_reference,
     )
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
     session = {"_datasets": {"first": {}}}
     identifier = dataset_share_id(session, "first")
@@ -1099,7 +1210,7 @@ def test_upload_reference_survives_a_new_label_and_name_reuse(old, new):
 
 @given(st.lists(st.tuples(_ID_TEXT, _ID_TEXT), max_size=8))
 def test_publication_recipe_preserves_panel_order_and_wording(labels):
-    from scanpath_studio import publication
+    from scanpath_studio.figures import publication
 
     sources = [
         {"id": str(i), "title": title, "figure": {"data": [], "layout": {}}}
@@ -1122,7 +1233,7 @@ def test_a_header_line_ends_where_the_csv_module_ends_its_record(cells):
     import csv
     import io
 
-    from scanpath_studio.data import _unquoted_line_end
+    from scanpath_studio.dataio.data import _unquoted_line_end
 
     buf = io.StringIO()
     csv.writer(buf, lineterminator="\n").writerow(cells)
@@ -1168,7 +1279,7 @@ def test_a_category_keeps_its_colour_in_every_figure_of_its_dataset(vocabulary, 
 def test_a_dataset_name_is_free_and_fits(requested, taken, max_chars):
     """One rule names an upload, a saved drawing and a renamed built-in: the
     name differs (ignoring case) from every name in use, and fits the field."""
-    from scanpath_studio.dataset_identity import unique_name
+    from scanpath_studio.dataio.dataset_identity import unique_name
 
     name = unique_name(requested, taken, max_chars=max_chars)
     assert name.strip()
@@ -1198,7 +1309,7 @@ def test_a_mapping_written_into_a_command_reads_back(schema):
     import shlex
 
     from scanpath_studio import api, cli
-    from scanpath_studio import code_snippet as cs
+    from scanpath_studio.figures import code_snippet as cs
 
     state = cs.ViewRequest(
         mode=Mode.COMPARISON,
@@ -1250,10 +1361,10 @@ def test_the_stimuli_table_shows_each_screen_as_each_reader_saw_it(seen, seed):
     nothing."""
     import uuid
 
-    from scanpath_studio.data_page import (
+    from scanpath_studio.dataio.dataset_overview import STIMULUS_VERSIONS_COLUMN
+    from scanpath_studio.ui.data_page import (
         _build_stimuli_table_cached,
     )
-    from scanpath_studio.dataset_overview import STIMULUS_VERSIONS_COLUMN
 
     words = pd.DataFrame(
         [
@@ -1340,7 +1451,7 @@ def test_the_stimuli_table_never_folds_words_without_an_id(seen, seed):
     order of the word rows changes nothing."""
     import uuid
 
-    from scanpath_studio.data_page import (
+    from scanpath_studio.ui.data_page import (
         _build_stimuli_table_cached,
     )
 
@@ -1465,7 +1576,7 @@ def test_a_rows_fields_share_what_its_title_leaves_in_its_split_s_proportions(
 ):
     """Every rail row's title column is the same width whatever its fields, so
     a popover's fields line up under one another."""
-    from scanpath_studio.fields import row
+    from scanpath_studio.ui.fields import row
 
     host = _RecordingHost()
     fields = row(host, "Title", label_width=label_width, split=split)
@@ -1510,7 +1621,7 @@ def test_back_and_next_stay_within_a_guides_steps(data, stored, moves, local_fil
     cards, or fewer) on a card it shows, and Back and Next then move one card
     at a time, stopping at the first and the last. The progress line counts
     the add screen's parts in the setup guide, and cards everywhere else."""
-    from scanpath_studio import tour
+    from scanpath_studio.ui import tour
 
     guide = data.draw(
         st.sampled_from([tour.SAMPLE_GUIDE, tour.SETUP_GUIDE, *tour.TUTORIALS])
@@ -1821,7 +1932,7 @@ def test_different_figure_settings_never_share_a_cache_key(first, other, look_al
     may differ in key while equal (an extra miss), never share one while not.
     Half the time the second setting is the first one written as text, the
     pair a key that stringifies would mix up."""
-    from scanpath_studio.tabs import _figure_input_key
+    from scanpath_studio.ui.tabs import _figure_input_key
 
     second = {str(k): str(v) for k, v in first.items()} if look_alike else other
     frame = pd.DataFrame({"x": [1.0]})
@@ -1879,7 +1990,7 @@ def test_a_replayed_recipe_keeps_the_readings_the_app_keeps(
 ):
     """A Corpus Analysis recipe names the pool's filters; `analyze` replays
     them with its own reading of the recipe. Both keep the same readings."""
-    from scanpath_studio.analysis_recipe import _select_words
+    from scanpath_studio.analysis.analysis_recipe import _select_words
 
     metadata = {
         column: values
@@ -1925,7 +2036,7 @@ def test_the_filter_diagnosis_steps_together_keep_what_the_filters_keep(
 ):
     """The empty-pool report names each filter as a step of its own; applied
     one after another, the steps keep the pool the filters keep together."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     metadata = {
         column: values
@@ -2156,8 +2267,8 @@ def test_datasets_added_from_a_script_restore_under_their_names(names):
     import tempfile
     from pathlib import Path
 
-    from scanpath_studio import persistence
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
@@ -2261,7 +2372,7 @@ def _script_cache():
     import tempfile
     from unittest import mock
 
-    from scanpath_studio import persistence
+    from scanpath_studio.dataio import persistence
 
     words, fixations = _annotated_frames()
     with tempfile.TemporaryDirectory() as folder:
@@ -2290,8 +2401,8 @@ def test_annotations_a_script_writes_read_back_as_written(raw, part, mode, as_cs
     gives back, normalized as the app normalizes an entry (tags trimmed,
     sorted and deduplicated). Any one table of it written back unchanged, as a
     DataFrame or as CSV text, changes nothing in any of them."""
-    import scanpath_studio.annotations as ann
     import scanpath_studio.api as sps
+    import scanpath_studio.dataio.annotations as ann
 
     def read() -> dict[str, pd.DataFrame]:
         return {name: sps.read_annotations("Data", name) for name in ann.PARTS}
@@ -2323,9 +2434,9 @@ def test_an_app_export_imported_by_a_script_restores_in_the_app(raw):
     """The app's exported `annotations.json`, imported by `write_annotations`,
     is the store the next app session restores for that dataset, and importing
     it in the app gives the same."""
-    import scanpath_studio.annotations as ann
     import scanpath_studio.api as sps
-    from scanpath_studio import persistence
+    import scanpath_studio.dataio.annotations as ann
+    from scanpath_studio.dataio import persistence
 
     store = ann.records_to_store(ann.store_to_records(raw))
     exported = ann.serialize(store, dataset="Data")
@@ -2349,7 +2460,8 @@ def test_an_app_export_imported_by_a_script_restores_in_the_app(raw):
 
 def _linkable_values() -> dict[str, list]:
     """Each option a link carries, at its API default and at another value."""
-    from scanpath_studio import api, view_links
+    from scanpath_studio import api
+    from scanpath_studio.figures import view_links
     from tests.test_render_every_option import NON_DEFAULT
 
     # The player's and the window's, which are no figure options.
@@ -2399,9 +2511,10 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     session keys the rail draws from."""
     from urllib.parse import urlsplit
 
-    from scanpath_studio import api, view_links
-    from scanpath_studio.code_snippet import _comparable
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
+    from scanpath_studio import api
+    from scanpath_studio.figures import view_links
+    from scanpath_studio.figures.code_snippet import _comparable
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
     # A name the app ships or downloads itself (the bundled demo, a public
     # corpus) links to that source instead, as Share writes it.
@@ -2450,6 +2563,36 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
 
 
 # ---------------------------------------------------------------------------
+# A text table read past the `#` lines above its header
+# ---------------------------------------------------------------------------
+@settings(max_examples=200)
+@given(
+    above=st.binary(max_size=20),
+    rest=st.binary(max_size=60),
+    mark=st.sampled_from([b"", b"\xef\xbb\xbf"]),
+    steps=st.lists(
+        st.tuples(st.sampled_from(["seek", "read"]), st.integers(0, 70)), max_size=12
+    ),
+)
+def test_a_stream_past_a_preamble_reads_as_the_bytes_after_it(above, rest, mark, steps):
+    """Whatever is read and sought, and wherever else the upload's own
+    position is moved meanwhile."""
+    upload = io.BytesIO(mark + above + rest)
+    past = data._TextReader(data._PastPreamble(upload, len(mark + above), mark))
+    plain = io.BytesIO(mark + rest)
+    for step, n in steps:
+        upload.seek(n)
+        if step == "seek":
+            assert past.seek(n) == plain.seek(n)
+        else:
+            assert past.read(n) == plain.read(n)
+    assert past.seek(0, io.SEEK_END) == plain.seek(0, io.SEEK_END)
+    past.close()
+    assert not upload.closed
+    assert upload.tell() == 0
+
+
+# ---------------------------------------------------------------------------
 # The sample data's name in a saved settings file
 # ---------------------------------------------------------------------------
 def _any_case(name: str) -> st.SearchStrategy[str]:
@@ -2464,8 +2607,8 @@ def _sample_data_names() -> st.SearchStrategy[str]:
     """Every name a settings file can carry for the sample data: its token, as
     files saved under that shown name hold it, and the name the app shows now,
     in any case."""
-    from scanpath_studio import dataset_registry
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui import dataset_registry
 
     return st.sampled_from(
         [DEMO_CHOICE, dataset_registry.picker_name_for(DEMO_CHOICE)]
@@ -2480,6 +2623,7 @@ def _sample_data_names() -> st.SearchStrategy[str]:
 )
 @example(name="sample data", padded=False, yours=True)
 @example(name="Sample data", padded=False, yours=False)
+@example(name="Bundled demo", padded=False, yours=True)
 @example(name="Bundled demo", padded=True, yours=False)
 def test_a_settings_file_from_the_sample_data_reads_back_as_the_sample_data(
     name, padded, yours
@@ -2495,16 +2639,17 @@ def test_a_settings_file_from_the_sample_data_reads_back_as_the_sample_data(
     import tempfile
     from unittest import mock
 
-    from scanpath_studio import cli, plot_config
-    from scanpath_studio.constants import (
+    from scanpath_studio import cli
+    from scanpath_studio.figures import plot_config
+    from scanpath_studio.figures.export import _bundle_corpus
+    from scanpath_studio.figures.saved_view import read_view
+    from scanpath_studio.figures.view_request import ViewRequest
+    from scanpath_studio.shared.constants import (
         BUILTIN_SHOWN_NAMES,
         DEMO_CHOICE,
         SAMPLE_DATA_NAME,
     )
-    from scanpath_studio.documents import envelope
-    from scanpath_studio.export import _bundle_corpus
-    from scanpath_studio.saved_view import read_view
-    from scanpath_studio.view_request import ViewRequest
+    from scanpath_studio.shared.documents import envelope
 
     saved = f"  {name} " if padded else name
     sample = not yours and name.strip().casefold() in {
@@ -2545,6 +2690,9 @@ def test_a_settings_file_from_the_sample_data_reads_back_as_the_sample_data(
             )
             # No other name this short is a corpus' label.
             assert (_bundle_corpus({}, saved) == "onestop") is sample
+            # The app's export says whose dataset it holds.
+            app_settings = {"data_source": name.strip(), "data_source_own": yours}
+            assert not (yours and _bundle_corpus(app_settings, ""))
     assert view.sample is sample
     assert view.dataset_name == (SAMPLE_DATA_NAME if sample else saved)
     assert view.screen == ("Paragraph" if sample else None)
@@ -2574,8 +2722,8 @@ def test_a_match_field_a_link_writes_reads_back_as_itself(
     ``@…`` choice, another option's name — the spelling Share writes for a
     Match option reads back as that option, and only a value that names an
     option is accepted."""
-    from scanpath_studio.column_names import ColumnNames, SourceName
-    from scanpath_studio.comparisons_tab import match_from_link, match_link_value
+    from scanpath_studio.dataio.column_names import ColumnNames, SourceName
+    from scanpath_studio.ui.comparisons_tab import match_from_link, match_link_value
 
     options = (["@same_text", "@same_participant"] if sentinels else []) + [
         c for c in columns if c not in ("@same_text", "@same_participant")
@@ -2617,7 +2765,7 @@ _READING_ID = st.lists(st.sampled_from(["p", "1", " · ", "2"]), max_size=3).map
 def test_every_reading_on_a_comparisons_page_has_its_own_name(choice, readings):
     """The selected trial and its matches are never named alike, whichever of
     them share a participant, a trial id or a text."""
-    from scanpath_studio.comparisons_tab import (
+    from scanpath_studio.ui.comparisons_tab import (
         SelectedReading,
         _panel_captions,
         _reading_labels,
@@ -2651,7 +2799,7 @@ def test_a_script_link_s_match_waits_for_the_comparisons_subtab(match):
     from urllib.parse import urlsplit
 
     from scanpath_studio import api
-    from scanpath_studio.session_keys import MATCH_LINK_STATE_KEY
+    from scanpath_studio.shared.session_keys import MATCH_LINK_STATE_KEY
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("SCANPATH_STUDIO_STATE_DIR", "/nonexistent/scanpath-studio")
@@ -2679,7 +2827,7 @@ def test_a_growing_fixation_never_shrinks_and_stays_in_its_bounds(
 ):
     """The replay's current fixation grows monotonically from its start size
     to its full size, and is full once its duration has passed."""
-    from scanpath_studio import replay_frames
+    from scanpath_studio.figures import replay_frames
 
     run = {"times": [onset], "durations": [duration], "grow_start": start}
     first, second = sorted((earlier, later))
@@ -2716,7 +2864,7 @@ def test_a_replay_trail_shows_the_current_fixation_and_at_most_its_length_before
 ):
     """Each frame of a trail shows a run of consecutive fixations ending at the
     current one, at most ``trail`` + 1 long, and the saccades between them."""
-    from scanpath_studio import replay_frames
+    from scanpath_studio.figures import replay_frames
 
     xs = [float(i) for i in range(count)]
     terminal = {
@@ -2744,6 +2892,40 @@ def test_a_replay_trail_shows_the_current_fixation_and_at_most_its_length_before
     assert shown == expected
     lines = [x for x in frame["data"][1]["x"] if x is not None]
     assert len(lines) == 2 * max(0, len(expected) - 1)
+
+
+@given(
+    rows=st.lists(
+        st.tuples(st.integers(0, 500), st.integers(0, 2000), st.booleans()),
+        min_size=1,
+        max_size=12,
+    ),
+    gap=st.integers(*map(int, figure_fields.bounds("fixation_gap_ms"))),
+)
+def test_a_reading_clock_keeps_recorded_onsets_and_runs_forward(rows, gap):
+    """Estimating the missing onsets never moves a recorded one, and no
+    fixation starts before the one it follows."""
+    from scanpath_studio.analysis import measures
+    from scanpath_studio.dataio import data
+
+    durations, steps, known = map(list, zip(*rows))
+    stamps = np.cumsum(steps).astype(float)
+    known = np.array(known)
+    frame = pd.DataFrame(
+        {
+            "duration_ms": np.array(durations, dtype=float),
+            "timestamp_ms": np.where(known, stamps, np.nan),
+            data.TIMESTAMP_SYNTHESIZED: ~known,
+        }
+    )
+    clock = measures.reading_clock(frame, fixation_gap_ms=gap)
+    assert clock.onsets[0] == 0
+    assert (np.diff(clock.onsets) >= -1e-6).all()
+    assert (clock.start_ms is None) == (not known.any())
+    if clock.start_ms is not None:
+        np.testing.assert_allclose(
+            clock.onsets[known] + clock.start_ms, stamps[known], atol=1e-6
+        )
 
 
 _CHOICES = [f for f in figure_fields.FIELDS if isinstance(f, figure_fields.Choice)]
@@ -2797,7 +2979,7 @@ def test_built_figure_settings_read_again_are_the_same_settings(data):
     gives the same settings."""
     from dataclasses import asdict
 
-    from scanpath_studio.figure_fields import FigureSettings
+    from scanpath_studio.figures.figure_fields import FigureSettings
 
     drawn: dict[str, object] = {}
     for option, _value, spelling in data.draw(st.lists(_choice_spelling(), max_size=6)):
@@ -2855,7 +3037,7 @@ def test_a_generated_flag_hands_the_builder_the_value_its_command_was_written_fr
     generated from `figure_fields`: the flags the emitter writes for a value,
     parsed by `render` and handed on, are that value."""
     from scanpath_studio import cli
-    from scanpath_studio import code_snippet as cs
+    from scanpath_studio.figures import code_snippet as cs
 
     name = data.draw(st.sampled_from(cs.FIELD_FLAGS))
     value = data.draw(_generated_flag_value(name))
@@ -2915,7 +3097,7 @@ def test_runs_said_to_renumber_alike_do(readings):
     """A frame `_runs_renumber_alike` passes is numbered again exactly as it
     was, so `sentence_measures` may read its runs as they stand; a frame never
     numbered never passes."""
-    from scanpath_studio.preprocessing import _runs_renumber_alike
+    from scanpath_studio.analysis.preprocessing import _runs_renumber_alike
 
     words, fixations = readings
     assigned = measures.assign_fixations_to_words(fixations, words)
@@ -2933,12 +3115,12 @@ def test_tables_built_from_shared_steps_match_tables_built_afresh(readings):
     """The analysis tables `aggregation.derived_tables` builds from one trial
     summary and from the runs `measures.enrich_fixations` numbered are the
     tables each would compute for itself."""
-    from scanpath_studio.aggregation import (
+    from scanpath_studio.analysis.aggregation import (
         reader_summary_table,
         summary_inputs,
         trial_summary_table,
     )
-    from scanpath_studio.preprocessing import sentence_measures
+    from scanpath_studio.analysis.preprocessing import sentence_measures
 
     words, enriched = summary_inputs(*readings)
     pd.testing.assert_frame_equal(
@@ -3292,8 +3474,7 @@ def _as_added(report: bytes, schema: dict, extra: set[str]) -> dict:
     ``report`` and mapped by ``schema``, keeping ``extra``: read by the add
     screen's plan (`uploads.upload_read_plan`) with the mapped columns named and
     the mapped ids picked, a copy recording what that read took as text."""
-    from scanpath_studio import uploads
-    from scanpath_studio.source_tables import (
+    from scanpath_studio.dataio.source_tables import (
         KeptFile,
         KeptTable,
         KeptUpload,
@@ -3305,6 +3486,7 @@ def _as_added(report: bytes, schema: dict, extra: set[str]) -> dict:
         read_as_text,
         stored_entry,
     )
+    from scanpath_studio.ui import uploads
     from tests.test_remap import Upload
 
     named = set(data.schema_source_columns(schema))
@@ -3411,7 +3593,7 @@ def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
     import tempfile
 
     from scanpath_studio import api
-    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
+    from scanpath_studio.dataio.source_tables import KEPT_UPLOAD_KEY
 
     with tempfile.TemporaryDirectory() as folder:
         words_path = Path(folder) / "words.csv"
@@ -3499,8 +3681,9 @@ def test_a_counts_key_comes_back_from_the_recovery_cache_unchanged(fingerprints)
     from pathlib import Path
     from unittest import mock
 
-    from scanpath_studio import app, persistence
-    from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.shared.constants import DATASET_COUNTS_STORE_KEY
+    from scanpath_studio.ui import app
 
     with mock.patch.object(app, "frame_fingerprint", side_effect=fingerprints):
         key = app._counts_key(None, None, None)
@@ -3842,7 +4025,7 @@ def test_a_fingerprint_names_exactly_one_content(frame, draw):
     """Two frames holding the same cells share a content fingerprint, and a
     frame with one cell changed, its rows in another order, other index
     labels or a column renamed has another."""
-    from scanpath_studio.data import frame_fingerprint
+    from scanpath_studio.dataio.data import frame_fingerprint
 
     key = frame_fingerprint(frame)
     assert frame_fingerprint(frame.copy(deep=True)) == key
@@ -3869,7 +4052,7 @@ def test_a_fingerprint_names_exactly_one_content(frame, draw):
 @given(st.sampled_from(["ms", "s", "us", "ns"]), st.text(max_size=12))
 def test_a_declared_time_unit_wins_over_any_header(unit, header):
     """Whatever a time column's header says, a declared unit is the one read."""
-    from scanpath_studio.data import time_unit_ms
+    from scanpath_studio.dataio.data import time_unit_ms
 
     expected = {"ms": 1.0, "s": 1000.0, "us": 1e-3, "ns": 1e-6}[unit]
     assert time_unit_ms(header, unit) == expected
@@ -3888,7 +4071,8 @@ def test_a_landing_letter_is_read_back_by_the_landing_measure(
     """A fixation placed over letter n of its word, by Word ID alone, reads
     landing position n + 0.5 (the letter's centre) — glyph-tight or tiling,
     left to right or right to left."""
-    from scanpath_studio import api, measures
+    from scanpath_studio import api
+    from scanpath_studio.analysis import measures
 
     n = data.draw(st.integers(min_value=1, max_value=letters))
     char = "ש" if rtl else "a"
@@ -4263,9 +4447,11 @@ def test_every_switch_reads_one_on_off_vocabulary(monkeypatch, tmp_path, raw):
     param or a CLI value, reads the same spellings the same way: what
     `constants.parse_switch` says, or its own default (or a refusal) for
     anything else."""
-    from scanpath_studio import constants, dataset_registry, empty_start, persistence
     from scanpath_studio.cli import _parse_style_spec
-    from scanpath_studio.settings_kinds import coerce_bool
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.figures.settings_kinds import coerce_bool
+    from scanpath_studio.shared import constants
+    from scanpath_studio.ui import dataset_registry, empty_start
 
     assert SWITCH_ON == {"1", "true", "yes", "on"}
     assert SWITCH_OFF == {"0", "false", "no", "off"}
@@ -4316,7 +4502,7 @@ def test_every_switch_reads_one_on_off_vocabulary(monkeypatch, tmp_path, raw):
 def test_a_shared_trial_id_names_every_reader_in_the_compare_picker(pairs, text):
     """Each option is its own label, and a trial id listed for several readers
     names each of them, the first included, so no reader of it goes unnamed."""
-    from scanpath_studio.trial_picker import build_comparison_options
+    from scanpath_studio.ui.trial_picker import build_comparison_options
 
     combos = pd.DataFrame(pairs, columns=["participant_id", "trial_id"])
     combos["text_id"] = text
@@ -4397,7 +4583,7 @@ def test_a_position_over_time_sequence_rests_flat_for_each_fixation(
     """On a position-over-time chart the sequence line is a staircase: for every
     fixation, in reading order, a flat step at its position from its onset to its
     end (its onset alone when the duration is unknown), whichever axis is time."""
-    from scanpath_studio.chart_axes import ELAPSED
+    from scanpath_studio.figures.chart_axes import ELAPSED
 
     pos, onset, duration = (np.array(column, dtype=float) for column in zip(*rows))
     fixations = pd.DataFrame(
@@ -4481,7 +4667,7 @@ def test_a_corpus_figure_style_round_trips_through_a_recipe(values):
 def test_a_word_is_as_long_as_its_letters(words):
     """Counting the letters once per spelling gives each row its own word's
     count, and a word with none gets no length."""
-    from scanpath_studio.aggregation import word_letters
+    from scanpath_studio.analysis.aggregation import word_letters
 
     got = word_letters(pd.Series(words, dtype=object)).tolist()
     for word, length in zip(words, got, strict=True):
@@ -4627,8 +4813,8 @@ def test_a_recorded_derive_line_reads_back_as_the_rule_a_script_writes(
     """Share → Code writes each line the import screen applied as a
     ``derive=`` rule (`derive_rules.api_rule`); read back, the rule makes the
     same columns from the same table as the line."""
-    from scanpath_studio.derive_rules import api_rule, parse_derive
-    from scanpath_studio.source_tables import REGEX_MODE, SPLIT_MODE
+    from scanpath_studio.dataio.derive_rules import api_rule, parse_derive
+    from scanpath_studio.dataio.source_tables import REGEX_MODE, SPLIT_MODE
 
     line = {
         "table": table,
@@ -4682,8 +4868,8 @@ def test_derive_rules_read_back_from_the_flags_share_writes(rules, flag):
     as ``--compare-derive``, C's as ``--compare-derive-c``); ``render`` reads
     them back as the same rules, in the same order."""
     from scanpath_studio import cli
-    from scanpath_studio.code_snippet import _derive_cli
-    from scanpath_studio.derive_rules import parse_derive
+    from scanpath_studio.dataio.derive_rules import parse_derive
+    from scanpath_studio.figures.code_snippet import _derive_cli
 
     name, letter = flag
     argv = _derive_cli({"derive": rules}, name, letter)
@@ -4749,9 +4935,9 @@ def test_a_saved_setups_mapping_reads_back_as_the_mapping_saved(
     """The mapping the import screen writes into a setup file
     (`MappingDocument.keys_for_setup`) is the one ``setup_file=`` loads with,
     whether the file or its parsed contents are given."""
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.mapping_document import MappingDocument
-    from scanpath_studio.setup_file import read_setup_file
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.dataio.mapping_document import MappingDocument
+    from scanpath_studio.dataio.setup_file import read_setup_file
 
     saved = MappingDocument({TableKind.FIXATIONS: dict(schema)}).keys_for_setup()
     config = {"column_mapping": saved}
@@ -4878,7 +5064,7 @@ def test_image_files_reads_back_what_it_wrote(path):
     """*Image files* (`app.split_stimulus_path`) splits a path into a folder and
     a file-name pattern; written back (`join_stimulus_path`) and split again,
     it gives the same folder and pattern, so the field never drifts on rerun."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     folder, pattern = app.split_stimulus_path(path)
     again = app.split_stimulus_path(app.join_stimulus_path(folder, pattern))
@@ -4891,7 +5077,7 @@ def test_image_files_reads_back_what_it_wrote(path):
 def test_a_folder_and_a_field_pattern_make_one_path(path):
     """A path whose folder holds no ``{field}`` is the folder up to the last
     separator before the first ``{``, and the rest is the pattern."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     assume("{" in path)
     folder, pattern = app.split_stimulus_path(path)
@@ -4920,9 +5106,9 @@ _TABLE_SETTINGS = st.fixed_dictionaries(
 def test_table_settings_survive_a_setup_file(settings, kind):
     """How a table is read and cleaned comes back from a setup file as it was
     set, and a setting that changes nothing is not written."""
-    from scanpath_studio.mapping_document import MappingDocument
-    from scanpath_studio.table_cleaning import missing_codes
-    from scanpath_studio.text_files import text_format
+    from scanpath_studio.dataio.mapping_document import MappingDocument
+    from scanpath_studio.dataio.table_cleaning import missing_codes
+    from scanpath_studio.dataio.text_files import text_format
 
     schema = {"trial": "t", **settings}
     written = MappingDocument.from_schemas({kind.value: schema}).keys_for_setup()
@@ -4955,8 +5141,8 @@ def test_table_settings_survive_a_setup_file(settings, kind):
 def test_a_text_table_reads_back_however_it_is_written(
     rows, sep, encoding, header, name
 ):
-    from scanpath_studio.data import ReadPlan, read_table
-    from scanpath_studio.text_files import TextFormat
+    from scanpath_studio.dataio.data import ReadPlan, read_table
+    from scanpath_studio.dataio.text_files import TextFormat
 
     names = ["word", "x", "n"]
     lines = [names, *rows] if header else rows
@@ -4988,7 +5174,7 @@ def test_a_text_table_reads_back_however_it_is_written(
     drop=st.booleans(),
 )
 def test_cleaning_a_cleaned_table_changes_nothing(rows, codes, drop):
-    from scanpath_studio.table_cleaning import clean
+    from scanpath_studio.dataio.table_cleaning import clean
 
     frame = pd.DataFrame(rows, columns=["p", "n", "x", "d"]).assign(t="t1")
     schema = {
@@ -5019,7 +5205,7 @@ def test_cleaning_a_cleaned_table_changes_nothing(rows, codes, drop):
 def test_cells_read_back_whatever_quotes_they_hold(quoted, bare, number, sep):
     """A quote inside a quoted cell is doubled, and one inside a cell written
     without quotes is part of its text."""
-    from scanpath_studio.text_files import _Separator
+    from scanpath_studio.dataio.text_files import _Separator
 
     written = '"' + quoted.replace('"', '""') + '"'
     line = sep.join([written, "x" + bare, str(number)])
@@ -5041,8 +5227,8 @@ def test_a_damaged_r_file_reads_or_is_refused(name, changes):
     """Whatever bytes an R file holds, it gives tables or an `RDataError`."""
     import gzip
 
-    from scanpath_studio.data import read_table
-    from scanpath_studio.rda import RDataError
+    from scanpath_studio.dataio.data import read_table
+    from scanpath_studio.dataio.rda import RDataError
 
     whole = Path(__file__).parent / "fixtures" / "r" / name
     data = bytearray(gzip.decompress(whole.read_bytes()))

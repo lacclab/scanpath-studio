@@ -19,8 +19,8 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from scanpath_studio import session_keys as sk
-from scanpath_studio.compared_readings import ComparedReading
+from scanpath_studio.figures.compared_readings import ComparedReading
+from scanpath_studio.shared import session_keys as sk
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -76,6 +76,8 @@ STYLES_SENT = {
     "cmp1_fixclass_long_threshold_ms": 900,
     "cmp1_fixclass_oob_mode": "Hide",
     "cmp1_fixclass_blink_mode": "Highlight",
+    "cmp1_fixclass_flagged_mode": "Hide",
+    "cmp1_fixclass_tagged_mode": "Highlight",
     "cmp1_saccade_classes": ["forward", "regression"],
     # C's and D's styles, beside the `compare2` / `compare3` naming them.
     "cmp2_fix_color": "#118800",
@@ -117,6 +119,8 @@ STYLES_SENT = {
             (f"{side}_fixclass_long_threshold_ms", 700),
             (f"{side}_fixclass_oob_mode", "Highlight"),
             (f"{side}_fixclass_blink_mode", "Hide"),
+            (f"{side}_fixclass_flagged_mode", "Highlight"),
+            (f"{side}_fixclass_tagged_mode", "Hide"),
             (f"{side}_saccade_classes", ["regression"]),
         )
     },
@@ -150,8 +154,8 @@ def test_the_new_params_are_exactly_the_saved_config_only_keys():
 def test_the_snap_protected_keys_are_the_ones_the_snap_writes():
     """The reader names these to `seed_canvas_state`; a snap key it does not
     know would still overwrite a linked value on the recipient's first run."""
-    from scanpath_studio import app, url_state
-    from scanpath_studio.constants import SETUP_OVERRIDE_SESSION_KEYS
+    from scanpath_studio.shared.constants import SETUP_OVERRIDE_SESSION_KEYS
+    from scanpath_studio.ui import app, url_state
 
     assert url_state._SOURCE_SNAPPED_KEYS == {
         "global_canvas_width",
@@ -172,7 +176,7 @@ def _round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.url_state import _build_share_query, apply_url_preset
+    from scanpath_studio.ui.url_state import _build_share_query, apply_url_preset
 
     sent = st.session_state["_sent"]
     for key, value in sent.items():
@@ -196,7 +200,7 @@ def _round_trip_app():
 
 
 def _round_trip(sent: dict, choice: str | None = None):
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = sent
@@ -230,9 +234,9 @@ def _defaults_app():
     """Seed the setup + styles exactly as a fresh demo session does, then link."""
     import streamlit as st
 
-    from scanpath_studio.controls import compare_style_defaults
-    from scanpath_studio.dataset_setup import SETUP_DEFAULTS
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.controls import compare_style_defaults
+    from scanpath_studio.ui.dataset_setup import SETUP_DEFAULTS
+    from scanpath_studio.ui.url_state import _build_share_query
 
     for key, value in {**SETUP_DEFAULTS, **compare_style_defaults()}.items():
         st.session_state[key] = value
@@ -260,7 +264,7 @@ def _emitted_defaults(choice: str, compare: dict | None = None) -> set:
 
 
 def test_a_setting_at_its_default_stays_off_the_link():
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     compare = {"participant_id": "p2", "trial_id": "t2"}
     assert _emitted_defaults(DEMO_CHOICE, compare) == set()
@@ -269,7 +273,7 @@ def test_a_setting_at_its_default_stays_off_the_link():
 def test_a_source_that_declares_no_screen_always_carries_its_canvas():
     """The synthetic trial's canvas is estimated from the data, which the link
     writer does not have — so there is no default to leave off against."""
-    from scanpath_studio.constants import SYNTHETIC_CHOICE
+    from scanpath_studio.shared.constants import SYNTHETIC_CHOICE
 
     assert _emitted_defaults(SYNTHETIC_CHOICE) == {"canvas_width", "canvas_height"}
 
@@ -278,13 +282,13 @@ def _own_setup_app():
     """The demo with a recording setup the sender saved for it, applied."""
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.dataset_setup import (
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.dataset_setup import (
         apply_setup_override,
         save_dataset_setup_override,
     )
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.url_state import _build_share_query
 
     own = SetupSnapshot(
         canvas_width=1920,
@@ -315,8 +319,8 @@ def test_a_saved_setup_for_a_built_in_dataset_travels_on_the_link():
 def _no_compare_app():
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     for key, value in st.session_state["_sent"].items():
         st.session_state[key] = value
@@ -327,7 +331,7 @@ def _no_compare_app():
 def test_the_styles_travel_only_with_a_comparison():
     """Like `cmp_layout`: without `compare=` they restore nothing, and the
     widgets keep them in session state long after Compare was switched off."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = STYLES_SENT
@@ -347,7 +351,7 @@ def test_the_styles_travel_only_with_a_comparison():
 def test_c_and_d_styles_travel_only_with_their_reading():
     """C's styles ride beside the ``compare2`` naming C, and not without it:
     a link with no D carries none of D's styles."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = STYLES_SENT
@@ -365,7 +369,7 @@ def test_c_and_d_styles_travel_only_with_their_reading():
 def test_d_keeps_its_own_settings_when_the_link_leaves_c_out():
     """A C the link cannot name is left out and D moves up to ``compare2``;
     D's own styles, filters and window move up with it, and C's stay home."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     at = AppTest.from_function(_round_trip_app)
     at.session_state["_sent"] = {
@@ -399,8 +403,8 @@ def test_d_keeps_its_own_settings_when_the_link_leaves_c_out():
 def test_a_moved_d_keeps_its_default_colour():
     """D in its own default colour, moved up to C, still arrives in D's
     colour: the recipient would otherwise seed C's."""
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.controls import compare_style_defaults
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.controls import compare_style_defaults
 
     defaults = compare_style_defaults()
     at = AppTest.from_function(_round_trip_app)
@@ -427,7 +431,7 @@ def test_a_moved_d_keeps_its_default_colour():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     keys = st.session_state["_keys"]
@@ -513,9 +517,9 @@ def _seed_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.app import seed_canvas_state
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.session_keys import LINK_SETUP_STATE_KEY
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.shared.session_keys import LINK_SETUP_STATE_KEY
+    from scanpath_studio.ui.app import seed_canvas_state
 
     words = pd.DataFrame(
         {"x": [10.0], "y": [10.0], "stimulus_font_px": [30.0]},
@@ -617,7 +621,7 @@ def test_a_link_whose_source_did_not_resolve_protects_nothing():
     """`scope_link_setup(None)`: an uploaded-dataset link (no `source=`), a
     corpus this machine can't open — the recipient stays on their own source,
     which must snap to its own monitor."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     for choice, expected in ((None, None), (DEMO_CHOICE, DEMO_CHOICE)):
         at = AppTest.from_function(_scope_app_body)
@@ -632,8 +636,8 @@ def test_a_link_whose_source_did_not_resolve_protects_nothing():
 def _scope_app_body():
     import streamlit as st
 
-    from scanpath_studio.session_keys import LINK_SETUP_STATE_KEY
-    from scanpath_studio.url_state import apply_url_preset, scope_link_setup
+    from scanpath_studio.shared.session_keys import LINK_SETUP_STATE_KEY
+    from scanpath_studio.ui.url_state import apply_url_preset, scope_link_setup
 
     apply_url_preset()
     scope_link_setup(st.session_state["_choice"])
@@ -673,7 +677,7 @@ def test_a_canvas_for_a_source_the_app_did_not_open_is_not_pinned(params):
 def _upload_link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["global_canvas_width"] = 1920
     st.session_state["global_canvas_height"] = 1080
@@ -696,8 +700,8 @@ def test_a_link_that_cannot_name_its_source_carries_no_recording_setup():
 def _font_corpus_link_app():
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["global_base_font_size"] = 16
     if st.session_state["_snapped"]:
@@ -723,8 +727,8 @@ def _font_read_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import app
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui import app
 
     calls = []
     real = app._dataset_font
@@ -804,9 +808,9 @@ def _early_return_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.app import seed_canvas_state
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import apply_url_preset, scope_link_setup
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.app import seed_canvas_state
+    from scanpath_studio.ui.url_state import apply_url_preset, scope_link_setup
 
     apply_url_preset()
     scope_link_setup("PoTeC — the corpus the link named")

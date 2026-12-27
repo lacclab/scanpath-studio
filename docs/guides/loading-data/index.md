@@ -140,8 +140,9 @@ the Arabic word on the second line.
 | Trials | One row per trial, with metadata |
 | Texts | One row per text, with metadata |
 
-The app recognizes column names from common eye-tracker exports. Check the
-mapping when you import. To keep condition labels and other columns, pick them
+The app recognizes column names from common eye-tracker exports.
+[Column names](column-names.md) lists them for each field, and which fields are
+required. Check the mapping when you import. To keep condition labels and other columns, pick them
 under **Extra fields to keep**. You can filter, sort and group trials by any
 metadata field.
 
@@ -159,7 +160,8 @@ then matches both IDs.
 - Positions in pixels. Positions recorded as fractions of the screen, such
   as Gazepoint's `FPOGX`/`FPOGY` or Pupil Labs' normalized positions, are
   scaled to the screen under **Recording setup**, or to 2560 × 1440 px when
-  none is given; the import says which. When the dataset also has word boxes
+  none is given; the import says which. Pupil Core's `norm_pos_y` counts up from
+  the bottom of the screen, so it is also turned over. When the dataset also has word boxes
   in pixels, give the real resolution so the two line up. In code, pass
   `screen_size=(1920, 1080)` to `load_scanpath_data` or `load_raw_gaze` (or
   `screen_size` in the column mapping); on the command line, `--screen-size
@@ -168,17 +170,20 @@ then matches both IDs.
   `[s]`, `[μs]` or `[ns]`, is converted, and the field says so under the
   column. For a column whose header doesn't, pick its unit under the table's
   **More fields** on the import screen, such as **Seconds**. The unit is saved
-  with the dataset.
+  with the dataset. The import warns when fixation start times and durations
+  don't seem to share a unit, as in older Tobii Pro Lab exports, whose
+  `Recording timestamp` is in microseconds.
 - Choose the **Trial ID** columns that distinguish trials within a participant.
   For example, when trial numbers restart each session, map session and trial
   number together, in the same order in every table. Studio uses that choice
   as given. A label such as `T_r2` is an ordinary ID.
 - A blank duration stays blank, including in exports. A recorded zero stays
   zero. If a reading has only some start times, the rows keep their input
-  order. Replay can estimate the timing without changing the recorded values.
+  order. A replay asks before it estimates the missing ones, only to play
+  them. Tables and exports leave them blank.
 - Fixations without durations, such as a model's predicted scanpath: leave
   **Duration (ms)** empty. Fixations then draw at one size, the heatmap counts
-  fixations, and the replay gives each fixation 250 ms. Duration measures are
+  fixations, and a replay with estimated times gives each fixation 250 ms. Duration measures are
   left empty, while counts, skips, regressions and landing positions are
   still computed.
 - A table that holds more than fixations, such as an export with one row per
@@ -331,7 +336,8 @@ is in both tables, check that **Screen ID** is mapped to the same screens.
 
 Corpus Analysis uses the per-word reading measures in your Words table, such as
 first fixation duration or total fixation duration. Map them when you import.
-EyeLink's `IA_*` columns are detected.
+EyeLink's `IA_*` columns are detected, and so are
+[other common names](column-names.md#reading-measures).
 
 **Skip rate** counts the words your skip column flags. In EyeLink's `IA_SKIP`,
 that is every word not fixated on the first pass, including one the reader came

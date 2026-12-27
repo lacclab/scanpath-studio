@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import app
-from scanpath_studio.app import BACKUP_GUIDE_URL, BACKUP_REMINDER_KEY
-from scanpath_studio.persistence import PERSIST_ENV_VAR
+from scanpath_studio.dataio.persistence import PERSIST_ENV_VAR
+from scanpath_studio.ui import app
+from scanpath_studio.ui.app import BACKUP_GUIDE_URL, BACKUP_REMINDER_KEY
 from tests.conftest import APP_SCRIPT
 
 
@@ -40,7 +40,7 @@ class TestArming:
         assert session[BACKUP_REMINDER_KEY] == "dismissed"
 
     def test_adding_a_dataset_arms_it(self, monkeypatch, session):
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         monkeypatch.setenv(PERSIST_ENV_VAR, "0")
         words = pd.DataFrame(

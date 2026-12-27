@@ -14,13 +14,13 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import uploads
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     looks_like_condition,
     propose_fix_schema,
     propose_word_schema,
     read_table_sample,
 )
+from scanpath_studio.ui import uploads
 
 _FIX_COLUMNS = [
     "RECORDING_SESSION_LABEL",
@@ -118,7 +118,7 @@ def test_read_table_sample_reads_a_plain_file_and_a_zip_member():
 
 @pytest.mark.timeout(240)
 def test_extras_keep_conditions_and_never_a_mapped_column(monkeypatch):
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
     from tests.conftest import APP_SCRIPT
 
     fixations = _fixations()
@@ -143,7 +143,7 @@ def test_extras_keep_conditions_and_never_a_mapped_column(monkeypatch):
 
 def test_the_add_confirmation_counts_trials_and_participants():
     """✅ Add dataset says what arrived."""
-    from scanpath_studio.app import dataset_added_message
+    from scanpath_studio.ui.app import dataset_added_message
 
     fixations = pd.DataFrame(
         {"participant_id": ["s01", "s01", "s02"], "trial_id": ["1", "2", "1"]}

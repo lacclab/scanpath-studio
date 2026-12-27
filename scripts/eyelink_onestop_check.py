@@ -144,7 +144,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     os.environ.setdefault("SCANPATH_EXPERIMENTAL", "1")
-    from scanpath_studio import eyelink
+    from scanpath_studio.dataio import eyelink
 
     session = args.asc.stem
     study = args.study or Path(tempfile.mkdtemp(prefix="eyelink-check-"))

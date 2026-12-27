@@ -13,7 +13,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots
+from scanpath_studio.figures import plots
 
 BASE_FONT = 16
 

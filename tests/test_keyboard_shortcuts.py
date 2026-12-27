@@ -9,7 +9,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 from streamlit.util import calc_hash
 
-from scanpath_studio import app, menu
+from scanpath_studio.ui import app, menu
 from tests.conftest import APP_SCRIPT
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +17,7 @@ DOCS = ROOT / "docs" / "guides" / "scanpath-visualization" / "index.md"
 
 
 def _pending_dialog() -> None:
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     app._show_page_dialog("")
 

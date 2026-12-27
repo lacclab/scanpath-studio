@@ -15,8 +15,11 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import app, dataset_registry, datasets, dialogs, onestop, potec
-from scanpath_studio.constants import (
+from scanpath_studio.dataio import datasets, onestop, potec
+from scanpath_studio.dataio.corpora import CORPORA
+from scanpath_studio.dataio.meco import MECO
+from scanpath_studio.dataio.onestop import ONESTOP
+from scanpath_studio.shared.constants import (
     DATA_LIBRARY,
     DATA_STORAGE,
     DATA_WORKSPACE_KEY,
@@ -25,12 +28,10 @@ from scanpath_studio.constants import (
     ONESTOP_REGIME_CHOICES,
     POTEC_CHOICE,
 )
-from scanpath_studio.corpora import CORPORA
-from scanpath_studio.dataset_table import corpus_row_token
-from scanpath_studio.icons import md_literal
-from scanpath_studio.meco import MECO
-from scanpath_studio.onestop import ONESTOP
-from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+from scanpath_studio.shared.icons import md_literal
+from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
+from scanpath_studio.ui import app, dataset_registry, dialogs
+from scanpath_studio.ui.dataset_table import corpus_row_token
 from tests.conftest import (
     APP_SCRIPT,
     NAV_KEY,
@@ -288,7 +289,7 @@ class TestOneOneStopRow:
         assert any("Current: Information seeking" in badge for badge in _badges(at))
 
     def test_its_edit_button_edits_the_open_regime(self, nothing_downloaded):
-        from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
+        from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
 
         at = _boot(view_library=True, choice=ORDINARY)
         _click(at, f"dataset_row_edit_{app._dataset_row_slug(ONESTOP_ROW)}")

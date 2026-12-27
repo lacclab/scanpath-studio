@@ -21,14 +21,14 @@ CASES = ("scanpath_a", "scanpath_b", "narrowed", "range_set")
 def _filters_app(case: str) -> None:
     import streamlit as st
 
-    from scanpath_studio import trial_filters_ui
-    from scanpath_studio.data import (
+    from scanpath_studio.dataio.data import (
         load_sample_data,
         normalize,
         propose_fix_schema,
         propose_word_schema,
     )
-    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.ui import trial_filters_ui
 
     words_raw, fixations_raw = load_sample_data()
     words = normalize(TableKind.WORDS, words_raw, propose_word_schema(words_raw)).frame

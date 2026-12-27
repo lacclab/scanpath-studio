@@ -16,13 +16,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import uploads
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     Assigned,
     adopt_source,
     frame_fingerprint,
     propose_fix_schema,
 )
+from scanpath_studio.ui import uploads
 
 ROWS = 200_001
 #: Past the first 64 rows and between two rows a strided ~384-row sample picks.

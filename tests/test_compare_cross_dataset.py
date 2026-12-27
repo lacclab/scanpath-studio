@@ -15,11 +15,11 @@ import warnings
 import pandas as pd
 import pytest
 
-from scanpath_studio import tabs
-from scanpath_studio.data_source import SecondaryDataset
-from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-from scanpath_studio.plots import FigureSettings, make_comparison_figure
-from scanpath_studio.trial_filters import Participants, TrialFilters
+from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio.dataio.trial_filters import Participants, TrialFilters
+from scanpath_studio.figures.plots import FigureSettings, make_comparison_figure
+from scanpath_studio.ui import tabs
+from scanpath_studio.ui.data_source import SecondaryDataset
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -230,9 +230,9 @@ def _overlay_gate_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.data_source import COMPARE_SOURCE_KEY
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-    from scanpath_studio.tabs import _compare_setups
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
+    from scanpath_studio.ui.tabs import _compare_setups
 
     st.session_state["single_compare_layout"] = "Overlay"
     st.session_state[COMPARE_SOURCE_KEY] = "PoTeC"
@@ -462,7 +462,7 @@ class TestRestoredSetupCannotInventAMonitor:
     def test_a_section_without_a_canvas_does_not_pre_answer_the_screen(self):
         import streamlit as st
 
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         st.session_state["_wizard_restored_setup"] = {
             "monitor_width_mm": 500.0,
@@ -482,7 +482,7 @@ class TestRestoredSetupCannotInventAMonitor:
     def test_a_section_carrying_a_canvas_still_pre_answers(self):
         import streamlit as st
 
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         st.session_state["_wizard_restored_setup"] = {
             "canvas_width": 1920,
@@ -496,11 +496,11 @@ def _arrived_provenance_app():
     """A link's `setup_prov` badge must be *shown*, not just parsed and parked."""
     import streamlit as st
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.shared.session_keys import SETUP_PROVENANCE_STATE_KEY
+    from scanpath_studio.ui.dataset_editor import (
         _render_arrived_provenance_note,
     )
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-    from scanpath_studio.session_keys import SETUP_PROVENANCE_STATE_KEY
 
     st.session_state[SETUP_PROVENANCE_STATE_KEY] = {
         "screen": "assumed",
@@ -520,11 +520,11 @@ def _arrived_provenance_app():
 def _matching_provenance_app():
     import streamlit as st
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.shared.session_keys import SETUP_PROVENANCE_STATE_KEY
+    from scanpath_studio.ui.dataset_editor import (
         _render_arrived_provenance_note,
     )
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-    from scanpath_studio.session_keys import SETUP_PROVENANCE_STATE_KEY
 
     st.session_state[SETUP_PROVENANCE_STATE_KEY] = {"screen": "measured"}
     _render_arrived_provenance_note(
@@ -559,7 +559,7 @@ def _orphan_compare_params_app():
     """Build a Share link with the compare-view keys set but no comparison."""
     import streamlit as st
 
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.url_state import _build_share_query
 
     # Both widgets carry `persist_state="session"`, so these survive long after
     # Compare was switched off — which is precisely the situation under test.
@@ -701,7 +701,7 @@ class TestResolveCompareSource:
     def test_this_dataset_resolves_to_no_source(self, monkeypatch):
         import streamlit as st
 
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY, THIS_DATASET
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY, THIS_DATASET
 
         st.session_state[COMPARE_SOURCE_KEY] = THIS_DATASET
         source, notice = tabs._resolve_compare_source({}, {})
@@ -711,7 +711,7 @@ class TestResolveCompareSource:
     def test_an_unready_corpus_says_why_instead_of_falling_back(self):
         import streamlit as st
 
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         st.session_state[COMPARE_SOURCE_KEY] = "PoTeC"
         source, notice = tabs._resolve_compare_source(
@@ -723,7 +723,7 @@ class TestResolveCompareSource:
     def test_stored_filters_narrow_the_pool_without_rendering_them(self, monkeypatch):
         import streamlit as st
 
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         source = _secondary()
         monkeypatch.setattr(tabs, "load_secondary_dataset", lambda name: source)
@@ -741,7 +741,7 @@ class TestResolveCompareSource:
         """Reader ids from the corpus you just left would empty the new pool."""
         import streamlit as st
 
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         source = _secondary()
         monkeypatch.setattr(tabs, "load_secondary_dataset", lambda name: source)
@@ -754,7 +754,7 @@ class TestResolveCompareSource:
 
 
 def test_external_b_participant_filter_survives_reruns_and_can_be_cleared():
-    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+    from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
     from tests.conftest import APP_SCRIPT
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
@@ -790,7 +790,7 @@ def _synthetic_vs_demo():
     at its default."""
     import re
 
-    from scanpath_studio.session_keys import (
+    from scanpath_studio.shared.session_keys import (
         COMPARE_SOURCE_STATE_KEY,
         SINGLE_COMPARE_SCREEN_ID,
     )
@@ -827,8 +827,12 @@ def test_a_cross_dataset_b_counts_its_own_gaze_samples(_synthetic_vs_demo):
 
 def test_b_qualified_for_compare_is_named_by_its_source_and_dataset():
     """B's namespaced copy is new every rerun: it is named, not hashed."""
-    from scanpath_studio.data import Assigned, frame_fingerprint, vouch_for_frames
-    from scanpath_studio.readings import qualify_for_compare
+    from scanpath_studio.dataio.data import (
+        Assigned,
+        frame_fingerprint,
+        vouch_for_frames,
+    )
+    from scanpath_studio.dataio.readings import qualify_for_compare
 
     reading = pd.DataFrame({"participant_id": ["p1"] * 3, "trial_id": ["t1"] * 3})
     vouch_for_frames(reading)
@@ -842,9 +846,9 @@ def test_share_code_loads_a_c_of_another_dataset_as_it_loads_b():
     """Share → Code's C of another dataset carries what a recipe loads it
     with, as B's does: its dataset's name, its stated screen and its tables'
     mapping, so both snippets look C up in that dataset's tables."""
-    from scanpath_studio import code_snippet as cs
-    from scanpath_studio.figure_mode import Mode
-    from scanpath_studio.view_request import ViewRequest
+    from scanpath_studio.figures import code_snippet as cs
+    from scanpath_studio.figures.figure_mode import Mode
+    from scanpath_studio.figures.view_request import ViewRequest
 
     words, fixations = _words("p1", "t1"), _fixations("p1", "t1")
     compare_meta = tabs._build_compare_meta(

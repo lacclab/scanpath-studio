@@ -7,9 +7,10 @@ import io
 import pandas as pd
 import pytest
 
-from scanpath_studio import data, synthetic, uploads
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.data_page import (
+from scanpath_studio.dataio import data, synthetic
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.ui import uploads
+from scanpath_studio.ui.data_page import (
     _dataset_statistics,
 )
 from tests.conftest import infer_fix_schema, infer_word_schema
@@ -88,7 +89,7 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 @pytest.mark.timeout(240)
 class TestTheWizard:
     def _boot(self, monkeypatch, frames: dict):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
         from tests.conftest import APP_SCRIPT
 
         monkeypatch.setattr(

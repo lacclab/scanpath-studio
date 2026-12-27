@@ -18,8 +18,10 @@ from itertools import combinations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, export, plots, tabs
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio import api
+from scanpath_studio.figures import export, plots
+from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT
 
 _KEYS = ["participant_id", "trial_id", "word_id"]

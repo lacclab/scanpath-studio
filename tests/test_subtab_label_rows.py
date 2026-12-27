@@ -2,7 +2,7 @@
 
 The sibling [`test_rail_label_rows.py`](test_rail_label_rows.py) pins the row
 itself (key + label + collapsed visibility + the folded-in tooltip). What is
-pinned here is *reach*: the row lives in :mod:`scanpath_studio.fields` so the
+pinned here is *reach*: the row lives in :mod:`scanpath_studio.ui.fields` so the
 three modules that render these subtabs — `annotations`, `export`, `url_state` —
 can use it, and `controls` (which imports two of them, and so cannot be imported
 back) delegates to the same code.
@@ -19,8 +19,8 @@ from pathlib import Path
 import pytest
 from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
-from scanpath_studio.annotations_ui import widget_slug
-from scanpath_studio.icons import ICONS
+from scanpath_studio.shared.icons import ICONS
+from scanpath_studio.ui.annotations_ui import widget_slug
 from tests.conftest import editor_key
 
 _SLUG = widget_slug("p1", "t1")
@@ -46,7 +46,7 @@ class TestSharedPrimitive:
         so one shared share would either crush the rail's fields or spend a
         quarter of a full-width panel on its titles.
         """
-        from scanpath_studio import fields
+        from scanpath_studio.ui import fields
 
         assert fields.PANEL_LABEL_W < fields.NARROW_LABEL_W
 
@@ -56,7 +56,7 @@ class TestSharedPrimitive:
         def app():
             import streamlit as st
 
-            from scanpath_studio.fields import NARROW_LABEL_W, panel_field
+            from scanpath_studio.ui.fields import NARROW_LABEL_W, panel_field
 
             panel_field(
                 st,
@@ -79,7 +79,7 @@ class TestConvertedFields:
         """The keys are the annotation store's own; the labels are AppTest's."""
 
         def app():
-            from scanpath_studio.annotations_ui import render_trial_annotations
+            from scanpath_studio.ui.annotations_ui import render_trial_annotations
 
             render_trial_annotations("p1", "t1", bare=True)
 
@@ -112,7 +112,7 @@ class TestConvertedFields:
         """
 
         def app():
-            from scanpath_studio.annotations_ui import render_trial_annotations
+            from scanpath_studio.ui.annotations_ui import render_trial_annotations
 
             render_trial_annotations("p1", "t1", bare=True)
 
@@ -131,8 +131,8 @@ class TestConvertedFields:
         def app():
             import streamlit as st
 
-            from scanpath_studio.annotations_ui import render_trial_annotations
-            from scanpath_studio.trial_picker import annotation_markers
+            from scanpath_studio.ui.annotations_ui import render_trial_annotations
+            from scanpath_studio.ui.trial_picker import annotation_markers
 
             st.selectbox(
                 "Trial",
@@ -156,7 +156,7 @@ class TestConvertedFields:
         def app():
             import pandas as pd
 
-            from scanpath_studio.export_ui import render_export_options
+            from scanpath_studio.ui.export_ui import render_export_options
 
             combos = pd.DataFrame(
                 {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x1"]}
@@ -191,7 +191,7 @@ class TestConvertedFields:
         def app():
             import pandas as pd
 
-            from scanpath_studio.export_ui import render_export_options
+            from scanpath_studio.ui.export_ui import render_export_options
 
             combos = pd.DataFrame(
                 {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x1"]}
@@ -213,7 +213,7 @@ class TestConvertedFields:
 
 def test_share_widget_has_one_refresh_and_copy_action(monkeypatch):
     """Refresh and copy are one browser gesture, not two separate buttons."""
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     rendered = {}
 
@@ -238,7 +238,7 @@ def test_the_share_link_frame_can_grow_and_shrink_back(monkeypatch):
     """Show full link grows the frame, so its container must not keep the
     embedded height (the open box would cover the note below), and the closed
     frame needs that height from the stylesheet instead."""
-    from scanpath_studio import styles, url_state
+    from scanpath_studio.ui import styles, url_state
 
     frames = []
     monkeypatch.setattr(

@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import data
+from scanpath_studio.dataio import data
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -41,7 +41,7 @@ def _content_hash(frame: pd.DataFrame):
 @pytest.fixture
 def captured_frames():
     """Spy on the loader, keeping the frames it hands the app *and* their hashes."""
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     captured: list = []
     real = uploads.normalize_pair
@@ -83,7 +83,7 @@ def test_a_second_rerun_leaves_them_untouched(captured_frames):
 @pytest.fixture
 def captured_demo_gaze():
     """Spy on the demo's samples as the app receives them, with their hashes."""
-    from scanpath_studio import app as app_module
+    from scanpath_studio.ui import app as app_module
 
     captured: list = []
     real = app_module.normalized_sample_raw_gaze
@@ -157,7 +157,8 @@ def test_the_editor_leaves_the_files_it_read_untouched():
     """✏️ Edit dataset holds the files it read from a dataset's copy of them,
     and their conversions, while it is open, and its fields, preview and
     census read them run after run."""
-    from scanpath_studio import dataset_editor, source_tables
+    from scanpath_studio.dataio import source_tables
+    from scanpath_studio.ui import dataset_editor
     from tests.conftest import editor_key
     from tests.test_remap import _kept_upload_editor_app
 

@@ -15,16 +15,16 @@ import json
 import pandas as pd
 import pytest
 
-from scanpath_studio import tabs
-from scanpath_studio.session_keys import (
+from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+from scanpath_studio.shared.session_keys import (
     COMPARE_SOURCE_STATE_KEY,
     PENDING_COMPARE_STATE_KEY,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_SCREEN_ID,
     SINGLE_COMPARE_TOGGLE,
 )
-from scanpath_studio.synthetic import make_multipart_synthetic_data
-from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, SHARE_SECTION_KEY
+from scanpath_studio.ui import tabs
+from scanpath_studio.ui.url_state import PLOT_CONFIG_SCHEMA, SHARE_SECTION_KEY
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY, SUBTAB_SHARE, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -180,7 +180,7 @@ class TestSettingsFileMode:
 
     def test_replay_reuses_the_selected_screens_canvas(self, monkeypatch, tmp_path):
         from scanpath_studio import api, cli
-        from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+        from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
 
         config = _save(monkeypatch, animate=True, compare=True, screen_b="intro")
         assert config["canvas_px"] == {"width": 300, "height": 200}
@@ -226,7 +226,7 @@ class TestSettingsFileMode:
 
     def test_unmeasured_b_screen_uses_the_dataset_canvas(self, monkeypatch):
         from scanpath_studio import api
-        from scanpath_studio.experimental_setup import IncomparableScreensError
+        from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
         tables = _two_readers()
         for frame in (tables["words"], tables["fixations"]):
@@ -391,7 +391,7 @@ class TestSettingsFileMode:
     def test_a_b_missing_from_another_datasets_pool_is_reported(self, monkeypatch):
         """B in another dataset can only be checked once that dataset loads, so
         B's picker says so then rather than passing its default off as B."""
-        from scanpath_studio.constants import SYNTHETIC_CHOICE
+        from scanpath_studio.shared.constants import SYNTHETIC_CHOICE
 
         config = _save(monkeypatch, animate=False, compare=True)
         config["selection"]["compared"][0].update(
@@ -429,7 +429,7 @@ def test_a_settings_file_restores_with_the_preprocessing_panel_shown(monkeypatch
 
 
 def test_share_file_keeps_the_labels_displayed_in_a_co_replay(monkeypatch):
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
     from tests import wire_golden
 
     at = wire_golden._app(

@@ -31,16 +31,16 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio.constants import (
+from scanpath_studio.dataio.data import load_sample_data
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.trial_filters import Membership, TrialFilters
+from scanpath_studio.shared.constants import (
     AUTHOR_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     SAMPLE_DATA_NAME,
     VIEW_SCANPATH,
 )
-from scanpath_studio.data import load_sample_data
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.trial_filters import Membership, TrialFilters
 from tests.conftest import (
     APP_SCRIPT,
     SUBTAB_EXPORT,
@@ -155,7 +155,7 @@ def _metric(at: AppTest, label: str) -> str | None:
 
 def _dataset_names(at: AppTest) -> list[str]:
     """The names 📂 Available datasets lists (its rows seam)."""
-    from scanpath_studio.app import DATASET_TABLE_ROWS_KEY
+    from scanpath_studio.ui.app import DATASET_TABLE_ROWS_KEY
 
     return [row["Dataset"] for row in at.session_state[DATASET_TABLE_ROWS_KEY]]
 
@@ -568,7 +568,7 @@ class TestBulkExportFlow:
     def test_combine_trials_toggle_replaces_the_mega_table(self, monkeypatch):
         """No *Mega-table* pill; a table choice reveals *Combine all
         trials into one file*, and the build then writes `aggregate/` only."""
-        from scanpath_studio import export_ui
+        from scanpath_studio.ui import export_ui
 
         calls: list = []
         real_build_download = export_ui.build_download
@@ -604,7 +604,7 @@ class TestBulkExportFlow:
         """`api.export_bundle` with the choices the panel collected writes the
         app's files and the same tables: one writer, two surfaces."""
         import scanpath_studio as sps
-        from scanpath_studio import export_ui
+        from scanpath_studio.ui import export_ui
 
         calls: list = []
         real_build_download = export_ui.build_download
@@ -653,7 +653,7 @@ class TestBulkExportFlow:
     def test_build_export_zips_the_filtered_pool_and_honours_the_scope(
         self, monkeypatch
     ):
-        from scanpath_studio import export_ui
+        from scanpath_studio.ui import export_ui
 
         calls: list = []
         real_build_download = export_ui.build_download
@@ -738,10 +738,84 @@ class TestBulkExportFlow:
         names_all = self._zip_names(zip_all)
         _assert_whole_dataset_bundle(names_all)
 
+    def test_picking_an_item_keeps_a_finished_bundle(self):
+        """A click in the figure does not discard a built bundle; the panel says
+        that it lacks the new selection."""
+        at = _boot(subtab=SUBTAB_EXPORT)
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
+        at.run(timeout=60)
+        next(b for b in at.button if b.label == "Build export").click().run(timeout=60)
+        built = at.session_state["_bulk_export_cache"]["data"]
+
+        def notes() -> list[str]:
+            return [c.value for c in at.caption if "since this bundle" in c.value]
+
+        assert not notes()
+        at.session_state["single_selected_fixations"] = ["2"]
+        at.run(timeout=60)
+        _clean(at, "after picking a fixation:")
+        assert at.session_state["_bulk_export_cache"]["data"] is built
+        assert notes()
+        next(b for b in at.button if b.label == "Build export").click().run(timeout=60)
+        built = at.session_state["_bulk_export_cache"]["data"]
+        assert not notes()
+        # Clearing the selection leaves marks the bundle still has.
+        at.session_state["single_selected_fixations"] = []
+        at.run(timeout=60)
+        assert at.session_state["_bulk_export_cache"]["data"] is built
+        assert notes()
+        # Leaving the selection out is an export setting: no marked bundle stays
+        # on offer.
+        at.session_state["single_selected_fixations"] = ["2"]
+        at.session_state["export_selection"] = False
+        at.run(timeout=60)
+        _clean(at, "after leaving the selection out:")
+        assert "_bulk_export_cache" not in at.session_state
+
+    def test_a_retry_marks_the_items_the_bundle_was_built_with(self, monkeypatch):
+        from contextlib import contextmanager
+
+        from scanpath_studio.figures import export
+        from scanpath_studio.ui import export_ui
+
+        @contextmanager
+        def unavailable(_enabled):
+            def render(*_args):
+                raise RuntimeError("Layer renderer unavailable")
+
+            yield render
+
+        requests = []
+        bulk_export = export_ui.bulk_export
+
+        def recorded(request, *args, **kwargs):
+            requests.append(request.settings.get("selected_fixations"))
+            return bulk_export(request, *args, **kwargs)
+
+        monkeypatch.setattr(export, "_figure_renderer", unavailable)
+        monkeypatch.setattr(export_ui, "bulk_export", recorded)
+        at = _boot(subtab=SUBTAB_EXPORT)
+        at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
+        at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
+        at.toggle(key=editor_key(at, "bulk_export_layers")).set_value(True)
+        at.session_state["single_selected_fixations"] = ["2"]
+        at.run(timeout=60)
+        next(b for b in at.button if b.label == "Build export").click().run(timeout=60)
+        at.session_state["single_selected_fixations"] = ["7"]
+        at.run(timeout=60)
+        next(
+            b for b in at.button if b.label == "Retry failed figure files"
+        ).click().run(timeout=60)
+        _clean(at, "after the retry:")
+        assert requests == [["2"], ["2"]]
+        assert any("since this bundle" in c.value for c in at.caption)
+
     def test_stopping_a_layer_retry_keeps_the_partial_bundle(self, monkeypatch):
         from contextlib import contextmanager
 
-        from scanpath_studio import export, export_ui
+        from scanpath_studio.figures import export
+        from scanpath_studio.ui import export_ui
 
         @contextmanager
         def unavailable(_enabled):
@@ -779,7 +853,7 @@ class TestBulkExportFlow:
     def test_the_plan_is_said_and_a_stopped_build_offers_no_bundle(self, monkeypatch):
         """Before the build, the panel says what it will write; Stop mid-build
         ends it before the next screen, says so, and offers no zip."""
-        from scanpath_studio import export_ui
+        from scanpath_studio.ui import export_ui
 
         real_bulk_export = export_ui.bulk_export
 
@@ -821,8 +895,8 @@ class TestBulkExportFlow:
 
         from PIL import Image
 
-        from scanpath_studio import export
-        from scanpath_studio.file_citation import stamp
+        from scanpath_studio.figures import export
+        from scanpath_studio.figures.file_citation import stamp
 
         buffer = io.BytesIO()
         Image.new("RGBA", (120, 80), (31, 73, 122, 128)).save(
@@ -869,7 +943,7 @@ class TestBulkExportFlow:
                 assert smaller[path] == fast[path] == b"<svg/>"
 
     def test_the_html_files_choice_reaches_the_bundle(self, monkeypatch):
-        from scanpath_studio import export_ui
+        from scanpath_studio.ui import export_ui
 
         calls: list = []
         real_bulk_export = export_ui.bulk_export
@@ -901,8 +975,8 @@ class TestBulkExportFlow:
         error list opens by itself."""
         from contextlib import contextmanager
 
-        import scanpath_studio.animation_export as anim
-        import scanpath_studio.export as export_mod
+        import scanpath_studio.figures.animation_export as anim
+        import scanpath_studio.figures.export as export_mod
 
         @contextmanager
         def no_browser(enabled):
@@ -967,7 +1041,7 @@ class TestRecoveryCachePanelFlow:
         return _rerun(at, view=VIEW_DATA)
 
     def test_panel_reports_the_store_and_its_folder(self, tmp_path, monkeypatch):
-        from scanpath_studio import persistence
+        from scanpath_studio.dataio import persistence
 
         at = self._boot_local(tmp_path, monkeypatch)
         _clean(at, "cache panel:")
@@ -992,15 +1066,15 @@ class TestRecoveryCachePanelFlow:
         size and folder, and its own 🗑
         deletes its files — only after a confirmation, and only its files —
         and **Select dataset** stops offering it."""
-        from scanpath_studio import potec
-        from scanpath_studio.constants import POTEC_CHOICE
+        from scanpath_studio.dataio import potec
+        from scanpath_studio.shared.constants import POTEC_CHOICE
 
         folder = tmp_path / "downloads" / "PoTeC"
         tsv = folder / "eyetracking_data" / "scanpaths" / "reader1.tsv"
         tsv.parent.mkdir(parents=True)
         tsv.write_bytes(b"x" * 2048)
         (folder / "notes.txt").write_text("mine")
-        from scanpath_studio.persistence import save_state
+        from scanpath_studio.dataio.persistence import save_state
         from tests.test_persistence import _dataset
 
         save_state({"_datasets": {"Corpus": _dataset()}}, tmp_path / "cache")
@@ -1042,7 +1116,7 @@ class TestRecoveryCachePanelFlow:
     def test_a_loopback_run_names_the_computer_as_the_saved_location(
         self, tmp_path, monkeypatch
     ):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         monkeypatch.setattr(app, "server_bound_to_loopback", lambda: True)
         at = self._boot_local(tmp_path, monkeypatch)
@@ -1071,7 +1145,7 @@ class TestRecoveryCachePanelFlow:
         assert at.session_state["data_source_choice"] != SYNTHETIC_SOURCE
         assert "Cleared what was saved" in " ".join(str(t.value) for t in at.toast)
         # …and what is saved now is the fresh session's, not the old work.
-        from scanpath_studio import persistence
+        from scanpath_studio.dataio import persistence
 
         assert persistence.cache_status(tmp_path)["datasets"] == []
 
@@ -1089,7 +1163,7 @@ class TestRecoveryCachePanelFlow:
         """End to end: attach a table, refresh, and its field is still in the
         filter funnel. A fresh ``AppTest`` is a fresh
         browser session on the same machine, which is what a refresh is."""
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
         monkeypatch.setenv("SCANPATH_STUDIO_STATE_DIR", str(tmp_path))
@@ -1257,7 +1331,7 @@ class TestAddDatasetMenu:
         assert not any(b.key == "data_edit_current" for b in at.button)
 
     def test_editable_sample_and_manual_draft_are_independent(self):
-        from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE
+        from scanpath_studio.shared.constants import MANUAL_SAMPLE_CHOICE
 
         at = _boot(synthetic=True)
         _open_hand_drawn_sample(at, MANUAL_SAMPLE_CHOICE)
@@ -1313,7 +1387,7 @@ class TestAddDatasetMenu:
 
     @pytest.mark.parametrize("view", [VIEW_SCANPATH, VIEW_DATA])
     def test_draw_this_reading_opens_the_selected_example_reading(self, view):
-        from scanpath_studio.constants import EXAMPLE_CHOICE
+        from scanpath_studio.shared.constants import EXAMPLE_CHOICE
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params.update(
@@ -1435,7 +1509,7 @@ class TestAddDatasetMenu:
     def test_the_picker_lists_two_built_ins_beside_your_datasets(self):
         """Example study then Sample data, and the user's datasets; the
         hand-drawn samples are listed nowhere until a link opens one."""
-        from scanpath_studio.constants import DEMO_CHOICE, EXAMPLE_CHOICE
+        from scanpath_studio.shared.constants import DEMO_CHOICE, EXAMPLE_CHOICE
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.session_state["_datasets"] = {
@@ -1465,7 +1539,7 @@ class TestAddDatasetMenu:
         ],
     )
     def test_a_link_to_a_hand_drawn_sample_opens_and_lists_it(self, link, source):
-        from scanpath_studio.constants import DEMO_CHOICE
+        from scanpath_studio.shared.constants import DEMO_CHOICE
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params["source"] = link
@@ -1605,12 +1679,12 @@ class TestAuthoringEditorFlow:
 @pytest.mark.timeout(180)
 def test_co_animating_two_readings_of_one_text_renders():
     """Animate and Compare can replay two readings recorded on the same text."""
-    from scanpath_studio.session_keys import (
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.shared.session_keys import (
         PENDING_COMPARE_STATE_KEY,
         SINGLE_ANIMATE,
         SINGLE_COMPARE_TOGGLE,
     )
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
@@ -1651,7 +1725,7 @@ class TestCrossDatasetCompareFlow:
     """
 
     def test_comparing_against_another_dataset_renders(self):
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         assert not at.exception, at.exception
@@ -1680,11 +1754,11 @@ class TestCrossDatasetCompareFlow:
         )
 
     def test_upload_named_this_dataset_selects_its_own_reading(self):
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
-        from scanpath_studio.synthetic import (
+        from scanpath_studio.dataio.synthetic import (
             make_synthetic_fixations,
             make_synthetic_words,
         )
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         uploaded_trial = "only-in-upload"
@@ -1707,13 +1781,13 @@ class TestCrossDatasetCompareFlow:
 
     @pytest.mark.parametrize("custom_labels", [False, True], ids=["default", "custom"])
     def test_renamed_datasets_in_the_plotted_legend(self, monkeypatch, custom_labels):
-        from scanpath_studio import tabs
-        from scanpath_studio.constants import DATASET_ALIASES_KEY, DEMO_CHOICE
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
-        from scanpath_studio.synthetic import (
+        from scanpath_studio.dataio.synthetic import (
             make_synthetic_fixations,
             make_synthetic_words,
         )
+        from scanpath_studio.shared.constants import DATASET_ALIASES_KEY, DEMO_CHOICE
+        from scanpath_studio.ui import tabs
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         at = AppTest.from_file(APP_SCRIPT)
         figures = {}
@@ -1760,7 +1834,7 @@ class TestCrossDatasetCompareFlow:
         assert list(traces[b_label].x) == fixations["x"].tolist()
 
     def test_overlay_resolves_to_a_split_layout_without_losing_the_choice(self):
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         at.session_state["single_compare_toggle"] = True
@@ -1781,7 +1855,7 @@ class TestCrossDatasetCompareFlow:
         """The co-replay has no split layout and shows A alone, so its warning
         must not borrow the static figure's "shown side by side instead" (which
         the gate's reason does not carry)."""
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         at.session_state["single_compare_toggle"] = True
@@ -1797,14 +1871,14 @@ class TestCrossDatasetCompareFlow:
         # And 🔗 Share's snippet reproduces what is drawn — A alone — rather than
         # a co-animation (`trial_b=` / `--compare-participant`) the app just refused.
         state = at.session_state["_snippet_state"]
-        from scanpath_studio import code_snippet
+        from scanpath_studio.figures import code_snippet
 
         code = code_snippet.reproduction_code(code_snippet.SnippetSource(), state)
         assert "--animate" in code.cli and "--compare-participant" not in code.cli
         assert "sps.animate_scanpath(" in code.python and "trial_b=" not in code.python
 
     def test_bs_filters_do_not_disturb_the_main_pool(self):
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         at = _boot()
         at.session_state["single_compare_toggle"] = True
@@ -1833,8 +1907,8 @@ def test_raw_gaze_switch_left_on_can_be_turned_off_on_a_trial_without_samples():
     at a trial with no samples of its own. It stays live there while the
     dataset has samples elsewhere, so the warning above the plot can be
     dismissed by switching it off."""
-    from scanpath_studio.data import normalize
-    from scanpath_studio.synthetic import (
+    from scanpath_studio.dataio.data import normalize
+    from scanpath_studio.dataio.synthetic import (
         make_synthetic_fixations,
         make_synthetic_words,
     )

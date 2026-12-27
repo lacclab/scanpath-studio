@@ -16,8 +16,10 @@ import pandas as pd
 import pytest
 from plotly.io.json import to_json_plotly
 
-from scanpath_studio import api, data, plots, tabs
-from scanpath_studio.plots import (
+from scanpath_studio import api
+from scanpath_studio.dataio import data
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.plots import (
     _CONTROLS_SAFETY_PX,
     CONTROLS_MARGIN_PX,
     REPLAY_TOOLBAR_PX,
@@ -27,6 +29,7 @@ from scanpath_studio.plots import (
     replay_page,
     replay_page_box,
 )
+from scanpath_studio.ui import tabs
 
 NODE = shutil.which("node")
 HARNESS = Path(__file__).parent / "fixtures" / "replay_frames_harness.js"
@@ -131,7 +134,7 @@ def _as_written(frames) -> list:
 
 
 def test_replay_with_fixations_hidden():
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
 
     words, fixations = load_synthetic_data()
     pid, tid = fixations.iloc[0][["participant_id", "trial_id"]]
@@ -173,8 +176,8 @@ class TestTheBrowserGetsTheSameFrames:
     def test_compact_streamlit_frames_match_every_full_trace(
         self, dual, show_fixations, grow_and_fade, history, tmp_path
     ):
-        from scanpath_studio import plots, replay_frames
-        from scanpath_studio.synthetic import load_synthetic_data
+        from scanpath_studio.dataio.synthetic import load_synthetic_data
+        from scanpath_studio.figures import plots, replay_frames
 
         words, fixations = load_synthetic_data()
         other = fixations.iloc[:4].assign(
@@ -226,8 +229,8 @@ class TestTheBrowserGetsTheSameFrames:
 
     @needs_node
     def test_native_frame_template_keeps_full_fixation_opacity_on_a_sample_step(self):
-        from scanpath_studio import replay_frames
-        from scanpath_studio.synthetic import load_synthetic_data
+        from scanpath_studio.dataio.synthetic import load_synthetic_data
+        from scanpath_studio.figures import replay_frames
 
         words, fixes = load_synthetic_data()
         fig = api.animate_scanpath(
@@ -600,7 +603,7 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
         assert static_height == height + 12 + 32
 
     def test_a_first_replay_reserves_the_toolbar_not_the_band(self):
-        from scanpath_studio import loading
+        from scanpath_studio.ui import loading
 
         width, height = loading.estimate_plot_size(2560, 1440)
         assert loading.estimate_plot_size(2560, 1440, animation=True) == (

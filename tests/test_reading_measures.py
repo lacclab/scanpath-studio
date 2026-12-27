@@ -11,9 +11,14 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import data, uploads
-from scanpath_studio.data import READING_MEASURE_KEYS, normalize, propose_word_schema
-from scanpath_studio.data_fields import BROUGHT_MEASURES, TOTAL_SKIP, TableKind
+from scanpath_studio.dataio import data
+from scanpath_studio.dataio.data import (
+    READING_MEASURE_KEYS,
+    normalize,
+    propose_word_schema,
+)
+from scanpath_studio.dataio.data_fields import BROUGHT_MEASURES, TOTAL_SKIP, TableKind
+from scanpath_studio.ui import uploads
 from tests.conftest import editor_key, pin_view, rendered_keys
 
 
@@ -72,13 +77,13 @@ class TestTheMapping:
         assert "total_fixation_duration_ms" in out.columns
 
     def test_every_measure_is_a_corpus_measure(self):
-        from scanpath_studio.aggregation import MEASURES
+        from scanpath_studio.analysis.aggregation import MEASURES
 
         columns = {m.column for m in MEASURES.values() if m.per_word}
         assert {m.column for m in BROUGHT_MEASURES} | {TOTAL_SKIP} == columns
 
     def test_the_editor_seeds_stored_measures(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             _WORD_REMAP_CANON,
             _remap_proposed,
         )
@@ -128,7 +133,7 @@ class TestTotalSkip:
         assert TOTAL_SKIP not in out
 
     def test_it_is_offered_to_highlight_words(self):
-        from scanpath_studio.controls import highlight_column_options
+        from scanpath_studio.ui.controls import highlight_column_options
 
         assert TOTAL_SKIP in highlight_column_options(_normalized(_ia()))
 
@@ -162,7 +167,7 @@ class TestTotalSkip:
         assert out[TOTAL_SKIP].tolist() == [True, False]
 
     def test_a_dataset_saved_without_it_gets_it_on_restore(self, tmp_path):
-        from scanpath_studio.persistence import restore_state, save_state
+        from scanpath_studio.dataio.persistence import restore_state, save_state
 
         stored = _normalized(_ia()).drop(columns=TOTAL_SKIP)
         entry = {"words": stored, "fixations": pd.DataFrame(), "schemas": {}}
@@ -234,7 +239,7 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 @pytest.mark.timeout(240)
 class TestThePages:
     def test_the_add_screen_shows_the_measures_on_two_lines(self, monkeypatch):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
         from tests.conftest import APP_SCRIPT
 
         words, fixations = app.load_sample_data()
@@ -301,7 +306,7 @@ class TestTheKeepPicker:
         assert sorted(sources) == sorted(set(sources))
 
     def test_leftover_measures_are_not_kept_by_default(self, monkeypatch):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
         from tests.conftest import APP_SCRIPT
 
         words, fixations = app.load_sample_data()
@@ -410,7 +415,7 @@ def test_an_imported_blank_second_pass_is_zero_where_the_count_is_known():
     """Second pass is "fewer than two runs ⇒ 0" on the imported path too."""
     import pandas as pd
 
-    from scanpath_studio.data import _blank_unfixated_measures
+    from scanpath_studio.dataio.data import _blank_unfixated_measures
 
     df = pd.DataFrame(
         {

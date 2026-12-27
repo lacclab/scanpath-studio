@@ -15,23 +15,23 @@ from itertools import pairwise
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import (
-    api,
-    cli,
-    code_snippet,
-    corpora,
-    dataset_registry,
-    view_links,
+from scanpath_studio import api, cli
+from scanpath_studio.dataio import corpora
+from scanpath_studio.dataio.corpora import CORPORA
+from scanpath_studio.dataio.corpus_spec import (
+    NamedReadings,
+    PublicCorpus,
+    PublicDataset,
 )
-from scanpath_studio.citation import FORMATS, cite
-from scanpath_studio.corpora import CORPORA
-from scanpath_studio.corpus_spec import NamedReadings, PublicCorpus, PublicDataset
-from scanpath_studio.dataset_setup import (
+from scanpath_studio.dataio.experimental_setup import Provenance
+from scanpath_studio.figures import code_snippet, view_links
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.shared.citation import FORMATS, cite
+from scanpath_studio.ui import dataset_registry
+from scanpath_studio.ui.dataset_setup import (
     declared_screen_provenance,
     resolve_source_monitor,
 )
-from scanpath_studio.experimental_setup import Provenance
-from scanpath_studio.figure_mode import Mode
 
 EVERY_CORPUS = pytest.mark.parametrize("corpus", CORPORA, ids=lambda c: c.key)
 EVERY_DATASET = pytest.mark.parametrize(

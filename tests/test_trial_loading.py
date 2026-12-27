@@ -16,8 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from scanpath_studio import loading, page_scripts, tabs, tour, trial_picker
-from scanpath_studio.styles import get_app_css
+from scanpath_studio.ui import loading, page_scripts, tabs, tour, trial_picker
+from scanpath_studio.ui.styles import get_app_css
 
 ROOT = Path(__file__).resolve().parents[1]
 

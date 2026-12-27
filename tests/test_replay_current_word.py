@@ -2,7 +2,9 @@
 
 import pytest
 
-from scanpath_studio import api, plots, replay_frames, synthetic
+from scanpath_studio import api
+from scanpath_studio.dataio import synthetic
+from scanpath_studio.figures import plots, replay_frames
 
 
 def _compact(words, fixations, **options):

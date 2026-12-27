@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
 from tests.conftest import APP_SCRIPT, editor_key, widget_named
 
 
@@ -292,9 +292,9 @@ def test_new_dataset_starts_with_empty_history():
 
 
 def test_renaming_an_upload_preserves_undo_and_redo(monkeypatch):
-    from scanpath_studio import controls
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
-    from scanpath_studio.dataset_identity import forget_dataset_identity
+    from scanpath_studio.dataio.dataset_identity import forget_dataset_identity
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.ui import controls
 
     state = {
         "_datasets": {"local-key": {}},

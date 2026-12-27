@@ -5,12 +5,10 @@ Pull requests are tested on one newer Python, which accepts some defaults
 """
 
 import dataclasses
-import importlib
 import inspect
-import pkgutil
 from types import MappingProxyType
 
-import scanpath_studio
+from tests.package_modules import MODULE_FILES, load
 
 # Importing these runs the app.
 _ENTRY_SCRIPTS = frozenset({"__main__", "streamlit_entry"})
@@ -31,10 +29,10 @@ def _classes_in(owner: object, module: str, seen: set[type]):
 
 
 def _package_dataclasses():
-    for info in pkgutil.iter_modules(scanpath_studio.__path__):
-        if info.name in _ENTRY_SCRIPTS:
+    for name in MODULE_FILES:
+        if name in _ENTRY_SCRIPTS:
             continue
-        module = importlib.import_module(f"scanpath_studio.{info.name}")
+        module = load(name)
         for cls in _classes_in(module, module.__name__, set()):
             if dataclasses.is_dataclass(cls):
                 yield cls

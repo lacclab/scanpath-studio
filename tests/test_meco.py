@@ -14,17 +14,12 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import (
-    cli,
-    code_snippet,
-    corpora,
-    dataset_registry,
-    dataset_setup,
-    meco,
-    view_links,
-)
+from scanpath_studio import cli
 from scanpath_studio.api import RECORDED_SCREEN_ATTR
-from scanpath_studio.experimental_setup import Provenance
+from scanpath_studio.dataio import corpora, meco
+from scanpath_studio.dataio.experimental_setup import Provenance
+from scanpath_studio.figures import code_snippet, view_links
+from scanpath_studio.ui import dataset_registry, dataset_setup
 
 RELEASE = "l1_wave1"
 LINES = {1: ["The", "cat", "sat"], 2: ["It", "was", "fun"]}
@@ -190,6 +185,20 @@ class TestScreens:
         argv = ["render", "--meco", str(meco_root), "-p", "he_1", "-t", "he_1-1"]
         assert not cli.main([*argv, "-o", str(out)])
         assert '"range":[0,1024]' in out.read_text(encoding="utf-8")
+
+    def test_a_compared_reading_keeps_its_labs_screen(self):
+        """A Russian reader compared with the sample data is drawn on the
+        Russian lab's monitor, as B and as C."""
+        russian = {"source": "meco", "root": "data/MECO", "release": RELEASE}
+        code = sps.figure_code(
+            kind="comparison",
+            participant="l7_183",
+            trial="l7_183_2_1_1_Ele",
+            compare=("ru_1", "ru_1-1"),
+            compare_source_options=russian,
+            compare_extras=[{"trial": ("ru_2", "ru_2-1"), "source_options": russian}],
+        )
+        assert code.count("canvas_width=1600") == 2
 
 
 class TestReadings:

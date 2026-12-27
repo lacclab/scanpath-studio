@@ -23,15 +23,11 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
-from scanpath_studio import (
-    aggregation,
-    citation,
-    corpora,
-    corpus_figures,
-    figure_style,
-    onestop,
-)
+from scanpath_studio.analysis import aggregation
 from scanpath_studio.api import save_figure
+from scanpath_studio.dataio import corpora, onestop
+from scanpath_studio.figures import corpus_figures, figure_style
+from scanpath_studio.shared import citation
 
 
 def _figures_dir() -> Path:

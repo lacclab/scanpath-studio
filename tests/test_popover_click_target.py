@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 
-from scanpath_studio.styles import get_app_css
+from scanpath_studio.ui.styles import get_app_css
 
 
 def _css() -> str:

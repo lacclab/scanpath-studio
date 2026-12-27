@@ -31,7 +31,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import datasets
+from scanpath_studio.dataio import datasets
 from tests.multipleye_fixtures import OFF_X, OFF_Y, write_screen_config
 
 # --- The synthetic corpus ----------------------------------------------------
@@ -673,8 +673,8 @@ def test_stimulus_image_path_resolves_per_stimulus_and_page(full_tree):
 
 def test_app_resolves_the_trial_image_from_the_loaded_frames(full_tree):
     """The app's per-trial lookup finds a readable image for a trial."""
-    from scanpath_studio.plots import png_pixel_size
-    from scanpath_studio.tabs import _first_str
+    from scanpath_studio.figures.plots import png_pixel_size
+    from scanpath_studio.ui.tabs import _first_str
 
     words, _ = datasets.load_multipleye(full_tree, names="canonical")
     path = _first_str(_screen_rows(words, READER_A, LIT_P2), "image_path")
@@ -696,8 +696,8 @@ def test_missing_image_folder_yields_no_image_columns(bare_tree):
 
 def test_image_path_for_a_page_with_no_file_draws_nothing(full_tree):
     """A stamped path whose file is gone resolves to no image layer, not a crash."""
-    from scanpath_studio.plots import _image_to_data_uri
-    from scanpath_studio.tabs import _first_str
+    from scanpath_studio.figures.plots import _image_to_data_uri
+    from scanpath_studio.ui.tabs import _first_str
 
     (
         full_tree

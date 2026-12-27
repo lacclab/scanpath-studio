@@ -51,6 +51,7 @@ the trial summary table with its pencil, which are in Full.
 | **⇅** → **Sort trials by** | Reorder the trial list by a statistic (such as reading time), a participant, text or condition field, or a column of a metadata table you attached. |
 | **⇅** → **Descending** | Reverse that order. |
 | :material/filter_alt: → **Text** / **Participant** | Keep only these texts or participants. Empty keeps all. |
+| :material/filter_alt: → **Eye** | For data recorded from both eyes: show **Left**, **Right** or **Both**. The choice applies to the dataset's fixations and gaze samples in every view. |
 | :material/filter_alt: → *a field of your data* | Keep only trials with these values, or, for a number, in this range. |
 | :material/filter_alt: → **By participant** / **By trial** / **By text** | The same, for the columns of an attached metadata table. |
 | :material/filter_alt: → **Starred trials only** | Keep readings starred under **Whole trial**. To find individual screens, open **Data Management → Annotations** and choose **Starred screens only**. |
@@ -63,7 +64,25 @@ the trial summary table with its pencil, which are in Full.
 | :material/edit: → **Field colors** | Give a field a highlight color. Its **✕** puts it back to the default gray. |
 | :material/edit: → :material/refresh: **Refresh fields** | Check again which fields have one value per trial. |
 | **Screen** and its **◀ ▶** | On a trial recorded over several screens: the screen to show. |
-| :material/left_panel_open: **Data panel**, at the figure's top-left corner | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. **⌘+click** (Mac) or **Ctrl+click** (Windows, Linux) adds a fixation or word box to the selection, or takes it out again. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw. Both open the panel if it is closed, and the line above the table sums up the selection: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. **Annotate** below the summary flags or tags the picked rows; so does right-clicking a fixation or word in the figure. Annotated ones get a dashed outline on screen (orange when flagged, blue when only tagged) and **⚑** and **Tags** columns in the table. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
+| :material/left_panel_open: **Data panel**, at the figure's top-left corner | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. **⌘+click** (Mac) or **Ctrl+click** (Windows, Linux) adds a fixation or word box to the selection, or takes it out again. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw. Both open the panel if it is closed, and the line above the table sums up the selection: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and exported and copied figures, share links, code and settings files keep the marks unless you turn off **Include the selection** in **Export** or **Share**. In an export bundle, only the figure of the reading on screen has them. The selection stays when you switch tables or close the panel, and clears when you open another trial or screen. **Style the selection** (:material/format_paint:) opens the menu that sets the marks' shape and color. **Annotate** below the summary flags or tags the picked rows; so does right-clicking a fixation or word in the figure. Annotated ones get a dashed outline on screen (orange when flagged, blue when only tagged) and **⚑** and **Tags** columns in the table. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
+
+## On the plot { #on-the-plot }
+
+The zoom and full-screen buttons work on every view. They are at the plot's
+corner, or at the end of the replay controls, which appear above the plot while
+**Playback** is on.
+
+| Control | What it does |
+| --- | --- |
+| **−** and **+** | Zoom out or in. The text, markers and lines grow together, so the figure stays true to scale. You can also pinch, or scroll with ++ctrl++ or ++cmd++ held down. |
+| Drag, or scroll | Move around a zoomed plot. |
+| **↻** | Reset the zoom. |
+| **⛶** | Show the plot in full screen. Press ++esc++ to leave. |
+| Plot toolbar, shown when you point at the plot | Save the figure as a PNG. On the static figure, **Box select** and **Lasso select** pick fixations or word boxes, as described under **Data panel** above. |
+| **Play**, **Pause**, **Restart** | Play the replay, pause it, or go back to its start. |
+| **‹ ›** | Pause and step to the previous or next fixation, or gaze sample. When both can be stepped through, choose **Fixations** or **Gaze samples** in the list beside the arrows. |
+| **Replay time** slider | Drag to a moment in the reading. With the slider in focus, ++left++ and ++right++ step one frame. |
+| **Sampled preview** | Draw fewer samples of a long gaze trail while it plays. See [Playback settings](#animate-play-the-reading-as-a-video). |
 
 ## Plot controls
 
@@ -100,19 +119,37 @@ of the first sample and the first recorded fixation.
 Use **Switch to a single static plot** in the data panel to highlight selected
 rows. It stops playback and closes Compare.
 
+**Fixations without start times.** A replay plays each fixation at its recorded
+start time. When some or all are missing, the static figure stays, with a note
+that says how many. Choose **Replay with estimated times** to
+estimate them. The choice stays on until you turn off **Start times** →
+**Estimate missing ones** in Playback settings.
+
+When a reading has no start times, the estimate comes from the fixation
+durations: fixations play back to back, or with the pause you set under
+**Fixation gap (ms)**. When only some are missing, the recorded ones stay in
+place. A missing one between two recorded ones is placed by the durations, with
+the time left over shared equally between the pauses. Start times that are
+incomplete and out of order are not used. The replay labels each estimated
+time, and a note under it says how they were estimated.
+
+Estimated times are used only to play the replay. Your data does not change:
+the data panel and exported tables leave a missing start time blank, and no
+measure or chart uses an estimated one.
+
 For a saccades-only replay, open **Full**, leave **Saccades** on, and turn
 **Fixations** off. Each line appears when the reading reaches its next fixation.
-Turn on **Raw gaze** to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled **Tracking lost**, even when the whole selected window falls inside a blink. If the reading also has fixations, choose **Gaze samples** or **Fixations** beside the arrows. In a comparison, choose the reading whose samples you want to step through. When fixation onsets are missing, fixations play back to back from the first sample. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. **Heatmap** is available in static views. For playback and frame stepping from the
+Turn on **Raw gaze** to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled **Tracking lost**, even when the whole selected window falls inside a blink. If the reading also has fixations, choose **Gaze samples** or **Fixations** beside the arrows. In a comparison, choose the reading whose samples you want to step through. When a reading has no fixation onsets, they play only once you allow estimated times, from the first sample. Their alignment with the samples is then approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. **Heatmap** is available in static views. For playback and frame stepping from the
 keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback settings** in Full for these controls:
 
 | Control | What it does |
 | --- | --- |
 | **Speed** | How fast the video plays, from ×0.25 to ×8: ×1 is the participant's recorded pace, ×2 twice as fast, ×0.5 half as fast. |
-| **Autoplay** | Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. A computer set to reduce motion always waits for play. |
+| **Autoplay** → **Play on load** | Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. A computer set to reduce motion always waits for play. |
 | **Gaze history** | **Current point** shows the latest position. **Trail** shows the samples from the past 250 ms by default. **Full history** keeps every position reached so far. |
-| **Hold last point** | For **Current point**, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement. |
+| **Tracking gaps** → **Hold last point** | For **Current point**, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement. |
 | **Trail length (ms)** | Set the trail in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval. |
-| **Fade by age** | Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly. |
+| **Earlier samples** → **Fade by age** | Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly. |
 | **Current word** → **Highlight** | Highlight the assigned word in place until its fixation ends. The dot stays where the eye landed. Hide Fixations and Saccades to follow the words alone. The highlight clears in gaps and for unassigned fixations. It needs visible, unredacted word labels. In a comparison the word must match the displayed text and box. A brief fixation can fall between GIF or MP4 frames. Use HTML to follow each fixation or step through them. Use `v=2&tab=animation&highlight_current_word=1` in a link, `--animate --highlight-current-word` on the command line or `highlight_current_word=True` in Python. |
 | **Current fixation** → **Grow over its duration** | The current fixation starts small and reaches its full size when its duration has passed, so a long fixation visibly takes longer. Link: `v=2&grow_fixations=1`; command line: `--grow-fixations`; Python: `grow_fixations=True`. |
 | **Start size** | How small a growing fixation starts, as a share of its full size: 0.15 (the default) starts at 15 %. Link: `v=2&grow_start=0.3`; command line: `--grow-start 0.3`; Python: `grow_start=0.3`. |
@@ -120,8 +157,10 @@ keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback
 | **Faded opacity** | How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: `v=2&fade_opacity=0.5`; command line: `--fade-opacity 0.5`; Python: `fade_opacity=0.5`. |
 | **Fixation trail** → **Keep only the last** | Keep only the last few fixations before the current one, with their numbers and the saccades between them; older ones disappear as the reading moves on. It works with **Fade**, which then dims the ones kept. Link: `v=2&trail_fixations=1`; command line: `--trail-fixations`; Python: `trail_fixations=True`. |
 | **Fixations kept** | How many fixations before the current one stay drawn: 3 by default, 0 keeps only the current one. Link: `v=2&trail_length=5`; command line: `--trail-length 5`; Python: `trail_length=5`. |
-| **Duration** | For information only: the trial's reading time, and how long the video runs at this speed. |
-| **Smoothness** | How smooth the video is: **Coarse**, **Standard** or **Fine**. More frames play more smoothly but take longer to build. Moving either slider below makes it **Custom**. |
+| **Start times** → **Estimate missing ones** | Play fixations that have no recorded start time at an estimated one. Off by default. Link: `v=2&estimate_onsets=1`; command line: `--estimate-onsets`; Python: `estimate_onsets=True`. |
+| **Fixation gap (ms)** | With estimated times, for data without fixation start times: the pause between one fixation's end and the next one's start, 0 by default (back to back). Recorded start times never move, so it is off when they already place every fixation. Link: `v=2&fixation_gap_ms=30`; command line: `--fixation-gap-ms 30`; Python: `fixation_gap_ms=30`. |
+| Timing line, such as **Trial** 12.3 s · **Playback** 6.2 s | For information only: the trial's reading time, and how long the video runs at this speed. It says so when the time is estimated. |
+| **Smoothness** | How smooth the video is: **Coarse**, **Standard** or **Fine**. More frames play more smoothly but take longer to build. **Coarse** draws a frame every 300 ms of reading, up to 120 frames, **Standard** every 100 ms, up to 360, and **Fine** every 40 ms, up to 900. Moving either slider below makes it **Custom**. |
 | **Frame timing** → **Frame interval** | Reading time between frames, in ms. |
 | **Frame timing** → **Frame limit** | The maximum number of frames in the replay. For long trials, frames are spaced farther apart to stay within this limit. |
 | Frame count | Shows the number of frames in this replay and the reading time between them. |
@@ -140,10 +179,10 @@ Pick B in the [trial control bar](#trial-control-bar), above the plot. Its
 | Control | What it does |
 | --- | --- |
 | **Layout** | **Overlay** both scanpaths, or give each a panel, **Side by side** or **Top & bottom**. In **Animation**, the comparison is an overlay. |
-| **Overlay text** | Choose **Both**, **A** or **B**. During playback, **Both** uses A’s words. When screens, words or positions differ, the figure warns you. Choose **Stop playback and show side by side** to see each reading on its own stimulus. |
-| **Reading labels** → **Label A** / **Label B** | Each reading’s name in the comparison legend and above its panel in a split view, written with fields such as `{participant_id}`. Empty uses the automatic label. |
+| **Overlay text** (**Replay text** during playback) | Whose text and word boxes an overlay draws: **Both**, **A** or **B**. During playback, **Both** uses A’s. When screens, words or positions differ, the figure warns you. Choose **Stop playback and show side by side** to see each reading on its own stimulus. |
+| **Reading labels** → **Label A** / **Label B** (and **C**, **D**) | Each reading’s name in the comparison legend and above its panel in a split view, written with fields such as `{participant_id}`. Empty uses the automatic label. |
 | **Reading labels** → **Available fields** | The fields a label can use. |
-| **Trial arrows** | ◀ ▶ move both scanpaths at once. |
+| **Trial arrows** → **Step A and B together** | ◀ ▶ on either row move both scanpaths by one trial. |
 
 ### :material/palette: Presets, palette and saved presets { #design-presets-and-palette }
 
@@ -160,7 +199,7 @@ saved:
 | :material/palette: **My presets** | Your saved presets. Click one to apply it. Its :material/more_horiz: menu (or a right-click) applies, updates, renames, duplicates, exports or deletes it. |
 | :material/palette: **My presets** → :material/save: | Save the settings on screen as a named preset, to apply again later in one click. |
 | :material/palette: **My presets** → **Export** / **Import** | Download your presets as a file, or load a file of presets, to share a look with co-authors or move your presets to another computer. A preset in the file replaces yours of the same name. |
-| **Palette** | Choose **Colorblind-safe**, **Grayscale** for print, or **High contrast**. The swatches preview each palette’s colors. For a grayscale comparison, A has filled markers and solid lines, and B has hollow markers and dashed lines. |
+| **Palette** | Choose **Colorblind-safe**, **Grayscale** for print, or **High contrast**. The swatches preview each palette’s colors. You can still change the color of each layer in its own menu. For a grayscale comparison, A has filled markers and solid lines, and B has hollow markers and dashed lines. |
 
 ### :material/blur_on: Fixations
 
@@ -172,7 +211,7 @@ Click **Fixations** to edit the markers. The switch shows or hides them.
 | Control | What it does |
 | --- | --- |
 | **Color** | **One color** paints all fixations alike. A number such as duration uses a continuous scale. A category, such as a condition or a part of speech, keeps the same color in every trial of the dataset, even when filtering removes other categories. Up to 20 categories in the dataset get clearly different colors; with more, some colors are closer. The legend identifies missing values separately. |
-| color box | With **One color**: the fixation marker color. With a number column: the color scale. |
+| color box | With **One color**: the fixation marker color. With a number column: the color scale, with the same marks as in **Heatmap** → **Colors**. |
 | **Color range and color bar** → **Range** | When markers are colored by a number: the values at the two ends of the color scale. **Auto** fits each trial. |
 | **Marker appearance** → **Shape** | Choose the fixation marker shape: circle, square, diamond, triangle, cross, X, star, hexagon or heart. |
 | **Size** | Set the marker size range: the smallest and largest marker diameter, in px. |
@@ -181,11 +220,11 @@ Click **Fixations** to edit the markers. The switch shows or hides them.
 | **Opacity** | Set the fixation marker opacity. Lower it to see overlapping fixations. |
 | **Marker appearance** → **Outline** | Set the width (px) and color of the ring around each marker. A width of 0 draws none. |
 | **Color range and color bar** → **Show** | Show the color scale's bar, when markers are colored by a number. |
-| **Color range and color bar** → **Vertical** / **Horizontal**, **Angle**, **Size**, **Thickness**, **Length** | Set the bar's direction (right of the plot or below it), its tick-label angle and size, and its thickness and length. |
+| **Color range and color bar** → **Vertical** / **Horizontal**, **Angle**, **Size**, **Thickness**, **Length** | Set the bar's direction (right of the plot or below it), its tick-label angle and size, and its thickness and length. **Auto** sets the length for you. The heatmap and the raw gaze each have a color bar with settings of its own. |
 | **Fixation index** → **Show** | Number each fixation in reading order. |
 | **Fixation index** → color, **Size** | Choose the numbers' size in every view. For one scanpath, choose their color here. When comparing two scanpaths, each number uses its scanpath’s fixation color, including during replay. |
 | **Marker appearance** → **Number position** | Put each number above its fixation, inside it, or below it. |
-| **Position on the text** → **Snap to line** | Move each fixation up or down onto its line of text. Downloads use the illustration. |
+| **Position on the text** → **Snap** → **To line** | Move each fixation up or down onto its line of text. Downloads use the illustration. |
 | **Position on the text** → **Position** | Choose where on its line a snapped fixation sits. |
 
 ### :material/arrow_outward: Saccades
@@ -226,9 +265,10 @@ Recording setup. Click **Stimulus** to adjust the text or image for this figure.
 | **Text appearance** → **Font** | Choose the stimulus text font (typeface). *Other font…* takes any font name. |
 | **Text appearance** → **Color** → text color | Choose the stimulus text color. |
 | **Word highlights** → **Highlight words** | Highlight words in the stimulus text, such as the answer span. |
-| **Word highlights** → word column | Choose which words to highlight: a true/false word column, such as the critical span. **Never fixated** (`total_skip_flag`) marks the words the reader never fixated. It is listed when the Words table has a fixation count or a total fixation duration. A first-pass skip column, such as `IA_SKIP`, also marks words the reader came back to later. |
+| **Word highlights** → word column | Choose which words to highlight: a true/false word column, such as the critical span. **Never fixated** (`total_skip_flag`) marks the words the reader never fixated. It is listed when the Words table has a fixation count or a total fixation duration. A first-pass skip column, such as `IA_SKIP`, also marks words the reader came back to later. **Flagged words** and **Tagged words** mark the ones you [annotated](#annotation-highlights); **Tags** keeps to some tags. |
 | **Word highlights** → **Style** | **Mark text** changes the color of the selected words. **Mark border** outlines the span. Both have a color picker. **Underline** draws a line beneath each selected word in the current text color. A border can stay visible with text and ordinary word boxes hidden. Each split panel outlines its own stimulus. |
 | **Word highlights** → **Select highlighted AOIs** | Open the AOI table with the words flagged by the selected column. To give a continuous span a name, choose **Mark as phrase** below the table. |
+| **Word highlights** → **Selected** | How the words you pick in the figure or the data panel are marked: **Shade box**, **Mark text**, **Mark border** or **Underline**, and the color. |
 | **Word highlights** → **Passage phrases** | Select a saved phrase to underline it, choose **No phrase** to hide it or use **Select in AOIs** to see its rows. You can also open the AOI table and select the words yourself. |
 | **Stimulus image** → **Show** | Show the stimulus image, the screen as shown in the experiment, under the scanpath. |
 | **Stimulus image** → **File** | Upload a stimulus image (PNG, JPEG, GIF or WebP) to draw under the scanpath. It replaces the image for the selected reader, trial and screen, including in export bundles. Other screens keep their own images. Choosing a new file replaces the previous upload. Share links omit the file. |
@@ -262,9 +302,9 @@ The **Heatmap** switch shows where reading concentrated. Click **Heatmap** to ch
 | **Draw as** | Choose the heatmap style: **Word boxes** colors each word box, **Smoothed** blurs the fixations with a Gaussian. Compare always uses word boxes. |
 | **Smoothing and scale** → **Blur** | For **Smoothed**: how far each fixation spreads, in px. **Auto** picks it from the size of the data. |
 | **Measure** | Choose what the heatmap measures: total fixation duration (dwell time), or **Fixation count**. |
-| **Colors** | Choose the heatmap colors (color scale). |
+| **Colors** | Choose the heatmap colors (color scale). Most scales go steadily from light to dark or back, which suits amounts such as reading time. The menu marks those that don't: **Turbo** and **Spectral** (rainbow) and **RdBu** (two-sided). |
 | **Smoothing and scale** → **Scale** | Choose a linear or log heatmap scale. |
-| **Smoothing and scale** → **Range** | A word-box legend gives the reading’s dwell-time or count limits. Choose **Use this heatmap range for other trials** under the plot to keep those limits. Smoothed heatmaps scale to each figure’s peak. |
+| **Smoothing and scale** → **Range** | The values at the two ends of the color scale: dwell time (ms) or fixation count. **Auto** runs from 0 to the trial’s highest value. Set the range, or choose **Use this heatmap range for other trials** under the plot, to compare trials on one scale. With **Smoothed**, one fixation counts in full where it landed and fades with distance, and nearby fixations add up. |
 | **Opacity** | Set the heatmap opacity. **Auto** uses 0.5 for word boxes and 0.45 for smoothed. |
 | **Color bar** → **Show**, orientation, **Angle**, **Size**, **Thickness**, **Length** | Show the heatmap color bar, and set its orientation, label angle and size, thickness and length. |
 
@@ -280,9 +320,10 @@ The **Raw gaze** switch draws the recorded gaze samples. Click **Raw gaze** to s
 | **Sample color** | **By time** (the default) colors one reading’s samples by recorded time, or by sample order when timestamps are missing. **One color** draws every sample in the color you pick, which samples with neither timestamps nor an order always use. In Compare, each reading has its own color. |
 | **Dot size** | Set the raw gaze sample marker size. |
 | **Opacity** | Set the raw gaze sample opacity. |
+| **Color bar** → **Show**, orientation, **Angle**, **Size**, **Thickness**, **Length** | With **By time**: show the color bar, in seconds since the reading’s first sample, or in sample order when timestamps are missing. Set its orientation, label angle and size, thickness and length. A chart whose axis is already the time draws none. |
 | **Legend** → **Show** | Name the samples in the plot's legend. Off by default. In playback the entry stays through blinks and tracking loss. |
 
-To inspect samples from one reading, open **Axes → Axis layout**. Choose **Horizontal gaze position over recorded time**, **Vertical gaze position over recorded time**, or a recorded pupil measurement. These presets turn on **Raw gaze**. A recording without timestamps offers sample number on the horizontal axis.
+To inspect samples from one reading, open **Axes → Axis layout**. Choose the horizontal or vertical gaze position, the word number, or a recorded pupil measurement. The [table of layouts](#axis-layouts) lists them. These presets turn on **Raw gaze**.
 
 In the sample data, the clock starts at trial onset and each screen's samples start when the reader sees that screen. A sample with missing gaze coordinates has no pupil area either, so the pupil chart shows a gap there. The raw table and its exports keep those samples.
 
@@ -299,9 +340,50 @@ An **Active** label appears beside **Filters & highlights** when either reading 
 | **Keep this range across trials** | Keep that fixation range when you move to another trial. Off, it applies to this trial only, and the next trial shows all its fixations. |
 | **Short** / **Long** | Find fixations shorter or longer than the cutoff (80 ms and 800 ms by default). **Show** keeps the usual marker and **Highlight** changes its appearance. **Hide** removes the marker and skips the fixation in replay and fixation-index sequences. Replay lines connect the remaining fixations. Spatial saccade lines and heatmaps on static plots still use the hidden fixation. |
 | **Outside the text** | Highlight or hide fixations that land in no word box. |
-| **Near a blink** | Highlight or hide fixations at or next to a blink (needs a blink column). |
-| **Highlight markers** → shape and color | Choose the marker shape and color of each highlighted fixation kind. |
+| **Near a blink** | Highlight or hide fixations at or next to a blink (needs a blink column, or `blink_before` / `blink_after` flags: a blink comes right after / right before this fixation). |
+| **Flagged** / **Tagged** | Highlight or hide the fixations you flagged or tagged. **Tagged** takes every tag, or only the ones you choose. See [Highlight what you flagged or tagged](#annotation-highlights). |
+| **Highlight markers** → shape and color | Choose the marker shape and color of each highlighted fixation kind, and of the **Selected** fixations. An open shape goes around the fixation; a cross or star sits on it. |
 | **Saccades** → **Types** | Show only some saccade types, such as regressions or return sweeps. Empty draws all. Needs a word ID for each fixation, as for coloring saccades by type. |
+
+#### Highlight what you flagged or tagged { #annotation-highlights }
+
+A flag or tag puts a dashed outline on the fixation or word, on screen only. To
+have it in your exports too, with a shape and color you choose:
+
+1. Right-click a fixation or word and choose **Flagged for review** or **Add tags…**. To annotate several at once, select them and choose **Annotate**.
+2. For fixations, set **Flagged** or **Tagged** to **Highlight** in **Filters & highlights**. For words, choose **Flagged words** or **Tagged words** under **Stimulus** → **Word highlights** → **Highlight words**.
+
+The highlight applies to every trial, the replay, Compare and export bundles. In Compare, a scanpath from
+another dataset shows none. A Share link carries these settings but not the
+annotations, so the person who opens it sees their own. Send them the file from
+**Data Management** → **Annotations** → **Export**.
+
+=== "Python"
+
+    ```python
+    words, fixations = sps.add_annotations(words, fixations, "annotations.json")
+    fig = sps.plot_scanpath(
+        words,
+        fixations,
+        fixation_flags={
+            "flagged": {"mode": "Highlight"},
+            "tagged": {"mode": "Highlight", "tags": ["Review"]},
+        },
+        highlight_column="annotation_tags",
+        highlight_tags=["Review"],
+    )
+    ```
+
+=== "CLI"
+
+    ```bash
+    scanpath-studio render --words words.csv --fixations fixations.csv \
+        --annotations annotations.json \
+        --fixation-flags flagged=highlight \
+        --fixation-flags "tagged=highlight,tags=Review" \
+        --highlight-column annotation_tags --highlight-tags Review \
+        -o scanpath.png
+    ```
 
 ### Axes
 
@@ -311,12 +393,36 @@ Choose a chart preset, or set the X and Y fields individually. Open **Coordinate
 
 | Control | What it does |
 | --- | --- |
-| **Axis layout** | Plot horizontal or vertical screen position by fixation index or elapsed time, compare fixation index with elapsed time or duration, or plot fixation index by the word each fixation landed on. **Reverse horizontal axis** and **Reverse vertical axis** run a chart axis the other way, for example to put the first fixation at the top; the screen view keeps the stimulus as shown. **Connect fixations in order** joins each reading’s fixations in reading order on any chart, including with fixation markers hidden. **Hide** filters also apply to the line. On a position-over-time chart the line is a staircase, flat for each fixation’s duration, and each bar spans that duration. Zero is the trial’s first recorded onset, including when viewing a later screen or a narrower fixation window. |
+| **Axis layout** | Choose what the two axes show: the screen, or a chart from [this list](#axis-layouts). |
+| **Reverse horizontal axis** / **Reverse vertical axis** | Run a chart axis the other way, for example to put the first fixation at the top. The screen view keeps the stimulus as shown. |
+| **Layers** → **Connect fixations in order** | The name of the **Saccades** layer while the axes show a chart. It joins each reading’s fixations in reading order, also with the fixation markers hidden. **Hide** filters also apply to the line. On a position-over-time chart the line is a staircase, flat for each fixation’s duration, and each bar spans that duration. |
 | **Choose axis fields** → horizontal / vertical | Choose fixation fields or raw gaze measurements. For samples, try pupil size or gaze position against recorded time or sample number. Each layer draws the fields it contains. Screen Y increases downward. **Screen X and Y** restores the stimulus view. Static comparisons overlay both readings on one pair of axes, or use shared ranges in side-by-side or stacked panels. Each reading keeps its own elapsed-time origin. Animation uses screen coordinates. |
 | **Titles and ticks** | The **axis and legend text color**, on every view: a chart's axis titles and tick labels, legends and color bars (link `font_color=%23111111`, command line `--font-color '#111111'`, Python `font_color="#111111"`). On a chart: show or hide each axis title, or write your own (blank keeps the field's name); put the vertical title **Above the plot**, as one line over the tick labels, for a short chart; set the **tick step** in the axis's units (blank: automatic) and a **tick suffix** such as ` s`; and fix each axis's **range** in its units (**Auto** fits what is drawn). Link: `x_axis_title=Time&show_y_axis_title=1&y_axis_title_position=above&x_tick_step=1&x_tick_suffix=%20s&chart_x_range=0,3`; command line: `--x-axis-title Time --y-axis-title-position above --x-tick-step 1 --x-tick-suffix ' s' --chart-x-range 0 3` (`--y-axis-title ''` hides a title); Python: `x_axis_title="Time", y_axis_title_position="above", x_tick_step=1, x_tick_suffix=" s", chart_x_range=(0, 3)`. |
-| **Grid** → **Show** | Show a grid of screen coordinates, in px. |
-| **Grid spacing and labels** → interval | Set the grid spacing (interval), in px, or let **Auto** choose it. |
-| **Grid spacing and labels** → label size | Set the grid label (tick label) font size. |
+| **Coordinate grid** → **Show coordinate grid** | Show a grid of screen coordinates, in px. |
+| **Coordinate grid** → **Grid spacing and labels** | Set the **Distance between grid lines (px)**, or tick **Set spacing automatically**. |
+| **Coordinate grid** → **Grid spacing and labels** → **Grid label size (px)** | Set the grid label (tick label) font size. |
+
+#### Axis layouts { #axis-layouts }
+
+| Axis layout | What it charts |
+| --- | --- |
+| **Screen X and Y** | The reading on its stimulus, the default. |
+| **Horizontal position over time**, **Vertical position over time** | Where on the screen each fixation is, against the time since the trial's first fixation. |
+| **Word number over time** | Which word each fixation is on, against the same time. |
+| **Horizontal position by fixation index**, **Vertical position by fixation index** | Where on the screen each fixation is, in reading order. |
+| **Duration by fixation index**, **Elapsed time by fixation index** | How long each fixation lasts, or when it starts, in reading order. |
+| **Fixation index by word number** | When in the reading each word is fixated. |
+| **Horizontal gaze position**, **Vertical gaze position**, **Word number**, **Pupil area** or **Pupil diameter** *over recorded time* | The gaze samples, for the measurements your Raw gaze table has. Samples without timestamps are charted *by sample number*. |
+
+The fixation charts over time, and **Elapsed time by fixation index**, need
+recorded fixation start times. Their zero is the trial’s first recorded onset,
+also when you view a later screen or a narrower fixation window. The gaze sample
+charts use the samples' own timestamps.
+
+On a chart with word numbers, each gaze sample is drawn on the word whose box it
+falls in, and so is each fixation when the data has no Word ID column. Samples
+and fixations outside every word box, and fixations whose Word ID is blank, are
+not drawn.
 
 ![Vertical screen position by elapsed time for a sample-data reading](../../assets/screenshots/elapsed-reading-chart.jpg)
 
@@ -330,21 +436,21 @@ Open **Screen & framing**, **Title & labels**, **Hover fields**, or **Legends**.
 
 | Control | What it does |
 | --- | --- |
-| **Screen & framing** → **Background** | Choose the figure background color. |
+| **Screen & framing** → **Plot background**, **Background color** | Choose the figure background: white, light gray, gray, black or a color of your own. |
 | **Crop to data** | Crop (zoom) the figure to the part of the screen with data, instead of the whole screen. |
-| **Margins and border color** → crop margin | Set the crop margin: the space around the data when cropping. **Auto** uses 5% of the data's width and height, at least 20 px. |
+| **Margins and border color** → **Crop margin (px)** | Set the crop margin: the space around the data when cropping. **Set crop margin automatically** uses 5% of the data's width and height, at least 20 px. |
 | **Axis range** → **X**, **Y** | Set the part of the screen each axis shows, in screen pixels, instead of the whole screen or the crop: X from left to right, Y from top to bottom. Untick **Auto** and drag the range or type its ends, which may lie past the screen. **Auto** puts the axis back to following **Crop to data**. The same range applies to every trial, the replay and Compare; reading charts ignore it. Link: `x_range=100,900&y_range=50,400`; command line: `--x-range 100 900 --y-range 50 400`; Python: `x_range=(100, 900), y_range=(50, 400)`. |
-| **Show plot border**, **Margins and border color** | Show a 1 px border around the plot area, and choose its color. It marks the edge of the screen, or, with **Crop to data**, the edge of the cropped area. |
-| **Illustration label** → **When to show the label** | Choose when the figure carries an *Illustration* note, saying it does not show the recorded positions. **Auto** adds it when a setting changes the geometry or the data (such as snapping fixations to a line or drawing saccades as arcs), **Show** always, **Hide** never. |
+| **Show plot border**, **Margins and border color** → **Border color** | Show a 1 px border around the plot area, and choose its color. It marks the edge of the screen, or, with **Crop to data**, the edge of the cropped area. |
+| **Illustration label** → **When to show the label** | Choose when the figure carries an *Illustration* note, saying it does not show the recorded positions. **Automatically** adds it when a setting changes the geometry or the data (such as snapping fixations to a line or drawing saccades as arcs), **Always** adds it to every figure, and **Never** leaves it out. |
 | **Illustration label** → **Label text** | Write the *Illustration* label's text. Empty writes "Illustration ·" followed by the reasons. |
 | **Show title**, title text and **Text size and color** | Add a figure title above the plot, and set its font size. `{field}` inserts a value of the trial. |
 | **Show caption**, caption text and **Text size and color** | Add a figure caption below the plot, and set its font size and color. `{field}` works here too. |
-| **Credit** → **Show** | Add a small *Made with Scanpath Studio* line under the plot. |
+| **Add “Made with Scanpath Studio” below the plot** | Add a small *Made with Scanpath Studio* line under the plot. |
 | **Hover fields** → **Fields on a word** / **Fields on a fixation** | Choose the hover fields: what the tooltip shows when the mouse is over a word or a fixation. |
 | **Legends** → **Show on the figure** | Show or hide each legend the figure draws: **Compare (A/B)**, **Saccade types**, **Fixation colors**, **Fixation sizes** or **Text highlight**. The fixation size legend starts hidden. Select **Fixation sizes** to include it in a saved figure. |
-| **Legend position and style** → **Position** | Choose the legend position: a corner, the middle of an edge, or down a side, outside or inside the plot. |
-| **Legend position and style** → **Arrangement** | Choose the legend arrangement: **Stacked** or **Side by side**. |
-| **Legend position and style** → **Text size** | Set the legend text (font) size, in px. Empty uses the figure's text size. |
+| **Legend position and style** → position | Choose the position of each legend: a corner, the middle of an edge, or down a side, outside or inside the plot. |
+| **Legend position and style** → arrangement | Choose the arrangement of each legend: **Auto**, **Stacked** or **Side by side**. |
+| **Legend position and style** → text size | Set the legend text (font) size, in px. Empty uses the figure's text size. |
 
 ### :material/restart_alt: Reset
 
@@ -365,7 +471,7 @@ Changing datasets starts a fresh history. A trial-specific fixation window drops
 <a class="sps-ctl sps-ctl--wide" href="../../../assets/screenshots/controls/compare-row.webp" title="Open full size"><img src="../../../assets/screenshots/controls/compare-row.webp" alt="The trial control bar in Compare: scanpath A's row, and B's under it" loading="lazy"></a>
 
 With **Compare** on, scanpath B gets a second row in the trial control bar, and
-several menus split into a **Scanpath A** and a **Scanpath B** group.
+several menus split into a group for each scanpath: **Scanpath A**, **Scanpath B**, and **C** and **D** when you add them.
 
 | Control | What it does |
 | --- | --- |
@@ -376,12 +482,12 @@ several menus split into a **Scanpath A** and a **Scanpath B** group.
 | **Add scanpath C**, then **D** | Compare up to four scanpaths. Each added row is laid out as B's: its own dataset, trial, slider, **◀ ▶**, screen, **⇅** and :material/filter_alt:; **✕** removes it. C and D take the palette's third and fourth colors. A Share link and a settings file keep their readings. |
 | **⇅** on B's, C's or D's row | Sort that scanpath's trial list, apart from the others. The default, **Same text, then same participant**, lists trials of A's text first, then A's participant, then the rest. You can also sort by any field, as on A's row. |
 | :material/filter_alt: on B's, C's or D's row | Filter that scanpath's trials, apart from the others. |
-| **Layers** → **Fixations** → **Scanpath A / B** → **Color**, **Size**, **Opacity** | Choose each scanpath's fixation marker color, size range and opacity. When the markers are colored by a column, **Color** becomes **Outline**. |
-| **Layers** → **Saccades** → **Scanpath A / B** → **Color**, **Style**, **Width** | Choose each scanpath's saccade line color, style and width. |
-| **Layers** → **Word boxes** → **Scanpath A / B** → **Line**, **Fill** | Choose each scanpath's word box outline and fill colors and opacities. |
-| **Layers** → **Heatmap** → **Scanpath A / B** → **Colors** | Choose each scanpath's heatmap colors (color scale). |
-| **Layers** → **Raw gaze** → **Scanpath A / B** → **Color** | Choose each scanpath's raw gaze sample color. |
-| **Layers** → **Filters & highlights** → **Reading B** | Set scanpath B's fixation range, fixation highlights and saccade types. |
+| **Layers** → **Fixations** → **Scanpath A** to **D** → **Color**, **Size**, **Opacity** | Choose each scanpath's fixation marker color, size range and opacity. When the markers are colored by a column, **Color** becomes **Outline**. |
+| **Layers** → **Saccades** → **Scanpath A** to **D** → **Color**, **Style**, **Width** | Choose each scanpath's saccade line color, style and width. |
+| **Layers** → **Word boxes** → **Scanpath A** to **D** → **Line**, **Fill** | Choose each scanpath's word box outline and fill colors and opacities. |
+| **Layers** → **Heatmap** → **Scanpath A** to **D** → **Colors** | Choose each scanpath's heatmap colors (color scale). |
+| **Layers** → **Raw gaze** → **Scanpath A** to **D** → **Color** | Choose each scanpath's raw gaze sample color. |
+| **Layers** → **Filters & highlights** → **Reading A** to **Reading D** | Set each scanpath's fixation range, its fixation rules (show, highlight or hide) and its saccade types. The shape and color of the highlight markers are the same for all of them. |
 
 ## Under the plot
 

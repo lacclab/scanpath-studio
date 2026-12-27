@@ -15,8 +15,8 @@ import desktop_update
 import pytest
 import truststore
 
-from scanpath_studio import progress, updates
-from scanpath_studio.build_info import BuildInfo, from_describe
+from scanpath_studio.shared import progress, updates
+from scanpath_studio.shared.build_info import BuildInfo, from_describe
 
 RELEASE = BuildInfo("0.35.0", "0.35.0")
 DEV = from_describe("v0.35.0-3-g8f18219")
@@ -203,7 +203,7 @@ def test_a_git_install_reinstalls_from_its_own_url():
 def test_fork_update_uses_its_requested_ref_and_package_directory(ref):
     import json
 
-    from scanpath_studio.build_info import read_vcs_install
+    from scanpath_studio.shared.build_info import read_vcs_install
 
     url = "https://example.org/lab/fork.git"
     vcs = {"vcs": "git", "commit_id": "abc1234" + "a" * 33}
@@ -224,7 +224,7 @@ def test_fork_update_uses_its_requested_ref_and_package_directory(ref):
 def test_an_install_pinned_to_a_commit_explains_how_to_change_it(ref):
     import json
 
-    from scanpath_studio.build_info import read_vcs_install
+    from scanpath_studio.shared.build_info import read_vcs_install
 
     direct = json.dumps(
         {
@@ -290,6 +290,7 @@ def test_a_computer_with_no_desktop_build_is_told_so(monkeypatch):
         ("darwin", "arm64", "ScanpathStudio-macos-arm64.dmg"),
         ("darwin", "x86_64", None),
         ("win32", "AMD64", "ScanpathStudio-windows-x86_64-setup.exe"),
+        ("win32", "ARM64", "ScanpathStudio-windows-x86_64-setup.exe"),
         ("linux", "x86_64", "ScanpathStudio-linux-x86_64.tar.gz"),
         ("linux", "aarch64", None),
     ],
@@ -319,7 +320,7 @@ def test_a_failed_check_is_a_result_not_an_exception():
 
 def test_the_api_reports_the_build_and_checks(monkeypatch):
     import scanpath_studio as sps
-    from scanpath_studio.build_info import build_info
+    from scanpath_studio.shared.build_info import build_info
 
     assert sps.version_info() == build_info()
     assert {"version_info", "check_for_updates"} <= set(sps.__all__)
@@ -332,14 +333,14 @@ def test_the_api_reports_the_build_and_checks(monkeypatch):
 
 
 def _about_script():
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     app._about_dialog()
 
 
 def _local_run(monkeypatch, tag="v99.0.0"):
     """About on a loopback server, with GitHub answering `tag`."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     monkeypatch.setattr(app, "server_bound_to_loopback", lambda: True)
     monkeypatch.setattr(updates, "latest_release", lambda timeout=5.0: _latest(tag)())
@@ -363,7 +364,7 @@ def test_about_offers_check_for_updates_on_a_local_run(monkeypatch):
 def test_about_names_the_release_and_identifies_the_exact_dev_build(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     monkeypatch.setattr(app, "build_info", lambda: DEV)
     at = AppTest.from_function(_about_script).run()
@@ -396,7 +397,7 @@ def test_about_says_when_this_is_the_latest(monkeypatch):
 def test_about_has_no_update_check_on_a_hosted_server(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     monkeypatch.setattr(app, "server_bound_to_loopback", lambda: False)
     at = AppTest.from_function(_about_script).run()
@@ -461,7 +462,7 @@ def test_about_without_the_desktop_updater_says_nothing_of_an_update(monkeypatch
     # A pip install, a checkout and the hosted demo don't ship the updater.
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     _local_run(monkeypatch)
     monkeypatch.setattr(app, "desktop_update", None)
@@ -479,7 +480,7 @@ def test_about_without_the_desktop_updater_says_nothing_of_an_update(monkeypatch
 def test_a_copy_without_the_desktop_updater_cannot_update_itself(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     _desktop_about(monkeypatch)
     monkeypatch.setattr(app, "desktop_update", None)
@@ -491,7 +492,7 @@ def test_a_copy_without_the_desktop_updater_cannot_update_itself(monkeypatch):
 
 
 def test_without_the_updater_about_says_what_the_updater_says_outside_the_app():
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     assert desktop_update.refusal(_desktop_update_check(), None) == (
         app.NO_DESKTOP_UPDATER
@@ -620,7 +621,7 @@ def _about_with_last_update(monkeypatch, result, build, at=None):
     """About, with the helper's record of an update from v0.35.0 to v0.36.0."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     _local_run(monkeypatch)
     status, reason = result
@@ -646,7 +647,7 @@ def test_about_lets_the_last_update_go_after_a_week(monkeypatch, days_ago, shown
 
 
 def _about_script_in_a_run():
-    from scanpath_studio import app, loading
+    from scanpath_studio.ui import app, loading
 
     # The app runs each script inside run_scope, which ends a cancelled run.
     with loading.run_scope():
@@ -673,7 +674,7 @@ def test_cancelling_an_update_changes_nothing_and_does_not_quit(monkeypatch):
 
 
 def test_the_update_cards_cancel_stops_the_update_task():
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     key = ("desktop_update", "a session")
     with progress.task(key, title="Updating to v99.0.0"):

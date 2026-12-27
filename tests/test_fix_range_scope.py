@@ -21,7 +21,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import controls
+from scanpath_studio.ui import controls
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -48,7 +48,7 @@ def _slider_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import _render_fix_range_slider
+    from scanpath_studio.ui.controls import _render_fix_range_slider
 
     spec = st.session_state["_trial_spec"]
     n = spec["n"]
@@ -158,7 +158,7 @@ def test_a_later_screen_is_not_stamped_as_an_illustration():
     ``tabs`` derives ``full_fixation_range`` from the same displayed frame, so
     this pins the window and the full range to one index space.
     """
-    from scanpath_studio.illustration import illustration_reasons
+    from scanpath_studio.analysis.illustration import illustration_reasons
 
     at = AppTest.from_function(_slider_app)
     window = _run_on_trial(at, "p1", "t1", 70, start=509, screen="question_10131")
@@ -304,19 +304,19 @@ class TestTheWindowSaysSo:
     """A window that hides fixations is announced above the plot."""
 
     def test_full_range_says_nothing(self):
-        from scanpath_studio.tabs import _fix_window_note
+        from scanpath_studio.ui.tabs import _fix_window_note
 
         assert _fix_window_note((1, 9), (1, 9)) == ""
         assert _fix_window_note(None, (1, 9)) == ""
 
     def test_a_narrowed_single_trial(self):
-        from scanpath_studio.tabs import _fix_window_note
+        from scanpath_studio.ui.tabs import _fix_window_note
 
         note = _fix_window_note((3, 3), (1, 9))
         assert note.startswith("Showing only fixation 3 of 1–9")
 
     def test_compare_names_the_scanpath(self):
-        from scanpath_studio.tabs import _fix_window_note
+        from scanpath_studio.ui.tabs import _fix_window_note
 
         assert _fix_window_note((1, 9), (1, 9), (1, 1), (1, 2)).startswith(
             "Scanpath B shows fixation 1 of 1–2"

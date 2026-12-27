@@ -24,9 +24,9 @@ function createEditor(parentElement) {
     };
     const point = e => {
         const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-        return { x: tenth(p.x), y: tenth(p.y) };
+        return { x: Math.round(p.x), y: Math.round(p.y) };
     };
-    const within = (...size) => (x, y) => onCanvas(state.drawing, { x: tenth(x), y: tenth(y) }, ...size);
+    const within = (...size) => (x, y) => onCanvas(state.drawing, { x: Math.round(x), y: Math.round(y) }, ...size);
 
     const refresh = () => {
         // A press holds on to what it picked up. Draw the answer after it.
@@ -267,7 +267,7 @@ function createEditor(parentElement) {
             if (ev.key === 'Enter' || ev.key === ' ') {
                 ev.preventDefault();
                 if (state.mode === 'edit') inspect(w.word_id);
-                else emit({ type: 'add', x: w.x + w.width / 2, y: w.y + w.height / 2,
+                else emit({ type: 'add', ...centerOf(w),
                     duration_ms: state.data.default_duration_ms });
             } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
                 ev.preventDefault();
@@ -435,7 +435,8 @@ function createEditor(parentElement) {
         return {
             from,
             x: x + (across === 'right' ? width : 0), y: y + (down === 'bottom' ? height : 0),
-            at: corner ? (x, y) => withEdges(state.drawing, from, { [across]: x, [down]: y })
+            at: corner ? (x, y) => withEdges(state.drawing, from,
+                { [across]: Math.round(x), [down]: Math.round(y) })
                 : (x, y) => ({ ...from, ...move(x, y) }),
             move: box => { boxes.get(word_id).move(box); tables.follow('word', word_id, box); },
             drop: box => {

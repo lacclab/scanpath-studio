@@ -174,19 +174,30 @@ def layout_problems(
     return [f"Too wide for the canvas: word {ids}{suffix}."]
 
 
+def _word_centers(words: pd.DataFrame) -> pd.DataFrame:
+    """The ``x``, ``y`` of the whole pixel nearest each word's center, by word ID.
+    Halves go up, as in the canvas's ``centerOf``."""
+    centers = {
+        "x": np.floor(words["x"] + words["width"] / 2 + 0.5),
+        "y": np.floor(words["y"] + words["height"] / 2 + 0.5),
+    }
+    return pd.DataFrame(centers).set_index(words["word_id"].astype(int))
+
+
 def default_events(words: pd.DataFrame | None = None) -> pd.DataFrame:
     """Return one stable, centered fixation per word as the authoring seed, or
     an empty table without words."""
     if words is None or words.empty:
         return pd.DataFrame({key: pd.Series(dtype="float64") for key in EVENT_COLUMNS})
     ids = pd.Series(range(1, len(words) + 1), dtype="int64")
+    centers = _word_centers(words).reset_index()
     return pd.DataFrame(
         {
             "fixation_id": ids,
             "order_in_trial": ids,
-            "word_id": words["word_id"].astype(int).reset_index(drop=True),
-            "x": (words["x"] + words["width"] / 2).reset_index(drop=True),
-            "y": (words["y"] + words["height"] / 2).reset_index(drop=True),
+            "word_id": centers["word_id"],
+            "x": centers["x"],
+            "y": centers["y"],
             "duration_ms": DEFAULT_DURATION_MS,
         },
         columns=EVENT_COLUMNS,
@@ -385,8 +396,8 @@ def _moved_with_words(
                 order,
                 order,
                 int(word_ids[word]) if hits.any() else None,
-                round(float(x + across[word]), 1),
-                round(float(y + down[word]), 1),
+                float(round(x + across[word])),
+                float(round(y + down[word])),
                 int(duration),
             )
         )
@@ -573,10 +584,10 @@ def place_on_words(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     frame[["x", "y"]] = frame[["x", "y"]].apply(pd.to_numeric, errors="coerce")
     if words.empty or not frame[["x", "y"]].isna().any(axis=None):
         return frame
-    boxes = words.set_index(words["word_id"].astype(int))
+    centers = _word_centers(words)
     targets = pd.to_numeric(frame["word_id"], errors="coerce")
-    for start, size in (("x", "width"), ("y", "height")):
-        frame[start] = frame[start].fillna(targets.map(boxes[start] + boxes[size] / 2))
+    for field in ("x", "y"):
+        frame[field] = frame[field].fillna(targets.map(centers[field]))
     return frame
 
 
@@ -847,11 +858,7 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
     frame = reconcile_event_table(events)
     centers = pd.DataFrame(columns=["x", "y"])
     if not words.empty:
-        centers = words.set_index(words["word_id"].astype(int))[
-            ["x", "y", "width", "height"]
-        ].copy()
-        centers["x"] = centers["x"] + centers["width"] / 2
-        centers["y"] = centers["y"] + centers["height"] / 2
+        centers = _word_centers(words)
 
     frame = frame.assign(
         _order=frame["order_in_trial"].map(_positive_int),

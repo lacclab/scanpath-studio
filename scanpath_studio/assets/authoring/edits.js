@@ -37,6 +37,11 @@ const withEdges = ({ canvas_width, canvas_height, min_word_size: least }, box, e
     return { x: tenth(left), y: tenth(top), width: tenth(right - left), height: tenth(bottom - top) };
 };
 
+/* Positions set on the canvas are whole pixels. One typed in a table keeps its
+   decimals. */
+const centerOf = ({ x, y, width, height }) =>
+    ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
+
 const newFixation = (id, word_id, x, y, duration_ms) =>
     ({ fixation_id: id, order_in_trial: id, word_id, x, y, duration_ms });
 
@@ -70,7 +75,7 @@ function applyEdit(drawing, edit) {
         events = [];
     } else if (edit.type === 'one_per_word') {
         events = words.map((w, i) => newFixation(i + 1, w.word_id,
-            w.x + w.width / 2, w.y + w.height / 2, drawing.default_duration_ms));
+            centerOf(w).x, centerOf(w).y, drawing.default_duration_ms));
     } else if (edit.type === 'place_word') {
         const after = words.map(w => w.word_id === edit.word_id
             ? { ...w, ...boxOnCanvas(drawing, edit) } : w);

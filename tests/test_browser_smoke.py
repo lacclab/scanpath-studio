@@ -2402,6 +2402,8 @@ def test_draw_canvas_dragging_a_fixation_always_moves_it(drawing_page, mode, hol
     sync_api.expect(_fixation_word(page, 2)).to_have_text("–")
     for order in (1, 2):
         _shows(_fixation_field(page, order, "Duration (ms)"), 220)
+        for side in ("X", "Y"):
+            assert _fixation_field(page, order, side).input_value().isdigit()
     for marker, place in zip((first, second), placed, strict=True):
         assert _marker_center(marker) == pytest.approx(place, abs=1)
     assert canvas.locator(".fixation").count() == 2
@@ -2462,6 +2464,8 @@ def test_draw_canvas_word_box_is_resized_by_its_corner(drawing_page):
     after = word.bounding_box()
     assert after["x"] == pytest.approx(before["x"] - 10, abs=1)
     assert after["height"] == pytest.approx(before["height"] + 30, abs=1)
+    for side in ("Left", "Bottom"):
+        assert _word_field(page, 3, side).input_value().isdigit()
     # The opposite corner stays.
     _shows(_word_field(page, 3, "Right"), 239)
     _shows(_word_field(page, 3, "Top"), 70)

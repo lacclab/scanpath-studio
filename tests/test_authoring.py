@@ -35,6 +35,9 @@ def test_authored_geometry_uses_word_top_left_and_fixation_centres():
     events = default_events(words)
     assert events.iloc[0]["x"] == words.iloc[0]["x"] + words.iloc[0]["width"] / 2
     assert events.iloc[0]["y"] == words.iloc[0]["y"] + words.iloc[0]["height"] / 2
+    # A center between two pixels goes to the next whole one.
+    between = default_events(words.assign(width=25.0, y=70.4))
+    assert between.iloc[0][["x", "y"]].tolist() == [83, 80]
     assert events["fixation_id"].tolist() == [1, 2]
     assert events["order_in_trial"].tolist() == [1, 2]
 
@@ -129,8 +132,8 @@ def test_blank_xy_uses_the_optional_target_word_centre():
     events = default_events(words)
     events.loc[0, ["x", "y"]] = [None, None]
     fixation = authored_fixations(words, events).iloc[0]
-    assert fixation["x"] == words.iloc[0]["x"] + words.iloc[0]["width"] / 2
-    assert fixation["y"] == words.iloc[0]["y"] + words.iloc[0]["height"] / 2
+    # The word is 65 px wide, so its center is half a pixel to the left.
+    assert fixation[["x", "y"]].tolist() == [103, 86]
 
 
 def test_a_word_number_read_as_text_can_be_reassigned_and_cleared():

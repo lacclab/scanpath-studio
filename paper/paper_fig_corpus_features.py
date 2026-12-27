@@ -19,11 +19,11 @@ from paper_fig_workflow import WIDTH, _carlito, _figures_dir, _panel_page
 from wordfreq import zipf_frequency
 
 import scanpath_studio as sps
-from scanpath_studio import aggregation
-from scanpath_studio.animation_export import KALEIDO_LOCK, chromium_browser_path
-from scanpath_studio.corpus_figures import CORRELATION_ANNOTATION
-from scanpath_studio.dataset_overview import text_characteristics
-from scanpath_studio.file_citation import stamp
+from scanpath_studio.analysis import aggregation
+from scanpath_studio.dataio.dataset_overview import text_characteristics
+from scanpath_studio.figures.animation_export import KALEIDO_LOCK, chromium_browser_path
+from scanpath_studio.figures.corpus_figures import CORRELATION_ANNOTATION
+from scanpath_studio.figures.file_citation import stamp
 
 DATA = Path(__file__).resolve().parent / "corpus_texts"
 #: The question that `static_views/` also holds.

@@ -17,7 +17,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.aggregation import (
+from scanpath_studio.analysis.aggregation import (
     DATASET_COLUMN,
     MEASURES,
     available_measures,
@@ -26,13 +26,13 @@ from scanpath_studio.aggregation import (
     narrow_dataset,
     resolve_group_spec,
 )
-from scanpath_studio.analysis_recipe import (
+from scanpath_studio.analysis.analysis_recipe import (
     analysis_choices,
     build_analysis_recipe,
     group_definition,
 )
-from scanpath_studio.constants import EXAMPLE_CHOICE
-from scanpath_studio.corpus_datasets import _filter_key
+from scanpath_studio.shared.constants import EXAMPLE_CHOICE
+from scanpath_studio.ui.corpus_datasets import _filter_key
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 #: The example study's readers, split into two studies that read the same texts.
@@ -403,7 +403,7 @@ def test_adding_a_dataset_splits_the_groups_by_dataset():
 @pytest.mark.timeout(300)
 def test_a_two_dataset_table_replays_through_the_api_and_the_cli(monkeypatch, tmp_path):
     """The app's two downloads are the oracle: the recipe and the table."""
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     captured = {}
 

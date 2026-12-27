@@ -33,11 +33,11 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.csv as arrow_csv
 
-from scanpath_studio import data
+from scanpath_studio.dataio import data
 
 PRODUCTION = data._read_delimited
 ENGINES = ("production", "arrow", "guarded")
-SAMPLE = Path(data.__file__).parent / "sample_data"
+SAMPLE = Path(data.__file__).parents[1] / "sample_data"
 
 
 def restore_strings(frame: pd.DataFrame, plan: data.ReadPlan) -> None:

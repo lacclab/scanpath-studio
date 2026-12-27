@@ -14,16 +14,18 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, measures, plots
-from scanpath_studio.data import (
+from scanpath_studio import api
+from scanpath_studio.analysis import measures
+from scanpath_studio.dataio.data import (
     DURATION_MISSING,
     shareable_frame,
     synthesized_onset_mask,
     table_kind_of_columns,
 )
-from scanpath_studio.export import pattern_fields
-from scanpath_studio.figure_fields import FigureSettings
-from scanpath_studio.readings import compute_trial_stats
+from scanpath_studio.dataio.readings import compute_trial_stats
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.export import pattern_fields
+from scanpath_studio.figures.figure_fields import FigureSettings
 
 WORDS = pd.DataFrame(
     {
@@ -224,8 +226,8 @@ def test_a_screen_clock_tie_is_not_broken_by_the_shortest_duration():
 
 
 def test_an_incomplete_duration_is_not_a_trial_total():
-    from scanpath_studio import tabs
-    from scanpath_studio.trial_filters_ui import SUMMARY_CHIP_FIELDS
+    from scanpath_studio.ui import tabs
+    from scanpath_studio.ui.trial_filters_ui import SUMMARY_CHIP_FIELDS
 
     frame = PREDICTED.assign(
         timestamp_ms=[0, 200, 400, 600], duration_ms=[200.0, np.nan, 180.0, 100.0]

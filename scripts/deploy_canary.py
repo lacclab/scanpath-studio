@@ -45,7 +45,7 @@ _APP_FRAME = 'iframe[title="streamlitApp"]'
 #: The longest a woken app is waited for before the next poll.
 _WAKE_WAIT_S = 600.0
 #: The file whose source writes the commit marker.
-_MARKER_SOURCE = "scanpath_studio/app.py"
+_MARKER_SOURCE = "scanpath_studio/ui/app.py"
 
 
 def branch_head(repo: str, branch: str) -> str:

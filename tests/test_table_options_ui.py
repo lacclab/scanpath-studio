@@ -10,9 +10,9 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio import app
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.wizard import _wizard_setup_config
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.ui import app
+from scanpath_studio.ui.wizard import _wizard_setup_config
 from tests.conftest import (
     APP_SCRIPT,
     answer_setup_step,
@@ -69,7 +69,7 @@ def _said(at) -> str:
 
 
 def _setup_file(at, monkeypatch) -> dict:
-    from scanpath_studio import wizard
+    from scanpath_studio.ui import wizard
 
     with monkeypatch.context() as patch:
         patch.setattr(wizard.st, "session_state", at.session_state)
@@ -244,7 +244,7 @@ _ALL_SETTINGS = {
 
 
 def test_starting_from_a_dataset_brings_its_settings():
-    from scanpath_studio.wizard import _mapping_keys_from_schemas
+    from scanpath_studio.ui.wizard import _mapping_keys_from_schemas
 
     schema = {"trial": "column_1", **_ALL_SETTINGS}
     keys = _mapping_keys_from_schemas({"fixations": schema})
@@ -252,7 +252,7 @@ def test_starting_from_a_dataset_brings_its_settings():
 
 
 def test_a_second_setup_turns_off_what_the_first_set(monkeypatch):
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     state = {}
     monkeypatch.setattr(url_state.st, "session_state", state)
@@ -265,7 +265,7 @@ def test_a_second_setup_turns_off_what_the_first_set(monkeypatch):
 
 
 def test_the_editors_setup_file_says_how_the_files_were_read():
-    from scanpath_studio.dataset_editor import _setup_file_mapping
+    from scanpath_studio.ui.dataset_editor import _setup_file_mapping
 
     stored = {"schemas": {"fixations": {"trial": "column_1", **_ALL_SETTINGS}}}
     pending = {"fixations": {"trial": ["column_1"], "missing_codes": None}}
@@ -277,8 +277,8 @@ def test_the_editors_setup_file_says_how_the_files_were_read():
 
 
 def test_the_code_keeps_the_columns_copies_are_told_by():
-    from scanpath_studio.code_snippet import upload_caveats, upload_source
-    from scanpath_studio.source_tables import kept_for_copies
+    from scanpath_studio.dataio.source_tables import kept_for_copies
+    from scanpath_studio.figures.code_snippet import upload_caveats, upload_source
 
     schema = {"trial": "t", "x": "x", "drop_repeated_rows": True}
     words, fixations = TableKind.WORDS, TableKind.FIXATIONS
@@ -296,7 +296,7 @@ def test_the_code_keeps_the_columns_copies_are_told_by():
 
 def test_the_rows_are_checked_once(monkeypatch):
     """Neither a rerun nor a setting that changes no row checks them again."""
-    from scanpath_studio import table_options_ui
+    from scanpath_studio.ui import table_options_ui
 
     calls = []
     for name in ("repeated_rows", "suspected_codes"):

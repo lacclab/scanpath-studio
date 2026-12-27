@@ -12,9 +12,11 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, controls, data_source, export, export_ui, plots
-from scanpath_studio.synthetic import make_multipart_synthetic_data
-from scanpath_studio.trial_picker import build_combo_options_for, combo_source
+from scanpath_studio import api
+from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+from scanpath_studio.figures import export, plots
+from scanpath_studio.ui import controls, data_source, export_ui
+from scanpath_studio.ui.trial_picker import build_combo_options_for, combo_source
 from tests.conftest import APP_SCRIPT, editor_key
 
 _IMAGE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFOQAAAAASUVORK5CYII="

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from scanpath_studio import atomic_write
+from scanpath_studio.shared import atomic_write
 
 
 def test_a_failed_write_leaves_the_old_file_and_no_temporary(tmp_path):

@@ -10,12 +10,13 @@ import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.util import calc_hash
 
-from scanpath_studio import api, cli, corpus_tab
-from scanpath_studio.data import TEXT_ID_MAPPED
-from scanpath_studio.dataset_overview import (
+from scanpath_studio import api, cli
+from scanpath_studio.dataio.data import TEXT_ID_MAPPED
+from scanpath_studio.dataio.dataset_overview import (
     characteristic_columns,
     text_characteristics,
 )
+from scanpath_studio.ui import corpus_tab
 from tests.conftest import APP_SCRIPT, editor_key
 
 SECTION = "Text characteristics"
@@ -144,7 +145,7 @@ def test_a_link_naming_an_unknown_characteristic_opens_the_first():
 
 
 def test_without_a_mapped_text_the_link_opens_the_overview(monkeypatch):
-    from scanpath_studio import corpus_navigation as nav
+    from scanpath_studio.ui import corpus_navigation as nav
 
     real = nav.render_chooser
     monkeypatch.setattr(

@@ -9,7 +9,7 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     ReadPlan,
     TableReadError,
     pop_read_notes,
@@ -18,7 +18,7 @@ from scanpath_studio.data import (
     read_table_sample,
     read_tables,
 )
-from scanpath_studio.text_files import (
+from scanpath_studio.dataio.text_files import (
     AUTOMATIC,
     TextFormat,
     detected_delimiter,
@@ -215,7 +215,7 @@ def test_a_sample_reads_the_same_columns():
 
 def test_an_ordinary_table_is_read_from_the_file_itself(monkeypatch):
     """Only a table that needs it is rewritten in memory."""
-    from scanpath_studio import text_files
+    from scanpath_studio.dataio import text_files
 
     monkeypatch.setattr(text_files, "_rewritten", lambda *a, **k: 1 / 0)
     for sep, name in ((",", "t.csv"), ("\t", "t.txt"), (";", "t.csv")):

@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.persistence import restore_state, save_state
-from scanpath_studio.session_keys import (
+from scanpath_studio.dataio.persistence import restore_state, save_state
+from scanpath_studio.shared.session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     SINGLE_COMPARE_SCREEN_ID,
@@ -98,7 +98,7 @@ def _navigator_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     catalog = pd.DataFrame({"screen_id": ["s1", "s2", "s3"], "screen_index": [1, 2, 3]})
     st.session_state["_picked"] = (

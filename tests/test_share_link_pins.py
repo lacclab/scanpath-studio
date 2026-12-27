@@ -29,14 +29,17 @@ from urllib.parse import parse_qsl
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, url_state
-from scanpath_studio import code_snippet as cs
-from scanpath_studio import figure_fields as ff
-from scanpath_studio.authoring import DEFAULT_LAYOUT, default_events, layout_text
-from scanpath_studio.compared_readings import ComparedReading
-from scanpath_studio.constants import AUTHOR_CHOICE, DEMO_CHOICE
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.figure_style import (
+from scanpath_studio import api
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures import figure_fields as ff
+from scanpath_studio.figures.authoring import (
+    DEFAULT_LAYOUT,
+    default_events,
+    layout_text,
+)
+from scanpath_studio.figures.compared_readings import ComparedReading
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.figure_style import (
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
@@ -44,13 +47,8 @@ from scanpath_studio.figure_style import (
     LEGEND_KINDS,
     SACCADE_CLASS_EDITABLE,
 )
-from scanpath_studio.plot_config import build_plot_config
-from scanpath_studio.session_keys import (
-    MATCH_SHARE_STATE_KEY,
-    MULTI_VIEW,
-    MULTI_VIEW_OVERLAY,
-)
-from scanpath_studio.settings_kinds import (
+from scanpath_studio.figures.plot_config import build_plot_config
+from scanpath_studio.figures.settings_kinds import (
     SETTINGS,
     Bounded,
     Choice,
@@ -61,8 +59,15 @@ from scanpath_studio.settings_kinds import (
     Toggle,
     Window,
 )
-from scanpath_studio.trial_picker import build_combo_options
-from scanpath_studio.view_request import Comparison, ViewRequest
+from scanpath_studio.figures.view_request import Comparison, ViewRequest
+from scanpath_studio.shared.constants import AUTHOR_CHOICE, DEMO_CHOICE
+from scanpath_studio.shared.session_keys import (
+    MATCH_SHARE_STATE_KEY,
+    MULTI_VIEW,
+    MULTI_VIEW_OVERLAY,
+)
+from scanpath_studio.ui import url_state
+from scanpath_studio.ui.trial_picker import build_combo_options
 from tests.element_tree import write_snapshot
 
 CASES = 160

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.settings_kinds import strip_markup
+from scanpath_studio.figures.settings_kinds import strip_markup
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -42,7 +42,7 @@ def test_strip_markup(raw, clean):
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     st.session_state["_title"] = st.session_state.get("global_title_pattern")
@@ -63,7 +63,7 @@ def _config_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.url_state import _restore_plot_config
+    from scanpath_studio.ui.url_state import _restore_plot_config
 
     phish = st.session_state["_phish"]
     _restore_plot_config(
@@ -111,7 +111,7 @@ def test_the_recipients_figure_carries_no_link(monkeypatch):
 def test_figure_alt_is_the_title_as_plain_words():
     import plotly.graph_objects as go
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     fig = go.Figure(layout={"title": {"text": "P1 &amp; T2<br><sup>Adv</sup>"}})
     assert tabs.figure_alt(fig, "fallback") == "P1 & T2 — Adv"

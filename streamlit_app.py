@@ -5,6 +5,6 @@ This is a thin shim that runs the packaged app — through ``crash_report``, so 
 unexpected error asks the user to report it instead of showing a bare traceback.
 """
 
-from scanpath_studio.crash_report import run_app
+from scanpath_studio.ui.crash_report import run_app
 
 run_app()

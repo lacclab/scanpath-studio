@@ -13,9 +13,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio.data import load_sample_data, normalize
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.plots import (
+from scanpath_studio.dataio.data import load_sample_data, normalize
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures.plots import (
     _ARCH_FRAC,
     _arch_points,
     _saccade_arrow_markers,

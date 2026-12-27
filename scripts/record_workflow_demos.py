@@ -52,7 +52,7 @@ from record_app_demo import (
 from record_app_demo import PARK as APP_DEMO_PARK
 from record_app_demo import VIEWPORT as APP_DEMO_VIEWPORT
 
-from scanpath_studio.tour import TOUR_OPTOUT_COOKIE
+from scanpath_studio.ui.tour import TOUR_OPTOUT_COOKIE
 
 ROOT = Path(__file__).resolve().parent.parent
 URL = os.environ.get("DEMO_APP_URL")

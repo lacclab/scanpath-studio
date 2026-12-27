@@ -129,7 +129,7 @@ def test_render_settings_draws_c_and_d(tmp_path, monkeypatch):
 def test_the_app_restores_the_same_four_readings(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
     from tests.conftest import APP_SCRIPT
     from tests.wire_golden import _Upload
 
@@ -253,7 +253,7 @@ def test_the_api_draws_a_saved_c_of_another_dataset_from_its_tables(sample):
     """`figure_from_settings` takes a saved C's own tables as ``words_c`` /
     ``fixations_c``, as it takes B's, and keeps its saved window, style and
     dataset name; without them C is left out, saying how to draw it."""
-    from scanpath_studio.experimental_setup import SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
 
     config = _file()
     config["selection"]["compare_extras"][0]["source"] = "Another study"

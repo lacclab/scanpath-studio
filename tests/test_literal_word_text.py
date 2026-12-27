@@ -15,8 +15,8 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots
-from scanpath_studio.export import _write_table
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.export import _write_table
 
 # Mixed-direction punctuation, spelled by codepoint so the source stays plain.
 HEBREW = "שלום"  # shalom
@@ -182,7 +182,7 @@ LABELS_LITERAL = ("&lt;b&gt;Scanpath A&lt;/b&gt;", "Scanpath&lt;br&gt;B &#37;{x}
 
 
 def test_title_and_caption_are_drawn_as_written():
-    from scanpath_studio.export import annotate_figure
+    from scanpath_studio.figures.export import annotate_figure
 
     words, fixations = _frames()
     fig = _static(words, fixations)

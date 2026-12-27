@@ -33,12 +33,12 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.text import Text
 
 import scanpath_studio as sps
-from scanpath_studio.animation_export import (
+from scanpath_studio.figures.animation_export import (
     KALEIDO_LOCK,
     chromium_browser_path,
     figure_page,
 )
-from scanpath_studio.file_citation import stamp
+from scanpath_studio.figures.file_citation import stamp
 
 INK = "#111111"
 MUTED = "#555555"

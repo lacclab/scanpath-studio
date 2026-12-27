@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import alignment
+from scanpath_studio.analysis import alignment
 from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
 # A clean 3-line layout, lines wide enough that compare's return-sweep detector
@@ -185,8 +185,8 @@ def test_app_modules_do_not_import_scipy():
     scipy import there would make every app run fail."""
     code = (
         "import sys\n"
-        "import scanpath_studio.alignment, scanpath_studio.controls, "
-        "scanpath_studio.app\n"
+        "import scanpath_studio.analysis.alignment, scanpath_studio.ui.controls, "
+        "scanpath_studio.ui.app\n"
         "print(sorted(m for m in sys.modules if m.split('.')[0] == 'scipy'))\n"
     )
     out = subprocess.run(

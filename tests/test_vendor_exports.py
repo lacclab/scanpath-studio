@@ -21,7 +21,7 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio.api import SchemaError
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     propose_fix_schema,
     read_table,
     read_table_columns,
@@ -138,7 +138,7 @@ class TestSmiBeGaze:
 
     @pytest.mark.parametrize("event_type", [None, "Event"], ids=["unmapped", "mapped"])
     def test_without_its_event_column_the_warning_names_the_fix(self, event_type):
-        from scanpath_studio.data import numeric_parse_issues
+        from scanpath_studio.dataio.data import numeric_parse_issues
 
         table = pd.read_csv(BEGAZE_EVENTS, sep="\t").rename(
             columns={"Category": "Event"}
@@ -151,7 +151,7 @@ class TestSmiBeGaze:
         assert ("usually a saccade or a blink" in issues[0]) is (event_type is None)
         assert ("correct those cells" in issues[0]) is (event_type is not None)
         # The mapping form's note under the field doesn't send them elsewhere.
-        from scanpath_studio.data import wrong_column_note
+        from scanpath_studio.dataio.data import wrong_column_note
 
         events = table[table["Event"].ne("Fixation")]
         mostly = pd.concat([table, events], ignore_index=True)
@@ -172,7 +172,7 @@ class TestSmiBeGaze:
         assert right["timestamp_ms"].tolist() == pytest.approx([0, 263.9, 567.8])
 
     def test_both_eyes_are_not_read_as_merged_trials(self):
-        from scanpath_studio.data import diagnose_trial_identity
+        from scanpath_studio.dataio.data import diagnose_trial_identity
 
         with pytest.warns(UserWarning, match="not fixations"):
             fixations = _fixations(BEGAZE_EVENTS)
@@ -381,7 +381,7 @@ def test_varjo_gaze_has_no_screen_positions_to_draw():
 
 
 def test_editing_a_dataset_read_as_one_participant_does_not_warn_again():
-    from scanpath_studio import data
+    from scanpath_studio.dataio import data
 
     with pytest.warns(UserWarning):
         fixations = _fixations(GAZEPOINT_FIXATIONS)

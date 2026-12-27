@@ -29,7 +29,7 @@ import plotly.graph_objects as go
 import pytest
 
 import scanpath_studio.api as sps
-from scanpath_studio import plots
+from scanpath_studio.figures import plots
 from tests.element_tree import write_snapshot
 
 #: Two readers of one text, and the same two readers' readings of another.

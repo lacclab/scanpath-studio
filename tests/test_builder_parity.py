@@ -20,12 +20,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.figure_style import (
+from scanpath_studio.figures.figure_style import (
     COMPARISON_PALETTE,
     HIGHLIGHTED_TEXT_COLOR,
     WORD_LABEL_COLOR,
 )
-from scanpath_studio.plots import (
+from scanpath_studio.figures.plots import (
     _ARCH_FRAC,
     _COLORBAR_BOTTOM_PX,
     _COLORBAR_RESERVE_PX,

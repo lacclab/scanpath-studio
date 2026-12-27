@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from scanpath_studio.comprehension import parse_comprehension_questions
+from scanpath_studio.ui.comprehension import parse_comprehension_questions
 
 
 class TestComprehensionQuestionShape:

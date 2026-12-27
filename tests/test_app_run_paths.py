@@ -16,8 +16,7 @@ from collections.abc import Callable
 
 import pytest
 
-from scanpath_studio.app import DATASET_TASK_KEY
-from scanpath_studio.constants import (
+from scanpath_studio.shared.constants import (
     AUTHOR_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     NO_DATASET_CHOICE,
@@ -25,7 +24,8 @@ from scanpath_studio.constants import (
     VIEW_DATA,
     VIEW_SCANPATH,
 )
-from scanpath_studio.empty_start import OPEN_EMPTY_ENV
+from scanpath_studio.ui.app import DATASET_TASK_KEY
+from scanpath_studio.ui.empty_start import OPEN_EMPTY_ENV
 from tests.conftest import (
     APP_SCRIPT,
     edit_builtin_mapping,

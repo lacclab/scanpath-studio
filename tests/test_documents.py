@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import documents
-from scanpath_studio.documents import (
+from scanpath_studio.shared import documents
+from scanpath_studio.shared.documents import (
     DocumentError,
     DocumentFormat,
     decode,

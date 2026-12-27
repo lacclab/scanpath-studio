@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import controls, dialogs
+from scanpath_studio.ui import controls, dialogs
 from tests.conftest import armed_dialog
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -14,7 +14,7 @@ AppTest = streamlit_testing.AppTest
 def _designs_app() -> None:
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     controls._render_saved_designs(st.container())
 

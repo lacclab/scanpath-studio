@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.chart_axes import GAZE_OVER_TIME
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import DEMO_CHOICE
-from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+from scanpath_studio.figures.chart_axes import GAZE_OVER_TIME
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.shared.constants import DEMO_CHOICE
+from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
 from tests.conftest import APP_SCRIPT, editor_key, widget_named
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -104,7 +104,7 @@ def test_comparison_controls_follow_reading_b_even_when_a_has_only_one_trial():
 
 def test_conflicting_b_sample_canvas_keeps_the_dataset_and_mode_switches_available():
     from scanpath_studio import api
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
     samples = api.load_raw_gaze(
@@ -206,7 +206,7 @@ def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():
 
 
 def test_shared_highlight_marker_requires_the_rule_on_a_displayed_reading():
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
 
     words, fixations = load_synthetic_data()
     at = _app(

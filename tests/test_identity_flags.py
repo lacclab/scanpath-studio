@@ -13,14 +13,14 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import uploads
+from scanpath_studio.ui import uploads
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
 
 def _boot(monkeypatch):
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     words, fixations = app.load_sample_data()
     frames = {"col_map_words": words, "col_map_fix": fixations}
@@ -46,7 +46,7 @@ def test_an_auto_detected_id_offers_a_confirm_button(monkeypatch):
 
 @pytest.mark.timeout(240)
 def test_confirming_it_clears_the_mark(monkeypatch):
-    from scanpath_studio.mapping_ui import TOUCHED_FIELDS_KEY
+    from scanpath_studio.ui.mapping_ui import TOUCHED_FIELDS_KEY
 
     at = _boot(monkeypatch)
     at.button(key="col_map_words_trial_cell_confirm").click().run(timeout=90)

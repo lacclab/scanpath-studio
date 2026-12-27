@@ -22,14 +22,15 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, app, dialogs
-from scanpath_studio.constants import (
+from scanpath_studio import api
+from scanpath_studio.dataio.readings import reading_key
+from scanpath_studio.shared.constants import (
     DATA_LIBRARY,
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
     VIEW_SCANPATH,
 )
-from scanpath_studio.readings import reading_key
+from scanpath_studio.ui import app, dialogs
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: Distinctive, so no default name or label in the app matches it by chance.
@@ -220,10 +221,15 @@ class _FakeSt:
 def test_saving_a_drawing_takes_its_annotations_and_metadata_along(monkeypatch):
     """A draft's notes and attached tables were made on the scanpath being
     saved, so the saved dataset owns them, and the next draft starts without."""
-    import scanpath_studio.annotations as annotations_mod
-    from scanpath_studio import metadata, wizard
-    from scanpath_studio.authoring import authoring_json, layout_text, sample_draft
-    from scanpath_studio.constants import AUTHOR_CHOICE
+    import scanpath_studio.dataio.annotations as annotations_mod
+    from scanpath_studio.dataio import metadata
+    from scanpath_studio.figures.authoring import (
+        authoring_json,
+        layout_text,
+        sample_draft,
+    )
+    from scanpath_studio.shared.constants import AUTHOR_CHOICE
+    from scanpath_studio.ui import wizard
 
     session: dict = {"data_source_choice": AUTHOR_CHOICE}
     fake = _FakeSt(session)
@@ -334,7 +340,7 @@ def test_a_choice_made_on_the_other_dataset_wins():
 def rail(monkeypatch):
     """`_seed_viz_state` on a plain dict session, as each dataset's run seeds
     the rail: ``rail.seed("demo")`` / ``rail.seed("other")``."""
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     session: dict = {}
     monkeypatch.setattr(controls.st, "session_state", session)
@@ -360,7 +366,7 @@ def rail(monkeypatch):
 def test_a_choice_made_away_wins_over_a_fallback_of_nothing(rail):
     """The highlight column falls back to no column on a dataset without it.
     A column picked there is a newer choice, and the held one stays gone."""
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     rail.seed("demo")
     held = next(
@@ -383,7 +389,7 @@ def test_what_is_applied_while_away_replaces_a_held_choice(rail, applied):
     """A reset or a design applied on the other dataset decides the rail: the
     held colour does not come back over it, even though the colour it sets is
     the fallback's."""
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     rail.seed("demo")
     rail.state["global_color_by"] = "next_saccade_amplitude_deg"
@@ -402,7 +408,7 @@ def test_other_pickers_drop_what_their_options_lack(rail):
     """Only the rail's column choices are held. The participant, text and
     Corpus Analysis pickers change options with every filter, so theirs are
     dropped, as before."""
-    from scanpath_studio import controls, rail_form
+    from scanpath_studio.ui import controls, rail_form
 
     rail.state["pgrp_view"] = "gone"
     rail_form.drop_stale("pgrp_view", ["kept"])
@@ -417,7 +423,7 @@ def test_other_pickers_drop_what_their_options_lack(rail):
 def test_previous_dataset_hover_events_do_not_replace_the_current_selection():
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.session_state["_datasets"] = {"Other": _other_study()}

@@ -7,7 +7,7 @@ import typing
 import pytest
 
 from scanpath_studio import cli
-from scanpath_studio.export_formats import (
+from scanpath_studio.figures.export_formats import (
     TABLE_FORMAT_LABELS,
     TABLE_FORMATS,
     ExportTableFormat,

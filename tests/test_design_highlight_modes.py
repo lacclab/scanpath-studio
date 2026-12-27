@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl
 
 import pytest
 
-from scanpath_studio import controls
+from scanpath_studio.ui import controls
 from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(240)
@@ -36,8 +36,8 @@ def _highlight(at) -> str:
 
 def _share_query(at) -> dict:
     """The Share link the app would hand out right now."""
-    from scanpath_studio.constants import SUBTAB_SHARE
-    from scanpath_studio.url_state import SHARE_LINK, SHARE_SECTION_KEY
+    from scanpath_studio.shared.constants import SUBTAB_SHARE
+    from scanpath_studio.ui.url_state import SHARE_LINK, SHARE_SECTION_KEY
 
     at.session_state["single_subtab"] = SUBTAB_SHARE
     at.session_state[SHARE_SECTION_KEY] = SHARE_LINK
@@ -77,9 +77,9 @@ def test_a_link_from_a_stock_view_opens_on_its_design():
 
 
 def test_time_chart_with_a_palette_reopens_from_share_link_and_file(monkeypatch):
-    from scanpath_studio import tabs
-    from scanpath_studio.constants import SUBTAB_SHARE
-    from scanpath_studio.url_state import SHARE_SECTION_KEY
+    from scanpath_studio.shared.constants import SUBTAB_SHARE
+    from scanpath_studio.ui import tabs
+    from scanpath_studio.ui.url_state import SHARE_SECTION_KEY
 
     at = _app()
     at.button(key="viz_view_gaze_over_time").click().run()

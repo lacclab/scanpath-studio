@@ -25,9 +25,12 @@ import pandas as pd
 import pytest
 
 import scanpath_studio
-from scanpath_studio import aggregation, api, caller_frames, cli, plots
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-from scanpath_studio.synthetic import make_multipart_synthetic_data
+from scanpath_studio import api, cli
+from scanpath_studio.analysis import aggregation
+from scanpath_studio.dataio import caller_frames
+from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
 
 SAMPLE = Path(scanpath_studio.__file__).parent / "sample_data"
 
@@ -542,7 +545,7 @@ _SLICED = [name for name in SHAPES if name != "raw gaze only"]
 def test_the_app_and_the_api_slice_the_same_rows_of_a_reading(name):
     """The app takes one reading out of the tables with `extract_trial`, the
     API with `caller_frames.select_trial`: both must return the same rows."""
-    from scanpath_studio.readings import extract_trial
+    from scanpath_studio.dataio.readings import extract_trial
 
     shape = SHAPES[name]()
     words, fixations, raw_gaze = shape.load()
@@ -569,7 +572,7 @@ def test_the_app_and_the_api_slice_the_same_rows_of_a_reading(name):
 def test_ids_a_file_spells_as_numbers_slice_the_same_rows():
     """Reader and trial ids a file holds as numbers on some rows and text on
     others are read as one reading by both paths."""
-    from scanpath_studio.readings import extract_trial
+    from scanpath_studio.dataio.readings import extract_trial
 
     words = pd.DataFrame(
         {

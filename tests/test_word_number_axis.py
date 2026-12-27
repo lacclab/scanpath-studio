@@ -12,12 +12,14 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, chart_axes, cli, comparisons_tab, controls
-from scanpath_studio.constants import EXAMPLE_CHOICE
-from scanpath_studio.plots import FigureSettings, make_scanpath_figure
-from scanpath_studio.session_keys import COMPARE_EXTRA_COUNT
-from scanpath_studio.synthetic import example_import_tables
-from scanpath_studio.tabs import _DrawnReading, _off_words_note, subtab_labels_for
+from scanpath_studio import api, cli
+from scanpath_studio.dataio.synthetic import example_import_tables
+from scanpath_studio.figures import chart_axes
+from scanpath_studio.figures.plots import FigureSettings, make_scanpath_figure
+from scanpath_studio.shared.constants import EXAMPLE_CHOICE
+from scanpath_studio.shared.session_keys import COMPARE_EXTRA_COUNT
+from scanpath_studio.ui import comparisons_tab, controls
+from scanpath_studio.ui.tabs import _DrawnReading, _off_words_note, subtab_labels_for
 from tests.conftest import APP_SCRIPT, editor_key
 
 ON_WORDS = ("timestamp_ms", "word_id")
@@ -136,7 +138,7 @@ def test_samples_are_drawable_when_any_of_them_is_on_a_word(words, samples):
 
 
 def test_placing_many_points_does_not_depend_on_the_block(words, samples, monkeypatch):
-    from scanpath_studio import measures
+    from scanpath_studio.analysis import measures
 
     monkeypatch.setattr(measures, "_POINTS_PER_BLOCK", 2)
     np.testing.assert_array_equal(

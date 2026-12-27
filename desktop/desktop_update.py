@@ -49,8 +49,8 @@ from typing import Any, BinaryIO, cast
 
 from packaging.version import InvalidVersion, Version
 
-from scanpath_studio import progress, updates
-from scanpath_studio.updates import Asset, Release, UpdateCheck, UpdateCheckError
+from scanpath_studio.shared import progress, updates
+from scanpath_studio.shared.updates import Asset, Release, UpdateCheck, UpdateCheckError
 
 APP_NAME = "ScanpathStudio"
 #: The macOS tools the updater trusts, by absolute path so nothing earlier on
@@ -570,7 +570,7 @@ def download(
             "This release's download has no checksum to verify it against, so "
             "it can't be installed automatically."
         )
-    from scanpath_studio.build_info import build_info
+    from scanpath_studio.shared.build_info import build_info
 
     opener = updates._urlopen if opener is None else opener
     folder.mkdir(parents=True, exist_ok=True)

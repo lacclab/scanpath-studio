@@ -20,8 +20,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from scanpath_studio.figure_style import CURRENT_FIX_OUTLINE
-from scanpath_studio.styles import APP_THEME_DARK
+from scanpath_studio.figures.figure_style import CURRENT_FIX_OUTLINE
+from scanpath_studio.ui.styles import APP_THEME_DARK
 
 SIZE = 512
 BG = APP_THEME_DARK["backgroundColor"]

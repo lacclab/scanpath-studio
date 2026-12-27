@@ -17,7 +17,7 @@ from scanpath_studio import api, cli
 def _uncompressed_png(fig, *, fmt, width, height, scale, **_):
     """A stand-in for Kaleido: an image a compressor can shrink, with the
     citation stamped as the real renderer stamps it."""
-    from scanpath_studio.file_citation import stamp
+    from scanpath_studio.figures.file_citation import stamp
 
     assert fmt == "png"
     size = (round(width * scale), round(height * scale))
@@ -105,7 +105,7 @@ def test_a_print_dpi_is_stamped_without_re_encoding_the_pixels():
     """The dpi goes into a pHYs chunk; the compressed image data is copied
     byte for byte, so `compact_png` still has the browser's encoding to
     improve on, whatever Pillow's own encoder would do."""
-    from scanpath_studio.export import png_with_dpi
+    from scanpath_studio.figures.export import png_with_dpi
 
     data = _uncompressed_png(go.Figure(), fmt="png", width=40, height=30, scale=1)
     stamped = png_with_dpi(png_with_dpi(data, 300), 150)

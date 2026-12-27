@@ -6,7 +6,7 @@ import re
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.figure_output import (
+from scanpath_studio.figures.figure_output import (
     IMAGE_SCALE,
     PUBLICATION_WIDTH_MM,
     VIDEO_SCALE,

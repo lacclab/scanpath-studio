@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import wizard_watch
-from scanpath_studio.constants import VIEW_DATA, VIEW_SCANPATH
+from scanpath_studio.shared.constants import VIEW_DATA, VIEW_SCANPATH
+from scanpath_studio.ui import wizard_watch
 
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="needs node to run the script")

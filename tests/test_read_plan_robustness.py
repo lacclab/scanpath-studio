@@ -14,8 +14,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import data as data_module
-from scanpath_studio.data import (
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio.data import (
     WORD_OPTIONAL_FIELDS,
     ReadPlan,
     plan_table_read,
@@ -23,7 +23,7 @@ from scanpath_studio.data import (
     read_table,
     read_table_columns,
 )
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
 
 CORE = {
     "RECORDING_SESSION_LABEL": ["p1"],
@@ -253,7 +253,7 @@ class TestWordTextIsReadVerbatim:
         self._assert_read_as_planned(data_module._read_delimited(stream, "\t", plan))
 
     def test_a_hand_mapped_text_column_is_the_one_kept(self):
-        from scanpath_studio.uploads import upload_read_plan
+        from scanpath_studio.ui.uploads import upload_read_plan
 
         header = [*self._table().columns, "word_form"]
         plan = upload_read_plan(header, "words", text_column="word_form")
@@ -412,7 +412,7 @@ class TestFilesTheReadersUsedToRefuse:
 
             import streamlit as st
 
-            from scanpath_studio import uploads
+            from scanpath_studio.ui import uploads
 
             class Upload(io.BytesIO):
                 name, size, file_id = "empty.csv", 0, "empty"

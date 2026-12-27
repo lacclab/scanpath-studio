@@ -3,9 +3,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from scanpath_studio import alignment
-from scanpath_studio.measures import compute_per_word_measures, enrich_fixations
-from scanpath_studio.preprocessing import (
+from scanpath_studio.analysis import alignment
+from scanpath_studio.analysis.measures import (
+    compute_per_word_measures,
+    enrich_fixations,
+)
+from scanpath_studio.analysis.preprocessing import (
     add_text_direction,
     character_grid,
     materialize_runs,
@@ -92,8 +95,8 @@ def test_recorded_blink_neighbours_are_soft_excluded(
 def test_text_blink_flags_read_as_flags():
     """An export writing its flags as text ("." for missing) marks only the
     rows that say yes, not every row holding some text."""
-    from scanpath_studio.data import normalize, propose_fix_schema
-    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.dataio.data import normalize, propose_fix_schema
+    from scanpath_studio.dataio.data_fields import TableKind
 
     raw = pd.DataFrame(
         {
@@ -125,7 +128,7 @@ def test_run_structure_marks_word_revisits(normalized_fixations_df):
 def test_excluded_rows_do_not_create_runs_saccades_or_summary_counts(
     normalized_words_df,
 ):
-    from scanpath_studio.aggregation import trial_summary_table
+    from scanpath_studio.analysis.aggregation import trial_summary_table
 
     fixations = pd.DataFrame(
         {
@@ -619,7 +622,7 @@ def test_text_direction_is_detected_once_per_trial_not_once_per_row():
 
     import pandas as pd
 
-    from scanpath_studio import preprocessing
+    from scanpath_studio.analysis import preprocessing
 
     n_words = 40
     words = pd.DataFrame(

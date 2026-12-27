@@ -10,7 +10,7 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio import api
-from scanpath_studio import column_names as cn
+from scanpath_studio.dataio import column_names as cn
 from tests.conftest import demo_text_slice
 
 
@@ -195,7 +195,7 @@ class TestCli:
 
     def test_analyze_writes_the_files_names_and_a_map(self, tmp_path):
         from scanpath_studio import cli
-        from scanpath_studio.data import load_sample_data as raw_demo
+        from scanpath_studio.dataio.data import load_sample_data as raw_demo
 
         words, fixations = demo_text_slice(*raw_demo())
         fixations = fixations.astype({"CURRENT_FIX_START": float})

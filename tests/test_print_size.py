@@ -12,10 +12,12 @@ import streamlit
 from streamlit.testing.v1 import AppTest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, export, tabs, url_state
-from scanpath_studio import code_snippet as cs
-from scanpath_studio.animation_export import chrome_available
-from scanpath_studio.figure_mode import Mode
+from scanpath_studio import api, cli
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures import export
+from scanpath_studio.figures.animation_export import chrome_available
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.ui import tabs, url_state
 
 
 def test_a_print_width_is_its_pixel_width():
@@ -147,7 +149,7 @@ def test_the_snippet_cli_reparses():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     st.session_state["export_figure_width_unit"] = "mm"
@@ -180,7 +182,7 @@ def test_the_bundle_readme_says_its_local_time_and_offset():
 )
 def test_a_print_size_outside_the_links_bounds_is_refused(width, dpi):
     """render / save_figure accept what a link or the Width box accepts."""
-    from scanpath_studio.export import print_width_px
+    from scanpath_studio.figures.export import print_width_px
 
     with pytest.raises(ValueError, match="A print (dpi|width) must be"):
         print_width_px(width, "mm", dpi)

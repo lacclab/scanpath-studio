@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import VIEW_CORPUS
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.shared.constants import VIEW_CORPUS
 from tests.conftest import APP_SCRIPT, editor_key, pin_view, widget_named
 
 

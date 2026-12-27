@@ -12,9 +12,9 @@ from __future__ import annotations
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import url_state
-from scanpath_studio.session_keys import COMPARE_EXTRA_COUNT
-from scanpath_studio.settings_kinds import BOUNDS
+from scanpath_studio.figures.settings_kinds import BOUNDS
+from scanpath_studio.shared.session_keys import COMPARE_EXTRA_COUNT
+from scanpath_studio.ui import url_state
 from tests.conftest import APP_SCRIPT, editor_owners
 
 _EVERY_LAYER = (

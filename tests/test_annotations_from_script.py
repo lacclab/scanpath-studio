@@ -14,16 +14,17 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-import scanpath_studio.annotations as ann
 import scanpath_studio.api as sps
-from scanpath_studio import cli, persistence
-from scanpath_studio.constants import (
+import scanpath_studio.dataio.annotations as ann
+from scanpath_studio import cli
+from scanpath_studio.dataio import persistence
+from scanpath_studio.dataio.data import read_sample_tables
+from scanpath_studio.shared.constants import (
     AUTHOR_CHOICE,
     DATASET_ALIASES_KEY,
     DEMO_CHOICE,
     SAMPLE_DATA_NAME,
 )
-from scanpath_studio.data import read_sample_tables
 from tests.conftest import APP_SCRIPT, editor_key
 
 #: One of the bundled demo's readings, as its trial picker keys it.
@@ -445,7 +446,7 @@ class TestBuiltinDatasets:
 def test_every_built_in_dataset_is_found_by_the_name_the_list_shows():
     """The built-ins a script can annotate are every dataset the app lists
     that is not an upload, each under the name its picker renders."""
-    from scanpath_studio import dataset_registry
+    from scanpath_studio.ui import dataset_registry
 
     listed = {
         *dataset_registry.public_dataset_registry(),

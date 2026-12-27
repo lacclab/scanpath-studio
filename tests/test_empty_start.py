@@ -9,16 +9,9 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import (
-    api,
-    app,
-    dataset_registry,
-    dialogs,
-    persistence,
-    sample_store,
-    ui_mode,
-)
-from scanpath_studio.constants import (
+from scanpath_studio import api
+from scanpath_studio.dataio import persistence, sample_store
+from scanpath_studio.shared.constants import (
     AUTHOR_CHOICE,
     DATA_LIBRARY,
     DATA_WORKSPACE_KEY,
@@ -30,8 +23,13 @@ from scanpath_studio.constants import (
     VIEW_SCANPATH,
     drift_correction_enabled,
 )
-from scanpath_studio.empty_start import OPEN_EMPTY_ENV, YOUR_DATASETS_SHOWN, opens_empty
-from scanpath_studio.tabs import subtab_labels_for
+from scanpath_studio.ui import app, dataset_registry, dialogs, ui_mode
+from scanpath_studio.ui.empty_start import (
+    OPEN_EMPTY_ENV,
+    YOUR_DATASETS_SHOWN,
+    opens_empty,
+)
+from scanpath_studio.ui.tabs import subtab_labels_for
 from tests.conftest import APP_SCRIPT, keys_around, pin_data_view, pin_view
 
 pytestmark = pytest.mark.timeout(240)

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from scanpath_studio import metadata
+from scanpath_studio.dataio import metadata
 
 
 def _table(**overrides) -> pd.DataFrame:

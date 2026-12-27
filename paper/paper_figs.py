@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import scanpath_studio as sps
-from scanpath_studio import data as _data
-from scanpath_studio import figure_style, plots
 from scanpath_studio.api import save_figure
+from scanpath_studio.dataio import data as _data
+from scanpath_studio.figures import figure_style, plots
 
 if TYPE_CHECKING:
     import pandas as pd

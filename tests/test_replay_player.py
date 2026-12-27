@@ -22,7 +22,7 @@ import pandas as pd
 import pytest
 from plotly.io.json import to_json_plotly
 
-from scanpath_studio.plots import (
+from scanpath_studio.figures.plots import (
     REPLAY_TOOLBAR_PX,
     animation_player_post_script,
     make_scanpath_animation,
@@ -155,7 +155,7 @@ def _run_page(
 
 
 def test_word_steps_select_the_announced_fixation_even_with_tied_onsets(tmp_path):
-    from scanpath_studio.plots import build_scanpath_replay
+    from scanpath_studio.figures.plots import build_scanpath_replay
 
     fig, _ = build_scanpath_replay(
         _words(),
@@ -179,7 +179,7 @@ def test_word_steps_select_the_announced_fixation_even_with_tied_onsets(tmp_path
 
 
 def test_gap_inside_one_grid_step_clears_on_next_display_tick(tmp_path):
-    from scanpath_studio.plots import build_scanpath_replay
+    from scanpath_studio.figures.plots import build_scanpath_replay
 
     fig, _ = build_scanpath_replay(
         _words(),

@@ -37,7 +37,7 @@ def test_markdown_outside_the_package_is_docs_only(paths):
     "paths",
     [
         [],
-        ["scanpath_studio/app.py"],
+        ["scanpath_studio/ui/app.py"],
         ["REVIEW.md", "tests/test_app.py"],
         # Shipped with the package, so the app reads it.
         ["scanpath_studio/sample_data/coauthor/README.md"],

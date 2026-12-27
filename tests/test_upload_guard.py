@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     UPLOAD_SIZE_WARN_BYTES,
     upload_exceeds_limit,
     uploaded_files_total_bytes,
@@ -59,7 +59,7 @@ def _upload_box_app():
     """One upload box; the rows it read go to ``_rows``."""
     import streamlit as st
 
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     frame = uploads.read_uploaded_frame(
         uploader_label="Fixations",
@@ -76,7 +76,7 @@ def test_the_size_warning_is_skipped_on_a_local_run(monkeypatch, local):
     hosted demo reads a large upload only once it is ticked."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     monkeypatch.setattr(uploads, "upload_exceeds_limit", lambda uploaded: True)
     monkeypatch.setattr(uploads, "is_loopback_url", lambda url: local)

@@ -14,8 +14,8 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio.annotations import select_keys
-from scanpath_studio.data import (
+from scanpath_studio.dataio.annotations import select_keys
+from scanpath_studio.dataio.data import (
     ZIP_MAX_COMPRESSION_RATIO,
     ZIP_MAX_MEMBER_ENV,
     ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES,
@@ -163,23 +163,29 @@ class TestZipSizeCap:
     def test_declared_oversize_member_is_rejected(self, monkeypatch):
         # A tiny archive, checked against a tiny cap: the declared uncompressed
         # size is what trips, before any member is opened.
-        monkeypatch.setattr("scanpath_studio.data.ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES", 8)
+        monkeypatch.setattr(
+            "scanpath_studio.dataio.data.ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES", 8
+        )
         buf = _zip_bytes({"fix.csv": b"a,b\n1,2\n3,4\n"})
         with pytest.raises(ValueError, match="per-file limit"):
             read_table(buf)
 
     def test_declared_oversize_total_is_rejected(self, monkeypatch):
         monkeypatch.setattr(
-            "scanpath_studio.data.ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES", 10**9
+            "scanpath_studio.dataio.data.ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES", 10**9
         )
-        monkeypatch.setattr("scanpath_studio.data.ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES", 10)
+        monkeypatch.setattr(
+            "scanpath_studio.dataio.data.ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES", 10
+        )
         buf = _zip_bytes({"a.csv": b"a,b\n1,2\n", "b.csv": b"a,b\n3,4\n"})
         with pytest.raises(ValueError, match="limit. Split it into smaller uploads"):
             read_table(buf)
 
     def test_compression_ratio_is_rejected(self, monkeypatch):
-        monkeypatch.setattr("scanpath_studio.data.ZIP_RATIO_CHECK_MIN_BYTES", 1)
-        monkeypatch.setattr("scanpath_studio.data.ZIP_MAX_COMPRESSION_RATIO", 5.0)
+        monkeypatch.setattr("scanpath_studio.dataio.data.ZIP_RATIO_CHECK_MIN_BYTES", 1)
+        monkeypatch.setattr(
+            "scanpath_studio.dataio.data.ZIP_MAX_COMPRESSION_RATIO", 5.0
+        )
         # A zip bomb in miniature: 1 MB of zeroes deflates to a few hundred bytes.
         buf = _zip_bytes({"fix.csv": b"0" * (1024 * 1024)})
         with pytest.raises(ValueError, match="unusual for a data export"):
@@ -188,7 +194,9 @@ class TestZipSizeCap:
     def test_small_but_very_compressible_archive_is_allowed(self, monkeypatch):
         # Under ZIP_RATIO_CHECK_MIN_BYTES the ratio isn't checked — expanding a
         # small repetitive table costs nothing.
-        monkeypatch.setattr("scanpath_studio.data.ZIP_MAX_COMPRESSION_RATIO", 2.0)
+        monkeypatch.setattr(
+            "scanpath_studio.dataio.data.ZIP_MAX_COMPRESSION_RATIO", 2.0
+        )
         csv = b"a,b\n" + b"1,2\n" * 5000
         frame = read_table(_zip_bytes({"fix.csv": csv}))
         assert len(frame) == 5000
@@ -196,10 +204,10 @@ class TestZipSizeCap:
     def test_forged_declared_size_is_caught_while_reading(self, monkeypatch):
         # The declared sizes pass, but the member really does exceed the budget.
         monkeypatch.setattr(
-            "scanpath_studio.data.ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES", 10**9
+            "scanpath_studio.dataio.data.ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES", 10**9
         )
         monkeypatch.setattr(
-            "scanpath_studio.data.ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES", 10**9
+            "scanpath_studio.dataio.data.ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES", 10**9
         )
         buf = _zip_bytes({"fix.csv": b"a,b\n1,2\n3,4\n"})
         with zipfile.ZipFile(buf) as zf:
@@ -208,10 +216,11 @@ class TestZipSizeCap:
         # Now shrink the budget below the real payload while _check_zip_limits
         # sees a (lying) declared size of 0.
         monkeypatch.setattr(
-            "scanpath_studio.data.ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES", real_size - 1
+            "scanpath_studio.dataio.data.ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES",
+            real_size - 1,
         )
         monkeypatch.setattr(
-            "scanpath_studio.data._check_zip_limits", lambda infos: None
+            "scanpath_studio.dataio.data._check_zip_limits", lambda infos: None
         )
         buf.seek(0)
         with pytest.raises(ValueError, match="larger than the archive says"):
@@ -221,15 +230,15 @@ class TestZipSizeCap:
         payload = b"a,b\n1,2\n3,4\n"
         buf = _zip_bytes({"fix.csv": payload})
         monkeypatch.setattr(
-            "scanpath_studio.data.ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES",
+            "scanpath_studio.dataio.data.ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES",
             len(payload) - 1,
         )
         monkeypatch.setattr(
-            "scanpath_studio.data.ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES", 10**9
+            "scanpath_studio.dataio.data.ZIP_MAX_TOTAL_UNCOMPRESSED_BYTES", 10**9
         )
         # Simulate a forged central-directory size that passed the fast check.
         monkeypatch.setattr(
-            "scanpath_studio.data._check_zip_limits", lambda infos: None
+            "scanpath_studio.dataio.data._check_zip_limits", lambda infos: None
         )
         with pytest.raises(ValueError, match="per-file limit"):
             read_table(buf)

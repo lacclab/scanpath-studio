@@ -56,7 +56,7 @@ cross-cutting files. The load-bearing ones:
   `normalized_words_df`, `normalized_fixations_df`,
   `synthetic_words_df`, `synthetic_fixations_df`.
 - `synthetic_data.py` — the hand-traced 6-word / 2-line ground-truth trial
-  with exact `EXPECTED` values (shared with `scanpath_studio/synthetic.py`);
+  with exact `EXPECTED` values (shared with `scanpath_studio/dataio/synthetic.py`);
   `test_synthetic.py` asserts every measure and geometry helper against it.
   This is the suite's correctness anchor.
 - `test_measures.py`, `test_data.py`, `test_plots.py`, `test_aggregation.py`,

@@ -10,9 +10,10 @@ import plotly.graph_objects as go
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, plots
-from scanpath_studio.export import _plot_config_dict
-from scanpath_studio.figure_style import DEFAULT_CROP_MARGIN_PX
+from scanpath_studio import api, cli
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.export import _plot_config_dict
+from scanpath_studio.figures.figure_style import DEFAULT_CROP_MARGIN_PX
 
 
 @pytest.fixture(scope="module")
@@ -218,7 +219,7 @@ def test_cli_forwards_grid_and_manual_spacing_to_static_and_animation(
 def _link_grid_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     st.session_state["_grid"] = (
@@ -231,8 +232,8 @@ def _link_grid_app():
 def _share_grid_app():
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["global_show_coordinate_grid"] = True
     st.session_state["global_coordinate_grid_auto"] = False
@@ -286,8 +287,8 @@ def _saved_grid_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import _build_studio_config
-    from scanpath_studio.url_state import _restore_plot_config
+    from scanpath_studio.ui.tabs import _build_studio_config
+    from scanpath_studio.ui.url_state import _restore_plot_config
 
     figure_settings = {
         "show_words": True,

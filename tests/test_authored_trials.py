@@ -7,14 +7,14 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.authored_trials import (
+from scanpath_studio.figures.authored_trials import (
     AuthoredTrial,
     parse_trials,
     trial_canvas,
     trial_frames,
     trials_json,
 )
-from scanpath_studio.authoring import (
+from scanpath_studio.figures.authoring import (
     DEFAULT_LAYOUT,
     default_events,
     layout_text,

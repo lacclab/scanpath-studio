@@ -7,7 +7,7 @@ This product is licensed under the MIT License (see LICENSE).
 Third-party attributions
 -------------------------------------------------------------------------------
 
-Vertical drift-correction algorithms (scanpath_studio/alignment.py)
+Vertical drift-correction algorithms (scanpath_studio/analysis/alignment.py)
 
   The ten vertical drift-correction / line-assignment algorithms (attach, chain,
   cluster, compare, merge, regress, segment, split, stretch, warp) are a native

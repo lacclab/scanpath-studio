@@ -11,7 +11,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.tabs import (
+from scanpath_studio.ui.tabs import (
     _detect_question_columns,
     _detect_span_columns,
     _field_label,
@@ -28,7 +28,7 @@ def _comprehension_app():
 
     import pandas as pd
 
-    from scanpath_studio.tabs import _render_comprehension_questions
+    from scanpath_studio.ui.tabs import _render_comprehension_questions
 
     df = pd.DataFrame(
         {
@@ -53,7 +53,7 @@ def _comprehension_app():
 def _comprehension_malformed_app():
     import pandas as pd
 
-    from scanpath_studio.tabs import _render_comprehension_questions
+    from scanpath_studio.ui.tabs import _render_comprehension_questions
 
     _render_comprehension_questions(
         pd.DataFrame({"comprehension_questions": ["not json"]})
@@ -184,7 +184,7 @@ class TestDetection:
 def _onestop_panel_app():
     import pandas as pd
 
-    from scanpath_studio.tabs import _render_paragraph_panel
+    from scanpath_studio.ui.tabs import _render_paragraph_panel
 
     w = pd.DataFrame(
         {
@@ -203,7 +203,7 @@ def _onestop_panel_app():
 def _generic_panel_app():
     import pandas as pd
 
-    from scanpath_studio.tabs import _render_paragraph_panel
+    from scanpath_studio.ui.tabs import _render_paragraph_panel
 
     w = pd.DataFrame(
         {
@@ -244,7 +244,7 @@ def _unhinted_panel_app():
     """A corpus whose columns match no name hint at all."""
     import pandas as pd
 
-    from scanpath_studio.tabs import _render_paragraph_panel
+    from scanpath_studio.ui.tabs import _render_paragraph_panel
 
     w = pd.DataFrame(
         {
@@ -284,7 +284,7 @@ class TestFieldPicker:
         )
 
     def test_candidates_are_wider_than_the_name_hints(self):
-        from scanpath_studio.tabs import _stimulus_field_candidates
+        from scanpath_studio.ui.tabs import _stimulus_field_candidates
 
         spans, qa = _stimulus_field_candidates(self._words())
         # Every *varying* boolean column is offerable as a span, hint or no hint.
@@ -326,7 +326,7 @@ class TestFieldPicker:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.tabs import _stimulus_fields
+            from scanpath_studio.ui.tabs import _stimulus_fields
 
             first = pd.DataFrame(
                 {
@@ -367,7 +367,7 @@ class TestFieldPickerSurvivesAViewSwitch:
     """
 
     def test_a_corpus_analysis_round_trip_keeps_the_selection(self):
-        from scanpath_studio import tabs
+        from scanpath_studio.ui import tabs
         from tests.conftest import APP_SCRIPT
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
@@ -404,7 +404,7 @@ class TestFieldPickerKeepsChoicesAcrossTrials:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.tabs import _stimulus_fields
+        from scanpath_studio.ui.tabs import _stimulus_fields
 
         common = {"text": ["a", "b"], "question": ["q?"] * 2}
         # Trial 1: the span column has a True, so it is a span candidate.
@@ -429,7 +429,7 @@ class TestComprehensionQuestionShape:
     """Show the usable questions and flag malformed records."""
 
     def test_render_does_not_raise_on_an_object(self, monkeypatch):
-        from scanpath_studio import tabs
+        from scanpath_studio.ui import tabs
 
         warned: list[str] = []
         monkeypatch.setattr(tabs.st, "markdown", lambda *a, **k: None)
@@ -446,7 +446,7 @@ class TestStringBooleans:
     """The string "False" means false wherever a flag is read."""
 
     def test_span_mask_reads_false_as_false(self):
-        from scanpath_studio.tabs import _flag_mask
+        from scanpath_studio.ui.tabs import _flag_mask
 
         assert _flag_mask(pd.Series(["True", "False", "false", None])).tolist() == [
             True,
@@ -456,7 +456,7 @@ class TestStringBooleans:
         ]
 
     def test_first_bool(self):
-        from scanpath_studio.tabs import _first_bool
+        from scanpath_studio.ui.tabs import _first_bool
 
         for value, expected in [
             ("False", False),
@@ -469,7 +469,7 @@ class TestStringBooleans:
             assert _first_bool(pd.DataFrame({"c": [value]}), "c") is expected
 
     def test_span_text_skips_false_rows(self):
-        from scanpath_studio.tabs import _span_text
+        from scanpath_studio.ui.tabs import _span_text
 
         words = pd.DataFrame(
             {"word_id": [0, 1], "text": ["yes", "no"], "is_in_aspan": ["True", "False"]}
@@ -477,7 +477,7 @@ class TestStringBooleans:
         assert _span_text(words, "is_in_aspan") == "yes"
 
     def test_bool_filter_sees_both_classes(self):
-        from scanpath_studio.trial_filters_ui import _column_present_bools
+        from scanpath_studio.ui.trial_filters_ui import _column_present_bools
 
         df = pd.DataFrame({"c": pd.array([True, False, None], dtype="boolean")})
         assert _column_present_bools(df, "c", cache_key=("t", 1)) == {True, False}
@@ -500,7 +500,7 @@ class TestImageOrigin:
     def test_origin(self, tmp_path, monkeypatch, words_xy, fix_xy, expected):
         from PIL import Image
 
-        from scanpath_studio import tabs
+        from scanpath_studio.ui import tabs
 
         path = tmp_path / "page.png"
         Image.new("RGB", (2, 3), "white").save(path)
@@ -524,7 +524,7 @@ class TestValuesRenderLiterally:
     def test_question_values_are_escaped(self, monkeypatch):
         import json
 
-        from scanpath_studio import tabs
+        from scanpath_studio.ui import tabs
 
         seen: list[tuple[str, bool]] = []
         monkeypatch.setattr(
@@ -561,7 +561,7 @@ class TestValuesRenderLiterally:
         assert "![r](https://example.invalid/p)" in body  # literal characters
 
     def test_literal_escapes_markup_and_newlines(self):
-        from scanpath_studio.tabs import _literal
+        from scanpath_studio.ui.tabs import _literal
 
         assert _literal("<img src=x>\r\n\nnext") == "&lt;img src=x&gt;<br><br>next"
 
@@ -569,7 +569,7 @@ class TestValuesRenderLiterally:
 def test_the_context_fields_are_one_block():
     """The fields are lines of one block; one element per field would draw
     them on top of each other."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     block = tabs._context_block_html(["<b>a:</b> 1", "<b>b:</b> 2"])
     assert block.count('class="sps-context"') == 1
@@ -581,7 +581,10 @@ def test_a_hidden_span_keeps_its_place_when_the_visible_selections_change():
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.tabs import _render_stimulus_field_picker, _stimulus_fields
+        from scanpath_studio.ui.tabs import (
+            _render_stimulus_field_picker,
+            _stimulus_fields,
+        )
 
         words = pd.DataFrame(
             {

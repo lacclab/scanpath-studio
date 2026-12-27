@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.session_keys import (
+from scanpath_studio.shared.session_keys import (
     SINGLE_COMPARE_LAYOUT,
     SINGLE_COMPARE_STIMULUS,
     SINGLE_COMPARE_TOGGLE,
 )
-from scanpath_studio.tabs import _different_texts_note
+from scanpath_studio.ui.tabs import _different_texts_note
 from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")

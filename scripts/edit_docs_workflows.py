@@ -27,7 +27,7 @@ from playwright.sync_api import Browser, Page, sync_playwright
 from record_app_demo import HIDE_CSS, settle
 from record_workflow_demos import LOCAL_PATHS_CSS, OVERLAY_JS, VIEWPORT
 
-from scanpath_studio.tour import TOUR_OPTOUT_COOKIE
+from scanpath_studio.ui.tour import TOUR_OPTOUT_COOKIE
 
 ROOT = Path(__file__).resolve().parents[1]
 VIDEOS = ROOT / "docs/assets/workflows"

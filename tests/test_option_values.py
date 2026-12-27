@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import figure_fields, plots
+from scanpath_studio.figures import figure_fields, plots
 
 
 @pytest.fixture(scope="module")

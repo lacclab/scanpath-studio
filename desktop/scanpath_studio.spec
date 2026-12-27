@@ -30,8 +30,8 @@ from PyInstaller.utils.hooks import (
 )
 
 from scanpath_studio import __release__
-from scanpath_studio.build_info import STAMP_NAME, read_checkout, write_stamp
-from scanpath_studio.sample_store import REPOSITORY_ONLY
+from scanpath_studio.shared.build_info import STAMP_NAME, read_checkout, write_stamp
+from scanpath_studio.dataio.sample_store import REPOSITORY_ONLY
 
 datas = []
 hiddenimports = []

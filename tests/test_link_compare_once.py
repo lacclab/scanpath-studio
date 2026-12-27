@@ -11,8 +11,12 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import data_source, dataset_registry, tabs, url_state
-from scanpath_studio.session_keys import (
+from scanpath_studio.dataio.synthetic import (
+    make_multipart_synthetic_data,
+    make_synthetic_fixations,
+    make_synthetic_words,
+)
+from scanpath_studio.shared.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_IDENTITY_STATE_KEY,
     PENDING_COMPARE_STATE_KEY,
@@ -21,11 +25,7 @@ from scanpath_studio.session_keys import (
     SINGLE_SCREEN_ID,
     compare_extra_key,
 )
-from scanpath_studio.synthetic import (
-    make_multipart_synthetic_data,
-    make_synthetic_fixations,
-    make_synthetic_words,
-)
+from scanpath_studio.ui import data_source, dataset_registry, tabs, url_state
 from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(240)

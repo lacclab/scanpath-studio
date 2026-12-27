@@ -16,9 +16,9 @@ import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
-from scanpath_studio import plots
-from scanpath_studio.figure_style import LEGEND_POSITIONS
-from scanpath_studio.plots import (
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.figure_style import LEGEND_POSITIONS
+from scanpath_studio.figures.plots import (
     apply_legend_layout,
     legend_spec_text,
     normalize_legend_layout,
@@ -411,8 +411,8 @@ def _link_round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_legends
-    from scanpath_studio.view_links import _legend_query
+    from scanpath_studio.figures.view_links import _legend_query
+    from scanpath_studio.ui.url_state import _apply_url_legends
 
     for key, value in st.session_state["_given"].items():
         st.session_state[key] = value
@@ -460,8 +460,8 @@ class TestStoredValues:
     """Designs and the recovery cache go through `sanitize_session_value`."""
 
     def test_the_two_lists_of_kinds_agree(self):
-        from scanpath_studio import session_keys
-        from scanpath_studio.figure_style import LEGEND_KINDS
+        from scanpath_studio.figures.figure_style import LEGEND_KINDS
+        from scanpath_studio.shared import session_keys
 
         assert session_keys.LEGEND_KIND_NAMES == LEGEND_KINDS
 
@@ -476,7 +476,7 @@ class TestStoredValues:
         ],
     )
     def test_a_stored_value_is_clamped_or_kept(self, key, value, expected):
-        from scanpath_studio.url_state import sanitize_session_value
+        from scanpath_studio.ui.url_state import sanitize_session_value
 
         assert sanitize_session_value(key, value) == expected
 
@@ -490,13 +490,13 @@ class TestStoredValues:
         ],
     )
     def test_a_stored_value_outside_the_vocabulary_is_refused(self, key, value):
-        from scanpath_studio.url_state import sanitize_session_value
+        from scanpath_studio.ui.url_state import sanitize_session_value
 
         with pytest.raises((ValueError, TypeError)):
             sanitize_session_value(key, value)
 
     def test_the_export_record_lists_every_legend(self):
-        from scanpath_studio import export
+        from scanpath_studio.figures import export
 
         record = export._plot_config_dict(
             "p1",
@@ -519,8 +519,9 @@ def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):
     each design's own."""
     from copy import deepcopy
 
-    from scanpath_studio import controls, presets
-    from scanpath_studio.url_state import legend_state
+    from scanpath_studio.figures import presets
+    from scanpath_studio.ui import controls
+    from scanpath_studio.ui.url_state import legend_state
 
     store = deepcopy(controls._VIZ_WIDGET_DEFAULTS)
     store.update(presets.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
@@ -544,8 +545,8 @@ class TestTheColourLegendSwitch:
 def _drawn_app():
     import streamlit as st
 
-    from scanpath_studio.controls import _legends_drawn
-    from scanpath_studio.figure_mode import Mode
+    from scanpath_studio.figures.figure_mode import Mode
+    from scanpath_studio.ui.controls import _legends_drawn
 
     for key, value in st.session_state["_given"].items():
         st.session_state[key] = value

@@ -14,8 +14,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, cli, plots, tabs
-from scanpath_studio.figure_style import COMPARE_FIXATION_OPACITY, COMPARISON_PALETTE
+from scanpath_studio import api, cli
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.figure_style import (
+    COMPARE_FIXATION_OPACITY,
+    COMPARISON_PALETTE,
+)
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT, editor_key
 
 STYLE_A = dict(

@@ -17,8 +17,8 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.data import check_declared_units
-from scanpath_studio.data_fields import column_fields
+from scanpath_studio.dataio.data import check_declared_units
+from scanpath_studio.dataio.data_fields import column_fields
 
 WORDS = pd.DataFrame(
     {
@@ -152,7 +152,7 @@ def _mapping_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
+    from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame(
         {
@@ -201,9 +201,9 @@ def test_an_edit_restates_a_declared_unit_in_the_files_names(
 ) -> None:
     """✏️ Edit dataset maps the stored frame's ``duration_ms``, already in ms;
     Share → Code restates it as the file's ``dur``, so it must say seconds."""
-    from scanpath_studio.column_names import source_schema
-    from scanpath_studio.data import normalize
-    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.dataio.column_names import source_schema
+    from scanpath_studio.dataio.data import normalize
+    from scanpath_studio.dataio.data_fields import TableKind
 
     _frame, names = normalize(
         TableKind.FIXATIONS, FIXATIONS, SCHEMA | {"duration_unit": "s"}
@@ -221,7 +221,7 @@ def _saved_unit_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
+    from scanpath_studio.ui.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame({"trial": [1, 1], "x": [1.0, 2.0], "dur": [0.12, 0.3]})
     st.session_state["_m"] = column_mapping_ui(
@@ -256,7 +256,7 @@ def _grown_frame_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.mapping_ui import (
+    from scanpath_studio.ui.mapping_ui import (
         FIX_FIELD_SPECS,
         forget_mapping_for_other_table,
     )

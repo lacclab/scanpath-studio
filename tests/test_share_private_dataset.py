@@ -21,7 +21,7 @@ AppTest = streamlit_testing.AppTest
 def _share_added_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["_datasets"] = {"Dataset 1": {}}
     st.session_state["_share_selection"] = {"participant_id": "s01", "trial_id": "44"}
@@ -47,7 +47,7 @@ def test_the_link_names_the_added_dataset():
 def _upload_share_panel():
     import streamlit as st
 
-    from scanpath_studio.url_state import render_share_body
+    from scanpath_studio.ui.url_state import render_share_body
 
     st.session_state["_datasets"] = {"Lab reading": {}}
     if st.checkbox("Show Share", value=True):
@@ -74,7 +74,7 @@ def test_share_choices_name_the_recipient_task_and_needed_inputs():
 def _resolve_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import resolve_link_dataset
+    from scanpath_studio.ui.url_state import resolve_link_dataset
 
     st.session_state["_datasets"] = {"Mine": {}}
     st.session_state["_resolved"] = resolve_link_dataset(set(), None)
@@ -89,7 +89,7 @@ def test_a_dataset_the_recipient_holds_is_opened():
 
 
 def test_the_missing_message_names_the_dataset_and_the_way_to_get_it():
-    from scanpath_studio.url_state import missing_dataset_message
+    from scanpath_studio.ui.url_state import missing_dataset_message
 
     message = missing_dataset_message("Dataset 1", "s01", "44")
     assert "trial 44 of participant s01 in **Dataset 1**" in message
@@ -133,9 +133,9 @@ def test_a_missing_dataset_is_named_and_the_view_is_not_applied():
 def test_shared_upload_opens_after_rename_or_independent_import(monkeypatch):
     import streamlit as st
 
-    from scanpath_studio import url_state
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
-    from scanpath_studio.dataset_identity import dataset_share_id
+    from scanpath_studio.dataio.dataset_identity import dataset_share_id
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.ui import url_state
 
     session = {
         "_datasets": {"Original": {}},
@@ -165,9 +165,9 @@ def test_a_link_whose_named_copy_holds_other_data_opens_nothing(monkeypatch):
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import url_state
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
-    from scanpath_studio.data import share_dataset_fingerprint
+    from scanpath_studio.dataio.data import share_dataset_fingerprint
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.ui import url_state
 
     recording = {"fixations": pd.DataFrame({"x": [1.0]})}
     state = {
@@ -188,8 +188,8 @@ def test_compare_settings_resolve_named_upload_across_sessions(monkeypatch):
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import url_state
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.ui import url_state
 
     session = {
         "_datasets": {"A": {}, "Recipient B": {}},
@@ -197,14 +197,14 @@ def test_compare_settings_resolve_named_upload_across_sessions(monkeypatch):
         DATASET_ALIASES_KEY: {"Recipient B": "Named B"},
     }
     monkeypatch.setattr(st, "session_state", session)
-    from scanpath_studio import data_source
+    from scanpath_studio.ui import data_source
 
     monkeypatch.setattr(
         data_source,
         "secondary_dataset_options",
         lambda **kw: [("Recipient B", True, "")],
     )
-    from scanpath_studio.compared_readings import ComparedReading
+    from scanpath_studio.figures.compared_readings import ComparedReading
 
     selection = ComparedReading.from_entry(
         {
@@ -227,9 +227,9 @@ def test_compare_settings_resolve_named_upload_across_sessions(monkeypatch):
 def _open_comparison_link(monkeypatch, root, params, uploads, aliases, identifiers):
     """Open the comparison link `params` in an app whose recovery cache under
     `root` holds `uploads`, after another comparison was last active."""
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
-    from scanpath_studio.dataset_identity import DATASET_IDS_KEY
-    from scanpath_studio.persistence import STATE_DIR_ENV_VAR, save_state
+    from scanpath_studio.dataio.dataset_identity import DATASET_IDS_KEY
+    from scanpath_studio.dataio.persistence import STATE_DIR_ENV_VAR, save_state
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
     # Another comparison was active the last time this app closed.
     assert save_state(
@@ -261,9 +261,12 @@ def test_comparison_link_reopens_both_uploads_from_the_recovery_cache(
 ):
     import pandas as pd
 
-    from scanpath_studio.constants import DATASET_ALIASES_KEY, SUBTAB_SHARE
-    from scanpath_studio.persistence import PERSIST_ENV_VAR, STATE_DIR_ENV_VAR
-    from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+    from scanpath_studio.dataio.persistence import PERSIST_ENV_VAR, STATE_DIR_ENV_VAR
+    from scanpath_studio.dataio.synthetic import (
+        make_synthetic_fixations,
+        make_synthetic_words,
+    )
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY, SUBTAB_SHARE
 
     def dataset(trial):
         return {
@@ -341,7 +344,7 @@ def test_comparison_link_reopens_both_uploads_from_the_recovery_cache(
 def test_missing_b_notice_retires_after_a_manual_selection(monkeypatch, key, value):
     import streamlit as st
 
-    from scanpath_studio.url_state import resolve_link_compare_source
+    from scanpath_studio.ui.url_state import resolve_link_compare_source
 
     state = {"data_source_choice": "A", "single_compare_toggle": True}
     monkeypatch.setattr(st, "session_state", state)
@@ -358,12 +361,12 @@ def test_missing_b_notice_retires_after_a_manual_selection(monkeypatch, key, val
 
 
 def test_legacy_same_dataset_comparison_overrides_the_previous_b(monkeypatch, tmp_path):
-    from scanpath_studio.persistence import (
+    from scanpath_studio.dataio.persistence import (
         PERSIST_ENV_VAR,
         STATE_DIR_ENV_VAR,
         save_state,
     )
-    from scanpath_studio.synthetic import TRIAL
+    from scanpath_studio.dataio.synthetic import TRIAL
 
     monkeypatch.setenv(PERSIST_ENV_VAR, "1")
     monkeypatch.setenv(STATE_DIR_ENV_VAR, str(tmp_path))
@@ -399,9 +402,12 @@ def test_a_closed_share_link_hashes_no_dataset_and_draws_nothing(monkeypatch):
     be copied without them. Opening Share reruns with both digests."""
     import pandas as pd
 
-    from scanpath_studio import data
-    from scanpath_studio.constants import SUBTAB_SHARE
-    from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
+    from scanpath_studio.dataio import data
+    from scanpath_studio.dataio.synthetic import (
+        make_synthetic_fixations,
+        make_synthetic_words,
+    )
+    from scanpath_studio.shared.constants import SUBTAB_SHARE
 
     def dataset(trial):
         return {
@@ -418,7 +424,9 @@ def test_a_closed_share_link_hashes_no_dataset_and_draws_nothing(monkeypatch):
         digested.append(stored)
         return real(stored)
 
-    monkeypatch.setattr("scanpath_studio.url_state.share_dataset_fingerprint", counting)
+    monkeypatch.setattr(
+        "scanpath_studio.ui.url_state.share_dataset_fingerprint", counting
+    )
     at = AppTest.from_file(APP_SCRIPT)
     at.session_state["_datasets"] = {"local-a": a, "local-b": b}
     at.session_state["data_source_choice"] = "local-a"

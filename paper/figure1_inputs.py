@@ -32,8 +32,10 @@ from typing import Any
 import pandas as pd
 
 import scanpath_studio as sps
-from scanpath_studio import aggregation, example_study, figure_style
-from scanpath_studio.export import ExportOptions
+from scanpath_studio.analysis import aggregation
+from scanpath_studio.dataio import example_study
+from scanpath_studio.figures import figure_style
+from scanpath_studio.figures.export import ExportOptions
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paper_figs import paragraph_demo

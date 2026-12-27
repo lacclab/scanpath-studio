@@ -1,1 +1,0 @@
-Raw gaze samples can be charted by word number: Axes > Axis layout has Word number over time, and `word_id` works as an axis field for samples in links, `render` and the Python API; each sample is on the word whose box it falls in, and samples outside every word box are counted under the figure and not drawn.

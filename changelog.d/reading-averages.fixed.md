@@ -1,1 +1,0 @@
-Corpus Analysis excludes shared stimulus values from participant averages. Reading summaries show how many observations contribute to each mean and leave totals blank when a required fixation duration is missing.

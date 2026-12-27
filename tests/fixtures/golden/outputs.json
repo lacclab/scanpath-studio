@@ -736,6 +736,13 @@
       "unit": null
      },
      {
+      "canonical": "stimulus_center_px",
+      "column": "stimulus_center_px",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
       "canonical": "total_skip_flag",
       "column": "total_skip_flag",
       "identifier": false,
@@ -1357,6 +1364,7 @@
     "stimulus_font_family",
     "stimulus_font_weight",
     "stimulus_baseline_px",
+    "stimulus_center_px",
     "total_skip_flag",
     "right_to_left",
     "annotation_flagged",

@@ -453,6 +453,8 @@ PUBLIC_DATASETS_CHOICE = "Public datasets"
 POTEC_CHOICE = "PoTeC — Potsdam Textbook Corpus"
 POTEC_DEFAULT_DIR = "data/PoTeC"
 ONESTOP_CHOICE = "OneStop (local export)"
+# The width of a letter in OneStop's experiment, in screen pixels.
+ONESTOP_CELL_PX = 19
 # OneStop's typeface, as its experiment drew every screen: Lucida Sans
 # Typewriter in a 19 px letter cell (Berzak et al. 2025, Methods), and the
 # experiment's own screen images show exactly that font. The size is the cell
@@ -460,13 +462,20 @@ ONESTOP_CHOICE = "OneStop (local export)"
 # 19 px per letter as the images do. The font is not free to ship: where it is
 # not installed the label falls back to the browser's monospace.
 ONESTOP_FONT_FAMILY = "'Lucida Sans Typewriter', monospace"
-ONESTOP_FONT_PX = 19 / (1234 / 2048)
+ONESTOP_FONT_PX = ONESTOP_CELL_PX / (1234 / 2048)
 # Where OneStop's experiment put its lines, in screen pixels: it draws the text
 # 186 px down the screen, a line of the font is 38 px (31 above its baseline, 7
 # below), and the lines are triple spaced. The titles, questions, paragraphs,
 # answers and feedback are all on this grid.
 ONESTOP_FIRST_BASELINE_PX = 186 + 31
 ONESTOP_LINE_PITCH_PX = 3 * 38
+# The left edge of OneStop's paragraphs, in screen pixels: where the experiment's
+# draw commands put them.
+ONESTOP_PARAGRAPH_LEFT_PX = 368
+# The feedback word is its own image, cropped to its ink and centered on its area.
+# The ink isn't in the middle of the word's letter cells, so the middle of the
+# cells is this far from the middle of the area.
+ONESTOP_FEEDBACK_CENTER_PX = {"CORRECT": -0.5, "INCORRECT": -1.0}
 # Public OneStop (OSF download-on-demand) — distinct from the env-var
 # ONESTOP_CHOICE server bundle. Each reading regime is its own dataset in the
 # flat data-source picker, holding every part of that regime; these are their

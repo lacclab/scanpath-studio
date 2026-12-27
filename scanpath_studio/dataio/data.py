@@ -52,10 +52,13 @@ from ..shared.constants import (
     BOTH_EYES,
     BYTES_PER_MB,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
+    ONESTOP_CELL_PX,
+    ONESTOP_FEEDBACK_CENTER_PX,
     ONESTOP_FIRST_BASELINE_PX,
     ONESTOP_FONT_FAMILY,
     ONESTOP_FONT_PX,
     ONESTOP_LINE_PITCH_PX,
+    ONESTOP_PARAGRAPH_LEFT_PX,
     RECORDED_SACCADE_COLUMNS,
     SAMPLE_INDEX,
     SOURCE_FILE_COLUMN,
@@ -1197,15 +1200,17 @@ def _col_tokens(name: object) -> list[str]:
 #: Columns that declare something of their own, normalized, so a part of their
 #: name is never taken for a field: how the stimulus was drawn — its typeface
 #: (`with_stimulus_font`, `with_onestop_title_weight`), the height of its lines
-#: (`with_onestop_baselines`) and its reading direction (``right_to_left``, which
-#: is not a decorated ``left`` or ``right`` box edge) — and which screens are
-#: combined ones (`multipart.COMBINED_SCREEN`, a flag and not a screen's name).
+#: (`with_onestop_baselines`), the middle of its words (`with_onestop_centers`)
+#: and its reading direction (``right_to_left``, which is not a decorated
+#: ``left`` or ``right`` box edge) — and which screens are combined ones
+#: (`multipart.COMBINED_SCREEN`, a flag and not a screen's name).
 _DECLARING_COLUMNS = frozenset(
     {
         "stimulusfontpx",
         "stimulusfontfamily",
         "stimulusfontweight",
         "stimulusbaselinepx",
+        "stimuluscenterpx",
         "righttoleft",
         "combinedscreen",
     }
@@ -6625,10 +6630,11 @@ def read_sample_tables(
 
 
 def with_onestop_font(words: pd.DataFrame) -> pd.DataFrame:
-    """OneStop's words, declaring the font its experiment drew them in and the
-    baseline each one stood on."""
+    """OneStop's words, declaring the font its experiment drew them in and where
+    each one stood: its baseline and its middle."""
     words = with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
-    return with_onestop_baselines(with_onestop_title_weight(words))
+    words = with_onestop_baselines(with_onestop_title_weight(words))
+    return with_onestop_centers(words)
 
 
 #: The screen OneStop's experiment drew in bold: the article's title.
@@ -6668,6 +6674,42 @@ def with_onestop_baselines(words: pd.DataFrame) -> pd.DataFrame:
     line = ((top + bottom) / 2 - ONESTOP_FIRST_BASELINE_PX) / ONESTOP_LINE_PITCH_PX
     words["stimulus_baseline_px"] = (
         ONESTOP_FIRST_BASELINE_PX + line.round() * ONESTOP_LINE_PITCH_PX
+    )
+    return words
+
+
+def with_onestop_centers(words: pd.DataFrame) -> pd.DataFrame:
+    """OneStop's words declaring the middle of each one's letters
+    (``stimulus_center_px``, screen px from the left).
+
+    An interest area leaves the same space on both sides of its word, but the
+    experiment started every word on a whole pixel. So where the two sides
+    share an odd number of pixels, the word is half a pixel right of the area's
+    middle. A paragraph's few uneven areas (at a hyphen that ends a line, or a
+    double space) would put their words a few pixels off, so its words are moved
+    to the nearest letter position from the paragraph's left edge. The feedback
+    word is placed by its ink instead (`ONESTOP_FEEDBACK_CENTER_PX`). A table
+    without OneStop's ``part`` column is a report of paragraphs alone. Words
+    without an EyeLink report's area edges and labels are returned as they
+    are."""
+    if words.empty or not {"IA_LEFT", "IA_RIGHT", "IA_LABEL"} <= set(words.columns):
+        return words
+    words = words.copy()
+    left = pd.to_numeric(words["IA_LEFT"], errors="coerce")
+    right = pd.to_numeric(words["IA_RIGHT"], errors="coerce")
+    letters = words["IA_LABEL"].astype(str).str.len() * ONESTOP_CELL_PX
+    start = left + np.ceil((right - left - letters) / 2)
+    part = (
+        words["part"].astype(str)
+        if "part" in words.columns
+        else pd.Series("Paragraph", index=words.index)
+    )
+    cell = ((start - ONESTOP_PARAGRAPH_LEFT_PX) / ONESTOP_CELL_PX).round()
+    on_grid = ONESTOP_PARAGRAPH_LEFT_PX + cell * ONESTOP_CELL_PX
+    center = start.where(part.ne("Paragraph"), on_grid) + letters / 2
+    from_middle = words["IA_LABEL"].map(ONESTOP_FEEDBACK_CENTER_PX).fillna(0.0)
+    words["stimulus_center_px"] = center.where(
+        part.ne("Feedback"), (left + right) / 2 + from_middle
     )
     return words
 
@@ -9017,6 +9059,8 @@ WORD_OPTIONAL_FIELDS = [
     ("stimulus_font_weight", "stimulus_font_weight", "passthrough", "meta"),
     # The height each word's baseline was drawn at, in screen px from the top.
     ("stimulus_baseline_px", "stimulus_baseline_px", "numeric", "meta"),
+    # The middle of each word's letters, in screen px from the left.
+    ("stimulus_center_px", "stimulus_center_px", "numeric", "meta"),
     ("genre", "genre", "string", "meta"),
     *_STUDY_DESIGN_FIELDS,
     # Multipart screens: what a screen *is* (`reading` / `question` on

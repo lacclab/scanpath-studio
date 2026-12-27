@@ -123,13 +123,20 @@ def differences(expected: Mapping[str, Any], actual: Mapping[str, Any]) -> list[
     Keys the session has and the capture lacks are ignored, so adding a
     setting never fails here; renaming or re-reading one does. A captured key
     renamed on purpose is looked up under its new name once its old one is
-    registered in `session_keys.LEGACY_SESSION_KEYS`."""
-    from scanpath_studio.shared.session_keys import rename_legacy_keys
+    registered in `session_keys.LEGACY_SESSION_KEYS`. The list of linked
+    settings that win over the dataset's own setup may grow in the same way."""
+    from scanpath_studio.shared.session_keys import (
+        LINK_SETUP_STATE_KEY,
+        rename_legacy_keys,
+    )
 
     problems = []
     for key, value in rename_legacy_keys(expected).items():
         if key not in actual:
             problems.append(f"{key}: missing (was {value!r})")
+        elif key == LINK_SETUP_STATE_KEY and actual[key]["choice"] == value["choice"]:
+            if lost := set(value["keys"]) - set(actual[key]["keys"]):
+                problems.append(f"{key}: no longer lists {sorted(lost)}")
         elif actual[key] != value:
             problems.append(f"{key}: {actual[key]!r} (was {value!r})")
     return problems

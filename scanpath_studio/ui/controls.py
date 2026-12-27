@@ -66,9 +66,7 @@ from ..figures.figure_fields import default as field_default
 from ..figures.figure_mode import Mode
 from ..figures.figure_style import (
     ANNOTATED_WORDS,
-    BACKGROUND_PRESETS,
     BG_CHOICES,
-    BG_CUSTOM_CHOICE,
     CAPTION_FONT_SIZE_BOUNDS,
     COLOR_BARS,
     COLORBAR_LENGTH_BOUNDS,
@@ -159,6 +157,7 @@ from ..figures.figure_style import (
     WORD_BOX_LINE_OPACITY,
     WORD_LABEL_COLOR,
     Y_TITLE_POSITIONS,
+    background_state,
     compare_palette_color,
     default_word_hover_fields,
     palette_tile_key,
@@ -1475,6 +1474,9 @@ def _apply_view_preset(
 
     ss = st.session_state
     kept = {key: ss[key] for key in keep if key in ss}
+    if name in presets.VIEW_SETTINGS and _dataset_text_color() is not None:
+        # The view brings back the dataset's background, and its text with it.
+        kept.pop("global_text_color", None)
     _apply_view_preset_state(ss, name, saved)
     ss.update(kept)
 
@@ -1506,15 +1508,43 @@ def _apply_view_preset_state(
         preset.apply(ss)
         _drop_linked_view_params()
     if selection != _CUSTOM_VIEW:
-        ss.pop("_canvas_seeded_for", None)
         ss.pop("_palette_picked", None)
         ss.pop(_PRE_ILLUSTRATION_STATE, None)
-        if name not in saved or "global_font_family" not in saved[name]:
-            ss.pop("_font_seeded_for", None)
+        if name not in saved:
+            _reapply_dataset_setup()
+        else:
+            ss.pop("_canvas_seeded_for", None)
+            if "global_font_family" not in saved[name]:
+                ss.pop("_font_seeded_for", None)
 
     ss[_QUICK_VIEW_SELECTION_KEY] = selection
     # Capture the baseline once the rerun restores data-dependent defaults.
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
+
+
+def _reapply_dataset_setup() -> None:
+    from scanpath_studio.ui.dataset_setup import reapply_dataset_setup
+
+    reapply_dataset_setup()
+
+
+def _dataset_text_color() -> str | None:
+    from scanpath_studio.ui.dataset_setup import dataset_text_color
+
+    return dataset_text_color()
+
+
+def _palette_state(
+    name: str, text_color: str | None, *, include_compare: bool = False
+) -> dict[str, object]:
+    """What palette ``name`` sets on the open dataset: its colors, but the text
+    stays in ``text_color``, the one the dataset's setup records
+    (`_dataset_text_color`), since the palette's black may be unreadable on the
+    dataset's background."""
+    state = presets.palette_state(name, include_compare=include_compare)
+    if text_color is not None:
+        state["global_text_color"] = text_color
+    return state
 
 
 def _render_saved_designs(host: DeltaGenerator) -> None:
@@ -2072,7 +2102,7 @@ def _initial_plot_design(current: dict[str, Any]) -> str:
         return _CUSTOM_VIEW
     defaults = {
         **_VIZ_WIDGET_DEFAULTS,
-        **presets.palette_state(palette, include_compare=True),
+        **_palette_state(palette, _dataset_text_color(), include_compare=True),
         "global_x_field": "x",
         "global_y_field": "y",
     }
@@ -2783,7 +2813,9 @@ def apply_palette(name: str) -> None:
     """
     if name == CUSTOM_PALETTE:
         return
-    preset = presets.Preset.palette(name)
+    preset = presets.Preset(
+        _palette_state(name, _dataset_text_color(), include_compare=True)
+    )
     ss = st.session_state
     preset.apply(cast("MutableMapping[str, object]", ss))
     # Picking colours on a stock view preserves the previous Custom snapshot.
@@ -2832,8 +2864,9 @@ def _active_palette() -> str | None:
     naming a property the figure no longer has.
     """
     ss = st.session_state
+    text_color = _dataset_text_color()
     for name in PALETTES:
-        wanted = presets.palette_state(name)
+        wanted = _palette_state(name, text_color)
         if all(
             _palette_match_key(ss.get(key)) == _palette_match_key(value)
             for key, value in wanted.items()
@@ -5159,18 +5192,7 @@ def _apply_background_swatch(widget_key: str) -> None:
     the custom colour and selects *Custom…* in the preset control beside it."""
     if shadow_key_missing(widget_key):
         return
-    picked = str(st.session_state[widget_key])
-    preset = next(
-        (
-            name
-            for name, value in BACKGROUND_PRESETS.items()
-            if value.lower() == picked.lower()
-        ),
-        None,
-    )
-    if preset is None:
-        st.session_state["global_bg_custom"] = picked
-    st.session_state["global_bg_choice"] = preset or BG_CUSTOM_CHOICE
+    st.session_state.update(background_state(str(st.session_state[widget_key])))
 
 
 def background_swatch(
@@ -9043,11 +9065,8 @@ def reset_viz_settings() -> None:
     # deletion nothing here offers.
     for key in keys:
         st.session_state.pop(key, None)
-    # Re-seeding is source-driven for these two (see app.seed_canvas_state);
-    # dropping the guard makes the canvas / font snap back to the source's
-    # authoritative monitor on the next run rather than sticking at the old size.
-    st.session_state.pop("_canvas_seeded_for", None)
-    st.session_state.pop("_font_seeded_for", None)
+    # The screen, font and colors go back to the dataset's own.
+    _reapply_dataset_setup()
     st.session_state.pop("_palette_picked", None)
     # The highlight's style comes back to the first one, as on a fresh start.
     st.session_state.pop(_SPAN_STYLE_SHOWN_KEY, None)

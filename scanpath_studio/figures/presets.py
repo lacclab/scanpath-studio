@@ -204,10 +204,6 @@ class Preset:
     def custom(cls, snapshot: Mapping[str, object]) -> Preset:
         return cls(_design_values(snapshot), is_design_key)
 
-    @classmethod
-    def palette(cls, name: str) -> Preset:
-        return cls(palette_state(name, include_compare=True))
-
     def apply(self, state: MutableMapping[str, object]) -> None:
         if self.owns is not None:
             for key in list(state):

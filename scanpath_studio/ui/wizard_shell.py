@@ -138,7 +138,7 @@ EDITOR_STEPS: tuple[WizardStep, ...] = (
         2,
         "Recording setup",
         (
-            "Screen resolution, monitor dimensions, and the size and font of the "
+            "Screen resolution, monitor dimensions, and the size, font and colors of the "
             "reading text."
         ),
         True,

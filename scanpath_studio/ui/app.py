@@ -6548,7 +6548,7 @@ def seed_canvas_state(
     override_token = setup_override_token(data_choice)
     applied_for = st.session_state.get(SETUP_OVERRIDE_FOR_KEY)
     if applied_for is not None and applied_for != override_token:
-        restore_setup_override_stash()
+        restore_setup_override_stash(from_link)
     if monitor_is_authoritative and st.session_state.get("_canvas_seeded_for") != (
         source_key
     ):

@@ -242,6 +242,11 @@ then matches both IDs.
   `stimulus_font_family` (a CSS font family) and `stimulus_font_weight` (a CSS
   weight such as `700`, or `bold` / `normal`). The weight is read per word, so
   one bold screen, such as OneStop's article title, is labelled in bold.
+- Each word is drawn in the middle of its interest area. If the experiment
+  placed its lines elsewhere, add a Words column `stimulus_baseline_px`: the
+  height of the line that the word's letters stand on, in screen pixels from
+  the top of the screen. A word with no value, or with a value outside its
+  interest area, stays in the middle.
 - Words tables with one box per character, as in Chinese or Japanese: turn on
   **Merge character boxes into word boxes**. The import screen suggests it
   when a word's rows are at different positions. On a dataset that kept a

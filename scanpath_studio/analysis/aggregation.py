@@ -924,6 +924,22 @@ def stimulus_layouts(
     return members
 
 
+#: What `word_box_aggregate` keeps of a word: its box, its text, and how the
+#: stimulus drew it, so the tint's text stands where the Scanpath view's does.
+_DRAWN_WORD_COLUMNS = (
+    "x",
+    "y",
+    "width",
+    "height",
+    "text",
+    "line_idx",
+    "stimulus_font_px",
+    "stimulus_font_family",
+    "stimulus_font_weight",
+    "stimulus_baseline_px",
+)
+
+
 def word_box_aggregate(
     words: pd.DataFrame,
     text_col: str,
@@ -938,7 +954,7 @@ def word_box_aggregate(
     """One-row-per-word frame: word-box geometry + a ``value`` column = the
     ``measure`` aggregated across readers (the stimulus tint).
 
-    Carries the canonical geometry (x/y/width/height/text/line_idx) + a synthetic
+    Carries what draws the word (`_DRAWN_WORD_COLUMNS`) + a synthetic
     participant/trial so it feeds straight into ``plots.make_scanpath_figure``'s
     words-only path. One screen only: the boxes are measured against
     their own screen's origin, so two screens' geometry would draw on top of each
@@ -959,9 +975,7 @@ def word_box_aggregate(
         sub = sub.sort_values(["participant_id", "trial_id"], kind="stable")
     if sub.empty or "word_id" not in sub.columns or measure.column not in sub.columns:
         return pd.DataFrame()
-    geom_cols = [
-        c for c in ("x", "y", "width", "height", "text", "line_idx") if c in sub.columns
-    ]
+    geom_cols = [c for c in _DRAWN_WORD_COLUMNS if c in sub.columns]
     if not geom_cols:
         return pd.DataFrame()
     per_reader = _reader_word_aggregate(sub, measure, agg)

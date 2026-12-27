@@ -601,6 +601,14 @@ class TestWordBoxAggregate:
         )
         assert list(out["value"]) == [300.0, 800.0, 150.0]
 
+    def test_it_keeps_how_the_stimulus_drew_each_word(self):
+        words = _tidy_words().assign(
+            stimulus_font_px=32.0, stimulus_font_weight=700, stimulus_baseline_px=217.0
+        )
+        out = word_box_aggregate(words, "text_id", "A", MEASURES["tfd"])
+        assert out["stimulus_baseline_px"].eq(217.0).all()
+        assert out["stimulus_font_weight"].eq(700).all()
+
     def test_rate_measure_becomes_a_share(self):
         out = word_box_aggregate(_tidy_words(), "text_id", "A", MEASURES["skip"])
         # Word 2 skipped by p1 only → 0.5; the others by nobody → 0.0.

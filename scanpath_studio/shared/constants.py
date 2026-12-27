@@ -469,6 +469,12 @@ ONESTOP_CHOICE = "OneStop (local export)"
 # not installed the label falls back to the browser's monospace.
 ONESTOP_FONT_FAMILY = "'Lucida Sans Typewriter', monospace"
 ONESTOP_FONT_PX = 19 / (1234 / 2048)
+# Where OneStop's experiment put its lines, in screen pixels: it draws the text
+# 186 px down the screen, a line of the font is 38 px (31 above its baseline, 7
+# below), and the lines are triple spaced. The titles, questions, paragraphs,
+# answers and feedback are all on this grid.
+ONESTOP_FIRST_BASELINE_PX = 186 + 31
+ONESTOP_LINE_PITCH_PX = 3 * 38
 # Public OneStop (OSF download-on-demand) — distinct from the env-var
 # ONESTOP_CHOICE server bundle. Each reading regime is its own dataset in the
 # flat data-source picker, holding every part of that regime; these are their

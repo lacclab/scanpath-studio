@@ -281,7 +281,7 @@ def test_a_restored_colour_range_keeps_its_fractional_ends(key):
         ("global_marker_size_range", [50, -3], (4, 40)),
         ("global_marker_size_range", [12.0, 8.0], (8, 12)),
         # Unbounded: in order, the ends as they were.
-        ("global_heatmap_range", [3.5, -1.25], (-1.25, 3.5)),
+        ("global_heatmap_color_range", [3.5, -1.25], (-1.25, 3.5)),
         # A fixation window: whole fixation numbers, in order.
         ("single_fix_range", [7.0, 2], (2, 7)),
     ],
@@ -444,8 +444,8 @@ _BUNDLES = st.builds(
     **dict.fromkeys(["title_pattern", "caption_pattern", "dataset_name"], _IDS),
     table_format=st.sampled_from(["csv", "parquet", "both"]),
     png_scale=st.sampled_from([1, 2, 3, 4]),
-    print_width_mm=st.none() | st.floats(min_value=20, max_value=400),
-    print_dpi=st.sampled_from([150, 300, 600]),
+    width_mm=st.none() | st.floats(min_value=20, max_value=400),
+    dpi=st.sampled_from([150, 300, 600]),
     scope=_SCOPES,
 )
 
@@ -1313,7 +1313,7 @@ _COLUMN = st.text(max_size=12)
 )
 def test_a_mapping_written_into_a_command_reads_back(schema):
     """Share → Code writes each table's mapping as a flag (A's `--word-schema`,
-    B's `--compare-word-schema` / `--compare-fix-schema`); `render` reads the
+    B's `--compare-word-schema` / `--compare-fixation-schema`); `render` reads the
     same mapping back, whatever the field and column names hold."""
     import shlex
 
@@ -1331,7 +1331,7 @@ def test_a_mapping_written_into_a_command_reads_back(schema):
                 trial="t2",
                 dataset="Pilot",
                 files=ReadingFiles(
-                    schemas={"word_schema": schema, "fix_schema": schema}
+                    schemas={"word_schema": schema, "fixation_schema": schema}
                 ),
             )
         ),
@@ -1345,7 +1345,7 @@ def test_a_mapping_written_into_a_command_reads_back(schema):
     args = cli._render_parser().parse_args(
         shlex.split(command.replace(" \\\n", " "))[2:]
     )
-    for attr in ("word_schema", "compare_word_schema", "compare_fix_schema"):
+    for attr in ("word_schema", "compare_word_schema", "compare_fixation_schema"):
         assert cli._parse_schema_arg(getattr(args, attr), attr) == schema
 
 
@@ -2478,7 +2478,7 @@ def _linkable_values() -> dict[str, list]:
         "playback_speed": 1.0,
         "autoplay": True,
         "illustration_label": "auto",
-        "fix_index_range": None,
+        "fixation_index_range": None,
     }
     defaults = {
         **api.figure_options("static"),
@@ -2491,7 +2491,7 @@ def _linkable_values() -> dict[str, list]:
         "playback_speed": 2.0,
         "autoplay": False,
         "illustration_label": "show",
-        "fix_index_range": (2, 9),
+        "fixation_index_range": (2, 9),
     }
     return {
         name: [defaults.get(name, other[name]), other[name]]
@@ -3564,7 +3564,7 @@ def test_an_id_column_the_add_read_as_text_is_read_as_text_when_saved(
     mapping reads it as adding the files with that mapping would — a
     zero-padded label keeps its zeros."""
     report = fixations.to_csv(index=False).encode()
-    proposed = data.propose_fix_schema(pd.DataFrame(columns=fixations.columns))
+    proposed = data.propose_fixation_schema(pd.DataFrame(columns=fixations.columns))
     assert proposed["participant"] == "RECORDING_SESSION_LABEL"
     schema = {**proposed, "participant": "subject"}
     extra = {"RECORDING_SESSION_LABEL"} if keep_label else set()
@@ -3613,7 +3613,7 @@ def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
             words_path,
             fixations_path,
             word_schema=_KEPT_WORDS_SCHEMA,
-            fix_schema=_KEPT_FIXATIONS_SCHEMA,
+            fixation_schema=_KEPT_FIXATIONS_SCHEMA,
             names="canonical",
         )
         copy = api._kept_files(
@@ -3641,19 +3641,19 @@ def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
         }
         assert KEPT_UPLOAD_KEY in entry
         word_schema = {**_KEPT_WORDS_SCHEMA, "trial": trial, "text": text}
-        fix_schema = {
+        fixation_schema = {
             **_KEPT_FIXATIONS_SCHEMA,
             "participant": participant,
             "trial": trial,
             "duration": duration,
             "x": x,
         }
-        saved = _save_edit(entry, {"words": word_schema, "fixations": fix_schema})
+        saved = _save_edit(entry, {"words": word_schema, "fixations": fixation_schema})
         loaded = api.load_scanpath_data(
             words_path,
             fixations_path,
             word_schema=word_schema,
-            fix_schema=fix_schema,
+            fixation_schema=fixation_schema,
             names="canonical",
         )
     pd.testing.assert_frame_equal(saved["words"], loaded.words)
@@ -3983,15 +3983,15 @@ def test_word_measures_follow_from_the_fixations(walk):
         got = dict(
             n=int(row["n_fixations"]),
             total=float(row["total_fixation_duration_ms"]),
-            skip=bool(row["skip_flag"]),
-            reg_in=int(row["number_of_regressions_in"]),
+            skip=bool(row["first_pass_skip_flag"]),
+            reg_in=int(row["regression_in_count"]),
             reg_out=bool(row["regression_out_flag"]),
         )
         assert bool(row["regression_in_flag"]) == (want["reg_in"] > 0), w
         single = row["single_fixation_duration_ms"]
         if want["n"]:
             got |= dict(
-                ffd=float(row["first_fixation_ms"]),
+                ffd=float(row["first_fixation_duration_ms"]),
                 fprt=float(row["first_pass_gaze_duration_ms"]),
                 second=float(row["second_pass_duration_ms"]),
                 rpd=float(row["regression_path_duration_ms"]),
@@ -4001,7 +4001,7 @@ def test_word_measures_follow_from_the_fixations(walk):
             assert want["fprt"] + want["second"] <= want["total"]
         else:
             for column in (
-                "first_fixation_ms",
+                "first_fixation_duration_ms",
                 "first_pass_gaze_duration_ms",
                 "regression_path_duration_ms",
                 "single_fixation_duration_ms",
@@ -4493,10 +4493,12 @@ def test_every_switch_reads_one_on_off_vocabulary(monkeypatch, tmp_path, raw):
         with pytest.raises(ValueError, match="not an on/off value"):
             coerce_bool(raw)
         with pytest.raises(SystemExit):
-            _parse_style_spec([f"hollow={raw}"], "--style-a")
+            _parse_style_spec([f"hollow_fixations={raw}"], "--style-a")
     else:
         assert coerce_bool(raw) is flag
-        assert _parse_style_spec([f"hollow={raw}"], "--style-a") == {"hollow": flag}
+        assert _parse_style_spec([f"hollow_fixations={raw}"], "--style-a") == {
+            "hollow_fixations": flag
+        }
 
 
 @given(
@@ -5259,7 +5261,7 @@ def test_a_combined_screen_never_moves_the_separate_ones_fixations(sizes, span, 
     seed.shuffle(order)
     rows = rows.loc[order].reset_index(drop=True)
 
-    schema = data.propose_fix_schema(rows)
+    schema = data.propose_fixation_schema(rows)
     read = data.normalize(TableKind.FIXATIONS, rows, schema).frame
 
     on_all = read["screen_id"].eq("all")

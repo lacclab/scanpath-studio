@@ -148,12 +148,12 @@ def test_a_blank_generated_flag_leaves_the_default_or_asks_for_none(render_parse
     args = render_parser.parse_args(
         [
             *("--color-by", "", "--fixation-color", "", "--saccade-color", ""),
-            *("--word-heatmap-col", "", "--word-heatmap-title", ""),
+            *("--heatmap-column", "", "--heatmap-title", ""),
         ]
     )
     assert cli._field_flag_values(args, replay_only=False) == {
-        "word_heatmap_col": None,
-        "word_heatmap_title": None,
+        "heatmap_column": None,
+        "heatmap_title": None,
     }
 
 
@@ -176,7 +176,7 @@ def test_a_pair_flag_reads_its_two_numbers(argv, expected, render_parser):
     [
         ["--marker-size-range", "8.5", "24"],
         ["--marker-duration-range", "nan", "600"],
-        ["--heatmap-range", "0", "inf"],
+        ["--heatmap-color-range", "0", "inf"],
     ],
 )
 def test_a_pair_flag_refuses_what_a_number_flag_refuses(argv, render_parser, capsys):
@@ -208,7 +208,7 @@ def test_a_flag_outside_the_fields_bounds_is_refused_quoting_what_was_typed(caps
     [
         ("title_font_size", (8, 48)),
         ("caption_font_size", (6, 36)),
-        ("background_image_opacity", (0.1, 1.0)),
+        ("stimulus_image_opacity", (0.1, 1.0)),
         ("raw_gaze_marker_size", (1, 12)),
         ("raw_gaze_opacity", (0.1, 1)),
         ("heatmap_opacity", (0.05, 1)),
@@ -231,9 +231,7 @@ def test_scripts_and_links_enforce_the_published_ranges(field, limits):
     from scanpath_studio.figures.settings_kinds import read_link_value
 
     lo, hi = limits
-    link_key = (
-        "stimulus_image_opacity" if field == "background_image_opacity" else field
-    )
+    link_key = "stimulus_image_opacity" if field == "stimulus_image_opacity" else field
 
     def read_link(text: str) -> object:
         return read_link_value(link_key, text)[1]
@@ -265,7 +263,7 @@ def test_every_bounded_number_holds_its_default():
 
 
 @pytest.mark.parametrize(
-    "flag", ["--order-font-size", "--title-size", "--caption-size"]
+    "flag", ["--fixation-index-font-size", "--title-size", "--caption-size"]
 )
 @pytest.mark.parametrize("text", ["inf", "1e400", "nan", "12.5", "big"])
 def test_a_whole_number_flag_refuses_anything_but_a_whole_number(flag, text):
@@ -300,7 +298,9 @@ def test_every_layer_opacity_flag_refuses_a_value_above_one(flag):
         cli._render_parser().parse_args([flag, "1.5"])
 
 
-@pytest.mark.parametrize("key", ["opacity", "box_line_opacity", "box_fill_opacity"])
+@pytest.mark.parametrize(
+    "key", ["fixation_opacity", "word_box_line_opacity", "word_box_fill_opacity"]
+)
 def test_a_style_opacity_outside_0_1_is_refused_naming_its_side_and_key(key):
     with pytest.raises(ValueError, match=rf"^style_b {key}: expected 0 to 1"):
         parse_all({"style_b": {key: 5}})
@@ -353,8 +353,10 @@ class TestSettingsAreReadWhenBuilt:
             build()
 
     def test_a_style_key_is_read_as_the_field_it_stands_for(self):
-        with pytest.raises(ValueError, match="style_b opacity"):
-            FigureSettings.from_mapping({**self.CANVAS, "style_b": {"opacity": 2}})
+        with pytest.raises(ValueError, match="style_b fixation_opacity"):
+            FigureSettings.from_mapping(
+                {**self.CANVAS, "style_b": {"fixation_opacity": 2}}
+            )
 
 
 def test_a_hand_built_settings_object_is_read_too():

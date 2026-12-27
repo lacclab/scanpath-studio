@@ -165,7 +165,7 @@ def test_a_later_screen_is_not_stamped_as_an_illustration():
     full_range = (509, 578)  # what tabs computes from min/max of the same frame
     reasons = illustration_reasons(
         {},
-        fix_index_range=window,
+        fixation_index_range=window,
         full_fixation_range=full_range,
     )
     assert reasons == [], reasons
@@ -173,7 +173,7 @@ def test_a_later_screen_is_not_stamped_as_an_illustration():
     # ...and a window the user really did narrow is still disclosed.
     narrowed = illustration_reasons(
         {},
-        fix_index_range=(520, 540),
+        fixation_index_range=(520, 540),
         full_fixation_range=full_range,
     )
     assert "fixation subset" in narrowed

@@ -40,7 +40,6 @@ from ..dataio.item_annotations import clean_tags
 from ..dataio.mapping_document import MappingDocument
 from ..dataio.readings import reading_key
 from ..dataio.selection import included_selection, picked_names
-from ..figures import link_names
 from ..figures.authoring import (
     DEFAULT_LAYOUT,
     authoring_json,
@@ -150,7 +149,7 @@ from ..figures.view_links import (
     state_options,
 )
 from ..figures.view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
-from ..shared import documents
+from ..shared import documents, link_names
 from ..shared.constants import (
     AUTHOR_CHOICE,
     DATA_CURRENT,
@@ -613,7 +612,7 @@ def apply_url_preset() -> str | None:
                                    (checked there — see comparisons_tab.match_from_link)
         &match_view=overlay      → … in its Overlay view (only beside match)
         &heatmap_colorscale=Greens
-        &show_order=0
+        &show_fixation_index=0
         &show_saccades=1
         &show_heatmap=1
         ...etc — see settings_kinds.LINK_PARAMS
@@ -1695,7 +1694,7 @@ _PLAIN_SECTIONS = {
     "show_raw_gaze_colorbar saccade_color "
     "saccade_style saccade_width saccade_opacity saccade_render_mode saccade_source "
     "fixation_snap_to_line fixation_snap_position saccade_color_mode "
-    "saccade_type_legend show_color_legend show_highlight_legend fixation_symbol "
+    "show_saccade_type_legend show_color_legend show_highlight_legend fixation_symbol "
     "fixation_color hollow_fixations fixation_opacity stimulus_image_opacity "
     "stimulus_image_offset_x stimulus_image_offset_y stimulus_image_scale "
     "fixation_colorbar_orientation fixation_colorbar_tickangle "
@@ -1703,8 +1702,8 @@ _PLAIN_SECTIONS = {
     "heatmap_colorbar_tickangle heatmap_colorbar_tickfont_size "
     "raw_gaze_colorbar_orientation raw_gaze_colorbar_tickangle "
     "raw_gaze_colorbar_tickfont_size",
-    "sizing": "marker_size_scale duration_size_legend order_font_size "
-    "order_label_position order_font_color base_font_size",
+    "sizing": "marker_size_scale show_duration_size_legend fixation_index_font_size "
+    "fixation_index_position fixation_index_font_color base_font_size",
     "animation": "gaze_trail_ms grid_step_ms max_frames trail_length fixation_gap_ms",
     "export": "dpi=export_dpi",
     "canvas_px": "width=canvas_width height=canvas_height",
@@ -1714,7 +1713,7 @@ _PLAIN_SECTIONS = {
     "y_axis_title_position y_tick_suffix",
     "text": "scale_text_to_boxes line_spacing text_color font_color redact_text",
     "labels": "show_title show_caption title_pattern caption_pattern",
-    "highlighting": "critical_span_style highlight_text_color span_border_color "
+    "highlighting": "highlight_style highlight_text_color highlight_border_color "
     "selected_fixation_symbol selected_fixation_color selected_word_style "
     "selected_word_color",
     "raw_gaze": "color_mode color marker_size opacity",
@@ -1733,7 +1732,7 @@ _SKIP_LABELS: dict[str, str] = {
     "saccade_render_mode": "saccade line shape",
     "fixation_snap_position": "snap position",
     "fixation_symbol": "fixation marker shape",
-    "background_image_opacity": "stimulus image opacity",
+    "stimulus_image_opacity": "stimulus image opacity",
     "stimulus_image_offset_x": "stimulus image X offset",
     "stimulus_image_offset_y": "stimulus image Y offset",
     **{
@@ -1751,7 +1750,7 @@ _SKIP_LABELS: dict[str, str] = {
     "anim_grid_step_ms": "animation frame step",
     "anim_max_frames": "animation frame cap",
     "export_dpi": "DPI",
-    "critical_span_style": "text highlighting",
+    "highlight_style": "text highlighting",
 }
 
 
@@ -1792,16 +1791,16 @@ _NULL_KEEPS = frozenset(
 #: One scanpath's style in a `compare` entry, and how a skipped one is named
 #: after the scanpath's number.
 _COMPARE_FIELDS = {
-    "fix_color": "fixation color",
+    "fixation_color": "fixation color",
     "saccade_color": "saccade color",
-    "box_color": "word box color",
-    "box_fill_color": "word box fill color",
+    "word_box_color": "word box color",
+    "word_box_fill_color": "word box fill color",
     "raw_gaze_color": "raw gaze color",
     "heatmap_colorscale": "heatmap color scale",
     "saccade_style": "line style",
     "saccade_width": "line width",
-    "hollow": "hollow",
-    "opacity": "opacity",
+    "hollow_fixations": "hollow",
+    "fixation_opacity": "opacity",
     "label_pattern": "label",
 }
 
@@ -2053,7 +2052,7 @@ def _restore_coloring(restore: _RestoreContext, fixations: pd.DataFrame) -> None
                 valid=val in COLORSCALES,
             )
     _restore_drift_correction(restore, coloring)
-    _restore_saccade_classes(restore, coloring)
+    _restore_saccade_types(restore, coloring)
     _restore_color_ranges(restore, coloring)
 
 
@@ -2094,11 +2093,9 @@ def _restore_drift_correction(
         restore.put("global_drift_connectors", bool(coloring["drift_connectors"]))
 
 
-def _restore_saccade_classes(
-    restore: _RestoreContext, coloring: dict[str, Any]
-) -> None:
+def _restore_saccade_types(restore: _RestoreContext, coloring: dict[str, Any]) -> None:
     """The saccade class colours and the reading-class filter."""
-    class_colors = coloring.get("saccade_class_colors")
+    class_colors = coloring.get("saccade_type_colors")
     if isinstance(class_colors, dict):
         for cls_name in SACCADE_CLASS_EDITABLE:
             restore.put_color(
@@ -2108,11 +2105,11 @@ def _restore_saccade_classes(
     # a class this build does not classify would crash the multiselect, and
     # silently widening the filter is the safe way to be wrong (it shows more
     # saccades, never fewer than the file asked for).
-    saccade_classes = coloring.get("saccade_classes")
-    if isinstance(saccade_classes, list):
-        kept = [cls for cls in SACCADE_CLASS_ORDER if cls in saccade_classes]
-        if kept or not saccade_classes:
-            restore.put("global_saccade_classes", kept or [NO_SACCADE_TYPES])
+    saccade_types = coloring.get("saccade_types")
+    if isinstance(saccade_types, list):
+        kept = [cls for cls in SACCADE_CLASS_ORDER if cls in saccade_types]
+        if kept or not saccade_types:
+            restore.put("global_saccade_types", kept or [NO_SACCADE_TYPES])
 
 
 def _restore_color_ranges(restore: _RestoreContext, coloring: dict[str, Any]) -> None:
@@ -2129,12 +2126,12 @@ def _restore_color_ranges(restore: _RestoreContext, coloring: dict[str, Any]) ->
     in_effect = {
         "fixation_range": bool(layers.get("fixations"))
         and coloring.get("color_by") not in (None, UNIFORM_COLOR_FIELD, "line"),
-        "heatmap_range": bool(layers.get("heatmap"))
+        "heatmap_color_range": bool(layers.get("heatmap"))
         and coloring.get("heatmap_metric") in ("duration_ms", "counts"),
     }
     for cfg_key, state_key, label in (
         ("fixation_range", "global_fixation_color_range", "fixation color range"),
-        ("heatmap_range", "global_heatmap_range", "heatmap color range"),
+        ("heatmap_color_range", "global_heatmap_color_range", "heatmap color range"),
     ):
         rng = coloring.get(cfg_key)
         if isinstance(rng, (list, tuple)) and len(rng) == 2:
@@ -2537,7 +2534,7 @@ def _restore_compare_entry(
             )
     # The word-box opacities: null follows the figure's again.
     for part in ("line", "fill"):
-        name = f"box_{part}_opacity"
+        name = f"word_box_{part}_opacity"
         if name not in entry:
             continue
         if entry[name] is None:
@@ -2556,7 +2553,7 @@ def _restore_compare_entry(
         f"scanpath {idx + 1} marker size",
     )
     # B's, C's and D's own filters ride their entries. A's are the
-    # config's ordinary `fixation_flags` / `saccade_classes`, so an
+    # config's ordinary `fixation_flags` / `saccade_types`, so an
     # entry-level copy on the first scanpath is not read.
     if idx >= 1:
         _restore_compare_filters(entry, restore.put, f"cmp{idx}")
@@ -3424,7 +3421,7 @@ def _restore_compare_filters(
     entry: dict[str, Any], put: Callable[[str, object], None], prefix: str
 ) -> None:
     """Seed a later scanpath's filter keys from its saved-config ``compare``
-    entry — the same validation A's ``fixation_flags`` / ``saccade_classes``
+    entry — the same validation A's ``fixation_flags`` / ``saccade_types``
     get, onto its ``cmp1_*`` (B), ``cmp2_*`` (C) or ``cmp3_*`` (D) keys. It
     saves no marker or colour (it draws with A's), so only each category's
     mode and threshold are read."""
@@ -3440,11 +3437,11 @@ def _restore_compare_filters(
                 threshold = _RestoreContext.number(spec["threshold_ms"])
                 if threshold is not None:
                     put(f"{prefix}_fixclass_{cat}_threshold_ms", int(threshold))
-    classes = entry.get("saccade_classes")
+    classes = entry.get("saccade_types")
     if isinstance(classes, list):
         kept = [cls for cls in SACCADE_CLASS_ORDER if cls in classes]
         if kept or not classes:
-            put(f"{prefix}_saccade_classes", kept or [NO_SACCADE_TYPES])
+            put(f"{prefix}_saccade_types", kept or [NO_SACCADE_TYPES])
 
 
 def _link_defaults(data_choice: str) -> dict[str, Any]:
@@ -3903,7 +3900,7 @@ def second_dataset_load(data_choice: str, *, letter: str = "B") -> ReadingFiles:
     from ``data_choice``: the `ReadingFiles` fields its dataset decides.
 
     For an uploaded dataset, ``schemas`` holds its column mappings exactly as
-    A's would be written (``word_schema`` / ``fix_schema`` /
+    A's would be written (``word_schema`` / ``fixation_schema`` /
     ``raw_gaze_schema``), ``derive`` the rules that make the columns they name
     from its file names (`replayed_derive`), and ``caveats`` what adding it did
     that loading its files does not repeat (`upload_caveats`). A built-in or
@@ -3941,7 +3938,7 @@ def second_dataset_load(data_choice: str, *, letter: str = "B") -> ReadingFiles:
     return ReadingFiles(
         schemas={
             option: source.options[option]
-            for option in ("word_schema", "fix_schema", "raw_gaze_schema")
+            for option in ("word_schema", "fixation_schema", "raw_gaze_schema")
             if source.options.get(option)
         },
         derive=derive,
@@ -4154,7 +4151,7 @@ def _app_code_options(*, explicit: bool) -> dict[str, Any]:
             if name in options:
                 options[switch] = everything[switch]
     if window is not None:
-        options["fix_index_range"] = window
+        options["fixation_index_range"] = window
     for name in SELECTION_STATE_KEYS.keys() - included_selection(state).keys():
         options.pop(name, None)
     return options

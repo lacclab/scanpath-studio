@@ -221,7 +221,7 @@ def test_the_figure_marks_the_picked_words(reading, one_trial, style):
     lists = [list(c) for c in colors if not isinstance(c, str)]
     assert sum(c.count("#123456") for c in lists) == 1
     # With no words drawn, their boxes are outlined.
-    hidden = api.plot_scanpath(*reading, **one_trial, **options, show_word_labels=False)
+    hidden = api.plot_scanpath(*reading, **one_trial, **options, show_text=False)
     assert _word_marks(hidden, "#123456")
 
 
@@ -336,7 +336,7 @@ def test_marked_text_that_is_redacted_is_outlined(reading, one_trial):
         **one_trial,
         redact_text=True,
         highlight_column="is_in_aspan",
-        critical_span_style="Underline",
+        highlight_style="Underline",
         selected_words=["2"],
         selected_word_style="Mark text",
         selected_word_color="#123456",

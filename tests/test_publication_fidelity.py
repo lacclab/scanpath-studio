@@ -73,8 +73,8 @@ def test_layer_revision_removes_only_owned_files_after_a_complete_render(
         fixations,
         PARTICIPANT,
         TRIAL,
-        show_words=False,
-        show_word_labels=False,
+        show_word_boxes=False,
+        show_text=False,
         show_saccades=False,
     )
 
@@ -164,7 +164,7 @@ def test_multipart_catalog_numbers_reach_every_published_screen():
         (None, {"intro": 2, "question": 5}),
         (["question"], {"question": 5}),
     ):
-        result = api.render_parent_trial(*args, screens=selection)
+        result = api.render_trial_screens(*args, screens=selection)
         assert {
             name: fig.layout.meta["screen_index"] for name, fig in result.items()
         } == expected
@@ -301,14 +301,14 @@ def test_dwell_uses_recorded_ids_including_blanks_and_batches_the_same_colors(
         base_font_size=12,
         heatmap_metric="duration_ms",
         heatmap_colorscale="Viridis",
-        heatmap_range=(0, 200),
+        heatmap_color_range=(0, 200),
         heatmap_norm="Log",
     )
     rects = plots._add_word_level_heatmap(static, words, fixations, settings)
     heatmap = plots._comparison_word_heatmap_data(
         [(words, fixations)],
         metric="duration_ms",
-        heatmap_range=(0, 200),
+        heatmap_color_range=(0, 200),
         heatmap_norm="Log",
     )
     values, low, high, title = heatmap
@@ -485,7 +485,7 @@ def test_reopening_saved_file_keeps_both_windows_and_linguistic_notation():
         PARTICIPANT,
         TRIAL,
         title=restored["global_title_pattern"],
-        fix_index_range=windows[0],
+        fixation_index_range=windows[0],
     )
     assert "&lt;NP&gt;" in fig.layout.title.text
     assert len(next(t for t in fig.data if t.name == "Fixations").x) == 3
@@ -521,8 +521,8 @@ def test_raw_only_export_caption_tracks_the_visible_samples(enabled, usable, exp
     if not usable:
         raw["x"] = np.nan
     settings = dict(
-        show_words=False,
-        show_word_labels=False,
+        show_word_boxes=False,
+        show_text=False,
         show_fixations=False,
         show_saccades=False,
         show_heatmap=False,
@@ -680,7 +680,7 @@ def test_screen_reader_summary_counts_visible_marker_or_raw_coordinate_pairs():
         TRIAL,
         x_field="order_in_trial",
         y_field="y",
-        fix_index_range=(2, 4),
+        fixation_index_range=(2, 4),
     )
     description = tabs._scanpath_alt("A", "T", 9, chart)
     assert (

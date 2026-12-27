@@ -55,11 +55,11 @@ def test_batch_build_ahead_uses_final_raster_size(fmt):
     options = export.ExportOptions(
         include_png=fmt == "png",
         include_tiff=fmt == "tiff",
-        print_width_mm=250,
-        print_dpi=600,
+        width_mm=250,
+        dpi=600,
     )
     assert not reading.can_build_ahead(options)
-    options.print_dpi = 150
+    options.dpi = 150
     assert reading.can_build_ahead(options)
 
 
@@ -78,9 +78,7 @@ def test_png_compression_runs_on_finished_png_only(monkeypatch):
         return data
 
     monkeypatch.setattr(export, "compact_png", compact)
-    options = export.ExportOptions(
-        print_width_mm=25.4, print_dpi=150, compact_pngs=True
-    )
+    options = export.ExportOptions(width_mm=25.4, dpi=150, compact_png=True)
     for fmt in ("tiff", "png"):
         export._bundle_image(draw, None, fmt, 80, 40, options=options)
     assert len(seen) == 1

@@ -20,14 +20,14 @@ def test_compatible_panels_keep_print_labels_and_common_limits_in_a_restorable_r
         color_by="duration_ms",
         show_heatmap=True,
         heatmap_norm="Log",
-        heatmap_range=(0, 500),
+        heatmap_color_range=(0, 500),
         fixation_color_range=(20, 300),
     )
     proof = panel_proof.describe(fig, 170)
     assert proof["labels"][0].startswith("A · ") and proof["labels"][1].startswith(
         "B · "
     )
-    assert proof["heatmap_range"] == pytest.approx([0, 500])
+    assert proof["heatmap_color_range"] == pytest.approx([0, 500])
     assert proof["fixation_range"] == pytest.approx([20, 300])
     small = panel_proof.describe(fig, 85)
     assert small["label_points"]["Stimulus words"][0] == pytest.approx(
@@ -46,7 +46,7 @@ def test_compatible_panels_keep_print_labels_and_common_limits_in_a_restorable_r
     )
     assert (
         panel_proof.settings(config, proof, keep_limits=False)["coloring"][
-            "heatmap_range"
+            "heatmap_color_range"
         ]
         is None
     )
@@ -54,9 +54,12 @@ def test_compatible_panels_keep_print_labels_and_common_limits_in_a_restorable_r
     current = {"schema": 11, "settings": {}, "compare": config["compare"]}
     pinned = panel_proof.settings(current, proof, keep_limits=True)
     assert pinned["settings"]["fixation_color_range"] == [20, 300]
-    assert pinned["settings"]["heatmap_range"] == pytest.approx([0, 500])
+    assert pinned["settings"]["heatmap_color_range"] == pytest.approx([0, 500])
     cleared = panel_proof.settings(pinned, proof, keep_limits=False)
-    assert cleared["settings"] == {"heatmap_range": None, "fixation_color_range": None}
+    assert cleared["settings"] == {
+        "heatmap_color_range": None,
+        "fixation_color_range": None,
+    }
     assert not current["settings"]
 
     monkeypatch.setattr(

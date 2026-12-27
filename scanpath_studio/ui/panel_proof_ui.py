@@ -49,7 +49,7 @@ def render(
         f"{name} {proof[k][0]:g}–{proof[k][1]:g}"
         for k, name in (
             ("fixation_range", "Fixation colors"),
-            ("heatmap_range", "Heatmap"),
+            ("heatmap_color_range", "Heatmap"),
         )
         if proof.get(k) is not None
     ]

@@ -93,9 +93,9 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.list_trials
 
-::: scanpath_studio.api.list_parts
+::: scanpath_studio.api.list_screens
 
-::: scanpath_studio.api.texts_table
+::: scanpath_studio.api.list_texts
 
 ::: scanpath_studio.api.run_analysis_recipe
 
@@ -113,7 +113,7 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.CompareScanpath
 
-::: scanpath_studio.api.render_parent_trial
+::: scanpath_studio.api.render_trial_screens
 
 ::: scanpath_studio.api.plot_corpus_figure
 

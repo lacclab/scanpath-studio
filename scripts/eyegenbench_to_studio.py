@@ -496,7 +496,7 @@ def add_corpus(
         PREFIX + corpus,
         None,
         fixations,
-        fix_schema=FIX_SCHEMA,
+        fixation_schema=FIX_SCHEMA,
         keep_columns=KEEP,
         description=describe(corpus, coverage),
         select=False,

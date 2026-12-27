@@ -20,7 +20,7 @@ from scanpath_studio.dataio.data import (
     Assigned,
     adopt_source,
     frame_fingerprint,
-    propose_fix_schema,
+    propose_fixation_schema,
 )
 from scanpath_studio.ui import uploads
 
@@ -72,7 +72,7 @@ def _read_plain(upload: _Upload) -> pd.DataFrame:
 
 
 def _normalized_duration(raw: pd.DataFrame) -> float:
-    schema = propose_fix_schema(raw)
+    schema = propose_fixation_schema(raw)
     fixations = uploads.normalize_pair(pd.DataFrame(), None, raw, schema).fixations
     return float(fixations["duration_ms"].iloc[EDITED_ROW])
 

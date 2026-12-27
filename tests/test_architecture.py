@@ -625,7 +625,7 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
         "_BundleFailureWarning",
         "_health_findings",
         "_recorded_screen",
-        "_render_parent_trial",
+        "_render_trial_screens",
     },
 }
 

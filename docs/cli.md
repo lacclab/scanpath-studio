@@ -75,7 +75,7 @@ once; see the [FAQ](faq.md#export-fails)). The figure is the app's Scanpath
 design unless a flag changes it, and every [figure option](api.md#figure-options)
 has a flag.
 
-Figure flags use the Python option name with hyphens. For example, `show_word_labels=False` is `--no-show-word-labels`. Both switch positions can override a saved setting. Existing commands using spellings such as `--no-text` and `--word-boxes` still work.
+Figure flags use the Python option name with hyphens. For example, `show_text=False` is `--no-show-text`. Both switch positions can override a saved setting. Existing commands using spellings such as `--no-text` and `--word-boxes` still work.
 
 To draw the reading saved with **Share → Settings file**, supply the settings file and the dataset it describes. The same command reads a bundle’s `plot_config.json`. Explicit flags override saved choices.
 
@@ -84,7 +84,7 @@ scanpath-studio render --sample --settings scanpath_studio_settings.json -o read
 scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
 ```
 
-A file saved from the sample data can also be rendered with just `--settings` and `-o`, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. A saved comparison draws its scanpaths C and D too, with their own windows and styles; `--style-c`, `--fix-index-range-c` and their D counterparts change them. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`, and those of a C or D from another dataset with `--compare-words-c` and `--compare-fixations-c` (`-d` for D); without them, that reading is left out with a warning. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the sample data.
+A file saved from the sample data can also be rendered with just `--settings` and `-o`, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. A saved comparison draws its scanpaths C and D too, with their own windows and styles; `--style-c`, `--fixation-index-range-c` and their D counterparts change them. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`, and those of a C or D from another dataset with `--compare-words-c` and `--compare-fixations-c` (`-d` for D); without them, that reading is left out with a warning. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the sample data.
 
 ```bash
 # List the trials to pick from
@@ -130,8 +130,8 @@ The Python API loads the same datasets with
 | read `-99` as missing, or leave out repeated rows | `--missing-code -99` (repeat it for several codes), `--drop-repeated-rows` |
 | read a text file that isn't recognized | `--delimiter space`, `--encoding cp1255`, `--no-header` ([text files](guides/loading-data/index.md#text-files)) |
 | color fixations | `--color-by FIELD`, including a column of your own once `--keep-columns COLUMN…` carries it through loading |
-| size fixations by duration | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--duration-size-legend` (show the optional size key) |
-| draw only part of a trial | `--fix-index-range START:END` (1-based, both inclusive; `--animate` and comparisons honor it too) |
+| size fixations by duration | `--marker-size-scale sqrt\|linear\|log\|relative` (default `sqrt`), `--marker-duration-range LO HI` (ms, default `50 600`), `--marker-size-range MIN MAX` (px), `--show-duration-size-legend` (show the optional size key) |
+| draw only part of a trial | `--fixation-index-range START:END` (1-based, both inclusive; `--animate` and comparisons honor it too) |
 | draw the stimulus | `--stimulus-image PATH` for one image. `--show-stimulus-image` draws each trial's stimulus image, named in the `image_path` column (`--sample` ships its images). `--image-root DIR --image-pattern '{text_id}.png'` fills `image_path` from a folder |
 | mark single fixations or words | `--selected-fixations 12,26`, with `--selected-fixation-symbol` and `--selected-fixation-color`; `--selected-words 4,5`, with `--selected-word-style` and `--selected-word-color`. Fixations go by their number in the trial, words by their word ID |
 | highlight what you flagged or tagged in the app | `--annotations FILE`, exported from **Data Management** → **Annotations**, with `--fixation-flags flagged=highlight`, `--fixation-flags "tagged=highlight,tags=Review"` or `--highlight-column annotation_tags --highlight-tags Review` |
@@ -172,7 +172,7 @@ scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragra
 # A style for each scanpath
 scanpath-studio render --sample -p l37_273 -t l37_273_2_1_1_Ele --screen Paragraph \
   --compare-participant l7_183 --compare-trial l7_183_2_1_1_Ele --compare-screen Paragraph \
-  --style-a fix_color=#D55E00,opacity=0.5 --style-b saccade_style=dash \
+  --style-a fixation_color=#D55E00,fixation_opacity=0.5 --style-b saccade_style=dash \
   -o compare_styled.html
 
 # Four scanpaths: B, then C and D from the loaded dataset
@@ -194,7 +194,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | --- | --- |
 | pick B | `--compare-participant ID --compare-trial ID` |
 | add scanpaths C and D (up to four in all) | `--compare-extra PARTICIPANT:TRIAL`, once for C and again for D, from the loaded dataset unless its own tables are given (see "take C or D from another dataset"); a colon inside the participant is written `\:`. C and D take their colours from `--palette` and keep every fixation unless given their own flags (next row) |
-| style, filter or window C and D | `--style-c SPEC` / `--style-d SPEC` ([keys below](#style-keys)), `--fixation-flags-c SPEC` (as `--fixation-flag`), `--saccade-classes-c CLASSES`, `--fix-index-range-c START:END`, and the same with `-d`; each needs its `--compare-extra` |
+| style, filter or window C and D | `--style-c SPEC` / `--style-d SPEC` ([keys below](#style-keys)), `--fixation-flags-c SPEC` (as `--fixation-flag`), `--saccade-types-c CLASSES`, `--fixation-index-range-c START:END`, and the same with `-d`; each needs its `--compare-extra` |
 | name C and D in the legend | `--compare-extra-label LABEL`, C's then D's; an empty one keeps that reading's default name |
 | pick each screen of a multipart trial | `--screen ID` (A), `--compare-screen ID` (B), `--compare-extra-screen ID` (C, then D); each defaults to its trial's first screen |
 | arrange the panels | `--compare-layout {overlay,side-by-side,stacked}` (default `overlay`) |
@@ -204,8 +204,8 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | leave out the A/B legend | `--no-compare-legend` |
 | give B a separate stimulus image (side by side or stacked) | `--stimulus-image-b PATH`, with `--stimulus-image-size-b WxH` / `--stimulus-image-origin-b X,Y` |
 | take B from another dataset | `--compare-words PATH… --compare-fixations PATH…`, plus `--compare-raw-gaze PATH…` and `--compare-dataset-name NAME` |
-| take C or D from another dataset | `--compare-words-c PATH… --compare-fixations-c PATH…`, plus `--compare-raw-gaze-c`, `--compare-word-schema-c` / `--compare-fix-schema-c` / `--compare-raw-gaze-schema-c`, `--compare-derive-c` / `--compare-derive-split-c`, `--compare-dataset-name-c` and `--compare-canvas-c`, read as B's are; the same with `-d` for D |
-| map B's columns yourself | `--compare-word-schema JSON`, `--compare-fix-schema JSON`, `--compare-raw-gaze-schema JSON`, as `--word-schema` and its siblings map A's |
+| take C or D from another dataset | `--compare-words-c PATH… --compare-fixations-c PATH…`, plus `--compare-raw-gaze-c`, `--compare-word-schema-c` / `--compare-fixation-schema-c` / `--compare-raw-gaze-schema-c`, `--compare-derive-c` / `--compare-derive-split-c`, `--compare-dataset-name-c` and `--compare-canvas-c`, read as B's are; the same with `-d` for D |
+| map B's columns yourself | `--compare-word-schema JSON`, `--compare-fixation-schema JSON`, `--compare-raw-gaze-schema JSON`, as `--word-schema` and its siblings map A's |
 | read B's IDs from its file names | `--compare-derive REGEX` / `--compare-derive-split _`, as `--derive` reads A's |
 | set the two screen sizes | `--canvas WxH`, `--compare-canvas WxH` |
 | replay both on one clock | add `--animate` (an `.html`, `.gif` or `.mp4` output) |
@@ -222,20 +222,20 @@ scanpath's default.
 
 | Key | Value | Left out |
 | --- | --- | --- |
-| `fix_color` | `#RRGGBB` | that scanpath's default |
+| `fixation_color` | `#RRGGBB` | that scanpath's default |
 | `saccade_color` | `#RRGGBB` | that scanpath's default |
-| `box_color` | `#RRGGBB`, the outline of that scanpath's word boxes | its `fix_color` |
-| `box_fill_color` | `#RRGGBB`, the boxes' fill | `--word-box-fill-color` |
-| `box_line_opacity`, `box_fill_opacity` | 0–1 | `--word-box-line-opacity`, `--word-box-fill-opacity` |
-| `raw_gaze_color` | `#RRGGBB`, that scanpath's raw-gaze samples | its `fix_color` |
+| `word_box_color` | `#RRGGBB`, the outline of that scanpath's word boxes | its `fixation_color` |
+| `word_box_fill_color` | `#RRGGBB`, the boxes' fill | `--word-box-fill-color` |
+| `word_box_line_opacity`, `word_box_fill_opacity` | 0–1 | `--word-box-line-opacity`, `--word-box-fill-opacity` |
+| `raw_gaze_color` | `#RRGGBB`, that scanpath's raw-gaze samples | its `fixation_color` |
 | `heatmap_colorscale` | a Plotly color scale; the range stays shared, and two different scales get a color bar each | `--heatmap-colorscale` |
 | `saccade_style` | `solid`, `dash`, `dot` or `dashdot` | that scanpath's default |
 | `saccade_width` | px | that scanpath's default |
 | `marker_size_range` | `MIN:MAX` | that scanpath's default |
-| `opacity` | 0–1 | that scanpath's default |
-| `hollow` | `on` or `off` (or `true` / `false`) | that scanpath's default |
+| `fixation_opacity` | 0–1 | that scanpath's default |
+| `hollow_fixations` | `on` or `off` (or `true` / `false`) | that scanpath's default |
 
-The `--animate` replay draws one set of word boxes and ignores the per-reading `box_*` keys. It uses each reading’s `raw_gaze_color` for its samples.
+The `--animate` replay draws one set of word boxes and ignores the per-reading `word_box_*` keys. It uses each reading’s `raw_gaze_color` for its samples.
 
 #### What a comparison can't combine
 
@@ -304,10 +304,10 @@ A multipart trial is the exception. `--all-screens` writes one
 `__screen-001-<id>` file per screen of the selected trial, and
 `--screens Title,Paragraph` writes only the screens named, each still numbered
 by its place in the trial. When your tables have no screen column,
-`--trial-parts-manifest manifest.json` assigns source rows to screens.
+`--trial-screens-manifest manifest.json` assigns source rows to screens.
 
 ```bash
-scanpath-studio render --words ia.csv --fixations fix.csv --list-parts
+scanpath-studio render --words ia.csv --fixations fix.csv --list-screens
 scanpath-studio render --words ia.csv --fixations fix.csv \
   -p p1 -t t3 --screen question -o question.svg
 scanpath-studio render --words ia.csv --fixations fix.csv \
@@ -323,20 +323,20 @@ popEye and snake_case spellings; see
 could not find, the names it looked for, the columns your table has, and a
 mapping to start from. Pass that mapping back as JSON, inline or as a path to
 a `.json` file, with `--word-schema` (the `--words` table) and/or
-`--fix-schema` (the `--fixations` table).
+`--fixation-schema` (the `--fixations` table).
 
 ```bash
 scanpath-studio render --words ia.csv --fixations fix.csv \
   --word-schema '{"trial": "TRIAL_LABEL", "word_id": "IA_ID", "text": "IA_LABEL",
                   "left": "IA_LEFT", "right": "IA_RIGHT", "top": "IA_TOP", "bottom": "IA_BOTTOM"}' \
-  --fix-schema fix_schema.json -o scanpath.html
+  --fixation-schema fixation_schema.json -o scanpath.html
 ```
 
 A mapping replaces auto-detection for that table, so it has to name every
 required field, not only the one that failed. It is the same dict
-`load_scanpath_data(word_schema=…, fix_schema=…)` takes in Python. A second
+`load_scanpath_data(word_schema=…, fixation_schema=…)` takes in Python. A second
 dataset's tables in a comparison take theirs as `--compare-word-schema`,
-`--compare-fix-schema` and `--compare-raw-gaze-schema`.
+`--compare-fixation-schema` and `--compare-raw-gaze-schema`.
 
 A time column whose header does not name its unit can declare it in the
 mapping, beside the column: `"duration": "dur", "duration_unit": "s"` reads
@@ -493,7 +493,7 @@ Write the **Texts** table of Data Management → **Tables** as CSV: one row per
 text, with its readers, its words, the mean of each word feature over them and
 the text. `--screen` counts and averages one screen of each text, as the
 table's **Screen** picker does. In Python, use
-[`texts_table`][scanpath_studio.api.texts_table].
+[`list_texts`][scanpath_studio.api.list_texts].
 
 ```bash
 scanpath-studio texts --sample --screen Paragraph -o texts.csv
@@ -529,7 +529,7 @@ Like **Add dataset**, `add` saves a compressed copy of your files with the
 dataset, so **Edit dataset** can read them again under another mapping. The
 copy takes space in the cache folder and never leaves the app: exports, Share
 links and setup files never include it. A dataset added with
-`--trial-parts-manifest` keeps no copy.
+`--trial-screens-manifest` keeps no copy.
 
 ```python exec="true"
 from docs_support import cli_reference
@@ -731,7 +731,7 @@ These change how an installed or self-hosted copy behaves. Set them before
 starting the app, for example `SCANPATH_STUDIO_PERSIST=0 scanpath-studio`.
 An on/off variable reads `1`, `true`, `yes` or `on` as on and `0`, `false`,
 `no` or `off` as off, in any case; the same spellings work for a link's on/off
-params and for `hollow` in `--style-a` / `--style-b`.
+params and for `hollow_fixations` in `--style-a` / `--style-b`.
 
 | Variable | What it does |
 | --- | --- |

@@ -969,7 +969,7 @@ def measure_sensitivity(
     keys = grouping_columns(words, include_word=True)
     merged = words[keys].drop_duplicates().copy()
     headline = (
-        "first_fixation_ms",
+        "first_fixation_duration_ms",
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",

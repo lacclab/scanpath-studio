@@ -65,7 +65,7 @@ from scanpath_studio.dataio.data import (
     normalize,
     note_reading_texts,
     pop_read_notes,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
     read_tables,
@@ -79,7 +79,7 @@ from scanpath_studio.dataio.data import (
     trial_mapping_columns,
     unplaced_fixations_issue,
     user_columns,
-    validate_fix_schema,
+    validate_fixation_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
     verbatim_text_plan,
@@ -347,7 +347,7 @@ _REMAP_TABLES = [
 # Validators keyed by table — checked before a remap is applied.
 _REMAP_VALIDATORS = {
     "words": validate_word_schema,
-    "fixations": validate_fix_schema,
+    "fixations": validate_fixation_schema,
     "raw_gaze": validate_raw_gaze_schema,
 }
 
@@ -1389,7 +1389,7 @@ _ADDABLE_TABLES = (
         "fixations",
         "Add a fixations table",
         "Fixation table files, such as a tracker's fixation report",
-        propose_fix_schema,
+        propose_fixation_schema,
     ),
     (
         "words",
@@ -2303,14 +2303,14 @@ def _pending_canvas_estimate(
             frames[table] = frame
     words, fixations = frames.get("words"), frames.get("fixations")
     word_schema = pending.get("words") if words is not None else None
-    fix_schema = pending.get("fixations") if fixations is not None else None
+    fixation_schema = pending.get("fixations") if fixations is not None else None
     return c_estimate_canvas(
         words,
         word_schema,
         fixations,
-        fix_schema,
+        fixation_schema,
         (frame_fingerprint(words), frame_fingerprint(fixations)),
-        _screen_geometry({"words": word_schema, "fixations": fix_schema}),
+        _screen_geometry({"words": word_schema, "fixations": fixation_schema}),
     )
 
 

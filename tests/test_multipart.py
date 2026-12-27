@@ -22,7 +22,7 @@ from scanpath_studio.dataio.dataset_overview import part_catalog_for_display
 from scanpath_studio.dataio.multipart import (
     SCREEN_ID,
     SCREEN_INDEX,
-    apply_trial_parts_manifest,
+    apply_trial_screens_manifest,
     extract_part,
     part_catalog,
 )
@@ -183,7 +183,7 @@ def test_explicit_columns_auto_normalize_and_headless_api_selects_one_screen():
     assert SCREEN_ID in normalized_words
     assert SCREEN_ID in normalized_fixations
     assert api.list_trials(normalized_words, normalized_fixations).shape == (1, 2)
-    assert api.list_parts(normalized_words, normalized_fixations)[
+    assert api.list_screens(normalized_words, normalized_fixations)[
         SCREEN_ID
     ].tolist() == [
         "intro",
@@ -245,7 +245,7 @@ def test_nested_manifest_maps_arbitrary_source_selectors():
             }
         ]
     }
-    attached = apply_trial_parts_manifest(normalized, raw, manifest, kind="words")
+    attached = apply_trial_screens_manifest(normalized, raw, manifest, kind="words")
     assert attached[SCREEN_ID].tolist() == ["intro", "question"]
     assert attached["screen_index"].tolist() == [1, 2]
 
@@ -260,7 +260,7 @@ def test_a_screen_with_no_words_loads_and_draws_its_fixations_alone():
     with pytest.warns(ScreensWithoutWordsWarning, match="multipart_demo/question"):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
 
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["intro", "question"]
     figure = api.plot_scanpath(
         words, fixations, "synthetic", "multipart_demo", screen="question"
@@ -282,7 +282,7 @@ def test_a_screen_with_no_fixations_loads_and_draws_its_word_boxes_alone():
     with pytest.warns(ScreensWithoutFixationsWarning, match="multipart_demo/question"):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
 
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["intro", "question"]
     figure = api.plot_scanpath(
         words, fixations, "synthetic", "multipart_demo", screen="question"
@@ -300,7 +300,7 @@ def test_a_screen_with_no_fixations_loads_and_draws_its_word_boxes_alone():
 
 def test_parent_render_records_user_selected_transition_timing():
     words, fixations = make_multipart_synthetic_data()
-    figures = api.render_parent_trial(
+    figures = api.render_trial_screens(
         words,
         fixations,
         "synthetic",
@@ -397,14 +397,14 @@ def test_bulk_export_keeps_only_the_chosen_screens():
 
 def test_parent_render_draws_only_the_chosen_screens():
     words, fixations = make_multipart_synthetic_data()
-    figures = api.render_parent_trial(
+    figures = api.render_trial_screens(
         words, fixations, "synthetic", "multipart_demo", screens=["question"]
     )
     assert list(figures) == ["question"]
     assert figures["question"].layout.meta["screen_index"] == 2
     # One id as a string; a recorded transition never points past the last
     # screen drawn.
-    only_intro = api.render_parent_trial(
+    only_intro = api.render_trial_screens(
         words,
         fixations,
         "synthetic",
@@ -416,7 +416,7 @@ def test_parent_render_draws_only_the_chosen_screens():
     assert list(only_intro) == ["intro"]
     assert only_intro["intro"].layout.meta["transition_after_ms"] == 0
     with pytest.raises(ValueError, match="no screen 'nope'"):
-        api.render_parent_trial(
+        api.render_trial_screens(
             words, fixations, "synthetic", "multipart_demo", screens=["nope"]
         )
 
@@ -710,7 +710,7 @@ def _paged_pair(word_pages, fixation_pages, *, word_index=None, fix_index=None):
         "width": "width",
         "height": "height",
     }
-    fix_schema = {
+    fixation_schema = {
         "participant": "participant_id",
         "trial": "trial_id",
         "text_id": "text_id",
@@ -725,12 +725,12 @@ def _paged_pair(word_pages, fixation_pages, *, word_index=None, fix_index=None):
         word_schema["screen_index"] = "page_no"
     if fix_index:
         fixations["page_no"] = fixations["page"].map(fix_index)
-        fix_schema["screen_index"] = "page_no"
+        fixation_schema["screen_index"] = "page_no"
     return api.load_scanpath_data(
         words,
         fixations,
         word_schema=word_schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
         names="canonical",
     )
 
@@ -743,7 +743,7 @@ def test_an_unmapped_screen_order_follows_the_reading_not_the_word_file():
     words, fixations = _paged_pair(
         ["page_1", "page_10", "page_2"], ["page_1", "page_2", "page_10"]
     )
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["page_1", "page_2", "page_10"]
     order = words.drop_duplicates(SCREEN_ID).set_index(SCREEN_ID)["screen_index"]
     assert order.to_dict() == {"page_1": 1, "page_2": 2, "page_10": 3}
@@ -757,7 +757,7 @@ def test_a_mapped_screen_order_wins_over_a_derived_one():
         ["page_3", "page_1", "page_2"],
         word_index={"page_1": 1, "page_2": 2, "page_3": 3},
     )
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["page_1", "page_2", "page_3"]
 
 
@@ -769,7 +769,7 @@ def test_two_mapped_screen_orders_that_disagree_are_still_refused():
         fix_index={"page_1": 2, "page_2": 1},
     )
     with pytest.raises(ValueError, match="conflicts across tables"):
-        api.list_parts(words, fixations)
+        api.list_screens(words, fixations)
 
 
 def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
@@ -815,7 +815,7 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
         "width": "width",
         "height": "height",
     }
-    fix_schema = {
+    fixation_schema = {
         "participant": "participant_id",
         "trial": "trial_id",
         "x": "x",
@@ -825,7 +825,7 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
     out_words = normalize(TableKind.WORDS, words, word_schema).frame
     assert not has_screen_identity(out_words)
     validate_matching_parts(
-        out_words, normalize(TableKind.FIXATIONS, fixations, fix_schema).frame
+        out_words, normalize(TableKind.FIXATIONS, fixations, fixation_schema).frame
     )
 
 
@@ -948,7 +948,7 @@ def test_a_replay_of_each_screen_leaves_out_one_with_no_fixations():
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
 
     with pytest.warns(UserWarning, match="Screen 'question'.*left out"):
-        figures = api._render_parent_trial(
+        figures = api._render_trial_screens(
             words,
             fixations,
             "synthetic",
@@ -960,7 +960,7 @@ def test_a_replay_of_each_screen_leaves_out_one_with_no_fixations():
         )
     assert list(figures) == ["intro"]
     with pytest.raises(ValueError, match="Screen 'question'"):
-        api._render_parent_trial(
+        api._render_trial_screens(
             words,
             fixations,
             "synthetic",
@@ -1000,7 +1000,7 @@ def test_a_missed_middle_screen_keeps_its_place_in_the_trial():
     )
     with pytest.warns(UserWarning, match="p/t/p2"):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["p1", "p2", "p3"]
 
 
@@ -1032,7 +1032,7 @@ def test_rows_with_no_screen_id_keep_their_place_when_screens_interleave():
     )
     with pytest.warns(UserWarning):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
-    parts = api.list_parts(words, fixations)
+    parts = api.list_screens(words, fixations)
     assert parts[SCREEN_ID].tolist() == ["p1", "p2", "p3"]
 
 
@@ -1043,6 +1043,6 @@ def test_a_replay_of_a_trial_with_no_fixations_on_any_screen_is_refused():
     with pytest.warns(UserWarning):
         words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
     with pytest.raises(ValueError, match="no fixations to replay"):
-        api.render_parent_trial(
+        api.render_trial_screens(
             words, fixations, "synthetic", "words_only", animate=True
         )

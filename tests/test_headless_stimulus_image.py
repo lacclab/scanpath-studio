@@ -115,8 +115,8 @@ class TestPlotScanpath:
             *demo,
             *TRIAL,
             show_stimulus_image=True,
-            background_image=other,
-            background_image_size=(100, 50),
+            stimulus_image=other,
+            stimulus_image_size=(100, 50),
         )
         assert _sources(fig) == [_image_to_data_uri(other)]
 
@@ -359,7 +359,7 @@ def test_reading_stimulus_image_lets_the_caller_veto_the_path(demo):
 # ---------------------------------------------------------------------------
 # The app's side: Share → Code names the page, and B's text gets B's page
 # ---------------------------------------------------------------------------
-_SLOT = ("background_image", "background_image_size", "background_image_origin")
+_SLOT = ("stimulus_image", "stimulus_image_size", "stimulus_image_origin")
 
 
 def _drawn(page, suffix=""):
@@ -379,9 +379,9 @@ class TestNameOwnPages:
     @pytest.mark.parametrize(
         "moved",
         [
-            {"background_image_origin": (378.0, 186.0)},  # a hand-set offset
-            {"background_image_size": (912.0, 627.0)},  # a hand-set scale
-            {"background_image": "data:image/png;base64,AAAA"},  # an upload
+            {"stimulus_image_origin": (378.0, 186.0)},  # a hand-set offset
+            {"stimulus_image_size": (912.0, 627.0)},  # a hand-set scale
+            {"stimulus_image": "data:image/png;base64,AAAA"},  # an upload
         ],
     )
     def test_anything_else_keeps_its_path(self, moved):
@@ -396,8 +396,8 @@ class TestNameOwnPages:
         named = cs.name_own_pages(settings, {"": self.PAGE, "_b": self.PAGE_B})
         # A is its own page, B was moved: B's path stays and wins over the option.
         assert named["show_stimulus_image"] is True
-        assert "background_image" not in named
-        assert named["background_image_b"] == "/data/pages/b.png"
+        assert "stimulus_image" not in named
+        assert named["stimulus_image_b"] == "/data/pages/b.png"
 
     def test_no_page_of_its_own_names_nothing(self):
         settings = _drawn(self.PAGE)
@@ -505,7 +505,7 @@ class TestShareCode:
         code = cs.python_snippet(cs.SnippetSource(kind=cs.SOURCE_DEMO), state)
         assert "show_stimulus_image=True" in code
         # The installed package's path is no part of the recipe.
-        assert "background_image" not in code
+        assert " stimulus_image" not in code
         assert _sources(_run_snippet(code)) == [
             _image_to_data_uri(state.own_pages[""][0])
         ]
@@ -515,7 +515,7 @@ class TestShareCode:
         state = at.session_state[cs.SNIPPET_STATE_KEY]
         code = cs.python_snippet(cs.SnippetSource(kind=cs.SOURCE_DEMO), state)
         assert "show_stimulus_image" not in code
-        assert "background_image=" in code
+        assert "stimulus_image=" in code
 
     def test_a_folders_page_comes_with_the_folder(self, every_page):
         from scanpath_studio.shared.constants import (
@@ -536,7 +536,7 @@ class TestShareCode:
         at = _app(**saved)
         state = at.session_state[cs.SNIPPET_STATE_KEY]
         # The app drew the folder's page…
-        assert str(state.settings["background_image"]).startswith(str(every_page))
+        assert str(state.settings["stimulus_image"]).startswith(str(every_page))
         # …and the Share panel, reading the same store, loads it with the folder.
         from streamlit.testing.v1 import AppTest
 
@@ -553,7 +553,7 @@ class TestShareCode:
         assert f"--image-root {every_page}" in code.cli
         assert "--show-stimulus-image" in code.cli
         fig = _run_snippet(code.python.split("\nsps.save_figure(")[0])
-        assert _sources(fig) == [_image_to_data_uri(state.settings["background_image"])]
+        assert _sources(fig) == [_image_to_data_uri(state.settings["stimulus_image"])]
 
 
 def _compare_on_another_text(**state):
@@ -588,10 +588,10 @@ class TestBsTextGetsBsPage:
             state.compare.b.screen,
         )
         assert page_b != _page(demo[0], (state.participant, state.trial), state.screen)
-        assert state.settings["background_image"] == page_b
+        assert state.settings["stimulus_image"] == page_b
         code = cs.python_snippet(cs.SnippetSource(kind=cs.SOURCE_DEMO), state)
         assert "show_stimulus_image=True" in code
-        assert "background_image" not in code
+        assert " stimulus_image" not in code
         assert _sources(_run_snippet(code)) == [_image_to_data_uri(page_b)]
 
     def test_the_co_animation(self, demo):
@@ -602,7 +602,7 @@ class TestBsTextGetsBsPage:
             (state.compare.b.participant, state.compare.b.trial),
             state.compare.b.screen,
         )
-        assert state.settings["background_image"] == page_b
+        assert state.settings["stimulus_image"] == page_b
 
     def test_an_upload_stays_the_users_choice(self):
         settings = plots.FigureSettings(

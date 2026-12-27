@@ -7,11 +7,16 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode
 
+from ..shared.link_names import (
+    LINK_ALIASES,
+    RENAMED_PARAMS,
+    renamed,
+    with_current_columns,
+)
 from .compared_readings import ComparedReading
 from .figure_fields import ComparisonWindow
 from .figure_mode import Mode
 from .link_defaults import expand
-from .link_names import LINK_ALIASES
 
 _LEGACY_LINK_NAMES = {name: old for old, name in LINK_ALIASES.items()}
 
@@ -24,11 +29,12 @@ def encode_link(params: Mapping[str, str]) -> str:
 
 
 def link_params(query: Mapping[str, str]) -> Mapping[str, str]:
-    """Read released links as written; resolve current names for the app and
-    fill in the defaults a short link left out."""
+    """Read released links as written; resolve former and current names for the
+    app and fill in the defaults a short link left out."""
+    params = with_current_columns(renamed(query, RENAMED_PARAMS))
     if query.get("v") != "2":
-        return query
-    params = expand(query)
+        return params
+    params = expand(params)
     for name, old in _LEGACY_LINK_NAMES.items():
         if name in params:
             params[old] = params.pop(name)
@@ -42,7 +48,7 @@ class Comparison:
     B, C and D are each a `ComparedReading`: its ids, screen and, beside a
     dataset of its own, the files a recipe loads it from. C and D also carry
     their own window, legend name and style; B's live on the request
-    (``fix_index_range_b``), in ``labels`` and in the figure settings."""
+    (``fixation_index_range_b``), in ``labels`` and in the figure settings."""
 
     #: Scanpath B.
     b: ComparedReading = field(default_factory=lambda: ComparedReading("", ""))
@@ -94,13 +100,13 @@ class ViewRequest:
     font_named: bool = False
     title: str = ""
     caption: str = ""
-    fix_index_range: tuple[int, int] | None = None
+    fixation_index_range: tuple[int, int] | None = None
     #: The one eye the data is read from (``choose_eye``), or ``None`` for
     #: every eye.
     eye: str | None = None
     #: Scanpath B's own window (``compare_scanpaths`` /
-    #: ``animate_scanpath``'s ``fix_index_range_b``); only beside a ``compare``.
-    fix_index_range_b: ComparisonWindow | None = None
+    #: ``animate_scanpath``'s ``fixation_index_range_b``); only beside a ``compare``.
+    fixation_index_range_b: ComparisonWindow | None = None
     illustration_label: str = "auto"
     drift_correction: str | None = None
     drift_connectors: bool = False
@@ -109,7 +115,7 @@ class ViewRequest:
     compare: Comparison | None = None
     #: Each reading's own stimulus page as the app resolved it,
     #: ``(path, (width, height), (x0, y0))`` under the image slot it would fill:
-    #: ``""`` (``background_image``) and ``"_b"`` (a split comparison's B). A
+    #: ``""`` (``stimulus_image``) and ``"_b"`` (a split comparison's B). A
     #: page drawn exactly there is written as ``show_stimulus_image=True``
     #: rather than as a path, which the reader's own data finds again.
     own_pages: dict[str, tuple[Any, ...]] = field(default_factory=dict)
@@ -153,12 +159,16 @@ class ViewRequest:
         if self.font_family and (explicit or self.non_default_font):
             out.append(("font_family", str(self.font_family)))
         out.extend(self._replay_or_alignment_arguments(explicit=explicit))
-        if self.fix_index_range:
-            lo, hi = self.fix_index_range
-            out.append(("fix_index_range", (int(lo), int(hi))))
+        if self.fixation_index_range:
+            lo, hi = self.fixation_index_range
+            out.append(("fixation_index_range", (int(lo), int(hi))))
         # B's own window, on both builders that draw a B.
-        if self.fix_index_range_b and self.mode.compares and self.compare is not None:
-            out.append(("fix_index_range_b", self.fix_index_range_b))
+        if (
+            self.fixation_index_range_b
+            and self.mode.compares
+            and self.compare is not None
+        ):
+            out.append(("fixation_index_range_b", self.fixation_index_range_b))
         # The disclosure is a rail choice, not a derived value: `illustration_reasons`
         # (what the app resolved it to) is in `_DERIVED_SETTINGS`, so without the
         # *label mode* the snippet would silently re-derive at "auto" and disagree

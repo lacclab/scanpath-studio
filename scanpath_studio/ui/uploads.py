@@ -41,7 +41,7 @@ from scanpath_studio.dataio.data import (
     identity_text_plan,
     plan_table_read,
     pop_read_notes,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_word_schema,
     read_table,
     read_table_columns,
@@ -205,7 +205,7 @@ def normalize_pair(
     words_df: pd.DataFrame,
     word_schema: dict[str, Any] | None,
     fixations_df: pd.DataFrame,
-    fix_schema: dict[str, Any] | None,
+    fixation_schema: dict[str, Any] | None,
     *,
     keeps: tuple[set[Any] | None, set[Any] | None] = (None, None),
 ) -> Converted:
@@ -218,9 +218,10 @@ def normalize_pair(
     keep_words, keep_fix = keeps
     return convert_tables(
         _pair_sources(
-            (words_df, word_schema, keep_words), (fixations_df, fix_schema, keep_fix)
+            (words_df, word_schema, keep_words),
+            (fixations_df, fixation_schema, keep_fix),
         ),
-        {"words": word_schema, "fixations": fix_schema},
+        {"words": word_schema, "fixations": fixation_schema},
     )
 
 
@@ -431,7 +432,7 @@ def upload_read_plan(
     word-text pick, read verbatim in place of the proposed one, and
     ``identity`` their own id-column picks, read as text.
     """
-    propose = propose_word_schema if kind == "words" else propose_fix_schema
+    propose = propose_word_schema if kind == "words" else propose_fixation_schema
     registry = WORD_OPTIONAL_FIELDS if kind == "words" else FIX_OPTIONAL_FIELDS
     names = list(header)
     return plan_table_read(

@@ -360,7 +360,7 @@ class TestUseCaseTutorials:
         raw_only = build_tutorial_context(empty, empty, combos)
         fix_only = build_tutorial_context(empty, combos, combos)
         words_only = build_tutorial_context(
-            combos.assign(first_fixation_ms=[80, 150]), empty, combos
+            combos.assign(first_fixation_duration_ms=[80, 150]), empty, combos
         )
         for context, corpus, compare in (
             (raw_only, False, False),

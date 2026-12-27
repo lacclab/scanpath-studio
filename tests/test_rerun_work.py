@@ -86,7 +86,7 @@ DATA_WORK = [
     # The auto-detected mappings, kept per table (`app._proposed_schema`): the
     # Words one reads cells, not only the header.
     (data, "propose_word_schema"),
-    (data, "propose_fix_schema"),
+    (data, "propose_fixation_schema"),
     # The Raw gaze one passes over an empty X/Y candidate column.
     (data, "propose_raw_gaze_schema"),
     (data, "filter_to_keys"),

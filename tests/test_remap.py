@@ -591,7 +591,7 @@ class TestStimulusLevelWordsRemap:
             raw_w,
             raw_f,
             word_schema=schemas["words"],
-            fix_schema=schemas["fixations"],
+            fixation_schema=schemas["fixations"],
             names="canonical",
         )
         assert self._boxes(reloaded) == self._boxes(saved["words"])
@@ -716,7 +716,7 @@ class TestStimulusLevelWordsRemap:
         )
 
         word_schema = {**self._WORD_SCHEMA, "trial": "text", "text_id": "text"}
-        fix_schema = {**self._FIX_SCHEMA, "text_id": "text"}
+        fixation_schema = {**self._FIX_SCHEMA, "text_id": "text"}
         raw_w = pd.DataFrame(
             {
                 "text": ["t1", "t1", "t2"],
@@ -742,7 +742,7 @@ class TestStimulusLevelWordsRemap:
         words, fixations = harmonize_frames(
             normalize(TableKind.WORDS, raw_w, word_schema).frame,
             normalize(
-                TableKind.FIXATIONS, raw_f, fix_schema, keep_columns={"alt"}
+                TableKind.FIXATIONS, raw_f, fixation_schema, keep_columns={"alt"}
             ).frame,
         )
         assert set(words["trial_id"]) == {"p1_t1", "p1_t2", "p2_t1", "p2_t2"}
@@ -750,12 +750,12 @@ class TestStimulusLevelWordsRemap:
             "words": words,
             "fixations": fixations,
             "raw_gaze": pd.DataFrame(),
-            "schemas": {"words": word_schema, "fixations": fix_schema},
+            "schemas": {"words": word_schema, "fixations": fixation_schema},
         }
         pending = {
             "words": _remap_proposed(word_schema, words.columns, _WORD_REMAP_CANON),
             "fixations": {
-                **_remap_proposed(fix_schema, fixations.columns, _FIX_REMAP_CANON),
+                **_remap_proposed(fixation_schema, fixations.columns, _FIX_REMAP_CANON),
                 "trial": "alt",
             },
         }
@@ -1272,7 +1272,7 @@ def test_a_rerun_of_the_add_screen_plans_no_read_for_the_copy(monkeypatch):
     at.run()
     assert not at.exception, at.exception
     proposed: list[str] = []
-    for name in ("propose_word_schema", "propose_fix_schema"):
+    for name in ("propose_word_schema", "propose_fixation_schema"):
         original = getattr(data, name)
 
         def counted(*args, _original=original, _name=name, **kwargs):
@@ -2488,7 +2488,7 @@ def _setup_file_restore_app():
     real ``column_mapping_ui`` for each table, its mapping in ``restored``."""
     import streamlit as st
 
-    from scanpath_studio.dataio.data import propose_fix_schema, propose_word_schema
+    from scanpath_studio.dataio.data import propose_fixation_schema, propose_word_schema
     from scanpath_studio.ui.mapping_ui import (
         FIX_FIELD_SPECS,
         WORD_FIELD_SPECS,
@@ -2513,7 +2513,7 @@ def _setup_file_restore_app():
             table_label="Fixations",
             state_key_prefix="col_map_fix",
             field_specs=FIX_FIELD_SPECS,
-            proposed=propose_fix_schema(raw_fix),
+            proposed=propose_fixation_schema(raw_fix),
         ),
     }
 
@@ -2778,7 +2778,7 @@ class TestStimulusProvenanceOnRemap:
         raw_w,
         word_schema,
         raw_f,
-        fix_schema,
+        fixation_schema,
         *,
         words_pick=None,
         fix_pick=None,
@@ -2799,19 +2799,22 @@ class TestStimulusProvenanceOnRemap:
                 TableKind.WORDS, raw_w, word_schema, keep_columns=set(keep_w) or None
             ).frame,
             normalize(
-                TableKind.FIXATIONS, raw_f, fix_schema, keep_columns=set(keep_f) or None
+                TableKind.FIXATIONS,
+                raw_f,
+                fixation_schema,
+                keep_columns=set(keep_f) or None,
             ).frame,
         )
         entry = {
             "words": words,
             "fixations": fixations,
             "raw_gaze": pd.DataFrame(),
-            "schemas": {"words": word_schema, "fixations": fix_schema},
+            "schemas": {"words": word_schema, "fixations": fixation_schema},
         }
         pending = {
             "words": _remap_proposed(word_schema, words.columns, _WORD_REMAP_CANON),
             "fixations": _remap_proposed(
-                fix_schema, fixations.columns, _FIX_REMAP_CANON
+                fixation_schema, fixations.columns, _FIX_REMAP_CANON
             ),
         }
         if words_pick:
@@ -2953,7 +2956,7 @@ class TestLegacyStoredRepeats:
             "top": "T",
             "bottom": "B",
         }
-        fix_schema = {
+        fixation_schema = {
             "participant": "subj",
             "trial": "tr",
             "text_id": "tx",
@@ -2989,7 +2992,7 @@ class TestLegacyStoredRepeats:
             normalize(
                 TableKind.FIXATIONS,
                 raw_f,
-                fix_schema,
+                fixation_schema,
                 keep_columns={"TRIAL_INDEX", "alt"},
             ).frame,
         )
@@ -3006,7 +3009,7 @@ class TestLegacyStoredRepeats:
             "words": words,
             "fixations": fixations,
             "raw_gaze": pd.DataFrame(),
-            "schemas": {"words": word_schema, "fixations": fix_schema},
+            "schemas": {"words": word_schema, "fixations": fixation_schema},
         }
         cat, dogs = ["The", "cat"], ["Dogs"]
         saves = (
@@ -3035,7 +3038,7 @@ class TestLegacyStoredRepeats:
                     word_schema, entry["words"].columns, _WORD_REMAP_CANON
                 ),
                 "fixations": _remap_proposed(
-                    fix_schema, entry["fixations"].columns, _FIX_REMAP_CANON
+                    fixation_schema, entry["fixations"].columns, _FIX_REMAP_CANON
                 ),
             }
             if fix_pick:

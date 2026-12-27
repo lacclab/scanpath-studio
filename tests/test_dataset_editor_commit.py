@@ -31,7 +31,7 @@ def _probe_entry(kind: str = "fixations") -> dict:
             "alternative": [333, 343],
         }
     )
-    fix_schema = {
+    fixation_schema = {
         "participant": "reader",
         "trial": ["item", "block"],
         "x": "fx",
@@ -41,12 +41,12 @@ def _probe_entry(kind: str = "fixations") -> dict:
     fixations = normalize(
         TableKind.FIXATIONS,
         fix_raw,
-        fix_schema,
+        fixation_schema,
         keep_columns={"alternative", "block", "item"},
     )
     entry = {
         "fixations": fixations.frame,
-        "schemas": {"fixations": fix_schema},
+        "schemas": {"fixations": fixation_schema},
         "column_names": {"fixations": fixations.names.to_payload()},
         "composite_trial_columns": ["item", "block"],
     }
@@ -244,7 +244,7 @@ def _invalid_mapping_app() -> None:
                 "duration_ms": [200, 250],
             }
         )
-        fix_schema = {
+        fixation_schema = {
             "participant": "participant_id",
             "trial": "trial_id",
             "screen_id": "screen_id",
@@ -283,21 +283,24 @@ def _invalid_mapping_app() -> None:
         st.session_state["_datasets"] = {
             "Probe": {
                 "fixations": normalize(
-                    TableKind.FIXATIONS, fix_raw, fix_schema, keep_columns={"block"}
+                    TableKind.FIXATIONS,
+                    fix_raw,
+                    fixation_schema,
+                    keep_columns={"block"},
                 ).frame,
                 "words": normalize(
                     TableKind.WORDS, word_raw, word_schema, keep_columns={"alt_text"}
                 ).frame,
-                "schemas": {"fixations": fix_schema, "words": word_schema},
+                "schemas": {"fixations": fixation_schema, "words": word_schema},
             }
         }
         st.session_state["data_source_choice"] = "Probe"
-        st.session_state["fix_schema"] = fix_schema
+        st.session_state["fixation_schema"] = fixation_schema
         st.session_state["word_schema"] = word_schema
     st.session_state["_remap_pending_schemas"] = {
         "words": {**st.session_state["word_schema"], "text": "alt_text"},
         "fixations": {
-            **st.session_state["fix_schema"],
+            **st.session_state["fixation_schema"],
             "screen_id": st.session_state.get("screen_pick", "block"),
         },
     }

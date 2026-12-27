@@ -102,7 +102,7 @@ from scanpath_studio.dataio.data import (
     participant_placeholders,
     position_summary,
     preprocess_fixation_stage,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
     raw_gaze_trial_keys,
@@ -114,7 +114,7 @@ from scanpath_studio.dataio.data import (
     trial_filter_conflict_note,
     trial_identity_warning,
     trial_keys,
-    validate_fix_schema,
+    validate_fixation_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
 )
@@ -2542,7 +2542,7 @@ def _save_builtin_mapping(*, mapping: bool = True) -> None:
     problems: dict[str, Any] = {}
     for table_key, validate in (
         ("words", validate_word_schema),
-        ("fixations", validate_fix_schema),
+        ("fixations", validate_fixation_schema),
     ):
         schema = pending.get(table_key)
         if schema is not None and (found := validate(schema)):
@@ -2688,8 +2688,8 @@ def declared_schemas_for(
         st.session_state.get("public_dataset_choice", "")
     )
     if spec and spec.get("declared_schemas"):
-        word_schema, fix_schema = spec["declared_schemas"]
-        return dict(word_schema), dict(fix_schema)
+        word_schema, fixation_schema = spec["declared_schemas"]
+        return dict(word_schema), dict(fixation_schema)
     return None, None
 
 
@@ -2705,7 +2705,7 @@ def _proposed_schema(kind: TableName, frame: pd.DataFrame) -> dict[str, Any]:
     """
     propose = {
         "words": propose_word_schema,
-        "fixations": propose_fix_schema,
+        "fixations": propose_fixation_schema,
         "raw_gaze": propose_raw_gaze_schema,
     }[kind]
     return dict(
@@ -2751,7 +2751,7 @@ def _table_schema(
         field_specs, validate = WORD_FIELD_SPECS, validate_word_schema
     else:
         table_label, prefix = "Fixations", "col_map_fix"
-        field_specs, validate = FIX_FIELD_SPECS, validate_fix_schema
+        field_specs, validate = FIX_FIELD_SPECS, validate_fixation_schema
     proposed = _apply_declared_schema(_proposed_schema(kind, frame), declared)
     if not allow_override:
         return proposed, None, validate(proposed)
@@ -2794,7 +2794,7 @@ def prepare_data(
     allow_override: bool,
     mapping_host: DeltaGenerator | None = None,
     declared_word_schema: dict[str, Any] | None = None,
-    declared_fix_schema: dict[str, Any] | None = None,
+    declared_fixation_schema: dict[str, Any] | None = None,
     mapping_dataset: object = None,
     held_schemas: dict[str, Any] | None = None,
     render_mapping: bool = True,
@@ -2842,7 +2842,7 @@ def prepare_data(
 
     tables: tuple[tuple[TableName, pd.DataFrame, dict[str, Any] | None, str], ...] = (
         ("words", words_df, declared_word_schema, "Words table"),
-        ("fixations", fixations_df, declared_fix_schema, "Fixations"),
+        ("fixations", fixations_df, declared_fixation_schema, "Fixations"),
     )
     # Saved mappings and suggestions need different instructions. Show each
     # instruction at the first table it applies to, including one-table data.
@@ -8420,7 +8420,9 @@ def _load_builtin_source(
                 f"Mapping {len(raw_words_df):,} word rows and "
                 f"{len(raw_fixations_df):,} fixations",
             )
-    declared_word_schema, declared_fix_schema = declared_schemas_for(load.data_choice)
+    declared_word_schema, declared_fixation_schema = declared_schemas_for(
+        load.data_choice
+    )
     mapping_editor_rendered = shown in (PUBLIC_DATASETS_CHOICE, DEMO_CHOICE)
     # Never offer an edit of the sample mapping as a correction for a missing corpus.
     editing = load.editing and shown == load.data_choice
@@ -8441,7 +8443,7 @@ def _load_builtin_source(
         # auto-detection. The panels stay editable — this only changes what
         # they start at.
         declared_word_schema=declared_word_schema,
-        declared_fix_schema=declared_fix_schema,
+        declared_fixation_schema=declared_fixation_schema,
         # The add-dataset wizard writes these same `col_map_*` keys
         # and its field widgets persist, so coming back here from it would
         # otherwise inherit its picks whenever the headers match.

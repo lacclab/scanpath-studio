@@ -362,12 +362,17 @@ class TestTheBuilders:
             p1,
             t1,
             saccade_color_mode="By type",
-            saccade_type_legend=True,
+            show_saccade_type_legend=True,
             legend_layout=layout,
         )
         assert any(t.legend == "legend3" for t in static.data)
         anim = sps.animate_scanpath(
-            words, fixations, p1, t1, duration_size_legend=True, legend_layout=layout
+            words,
+            fixations,
+            p1,
+            t1,
+            show_duration_size_legend=True,
+            legend_layout=layout,
         )
         assert any(s.type == "circle" and s.yanchor == 1 for s in anim.layout.shapes), (
             "the size key went to the top-left corner"

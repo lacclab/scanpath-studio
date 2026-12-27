@@ -510,7 +510,7 @@ def _assert_one_reader_bundle(zip_bytes, pool):
         fix_csv = pd.read_csv(io.BytesIO(zf.read(f"{folder(pool[0])}/fixations.csv")))
     assert cfg["selection"]["participant_id"] == "l7_183"
     assert cfg["selection"]["trial_id"] == pool[0]
-    assert cfg["settings"]["show_words"] is True
+    assert cfg["settings"]["show_word_boxes"] is True
 
     # Each per-trial table holds that trial's fixations on that screen and
     # nothing else. Expectation comes from the bundled CSV, not from the
@@ -538,7 +538,7 @@ def _assert_one_filtered_export_built(calls, pool):
     (_, request, options), zip_bytes, progress = calls[-1]
     assert progress.errors == []
     assert progress.finished_trials == len(pool)
-    assert request.settings["show_words"] is True
+    assert request.settings["show_word_boxes"] is True
     assert options.figure_formats() == []
     assert options.include_fixations is True
     assert options.export_unfiltered is False
@@ -694,7 +694,7 @@ class TestBulkExportFlow:
         # Word boxes on, so the figure settings threaded into the export are
         # demonstrably the live ones rather than a default snapshot. (Their own
         # rail section's switch, not 📄 Stimulus.)
-        at.toggle(key=editor_key(at, "global_show_words")).set_value(True)
+        at.toggle(key=editor_key(at, "global_show_word_boxes")).set_value(True)
         at.run(timeout=60)
         _clean(at, "after choosing export artifacts:")
 

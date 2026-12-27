@@ -73,8 +73,8 @@ def test_samples_keep_their_own_axes_during_tracking_loss_and_without_a_clock():
 def test_fixation_and_sample_clocks_can_have_different_source_names():
     words, events = example_import_tables()
     events = events.rename(columns={"timestamp_ms": "Fix onset"})
-    schema = {**data.propose_fix_schema(events), "timestamp": "Fix onset"}
-    words, events = api.load_scanpath_data(words, events, fix_schema=schema)
+    schema = {**data.propose_fixation_schema(events), "timestamp": "Fix onset"}
+    words, events = api.load_scanpath_data(words, events, fixation_schema=schema)
     key = api.list_trials(words, events).iloc[0]
     source = pd.DataFrame(
         {
@@ -255,7 +255,7 @@ def test_legacy_counter_stays_estimated_on_a_replay_window_and_later_screen():
     )
     assert "timestamp_ms" not in data.shareable_frame(fix)
     window = api.animate_scanpath(
-        words, fix, fix_index_range=(2, 3), estimate_onsets=True
+        words, fix, fixation_index_range=(2, 3), estimate_onsets=True
     )
     assert window.layout.meta["scanpath_frame_times_ms"][-1] == 500
     fix = fix.assign(screen_id=["first", "next", "next"], screen_index=[1, 2, 2])
@@ -309,7 +309,7 @@ def test_elapsed_uses_parent_origin_across_screen_and_window_and_for_samples():
         screen="question",
         x_field=chart_axes.ELAPSED,
         y_field="y",
-        fix_index_range=(order, order),
+        fixation_index_range=(order, order),
         raw_gaze=samples,
         show_raw_gaze=True,
     )
@@ -527,7 +527,7 @@ def test_time_view_replay_and_custom_restore():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.session_state["plot_menu_fix"] = True
     at.run()
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     assert at.button(key="viz_view_custom").proto.type == "primary"
     initial_palette = at.session_state["global_palette"]
     at.button(key="viz_view_gaze_over_time").click().run()
@@ -545,7 +545,7 @@ def test_time_view_replay_and_custom_restore():
             at.session_state["global_y_field"],
         ) == chart_axes.GAZE_OVER_TIME
     at.button(key="viz_view_custom").click().run()
-    assert at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
     assert at.session_state["global_palette"] == initial_palette
     assert at.session_state["global_x_field"] == "x"
     assert at.session_state["global_y_field"] == "y"
@@ -685,7 +685,7 @@ def _save_reading_clock_design(all_trials):
     next(box for box in at.selectbox if box.label == "Axis layout").set_value(
         "Elapsed time by fixation index"
     ).run()
-    at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    at.checkbox(key=editor_key(at, "global_show_fixation_index")).check().run()
     if all_trials:
         at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).check().run()
     window = next(
@@ -706,7 +706,7 @@ def _check_reading_clock(at):
     assert (
         at.selectbox(key=editor_key(at, "global_y_field")).value == chart_axes.ELAPSED
     )
-    assert at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
 
 
 @pytest.mark.parametrize("all_trials", [False, True], ids=["per-trial", "all-trials"])
@@ -749,7 +749,7 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     assert at.selectbox(key=editor_key(at, "single_trial_id")).value == other_trial
     assert at.selectbox(key=editor_key(at, "global_x_field")).value == "x"
     assert at.selectbox(key=editor_key(at, "global_y_field")).value == "y"
-    assert not at.checkbox(key=editor_key(at, "global_show_order")).value
+    assert not at.checkbox(key=editor_key(at, "global_show_fixation_index")).value
     assert not at.checkbox(key=editor_key(at, "single_fix_range_all_trials")).value
     assert tuple(at.session_state["single_fix_range"]) == full_window
     at.button(key="design_apply_Reading clock").click().run()
@@ -777,8 +777,8 @@ def test_compare_elapsed_axes_keep_each_readings_parent_clock_and_scale(layout):
         x_field=chart_axes.ELAPSED,
         y_field="y",
         labels=("First", "Second"),
-        fix_index_range=(int(a.order_in_trial), int(a.order_in_trial)),
-        fix_index_range_b=(int(b.order_in_trial), int(b.order_in_trial)),
+        fixation_index_range=(int(a.order_in_trial), int(a.order_in_trial)),
+        fixation_index_range_b=(int(b.order_in_trial), int(b.order_in_trial)),
         color_by="(uniform)",
         show_saccade_arrows=True,
     )
@@ -811,9 +811,9 @@ def test_index_sequence_without_markers_obeys_window_and_hide(comparing):
         x_field="order_in_trial",
         y_field="x",
         show_fixations=False,
-        show_order=True,
+        show_fixation_index=True,
         show_saccades=True,
-        fix_index_range=(2, 5),
+        fixation_index_range=(2, 5),
         fixation_flags={"short": {"mode": "Hide", "threshold_ms": 50}},
     )
     fig = (
@@ -852,7 +852,7 @@ def test_sample_only_comparison_axis_does_not_draw_fixation_keys():
         show_raw_gaze=True,
         x_field="timestamp_ms",
         y_field="pupil_area",
-        duration_size_legend=True,
+        show_duration_size_legend=True,
         marker_size_scale="linear",
         labels=("First", "Second"),
     )

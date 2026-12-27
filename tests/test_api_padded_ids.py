@@ -82,7 +82,7 @@ def test_an_explicit_schema_keeps_them_too(files):
     words, fixations = api.load_scanpath_data(
         *files,
         word_schema=api.propose_schema(_words(), "words"),
-        fix_schema=api.propose_schema(_fixations(), "fixations"),
+        fixation_schema=api.propose_schema(_fixations(), "fixations"),
     )
     assert _readings(words) == _readings(fixations) == EXPECTED
 
@@ -93,17 +93,17 @@ def test_a_composite_trial_id_keeps_its_parts(tmp_path):
     words.to_csv(tmp_path / "w.csv", index=False)
     fixations.to_csv(tmp_path / "f.csv", index=False)
     word_schema = api.propose_schema(words, "words") | {"trial": ["block", "item"]}
-    fix_schema = api.propose_schema(fixations, "fixations") | {
+    fixation_schema = api.propose_schema(fixations, "fixations") | {
         "trial": ["block", "item"]
     }
     from_files = api.load_scanpath_data(
         tmp_path / "w.csv",
         tmp_path / "f.csv",
         word_schema=word_schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
     )
     from_frames = api.load_scanpath_data(
-        words, fixations, word_schema=word_schema, fix_schema=fix_schema
+        words, fixations, word_schema=word_schema, fixation_schema=fixation_schema
     )
     for loaded, frame in zip(from_files, from_frames, strict=True):
         assert _readings(loaded) == _readings(frame)

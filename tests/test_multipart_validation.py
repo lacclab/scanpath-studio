@@ -18,7 +18,7 @@ from scanpath_studio.dataio.multipart import (
     ScreenGapWarning,
     ScreensWithoutFixationsWarning,
     ScreensWithoutWordsWarning,
-    apply_trial_parts_manifest,
+    apply_trial_screens_manifest,
     extract_part,
     normalize_screen_identity,
     part_catalog,
@@ -299,7 +299,7 @@ class TestTheNestedManifest:
     def test_an_empty_report_passes_through(self):
         empty = pd.DataFrame()
         assert (
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 empty, self._source(), self._manifest(), kind="words"
             )
             is empty
@@ -307,13 +307,13 @@ class TestTheNestedManifest:
 
     def test_an_unknown_kind_is_refused(self):
         with pytest.raises(ValueError, match="kind must be"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), self._manifest(), kind="raw_gaze"
             )
 
     def test_a_manifest_without_a_trials_list_is_refused(self):
         with pytest.raises(ValueError, match="'trials' list"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), {"trials": "nope"}, kind="words"
             )
 
@@ -321,13 +321,13 @@ class TestTheNestedManifest:
         manifest = self._manifest()
         manifest["trials"][0]["participant_id"] = "ghost"
         with pytest.raises(ValueError, match="matches no rows"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), manifest, kind="words"
             )
 
     def test_a_part_without_a_screen_id_is_refused(self):
         with pytest.raises(ValueError, match="non-empty screen_id"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(),
                 self._source(),
                 self._manifest(screen_id=""),
@@ -338,13 +338,13 @@ class TestTheNestedManifest:
         manifest = self._manifest()
         del manifest["trials"][0]["parts"][0]["words"]
         with pytest.raises(ValueError, match="needs a words selector"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), manifest, kind="words"
             )
 
     def test_a_selector_naming_an_unknown_column_is_refused(self):
         with pytest.raises(ValueError, match="unknown column"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(),
                 self._source(),
                 self._manifest(words={"nope": 1}),
@@ -353,7 +353,7 @@ class TestTheNestedManifest:
 
     def test_a_selector_matching_nothing_is_refused(self):
         with pytest.raises(ValueError, match="matches no rows"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(),
                 self._source(),
                 self._manifest(words={"page": "missing"}),
@@ -365,7 +365,7 @@ class TestTheNestedManifest:
         manifest = self._manifest()
         manifest["trials"][0]["parts"][1]["words"] = {"page": "intro"}
         with pytest.raises(ValueError, match="overlaps another part"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), manifest, kind="words"
             )
 
@@ -375,12 +375,12 @@ class TestTheNestedManifest:
         manifest = self._manifest()
         del manifest["trials"][0]["parts"][1]
         with pytest.raises(ValueError, match="declared-parent row"):
-            apply_trial_parts_manifest(
+            apply_trial_screens_manifest(
                 self._source(), self._source(), manifest, kind="words"
             )
 
     def test_a_clean_manifest_assigns_both_screens_in_order(self):
-        out = apply_trial_parts_manifest(
+        out = apply_trial_screens_manifest(
             self._source(), self._source(), self._manifest(), kind="words"
         )
         assert list(out["screen_id"]) == ["intro", "intro", "body", "body"]

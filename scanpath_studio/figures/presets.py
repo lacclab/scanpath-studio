@@ -53,7 +53,7 @@ _FIX_WINDOW_ALL_TRIALS_KEY = "single_fix_range_all_trials"
 
 #: Plot controls that are not `global_*` — the rest of what the rail, the Compare
 #: view and the replay let you set: each scanpath's own styling (`cmp{0..3}_*`),
-#: B's, C's and D's filters (`cmp1_fixclass_*`, `cmp1_saccade_classes`, …), whether
+#: B's, C's and D's filters (`cmp1_fixclass_*`, `cmp1_saccade_types`, …), whether
 #: Compare is on and how it lays out, the fixation windows and the replay speed.
 #: Only the stimulus-image upload stays out, and that is `is_global_setting`'s.
 DESIGN_EXTRA_KEYS = (
@@ -83,11 +83,11 @@ SCANPATH_SETTINGS: dict[str, object] = {
     "global_show_fixations": True,
     "global_show_saccades": True,
     "global_show_saccade_arrows": False,
-    "global_show_word_labels": True,
+    "global_show_text": True,
     "global_show_stimulus": True,
-    "global_show_order": False,
+    "global_show_fixation_index": False,
     "global_show_heatmap": False,
-    "global_show_words": False,
+    "global_show_word_boxes": False,
     "global_show_raw_gaze": False,
 }
 
@@ -95,16 +95,16 @@ VIEW_SETTINGS: dict[str, dict[str, object]] = {
     "scanpath": SCANPATH_SETTINGS,
     "heatmap": {
         "global_show_heatmap": True,
-        "global_show_word_labels": True,
+        "global_show_text": True,
         "global_show_stimulus": True,
         "global_show_fixations": False,
         "global_show_saccades": False,
-        "global_show_order": False,
-        "global_show_words": False,
+        "global_show_fixation_index": False,
+        "global_show_word_boxes": False,
         "global_show_raw_gaze": False,
         # The word colours are the whole figure; a highlighted span
         # would read as part of the map.
-        "global_critical_span_style": "None",
+        "global_highlight_style": "None",
     },
     "illustration": {
         **SCANPATH_SETTINGS,
@@ -123,12 +123,12 @@ VIEW_SETTINGS: dict[str, dict[str, object]] = {
     },
     "reading_order": {
         **SCANPATH_SETTINGS,
-        "global_show_order": True,
+        "global_show_fixation_index": True,
         "global_show_saccade_arrows": True,
     },
     "everything": {
         **SCANPATH_SETTINGS,
-        "global_show_words": True,
+        "global_show_word_boxes": True,
         "global_show_saccade_arrows": True,
         "global_show_heatmap": True,
     },
@@ -157,7 +157,7 @@ def palette_state(name: str, *, include_compare: bool = False) -> dict[str, obje
         for setting, state_key in _PALETTE_STATE_KEYS.items()
         if setting in settings
     }
-    for cls_name, color in settings.get("saccade_class_colors", {}).items():
+    for cls_name, color in settings.get("saccade_type_colors", {}).items():
         if cls_name in SACCADE_CLASS_EDITABLE:
             state[f"global_saccade_color_{cls_name}"] = color
     if include_compare:

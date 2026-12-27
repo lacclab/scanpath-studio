@@ -37,6 +37,7 @@ from ..shared.constants import (
     SYNTHETIC_CHOICE,
     drift_correction_enabled,
 )
+from ..shared.link_names import RENAMED_OPTIONS
 from ..shared.session_keys import (
     FIXATION_FLAG_TAGS,
     LEGEND_PARAMS,
@@ -142,12 +143,12 @@ def _fixation_flags(value: Mapping[str, Mapping[str, Any]] | None) -> dict[str, 
     return state
 
 
-def _saccade_class_colors(value: Mapping[str, str] | None) -> dict[str, Any]:
+def _saccade_type_colors(value: Mapping[str, str] | None) -> dict[str, Any]:
     colors = {**SACCADE_CLASS_COLORS, **dict(value or {})}
     unknown = set(colors) - set(SACCADE_CLASS_COLORS)
     if unknown:
         raise ValueError(
-            f"saccade_class_colors: unknown classes {sorted(unknown)}; expected "
+            f"saccade_type_colors: unknown classes {sorted(unknown)}; expected "
             f"{', '.join(SACCADE_CLASS_EDITABLE)}."
         )
     # The rail colours every class but *other*, which keeps its stock grey.
@@ -159,7 +160,7 @@ def _saccade_class_colors(value: Mapping[str, str] | None) -> dict[str, Any]:
     ]
     if fixed:
         raise ValueError(
-            f"saccade_class_colors: the app can't recolour {', '.join(fixed)}; "
+            f"saccade_type_colors: the app can't recolour {', '.join(fixed)}; "
             f"a link carries {', '.join(SACCADE_CLASS_EDITABLE)}."
         )
     return {
@@ -168,15 +169,15 @@ def _saccade_class_colors(value: Mapping[str, str] | None) -> dict[str, Any]:
     }
 
 
-def _saccade_classes(value: Iterable[str]) -> dict[str, Any]:
+def _saccade_types(value: Iterable[str]) -> dict[str, Any]:
     """In the rail's order; an unknown class is left for the reader's check
     to name."""
     classes = [str(cls) for cls in value]
     if not classes:
-        return {"global_saccade_classes": [NO_SACCADE_TYPES]}
+        return {"global_saccade_types": [NO_SACCADE_TYPES]}
     known = [cls for cls in SACCADE_CLASS_ORDER if cls in classes]
     return {
-        "global_saccade_classes": known
+        "global_saccade_types": known
         + [cls for cls in classes if cls not in SACCADE_CLASS_ORDER]
     }
 
@@ -191,7 +192,7 @@ def _illustration_label(value: object) -> dict[str, Any]:
     return {"global_illustration_label": labels[key]}
 
 
-def _fix_index_range(value: object) -> dict[str, Any]:
+def _fixation_index_range(value: object) -> dict[str, Any]:
     """The fixation-index slider's window: 1-based, both ends inclusive."""
     from .figure_fields import fixation_window
 
@@ -231,17 +232,17 @@ _CONVERTED: dict[str, Callable[[Any], dict[str, Any]]] = {
     "heatmap_metric": _heatmap_metric,
     "background_color": _background_color,
     "fixation_flags": _fixation_flags,
-    "saccade_class_colors": _saccade_class_colors,
+    "saccade_type_colors": _saccade_type_colors,
     "legend_layout": _legend_layout,
-    "saccade_classes": _saccade_classes,
+    "saccade_types": _saccade_types,
     "illustration_label": _illustration_label,
-    "fix_index_range": _fix_index_range,
+    "fixation_index_range": _fixation_index_range,
     "x_axis_title": _axis_title("x"),
     "y_axis_title": _axis_title("y"),
     # Word labels and the stimulus page are drawn under the 📄 Stimulus
     # switch, so asking for one asks for the switch too.
-    "show_word_labels": lambda v: {
-        "global_show_word_labels": bool(v),
+    "show_text": lambda v: {
+        "global_show_text": bool(v),
         **({"global_show_stimulus": True} if v else {}),
     },
     "show_stimulus_image": lambda v: {
@@ -270,12 +271,12 @@ LINKED_OPTIONS = frozenset(
 
 #: Figure keywords a link can't carry, and why — named in the error.
 UNLINKABLE_OPTIONS = {
-    "background_image": "an image file; show_stimulus_image=True draws the "
+    "stimulus_image": "an image file; show_stimulus_image=True draws the "
     "dataset's own pages",
-    "background_image_size": "the size of an image file",
-    "background_image_origin": "the position of an image file",
-    "word_heatmap_col": "a Corpus Analysis setting, not one of the Scanpath view's",
-    "word_heatmap_title": "a Corpus Analysis setting, not one of the Scanpath view's",
+    "stimulus_image_size": "the size of an image file",
+    "stimulus_image_origin": "the position of an image file",
+    "heatmap_column": "a Corpus Analysis setting, not one of the Scanpath view's",
+    "heatmap_title": "a Corpus Analysis setting, not one of the Scanpath view's",
     "connector_y": "computed by the app from the drift correction",
     "show_connectors": "computed by the app from the drift correction",
     "illustration_reasons": "computed by the app from the figure's settings",
@@ -292,9 +293,9 @@ UNLINKABLE_OPTIONS = {
             "fixations_b",
             "fixation_flags_b",
             "compare_stimulus",
-            "background_image_b",
-            "background_image_size_b",
-            "background_image_origin_b",
+            "stimulus_image_b",
+            "stimulus_image_size_b",
+            "stimulus_image_origin_b",
         ),
         "a comparison's; a link from a script opens one reading",
     ),
@@ -306,11 +307,11 @@ _NONE_KEEPS = frozenset(
     {
         "saccade_style",
         "background_color",
-        "show_word_labels",
+        "show_text",
         "show_stimulus_image",
-        "saccade_classes",
+        "saccade_types",
         "illustration_label",
-        "fix_index_range",
+        "fixation_index_range",
         "x_axis_title",
         "y_axis_title",
     }
@@ -325,7 +326,13 @@ def _validate_options(options: Mapping[str, Any]) -> None:
             for name in unknown
             if name in UNLINKABLE_OPTIONS
         ]
-        others = [name for name in unknown if name not in UNLINKABLE_OPTIONS]
+        others = [
+            f"{name} (it is now {RENAMED_OPTIONS[name]})"
+            if name in RENAMED_OPTIONS
+            else name
+            for name in unknown
+            if name not in UNLINKABLE_OPTIONS
+        ]
         parts = []
         if reasons:
             parts.append("a link can't carry " + "; ".join(reasons))
@@ -422,8 +429,8 @@ def _state_axis_title(state: Mapping[Any, Any], axis: str) -> str | None:
 def _state_stimulus(state: Mapping[Any, Any]) -> dict[str, Any]:
     """What is drawn only under the 📄 Stimulus switch, which no keyword names."""
     on = state.get("global_show_stimulus") is not False
-    out: dict[str, Any] = {} if on else {"critical_span_style": "None"}
-    for name in ("show_word_labels", "show_stimulus_image"):
+    out: dict[str, Any] = {} if on else {"highlight_style": "None"}
+    for name in ("show_text", "show_stimulus_image"):
         if (shown := state.get(f"global_{name}")) is not None:
             out[name] = bool(shown and on)
     return out
@@ -449,10 +456,10 @@ def _state_converted(state: Mapping[Any, Any]) -> dict[str, Any]:
         )
     if label := state.get("global_illustration_label"):
         out["illustration_label"] = str(label).lower()
-    classes = state.get("global_saccade_classes")
+    classes = state.get("global_saccade_types")
     if classes is not None:
-        out["saccade_classes"] = [c for c in classes if c != NO_SACCADE_TYPES]
-    out["saccade_class_colors"] = {
+        out["saccade_types"] = [c for c in classes if c != NO_SACCADE_TYPES]
+    out["saccade_type_colors"] = {
         cls: state[key]
         for cls in SACCADE_CLASS_EDITABLE
         if (key := f"global_saccade_color_{cls}") in state

@@ -1629,7 +1629,7 @@ def _summary_row(
         )
         if not trials.empty:
             out.update(_reader_trial_totals(trials))
-    if not wd.empty and "skip_flag" in wd.columns:
+    if not wd.empty and "first_pass_skip_flag" in wd.columns:
         skip = _measure_series(wd, MEASURES["skip"])
         out["n_skip"] = int(skip.count())
         out["skip_rate"] = float(skip.mean())
@@ -1978,7 +1978,7 @@ def landing_positions(
             rtl = wd["right_to_left"].fillna(False).astype(bool)
             dist = dist.where(~rtl, run - dist)
         mask = ffx.notna() & left.notna() & width.notna() & (width > 0)
-        if "skip_flag" in wd.columns:
+        if "first_pass_skip_flag" in wd.columns:
             mask &= ~_measure_series(wd, MEASURES["skip"]).fillna(0).astype(bool)
         dist = dist[mask]
         width = width[mask]

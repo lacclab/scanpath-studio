@@ -2,7 +2,7 @@
 
 The `global_*` session keys are scanpath A's filters and styling, but the
 Compare view keeps its own — each scanpath's styling (`cmp{0,1}_*`), scanpath
-B's filters (`cmp1_fixclass_*`, `cmp1_saccade_classes`), the layout and
+B's filters (`cmp1_fixclass_*`, `cmp1_saccade_types`), the layout and
 stimulus — and the fixation-index window is a `single_*` key. A design records
 them all, so none of them silently survives a design switch instead of being
 replaced by it.
@@ -46,13 +46,13 @@ B_FILTERS = {
     "cmp1_fixclass_long_mode": "Highlight",
     "cmp1_fixclass_oob_mode": "Hide",
     "cmp1_fixclass_blink_mode": "Hide",
-    "cmp1_saccade_classes": ["regression"],
+    "cmp1_saccade_types": ["regression"],
 }
-STYLES = {"cmp0_fix_color": "#123456", "cmp1_saccade_width": 5.5}
+STYLES = {"cmp0_fixation_color": "#123456", "cmp1_saccade_width": 5.5}
 MODES = {"single_compare_toggle": True, "single_playback_speed": 2.0}
 A_FILTERS = {
     "global_fixclass_short_mode": "Hide",
-    "global_saccade_classes": ["forward", "regression"],
+    "global_saccade_types": ["forward", "regression"],
 }
 
 
@@ -105,11 +105,11 @@ class TestADesignRecordsTheFilters:
             at.session_state[key] = value
         _do(at, "save:mine")
         at.session_state["cmp1_fixclass_short_mode"] = "Off"
-        at.session_state["cmp1_saccade_classes"] = ["forward"]
-        at.session_state["cmp0_fix_color"] = "#abcdef"
+        at.session_state["cmp1_saccade_types"] = ["forward"]
+        at.session_state["cmp0_fixation_color"] = "#abcdef"
         at.session_state["cmp1_saccade_width"] = 1.0
         at.session_state["global_fixclass_short_mode"] = "Off"
-        at.session_state["global_saccade_classes"] = ["forward"]
+        at.session_state["global_saccade_types"] = ["forward"]
         _do(at, "apply:mine")
         for key, value in {**B_FILTERS, **STYLES, **A_FILTERS}.items():
             assert at.session_state[key] == value, key

@@ -125,7 +125,7 @@ class ReadingFiles:
     #: ``()`` when it has samples but no path to name (a placeholder).
     raw_gaze: tuple[str, ...] | None = None
     #: The column mapping each table was loaded with, under ``word_schema`` /
-    #: ``fix_schema`` / ``raw_gaze_schema`` (in its own files' column names).
+    #: ``fixation_schema`` / ``raw_gaze_schema`` (in its own files' column names).
     #: Empty when its columns were auto-detected.
     schemas: Mapping[str, dict[str, object]] = field(default_factory=dict, hash=False)
     #: The ``derive=`` rules that make the columns ``schemas`` names from its
@@ -320,7 +320,7 @@ class CompareScanpath:
         style: Its style, with the keys ``compare_scanpaths`` lists.
         label: Its legend name, when not the default. In ``compare_scanpaths``
             a name ``labels`` gives for its position wins.
-        fix_index_range: Its own ``(start, end)`` fixation window. Left out,
+        fixation_index_range: Its own ``(start, end)`` fixation window. Left out,
             every fixation is drawn, whatever window A and B have.
         fixation_flags: Its own fixation flags in a co-animation.
     """
@@ -334,5 +334,5 @@ class CompareScanpath:
     setup: SetupSnapshot | None = None
     style: dict[str, object] | None = None
     label: str | None = None
-    fix_index_range: ComparisonWindow | None = None
+    fixation_index_range: ComparisonWindow | None = None
     fixation_flags: dict[str, object] | None = None

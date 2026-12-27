@@ -127,8 +127,8 @@ CHART_AXIS_FIELDS = (
 #: Figure fields the rail's settings hold under the field's own name and
 #: spelling: each is read as it is, or the builders' default when absent.
 VIZ_FIELDS = (
-    "show_words",
-    "show_order",
+    "show_word_boxes",
+    "show_fixation_index",
     "show_saccades",
     "show_saccade_arrows",
     "show_heatmap",
@@ -150,29 +150,29 @@ VIZ_FIELDS = (
     "color_by",
     "marker_size_range",
     "marker_size_scale",
-    "duration_size_legend",
+    "show_duration_size_legend",
     "legend_layout",
     *INDEX_LABEL_OPTIONS,
     *COLORBAR_DEFAULTS,
     "fixation_color_range",
-    "heatmap_range",
+    "heatmap_color_range",
     "x_range",
     "y_range",
     *CHART_AXIS_FIELDS,
     "fixation_colorscale",
     "heatmap_colorscale",
-    "critical_span_style",
+    "highlight_style",
     "highlight_column",
     "highlight_tags",
     "saccade_color",
     "saccade_width",
     "saccade_opacity",
     "saccade_color_mode",
-    "saccade_class_colors",
-    "saccade_type_legend",
+    "saccade_type_colors",
+    "show_saccade_type_legend",
     "show_color_legend",
     "show_highlight_legend",
-    "saccade_classes",
+    "saccade_types",
     "saccade_render_mode",
     "saccade_source",
     "fixation_snap_to_line",
@@ -186,7 +186,7 @@ VIZ_FIELDS = (
     "redact_text",
     "color_by_line",
     "fixation_flags",
-    "span_border_color",
+    "highlight_border_color",
     *SELECTION_STYLES,
     "background_color",
     "font_color",
@@ -205,7 +205,7 @@ def build_figure_settings(
     return {
         **{name: viz_settings.get(name, _VIZ_DEFAULTS[name]) for name in VIZ_FIELDS},
         # Under the rail's own names or spellings.
-        "show_word_labels": viz_settings["show_labels"],
+        "show_text": viz_settings["show_labels"],
         "show_fixations": viz_settings["show_fix"],
         "show_raw_gaze": effective_show_raw_gaze,
         "heatmap_metric": None if metric == "counts" else metric,
@@ -233,7 +233,7 @@ def snippet_settings_at_api_defaults(settings: dict[str, Any]) -> dict[str, Any]
     """Settings the rail materializes in full, normalized to the API's default.
 
     ``api.figure_options`` reports ``None`` for ``fixation_flags`` and
-    ``saccade_class_colors``, while ``controls._collect_viz_settings`` always
+    ``saccade_type_colors``, while ``controls._collect_viz_settings`` always
     builds the full dict — four categories at *Off*, the stock class palette. The
     snippet diffs against the API's defaults, so without this an **untouched**
     figure would look changed in both, and the snippet would write two dicts
@@ -250,12 +250,12 @@ def snippet_settings_at_api_defaults(settings: dict[str, Any]) -> dict[str, Any]
         str((spec or {}).get("mode", "Off")) == "Off" for spec in flags.values()
     ):
         out["fixation_flags"] = None
-    colors = out.get("saccade_class_colors")
+    colors = out.get("saccade_type_colors")
     if isinstance(colors, dict) and all(
         str(colors.get(name, default)).lower() == str(default).lower()
         for name, default in SACCADE_CLASS_COLORS.items()
     ):
-        out["saccade_class_colors"] = None
+        out["saccade_type_colors"] = None
     return out
 
 
@@ -282,7 +282,7 @@ def fixation_flags(ss: Mapping[Any, Any], prefix: str = "global") -> dict[str, A
     return flags
 
 
-def ordered_saccade_classes(ss: Mapping[Any, Any], key: str) -> list[str]:
+def ordered_saccade_types(ss: Mapping[Any, Any], key: str) -> list[str]:
     """A saccade-class multiselect's value in ``SACCADE_CLASS_ORDER`` —
     a cleared one reads as every class, i.e. no filter."""
     chosen = set(ss.get(key) or SACCADE_CLASS_ORDER)
@@ -405,18 +405,18 @@ def title_settings(ss: Mapping[Any, Any], palette: str | None) -> dict[str, Any]
     from .compared_readings import window_pair
 
     return {
-        "show_words": bool(ss.get("global_show_words")),
+        "show_word_boxes": bool(ss.get("global_show_word_boxes")),
         "show_raw_gaze": bool(ss.get("global_show_raw_gaze")),
         "x_field": ss.get("global_x_field", "x"),
         "y_field": ss.get("global_y_field", "y"),
         "show_labels": bool(ss.get("global_show_stimulus", True))
-        and bool(ss.get("global_show_word_labels")),
+        and bool(ss.get("global_show_text")),
         "show_fix": bool(ss.get("global_show_fixations")),
         "show_saccades": bool(ss.get("global_show_saccades")),
         "show_heatmap": bool(ss.get("global_show_heatmap")),
         "color_by": ss.get("global_color_by"),
         "palette": palette or CUSTOM_PALETTE,
-        "fix_index_range": window_pair(ss.get("single_fix_range")),
+        "fixation_index_range": window_pair(ss.get("single_fix_range")),
     }
 
 
@@ -457,17 +457,17 @@ def resolve_settings(
             fixation_color_range = explicit_pair(ss.get("global_fixation_color_range"))
 
     # The range is in the active metric's units. Changing metrics clears it.
-    heatmap_range = None
+    heatmap_color_range = None
     if summary["show_heatmap"] and ss.get("global_heatmap_metric") in (
         "duration_ms",
         "counts",
     ):
-        heatmap_range = explicit_pair(ss.get("global_heatmap_range"))
+        heatmap_color_range = explicit_pair(ss.get("global_heatmap_color_range"))
 
-    critical_span_style = ss.get("global_critical_span_style", "None")
+    highlight_style = ss.get("global_highlight_style", "None")
     span_drawable = (
-        summary["show_labels"] and critical_span_style in ("Mark text", "Underline")
-    ) or (show_stimulus and critical_span_style == "Mark border")
+        summary["show_labels"] and highlight_style in ("Mark text", "Underline")
+    ) or (show_stimulus and highlight_style == "Mark border")
     highlight_column = None
     if span_drawable and highlight_options:
         candidate = ss.get("global_highlight_column")
@@ -487,7 +487,7 @@ def resolve_settings(
         word_box_fill_opacity=float(
             ss.get("global_word_box_fill_opacity", WORD_BOX_FILL_OPACITY)
         ),
-        show_order=bool(ss.get("global_show_order")),
+        show_fixation_index=bool(ss.get("global_show_fixation_index")),
         # Arrows are a saccade sub-layer: never report them on when saccades off.
         show_saccade_arrows=bool(ss.get("global_show_saccade_arrows"))
         and summary["show_saccades"],
@@ -506,7 +506,7 @@ def resolve_settings(
         and bool(ss.get("global_show_stimulus_image")),
         # Image-stimulus opacity (applies to dataset + uploaded images) and
         # the uploaded image's data URI (session-only; set by render_plot_controls).
-        stimulus_image_opacity=float(ss.get("global_background_image_opacity", 1.0)),
+        stimulus_image_opacity=float(ss.get("global_stimulus_image_opacity", 1.0)),
         stimulus_image_upload_uri=ss.get("_stimulus_image_upload_uri"),
         # Manual image alignment (origin nudge + size scale).
         stimulus_image_offset_x=float(ss.get("global_stimulus_image_offset_x", 0.0)),
@@ -522,8 +522,8 @@ def resolve_settings(
         marker_duration_range=tuple(
             ss.get("global_marker_duration_range") or DEFAULT_MARKER_DURATION_RANGE
         ),
-        duration_size_legend=bool(
-            ss.get("global_duration_size_legend", DEFAULT_DURATION_SIZE_LEGEND)
+        show_duration_size_legend=bool(
+            ss.get("global_show_duration_size_legend", DEFAULT_DURATION_SIZE_LEGEND)
         ),
         legend_layout=_collect_legend_layout(ss),
         # A deselected position control stores None and draws at its default.
@@ -554,14 +554,14 @@ def resolve_settings(
             else float(ss.get("global_coordinate_grid_spacing", 100.0))
         ),
         fixation_color_range=fixation_color_range,
-        heatmap_range=heatmap_range,
+        heatmap_color_range=heatmap_color_range,
         **axis_limits(ss),
         **chart_axis_text(ss),
         fixation_colorscale=ss.get("global_fixation_colorscale")
         or DEFAULT_FIXATION_COLORSCALE,
         heatmap_colorscale=ss.get("global_heatmap_colorscale")
         or DEFAULT_HEATMAP_COLORSCALE,
-        critical_span_style=critical_span_style,
+        highlight_style=highlight_style,
         highlight_column=highlight_column,
         highlight_tags=list(ss.get(HIGHLIGHT_TAGS) or []) or None,
         saccade_color=ss.get("global_saccade_color", SACCADE_COLOR),
@@ -571,16 +571,16 @@ def resolve_settings(
         # Colour-by-reading-type mode + the per-class palette + optional
         # colour-key legend.
         saccade_color_mode=ss.get("global_saccade_color_mode") or "One color",
-        saccade_type_legend=bool(ss.get("global_saccade_type_legend", True)),
+        show_saccade_type_legend=bool(ss.get("global_show_saccade_type_legend", True)),
         show_color_legend=bool(ss.get("global_show_color_legend", True)),
         show_highlight_legend=bool(ss.get("global_show_highlight_legend", True)),
-        saccade_class_colors={
+        saccade_type_colors={
             cls_name: ss.get(
                 f"global_saccade_color_{cls_name}", SACCADE_CLASS_COLORS[cls_name]
             )
             for cls_name in SACCADE_CLASS_EDITABLE
         },
-        saccade_classes=ordered_saccade_classes(ss, "global_saccade_classes"),
+        saccade_types=ordered_saccade_types(ss, "global_saccade_types"),
         # Linear-reading mode (arced saccades + snap to line).
         saccade_render_mode=ss.get("global_saccade_render_mode") or "Straight",
         saccade_source=ss.get("global_saccade_source") or "Derived",
@@ -629,7 +629,7 @@ def resolve_settings(
         # Fixation classification + compare-overlay legend.
         fixation_flags=fixation_flags(ss),
         show_compare_legend=bool(ss.get("global_show_legend")),
-        span_border_color=ss.get("global_span_border_color", "#000000"),
+        highlight_border_color=ss.get("global_highlight_border_color", "#000000"),
         **{
             name: ss.get(f"global_{name}") or field_default(name)
             for name in SELECTION_STYLES

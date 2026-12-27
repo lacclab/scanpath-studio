@@ -146,7 +146,7 @@ class TestRetimingIsByteIdentical:
                 settings=plots.FigureSettings.from_mapping(
                     {"illustration_text": text}, **_CANVAS
                 ),
-                viz_settings={"critical_span_style": "None"},
+                viz_settings={"highlight_style": "None"},
                 playback_speed=1.0,
             )
 
@@ -237,7 +237,7 @@ class TestTheAppReusesItsFrames:
             viz = {
                 "anim_autoplay": autoplay,
                 "illustration_reasons": reasons,
-                "critical_span_style": "None",
+                "highlight_style": "None",
             }
             shown[speed, autoplay] = self._render(settings, viz, speed)
 

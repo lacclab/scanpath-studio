@@ -122,7 +122,7 @@ def _order_textposition(position: str) -> str:
     """The Plotly ``textposition`` that puts a fixation's index number
     ``position`` ("above", "inside" or "below") its marker; any spelling
     `figure_fields.parse` reads, else ``ValueError``."""
-    return ORDER_LABEL_POSITIONS[str(parse_field("order_label_position", position))]
+    return ORDER_LABEL_POSITIONS[str(parse_field("fixation_index_position", position))]
 
 
 #: The palettes' short names: no spaces or brackets, so a shell needs
@@ -3517,7 +3517,7 @@ def build_word_boxes(
 _CRITICAL_FRAME_COLOR = "#000000"  # black — high-contrast frame, readable over heatmaps
 _CRITICAL_FRAME_WIDTH = 2
 _CRITICAL_TEXT_COLOR = (
-    HIGHLIGHTED_TEXT_COLOR  # dark pink — used when critical_span_style="Mark text"
+    HIGHLIGHTED_TEXT_COLOR  # dark pink — used when highlight_style="Mark text"
 )
 
 
@@ -3599,13 +3599,15 @@ def _span_borders(
 ) -> list[dict[str, Any]]:
     """Outline the displayed stimulus and add its legend entry once."""
     mask = highlighted_words(words, settings.highlight_column, settings.highlight_tags)
-    if settings.critical_span_style != "Mark border" or mask is None:
+    if settings.highlight_style != "Mark border" or mask is None:
         return []
     shapes = build_critical_span_overlay(
-        words.assign(**{_SPAN_MASK: mask}), _SPAN_MASK, color=settings.span_border_color
+        words.assign(**{_SPAN_MASK: mask}),
+        _SPAN_MASK,
+        color=settings.highlight_border_color,
     )
     if shapes:
-        _add_highlight_key(fig, settings, settings.span_border_color, swatch="▢")
+        _add_highlight_key(fig, settings, settings.highlight_border_color, swatch="▢")
     return [dict(shape, xref=xref, yref=yref) for shape in shapes]
 
 
@@ -3638,9 +3640,7 @@ def _selected_word_shapes(
     figure draws no readable words."""
     style, color = settings.selected_word_style, settings.selected_word_color
     drawn_by_text = (
-        settings.show_word_labels
-        and not settings.redact_text
-        and "text" in words.columns
+        settings.show_text and not settings.redact_text and "text" in words.columns
     )
     if style == "Mark text" and drawn_by_text:
         return []
@@ -3795,7 +3795,7 @@ def split_scanpath_layers(
 
 _HOVER_MEASURE_LABELS: dict[str, str] = {
     "total_fixation_duration_ms": "TFD",
-    "first_fixation_ms": "FFD",
+    "first_fixation_duration_ms": "FFD",
     "first_pass_gaze_duration_ms": "FPRT",
     "regression_path_duration_ms": "RPD",
     "n_fixations": "Fixations",
@@ -4465,7 +4465,7 @@ def _word_label_traces(
     label_color = settings.text_color
     underline = None
     marked = _marked_words(words, settings)
-    if marked is not None and settings.critical_span_style == "Underline":
+    if marked is not None and settings.highlight_style == "Underline":
         underline = marked
         _add_highlight_key(fig, settings, settings.text_color, swatch="━")
     elif marked is not None:
@@ -4575,7 +4575,7 @@ def _marked_words(words: pd.DataFrame, settings: FigureSettings) -> np.ndarray |
     """Which words the text highlight marks in their labels (``highlight_column``
     under the *Mark text* or *Underline* style), ``None`` for none."""
     mask = highlighted_words(words, settings.highlight_column, settings.highlight_tags)
-    if mask is None or settings.critical_span_style not in ("Mark text", "Underline"):
+    if mask is None or settings.highlight_style not in ("Mark text", "Underline"):
         return None
     marked = mask.to_numpy(dtype=bool)
     return marked if marked.any() else None
@@ -4730,10 +4730,10 @@ def stimulus_image_settings(
         if page is not None:
             image, size, origin = place_stimulus_image(page, settings)
     return {
-        "background_image": image,
-        "background_image_size": size,
-        "background_image_origin": origin,
-        "background_image_opacity": settings.get("stimulus_image_opacity", 1.0),
+        "stimulus_image": image,
+        "stimulus_image_size": size,
+        "stimulus_image_origin": origin,
+        "stimulus_image_opacity": settings.get("stimulus_image_opacity", 1.0),
     }
 
 
@@ -4810,7 +4810,7 @@ def _found_page(frames: Sequence[pd.DataFrame | None]) -> _PageImage | None:
             "image to draw — its rows name no image_path, or the file it "
             "names is missing or not a PNG. Point image_root= at the folder "
             "(load_scanpath_data, attach_stimulus_images; render "
-            "--image-root), or pass the page as background_image=.",
+            "--image-root), or pass the page as stimulus_image=.",
             UserWarning,
             stacklevel=4,
         )
@@ -4827,9 +4827,9 @@ def _with_stimulus_pages(
     pages_extra: Sequence[tuple[pd.DataFrame | None, pd.DataFrame | None]] = (),
 ) -> FigureSettings:
     """``settings`` with ``show_stimulus_image`` resolved: ``page``'s
-    reading fills ``background_image*``, ``page_b``'s the split comparison's
-    ``background_image*_b`` and each of ``pages_extra`` its panel's entry of
-    ``background_images_extra``, each only where the caller left it empty.
+    reading fills ``stimulus_image*``, ``page_b``'s the split comparison's
+    ``stimulus_image*_b`` and each of ``pages_extra`` its panel's entry of
+    ``stimulus_images_extra``, each only where the caller left it empty.
 
     A reading with no page draws none and says so in a ``UserWarning``, the
     way the loaders report what they could not read: a script cannot see a
@@ -4839,18 +4839,18 @@ def _with_stimulus_pages(
 
     updates: dict[str, Any] = {}
     for suffix, frames in (("", page), ("_b", page_b)):
-        if frames is None or getattr(settings, f"background_image{suffix}"):
+        if frames is None or getattr(settings, f"stimulus_image{suffix}"):
             continue
         found = _found_page(frames)
         if found is None:
             continue
         path, size, origin = found
-        updates[f"background_image{suffix}"] = path
-        updates[f"background_image_size{suffix}"] = size
-        updates[f"background_image_origin{suffix}"] = origin
+        updates[f"stimulus_image{suffix}"] = path
+        updates[f"stimulus_image_size{suffix}"] = size
+        updates[f"stimulus_image_origin{suffix}"] = origin
     images = _extra_pages(settings, pages_extra)
-    if images != tuple(settings.background_images_extra):
-        updates["background_images_extra"] = images
+    if images != tuple(settings.stimulus_images_extra):
+        updates["stimulus_images_extra"] = images
     return settings.with_overrides(**updates) if updates else settings
 
 
@@ -4858,9 +4858,9 @@ def _extra_pages(
     settings: FigureSettings,
     pages_extra: Sequence[tuple[pd.DataFrame | None, pd.DataFrame | None]],
 ) -> tuple[_PageImage | None, ...]:
-    """``background_images_extra`` with each of ``pages_extra``'s readings'
+    """``stimulus_images_extra`` with each of ``pages_extra``'s readings'
     own page filled in where the caller left its entry empty."""
-    images: list[_PageImage | None] = list(settings.background_images_extra)
+    images: list[_PageImage | None] = list(settings.stimulus_images_extra)
     images += [None] * (len(pages_extra) - len(images))
     for position, frames in enumerate(pages_extra):
         given = images[position]
@@ -4869,30 +4869,30 @@ def _extra_pages(
     return tuple(images)
 
 
-def _background_image_spec(
-    background_image: str | None,
-    background_image_size: tuple[float, float] | None,
-    background_image_origin: tuple[float, float] | None,
-    background_image_opacity: float = 1.0,
+def _stimulus_image_spec(
+    stimulus_image: str | None,
+    stimulus_image_size: tuple[float, float] | None,
+    stimulus_image_origin: tuple[float, float] | None,
+    stimulus_image_opacity: float = 1.0,
 ) -> dict[str, Any] | None:
     """The ``layout.image`` dict for the stimulus-page background.
 
     The rendered page sits at data coordinates ``(origin_x, origin_y)`` →
     ``(+image_w, +image_h)`` UNDER every other layer; the coords are where the
     (centered) stimulus appeared on the monitor, so the image aligns exactly and
-    sidesteps CJK/RTL font rendering. ``background_image_origin`` defaults to
+    sidesteps CJK/RTL font rendering. ``stimulus_image_origin`` defaults to
     ``(0, 0)``; ``yanchor="top"`` + the reversed y-axis put the image's top-left
-    there. ``background_image_opacity`` dims a busy stimulus so the AOIs/scanpath
+    there. ``stimulus_image_opacity`` dims a busy stimulus so the AOIs/scanpath
     read over it (1.0 = opaque). Returns ``None`` when there is nothing to draw
     (no image, no size, or an unreadable path), so callers can just skip it.
     """
-    if not (background_image and background_image_size):
+    if not (stimulus_image and stimulus_image_size):
         return None
-    uri = _image_to_data_uri(background_image)
+    uri = _image_to_data_uri(stimulus_image)
     if not uri:
         return None
-    image_w, image_h = background_image_size
-    origin_x, origin_y = background_image_origin or (0.0, 0.0)
+    image_w, image_h = stimulus_image_size
+    origin_x, origin_y = stimulus_image_origin or (0.0, 0.0)
     return dict(
         source=uri,
         xref="x",
@@ -4905,7 +4905,7 @@ def _background_image_spec(
         layer="below",
         xanchor="left",
         yanchor="top",
-        opacity=float(background_image_opacity),
+        opacity=float(stimulus_image_opacity),
     )
 
 
@@ -4920,7 +4920,7 @@ class _Cell(NamedTuple):
 _FIGURE_CELL = _Cell()
 
 
-#: A stimulus page as :func:`_add_background_image` takes it: image, size, origin.
+#: A stimulus page as :func:`_add_stimulus_image` takes it: image, size, origin.
 _PageImage = tuple[str | None, tuple[float, float] | None, tuple[float, float] | None]
 #: One entry of a ``*_extra`` setting (`_extra_entry`).
 _Entry = TypeVar("_Entry")
@@ -4929,13 +4929,13 @@ _Entry = TypeVar("_Entry")
 def _stimulus_page(settings: FigureSettings) -> _PageImage:
     """The figure's own stimulus page, A's in a comparison."""
     return (
-        settings.background_image,
-        settings.background_image_size,
-        settings.background_image_origin,
+        settings.stimulus_image,
+        settings.stimulus_image_size,
+        settings.stimulus_image_origin,
     )
 
 
-def _add_background_image(
+def _add_stimulus_image(
     fig: go.Figure,
     settings: FigureSettings,
     page: _PageImage | None = None,
@@ -4944,14 +4944,14 @@ def _add_background_image(
     """Add a stimulus page under everything, at the figure's page opacity:
     ``page``, by default the figure's own. ``cell`` binds it to one subplot's
     axes (the split comparison figure)."""
-    spec = _background_image_spec(
-        *(page or _stimulus_page(settings)), settings.background_image_opacity
+    spec = _stimulus_image_spec(
+        *(page or _stimulus_page(settings)), settings.stimulus_image_opacity
     )
     if spec is not None:
         fig.add_layout_image(spec, row=cell.row, col=cell.col)
 
 
-def _visible_saccade_classes(classes: Iterable[str] | None) -> set[str] | None:
+def _visible_saccade_types(classes: Iterable[str] | None) -> set[str] | None:
     """The types a reading draws. None includes every type, and an empty filter hides all."""
     if classes is None:
         return None
@@ -4968,7 +4968,7 @@ def _add_saccade_layer(
     (``view.drawn``). The reading classes come from the recorded positions —
     a ``saccade_class`` column the pipeline added, else
     ``measures.classify_saccades`` — whenever the colour mode or the class
-    filter (:func:`_visible_saccade_classes`) needs them. "By type" and
+    filter (:func:`_visible_saccade_types`) needs them. "By type" and
     "Forward / regression" draw a sub-trace per class
     (:func:`_add_class_saccades`); otherwise one trace in ``saccade_color``.
     The filter drops the hidden classes' segments before the two-way fold, so
@@ -4989,7 +4989,7 @@ def _add_saccade_layer(
     if not (view.spatial and settings.show_saccades and len(view.fixations) > 1):
         return False
     by_class = settings.saccade_color_mode in ("By type", "Forward / regression")
-    keep = _visible_saccade_classes(settings.saccade_classes)
+    keep = _visible_saccade_types(settings.saccade_types)
     classes = None
     if by_class or keep is not None:
         classes = view.fixations.get("saccade_class")
@@ -5208,11 +5208,11 @@ def _add_class_saccades(
     "Saccade type" legend; "Forward / regression" first folds the classes
     into those two buckets, keyed as "Saccade direction" ("Forward" takes the
     forward class's colour, which is what the picker shows for it). Returns
-    whether the key shows (``saccade_type_legend``)."""
+    whether the key shows (``show_saccade_type_legend``)."""
     # Merged over the full defaults so a class the settings omit (notably the
     # non-editable "other" catch-all: the rail's palette carries only the five
     # reading classes) keeps its own colour rather than the uniform one.
-    palette = {**SACCADE_CLASS_COLORS, **(settings.saccade_class_colors or {})}
+    palette = {**SACCADE_CLASS_COLORS, **(settings.saccade_type_colors or {})}
     if settings.saccade_color_mode == "Forward / regression":
         folded: dict[str, Any] = {}
         for cls_name, (fx, fy) in segs.items():
@@ -5239,14 +5239,14 @@ def _add_class_saccades(
                 opacity=settings.saccade_opacity,
                 hoverinfo="skip",
                 # The key is optional: off, the coloured sub-traces stay.
-                showlegend=settings.saccade_type_legend,
+                showlegend=settings.show_saccade_type_legend,
                 legendgroup="saccade_type",
                 legendgrouptitle_text=title,
                 name=labels.get(cls_name, cls_name),
                 meta={"scanpath_layer": "saccades", "scanpath_role": "sequence"},
             )
         )
-    return settings.saccade_type_legend and bool(drawn)
+    return settings.show_saccade_type_legend and bool(drawn)
 
 
 def _saccade_arrows(
@@ -5901,7 +5901,7 @@ def _add_stimulus_layers(
     borders returned, for the layout's shapes. The boxes (the "Bounding
     boxes" layer) and the span borders are independent: with the boxes off
     only the span outline is drawn."""
-    _add_background_image(fig, settings)
+    _add_stimulus_image(fig, settings)
     if words.empty:
         return []
     shapes = (
@@ -5914,12 +5914,12 @@ def _add_stimulus_layers(
                 line_opacity=settings.word_box_line_opacity,
             )
         )
-        if settings.show_words
+        if settings.show_word_boxes
         else []
     )
     shapes.extend(_span_borders(fig, words, settings))
     shapes.extend(_selected_word_shapes(words, settings))
-    if settings.show_word_labels:
+    if settings.show_text:
         _add_word_labels(fig, words, settings, scale)
     return shapes
 
@@ -5941,16 +5941,16 @@ def _add_words_only_heatmap(
     fig: go.Figure, words: pd.DataFrame, settings: FigureSettings
 ) -> tuple[bool, list[dict[str, Any]]]:
     """A words-only dataset's heatmap (no fixation report), from the words
-    frame's own pre-aggregated measures: the column ``word_heatmap_col``
-    names, titled ``word_heatmap_title`` — the corpus "word difficulty on the
+    frame's own pre-aggregated measures: the column ``heatmap_column``
+    names, titled ``heatmap_title`` — the corpus "word difficulty on the
     stimulus" view tints by any aggregate or rate this way — else the count
     or the dwell, as ``heatmap_metric`` picks. Returns whether there was a
     column to draw, and the tints."""
     if words.empty:
         return False, []
-    column = settings.word_heatmap_col
+    column = settings.heatmap_column
     if column is not None and column in words.columns:
-        measure = _WordMeasure(plotly_literal(settings.word_heatmap_title or "Value"))
+        measure = _WordMeasure(plotly_literal(settings.heatmap_title or "Value"))
     else:
         measure = _word_measure(settings)
         column = (
@@ -6218,7 +6218,7 @@ def _add_fixation_markers(
     marker: dict[str, Any],
     settings: FigureSettings,
 ) -> None:
-    """The fixation markers, labelled with their index under ``show_order``.
+    """The fixation markers, labelled with their index under ``show_fixation_index``.
 
     A shape Plotly's marker enum doesn't carry (♥) is drawn as text from the
     same marker dict (`_glyph_scatter_traces`); its index labels then move to
@@ -6240,11 +6240,11 @@ def _add_fixation_markers(
     )
     order_text = dict(
         textfont=dict(
-            color=settings.order_font_color,
-            size=settings.order_font_size,
+            color=settings.fixation_index_font_color,
+            size=settings.fixation_index_font_size,
             family=_figure_font(settings)["family"],
         ),
-        textposition=_order_textposition(settings.order_label_position),
+        textposition=_order_textposition(settings.fixation_index_position),
     )
     glyph = FIXATION_GLYPH_SYMBOLS.get(settings.fixation_symbol or "")
     if not glyph:
@@ -6252,9 +6252,9 @@ def _add_fixation_markers(
             go.Scatter(
                 x=x,
                 y=y,
-                mode="markers+text" if settings.show_order else "markers",
+                mode="markers+text" if settings.show_fixation_index else "markers",
                 marker=marker,
-                text=rows["order_in_trial"] if settings.show_order else None,
+                text=rows["order_in_trial"] if settings.show_fixation_index else None,
                 **order_text,
                 **shared,
             )
@@ -6266,7 +6266,7 @@ def _add_fixation_markers(
     bar = _glyph_colorbar_trace(marker, marker["color"])
     if bar is not None:
         fig.add_trace(bar)
-    if settings.show_order:
+    if settings.show_fixation_index:
         fig.add_trace(
             go.Scatter(
                 x=x,
@@ -6657,7 +6657,7 @@ def add_illustration_label(
 # heavy-tailed) can wash out the rest. "Log" instead maps colour to log1p(value),
 # compressing the top of the range so mid-range words stay distinguishable. The
 # transform is applied to the *values and the range endpoints together*, so the
-# raw-unit `heatmap_range` slider keeps its meaning; only the colour curve changes.
+# raw-unit `heatmap_color_range` slider keeps its meaning; only the colour curve changes.
 def _apply_heatmap_norm(values: npt.ArrayLike, norm: str) -> np.ndarray:
     """Transform heatmap values for the chosen normalization.
 
@@ -6716,7 +6716,7 @@ def _heatmap_title(base: str, norm: str) -> str:
 def _heatmap_scope(limits: str, settings: FigureSettings) -> str:
     """The colour bar title's second line: the scale's ``limits``, and whether
     they are this trial's own or fixed."""
-    scope = "fixed range" if settings.heatmap_range is not None else "this trial"
+    scope = "fixed range" if settings.heatmap_color_range is not None else "this trial"
     return f"<br>{limits} · {scope}"
 
 
@@ -6917,7 +6917,7 @@ def _draw_word_value_heatmap(
     measure: _WordMeasure,
 ) -> list[dict[str, Any]]:
     """Add the heatmap's colour bar to ``fig`` and return its tint rects
-    (`_tint_rects`), one value per word, on ``heatmap_range`` or from zero to
+    (`_tint_rects`), one value per word, on ``heatmap_color_range`` or from zero to
     the largest.
 
     The rects are returned, not added: the builder sets every layout shape on
@@ -6931,7 +6931,7 @@ def _draw_word_value_heatmap(
         return []
     norm = settings.heatmap_norm
     # Auto starts at 0: an empty word is the bottom of the scale.
-    z_min_raw, z_max_raw = settings.heatmap_range or (0.0, float(vals.max()))
+    z_min_raw, z_max_raw = settings.heatmap_color_range or (0.0, float(vals.max()))
     z_min = float(_apply_heatmap_norm(z_min_raw, norm))
     z_max = float(_apply_heatmap_norm(z_max_raw, norm))
     heatmap_shapes, tint_values = _tint_rects(
@@ -7040,11 +7040,14 @@ def _add_density_heatmap(
     grid = hist.T  # rows index y, cols index x — the orientation go.Heatmap wants
     if np.max(grid) <= 0:
         return
-    norm, heatmap_range = settings.heatmap_norm, settings.heatmap_range
+    norm, heatmap_color_range = settings.heatmap_norm, settings.heatmap_color_range
     z = np.where(grid > 0, _apply_heatmap_norm(grid, norm), np.nan)
     z_min, z_max = (
-        map(float, _apply_heatmap_norm(np.asarray(heatmap_range, dtype=float), norm))
-        if heatmap_range
+        map(
+            float,
+            _apply_heatmap_norm(np.asarray(heatmap_color_range, dtype=float), norm),
+        )
+        if heatmap_color_range
         else (float(np.nanmin(z)), float(np.nanmax(z)))
     )
     counts = settings.heatmap_metric != "duration_ms"
@@ -7195,7 +7198,7 @@ def _add_interpolated_heatmap(
     Bins the fixations onto a fine grid over ``extent`` (x_min, x_max, y_min,
     y_max), weighted by duration under the duration metric, then spreads each
     with a Gaussian (`_smoothed_grid`) — the classic eye-movement heatmap (cf.
-    PyGaze's gaze plotter). The colours run over ``heatmap_range``, or from
+    PyGaze's gaze plotter). The colours run over ``heatmap_color_range``, or from
     zero to the figure's peak. Empty cells render transparent so the reading
     text stays legible underneath.
     """
@@ -7210,7 +7213,7 @@ def _add_interpolated_heatmap(
     peak = float(blurred.max())
     if peak <= 0:
         return
-    lo, hi = settings.heatmap_range or (0.0, peak)
+    lo, hi = settings.heatmap_color_range or (0.0, peak)
     # Near-zero cells -> NaN so Plotly renders them transparent (only populated
     # regions get tinted, keeping the text readable): near zero on the scale, so
     # figures on one fixed range draw a value alike. The rest maps through the
@@ -8462,8 +8465,8 @@ def _add_replay_trail(
         list(spec["sizes"]),
         spec["color"] if fill is None else fill,
         side_color=spec["color"] if dual and fill is not None else None,
-        opacity=style["opacity"] if dual else settings.fixation_opacity,
-        hollow=style["hollow"] if dual else settings.hollow_fixations,
+        opacity=style["fixation_opacity"] if dual else settings.fixation_opacity,
+        hollow=style["hollow_fixations"] if dual else settings.hollow_fixations,
         **spec["marker_extra"],
     )
     fields = settings.fixation_hover_fields
@@ -8504,7 +8507,7 @@ def _add_replay_trail(
     for i, trace in enumerate(trails):
         top = legend if i == len(trails) - 1 else {}
         spec["idx_trails"].append(layers.add(trace, legendgroup=label, **top))
-    if settings.show_order:
+    if settings.show_fixation_index:
         spec["idx_order"] = layers.add(
             dict(
                 x=x,
@@ -8513,10 +8516,10 @@ def _add_replay_trail(
                 text=spec["order_text"],
                 textfont=dict(
                     color=spec["text_color"],
-                    size=settings.order_font_size,
+                    size=settings.fixation_index_font_size,
                     family=settings.font_family or FONT_FAMILY,
                 ),
-                textposition=_order_textposition(settings.order_label_position),
+                textposition=_order_textposition(settings.fixation_index_position),
             ),
             showlegend=False,
             legendgroup=label,
@@ -8539,7 +8542,7 @@ def _add_replay_track(
     label, style = spec["label"], spec["style"]
     spec.update(
         order_text=_fixation_order_labels(ordered),
-        text_color=spec["color"] if dual else settings.order_font_color,
+        text_color=spec["color"] if dual else settings.fixation_index_font_color,
         idx_trails=[],
         idx_order=None,
         idx_sac=None,
@@ -8674,7 +8677,7 @@ def _render_scanpath_animation(
     (``show_legend``) names them; word boxes/labels come from
     ``words`` (scanpath A), so the overlay is meaningful for two readings of the
     same text. With one scanpath it is the single replay (order numbers honour
-    ``order_font_color``, no legend).
+    ``fixation_index_font_color``, no legend).
 
     The single replay honours the same fixation-colouring options as
     :func:`make_scanpath_figure`: ``color_by`` (numeric → ``fixation_colorscale``
@@ -8688,7 +8691,7 @@ def _render_scanpath_animation(
 
     The static figure's word-label, arrow and flag options apply here too:
 
-    - ``critical_span_style`` colors or underlines the words flagged by
+    - ``highlight_style`` colors or underlines the words flagged by
       ``highlight_column``, or draws a border around the span.
     - ``show_saccade_arrows`` adds the direction arrowheads, each revealed with
       the saccade it belongs to rather than all at frame zero;
@@ -8725,7 +8728,7 @@ def _render_scanpath_animation(
     samples = [raw_gaze, raw_gaze_b, *([None] * (count - 2))]
     follow_words = (
         settings.highlight_current_word
-        and settings.show_word_labels
+        and settings.show_text
         and not settings.redact_text
     )
     if not show_fixations and not show_saccades and not follow_words:
@@ -8992,7 +8995,7 @@ def _cast_replay(
         for idx, style in enumerate(style_overrides)
     ]
     entries = [
-        (frame, style["fix_color"], label)
+        (frame, style["fixation_color"], label)
         for frame, style, label in zip(all_fixations, styles, canvas.labels)
     ]
     if compact:
@@ -9122,7 +9125,7 @@ def _add_replay_sample_trace(scene: _ReplayCast, side: int) -> int:
             fig,
             side_samples.iloc[:1],
             labels[side],
-            style.get("raw_gaze_color") or style["fix_color"],
+            style.get("raw_gaze_color") or style["fixation_color"],
             settings.with_overrides(x_field="x", y_field="y"),
         )
     else:
@@ -9154,7 +9157,7 @@ def _add_replay_legend_entries(
             trace.legendgroup = trace.legendgroup or "raw_gaze"
             style = scene.styles[clock["side"]]
             color = (
-                style.get("raw_gaze_color") or style["fix_color"]
+                style.get("raw_gaze_color") or style["fixation_color"]
                 if dual
                 else _RAW_GAZE_LEGEND_COLOR
                 if _samples_by_time(settings, dual=dual)
@@ -9511,13 +9514,13 @@ def comparison_scanpath_style(
     ``override`` (from the rail's per-scanpath styling panel) wins per key.
     """
     base = {
-        "fix_color": compare_palette_color(idx),
+        "fixation_color": compare_palette_color(idx),
         "saccade_color": compare_palette_color(idx),
         "saccade_style": "solid",
         "saccade_width": DEFAULT_SACCADE_WIDTH,
         "marker_size_range": default_marker_size_range,
-        "hollow": False,
-        "opacity": COMPARE_FIXATION_OPACITY,
+        "hollow_fixations": False,
+        "fixation_opacity": COMPARE_FIXATION_OPACITY,
     }
     if override:
         # Drop falsy values (None / "") so a blank colour can't override the
@@ -9532,7 +9535,7 @@ def comparison_scanpath_style(
                     k
                     in COMPARE_FILTER_STYLE_KEYS
                     | COMPARE_BOX_OPACITY_STYLE_KEYS
-                    | {"opacity"}
+                    | {"fixation_opacity"}
                     and v is not None
                 )
             }
@@ -9542,13 +9545,15 @@ def comparison_scanpath_style(
 
 #: The style keys that carry a scanpath's own *filters* rather than its
 #: look. A comparison draws each reading under its own — the figure-level
-#: ``fixation_flags`` / ``saccade_classes`` apply to a scanpath whose style names
+#: ``fixation_flags`` / ``saccade_types`` apply to a scanpath whose style names
 #: none, so one setting filters both and a style entry overrides it per side.
-COMPARE_FILTER_STYLE_KEYS = frozenset({"fixation_flags", "saccade_classes"})
+COMPARE_FILTER_STYLE_KEYS = frozenset({"fixation_flags", "saccade_types"})
 #: A scanpath's own word-box opacities, which follow the figure's
 #: ``word_box_line_opacity`` / ``word_box_fill_opacity`` until named. 0 is kept:
 #: it hides that scanpath's outline or fill.
-COMPARE_BOX_OPACITY_STYLE_KEYS = frozenset({"box_line_opacity", "box_fill_opacity"})
+COMPARE_BOX_OPACITY_STYLE_KEYS = frozenset(
+    {"word_box_line_opacity", "word_box_fill_opacity"}
+)
 
 
 @dataclass(frozen=True, eq=False)
@@ -9559,25 +9564,25 @@ class SideStyle:
     its side's palette default (:func:`comparison_scanpath_style`), else the
     figure's own setting: the word boxes' outline and the raw gaze take the
     scanpath's colour, their fill, opacities and the heatmap scale the figure's.
-    ``opacity`` is kept as given and read as a number only where markers are
+    ``fixation_opacity`` is kept as given and read as a number only where markers are
     drawn, so a value that is not one fails only a figure that draws them.
     """
 
-    fix_color: str
+    fixation_color: str
     saccade_color: str
     saccade_style: str
     saccade_width: float
     marker_size_range: tuple[int, int]
-    hollow: bool
-    opacity: float | str
-    box_color: str
-    box_fill_color: str
-    box_line_opacity: float
-    box_fill_opacity: float
+    hollow_fixations: bool
+    fixation_opacity: float | str
+    word_box_color: str
+    word_box_fill_color: str
+    word_box_line_opacity: float
+    word_box_fill_opacity: float
     raw_gaze_color: str
     heatmap_colorscale: str
     fixation_flags: dict[str, dict[str, object]] | None
-    saccade_classes: Iterable[str] | None
+    saccade_types: Iterable[str] | None
 
     @classmethod
     def resolve(
@@ -9586,30 +9591,31 @@ class SideStyle:
         style = comparison_scanpath_style(
             idx, override, default_marker_size_range=settings.marker_size_range
         )
-        color = style["fix_color"]
+        color = style["fixation_color"]
         return cls(
-            fix_color=color,
+            fixation_color=color,
             saccade_color=style["saccade_color"],
             saccade_style=style["saccade_style"],
             saccade_width=style["saccade_width"],
             marker_size_range=style["marker_size_range"],
-            hollow=bool(style["hollow"]),
-            opacity=style["opacity"],
-            box_color=style.get("box_color") or color,
-            box_fill_color=style.get("box_fill_color") or settings.word_box_fill_color,
+            hollow_fixations=bool(style["hollow_fixations"]),
+            fixation_opacity=style["fixation_opacity"],
+            word_box_color=style.get("word_box_color") or color,
+            word_box_fill_color=style.get("word_box_fill_color")
+            or settings.word_box_fill_color,
             # 0 is an answer here: that scanpath's outline or fill is hidden.
-            box_line_opacity=style.get(
-                "box_line_opacity", settings.word_box_line_opacity
+            word_box_line_opacity=style.get(
+                "word_box_line_opacity", settings.word_box_line_opacity
             ),
-            box_fill_opacity=style.get(
-                "box_fill_opacity", settings.word_box_fill_opacity
+            word_box_fill_opacity=style.get(
+                "word_box_fill_opacity", settings.word_box_fill_opacity
             ),
             raw_gaze_color=style.get("raw_gaze_color") or color,
             heatmap_colorscale=(
                 style.get("heatmap_colorscale") or settings.heatmap_colorscale
             ),
             fixation_flags=style.get("fixation_flags", settings.fixation_flags),
-            saccade_classes=style.get("saccade_classes", settings.saccade_classes),
+            saccade_types=style.get("saccade_types", settings.saccade_types),
         )
 
 
@@ -9649,10 +9655,10 @@ class Track:
         """This reading's word boxes, outlined and filled in its style."""
         return build_word_boxes(
             self.words,
-            color=self.style.box_color,
-            fill_color=self.style.box_fill_color,
-            fill_opacity=self.style.box_fill_opacity,
-            line_opacity=self.style.box_line_opacity,
+            color=self.style.word_box_color,
+            fill_color=self.style.word_box_fill_color,
+            fill_opacity=self.style.word_box_fill_opacity,
+            line_opacity=self.style.word_box_line_opacity,
         )
 
 
@@ -9688,7 +9694,7 @@ def _active_flags(style: SideStyle) -> dict[str, dict[str, Any]]:
 
 
 def _arrow_class_mask(
-    fixations: pd.DataFrame, saccade_classes: pd.Series, keep: set[Any], aseg: list[Any]
+    fixations: pd.DataFrame, saccade_types: pd.Series, keep: set[Any], aseg: list[Any]
 ) -> list[bool]:
     """Which arrowheads belong to a visible saccade class.
 
@@ -9696,7 +9702,7 @@ def _arrow_class_mask(
     order, which is exactly how ``_saccade_segments_by_class`` keys a segment —
     so the filter drops arrows for hidden saccades instead of leaving them
     floating over nothing."""
-    ordered_cls = saccade_classes.reindex(in_fixation_order(fixations).index).tolist()
+    ordered_cls = saccade_types.reindex(in_fixation_order(fixations).index).tolist()
     return [
         (
             "other"
@@ -9856,7 +9862,7 @@ def _add_comparison_fixation_trace(
     Saccades and markers are separate traces (mirroring the single-trial figure)
     so the track's saccade colour, line style and width and its hollow markers
     all apply, and the figure's ``show_saccades`` / ``show_saccade_arrows`` /
-    ``show_order`` toggles take effect, as does its one ``saccade_opacity``
+    ``show_fixation_index`` toggles take effect, as does its one ``saccade_opacity``
     (lines and arrows alike).
 
     Fixation colour: by default the track's flat colour (the A/B cue). When
@@ -9882,7 +9888,7 @@ def _add_comparison_fixation_trace(
     the split word boxes.
 
     The track's own filters (``style.fixation_flags`` /
-    ``style.saccade_classes``) apply as the static figure applies them — *Hide*
+    ``style.saccade_types``) apply as the static figure applies them — *Hide*
     drops markers and their index labels (the saccades still bridge across
     them), *Highlight* overlays its marker, and hidden saccade classes lose
     their line and arrow. Both classify against ``track.words``.
@@ -9924,7 +9930,7 @@ def _add_comparison_fixation_trace(
     )
 
 
-def _comparison_saccade_classes(
+def _comparison_saccade_types(
     track: Track, settings: FigureSettings, keep: set[str] | None
 ) -> pd.Series | None:
     """Each fixation's saccade class, when the track hides some classes from a
@@ -9984,8 +9990,8 @@ def _add_comparison_saccades(
     trial_fix = track.fixations
     style, display_name = track.style, track.name
     spatial = (settings.x_field, settings.y_field) == ("x", "y")
-    keep = _visible_saccade_classes(style.saccade_classes)
-    class_series = _comparison_saccade_classes(track, settings, keep)
+    keep = _visible_saccade_types(style.saccade_types)
+    class_series = _comparison_saccade_types(track, settings, keep)
 
     # Comparison figures always draw straight connectors (no Arc mode here); bind
     # it once so the segments and the arrowheads can never disagree.
@@ -10054,7 +10060,7 @@ def _add_comparison_chart_lines(
         saccade_style=style.saccade_style,
         saccade_width=style.saccade_width,
         opacity=settings.saccade_opacity,
-        fixation_color=style.fix_color,
+        fixation_color=style.fixation_color,
     ):
         line.legendgroup = track.name
         fig.add_trace(line, row=cell.row, col=cell.col)
@@ -10079,7 +10085,7 @@ def _comparison_fixation_look(
 ) -> _FixationLook:
     """Resolve a comparison track's fixation marker, order labels and hover."""
     trial_fix = track.shown_fixations
-    style, fix_color = track.style, track.style.fix_color
+    style, fixation_color = track.style, track.style.fixation_color
     spatial = (settings.x_field, settings.y_field) == ("x", "y")
     sizes = compute_marker_sizes(
         trial_fix["duration_ms"], style.marker_size_range, **scales.duration
@@ -10090,7 +10096,7 @@ def _comparison_fixation_look(
     # A/B stay distinguishable. Otherwise the fill is the flat per-scanpath colour.
     color_by = settings.color_by
     metric_color = _numeric_color_column(trial_fix, color_by)
-    fill = fix_color
+    fill = fixation_color
     scale = {}
     if metric_color:
         fill = trial_fix[color_by]
@@ -10104,18 +10110,18 @@ def _comparison_fixation_look(
         settings,
         sizes,
         fill,
-        opacity=style.opacity,
-        hollow=style.hollow,
-        side_color=fix_color
+        opacity=style.fixation_opacity,
+        hollow=style.hollow_fixations,
+        side_color=fixation_color
         if metric_color or track.category_colors is not None
         else None,
         **scale,
     )
     order_font = _figure_font(settings)
-    order_font["color"] = fix_color
-    if settings.order_font_size is not None:
-        order_font["size"] = settings.order_font_size
-    order_position = _order_textposition(settings.order_label_position)
+    order_font["color"] = fixation_color
+    if settings.fixation_index_font_size is not None:
+        order_font["size"] = settings.fixation_index_font_size
+    order_position = _order_textposition(settings.fixation_index_position)
     # The hover fields (the "Hover fields" multiselect under 👁️ Fixations)
     # reach the comparison figure too, so the control is not inert while
     # comparing. Same fallback list the static + animation builders use
@@ -10146,7 +10152,7 @@ def _comparison_fixation_traces(
     """A comparison track's fixation markers, their order labels and colour
     bar, and the legend entry naming the track when its markers cannot."""
     trial_fix = track.shown_fixations
-    display_name, fix_color = track.name, track.style.fix_color
+    display_name, fixation_color = track.name, track.style.fixation_color
     fields = (settings.x_field, settings.y_field)
     color_by = settings.color_by
     marker, metric_color = look.marker, look.metric_color
@@ -10170,7 +10176,7 @@ def _comparison_fixation_traces(
             customdata=look.customdata,
             meta=look.events,
         )
-        if settings.show_order:
+        if settings.show_fixation_index:
             traces.append(
                 go.Scatter(
                     x=trial_fix[fields[0]],
@@ -10194,12 +10200,14 @@ def _comparison_fixation_traces(
             go.Scatter(
                 x=trial_fix[fields[0]],
                 y=trial_fix[fields[1]],
-                mode="markers+text" if settings.show_order else "markers",
+                mode="markers+text" if settings.show_fixation_index else "markers",
                 marker=marker,
                 name=display_name,
                 legendgroup=display_name,
                 showlegend=settings.show_legend and not own_entry,
-                text=trial_fix["order_in_trial"] if settings.show_order else None,
+                text=trial_fix["order_in_trial"]
+                if settings.show_fixation_index
+                else None,
                 textposition=look.order_position,
                 textfont=look.order_font,
                 hovertemplate=f"{display_name}<br>{look.hovertemplate}",
@@ -10211,7 +10219,7 @@ def _comparison_fixation_traces(
         traces.append(
             _track_legend_entry(
                 display_name,
-                fix_color,
+                fixation_color,
                 settings.fixation_symbol,
                 coloured=metric_color or track.category_colors is not None,
             )
@@ -10231,7 +10239,7 @@ def _add_comparison_flag_overlays(
     """Overlay the track's *Highlight* fixation flags in their flag markers.
     ``sizes`` are the track's shown markers' diameters."""
     trial_fix, words = track.shown_fixations, track.words
-    display_name, fix_color = track.name, track.style.fix_color
+    display_name, fixation_color = track.name, track.style.fixation_color
     fields = (settings.x_field, settings.y_field)
     overlay = _fixation_flag_masks(trial_fix, words, flags, modes=("Highlight",))
     for cat in FIXATION_FLAG_CATEGORIES:
@@ -10248,7 +10256,9 @@ def _add_comparison_flag_overlays(
                 x=hits[fields[0]],
                 y=hits[fields[1]],
                 mode="markers",
-                marker=_flag_marker(spec, sizes[caught], outline=fix_color, width=1.5),
+                marker=_flag_marker(
+                    spec, sizes[caught], outline=fixation_color, width=1.5
+                ),
                 name=f"{display_name} · {name}",
                 meta={"scanpath_layer": "fixations", "scanpath_role": "highlight"},
                 legendgroup=display_name,
@@ -10332,7 +10342,7 @@ def _comparison_word_heatmap_data(
     readings: Sequence[tuple[pd.DataFrame, pd.DataFrame]],
     *,
     metric: str | None,
-    heatmap_range: tuple[float, float] | None,
+    heatmap_color_range: tuple[float, float] | None,
     heatmap_norm: str,
 ) -> WordHeatmap:
     """Each reading's word values, from its ``(words, fixations)``, and one
@@ -10348,8 +10358,8 @@ def _comparison_word_heatmap_data(
         )
         value_maps.append(values)
         all_values.extend(value for value in values.values() if value > 0)
-    if heatmap_range is not None:
-        raw_min, raw_max = map(float, heatmap_range)
+    if heatmap_color_range is not None:
+        raw_min, raw_max = map(float, heatmap_color_range)
     elif all_values:
         # Auto starts at 0, as the single-trial word heatmap does.
         raw_min, raw_max = 0.0, max(all_values)
@@ -10522,7 +10532,7 @@ def _colorbar_track(tracks: Sequence[Track], settings: FigureSettings) -> int | 
         (
             idx
             for idx, track in enumerate(tracks)
-            if not track.style.hollow
+            if not track.style.hollow_fixations
             and _numeric_color_column(track.fixations, settings.color_by)
             and np.isfinite(track.shown_fixations[settings.color_by]).any()
         ),
@@ -10597,7 +10607,7 @@ def _comparison_tracks(
             )
             for t in tracks
         ],
-        avoid=[t.style.fix_color for t in tracks],
+        avoid=[t.style.fixation_color for t in tracks],
         vocabulary=_color_vocabulary(settings, color_by, color_by_line=color_by_line),
     )
     tracks = tuple(
@@ -10608,7 +10618,7 @@ def _comparison_tracks(
         _comparison_word_heatmap_data(
             [(t.words, t.fixations) for t in tracks],
             metric=settings.heatmap_metric,
-            heatmap_range=settings.heatmap_range,
+            heatmap_color_range=settings.heatmap_color_range,
             heatmap_norm=settings.heatmap_norm,
         )
         if settings.show_heatmap and spatial
@@ -10747,10 +10757,10 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
     spaces at all.
 
     The stimulus-page background image is added to every panel. B may come
-    from another corpus, so B's panel takes ``background_image_b`` (and its
+    from another corpus, so B's panel takes ``stimulus_image_b`` (and its
     size/origin) when given; otherwise it shows A's page on a same-dataset
     comparison (``canvas_b`` unset) and none across datasets. C and D read
-    ``background_images_extra`` / ``canvases_extra`` the same way.
+    ``stimulus_images_extra`` / ``canvases_extra`` the same way.
 
     Likewise ``canvas_b``: B's screen, defaulting to A's. It feeds B's axis
     ranges *and* its label-fitting pair, so B's reading text stays true-to-scale
@@ -10821,7 +10831,7 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
         # Stimulus-page background image, one per panel, UNDER every trace —
         # the cell binds it to this panel's axes. B may carry its own; on a
         # same-dataset pair it falls back to A's (see `_split_panel_images`).
-        _add_background_image(fig, settings, panel_images[idx], cell)
+        _add_stimulus_image(fig, settings, panel_images[idx], cell)
         if settings.show_heatmap:
             all_shapes.extend(
                 dict(rect, xref=xref, yref=yref)
@@ -10833,7 +10843,7 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
                     settings,
                 )
             )
-        if settings.show_words and not track.words.empty:
+        if settings.show_word_boxes and not track.words.empty:
             all_shapes.extend(
                 dict(box, xref=xref, yref=yref) for box in track.word_boxes()
             )
@@ -10845,7 +10855,7 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
                 _plot_frame(x_range, y_range, settings, xref=xref, yref=yref)
             )
         # The panel's text under its scanpath, as on a single reading's figure.
-        if settings.show_word_labels:
+        if settings.show_text:
             _add_word_labels(fig, track.words, settings, panel_scale, cell)
         _add_track(fig, track, settings, cmp.scales.for_track(idx), cell)
         xaxis, yaxis = _spatial_axes(
@@ -10901,7 +10911,7 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
                 "layout": settings.layout,
                 "canvases": panel_canvas,
                 "fixation_range": cmp.scales.color_range,
-                "heatmap_range": _heatmap_limits(heatmap, settings),
+                "heatmap_color_range": _heatmap_limits(heatmap, settings),
                 "labels": titles,
             },
         },
@@ -10995,14 +11005,11 @@ def _split_panel_images(settings: FigureSettings, count: int = 2) -> list[_PageI
     given: list[_PageImage | None] = [
         image_a,
         (
-            settings.background_image_b,
-            settings.background_image_size_b,
-            settings.background_image_origin_b,
+            settings.stimulus_image_b,
+            settings.stimulus_image_size_b,
+            settings.stimulus_image_origin_b,
         ),
-        *(
-            _extra_entry(settings.background_images_extra, idx)
-            for idx in range(2, count)
-        ),
+        *(_extra_entry(settings.stimulus_images_extra, idx) for idx in range(2, count)),
     ][:count]
     own_canvases = _own_canvases(settings, count)
     images: list[_PageImage] = [image_a]
@@ -11098,7 +11105,7 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
     tracks = cmp.tracks
     fig = go.Figure()
     # Stimulus-page background image, UNDER both scanpaths.
-    _add_background_image(fig, settings)
+    _add_stimulus_image(fig, settings)
     # Every layout shape, in drawing order, set once at the end — as the static
     # figure does: each addition re-validates every shape already there.
     layout_shapes = _add_overlay_heatmap(fig, cmp, settings)
@@ -11131,9 +11138,9 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
     # reading's text or redaction blocks drawn after an earlier scanpath would
     # cover its fixations, and a sample cloud another reading's.
     for track, drawn in zip(tracks, draws_stimulus, strict=True):
-        if settings.show_words and drawn:
+        if settings.show_word_boxes and drawn:
             layout_shapes += track.word_boxes()
-        if settings.show_word_labels and drawn:
+        if settings.show_text and drawn:
             _add_word_labels(fig, track.words, settings, scale)
     for track in tracks:
         _add_track_raw_gaze(fig, track, settings)
@@ -11293,7 +11300,7 @@ def _counted_when_untimed(
         and not has_durations(fixations)
     ):
         # A range pinned on a timed reading is in ms, not in fixations.
-        return replace(settings, heatmap_metric="counts", heatmap_range=None)
+        return replace(settings, heatmap_metric="counts", heatmap_color_range=None)
     return settings
 
 
@@ -11644,7 +11651,7 @@ def make_readings_overlay_figure(
         show_fixations=False,
         show_saccades=False,
         show_saccade_arrows=False,
-        show_order=False,
+        show_fixation_index=False,
         show_heatmap=False,
         show_raw_gaze=False,
         color_by_line=False,
@@ -11662,13 +11669,13 @@ def make_readings_overlay_figure(
     # legend entry, and none of the figure's fixation filters.
     drawn = replace(
         resolved,
-        show_order=False,
-        order_font_size=None,
-        order_label_position=DEFAULT_ORDER_LABEL_POSITION,
+        show_fixation_index=False,
+        fixation_index_font_size=None,
+        fixation_index_position=DEFAULT_ORDER_LABEL_POSITION,
         show_legend=True,
         color_by=numeric_color,
         fixation_flags=None,
-        saccade_classes=None,
+        saccade_types=None,
     )
     tracks = [
         Track(
@@ -11679,7 +11686,7 @@ def make_readings_overlay_figure(
             style=SideStyle.resolve(
                 idx,
                 {
-                    "fix_color": overlay_reading_color(idx),
+                    "fixation_color": overlay_reading_color(idx),
                     "saccade_color": overlay_reading_color(idx),
                 },
                 drawn,
@@ -11825,7 +11832,7 @@ def make_comparison_figure(
     size_range = _comparison_size_range(resolved, len(trials))
     if (
         resolved.show_fixations
-        and resolved.duration_size_legend
+        and resolved.show_duration_size_legend
         and size_range is not None
         and (
             (resolved.x_field, resolved.y_field) == ("x", "y")
@@ -11847,8 +11854,11 @@ def maybe_add_duration_key(
     *fixation_frames: pd.DataFrame | None,
 ) -> None:
     """Add the duration-size key when the figure draws fixation markers on a
-    fixed scale and the caller asked for it (``duration_size_legend``)."""
-    if not settings.duration_size_legend or settings.marker_size_scale == "relative":
+    fixed scale and the caller asked for it (``show_duration_size_legend``)."""
+    if (
+        not settings.show_duration_size_legend
+        or settings.marker_size_scale == "relative"
+    ):
         return
     # A key needs a fixation with a duration: without any, every marker is
     # the middle size and the key would claim a scale nothing is drawn on.

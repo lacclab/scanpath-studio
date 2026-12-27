@@ -132,8 +132,8 @@ def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any
         **view,
         "show_fixations": True,
         "show_saccades": True,
-        "show_order": True,
-        "order_font_size": 17,
+        "show_fixation_index": True,
+        "fixation_index_font_size": 17,
     }
     return {
         "a": {**view, **gaze, "raw_gaze_marker_size": 4.0},
@@ -155,7 +155,7 @@ def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any
             **part.ranges(),
             "fixation_snap_to_line": True,
             "fixation_snap_position": -0.3,
-            "order_font_size": 27,
+            "fixation_index_font_size": 27,
             "marker_size_range": (10, 30),
             "saccade_width": 3.0,
             "saccade_render_mode": "Arc",

@@ -22,7 +22,7 @@ import pytest
 import scanpath_studio as sps
 from scanpath_studio.api import SchemaError
 from scanpath_studio.dataio.data import (
-    propose_fix_schema,
+    propose_fixation_schema,
     read_table,
     read_table_columns,
     read_table_sample,
@@ -98,16 +98,16 @@ class TestTobiiProLab:
         # An older export: `Recording timestamp` in microseconds beside
         # durations in milliseconds, with no unit in either name, and a scene
         # video in place of a presented stimulus.
-        schema = propose_fix_schema(read_table(TOBII_GLASSES))
+        schema = propose_fixation_schema(read_table(TOBII_GLASSES))
         schema["trial"] = "Recording name"
         with pytest.warns(UserWarning, match="'Recording timestamp' looks like micro"):
-            sps.load_scanpath_data(None, TOBII_GLASSES, fix_schema=schema)
+            sps.load_scanpath_data(None, TOBII_GLASSES, fixation_schema=schema)
 
         schema["timestamp_unit"] = "us"
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             fixations = sps.load_scanpath_data(
-                None, TOBII_GLASSES, fix_schema=schema, names="canonical"
+                None, TOBII_GLASSES, fixation_schema=schema, names="canonical"
             ).fixations
         assert not [w for w in caught if "same unit" in str(w.message)]
         assert _per_reading(fixations) == {
@@ -188,7 +188,7 @@ class TestSmiBeGaze:
         }
         with pytest.warns(UserWarning, match="not fixations"):
             fixations = sps.load_scanpath_data(
-                None, BEGAZE_EVENTS, fix_schema=schema, names="canonical"
+                None, BEGAZE_EVENTS, fixation_schema=schema, names="canonical"
             ).fixations
         assert len(fixations) == 6
 
@@ -226,7 +226,7 @@ class TestGazepoint:
         }
         with pytest.warns(UserWarning, match="fractions of the screen"):
             fixations = sps.load_scanpath_data(
-                None, GAZEPOINT_FIXATIONS, fix_schema=schema, names="canonical"
+                None, GAZEPOINT_FIXATIONS, fixation_schema=schema, names="canonical"
             ).fixations
         assert len(_per_reading(fixations)) == 2
 
@@ -425,7 +425,7 @@ class TestScreenFractions:
         }
         with pytest.warns(UserWarning, match="1600 × 900 px screen"):
             fixations = sps.load_scanpath_data(
-                None, GAZEPOINT_FIXATIONS[0], fix_schema=schema, names="canonical"
+                None, GAZEPOINT_FIXATIONS[0], fixation_schema=schema, names="canonical"
             ).fixations
         assert fixations["x"].iloc[0] == pytest.approx(0.2146 * 1600)
 
@@ -438,7 +438,7 @@ class TestScreenFractions:
             sps.load_scanpath_data(
                 None,
                 GAZEPOINT_FIXATIONS[0],
-                fix_schema=schema,
+                fixation_schema=schema,
                 screen_size="1920x1080",
                 names="canonical",
             )
@@ -463,7 +463,7 @@ class TestScreenFractions:
         sps.load_scanpath_data(
             None,
             frame,
-            fix_schema={"trial": "trial", "x": "x", "y": "y", "duration": "d"},
+            fixation_schema={"trial": "trial", "x": "x", "y": "y", "duration": "d"},
             screen_size=(1920, 1080),
             _schemas=schemas,
         )
@@ -473,6 +473,6 @@ class TestScreenFractions:
         from scanpath_studio import cli
 
         mapping = cli._parse_schema_arg(
-            '{"x": "FPOGX", "screen_size": [1920, 1080]}', "--fix-schema"
+            '{"x": "FPOGX", "screen_size": [1920, 1080]}', "--fixation-schema"
         )
         assert mapping == {"x": "FPOGX", "screen_size": [1920, 1080]}

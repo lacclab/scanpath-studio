@@ -72,9 +72,9 @@ def _settings(**overrides) -> plots.FigureSettings:
         canvas_width=1000,
         canvas_height=600,
         base_font_size=16,
-        show_words=True,
-        show_word_labels=True,
-        duration_size_legend=False,
+        show_word_boxes=True,
+        show_text=True,
+        show_duration_size_legend=False,
         **overrides,
     )
 
@@ -239,8 +239,8 @@ def test_illustration_text_and_word_heatmap_title_are_drawn_as_written():
         words,
         fixations.iloc[0:0],
         show_heatmap=True,
-        word_heatmap_col="word_id",
-        word_heatmap_title="a<br>b",
+        heatmap_column="word_id",
+        heatmap_title="a<br>b",
     )
     titles = [
         t.marker.colorbar.title.text

@@ -66,7 +66,7 @@ def _saccade_types() -> dict:
         tid,
         screen="Paragraph",
         saccade_color_mode="By type",
-        saccade_type_legend=False,
+        show_saccade_type_legend=False,
     )
     return locals()
 
@@ -94,8 +94,8 @@ def _illustration() -> dict:
         fixation_snap_to_line=True,
         saccade_render_mode="Arc",
         illustration_text="Illustration · hand-drawn",
-        show_order=True,
-        duration_size_legend=False,
+        show_fixation_index=True,
+        show_duration_size_legend=False,
     )
     return locals()
 
@@ -130,8 +130,8 @@ def _hearts_arrows() -> dict:
         saccade_color="#4f46a5",
         saccade_width=2.5,
         saccade_arrow_size=12,
-        show_order=False,
-        duration_size_legend=False,
+        show_fixation_index=False,
+        show_duration_size_legend=False,
         illustration_text="Illustration · hand-drawn",
     )
     return locals()
@@ -151,7 +151,7 @@ def _comparison() -> dict:
         fit_to_monitor=False,
         crop_margin=50,
         show_legend=True,
-        duration_size_legend=False,
+        show_duration_size_legend=False,
         legend_layout={
             "compare": {
                 "position": "top-center-outside",
@@ -189,7 +189,7 @@ def _replay() -> dict:
         pid,
         tid,
         screen="Paragraph",
-        fix_index_range=(1, 40),
+        fixation_index_range=(1, 40),
         playback_speed=2.0,
     )
     return locals()
@@ -222,7 +222,7 @@ def _highlighted_text() -> dict:
         tid,
         screen="Paragraph",
         highlight_column="is_in_aspan",
-        critical_span_style="Mark text",
+        highlight_style="Mark text",
         show_saccades=False,
     )
     return locals()
@@ -251,7 +251,7 @@ def _title_caption_legend() -> dict:
         title_font_size=34,
         caption="Marker size: fixation duration. Line color: saccade type.",
         caption_font_size=20,
-        duration_size_legend=True,
+        show_duration_size_legend=True,
         legend_layout={
             "saccades": {"position": "right-outside", "size": 18},
             "size_key": {"position": "bottom-right-outside", "size": 18},

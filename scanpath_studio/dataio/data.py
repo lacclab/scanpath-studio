@@ -1923,7 +1923,7 @@ def _named_outright(
     }
 
 
-def propose_fix_schema(fixations: pd.DataFrame) -> dict[str, str | None]:
+def propose_fixation_schema(fixations: pd.DataFrame) -> dict[str, str | None]:
     """Return a candidate column mapping for fixations data without erroring.
 
     pass_index / saccade_type / saccade_amplitude / eye are not schema fields —
@@ -1977,7 +1977,7 @@ def validate_word_schema(schema: dict[str, str | None]) -> list[str]:
     return [issue.message for issue in mapping_blockers("words", schema)]
 
 
-def validate_fix_schema(schema: dict[str, str | None]) -> list[str]:
+def validate_fixation_schema(schema: dict[str, str | None]) -> list[str]:
     """Return blockers for fixations. Word IDs can supply positions from boxes."""
     return [issue.message for issue in mapping_blockers("fixations", schema)]
 
@@ -4837,7 +4837,7 @@ def identity_text_plan(
     text, so ``01`` and ``1`` stay two readers. Every column is still parsed.
     """
     proposers = {
-        "fixations": propose_fix_schema,
+        "fixations": propose_fixation_schema,
         "raw_gaze": propose_raw_gaze_schema,
     }
     if kind not in proposers:
@@ -5381,7 +5381,7 @@ def read_mapped_table(
     """
     proposers = {
         "words": (propose_word_schema, WORD_OPTIONAL_FIELDS),
-        "fixations": (propose_fix_schema, FIX_OPTIONAL_FIELDS),
+        "fixations": (propose_fixation_schema, FIX_OPTIONAL_FIELDS),
     }
     if kind not in proposers:
         raise ValueError(f"kind must be one of {sorted(proposers)}, not {kind!r}")
@@ -5778,7 +5778,7 @@ def table_kind_of_columns(columns: Iterable[str]) -> str | None:
     """
     frame = pd.DataFrame(columns=list(dict.fromkeys(map(str, columns))))
     has_box = _WORD_BOX.met_by(propose_word_schema(frame))
-    proposed = propose_fix_schema(frame)
+    proposed = propose_fixation_schema(frame)
     duration = str(proposed.get("duration") or "")
     has_duration = duration.strip().lower() not in ("", "dur")
     if (has_duration or proposed.get("fixation_id")) and not has_box:
@@ -8957,7 +8957,7 @@ WORD_OPTIONAL_FIELDS = [
     ("word_rectangles", "word_rectangles", "passthrough", "meta"),
     ("word_block", "word_block", "passthrough", "meta"),
     ("block_word_id", "block_word_id", "passthrough", "meta"),
-    ("IA_FIRST_FIXATION_DURATION", "first_fixation_ms", "numeric", "measure"),
+    ("IA_FIRST_FIXATION_DURATION", "first_fixation_duration_ms", "numeric", "measure"),
     ("IA_DWELL_TIME", "total_fixation_duration_ms", "numeric", "measure"),
     ("IA_FIRST_RUN_DWELL_TIME", "first_pass_gaze_duration_ms", "numeric", "measure"),
     (
@@ -8976,13 +8976,7 @@ WORD_OPTIONAL_FIELDS = [
     ),
     ("IA_LAST_RUN_DWELL_TIME", "last_run_dwell_time_ms", "numeric", "measure"),
     ("IA_FIXATION_COUNT", "n_fixations", "numeric", "measure"),
-    ("IA_SKIP", "skip_flag", "boolean", "measure"),
-    (
-        "IA_REGRESSION_IN_COUNT",
-        "number_of_regressions_in",
-        "numeric",
-        "measure",
-    ),
+    ("IA_SKIP", "first_pass_skip_flag", "boolean", "measure"),
     ("IA_REGRESSION_IN_COUNT", "regression_in_count", "numeric", "measure"),
     ("IA_REGRESSION_OUT_COUNT", "regression_out_count", "numeric", "measure"),
     ("IA_REGRESSION_IN", "regression_in_flag", "boolean", "measure"),
@@ -12228,14 +12222,14 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
     )
 
     metric_fields = [
-        "first_fixation_ms",
+        "first_fixation_duration_ms",
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",
         "higher_pass_fixation_duration_ms",
         "last_run_dwell_time_ms",
         "n_fixations",
-        "skip_flag",
+        "first_pass_skip_flag",
         TOTAL_SKIP,
         "regression_in_count",
         "regression_out_count",
@@ -12249,7 +12243,6 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
         "gaze_duration_ms",
         "initial_landing_position",
         "initial_landing_distance",
-        "number_of_regressions_in",
         "second_pass_duration_ms",
         "single_fixation_duration_ms",
         "first_fix_x",
@@ -12288,7 +12281,7 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
     metrics = enriched[present_fields].copy()
 
     numeric_fields = [
-        "first_fixation_ms",
+        "first_fixation_duration_ms",
         "first_pass_gaze_duration_ms",
         "regression_path_duration_ms",
         "total_fixation_duration_ms",
@@ -12321,7 +12314,12 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
             .fillna(0)
             .astype("Int64")
         )
-    for col in ["skip_flag", TOTAL_SKIP, "regression_in_flag", "regression_out_flag"]:
+    for col in [
+        "first_pass_skip_flag",
+        TOTAL_SKIP,
+        "regression_in_flag",
+        "regression_out_flag",
+    ]:
         if col in metrics.columns:
             # Same sentinel-aware coercion as normalization — a frame can
             # reach here carrying raw `'0'` / `'.'` strings (a pre-computed IA

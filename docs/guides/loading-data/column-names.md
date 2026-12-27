@@ -18,8 +18,8 @@ yourself where the name is not recognized.
   only column in the table that could be meant.
 
 The name in code style under each field is its key in a mapping you write
-yourself: `word_schema=`, `fix_schema=` and `raw_gaze_schema=` in Python, and
-`--word-schema`, `--fix-schema` and `--raw-gaze-schema`
+yourself: `word_schema=`, `fixation_schema=` and `raw_gaze_schema=` in Python, and
+`--word-schema`, `--fixation-schema` and `--raw-gaze-schema`
 [on the command line](../../cli.md#when-a-column-isnt-recognized).
 
 A dataset needs at least one table of fixations, words or gaze samples. For

@@ -310,7 +310,7 @@ def test_a_replay_cancelled_mid_build_caches_nothing_and_the_next_starts_afresh(
             base_font_size=12,
             font_family="Arial",
         ),
-        viz_settings={"critical_span_style": "None"},
+        viz_settings={"highlight_style": "None"},
         playback_speed=1.0,
     )
     key = ("t", "replay-cancelled-mid-build")

@@ -7,12 +7,12 @@ EyeLink IA metrics) it is preserved; we only compute values that are not
 present.
 
 Canonical output columns added to words:
-- first_fixation_ms           — FFD: duration of the first fixation on this word
+- first_fixation_duration_ms  — FFD: duration of the first fixation on this word
 - first_pass_gaze_duration_ms — FPRT / gaze duration (the word's first run)
 - regression_path_duration_ms — RPD / go-past time
 - total_fixation_duration_ms  — TFD / dwell
 - n_fixations                 — fixation count
-- skip_flag                   — True if no first-pass fixation
+- first_pass_skip_flag        — True if no first-pass fixation
 - total_skip_flag             — True if never fixated, in any pass
 - regression_in_flag          — True if any later fixation returned here
 - regression_out_flag         — True if a first-pass regression left this word
@@ -928,7 +928,7 @@ def assign_fixation_lines(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Se
 #: The computed per-word measures that are times: missing, not 0, on a
 #: reading whose fixations have no durations.
 _TIME_MEASURES = (
-    "_first_fixation_ms",
+    "_first_fixation_duration_ms",
     "_first_pass_gaze_ms",
     "_regression_path_ms",
     "_total_fixation_ms",
@@ -972,12 +972,12 @@ def blank_untimed(
 #: The computed per-word measures under their working names, each with the
 #: value a word gets when no fixation lands on it.
 _UNFIXATED_DEFAULTS: dict[str, Any] = {
-    "_first_fixation_ms": np.nan,
+    "_first_fixation_duration_ms": np.nan,
     "_first_pass_gaze_ms": np.nan,
     "_regression_path_ms": np.nan,
     "_total_fixation_ms": 0.0,
     "_n_fixations": 0,
-    "_skip_flag": True,
+    "_first_pass_skip_flag": True,
     "_total_skip_flag": True,
     "_regression_in_flag": False,
     "_regression_out_flag": False,
@@ -985,19 +985,19 @@ _UNFIXATED_DEFAULTS: dict[str, Any] = {
     "_first_fix_y": np.nan,
     "_initial_landing_position": np.nan,
     "_initial_landing_distance": np.nan,
-    "_number_of_regressions_in": 0,
+    "_regression_in_count": 0,
     "_second_pass_duration": 0.0,
     "_single_fixation_duration": np.nan,
 }
 
 #: Each computed measure's working name -> its canonical column.
 _CANONICAL_NAMES = {
-    "_first_fixation_ms": "first_fixation_ms",
+    "_first_fixation_duration_ms": "first_fixation_duration_ms",
     "_first_pass_gaze_ms": "first_pass_gaze_duration_ms",
     "_regression_path_ms": "regression_path_duration_ms",
     "_total_fixation_ms": "total_fixation_duration_ms",
     "_n_fixations": "n_fixations",
-    "_skip_flag": "skip_flag",
+    "_first_pass_skip_flag": "first_pass_skip_flag",
     "_total_skip_flag": TOTAL_SKIP,
     "_regression_in_flag": "regression_in_flag",
     "_regression_out_flag": "regression_out_flag",
@@ -1005,7 +1005,7 @@ _CANONICAL_NAMES = {
     "_first_fix_y": "first_fix_y",
     "_initial_landing_position": "initial_landing_position",
     "_initial_landing_distance": "initial_landing_distance",
-    "_number_of_regressions_in": "number_of_regressions_in",
+    "_regression_in_count": "regression_in_count",
     "_second_pass_duration": "second_pass_duration_ms",
     "_single_fixation_duration": "single_fixation_duration_ms",
 }
@@ -1076,7 +1076,7 @@ class _TrialWalk:
 
         # First pass means entered *before any later word was fixated*. A word
         # first reached by a regression was skipped, which is what IA_SKIP
-        # says and what `skip_flag` must say.
+        # says and what `first_pass_skip_flag` must say.
         if w not in self.seen and w > self.running_max:
             self.first_pass.add(w)
 
@@ -1207,12 +1207,12 @@ def _trial_word_measures(
             dict(
                 **identity,
                 word_id=w,
-                _first_fixation_ms=float(ffd.loc[w]),
+                _first_fixation_duration_ms=float(ffd.loc[w]),
                 _first_pass_gaze_ms=float(walk.first_run.get(w, np.nan)),
                 _regression_path_ms=float(walk.regression_path.get(w, np.nan)),
                 _total_fixation_ms=float(tot.loc[w]),
                 _n_fixations=int(n.loc[w]),
-                _skip_flag=w not in walk.first_pass,
+                _first_pass_skip_flag=w not in walk.first_pass,
                 _total_skip_flag=False,
                 _regression_in_flag=w in walk.regression_in,
                 _regression_out_flag=w in walk.regression_out,
@@ -1220,7 +1220,7 @@ def _trial_word_measures(
                 _first_fix_y=float(ffy.loc[w]),
                 _initial_landing_position=landing_position,
                 _initial_landing_distance=landing_distance,
-                _number_of_regressions_in=int(walk.regression_in_count.get(w, 0)),
+                _regression_in_count=int(walk.regression_in_count.get(w, 0)),
                 _second_pass_duration=float(second_pass.get(w, 0.0)),
                 _single_fixation_duration=(
                     float(ffd.loc[w])
@@ -1372,7 +1372,12 @@ def _settle_dtypes(out: pd.DataFrame) -> None:
         out["n_fixations"] = (
             pd.to_numeric(out["n_fixations"], errors="coerce").fillna(0).astype("Int64")
         )
-    for col in ["skip_flag", TOTAL_SKIP, "regression_in_flag", "regression_out_flag"]:
+    for col in [
+        "first_pass_skip_flag",
+        TOTAL_SKIP,
+        "regression_in_flag",
+        "regression_out_flag",
+    ]:
         if col in out.columns:
             out[col] = (
                 out[col].astype(object).where(out[col].notna(), False).astype(bool)

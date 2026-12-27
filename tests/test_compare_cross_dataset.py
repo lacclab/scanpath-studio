@@ -388,8 +388,8 @@ class TestCompareStimulusSource:
                 canvas_height=1080,
                 base_font_size=16,
                 layout="overlay",
-                show_words=True,
-                show_word_labels=True,
+                show_word_boxes=True,
+                show_text=True,
                 compare_stimulus=compare_stimulus,
             ),
         )

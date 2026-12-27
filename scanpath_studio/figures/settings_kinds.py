@@ -30,6 +30,7 @@ from ..dataio.column_names import encode_field_list, json_field_list, split_fiel
 from ..dataio.item_annotations import chosen_tags
 from ..dataio.selection import read_names, write_names
 from ..shared.constants import EYE_CHOICES, parse_switch
+from ..shared.link_names import LINK_ALIASES, option_name, state_key
 from . import figure_fields as ff
 from .figure_style import (
     BG_CHOICES,
@@ -59,7 +60,6 @@ from .figure_style import (
     TICK_STEP_BOUNDS,
     canonical_legend_position,
 )
-from .link_names import LINK_ALIASES, option_name, state_key
 
 #: The longest figure text (title, caption, Illustration label, legend label) a
 #: link may carry, and the longest value any other param may. Far beyond
@@ -143,7 +143,7 @@ def parse_fixation_window(value: str) -> tuple[int, int]:
     return ff.fixation_window(value.split(","), order_bounds=True)
 
 
-def _parse_saccade_classes(v: object) -> list[str]:
+def _parse_saccade_types(v: object) -> list[str]:
     """The saccade reading-class filter carried by a Share link.
 
     Comma-separated class names (``regression,return_sweep``). An unknown name
@@ -182,18 +182,18 @@ _NAME_LIST_PARAMS = (
 )
 
 
-def _saccade_classes_value(value: object) -> list[str]:
+def _saccade_types_value(value: object) -> list[str]:
     """A stored class filter: the multiselect's list, or a link's text."""
     if isinstance(value, (list, tuple)):
         value = ",".join(str(item) for item in value)
-    return _parse_saccade_classes(value)
+    return _parse_saccade_types(value)
 
 
 def _parse_hex_color(v: object) -> str:
     """A colour param → ``#rrggbb``, raising on anything else.
 
     A colour reaches Plotly straight from session state on the render path, so
-    ``?order_font_color=zzz`` would raise inside the figure builder — before
+    ``?fixation_index_font_color=zzz`` would raise inside the figure builder — before
     the picker that would have coerced it ever renders. Raising here instead
     turns a mangled link into the reader's "Ignored the link's invalid …" warning.
     """
@@ -456,13 +456,13 @@ def spell(choice: Choice, value: object, spelling: Spelling) -> str:
 _WITHOUT_SCALAR_CONTROL = frozenset(
     {
         "background_color",
-        "background_image",
-        "background_image_b",
-        "background_images_extra",
-        "background_image_origin",
-        "background_image_origin_b",
-        "background_image_size",
-        "background_image_size_b",
+        "stimulus_image",
+        "stimulus_image_b",
+        "stimulus_images_extra",
+        "stimulus_image_origin",
+        "stimulus_image_origin_b",
+        "stimulus_image_size",
+        "stimulus_image_size_b",
         "canvas_b",
         "canvases_extra",
         "color_by_line",
@@ -479,15 +479,15 @@ _WITHOUT_SCALAR_CONTROL = frozenset(
         "labels_extra",
         "layout",
         "legend_layout",
-        "saccade_class_colors",
+        "saccade_type_colors",
         "show_connectors",
         "show_legend",
         "style_a",
         "style_b",
         "styles_extra",
         "trial_labels",
-        "word_heatmap_col",
-        "word_heatmap_title",
+        "heatmap_column",
+        "heatmap_title",
     }
 )
 
@@ -567,10 +567,10 @@ def _settings() -> dict[str, Setting | None]:
                     "use_stimulus_font_pt",
                     "show_chips",
                     "fix_range_all_trials",
-                    "cmp_a_hollow",
-                    "cmp_b_hollow",
-                    "cmp_c_hollow",
-                    "cmp_d_hollow",
+                    "cmp_a_hollow_fixations",
+                    "cmp_b_hollow_fixations",
+                    "cmp_c_hollow_fixations",
+                    "cmp_d_hollow_fixations",
                 ],
             ),
             Toggle(),
@@ -645,7 +645,7 @@ def _settings() -> dict[str, Setting | None]:
             f"{side}_{name}": setting
             for side in _SIDES
             for name, setting in (
-                ("fix_color", Color()),
+                ("fixation_color", Color()),
                 ("saccade_color", Color()),
                 (
                     "saccade_style",
@@ -656,8 +656,8 @@ def _settings() -> dict[str, Setting | None]:
                     ),
                 ),
                 ("label_pattern", Text()),
-                ("box_color", Color(blank_ok=True)),
-                ("box_fill_color", Color(blank_ok=True)),
+                ("word_box_color", Color(blank_ok=True)),
+                ("word_box_fill_color", Color(blank_ok=True)),
                 ("raw_gaze_color", Color(blank_ok=True)),
                 (
                     "heatmap_colorscale",
@@ -672,7 +672,7 @@ def _settings() -> dict[str, Setting | None]:
         },
         # B's, C's and D's own filters (A's are the rail's `global_*`).
         **{
-            f"{side}_saccade_classes": Custom(check=_saccade_classes_value)
+            f"{side}_saccade_types": Custom(check=_saccade_types_value)
             for side in _SIDES[1:]
         },
         **{
@@ -698,15 +698,15 @@ def _settings() -> dict[str, Setting | None]:
         "global_viewing_distance_mm": Bounded((100.0, 3000.0)),
         "global_display_dpi": Bounded((20.0, 1000.0)),
         "global_stimulus_font_pt": Bounded((4.0, 144.0)),
-        # Each scanpath's style keys, held as the figure option each stands for.
+        # Each scanpath's style keys, held as the figure option of that name.
         **{
-            f"{side}_{key}": _FIGURE[f"global_{ff.STYLE_KEY_FIELDS.get(key, key)}"]
+            f"{side}_{key}": _FIGURE[f"global_{key}"]
             for side in _SIDES
             for key in (
                 "saccade_width",
-                "opacity",
-                "box_line_opacity",
-                "box_fill_opacity",
+                "fixation_opacity",
+                "word_box_line_opacity",
+                "word_box_fill_opacity",
             )
         },
         "single_fix_range": Window(),
@@ -733,7 +733,7 @@ def _settings() -> dict[str, Setting | None]:
             ("global_word_hover_fields", "global_fixation_hover_fields"),
             Custom(read=split_field_list),
         ),
-        "global_saccade_classes": Custom(check=_saccade_classes_value),
+        "global_saccade_types": Custom(check=_saccade_types_value),
         **dict.fromkeys(
             ("global_fixation_colorscale", "global_heatmap_colorscale"),
             Custom(check=_colorscale_value),
@@ -756,8 +756,8 @@ def _settings() -> dict[str, Setting | None]:
         ),
         "global_saccade_style": Choice(tuple(SACCADE_DASH_OPTIONS)),
         "global_marker_size_scale": _words("marker_size_scale", "marker size scale"),
-        "global_order_label_position": _words(
-            "order_label_position", "order label position"
+        "global_fixation_index_position": _words(
+            "fixation_index_position", "order label position"
         ),
         "global_gaze_history": _words("gaze_history", "gaze history"),
         **{
@@ -770,7 +770,7 @@ def _settings() -> dict[str, Setting | None]:
         # The controls' own ranges, for numbers the figure takes unbounded.
         "global_heatmap_sigma_px": Bounded(HEATMAP_SIGMA_BOUNDS),
         "global_line_spacing": Bounded((1.0, 10.0)),
-        "global_order_font_size": Bounded(ORDER_FONT_SIZE_BOUNDS),
+        "global_fixation_index_font_size": Bounded(ORDER_FONT_SIZE_BOUNDS),
         "global_anim_grid_step_ms": Bounded((20, 500)),
         "global_anim_max_frames": Bounded((30, 2000)),
         "global_fixation_snap_position": Bounded(SNAP_POSITION_BOUNDS),
@@ -783,7 +783,7 @@ def _settings() -> dict[str, Setting | None]:
         "global_marker_size_range": Range(_MARKER_BOUNDS),
         "global_marker_duration_range": Range(MARKER_DURATION_BOUNDS),
         "global_fixation_color_range": Range(),
-        "global_heatmap_range": Range(),
+        "global_heatmap_color_range": Range(),
         # The screen view's own axis limits: absent while the axis is Auto.
         "global_x_range": Range(distinct=True),
         "global_y_range": Range(distinct=True),

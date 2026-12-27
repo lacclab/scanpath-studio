@@ -30,7 +30,7 @@ SENT = {
     "global_fixation_colorbar_orientation": "Horizontal",
     "global_fixation_colorbar_tickangle": 45,
     "global_fixation_colorbar_tickfont_size": 16,
-    "global_span_border_color": "#00AAAA",
+    "global_highlight_border_color": "#00AAAA",
     "global_fixclass_short_mode": "Hide",
     "global_fixclass_short_threshold_ms": 120,
     "global_fixclass_short_symbol": "x",

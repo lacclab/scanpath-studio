@@ -6677,7 +6677,9 @@ def with_onestop_centers(words: pd.DataFrame) -> pd.DataFrame:
     An interest area leaves the same space on both sides of its word, but the
     experiment started every word on a whole pixel. So where the two sides
     share an odd number of pixels, the word is half a pixel right of the area's
-    middle. The feedback word is placed by its ink instead
+    middle. Some areas are cut short on the right (words split by a hyphen at the
+    end of a line), so the space on the left is never less than half a letter.
+    The feedback word is placed by its ink instead
     (`ONESTOP_FEEDBACK_CENTER_PX`). Words without an EyeLink report's area edges
     and labels are returned as they are."""
     if words.empty or not {"IA_LEFT", "IA_RIGHT", "IA_LABEL"} <= set(words.columns):
@@ -6686,7 +6688,8 @@ def with_onestop_centers(words: pd.DataFrame) -> pd.DataFrame:
     left = pd.to_numeric(words["IA_LEFT"], errors="coerce")
     right = pd.to_numeric(words["IA_RIGHT"], errors="coerce")
     letters = words["IA_LABEL"].astype(str).str.len() * ONESTOP_CELL_PX
-    center = left + np.ceil((right - left - letters) / 2) + letters / 2
+    space = np.ceil((right - left - letters).clip(lower=ONESTOP_CELL_PX) / 2)
+    center = left + space + letters / 2
     if "part" in words.columns:
         feedback = words["part"].astype(str).eq("Feedback")
         from_middle = words["IA_LABEL"].map(ONESTOP_FEEDBACK_CENTER_PX).fillna(0.0)

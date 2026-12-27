@@ -51,7 +51,7 @@ Pick a trial in **Select trial** above the plot, or step through the list with *
 | The **Replay time** slider                       | `Home` / `End`                                        | Jump to the first or last frame                           |
 | The **Replay time** slider                       | `Space`                                               | Play or pause from the current frame                      |
 
-**Help → Keyboard shortcuts** lists them in the app. With **A and B together** on, either pair of trial shortcuts steps both readings. Use `Tab` and `Shift`+`Tab` to reach the replay controls. The slider keys also work in downloaded HTML replays.
+**Help → Keyboard shortcuts** lists them in the app. With **Step A and B together** on, either pair of trial shortcuts steps both readings. Use `Tab` and `Shift`+`Tab` to reach the replay controls. The slider keys also work in downloaded HTML replays.
 
 ## Control the layers
 
@@ -61,7 +61,7 @@ Inspect a scanpath here
 
 Hover over a fixation to read its details. Use **+** to zoom in, then drag to move around the passage. Choose **↻** to reset the zoom.
 
-**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The length of each horizontal bar shows how long the fixation lasted. Choose **Animation** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
+**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The line steps through the reading: it stays flat for as long as each fixation lasts, then jumps to the next fixation, so a forward saccade is a rise and a regression or return sweep a drop. To chart word numbers instead of pixels, open **Axes** and set **Axis layout** to **Word number over time**. With **Raw gaze** on, each gaze sample is drawn on the word whose box it falls in, and so is each fixation your data gives no Word ID. Those outside every word box are not drawn, and a note under the figure counts them. Choose **Animation** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
 
 | Section                  | What it controls                                                                                                      |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
@@ -82,19 +82,21 @@ Hover over a fixation to read its details. Use **+** to zoom in, then drag to mo
 
 [All controls → Plot controls](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/#plot-controls) describes every setting in each menu.
 
+The default settings follow common recommendations for scientific figures: colors that readers with color blindness can tell apart, color scales that go steadily between light and dark, and the same size and color scales for all scanpaths in a figure ([Wilke, 2019](https://clauswilke.com/dataviz/); [Crameri et al., 2020](https://doi.org/10.1038/s41467-020-19160-7)). They are a starting point that you can adapt to your needs.
+
 \[!\[
 
 \](../../assets/workflows/plot-controls_poster.webp)\](../../assets/workflows/plot-controls.mp4)
 
 ## Under the plot
 
-| Tab                    | What it is for                                                                                                                                                                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Annotations**        | Star, tag and write notes on the trial, to find or filter it later.                                                                                                                                              |
-| **Stimulus & context** | The trial's context, such as its title, question and answers, and its highlighted word spans.                                                                                                                    |
-| **Comparisons**        | Show the other trials that share a field with this one, such as other readings of the same text, in a grid of small figures.                                                                                     |
-| **Export**             | Download the figure on screen (PNG, SVG, PDF, TIFF or HTML) or its replay (HTML, GIF or MP4), or build a zip bundle of figures and data for many trials.                                                         |
-| **Share**              | **Link** reopens this trial with these settings for anyone who has the same dataset. **Code** gives the Python or CLI code that redraws the figure. **Settings file** saves the plot settings and restores them. |
+| Tab                    | What it is for                                                                                                                                                                                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Annotations**        | Star, tag and write notes on the trial, to find or filter it later.                                                                                                                                                          |
+| **Stimulus & context** | The trial's context, such as its title, question and answers, and its highlighted word spans.                                                                                                                                |
+| **Comparisons**        | Show the other trials that share a field with this one, such as other readings of the same text, in a grid of small figures.                                                                                                 |
+| **Export**             | Download the figure on screen (PNG, SVG, PDF, TIFF or HTML) or its replay (HTML, GIF or MP4), or build a zip bundle of figures and data for many trials.                                                                     |
+| **Share**              | **Link** reopens this trial with these settings for anyone who has the same dataset. **Code** gives the Python or CLI code that redraws the figure. **Settings file** shows the plot settings, saves them and restores them. |
 
 [All controls → Under the plot](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/#under-the-plot) lists each tab's controls.
 
@@ -133,11 +135,11 @@ The [gallery](https://lacclab.github.io/scanpath-studio/gallery/index.md) shows 
 
 You can save each of these to a file and load it again:
 
-| What                               | Where                                                                    |
-| ---------------------------------- | ------------------------------------------------------------------------ |
-| figure settings                    | **Share** → **Settings file**                                            |
-| favorites, tags and notes          | **Data Management** → **Current dataset** → **Annotations** → **Export** |
-| column mapping and recording setup | **Edit dataset** → **Download setup file**                               |
-| saved figure designs               | **My presets** → **Export**                                              |
+| What                                       | Where                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| figure settings                            | **Share** → **Settings file**                                            |
+| annotations on trials, fixations and words | **Data Management** → **Current dataset** → **Annotations** → **Export** |
+| column mapping and recording setup         | **Edit dataset** → **Download setup file**                               |
+| saved figure designs                       | **My presets** → **Export**                                              |
 
 Keep your source data alongside these files, and load the same dataset before restoring them. In the desktop app or a local install, the app also keeps your datasets, annotations and designs between sessions. See **Data Management** → **Saved work → Your session**.

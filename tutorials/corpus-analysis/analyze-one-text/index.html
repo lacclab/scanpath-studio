@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../assets/icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -61,7 +61,7 @@
     
       <link rel="stylesheet" href="../../../stylesheets/theme.css">
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.53.0</strong>
+      <strong>Stable documentation &middot; v0.54.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1474,6 +1474,8 @@
       
         
       
+        
+      
     
     
     
@@ -1524,6 +1526,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/loading-data/column-names/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Column names
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -2494,14 +2524,17 @@
    participants per word</strong> sets how many readers must contribute.</li>
 <li>In <strong>Chart settings</strong>, use <strong>View</strong> to explore the same text. <strong>Measure on the stimulus</strong> colors
    the words in their original positions. <strong>Measure vs feature</strong> compares the
-   reading measure with a feature in the Words table, such as surprisal.</li>
+   reading measure with a feature in the Words table, such as surprisal,
+   with r and n in the plot. <strong>Word length (letters)</strong> is counted from the
+   words themselves: letters only, without punctuation or digits. Its <strong>Chart layout</strong> sets the titles, axes,
+   dots and trend line, and its recipe redraws the chart.</li>
 <li><a href="../#keep-the-result">Download the table and recipe</a>.</li>
 </ol>
-<p>When participants saw different words under the same word IDs, for example
-answers shown in a different order for each participant, a <strong>Word version</strong>
-menu appears. The views combine only participants who saw the same words.
-They start with the version that most readings saw. Choose another version
-to view the other participants.</p>
+<p>If participants’ word tables differ, the <strong>Word version</strong> menu lets you
+choose which readings to combine. Each distinct set of word IDs and
+spellings is a separate version. For example, a reader whose table omits
+the final word has a different version from readers whose tables include
+it. The initial choice is the version with the most readings.</p>
 <p>If your data has no mapped <strong>Text ID</strong>, open <strong>Texts</strong> to inspect a
 single reading by its trial ID. To compare several readings, map the Words
 column that identifies the same passage across participants. If the page

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -61,7 +61,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/theme.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.53.0</strong>
+      <strong>Stable documentation &middot; v0.54.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1464,6 +1464,8 @@
       
         
       
+        
+      
     
     
     
@@ -1514,6 +1516,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loading-data/column-names/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Column names
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -2665,7 +2695,7 @@ each control.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Help → Keyboard shortcuts</strong> lists them in the app. With <strong>A and B together</strong> on, either pair of trial shortcuts steps both
+<p><strong>Help → Keyboard shortcuts</strong> lists them in the app. With <strong>Step A and B together</strong> on, either pair of trial shortcuts steps both
 readings. Use <span class="keys"><kbd class="key-tab">Tab</kbd></span> and <span class="keys"><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-tab">Tab</kbd></span> to reach the replay controls. The slider keys
 also work in downloaded HTML replays.</p>
 <h2 id="control-the-layers">Control the layers<a class="headerlink" href="#control-the-layers" title="Permanent link">&para;</a></h2>
@@ -2682,8 +2712,14 @@ drag to move around the passage. Choose <strong>↻</strong> to reset the zoom.<
 
 </details>
 <p><strong>Gaze over time</strong> plots elapsed seconds along the horizontal axis and horizontal
-screen position in pixels on the vertical axis. The length of each horizontal
-bar shows how long the fixation lasted. Choose <strong>Animation</strong> to replay the
+screen position in pixels on the vertical axis. The line steps through the
+reading: it stays flat for as long as each fixation lasts, then jumps to the
+next fixation, so a forward saccade is a rise and a regression or return sweep
+a drop. To chart word numbers instead of pixels, open <strong>Axes</strong> and set <strong>Axis
+layout</strong> to <strong>Word number over time</strong>. With <strong>Raw gaze</strong> on, each gaze sample is
+drawn on the word whose box it falls in, and so is each fixation your data gives
+no Word ID. Those outside every word box are not drawn, and a note under the
+figure counts them. Choose <strong>Animation</strong> to replay the
 reading on the text, and <strong>Gaze over time</strong> to come back to the chart. <strong>Custom</strong> brings
 back your last hand-edited figure.</p>
 <table>
@@ -2754,6 +2790,12 @@ back your last hand-edited figure.</p>
 </table>
 <p><a href="controls/#plot-controls">All controls → Plot controls</a> describes every
 setting in each menu.</p>
+<p>The default settings follow common recommendations for scientific figures: colors
+that readers with color blindness can tell apart, color scales that go steadily
+between light and dark, and the same size and color scales for all scanpaths in a
+figure (<a href="https://clauswilke.com/dataviz/">Wilke, 2019</a>;
+<a href="https://doi.org/10.1038/s41467-020-19160-7">Crameri et al., 2020</a>). They are a
+starting point that you can adapt to your needs.</p>
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../../assets/workflows/plot-controls_poster.webp" data-autoplay
        aria-label="Changing the plot layers and their settings">
@@ -2787,7 +2829,7 @@ setting in each menu.</p>
 </tr>
 <tr>
 <td><strong>Share</strong></td>
-<td><strong>Link</strong> reopens this trial with these settings for anyone who has the same dataset. <strong>Code</strong> gives the Python or CLI code that redraws the figure. <strong>Settings file</strong> saves the plot settings and restores them.</td>
+<td><strong>Link</strong> reopens this trial with these settings for anyone who has the same dataset. <strong>Code</strong> gives the Python or CLI code that redraws the figure. <strong>Settings file</strong> shows the plot settings, saves them and restores them.</td>
 </tr>
 </tbody>
 </table>
@@ -2849,7 +2891,7 @@ GIF or MP4 replays, see <a href="../exporting/">Export and share</a>.</p>
 <td><span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Settings file</strong></td>
 </tr>
 <tr>
-<td>favorites, tags and notes</td>
+<td>annotations on trials, fixations and words</td>
 <td><span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> → <strong>Current dataset</strong> → <strong>Annotations</strong> → <strong>Export</strong></td>
 </tr>
 <tr>

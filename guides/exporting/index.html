@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -61,7 +61,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/theme.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.53.0</strong>
+      <strong>Stable documentation &middot; v0.54.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1462,6 +1462,8 @@
       
         
       
+        
+      
     
     
     
@@ -1512,6 +1514,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loading-data/column-names/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Column names
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -1747,6 +1777,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Batch export">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#code-for-a-bundle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code for a bundle
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2588,6 +2635,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Batch export">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#code-for-a-bundle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Code for a bundle
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2704,6 +2768,10 @@
 <td><span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong></td>
 </tr>
 <tr>
+<td>Get the code that exports many trials</td>
+<td><span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong> → <strong>Code for this bundle</strong></td>
+</tr>
+<tr>
 <td>Share a view or copy its code</td>
 <td><span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Link</strong> or <strong>Code</strong></td>
 </tr>
@@ -2740,7 +2808,7 @@ To add a visible credit to the figure, use <strong>Figure</strong> → <strong>T
 <li><span class="sps-icon" data-icon="format_quote" aria-hidden="true"></span> <strong>Cite</strong>, in <strong>Export</strong> and in
   <span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Code</strong>, gives a one-line figure credit, the
   APA reference and BibTeX, and <code>.bib</code> and <code>.ris</code> files for Zotero, Mendeley or
-  EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.</li>
+  EndNote. For the sample data or a public dataset, it cites the corpus too.</li>
 <li>Each export bundle includes <code>CITATION.bib</code> and citation instructions in <code>README.md</code>.</li>
 <li><strong>Figure</strong> → <strong>Title &amp; labels</strong> → <strong>Credit</strong> adds a small <em>Made with Scanpath Studio</em>
   line under the plot, for a figure shared without its caption. In code, pass
@@ -2773,6 +2841,14 @@ the placeholder file paths with your own.
 save each layer to a separate file with <code>save_figure_layers</code> or
 <code>render --separable-layers</code>. In the app's export bundle, this is
 <strong>Layers as separate files</strong>.</p>
+<p>To open the app on the view instead, choose <strong>Open it in the app</strong> under
+<strong>Code</strong>. The command starts the app if it isn't running, and the Python code
+opens the view in an app that is. Change the participant and trial to go
+through readings from a script. The compact code lists the settings you
+changed, and <strong>Show every option</strong> sets the others too. The code opens a dataset by
+name, so an imported dataset has to be in the app's list. A comparison opens as
+scanpath A alone; share it as a <strong>Link</strong> instead. See
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="../../api/#scanpath_studio.api.app_link"><code>app_link</code></a> and <a href="../../cli/#open"><code>open</code></a>.</p>
 <h2 id="batch-pattern">Batch export<a class="headerlink" href="#batch-pattern" title="Permanent link">&para;</a></h2>
 <p>In the app, <strong>Export bundle</strong> → <strong>Trials to include</strong> picks the trials:
 <strong>This trial</strong>, <strong>All filtered trials</strong>, <strong>All trials of one participant</strong>,
@@ -2795,9 +2871,18 @@ Stopping a retry leaves the previous download available.</p>
 the working directory to the extracted bundle and run <code>source("read_csv.R")</code>
 with the jsonlite package installed. The example preserves reader IDs such as
 <code>01</code> and <code>1</code> as text. A blank measurement becomes <code>NA</code> and zero stays zero.</p>
-<p>From a script, <a href="../../api/#export-bundles"><code>export_bundle</code></a> writes the same
-bundle, and from the command line <a href="../../cli/#export"><code>scanpath-studio export</code></a>
-does. To save figures one at a time instead, loop over the trial list.</p>
+<h3 id="code-for-a-bundle">Code for a bundle<a class="headerlink" href="#code-for-a-bundle" title="Permanent link">&para;</a></h3>
+<p>To export the same bundle from a script, open <strong>Code for this bundle</strong> under
+<strong>Preview bundle contents</strong> and copy the Python or CLI code. It holds the
+figure's settings, the trials you chose, the formats, the tables and the file
+names, and follows them as you change them. If a filter leaves out some trials,
+the code lists the ones that remain. For a dataset you imported, replace the
+placeholder file paths with your own. A note names what the code can't repeat,
+such as a drift correction or fixations you selected in the figure.</p>
+<p>The Python code calls <a href="../../api/#export-bundles"><code>export_bundle</code></a> and the
+command is <a href="../../cli/#export"><code>scanpath-studio export</code></a>. The command loads
+the sample data, the example study and your own tables; a public dataset has
+Python code only. To save figures one at a time instead, loop over the trial list.</p>
 <details class="example">
 <summary>Python: one HTML figure per trial</summary>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>

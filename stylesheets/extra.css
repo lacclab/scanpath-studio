@@ -106,6 +106,17 @@
   overflow-wrap: anywhere;
 }
 
+/* A field's name wraps, and its column names take the rest of the width. */
+.md-typeset .sps-column-table td:first-child {
+  white-space: normal;
+  width: 32%;
+}
+
+.md-typeset .sps-column-table td:nth-child(2) {
+  white-space: nowrap;
+  width: 1%;
+}
+
 /* The `render` flag under an option's name, as its secondary label. */
 .md-typeset .sps-option-table td:first-child br + code,
 .md-typeset .sps-option-table td:first-child br ~ code {

@@ -21,4 +21,4 @@ Large bundles are kept on temporary disk and download as one ZIP in a new tab. K
 
 Keep each trial's `plot_config.json` for the design, `README.md` for the build details and `index.csv` for the file list and failures. Keep your original data and record its version and the selected trial filters separately.
 
-For a [scripted batch](https://lacclab.github.io/scanpath-studio/guides/exporting/#batch-pattern), use the Python recipe in Export and share.
+To run the same export from a script, copy **Code for this bundle** below **Preview bundle contents**. [Code for a bundle](https://lacclab.github.io/scanpath-studio/guides/exporting/#code-for-a-bundle) says what it includes.

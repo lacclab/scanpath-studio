@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI or Pupil Labs, with fixations, word boxes and raw gaze, or open a public reading corpus.">
+        <meta name="description" content="Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI, Pupil Labs, OGAMA or popEye, with fixations, word boxes and raw gaze, or open a public reading corpus.">
       
       
       
@@ -16,14 +16,14 @@
         <link rel="prev" href="../scanpath-visualization/controls/">
       
       
-        <link rel="next" href="public-datasets/">
+        <link rel="next" href="column-names/">
       
       
         
       
       
       <link rel="icon" href="../../assets/icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -61,7 +61,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/theme.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -73,7 +73,7 @@
   
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Load eye-tracking data - Scanpath Studio" />
-<meta property="og:description" content="Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI or Pupil Labs, with fixations, word boxes and raw gaze, or open a public reading corpus." />
+<meta property="og:description" content="Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI, Pupil Labs, OGAMA or popEye, with fixations, word boxes and raw gaze, or open a public reading corpus." />
 <meta property="og:image" content="https://lacclab.github.io/scanpath-studio/assets/images/social/guides/loading-data/index.png" />
 <meta property="og:image:type" content="image/png" />
 <meta property="og:image:width" content="1200" />
@@ -81,7 +81,7 @@
 <meta property="og:url" content="https://lacclab.github.io/scanpath-studio/guides/loading-data/" />
 <meta property="twitter:card" content="summary_large_image" />
 <meta property="twitter:title" content="Load eye-tracking data - Scanpath Studio" />
-<meta property="twitter:description" content="Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI or Pupil Labs, with fixations, word boxes and raw gaze, or open a public reading corpus." />
+<meta property="twitter:description" content="Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SMI, Pupil Labs, OGAMA or popEye, with fixations, word boxes and raw gaze, or open a public reading corpus." />
 <meta property="twitter:image" content="https://lacclab.github.io/scanpath-studio/assets/images/social/guides/loading-data/index.png" />
 </head>
   
@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.53.0</strong>
+      <strong>Stable documentation &middot; v0.54.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1464,6 +1464,8 @@
       
         
       
+        
+      
     
     
     
@@ -1514,6 +1516,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="column-names/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Column names
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -2412,6 +2442,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Draw a scanpath">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#draw-several-trials" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Draw several trials
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -2436,6 +2483,39 @@
     <span class="md-ellipsis">
       
         Files and units
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#text-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Text files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#r-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R data files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cleaning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Missing values and repeated rows
       
     </span>
   </a>
@@ -2491,6 +2571,17 @@
   
     <nav class="md-nav" aria-label="Load and inspect in code">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ids-in-file-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IDs in the file names
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#add-a-dataset-from-a-script" class="md-nav__link">
@@ -2638,13 +2729,12 @@ sample data.</p>
 <ul>
 <li><strong>Example study</strong> is generated data by six fictional readers. No real person's eye movements are in it; the app makes it up, the same way every time, so you can try every page on a small complete study. Three readers have English as their first language (L1) and three as their second (L2). Each reads four short texts, three in English and one in Hebrew that reads right to left, either for comprehension or skimming. Each reading is a passage screen followed by a question screen on a 1920×1080 screen, with 500 Hz gaze samples. One reading has a blink and another drifts slowly down the screen. The columns <code>reader_group</code>, <code>condition</code>, <code>text_title</code> and <code>text_language</code> carry the design, and the Words table brings its own reading measures. A link opens it with <code>?source=example</code>, the CLI with <code>--example</code> and Python with <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_example_data&lt;/span&gt;" href="../../api/#scanpath_studio.api.load_example_data"><code>load_example_data</code></a>.</li>
 <li><strong>Sample data</strong> includes 24 readings by two L1 English readers of the same 12 paragraphs, from <a href="public-datasets/">OneStop</a>. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 7 MB) from <strong>Dataset library</strong> the first time it is opened; <strong>Select dataset</strong> lists it once it is on your computer.</li>
-<li>Any <strong>Example study</strong> reading also opens as a drawing you can edit. With
-  Example study open, go to <strong>Data Management</strong> and click <strong>Draw this reading</strong>
-  beside its name: the drawing editor opens on the reading selected in the
-  Scanpath View, its passage laid out as the reader saw it, with their
-  fixations. You can change the text, move a fixation or add a visit, and
-  <strong>Save dataset</strong> saves your version as a dataset of its own. In the drawing
-  editor, <strong>Start from an Example study reading</strong> loads any other reading;
+<li>To edit an <strong>Example study</strong> reading, select it in Scanpath View and choose
+  <strong>+ → Draw this reading</strong>. The same action appears beside the dataset name in
+  <strong>Data Management</strong>. The editor opens the passage with the reader's fixations.
+  You can change the text, move a fixation or add a visit. <strong>Save dataset</strong>
+  creates a dataset of your own. In the drawing editor, <strong>Start from an
+  Example study reading</strong> lets you load another reading.
   <strong>Undo</strong> brings back the draft it replaced. In Python,
   <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;example_reading_draft&lt;/span&gt;" href="../../api/#scanpath_studio.api.example_reading_draft"><code>example_reading_draft</code></a> gives
   the same draft as JSON, which the CLI's <code>--authoring</code> renders.</li>
@@ -2656,19 +2746,71 @@ sample data.</p>
   <a href="public-datasets/">Public datasets</a> for what each one holds.</li>
 </ul>
 <h3 id="draw-a-scanpath">Draw a scanpath<a class="headerlink" href="#draw-a-scanpath" title="Permanent link">&para;</a></h3>
-<p>Choose <strong>+ → Draw a scanpath</strong>, then type your passage. In <strong>Draw</strong> mode, click
-the words in reading order. Click a word twice for two visits, or click the
-space between words for a fixation without a target. For a regular sequence,
-<strong>Reset to one fixation per word</strong> places a 220 ms fixation on each word.</p>
-<p>Use <strong>Select &amp; move</strong> to drag a marker. The <strong>Fixation</strong> list lets you select
-visits that land on top of one another. Change <strong>Duration (ms)</strong> and use
-<strong>Play preview</strong> to check the timing. The <strong>Fixation table</strong> also accepts
-keyboard edits. Leaving both coordinates empty places the fixation at the
-center of its target word.</p>
-<p><strong>Save dataset</strong> opens the figure. To revise it, go to <strong>Data Management</strong> and
-click <strong>Edit drawing</strong> beside its name. <strong>Save changes</strong> updates the drawing, and <strong>Save as
-copy</strong> keeps a separate version. For another computer, download the editable
-draft from <strong>Share</strong> and open it with <strong>Load a saved draft</strong> in the drawing editor.</p>
+<p>Choose <strong>+ → Draw a scanpath</strong> and click <strong>Try a sentence</strong>. Click the first
+word, the third word, then the first again. Each click adds a fixation,
+a pause in the reader's gaze. <strong>Play preview</strong> shows the three visits in order.
+For your own drawing, open <strong>Text</strong>, paste a passage into <strong>Stimulus text</strong> and press
+Tab. You can also draw without text. Editing the passage keeps any fixations
+you've already placed.</p>
+<ul>
+<li>In <strong>Draw</strong> mode, click a word to add a fixation, or click between words
+  for a fixation without a target. With the keyboard, tab to the first word,
+  use the left and right arrow keys to move between words and press Enter to
+  add a fixation.</li>
+<li><strong>Add one fixation per word</strong> places a 220 ms fixation at the center of
+  every word. When you already have a path, <strong>Reset to one fixation per word</strong>
+  replaces it. <strong>Clear fixations</strong> removes the path and keeps the passage.
+  <strong>Undo</strong> restores the previous drawing after either action.</li>
+<li>An existing path opens in <strong>Select &amp; move</strong>. Click a marker to select it.
+  The orange outline shows its <strong>Target word</strong>, even if you drag the marker
+  elsewhere. Use the <strong>Fixation</strong> list to select overlapping visits and
+  <strong>Duration (ms)</strong> to adjust their timing. Choose <strong>Draw</strong> to add more visits.</li>
+<li>To set the duration as you draw, hold on a word or an empty spot until
+  <strong>220 ms</strong> appears. Drag right or up to lengthen the fixation, left or down
+  to shorten it. Release to place the marker where you first pressed.</li>
+<li>To adjust an existing fixation in either mode, hold the marker until its
+  duration appears, then drag the same way. The marker stays in place.
+  Press Escape to cancel a drag or <strong>Undo</strong> to reverse it after release.</li>
+<li>Under <strong>Fixations</strong>, select a row to find its marker. Selecting a marker
+  on the canvas also selects its row. For exact coordinates or changes to
+  reading order, choose <strong>Edit rows</strong>. Leave both coordinates blank to center
+  a fixation on its target word.</li>
+<li><strong>Words</strong> shows how often you visited each word and the total time in
+  milliseconds. Select a word to see its box, line and assigned fixations.
+  In <strong>Select &amp; move</strong>, you can also click the word on the
+  canvas. Choose a fixation number to jump to that visit. <strong>Assign to
+  fixation</strong> changes the selected marker's target and keeps its position.</li>
+</ul>
+<p>Right-click a fixation to edit its duration, copy its values, replay from
+that visit or delete it. Right-click a word to add a visit or assign it to
+the selected fixation without moving the marker. Right-click empty space to
+add a fixation without a target or move the selected one there. You can also
+touch and hold, then release without dragging, or press <span class="keys"><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-f10">F10</kbd></span> on a
+focused word or marker. Press
+Escape to close the menu without changing the selection.</p>
+<p><strong>Layers</strong> shows or hides the lines between fixations (saccades), fixation
+numbers and word boxes. These choices affect only the editor.</p>
+<h4 id="draw-several-trials">Draw several trials<a class="headerlink" href="#draw-several-trials" title="Permanent link">&para;</a></h4>
+<p>Use <strong>Trial details</strong> to name a reading, set its participant ID or record a
+condition. <strong>Add trial</strong> lets you reuse the passage with an empty path, copy
+the passage and fixations, or start with a new passage. For example, to draw
+another reader's path over the same text, choose <strong>Same passage, empty path</strong>
+and enter the second participant's ID.</p>
+<p>Switch trials above the canvas. Each has its own undo history. If you edit a
+shared passage, only the current trial's text changes. <strong>Review</strong> lists the
+trials and their fixation counts. To save the dataset, give every trial at
+least one fixation and every fixation a position or a valid target word.</p>
+<p><strong>Close</strong> keeps a new draft in the current session. Choose <strong>+ → Resume
+drawing</strong> to continue. <strong>Save dataset</strong> opens the current trial in Scanpath
+View. To revise the dataset, click <strong>Edit drawing</strong> beside its name in
+Scanpath View or Data Management. <strong>Save changes</strong> updates the dataset.
+If you remove a saved trial or change its participant ID, use <strong>Save as copy</strong>
+to keep the original readings and their annotations together.</p>
+<p>To continue on another computer, choose
+<strong>Download draft (JSON)</strong> in the editor or download the draft from <strong>Share</strong>.
+Open the file under <strong>Text → Load a saved draft</strong>. The file keeps all trials,
+including unfinished ones. Studio still opens older drawings. Drafts with
+multiple trials or custom trial details need a version that supports them.</p>
 <h2 id="what-your-data-needs">What your data needs<a class="headerlink" href="#what-your-data-needs" title="Permanent link">&para;</a></h2>
 <p>Start with a Fixations, Words or Raw gaze table. You can add the other tables
 whenever you need them.</p>
@@ -2711,38 +2853,98 @@ the Arabic word on the second line.</p>
 </tr>
 </tbody>
 </table>
-<p>The app recognizes column names from common eye-tracker exports. Check the
-mapping when you import. To keep condition labels and other columns, pick them
+<p>The app recognizes column names from common eye-tracker exports.
+<a href="column-names/">Column names</a> lists them for each field, and which fields are
+required. Check the mapping when you import. To keep condition labels and other columns, pick them
 under <strong>Extra fields to keep</strong>. You can filter, sort and group trials by any
 metadata field.</p>
+<p>In a <strong>Trials</strong> metadata table, a row applies to everyone with the same
+trial ID by default. If a row describes one reader’s trial, choose the
+reader column under <strong>Participant ID for this trial (optional)</strong>. The app
+then matches both IDs.</p>
 <h3 id="tables">Files and units<a class="headerlink" href="#tables" title="Permanent link">&para;</a></h3>
 <ul>
-<li>CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files</li>
-<li>Positions in pixels</li>
+<li>CSV, TSV, TXT, DAT, Parquet, Feather, Excel, R data (<code>.rda</code>, <code>.RData</code>,
+  <code>.rds</code>), or a ZIP of these files. When a text file's columns, letters or
+  column names come out wrong, see <a href="#text-files">Text files</a>. For a file saved
+  from R, see <a href="#r-files">R data files</a>.</li>
+<li>Positions in pixels. Positions recorded as fractions of the screen, such
+  as Gazepoint's <code>FPOGX</code>/<code>FPOGY</code> or Pupil Labs' normalized positions, are
+  scaled to the screen under <strong>Recording setup</strong>, or to 2560 × 1440 px when
+  none is given; the import says which. Pupil Core's <code>norm_pos_y</code> counts up from
+  the bottom of the screen, so it is also turned over. When the dataset also has word boxes
+  in pixels, give the real resolution so the two line up. In code, pass
+  <code>screen_size=(1920, 1080)</code> to <code>load_scanpath_data</code> or <code>load_raw_gaze</code> (or
+  <code>screen_size</code> in the column mapping); on the command line, <code>--screen-size
+  1920x1080</code> (<code>render</code> also reads <code>--canvas</code>).</li>
 <li>Times in milliseconds. A time column whose header names its unit, such as
-  <code>[s]</code>, <code>[μs]</code> or <code>[ns]</code>, is converted. For a column whose header doesn't,
-  pick its unit in the box under the column on the import screen, such as
-  <strong>In seconds</strong>. The unit is saved with the dataset.</li>
+  <code>[s]</code>, <code>[μs]</code> or <code>[ns]</code>, is converted, and the field says so under the
+  column. For a column whose header doesn't, pick its unit under the table's
+  <strong>More fields</strong> on the import screen, such as <strong>Seconds</strong>. The unit is saved
+  with the dataset. The import warns when fixation start times and durations
+  don't seem to share a unit, as in older Tobii Pro Lab exports, whose
+  <code>Recording timestamp</code> is in microseconds.</li>
+<li>Choose the <strong>Trial ID</strong> columns that distinguish trials within a participant.
+  For example, when trial numbers restart each session, map session and trial
+  number together, in the same order in every table. Studio uses that choice
+  as given. A label such as <code>T_r2</code> is an ordinary ID.</li>
+<li>A blank duration stays blank, including in exports. A recorded zero stays
+  zero. If a reading has only some start times, the rows keep their input
+  order. A replay asks before it estimates the missing ones, only to play
+  them. Tables and exports leave them blank.</li>
 <li>Fixations without durations, such as a model's predicted scanpath: leave
   <strong>Duration (ms)</strong> empty. Fixations then draw at one size, the heatmap counts
-  fixations, and the replay gives each fixation 250 ms. Duration measures are
+  fixations, and a replay with estimated times gives each fixation 250 ms. Duration measures are
   left empty, while counts, skips, regressions and landing positions are
   still computed.</li>
-<li>Fixations with a word ID and no x/y are drawn at the center of their word.
+<li>A table that holds more than fixations, such as an export with one row per
+  gaze sample or one per eye event: map <strong>Event type</strong> (under the table's
+  <strong>More fields</strong> unless it was detected) to the column that
+  names each row's event (Tobii Pro Lab's <code>Eye movement type</code>, SMI BeGaze's
+  <code>Category</code>). Only the rows that name a fixation (<code>Fixation</code>, or <code>0</code>) are
+  read, and with <strong>Fixation ID</strong> mapped too, the rows that share one
+  fixation ID, duration and position are read as one fixation. The import,
+  and <code>scanpath-studio check</code>, say how many rows it left out.</li>
+<li>A recording that names each fixation's eye (a binocular EDF, SMI BeGaze's
+  <code>Eye L/R</code>, an <code>EYE_USED</code> column) keeps both eyes. When a reading has both,
+  <strong>Eye</strong> in the trial filter panel (Both, Left, Right) reads one eye's
+  fixations and samples of the dataset in every view, numbered 1, 2, … again;
+  Both reads the two as one sequence in time order. The same choice is <code>eye=</code>
+  in a link, <code>--eye</code> on <code>render</code>, <code>export</code>, <code>analyze</code> and <code>open</code>, and <code>eye=</code> on
+  <code>load_scanpath_data</code> and <code>load_raw_gaze</code> (or <code>choose_eye</code> on tables already
+  loaded) in Python. Eye columns read as <code>L</code> and <code>R</code> whatever their spelling.</li>
+<li>A word box can supply either missing coordinate for display. An existing
+  coordinate stays where it was recorded. Both missing coordinates put the
+  fixation at the center of the word. Exports keep the recorded coordinates.
   To place each one where it landed in the word, map <strong>Landing letter</strong> (1 is
   the word's first letter) or <strong>Landing offset (px)</strong> (from the word box's
-  left edge). A blank or out-of-word value uses the center, and the import
+  left edge), under the table's <strong>More fields</strong>. A blank or out-of-word value uses the center, and the import
   says how many did.</li>
 <li>Word boxes as <code>x/y/width/height</code> or EyeLink's <code>IA_LEFT/RIGHT/TOP/BOTTOM</code></li>
-<li>Word IDs as numbers, or as text such as <code>w1</code>. Text IDs must match exactly in
-  the Fixations and Words tables. With text IDs, the order of the rows in the
-  Words table sets the word order.</li>
+<li>Raw gaze from a sample report with a column per eye and one for the
+  binocular average, such as EyeLink's <code>AVERAGE_GAZE_X</code>, <code>LEFT_GAZE_X</code> and
+  <code>RIGHT_GAZE_X</code>: the average is mapped when it holds values, otherwise the
+  eye that was recorded. A <code>.</code> in a number column reads as a missing sample.</li>
+<li>Leave <strong>Word order</strong> on <strong>Automatic</strong> to use numeric Word IDs as positions.
+  In a mixed column such as <code>w1</code> and <code>2</code>, automatic mode reads the number and
+  leaves the text ID blank. For a column of text IDs only, the order of rows
+  in the Words table sets their positions.</li>
+<li>Choose <strong>Row order</strong> to keep every Word ID as a label and follow the Words
+  table from top to bottom. Or choose a column with a distinct whole-number
+  position for each word on the screen. Both choices match fixation IDs by
+  their original spelling. For example, when the rows list 10, 30 and 20,
+  <strong>Row order</strong> counts the movement from 30 to 20 as forward.</li>
 <li>Several files for one table, such as one file per trial, are stacked into
   one table, with each file's name in a <code>source_file</code> column. When an ID is
-  only in the file name, use <strong>Derive columns from text</strong> to extract it into a
+  only in the file name, use <strong>Extract IDs from file names or columns</strong> to extract it into a
   column you can map. When you click <strong>Apply</strong>, a derived column named like an
   ID, such as <code>participant</code>, <code>trial</code> or <code>stimulus</code>, fills that ID field if it
-  is empty.</li>
+  is empty. With no Participant ID mapped, Fixations or Raw gaze files that
+  hold the same trial are read as one participant, and the import says so.
+  Some exports (Gazepoint's) name the participant only in the file name: map
+  Participant ID to <code>source_file</code>, or derive it from part of the name. In
+  code, the loaders' <code>derive=</code> and the CLI's <code>--derive</code> do the same
+  (<a href="#ids-in-file-names">below</a>).</li>
 <li>Trial and Text IDs are matched exactly, so spell them the same way in both
   tables, including upper and lower case. The import screen says when they
   differ only in case.</li>
@@ -2754,17 +2956,88 @@ metadata field.</p>
 <li>Words tables with one box per character, as in Chinese or Japanese: turn on
   <strong>Merge character boxes into word boxes</strong>. The import screen suggests it
   when a word's rows are at different positions. On a dataset that kept a
-  copy of its files, <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> can turn it on or off.</li>
+  copy of its files, <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> can turn it on or off.
+  In code, pass <code>merge_character_boxes=True</code> (<code>--merge-character-boxes</code>).</li>
 </ul>
+<h3 id="text-files">Text files<a class="headerlink" href="#text-files" title="Permanent link">&para;</a></h3>
+<p>Commas, tabs, semicolons, vertical bars and spaces between columns are
+recognized. When the first rows look wrong, open <strong>File format</strong> under the
+upload and watch the preview change as you set:</p>
+<ul>
+<li><strong>Columns are separated by</strong>: the character between two columns. <strong>Spaces</strong>
+  is any number of spaces, as R's <code>write.table</code> writes.</li>
+<li><strong>Text encoding</strong>: a file that isn't UTF-8 is read as Western European, and
+  the import says so. Choose the encoding when letters look wrong, such as
+  Hebrew (Windows-1255) for Hebrew words that read <code>ñôø</code>.</li>
+<li><strong>First row has the column names</strong>: turn it off for a file that starts with
+  data. The columns are then named <code>column_1</code>, <code>column_2</code> and so on for you to
+  map. The import suggests this when the column names are numbers.</li>
+</ul>
+<p>In code, pass <code>delimiter=</code>, <code>encoding=</code> or <code>header=False</code> to
+<code>load_scanpath_data</code>, <code>load_raw_gaze</code> or <code>add_dataset</code>; on the command line,
+<code>--delimiter</code>, <code>--encoding</code> or <code>--no-header</code>. When only one table needs a
+setting, put it in that table's mapping: <code>{"encoding": "cp1255"}</code>,
+<code>{"delimiter": "space"}</code> or <code>{"first_row_names": false}</code>.</p>
+<h3 id="r-files">R data files<a class="headerlink" href="#r-files" title="Permanent link">&para;</a></h3>
+<p>Upload an <code>.rda</code>, <code>.RData</code> or <code>.rds</code> file as it is, or give its path in code or
+on the command line. Factors are read as their labels. R's own row names are not
+read, and columns that hold lists or matrices are left out, which the import
+says.</p>
+<p>A file can hold more than one table, such as a saved workspace. The Fixations
+row then reads the table that looks like fixations and the Words row the one
+with word boxes, so add the same file to both rows. Raw gaze and metadata read
+the table that is neither. The import says which table it read and which it left
+out. When two could be meant, such as <code>fixations</code> and <code>fixations_clean</code>, it asks
+you to save the one you need by itself:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">saveRDS</span><span class="p">(</span><span class="n">fixations</span><span class="p">,</span><span class="w"> </span><span class="s">"fixations.rds"</span><span class="p">)</span>
+</code></pre></div>
+<p>A list of tables with the same columns, such as one per participant, is read as
+one table, with each table's name in the <code>source_file</code> column. When you add
+several such files, the file's name comes first: <code>monday/en_1</code>. In a ZIP
+that also holds CSV files, an R file is read only when none of those is the
+table being read.</p>
+<p>The columns of <a href="https://github.com/sascha2schroeder/popEye">popEye</a>'s fixation
+report map themselves: <code>uniform_id</code> or <code>subid</code>, <code>trialid</code>, <code>itemid</code> (the text),
+<code>fixid</code>, <code>start</code>, <code>dur</code>, <code>xs</code>, <code>ys</code> and <code>ianum</code> (the word). <code>xs</code> and <code>ys</code> are the
+positions as recorded. To see popEye's drift-corrected positions instead, map X
+and Y to <code>xn</code> and <code>yn</code>.</p>
+<h3 id="cleaning">Missing values and repeated rows<a class="headerlink" href="#cleaning" title="Permanent link">&para;</a></h3>
+<p>Blank cells, <code>.</code> and <code>NA</code> in a number column are read as missing. Many tables
+also write a number for "no value", such as <code>-99</code>. When a number column repeats
+one, the import names it and offers <strong>Read -99 as missing</strong>. To list codes
+yourself, use <strong>Missing-value codes</strong> under the table's <strong>More fields</strong>. Codes
+apply to number columns only. Word text and participant, trial, text and screen
+IDs are left alone.</p>
+<p>When rows are exact copies of earlier ones, each copy adds to reading times and
+counts. The import says how many there are, and <strong>Remove repeated rows</strong> leaves
+them out. Two rows are copies when they agree in every column the dataset
+reads. Two real fixations can agree in place and duration, so a Fixations table
+needs a <strong>Timestamp</strong> or a <strong>Fixation ID</strong> for its copies to be removed. Without
+either, the import only says how many rows are alike.</p>
+<p><span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> can change both for a dataset that kept a copy
+of its files. In code, pass <code>missing_codes=[-99]</code> and <code>drop_repeated_rows=True</code>;
+on the command line, <code>--missing-code -99</code> and <code>--drop-repeated-rows</code>. For one
+table only, put <code>"missing_codes": [-99]</code> or <code>"drop_repeated_rows": true</code> in its
+mapping. Setup files hold all of these settings.</p>
 <h3 id="multipart-logical-trials">Trials over several screens<a class="headerlink" href="#multipart-logical-trials" title="Permanent link">&para;</a></h3>
 <p>Map the <strong>Screen ID</strong> field in your tables. A column named <code>screen_index</code> sets
 the order of the screens. Without one, the screens are ordered by where they
 first appear, using the Fixations table if available. The app draws one
 screen at a time.</p>
+<p>A screen can be in one table only, such as a question screen nobody made word
+boxes for. It loads with what it has, and the import names it. When no screen
+is in both tables, check that <strong>Screen ID</strong> is mapped to the same screens.</p>
 <h3 id="reading-measures">Reading measures<a class="headerlink" href="#reading-measures" title="Permanent link">&para;</a></h3>
 <p>Corpus Analysis uses the per-word reading measures in your Words table, such as
 first fixation duration or total fixation duration. Map them when you import.
-EyeLink's <code>IA_*</code> columns are detected.</p>
+EyeLink's <code>IA_*</code> columns are detected, and so are
+<a href="column-names/#reading-measures">other common names</a>.</p>
+<p><strong>Skip rate</strong> counts the words your skip column flags. In EyeLink's <code>IA_SKIP</code>,
+that is every word not fixated on the first pass, including one the reader came
+back to later. <strong>Total skip rate</strong> counts only the words never fixated. The app
+takes it from the fixation count, or from the total fixation duration where a
+count is missing. When you map either one, it replaces a column of your own
+named <code>total_skip_flag</code>.</p>
 <h2 id="add-your-own-data">Add your own data<a class="headerlink" href="#add-your-own-data" title="Permanent link">&para;</a></h2>
 <p>For a walkthrough inside the import wizard, choose <strong>Setup help → Show setup guide</strong>.</p>
 <ol>
@@ -2773,7 +3046,8 @@ EyeLink's <code>IA_*</code> columns are detected.</p>
 <li>Under <strong>Recording setup</strong>, enter the <strong>Screen</strong>, <strong>Monitor width</strong> and
    <strong>Text size</strong> if you know them.</li>
 <li>Optionally, in the desktop app or a local install, attach the stimulus
-   images from a folder.</li>
+   images: type their path in <strong>Image files</strong>, with the part that changes as
+   a field name in braces, such as <code>/path/to/images/{text_id}.png</code>.</li>
 <li>Click <span class="sps-icon" data-icon="check" aria-hidden="true"></span> <strong>Add dataset</strong>, then <span class="sps-icon" data-icon="route" aria-hidden="true"></span> <strong>Open in
    Scanpath View</strong> to see its first trial. You can also open the figure from
    <strong>Data Management → Current dataset</strong>.</li>
@@ -2782,10 +3056,45 @@ EyeLink's <code>IA_*</code> columns are detected.</p>
 plot. This count includes positions recovered from matching word boxes. Review
 the X and Y mappings or use <strong>Open tables</strong> after import to inspect the rows.
 You can still use a chart such as duration by fixation index without positions.</p>
-<p>To import similar files again, click <span class="sps-icon" data-icon="download" aria-hidden="true"></span> <strong>Download setup file</strong>
-before <strong>Add dataset</strong>. Next time, choose <strong>Start from</strong> → <strong>A setup file</strong> and
-upload your tables: the column mapping, derived columns, character-box merge
-and recording setup are filled in.</p>
+<p>To reuse a mapping, choose <strong>Start from</strong> → <strong>A dataset you added</strong>, select
+the dataset and click <strong>Copy column mapping</strong>. You can do this before or after
+uploading your tables. Your recording setup and other import choices stay the
+same. Check any columns the app couldn't match and adjust the fields before
+clicking <strong>Add dataset</strong>. <strong>Undo</strong> restores the previous mapping.</p>
+<p>Use <strong>Copy its setup</strong> to copy the recording setup, extra fields, column
+derivation and character-box merge setting as well. To reuse a setup on
+another computer, click <span class="sps-icon" data-icon="download" aria-hidden="true"></span> <strong>Download setup file</strong> before
+<strong>Add dataset</strong>. On the other computer, choose <strong>Start from</strong> → <strong>A setup
+file</strong> and upload the setup file and your tables. A script or the command
+line reads the same file: it loads your tables with its mapping, column
+derivation, extra fields and character-box merge.</p>
+<details class="example">
+<summary>Python and CLI</summary>
+<div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">Python</label><label for="__tabbed_1_2">CLI</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_scanpath_data</span><span class="p">(</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="s2">"ia_report.csv"</span><span class="p">,</span> <span class="s2">"fixation_report.csv"</span><span class="p">,</span> <span class="n">setup_file</span><span class="o">=</span><span class="s2">"setup.json"</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="p">)</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">sps</span><span class="o">.</span><span class="n">add_dataset</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"ia_report.csv"</span><span class="p">,</span> <span class="n">setup_file</span><span class="o">=</span><span class="s2">"setup.json"</span><span class="p">)</span>
+</code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia_report.csv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--fixations<span class="w"> </span>fixation_report.csv<span class="w"> </span>--setup-file<span class="w"> </span>setup.json<span class="w"> </span>-o<span class="w"> </span>pilot.html
+</code></pre></div>
+</div>
+</div>
+</div>
+<p>A mapping you pass (<code>word_schema=</code>, <code>--word-schema</code>, …) replaces the file's
+for that table, and fields the file leaves out are detected as on the
+import screen. Its column derivation runs before your own <code>derive=</code>
+rules. Positions recorded as fractions of the screen are scaled to the
+screen it states, unless you give <code>screen_size=</code> / <code>--screen-size</code>, and
+<code>add_dataset</code>, <code>render</code> and <code>export</code> draw on that screen when you give no
+<code>canvas_size=</code> / <code>--canvas</code>. Kept fields are kept from
+whichever table has them.</p>
+</details>
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../../assets/workflows/add-your-data_poster.webp" data-autoplay
        aria-label="Importing a Fixations table and a Words table">
@@ -2797,17 +3106,17 @@ and recording setup are filled in.</p>
 the app does.</p>
 <details class="example">
 <summary>Python and CLI</summary>
-<div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">Python</label><label for="__tabbed_1_2">CLI</label></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="__tabbed_2_1" name="__tabbed_2" type="radio" /><input id="__tabbed_2_2" name="__tabbed_2" type="radio" /><div class="tabbed-labels"><label for="__tabbed_2_1">Python</label><label for="__tabbed_2_2">CLI</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_scanpath_data</span><span class="p">(</span><span class="s2">"ia.csv"</span><span class="p">,</span> <span class="s2">"fixations.csv"</span><span class="p">)</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">sps</span><span class="o">.</span><span class="n">list_trials</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_scanpath_data</span><span class="p">(</span><span class="s2">"ia.csv"</span><span class="p">,</span> <span class="s2">"fixations.csv"</span><span class="p">)</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">sps</span><span class="o">.</span><span class="n">list_trials</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">))</span>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--list-trials
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--list-trials
 </code></pre></div>
 </div>
 </div>
@@ -2815,27 +3124,68 @@ the app does.</p>
 <p>For raw gaze, metadata and explicit column mappings, see the
 <a href="../../api/#load-your-data">loaders</a> and <a href="../../cli/#flags-input">CLI input options</a>.</p>
 </details>
+<h3 id="ids-in-file-names">IDs in the file names<a class="headerlink" href="#ids-in-file-names" title="Permanent link">&para;</a></h3>
+<p>When a participant or trial ID is only in the file names, such as one export
+per participant named <code>User 1_fixations.csv</code> and <code>User 1_all_gaze.csv</code>, make
+it a column with <code>derive=</code>, as <strong>Extract IDs from file names or columns</strong> does on the import
+screen. A regex's named groups become columns, read from each file's name
+(<code>source_file</code>) in the fixations and raw gaze; a table whose file names it
+matches none of is passed over. A Words file is often one for every reader,
+so a rule reads the Words table's names only when it names that table, as in
+<code>{"table": "words", "pattern": …}</code>. A derived column named like an ID fills that ID when the
+mapping leaves it empty, and any derived column can be named in a mapping.</p>
+<details class="example">
+<summary>Python and CLI</summary>
+<div class="tabbed-set tabbed-alternate" data-tabs="3:2"><input checked="checked" id="__tabbed_3_1" name="__tabbed_3" type="radio" /><input id="__tabbed_3_2" name="__tabbed_3" type="radio" /><div class="tabbed-labels"><label for="__tabbed_3_1">Python</label><label for="__tabbed_3_2">CLI</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">pattern</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"(?P&lt;participant&gt;.+)_(fixations|all_gaze)$"</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_scanpath_data</span><span class="p">(</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="n">fixations</span><span class="o">=</span><span class="s2">"exports/*_fixations.csv"</span><span class="p">,</span> <span class="n">derive</span><span class="o">=</span><span class="n">pattern</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="p">)</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">raw_gaze</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_raw_gaze</span><span class="p">(</span><span class="s2">"exports/*_all_gaze.csv"</span><span class="p">,</span> <span class="n">derive</span><span class="o">=</span><span class="n">pattern</span><span class="p">)</span>
+</code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--fixations<span class="w"> </span><span class="s1">'exports/*_fixations.csv'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--raw-gaze<span class="w"> </span><span class="s1">'exports/*_all_gaze.csv'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>--derive<span class="w"> </span><span class="s1">'(?P&lt;participant&gt;.+)_(fixations|all_gaze)$'</span><span class="w"> </span>--list-trials
+</code></pre></div>
+</div>
+</div>
+</div>
+<p>A rule can also be a dict: <code>{"split": "_"}</code> splits the names into
+<code>source_file_1</code>, <code>source_file_2</code>, …, and <code>"table"</code> (<code>"words"</code>,
+<code>"fixations"</code> or <code>"raw_gaze"</code>), <code>"column"</code> and <code>"lower": True</code> set which
+table and column it reads and whether to lowercase the values. A list of
+rules applies them in order. On the CLI, <code>--derive-split _</code> splits, and
+<code>--derive</code> takes a rule as JSON. A second dataset compared with the
+first takes its own rules: <code>derive=</code> in its own loads, and
+<code>--compare-derive</code> / <code>--compare-derive-split</code> beside <code>--compare-words</code>
+(<code>--compare-derive-c</code> for C's dataset, <code>-d</code> for D's). Share → Code writes
+the rules of each dataset that used <strong>Extract IDs from file names or columns</strong>.</p>
+</details>
 <h3 id="add-a-dataset-from-a-script">Add a dataset from a script<a class="headerlink" href="#add-a-dataset-from-a-script" title="Permanent link">&para;</a></h3>
 <p>On your own computer, a script can add a dataset to the app's list. Use it to
 prepare the tables in code and then look at them in the app. Start the app
 afterwards and it opens on the new dataset. If the app is already open, reload
 its browser tab right away: changes you make in it before the reload are not
 saved.</p>
-<div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="__tabbed_2_1" name="__tabbed_2" type="radio" /><input id="__tabbed_2_2" name="__tabbed_2" type="radio" /><div class="tabbed-labels"><label for="__tabbed_2_1">Python</label><label for="__tabbed_2_2">CLI</label></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="4:2"><input checked="checked" id="__tabbed_4_1" name="__tabbed_4" type="radio" /><input id="__tabbed_4_2" name="__tabbed_4" type="radio" /><div class="tabbed-labels"><label for="__tabbed_4_1">Python</label><label for="__tabbed_4_2">CLI</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">sps</span><span class="o">.</span><span class="n">add_dataset</span><span class="p">(</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="s2">"Pilot 3"</span><span class="p">,</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">words</span><span class="o">=</span><span class="s2">"ia.csv"</span><span class="p">,</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">fixations</span><span class="o">=</span><span class="s2">"fixations.csv"</span><span class="p">,</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">),</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">sps</span><span class="o">.</span><span class="n">add_dataset</span><span class="p">(</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="s2">"Pilot 3"</span><span class="p">,</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">words</span><span class="o">=</span><span class="s2">"ia.csv"</span><span class="p">,</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">fixations</span><span class="o">=</span><span class="s2">"fixations.csv"</span><span class="p">,</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="n">canvas_size</span><span class="o">=</span><span class="p">(</span><span class="mi">1920</span><span class="p">,</span> <span class="mi">1080</span><span class="p">),</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="p">)</span>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
 </code></pre></div>
 </div>
 </div>
@@ -2852,14 +3202,14 @@ See <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol
 It names the dataset, the participant and trial, and the figure in
 <code>plot_scanpath</code>'s options or <code>render</code>'s flags. From the CLI, <code>open</code> opens it in
 your browser, and starts the app first if it isn't running.</p>
-<div class="tabbed-set tabbed-alternate" data-tabs="3:2"><input checked="checked" id="__tabbed_3_1" name="__tabbed_3" type="radio" /><input id="__tabbed_3_2" name="__tabbed_3" type="radio" /><div class="tabbed-labels"><label for="__tabbed_3_1">Python</label><label for="__tabbed_3_2">CLI</label></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="5:2"><input checked="checked" id="__tabbed_5_1" name="__tabbed_5" type="radio" /><input id="__tabbed_5_2" name="__tabbed_5" type="radio" /><div class="tabbed-labels"><label for="__tabbed_5_1">Python</label><label for="__tabbed_5_2">CLI</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">url</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">show_heatmap</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">url</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">app_link</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"p07"</span><span class="p">,</span> <span class="s2">"t12"</span><span class="p">,</span> <span class="n">show_heatmap</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap
 </code></pre></div>
 </div>
 </div>
@@ -2873,43 +3223,49 @@ settings it leaves out keep the values the app has. See
 way, with its annotations and metadata tables, as its <strong>Remove</strong> on the Data
 Management page does.</p>
 <h3 id="annotations-from-a-script">Annotations from a script<a class="headerlink" href="#annotations-from-a-script" title="Permanent link">&para;</a></h3>
-<p>A script can also read and write the favorites, tags and notes on a dataset
-you added. A quality-control script can tag the readings it flags, and
+<p>A script can also read and write the annotations on a dataset you added:
+favorites, tags and notes on trials, and flags and tags on fixations and words.
+A quality-control script can tag the readings it flags, and
 reviewers find them in the app with the tag filter. An analysis can read back
 what the reviewers marked.</p>
-<div class="tabbed-set tabbed-alternate" data-tabs="4:2"><input checked="checked" id="__tabbed_4_1" name="__tabbed_4" type="radio" /><input id="__tabbed_4_2" name="__tabbed_4" type="radio" /><div class="tabbed-labels"><label for="__tabbed_4_1">Python</label><label for="__tabbed_4_2">CLI</label></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="6:2"><input checked="checked" id="__tabbed_6_1" name="__tabbed_6" type="radio" /><input id="__tabbed_6_2" name="__tabbed_6" type="radio" /><div class="tabbed-labels"><label for="__tabbed_6_1">Python</label><label for="__tabbed_6_2">CLI</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">flags</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="p">{</span><span class="s2">"participant_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"p01"</span><span class="p">,</span> <span class="s2">"p02"</span><span class="p">],</span> <span class="s2">"trial_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"3"</span><span class="p">,</span> <span class="s2">"7"</span><span class="p">],</span> <span class="s2">"tags"</span><span class="p">:</span> <span class="s2">"Short"</span><span class="p">}</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="p">)</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">write_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="n">flags</span><span class="p">)</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">unknown</span><span class="p">)</span>  <span class="c1"># readings the dataset does not have, left out</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="n">marked</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">)</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="n">excluded</span> <span class="o">=</span> <span class="n">marked</span><span class="p">[</span><span class="n">marked</span><span class="p">[</span><span class="s2">"tags"</span><span class="p">]</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="k">lambda</span> <span class="n">tags</span><span class="p">:</span> <span class="s2">"To exclude"</span> <span class="ow">in</span> <span class="n">tags</span><span class="p">)]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="n">flags</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="p">{</span><span class="s2">"participant_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"p01"</span><span class="p">,</span> <span class="s2">"p02"</span><span class="p">],</span> <span class="s2">"trial_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"3"</span><span class="p">,</span> <span class="s2">"7"</span><span class="p">],</span> <span class="s2">"tags"</span><span class="p">:</span> <span class="s2">"Short"</span><span class="p">}</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="p">)</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">write_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="n">flags</span><span class="p">)</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">unknown</span><span class="p">)</span>  <span class="c1"># readings the dataset does not have, left out</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a>
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="n">marked</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">)</span>
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="n">excluded</span> <span class="o">=</span> <span class="n">marked</span><span class="p">[</span><span class="n">marked</span><span class="p">[</span><span class="s2">"tags"</span><span class="p">]</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="k">lambda</span> <span class="n">tags</span><span class="p">:</span> <span class="s2">"To exclude"</span> <span class="ow">in</span> <span class="n">tags</span><span class="p">)]</span>
+<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a>
+<a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">read_annotations</span><span class="p">(</span><span class="s2">"Pilot 3"</span><span class="p">,</span> <span class="s2">"fixations"</span><span class="p">)</span>  <span class="c1"># or "words"</span>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>flags.csv
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.csv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>flags.csv
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.csv
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--table<span class="w"> </span>fixations<span class="w"> </span>-o<span class="w"> </span>fixations.csv
 </code></pre></div>
 </div>
 </div>
 </div>
 <p>The table has one row per reading: <code>participant_id</code>, <code>trial_id</code>, <code>screen_id</code>
 for one screen of a trial recorded over several, and any of <code>favorite</code>, <code>tags</code>
-and <code>note</code>. In a CSV file, separate tags with <code>;</code>. The app's exported
+and <code>note</code>. A table with a <code>fixation_id</code> column (and <code>eye</code>) or a <code>word_id</code>
+column has one row per fixation or word instead, with <code>flagged</code> and <code>tags</code>. In a CSV file, separate tags with <code>;</code>. The app's exported
 <code>annotations.json</code> works too. If the file uses a newer format, the import preview
 shows a notice and scripts issue a warning. Both read the annotation fields they recognize.
 Writing adds a reading's tags to the ones it
 has, and a favorite or note you give replaces its own. Pass <code>mode="replace"</code>
-(<code>--replace</code>) to make the dataset's annotations exactly the ones given; it is
-refused when none of the given readings is in the dataset. A
-reading the dataset does not have is left out and listed. An app already open
+(<code>--replace</code>) to make the dataset's annotations exactly the ones given: a table
+of fixations or words replaces only those. It is refused when nothing given is in
+the dataset. A reading, fixation or word the dataset does not have is left out
+and listed. An app already open
 shows the new annotations once its browser tab is reloaded. See
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="../../api/#scanpath_studio.api.write_annotations"><code>write_annotations</code></a> for every option.</p>
 <h2 id="manage-datasets">Manage datasets<a class="headerlink" href="#manage-datasets" title="Permanent link">&para;</a></h2>
@@ -2922,8 +3278,22 @@ apply to these counts.</p>
 <p>Click a table name to jump to its rows. <strong>Tables</strong> shows fixations, words, raw
 gaze samples, participants, trials and texts on one page. When you attach a
 participant, trial or text metadata file, that table shows the complete file.</p>
-<p><strong>Annotations</strong> lets you review, import and export the
-dataset’s favorites, tags and notes. A script can read and write them too; see
+<p>Without a text metadata file, <strong>Texts</strong> has one row per text: its readers, its
+words (<em># Words</em>, the text as most of its readers saw it), the mean of each word
+feature over those words, and the text itself. <em>Mean word length (letters)</em> is
+counted from the words: letters in any script, without punctuation or digits. A
+feature your Words table brings, such as GPT-2 surprisal or word frequency, gets
+its own mean. When the texts have more than one screen, <strong>Screen</strong> limits the
+counts, the means and the text to one screen, such as the passage without the
+question after it. <code>scanpath-studio texts</code> and
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;texts_table&lt;/span&gt;" href="../../api/#scanpath_studio.api.texts_table"><code>texts_table</code></a> write the same table:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>scanpath-studio<span class="w"> </span>texts<span class="w"> </span>--example<span class="w"> </span>--screen<span class="w"> </span>passage<span class="w"> </span>-o<span class="w"> </span>texts.csv
+</code></pre></div>
+<p><strong>Annotations</strong> lists the dataset’s annotations in three tables: <strong>Trials</strong>
+(favorites, tags and notes), <strong>Fixations</strong> and <strong>Words</strong> (flags and tags; to add
+one, right-click a fixation or word in the figure). <strong>Export</strong> saves all of them
+as one JSON file, or a table as CSV, and <strong>Import</strong> reads each of these files
+back. A script can read and write them too; see
 <a href="#annotations-from-a-script">Annotations from a script</a>.</p>
 <p>To switch datasets, open <strong>Dataset library</strong>. Search by name or filter by
 source, then click a dataset to open its overview. <strong>Select dataset</strong> lists the
@@ -2933,7 +3303,11 @@ will reopen next time. On a local install, <strong>Dataset downloads</strong> li
 public datasets on disk and lets you choose where future downloads go.</p>
 <p>Use <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> to change its name, column mapping,
 recording setup or metadata, then click <span class="sps-icon" data-icon="check" aria-hidden="true"></span> <strong>Save changes</strong>.
-<strong>Download setup file</strong> saves the mapping, recording setup and character-box
+To reuse another imported dataset's mapping, open the dataset you want to
+change. Under <strong>Data tables &amp; column mapping</strong>, select the other dataset
+under <strong>Copy from</strong> and click <strong>Copy column mapping</strong>. Review the fields
+before saving. The source dataset stays unchanged.</p>
+<p><strong>Download setup file</strong> saves the mapping, recording setup and character-box
 merge, so you can apply them to similar data.</p>
 <p>A dataset keeps a copy of the files it was added from, whether it was added in
 the app, with <code>add_dataset</code> or with <code>scanpath-studio add</code>. So the editor offers
@@ -3024,13 +3398,13 @@ the export bundle include these references alongside the software citation.</p>
         
         
           
-          <a href="public-datasets/" class="md-footer__link md-footer__link--next" aria-label="Next: Public datasets">
+          <a href="column-names/" class="md-footer__link md-footer__link--next" aria-label="Next: Column names">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Public datasets
+                Column names
               </div>
             </div>
             <div class="md-footer__button md-icon">

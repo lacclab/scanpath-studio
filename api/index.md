@@ -18,71 +18,78 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 
 ## At a glance
 
-| Function                                                                                                      | What it does                                                                          |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **Load your data**                                                                                            |                                                                                       |
-| load_scanpath_data                                                                                            | Load and normalize a Words table, a Fixations table, or both.                         |
-| ScanpathData                                                                                                  | The `(words, fixations)` frames `load_scanpath_data` returns, with their names.       |
-| propose_schema                                                                                                | Find the column mapping auto-detection would use for a raw table.                     |
-| attach_stimulus_images                                                                                        | Fill `image_path` from a folder of stimulus images, on frames already loaded.         |
-| load_raw_gaze                                                                                                 | Load and normalize a raw, sample-level gaze table, for `raw_gaze=`.                   |
-| load_participant_metadata                                                                                     | Load a participant-level metadata table: one row per participant.                     |
-| load_trial_metadata                                                                                           | Load a trial-level metadata table: one row per trial.                                 |
-| load_text_metadata                                                                                            | Load a text-level metadata table: one row per text.                                   |
-| **Load the sample data, the example study and public datasets { #load-the-sample-data-and-public-datasets }** |                                                                                       |
-| load_sample_data                                                                                              | Load the sample data, normalized and ready to plot.                                   |
-| load_sample_raw_gaze                                                                                          | Load recorded EyeLink gaze samples for every reading in the sample data.              |
-| load_example_data                                                                                             | Load the example study: generated readings by fictional readers.                      |
-| load_example_raw_gaze                                                                                         | Load the example study's generated 500 Hz gaze samples.                               |
-| download_sample_data                                                                                          | Download the sample data unless it is already here; the folder holding it.            |
-| load_potec                                                                                                    | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                  |
-| load_onestop                                                                                                  | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                |
-| **Draw a scanpath**                                                                                           |                                                                                       |
-| build_authored_scanpath                                                                                       | Build normalized Words and Fixations frames from a hand-drawn scanpath.               |
-| load_authored_scanpath                                                                                        | Load a draft file as normalized Words and Fixations frames.                           |
-| example_reading_draft                                                                                         | One Example study reading's passage as a drawing draft.                               |
-| **Inspect**                                                                                                   |                                                                                       |
-| list_trials                                                                                                   | List every plottable trial: one row per participant and trial.                        |
-| list_parts                                                                                                    | List the ordered screens of multipart data, optionally for one trial.                 |
-| run_analysis_recipe                                                                                           | Recreate a corpus overview, per-word cohort profile or two-group difference profile.  |
-| **Plot**                                                                                                      |                                                                                       |
-| figure_from_settings                                                                                          | Draw the reading saved by Share → Settings file or an export bundle.                  |
-| plot_scanpath                                                                                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
-| animate_scanpath                                                                                              | Build the animated replay of one trial's scanpath, or of two to four on one clock.    |
-| compare_scanpaths                                                                                             | Build a figure comparing two to four scanpaths: the app's **Compare** mode.           |
-| CompareScanpath                                                                                               | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                 |
-| render_parent_trial                                                                                           | Render every screen of one multipart trial, each in its own coordinates.              |
-| plot_corpus_figure                                                                                            | Plot a corpus overview, profile, distribution or difference from a tidy table.        |
-| **Figure options**                                                                                            |                                                                                       |
-| figure_options                                                                                                | List figure options and their default values.                                         |
-| **Reproduce a figure in code**                                                                                |                                                                                       |
-| figure_code                                                                                                   | Write the API or CLI code that reproduces a figure.                                   |
-| **Save**                                                                                                      |                                                                                       |
-| save_figure                                                                                                   | Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.                    |
-| publication_figure                                                                                            | Prepare one Plotly figure to edit and export.                                         |
-| save_publication                                                                                              | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4. |
-| save_panel_proof                                                                                              | Save a split comparison as an SVG with its manuscript width in millimetres.           |
-| save_figure_layers                                                                                            | Save a scanpath figure as one file per layer, for editing.                            |
-| export_bundle                                                                                                 | Write many trials' figures and tables into one ZIP, as the app's Export bundle.       |
-| ExportOptions                                                                                                 | What an export bundle holds: the choices of the app's **Export bundle**.              |
-| AllTrials                                                                                                     | Every trial the bundle is given.                                                      |
-| OneTrial                                                                                                      | One participant's reading of one trial.                                               |
-| OneParticipant                                                                                                | Every trial one participant read.                                                     |
-| OneText                                                                                                       | Every reading of one text.                                                            |
-| **Recovery cache**                                                                                            |                                                                                       |
-| add_dataset                                                                                                   | Add a dataset to the app's dataset list from a script.                                |
-| app_link                                                                                                      | A link that opens the local app on a dataset, a reading and a figure.                 |
-| remove_dataset                                                                                                | Remove a dataset from the app's dataset list from a script.                           |
-| read_annotations                                                                                              | Read the favorites, tags and notes saved on a dataset's readings.                     |
-| write_annotations                                                                                             | Save favorites, tags and notes on a dataset's readings from a script.                 |
-| AnnotationsWriteResult                                                                                        | What write_annotations did.                                                           |
-| cache_status                                                                                                  | Describe the recovery cache a local run keeps, without launching the app.             |
-| clear_cache                                                                                                   | Delete the recovery cache.                                                            |
-| **Version and updates**                                                                                       |                                                                                       |
-| version_info                                                                                                  | Return version and installation details without a network request.                    |
-| check_for_updates                                                                                             | Check GitHub for a newer release.                                                     |
-| **Citation**                                                                                                  |                                                                                       |
-| cite                                                                                                          | Return a citation for Scanpath Studio and, optionally, a public corpus.               |
+| Function                                                                                                      | What it does                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Load your data**                                                                                            |                                                                                                                                                                                                                                                                                                                                             |
+| load_scanpath_data                                                                                            | Load and normalize a Words table, a Fixations table, or both.                                                                                                                                                                                                                                                                               |
+| ScanpathData                                                                                                  | The `(words, fixations)` frames `load_scanpath_data` returns, with their names.                                                                                                                                                                                                                                                             |
+| propose_schema                                                                                                | Find the column mapping auto-detection would use for a raw table.                                                                                                                                                                                                                                                                           |
+| attach_stimulus_images                                                                                        | Fill `image_path` from a folder of stimulus images, on frames already loaded.                                                                                                                                                                                                                                                               |
+| load_raw_gaze                                                                                                 | Load and normalize a raw, sample-level gaze table, for `raw_gaze=`.                                                                                                                                                                                                                                                                         |
+| choose_eye                                                                                                    | The rows of one eye, `"L"` or `"R"`, of a loaded fixations or raw gaze table that names each row's eye, its fixations numbered again 1, 2, … per reading.                                                                                                                                                                                   |
+| load_participant_metadata                                                                                     | Load a participant-level metadata table: one row per participant.                                                                                                                                                                                                                                                                           |
+| load_trial_metadata                                                                                           | Load a trial-level metadata table: one row per trial.                                                                                                                                                                                                                                                                                       |
+| load_text_metadata                                                                                            | Load a text-level metadata table: one row per text.                                                                                                                                                                                                                                                                                         |
+| **Load the sample data, the example study and public datasets { #load-the-sample-data-and-public-datasets }** |                                                                                                                                                                                                                                                                                                                                             |
+| load_sample_data                                                                                              | Load the sample data, normalized and ready to plot.                                                                                                                                                                                                                                                                                         |
+| load_sample_raw_gaze                                                                                          | Load recorded EyeLink gaze samples for every reading in the sample data.                                                                                                                                                                                                                                                                    |
+| load_example_data                                                                                             | Load the example study: generated readings by fictional readers.                                                                                                                                                                                                                                                                            |
+| load_example_raw_gaze                                                                                         | Load the example study's generated 500 Hz gaze samples.                                                                                                                                                                                                                                                                                     |
+| download_sample_data                                                                                          | Download the sample data unless it is already here; the folder holding it.                                                                                                                                                                                                                                                                  |
+| load_potec                                                                                                    | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                        |
+| load_onestop                                                                                                  | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                                                                                                                                                                                                                                                                      |
+| **Draw a scanpath**                                                                                           |                                                                                                                                                                                                                                                                                                                                             |
+| build_authored_scanpath                                                                                       | Build normalized Words and Fixations frames from a hand-drawn scanpath.                                                                                                                                                                                                                                                                     |
+| load_authored_scanpath                                                                                        | Load every trial in a drawing draft as normalized Words and Fixations.                                                                                                                                                                                                                                                                      |
+| example_reading_draft                                                                                         | One Example study reading's passage as a drawing draft.                                                                                                                                                                                                                                                                                     |
+| **Inspect**                                                                                                   |                                                                                                                                                                                                                                                                                                                                             |
+| list_trials                                                                                                   | List every plottable trial: one row per participant and trial.                                                                                                                                                                                                                                                                              |
+| list_parts                                                                                                    | List the ordered screens of multipart data, optionally for one trial.                                                                                                                                                                                                                                                                       |
+| texts_table                                                                                                   | The Texts table of 🗂️ Data Management, built from the recordings: one row per text, with its readers (*# Participants*), its words (*# Words*), the mean of each word feature over those words (*Mean word length (letters)*, counted from the words, and any feature the words bring, such as *Mean GPT-2 surprisal*) and the text itself. |
+| run_analysis_recipe                                                                                           | Recreate a corpus overview, text characteristics, per-word cohort profile, measure vs feature table or two-group word profile.                                                                                                                                                                                                              |
+| combine_datasets                                                                                              | Stack several datasets into one pool to compare, as Corpus Analysis' Groups → **Compare with datasets** stacks them.                                                                                                                                                                                                                        |
+| **Plot**                                                                                                      |                                                                                                                                                                                                                                                                                                                                             |
+| figure_from_settings                                                                                          | Draw the reading saved by Share → Settings file or an export bundle.                                                                                                                                                                                                                                                                        |
+| plot_scanpath                                                                                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.                                                                                                                                                                                                                                                                 |
+| animate_scanpath                                                                                              | Build the animated replay of one trial's scanpath, or of two to four on one clock.                                                                                                                                                                                                                                                          |
+| compare_scanpaths                                                                                             | Build a figure comparing two to four scanpaths: the app's **Compare** mode.                                                                                                                                                                                                                                                                 |
+| CompareScanpath                                                                                               | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                                                                                                                                                                                                                                                                       |
+| render_parent_trial                                                                                           | Render every screen of one multipart trial, each in its own coordinates.                                                                                                                                                                                                                                                                    |
+| plot_corpus_figure                                                                                            | Plot a corpus overview, profile, distribution, difference or measure vs feature chart from a tidy table.                                                                                                                                                                                                                                    |
+| plot_analysis_recipe                                                                                          | Redraw the chart a Corpus Analysis recipe was saved beside, from its table.                                                                                                                                                                                                                                                                 |
+| **Figure options**                                                                                            |                                                                                                                                                                                                                                                                                                                                             |
+| figure_options                                                                                                | List figure options and their default values.                                                                                                                                                                                                                                                                                               |
+| **Reproduce a figure in code**                                                                                |                                                                                                                                                                                                                                                                                                                                             |
+| figure_code                                                                                                   | Write the API or CLI code that reproduces a figure.                                                                                                                                                                                                                                                                                         |
+| **Save**                                                                                                      |                                                                                                                                                                                                                                                                                                                                             |
+| save_figure                                                                                                   | Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.                                                                                                                                                                                                                                                                          |
+| publication_figure                                                                                            | Prepare one Plotly figure to edit and export.                                                                                                                                                                                                                                                                                               |
+| save_publication                                                                                              | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4.                                                                                                                                                                                                                                                       |
+| save_panel_proof                                                                                              | Save a split comparison as an SVG with its manuscript width in millimetres.                                                                                                                                                                                                                                                                 |
+| save_figure_layers                                                                                            | Save a scanpath figure as one file per layer, for editing.                                                                                                                                                                                                                                                                                  |
+| export_bundle                                                                                                 | Write many trials' figures and tables into one ZIP, as the app's Export bundle.                                                                                                                                                                                                                                                             |
+| bundle_code                                                                                                   | Write the API or CLI code that exports many trials' figures.                                                                                                                                                                                                                                                                                |
+| ExportOptions                                                                                                 | What an export bundle holds: the choices of the app's **Export bundle**.                                                                                                                                                                                                                                                                    |
+| AllTrials                                                                                                     | Every trial the bundle is given.                                                                                                                                                                                                                                                                                                            |
+| OneTrial                                                                                                      | One participant's reading of one trial.                                                                                                                                                                                                                                                                                                     |
+| SomeTrials                                                                                                    | The trials listed, whoever read them.                                                                                                                                                                                                                                                                                                       |
+| OneParticipant                                                                                                | Every trial one participant read.                                                                                                                                                                                                                                                                                                           |
+| OneText                                                                                                       | Every reading of one text.                                                                                                                                                                                                                                                                                                                  |
+| **Recovery cache**                                                                                            |                                                                                                                                                                                                                                                                                                                                             |
+| add_dataset                                                                                                   | Add a dataset to the app's dataset list from a script.                                                                                                                                                                                                                                                                                      |
+| app_link                                                                                                      | A link that opens the local app on a dataset, a reading and a figure.                                                                                                                                                                                                                                                                       |
+| remove_dataset                                                                                                | Remove a dataset from the app's dataset list from a script.                                                                                                                                                                                                                                                                                 |
+| read_annotations                                                                                              | Read what was annotated on a dataset: its trials, fixations or words.                                                                                                                                                                                                                                                                       |
+| write_annotations                                                                                             | Save annotations on a dataset's trials, fixations or words from a script.                                                                                                                                                                                                                                                                   |
+| add_annotations                                                                                               | Put the flags and tags of an annotations file on the tables, for a figure to mark or hide the annotated fixations and words.                                                                                                                                                                                                                |
+| AnnotationsWriteResult                                                                                        | What write_annotations did.                                                                                                                                                                                                                                                                                                                 |
+| cache_status                                                                                                  | Describe the recovery cache a local run keeps, without launching the app.                                                                                                                                                                                                                                                                   |
+| clear_cache                                                                                                   | Delete the recovery cache.                                                                                                                                                                                                                                                                                                                  |
+| **Version and updates**                                                                                       |                                                                                                                                                                                                                                                                                                                                             |
+| version_info                                                                                                  | Return version and installation details without a network request.                                                                                                                                                                                                                                                                          |
+| check_for_updates                                                                                             | Check GitHub for a newer release.                                                                                                                                                                                                                                                                                                           |
+| **Citation**                                                                                                  |                                                                                                                                                                                                                                                                                                                                             |
+| cite                                                                                                          | Return a citation for Scanpath Studio and, optionally, a public corpus.                                                                                                                                                                                                                                                                     |
 
 ## Column names
 
@@ -126,10 +133,21 @@ load_scanpath_data(
     image_root=None,
     image_pattern=DEFAULT_STIMULUS_IMAGE_PATTERN,
     keep_columns=None,
+    eye=None,
+    derive=None,
+    screen_size=None,
+    merge_character_boxes=False,
+    missing_codes=None,
+    drop_repeated_rows=False,
+    encoding=None,
+    delimiter=None,
+    header=True,
+    setup_file=None,
     names=NAMES_SOURCE,
     include_source_cells=False,
     _row_counts=None,
     _schemas=None,
+    _derived=None,
 )
 ```
 
@@ -137,26 +155,36 @@ Load and normalize a Words table, a Fixations table, or both.
 
 Columns keep the names your files give them: `CURRENT_FIX_DURATION`, not `duration_ms`. A column Scanpath Studio built, converted, computed or changed keeps its internal name, and `data.column_names` records what every column was called. Every API function takes these frames, and every column option (`color_by=`, the hover fields …) takes either name.
 
-Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs and snake_case names. Normalization keeps the mapped fields and the recognized optional ones (eye, EyeLink's interest-area measures, linguistic features …) and drops the rest, unless `keep_columns` names them.
+Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs, OGAMA, popEye and snake_case names. Normalization keeps the mapped fields and the recognized optional ones (eye, EyeLink's interest-area measures, linguistic features …) and drops the rest, unless `keep_columns` names them.
 
 Set `include_source_cells=True` to inspect original fixation cells with `data.explain_fixation(participant, trial, order)`. It reports file data rows, parsed values, units and word assignments. Original cells are private columns of that opt-in fixation frame.
 
 - **One table is enough.** Leave out the table a dataset doesn't have: it comes back as an empty frame, and the plots skip that layer.
-- **Stimulus-level words.** A Words table without a participant column holds each text's word boxes once, and they are copied onto every trial in the fixations. Each trial is matched by its trial ID, else the trial ID it had before a repeat's `_r2` suffix, else its `text_id` (for trial IDs that embed the participant). Trials that match none raise a `data.StimulusJoinWarning` (a `UserWarning`).
-- **Fixations without x/y** but with a word ID are placed at the centers of their word boxes.
-- **Text word IDs.** A word ID column that holds text and no numbers (`w1`, `Hello_3`) is read as keys, kept in a `word_key` column (under the column's own name with `names="source"`). Each word's `word_id` is then its position in its text, 1, 2, … in the Words table's row order (the order of the reading that lists the most of the text), one number for every reader, and a fixation's is the number of the word with the same text ID in its trial — exactly the same text, else none. A text ID never matches a number.
+- **Stimulus-level words.** A Words table without a participant column holds each text's word boxes once, and they are copied onto every trial in the fixations. Each trial is matched by its mapped trial ID, a stored legacy base ID, or its `text_id` (for trial IDs that embed the participant). Trials that match none raise a `data.StimulusJoinWarning` (a `UserWarning`).
+- **Fixations missing coordinates** retain each recorded axis. Word boxes can supply missing positions for display when a word ID is available.
+- **Text word IDs.** A Word ID column with no numeric IDs (`w1`, `Hello_3`) is read as keys, kept in a `word_key` column (under the column's own name with `names="source"`). Each word's `word_id` is then its position in its text, 1, 2, … in the Words table's row order (the order of the reading that lists the most of the text), one number for every reader, and a fixation's is the number of the word with the same text ID in its trial — exactly the same text, else none. Automatic mode uses numbers when present, leaving nonnumeric cells blank. A manual word order matches all IDs as keys.
 - **Bookkeeping columns.** Columns named in `data.INTERNAL_COLUMNS` are the pipeline's own; `data.drop_internal_columns` removes them.
 
 Parameters:
 
-- **`words`** (`TablesLike | None`, default: `None` ) – The Words table, one word box per row: a DataFrame; a .csv, .tsv, .txt, .tab, .parquet, .feather, .xlsx or .xls file, or a .zip of them; a glob pattern; or a list of paths. Several files (one per participant and/or text) are concatenated, with each file's stem in a source_file column.
+- **`words`** (`TablesLike | None`, default: `None` ) – The Words table, one word box per row: a DataFrame; a .csv, .tsv, .txt, .tab, .parquet, .feather, .xlsx or .xls file, an R data file (.rda, .RData or .rds), or a .zip of them; a glob pattern; or a list of paths. Several files (one per participant and/or text) are concatenated, with each file's stem in a source_file column.
 - **`fixations`** (`TablesLike | None`, default: `None` ) – The Fixations table, in any form words takes.
-- **`word_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column name for the Words table, replacing auto-detection. Start from propose_schema.
+- **`word_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column name for the Words table, replacing auto-detection. Start from propose_schema. Set word_order to "@rows" or a position column to use exact Word IDs as labels. Omit it for automatic ordering.
 - **`fix_schema`** (`dict[str, Any] | None`, default: `None` ) – The same for the Fixations table.
 - **`trial_parts_manifest`** (`dict[str, Any] | None`, default: `None` ) – A nested parent-trial/parts definition, for datasets whose tables identify screens through arbitrary selector columns. Explicit screen_id / screen_index columns can instead be mapped in each schema.
 - **`image_root`** (`str | Path | None`, default: `None` ) – A local folder of stimulus images, one page per trial (or screen). Each row the pattern finds a file for gets it as its image_path; a row without one keeps the image_path it had. show_stimulus_image=True then draws the page under the figure. attach_stimulus_images does the same for frames already loaded.
 - **`image_pattern`** (`str`, default: `DEFAULT_STIMULUS_IMAGE_PATTERN` ) – The file to look for under image_root, with {placeholders} naming the rows' canonical columns: "{text_id}.png", "{participant_id}/{trial_id}.png".
 - **`keep_columns`** (`Iterable[str] | None`, default: `None` ) – Further columns of your own to carry through under their own names, such as a pupil size or a detection confidence, from whichever table has them, so a figure can color, hover or plot by them. The app's Extra fields to keep; render --keep-columns.
+- **`eye`** (`str | None`, default: `None` ) – Keep the fixations of one eye, "L" or "R", of a recording that names each fixation's eye (a binocular EDF, SMI BeGaze's Eye L/R, an EYE_USED column), numbered again 1, 2, … per reading. None or "Both" keeps every eye. The app's Eye trial filter; render --eye.
+- **`derive`** (`DeriveLike | None`, default: `None` ) – Columns to make from each file's name (its source_file) before the columns are mapped, for IDs that are only in the file names: the import screen's Extract IDs; render --derive. A regex whose named groups become columns, r"(?P<participant>[^\_]+)_fixations", reads the fixations' and raw gaze's file names, and passes over one it matches none of (with a warning when it matches nothing at all); a rule reads the Words table's only when it names it, as a Words file is often one for every reader. A dict sets more: {"pattern": …} or {"split": "_"} (columns source_file_1, source_file_2, …), with "table" ("words", "fixations" or "raw_gaze"; every table when left out), "column" (another column to read than source_file) and "lower": True (lowercase the values). A list applies its rules in order, each reading the columns made before it. A derived column named like an ID (participant, trial, stimulus, text_id …) fills that ID when the mapping leaves it empty; any derived column can also be named in word_schema / fix_schema.
+- **`screen_size`** (`tuple[int, int] | str | None`, default: `None` ) – The screen, (width, height) in px or "1920x1080", that fixation positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, when the mapping gives no screen_size of its own. Left out, 2560 × 1440, and the load warns that it assumed it. Pixel positions are read as they are. The fixations record the screen, so a figure drawn from them is drawn on it. --screen-size on the command line.
+- **`merge_character_boxes`** (`bool`, default: `False` ) – Merge a Words table of one box per character, as in Chinese or Japanese, into one box per word: the boxes of each mapped word ID (within its trial, participant, text and screen) become the box around them. The import screen's Merge character boxes into word boxes; render --merge-character-boxes.
+- **`missing_codes`** (`Iterable[float] | None`, default: `None` ) – The numbers these files write for "no value", such as \[-99\]: every cell holding one is read as missing. It applies to the number columns alone, never to the text of a word or the ID of a participant, trial, text or screen. A code only one table uses goes in that table's mapping instead, as "missing_codes": [-99] in word_schema or fix_schema. The load warns when a number column repeats a value that looks like a code. render --missing-code.
+- **`drop_repeated_rows`** (`bool`, default: `False` ) – Leave out each row that repeats an earlier one of its table in every column loaded, as when a release holds the same rows twice. Fixations are compared only with a Timestamp or Fixation ID mapped: without one, two real fixations can be equal. Rows stay by default, and the load warns of them. As a table's own setting, "drop_repeated_rows": True in its mapping. render --drop-repeated-rows.
+- **`encoding`** (`str | None`, default: `None` ) – The encoding of text files not saved as UTF-8, by the name Python gives it ("cp1255" for Hebrew on Windows). Left out, a file that is not UTF-8 is read as Western European, and the load warns. render --encoding.
+- **`delimiter`** (`str | None`, default: `None` ) – What separates the columns of text files, when it is not found: one character, or "space" for any run of spaces. render --delimiter.
+- **`header`** (`bool`, default: `True` ) – False when the first row of text files holds data rather than column names. The columns are then column_1, column_2, …, for the mapping to name. render --no-header. These three, too, can be a single table's settings, under the same names in its mapping.
+- **`setup_file`** (`SetupFileLike | None`, default: `None` ) – A setup saved with the import screen's Download setup file: its path, or its contents as a dict. It loads the tables as that import did: each table's column mapping (where word_schema / fix_schema is not given; fields it leaves out are auto-detected), its Extract IDs lines (before derive's rules), its kept fields (with keep_columns, kept from whichever table has them) and its character-box merge, which merge_character_boxes cannot turn off. render --setup-file.
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" keeps the dataset's column names; "canonical" returns the internal names, the same for every dataset, for code that works across datasets.
 
 Returns:
@@ -167,7 +195,11 @@ Raises:
 
 - `ValueError` – A required field can't be found. The message names the field, the column names auto-detection looked for, and the columns the table has.
 - `ValueError` – image_root does not exist, or image_pattern is absolute or climbs out of it.
-- `StimulusJoinError` – A stimulus-level Words table shares neither a trial ID nor a text_id with any trial (or, multipart, with every screen a trial has fixations on). A ValueError.
+- `ValueError` – eye names an eye the fixations do not, or they name none.
+- `ValueError` – A derive rule is malformed, or names a table that lacks its column or whose values its pattern matches none of.
+- `ValueError` – setup_file is not JSON or holds no saved setup.
+- `FileNotFoundError` – setup_file names no file. An OSError.
+- `StimulusJoinError` – A stimulus-level Words table shares neither a trial ID nor a text_id with any trial. A ValueError.
 - `UnplacedFixationsError` – The fixations have no x/y, and not one of their word IDs names a word: text IDs the Words table does not have, or numbers against a Words table of text IDs. A ValueError.
 
 ### ScanpathData
@@ -178,7 +210,7 @@ The `(words, fixations)` frames `load_scanpath_data` returns, with their names.
 
 It is a tuple, so `words, fixations = load_scanpath_data(…)` unpacks it, and `.words` / `.fixations` name the two frames. `column_names` holds the dataset's own name for every canonical column, per table: `{"words": ColumnNames, "fixations": ColumnNames}`.
 
-With `names="source"` (the default) the frames' columns are the dataset's own names and each frame carries its map, so any API function takes it, sliced, filtered or merged, and the names it writes are yours. With `names="canonical"` they are the internal names, the same for every dataset.
+With `names="source"` (the default) the frames' columns are the dataset's own names and each frame carries its map, so any API function takes it, sliced, filtered or copied. After a merge that drops frame metadata, pass `column_names=data.column_names` to the figure builder. With `names="canonical"` they are the internal names, the same for every dataset.
 
 #### explain_fixation
 
@@ -193,7 +225,15 @@ Load with `include_source_cells=True` to keep original inputs and row numbers. T
 ### propose_schema
 
 ```
-propose_schema(table, kind='words')
+propose_schema(
+    table,
+    kind="words",
+    *,
+    derive=None,
+    encoding=None,
+    delimiter=None,
+    header=True,
+)
 ```
 
 Find the column mapping auto-detection would use for a raw table.
@@ -204,6 +244,10 @@ Parameters:
 
 - **`table`** (`TablesLike`) – A raw, not yet normalized table: a DataFrame, a path, a glob or a list of paths, as the loader takes.
 - **`kind`** (`str`, default: `'words'` ) – "words", "fixations" or "raw_gaze".
+- **`derive`** (`DeriveLike | None`, default: `None` ) – Columns to make from the file names first, as load_scanpath_data's derive makes them, so the mapping can name them.
+- **`encoding`** (`str | None`, default: `None` ) – The encoding of text files, as load_scanpath_data takes it. It is part of the mapping returned, as are the two below when given.
+- **`delimiter`** (`str | None`, default: `None` ) – What separates the columns of text files.
+- **`header`** (`bool`, default: `True` ) – False when the first row of text files holds data.
 
 Returns:
 
@@ -267,20 +311,39 @@ load_raw_gaze(
     table,
     *,
     raw_gaze_schema=None,
+    eye=None,
+    derive=None,
+    screen_size=None,
+    missing_codes=None,
+    drop_repeated_rows=False,
+    encoding=None,
+    delimiter=None,
+    header=True,
+    setup_file=None,
     names=NAMES_SOURCE,
     _row_counts=None,
     _schemas=None,
+    _derived=None,
 )
 ```
 
 Load and normalize a raw, sample-level gaze table, for `raw_gaze=`.
 
-Raw gaze is the third table plot_scanpath can draw, under the fixations: one row per eye-tracker sample, with a participant, a trial, `x` / `y` and usually a timestamp. Optional fields include the tracked eye, pupil area and pupil diameter in the recording's own units. `plot_scanpath` keeps the selected reading's samples. Use `x_field="timestamp_ms", y_field="pupil_area"` to inspect pupil area over time.
+Raw gaze is the third table plot_scanpath can draw, under the fixations: one row per eye-tracker sample, with a participant, a trial, `x` / `y` and usually a timestamp. Optional fields include the tracked eye, pupil area and pupil diameter in the recording's own units. `plot_scanpath` keeps the selected reading's samples. Use `x_field="timestamp_ms", y_field="pupil_area"` to inspect pupil area over time, and `y_field="word_id"` for the word whose box each sample falls in, whatever Word ID the table names. Samples outside every word box are not drawn.
 
 Parameters:
 
 - **`table`** (`TablesLike`) – A DataFrame, path, glob or list of paths, as load_scanpath_data takes. Columns are auto-detected the same way.
 - **`raw_gaze_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column, replacing auto-detection. Start from propose_schema(table, "raw_gaze").
+- **`eye`** (`str | None`, default: `None` ) – Keep the samples of one eye, "L" or "R", as load_scanpath_data's eye keeps fixations. None or "Both" keeps every eye.
+- **`derive`** (`DeriveLike | None`, default: `None` ) – Columns to make from the file names, as load_scanpath_data's derive makes them; render --derive. A rule for the words or fixations alone is skipped, so one list serves both loaders.
+- **`screen_size`** (`tuple[int, int] | str | None`, default: `None` ) – The screen, (width, height) in px, that positions recorded as fractions of the screen are scaled to, as load_scanpath_data's screen_size scales fixations.
+- **`missing_codes`** (`Iterable[float] | None`, default: `None` ) – The numbers the files write for "no value", as load_scanpath_data takes them, like the four below.
+- **`drop_repeated_rows`** (`bool`, default: `False` ) – Leave out each sample that repeats an earlier one, when a Timestamp is mapped.
+- **`encoding`** (`str | None`, default: `None` ) – The encoding of text files not saved as UTF-8.
+- **`delimiter`** (`str | None`, default: `None` ) – What separates the columns of text files, when it is not found.
+- **`header`** (`bool`, default: `True` ) – False when the first row of text files holds data.
+- **`setup_file`** (`SetupFileLike | None`, default: `None` ) – A setup saved with the import screen's Download setup file, as load_scanpath_data takes it: its Raw gaze mapping (where raw_gaze_schema is not given) and its Extract IDs lines.
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" keeps the table's column names; "canonical" returns the internal ones.
 
 Returns:
@@ -292,6 +355,36 @@ Examples:
 ```
 raw_gaze = sps.load_raw_gaze("gaze_samples.csv")
 fig = sps.plot_scanpath(words, fixations, "p1", "t3", raw_gaze=raw_gaze)
+```
+
+### choose_eye
+
+```
+choose_eye(frame, eye)
+```
+
+The rows of one eye, `"L"` or `"R"`, of a loaded fixations or raw gaze table that names each row's eye, its fixations numbered again 1, 2, … per reading.
+
+For a table already loaded, such as one from a corpus loader, which takes no `eye=`; load_scanpath_data's `eye` does the same while loading. The table keeps its column names.
+
+Parameters:
+
+- **`frame`** (`DataFrame`) – Fixations or raw gaze samples, as the loaders return them.
+- **`eye`** (`str | None`) – "L" or "R" ("left" / "right" in any case read the same). None or "Both" returns frame as it is, and so does a table that records no such eye, as one table of a dataset can hold an eye the other lacks.
+
+Returns:
+
+- `DataFrame` – The rows of eye.
+
+Raises:
+
+- `ValueError` – eye names no eye.
+
+Examples:
+
+```
+words, fixations = sps.load_potec("data/PoTeC", download=True)
+fixations = sps.choose_eye(fixations, "R")
 ```
 
 ### load_participant_metadata
@@ -306,7 +399,7 @@ Nothing is broadcast onto the words or fixations frames. Use `scanpath_studio.me
 
 Parameters:
 
-- **`table`** (`TablesLike`) – A DataFrame, or a path or glob to a CSV, TSV, Parquet or Excel file, or a list of them, stacked into one table. It holds an ID column plus anything known about each participant (native_language, age, a comprehension score).
+- **`table`** (`TablesLike`) – A DataFrame, or a path or glob to a CSV, TSV, Parquet, Excel or R data file, or a list of them, stacked into one table. It holds an ID column plus anything known about each participant (native_language, age, a comprehension score).
 - **`id_column`** (`str | None`, default: `None` ) – The participant ID column. Defaults to the first recognized spelling (participant_id, subject, RECORDING_SESSION_LABEL, …).
 - **`participants`** (`DataFrame | list[Any] | None`, default: `None` ) – A normalized frame or a list of IDs to validate the join against. The result's .report then names the participants missing from either side.
 
@@ -334,7 +427,7 @@ Load a trial-level metadata table: one row per trial.
 
 The sibling of load_participant_metadata, one grain down. Nothing is broadcast onto the words or fixations frames.
 
-**The key is yours to state, and it changes what the table means.** Keyed by trial ID alone, a row describes a *text*, and every trial of it inherits that row. Keyed by participant **and** trial (`participant_column`), a row describes one *trial*. Nothing in a file says which a corpus is, so this is never inferred.
+Trial ID alone applies a row to every reader of that trial. Add participant_column to limit a row to one reader's trial.
 
 Parameters:
 
@@ -602,7 +695,9 @@ Returns:
 load_authored_scanpath(source)
 ```
 
-Load a draft file as normalized Words and Fixations frames.
+Load every trial in a drawing draft as normalized Words and Fixations.
+
+Use `list_trials(words, fixations)` to see the participant and trial IDs. Pass `participant=` and `trial=` to `plot_scanpath` to draw one reading.
 
 Parameters:
 
@@ -610,7 +705,8 @@ Parameters:
 
 Returns:
 
-- `tuple[DataFrame, DataFrame]` – The (words, fixations) frames, ready to plot.
+- `DataFrame` – The (words, fixations) frames. Each trial's timestamps start at zero.
+- `DataFrame` – The optional trial_name and condition columns appear when supplied.
 
 ### example_reading_draft
 
@@ -681,6 +777,16 @@ Returns:
 
 - `DataFrame` – One row per screen, in order; an empty table for single-screen data.
 
+### texts_table
+
+```
+texts_table(words, fixations=None, *, raw_gaze=None, screen=None)
+```
+
+The Texts table of 🗂️ Data Management, built from the recordings: one row per text, with its readers (*# Participants*), its words (*# Words*), the mean of each word feature over those words (*Mean word length (letters)*, counted from the words, and any feature the words bring, such as *Mean GPT-2 surprisal*) and the text itself.
+
+`screen` keeps one screen of each text, as the table's *Screen* picker does, such as `"passage"` without the question after it; a text without that screen keeps its row, with no words. `fixations` and `raw_gaze` add the texts that only they name and count the readers.
+
 ### run_analysis_recipe
 
 ```
@@ -695,10 +801,13 @@ run_analysis_recipe(
     text_metadata=None,
     annotations=None,
     column_names=None,
+    compared_datasets=None,
 )
 ```
 
-Recreate a corpus overview, per-word cohort profile or two-group difference profile.
+Recreate a corpus overview, text characteristics, per-word cohort profile, measure vs feature table or two-group word profile.
+
+A two-group word profile whose groups came from several datasets (Groups → **Compare with datasets**) needs each other dataset's tables too, under the name the recipe's `compared_datasets` records.
 
 Parameters:
 
@@ -711,6 +820,7 @@ Parameters:
 - **`text_metadata`** (`TablesLike | None`, default: `None` ) – The original text metadata table for a text filter.
 - **`annotations`** (`str | Path | None`, default: `None` ) – Path to the dataset's exported annotations JSON for a star or tag filter.
 - **`column_names`** (`dict[str, Any] | None`, default: `None` ) – Source column maps when supplying canonical frames.
+- **`compared_datasets`** (`Mapping[str, DatasetLike] | None`, default: `None` ) – The other datasets the recipe's groups were drawn from, {name: (words, fixations)}, each as load_scanpath_data or a built-in loader returns it: the whole tables. The page's trial filters apply to words alone; each compared dataset is narrowed by the filters the recipe records for it, as in the app.
 
 Returns:
 
@@ -718,7 +828,53 @@ Returns:
 
 Raises:
 
-- `ValueError` – Unsupported recipe, missing filter fields or mismatched result.
+- `ValueError` – Unsupported recipe, missing filter fields, a compared dataset missing or extra, or mismatched result.
+
+Examples:
+
+```
+words, fixations = sps.load_sample_data()
+table = sps.run_analysis_recipe(
+    "difference_profile_tfd.recipe.json",
+    words,
+    fixations,
+    compared_datasets={"Example study": sps.load_example_data()},
+)
+```
+
+### combine_datasets
+
+```
+combine_datasets(datasets)
+```
+
+Stack several datasets into one pool to compare, as Corpus Analysis' Groups → **Compare with datasets** stacks them.
+
+Each row gets its dataset's name in a `dataset` column, which groups can split or filter by. The first dataset keeps its participant IDs; the others' read `"<dataset> · <participant>"`, since two studies can reuse IDs for different readers. Text IDs are kept, so a text two datasets share is one text. A reading measure only some of the datasets carry is dropped, so every measure left compares all of them.
+
+Parameters:
+
+- **`datasets`** (`Mapping[str, DatasetLike]`) – {name: (words, fixations)}, each as load_scanpath_data or a built-in loader returns it, the pool's own dataset first. The fixations may be None.
+
+Returns:
+
+- `ScanpathData` – The combined (words, fixations), under the canonical column names.
+
+Raises:
+
+- `ValueError` – No dataset, a blank or repeated name, or a table that is not normalized.
+
+Examples:
+
+```
+words, fixations = sps.combine_datasets(
+    {
+        "Sample data": sps.load_sample_data(),
+        "Example study": sps.load_example_data(),
+    }
+)
+words.groupby("dataset")["total_fixation_duration_ms"].mean()
+```
 
 ## Plot
 
@@ -786,7 +942,7 @@ plot_scanpath(
 
 Build one trial's scanpath figure, by default in the app's Scanpath design.
 
-Every figure option is a keyword (`show_heatmap=True`, `color_by="pass_index"`, `x_field="order_in_trial"`), and figure_options lists them with their defaults. An option naming a column takes either name: frames under the dataset's own column names, as `load_scanpath_data` returns them by default, are read through the map they carry. Use `x_field="@elapsed_seconds"` with `y_field="x"` or `"y"` to draw fixation durations against time since the reading's first recorded onset. Selecting a screen or index window keeps that origin. `reverse_x_axis=True` / `reverse_y_axis=True` run a chart's axis the other way, such as the first fixation at the top of `y_field="order_in_trial"`; the screen view (`x` by `y`) keeps the stimulus as it was shown.
+Every figure option is a keyword (`show_heatmap=True`, `color_by="pass_index"`, `x_field="order_in_trial"`), and figure_options lists them with their defaults. An option naming a column takes either name: frames under the dataset's own column names, as `load_scanpath_data` returns them by default, are read through the map they carry. Use `x_field="@elapsed_seconds"` with `y_field="x"` or `"y"` to draw fixation durations against time since the reading's first recorded onset. Selecting a screen or index window keeps that origin. `y_field="word_id"` charts the word number of fixations and raw gaze samples alike: a fixation is on the word its Word ID names, and a gaze sample, or a fixation without a Word ID, on the word whose box it falls in. `reverse_x_axis=True` / `reverse_y_axis=True` run a chart's axis the other way, such as the first fixation at the top of `y_field="order_in_trial"`; the screen view (`x` by `y`) keeps the stimulus as it was shown.
 
 Parameters:
 
@@ -806,7 +962,7 @@ Parameters:
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto" labels the figure an illustration when it no longer shows the data as recorded; "show" and "hide" decide it.
 - **`title`** (`str`, default: `''` ) – A title band stamped onto the figure without shrinking the plot, like the app's Title & labels. Literal text, not the app's {trial_id}-style pattern, since you know which trial it is.
 - **`caption`** (`str`, default: `''` ) – A caption band, likewise.
-- **`column_names`** (`dict[str, Any] | None`, default: `None` ) – The column map for frames loaded with names="canonical" (data.column_names). The options then take the dataset's names too, and the figure's text uses them.
+- **`column_names`** (`dict[str, Any] | None`, default: `None` ) – Pass data.column_names from the original load to restore source headers after a merge drops DataFrame.attrs. For frames loaded with names="canonical", this also lets the options and figure text use the dataset's names.
 - **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, in place of the app's default. Three take a word of explanation: palette= ("default", "print" or "high-contrast", or the app's names) sets a group of colors at once. A color you pass explicitly wins. show_stimulus_image=True draws the trial's own stimulus page under the scanpath, as the app's Stimulus → Image does: the image_path its rows carry (from load_scanpath_data(image_root=…) or attach_stimulus_images; the sample data ships its pages), at its image_x / image_y. A background_image= you pass wins. fixation_snap_to_line=True moves each fixation up or down onto its text line, keeping its x: its word's line, else the nearest. fixation_snap_position says where, in line heights from the line's middle (default −0.5, its top edge). The saccades' ends move with the markers, and it does nothing with show_fixations=False.
 
 Returns:
@@ -903,6 +1059,7 @@ Raises:
 
 - `ValueError` – The selected reading has neither visible fixations nor timestamped gaze samples to replay.
 - `ValueError` – An option the replay does not take (the message names the valid ones), a style naming saccade_classes (the replay has no saccade-class filter), or B frames holding several trials without trial_b.
+- `MissingOnsetsError` – Some fixation has no recorded start time and estimate_onsets is off. A ValueError.
 - `IncomparableScreensError` – B's dataset has a different canvas from A's. A ValueError.
 
 ### compare_scanpaths
@@ -1104,29 +1261,81 @@ plot_corpus_figure(
     series_col="series",
     value_col="value",
     as_percent=False,
+    overview_spread="range",
     colors=None,
     canvas_width=1000,
     base_font_size=14,
-    font_family=FONT_FAMILY,
+    font_family=CHART_FONT_FAMILY,
+    group_labels=None,
+    feature_label="Feature",
+    categorical=False,
+    height=None,
+    chart_title=None,
+    x_axis_title=None,
+    y_axis_title=None,
+    y_axis_title_position="side",
+    x_tick_count=None,
+    y_tick_count=None,
+    x_tick_step=None,
+    y_tick_step=None,
+    x_tick_suffix=None,
+    y_tick_suffix=None,
+    x_range=None,
+    y_range=None,
+    legend=None,
+    legend_names_colored=False,
+    font_color=None,
+    marker_size=None,
+    marker_opacity=None,
+    trend_line_width=None,
+    error_bar_thickness=None,
+    error_bar_width=None,
+    axis_lines=False,
 )
 ```
 
-Plot a corpus overview, profile, distribution or difference from a tidy table.
+Plot a corpus overview, profile, distribution, difference or measure vs feature chart from a tidy table.
 
-The headless form of Corpus Analysis's figures, in the same colors.
+The headless form of Corpus Analysis's figures, in the same colors. The style options are those of the app's :material/grid_on: **Chart layout**, and an analysis recipe's `figure` entry holds this call's keyword arguments (`plot_analysis_recipe`). Each style option left at its default keeps the figure's own choice.
 
 Parameters:
 
-- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi. It plots the 12 highest means.
-- **`kind`** (`str`) – "overview", "profile", "distribution" or "difference".
+- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd (neither with overview_spread="none"). It plots the 12 highest means. "feature" reads each word's feature and its value in value_col (and optional word_text for the hover).
+- **`kind`** (`str`) – "overview", "profile", "distribution", "difference" or "feature" (Per text's Measure vs feature: a numeric feature as a scatter with its trend line and Pearson r, a categorical one as a box per category).
 - **`measure_label`** (`str`, default: `'Value'` ) – The measure's label, and the series' name when the table has no series_col.
 - **`series_col`** (`str`, default: `'series'` ) – The group ID for an overview, or the column naming each overlaid series.
 - **`value_col`** (`str`, default: `'value'` ) – The column holding the values.
 - **`as_percent`** (`bool`, default: `False` ) – Display overview proportions as percentages on the axis and in hover labels. Supply values and bounds on the 0–1 scale.
-- **`colors`** (`tuple[str, ...] | None`, default: `None` ) – The series' colors, in order. Left out, the app's palette.
+- **`overview_spread`** (`str`, default: `'range'` ) – "range" draws the observed minimum to maximum. "sd" draws mean ± one standard deviation from the sd column. Leave SD blank for a single observation. "none" draws the values alone, for a table with one value per group, such as the number of words in each text.
+- **`colors`** (`Sequence[str] | None`, default: `None` ) – The series' colors, in order. Left out, the app's palette.
 - **`canvas_width`** (`int`, default: `1000` ) – The figure's width in px.
-- **`base_font_size`** (`int`, default: `14` ) – The base font size in px.
-- **`font_family`** (`str`, default: `FONT_FAMILY` ) – The font family.
+- **`base_font_size`** (`int`, default: `14` ) – The base font size in px, for tick labels, titles and legend.
+- **`font_family`** (`str`, default: `CHART_FONT_FAMILY` ) – The font family, as CSS names it. Left out, the app's own font, Source Sans (the system's sans-serif where it is not installed), not the stimulus font.
+- **`group_labels`** (`Sequence[str] | None`, default: `None` ) – A difference's two groups, A then B, as its color bar names them.
+- **`feature_label`** (`str`, default: `'Feature'` ) – A measure vs feature chart's feature, as its x axis names it.
+- **`categorical`** (`bool`, default: `False` ) – Draw a measure vs feature chart's feature as categories (a box per category) rather than numbers.
+- **`height`** (`int | None`, default: `None` ) – The figure's height in px. Left out, the figure's own.
+- **`chart_title`** (`str | None`, default: `None` ) – The title above the chart. "" hides it; left out, the figure's own.
+- **`x_axis_title`** (`str | None`, default: `None` ) – The x axis's title. "" hides it; left out, the figure's own.
+- **`y_axis_title`** (`str | None`, default: `None` ) – The y axis's title. "" hides it; left out, the figure's own.
+- **`y_axis_title_position`** (`str`, default: `'side'` ) – "side" draws the y title rotated beside the axis; "above" draws it as one line above the plot, starting over the tick labels.
+- **`x_tick_count`** (`int | None`, default: `None` ) – At most this many x ticks.
+- **`y_tick_count`** (`int | None`, default: `None` ) – At most this many y ticks.
+- **`x_tick_step`** (`float | None`, default: `None` ) – The distance between x ticks, in the axis's units.
+- **`y_tick_step`** (`float | None`, default: `None` ) – The distance between y ticks, in the axis's units.
+- **`x_tick_suffix`** (`str | None`, default: `None` ) – Text after each x tick label, such as " ms".
+- **`y_tick_suffix`** (`str | None`, default: `None` ) – Text after each y tick label.
+- **`x_range`** (`Sequence[float] | None`, default: `None` ) – (low, high). On a profile or a difference, the first and last word drawn (by word_id); on an overview or a distribution, the x axis's limits.
+- **`y_range`** (`Sequence[float] | None`, default: `None` ) – (low, high), the y axis's limits.
+- **`legend`** (`Mapping[str, Any] | str | None`, default: `None` ) – Where the legend goes, as render --legend spells it ("top-right-inside,stacked,14": a position, then an arrangement and a text size in px) or as {"position", "arrangement", "size"}.
+- **`legend_names_colored`** (`bool`, default: `False` ) – Draw the legend as each series' name in its own color after a dot, with no line or marker sample.
+- **`font_color`** (`str | None`, default: `None` ) – The #rrggbb color of every title, tick label and legend.
+- **`marker_size`** (`float | None`, default: `None` ) – The size in px of each dot (an overview's means, a profile's words).
+- **`marker_opacity`** (`float | None`, default: `None` ) – The dots' opacity, above 0 and at most 1.
+- **`trend_line_width`** (`float | None`, default: `None` ) – The width in px of a feature chart's trend line.
+- **`error_bar_thickness`** (`float | None`, default: `None` ) – An overview's error bar line width, in px.
+- **`error_bar_width`** (`float | None`, default: `None` ) – The width in px of the caps on an overview's error bars.
+- **`axis_lines`** (`bool`, default: `False` ) – Draw both axes as lines, with their ticks outside.
 
 Returns:
 
@@ -1134,7 +1343,30 @@ Returns:
 
 Raises:
 
-- `ValueError` – The table lacks a column its kind reads (the message names it and the columns present), or kind is unknown.
+- `ValueError` – The table lacks a column its kind reads (the message names it and the columns present), kind is unknown, or a style option has a value it does not take.
+
+### plot_analysis_recipe
+
+```
+plot_analysis_recipe(recipe, table)
+```
+
+Redraw the chart a Corpus Analysis recipe was saved beside, from its table.
+
+The recipe's `figure` entry holds the chart's kind, colors, fonts and its :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword arguments, so the figure matches the one on screen. Recipes from the Overview, Text characteristics, a Cohort profile, Measure vs feature, a Difference word profile and Overlaid word profiles carry one.
+
+Parameters:
+
+- **`recipe`** (`dict[str, Any] | str | Path`) – The downloaded recipe JSON path or its decoded object.
+- **`table`** (`DataFrame | str | Path`) – The recipe's table: the CSV downloaded beside it (its path or frame), or what run_analysis_recipe returns.
+
+Returns:
+
+- `Figure` – The figure.
+
+Raises:
+
+- `ValueError` – The recipe has no figure, or its figure has a setting plot_corpus_figure does not take, or the table lacks the figure's columns.
 
 ## Figure options
 
@@ -1178,15 +1410,15 @@ Examples:
 
 Every option not listed here changes all four views.
 
-| Views                                         | Options                                                                                                                                                                                                                                                                                                                                                                                                             |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Single plot, Single replay, Compare + Animate | `word_box_color`                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Single plot, Single replay                    | `fixation_color`, `fixation_opacity`, `hollow_fixations`, `order_font_color`, `saccade_color`, `saccade_style`, `saccade_width`, `show_raw_gaze_legend`                                                                                                                                                                                                                                                             |
-| Single plot, Compare                          | `saccade_source`, `show_heatmap`, `heatmap_metric`, `heatmap_colorscale`, `heatmap_norm`, `heatmap_range`, `heatmap_opacity`, `show_heatmap_colorbar`, `heatmap_colorbar_orientation`, `heatmap_colorbar_length`, `heatmap_colorbar_thickness`, `heatmap_colorbar_tickangle`, `heatmap_colorbar_tickfont_size`, `saccade_classes`, `x_field`, `y_field`, `reverse_x_axis`, `reverse_y_axis`, `illustration_reasons` |
-| Single replay, Compare + Animate              | `highlight_current_word`, `anim_grid_step_ms`, `anim_max_frames`, `gaze_history`, `gaze_trail_ms`, `gaze_hold`, `gaze_fade`, `grow_fixations`, `fade_fixations`, `grow_start`, `fade_opacity`                                                                                                                                                                                                                       |
-| Compare, Compare + Animate                    | `label_a`, `label_b`, `style_a`, `style_b`, `show_legend`, `compare_stimulus`, `words_b`, `fixations_b`, `fixation_flags_b`                                                                                                                                                                                                                                                                                         |
-| Single plot                                   | `fixation_snap_to_line`, `fixation_snap_position`, `saccade_render_mode`, `saccade_color_mode`, `saccade_class_colors`, `heatmap_style`, `heatmap_sigma_px`, `word_heatmap_col`, `word_heatmap_title`, `raw_gaze_color`, `saccade_type_legend`                                                                                                                                                                      |
-| Compare                                       | `background_image_b`, `background_image_size_b`, `background_image_origin_b`                                                                                                                                                                                                                                                                                                                                        |
+| Views                                         | Options                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Single plot, Single replay, Compare + Animate | `word_box_color`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Single plot, Single replay                    | `fixation_color`, `fixation_opacity`, `hollow_fixations`, `order_font_color`, `saccade_color`, `saccade_style`, `saccade_width`, `raw_gaze_color_mode`, `raw_gaze_color`, `show_raw_gaze_legend`, `show_raw_gaze_colorbar`, `raw_gaze_colorbar_orientation`, `raw_gaze_colorbar_length`, `raw_gaze_colorbar_thickness`, `raw_gaze_colorbar_tickangle`, `raw_gaze_colorbar_tickfont_size`                                                                                                                                                                                       |
+| Single plot, Compare                          | `saccade_source`, `show_heatmap`, `heatmap_metric`, `heatmap_colorscale`, `heatmap_norm`, `heatmap_range`, `heatmap_opacity`, `show_heatmap_colorbar`, `heatmap_colorbar_orientation`, `heatmap_colorbar_length`, `heatmap_colorbar_thickness`, `heatmap_colorbar_tickangle`, `heatmap_colorbar_tickfont_size`, `saccade_classes`, `x_field`, `y_field`, `reverse_x_axis`, `reverse_y_axis`, `x_axis_title`, `x_tick_step`, `x_tick_suffix`, `chart_x_range`, `y_axis_title`, `y_axis_title_position`, `y_tick_step`, `y_tick_suffix`, `chart_y_range`, `illustration_reasons` |
+| Single replay, Compare + Animate              | `highlight_current_word`, `anim_grid_step_ms`, `anim_max_frames`, `gaze_history`, `gaze_trail_ms`, `gaze_hold`, `gaze_fade`, `grow_fixations`, `fade_fixations`, `grow_start`, `fade_opacity`, `trail_fixations`, `trail_length`, `estimate_onsets`, `fixation_gap_ms`                                                                                                                                                                                                                                                                                                         |
+| Compare, Compare + Animate                    | `label_a`, `label_b`, `style_a`, `style_b`, `show_legend`, `compare_stimulus`, `words_b`, `fixations_b`, `fixation_flags_b`                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Single plot                                   | `fixation_snap_to_line`, `fixation_snap_position`, `saccade_render_mode`, `saccade_color_mode`, `saccade_class_colors`, `selected_words`, `selected_word_style`, `selected_word_color`, `heatmap_style`, `heatmap_sigma_px`, `word_heatmap_col`, `word_heatmap_title`, `selected_fixations`, `selected_fixation_symbol`, `selected_fixation_color`, `saccade_type_legend`                                                                                                                                                                                                      |
+| Compare                                       | `background_image_b`, `background_image_size_b`, `background_image_origin_b`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ### Fixations
 
@@ -1237,22 +1469,27 @@ Every option not listed here changes all four views.
 
 ### Stimulus
 
-| Option and `render` flag                                                 | Default       | Description                                                                                                                                                                                                                         |
-| ------------------------------------------------------------------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `show_word_labels` `--no-show-word-labels` `--show-word-labels`          | `True`        | Draw the stimulus text.                                                                                                                                                                                                             |
-| `redact_text` `--no-redact-text` `--redact-text`                         | `False`       | Replace each word with a rounded block in the text color and hide its text in tooltips. Preserves the text layout while concealing the words (the app's Text → Redact).                                                             |
-| `line_spacing` `--line-spacing`                                          | `3.0`         | Line spacing, in font sizes: the text's font size is the distance between lines ÷ N.                                                                                                                                                |
-| `scale_text_to_boxes` `--no-scale-text-to-boxes` `--scale-text-to-boxes` | `True`        | Scale the stimulus text to its recorded word boxes. Turn this off to draw it at the base font size.                                                                                                                                 |
-| `text_color` `--text-color`                                              | `'#000000'`   | Stimulus text color.                                                                                                                                                                                                                |
-| `highlight_column` `--highlight-column`                                  | `None`        | Boolean Words table column that marks the words to highlight (e.g. is_in_aspan, OneStop's answer span; default: none). `--critical-span-style` sets how they are drawn.                                                             |
-| `highlight_text_color` `--highlight-text-color`                          | `'#D55E00'`   | Color of the `--highlight-column` words under `--critical-span-style` mark-text.                                                                                                                                                    |
-| `critical_span_style` `--critical-span-style`                            | `'Mark text'` | How the `--highlight-column` words are marked: mark-text recolors them, mark-border outlines their boxes, underline underlines each word, none hides the marks. One of `'Mark text'`, `'Mark border'`, `'Underline'`, `'None'`.     |
-| `span_border_color` `--span-border-color`                                | `'#000000'`   | Box color under `--critical-span-style` mark-border.                                                                                                                                                                                |
-| `show_stimulus_image` `--no-show-stimulus-image` `--show-stimulus-image` | `False`       | Draw each trial's stimulus image under the scanpath, from the image_path column of its rows, placed at image_x / image_y. `--image-root` fills that column, and `--sample` ships its images. `--stimulus-image` takes precedence.   |
-| `background_image` `--background-image`                                  | `None`        | Draw an image (PNG or JPG) under the scanpath as the stimulus. It is sized to the PNG's pixel size, else to the canvas. Use `--stimulus-image-size` and `--stimulus-image-origin` to place a cropped image in fixation coordinates. |
-| `background_image_size` `--background-image-size`                        | `None`        | Stimulus image size in px, e.g. 1310x991. Use with `--stimulus-image`.                                                                                                                                                              |
-| `background_image_origin` `--background-image-origin`                    | `None`        | Top-left corner of the stimulus image in screen px, e.g. 305,44. Use with `--stimulus-image` to line a centered crop up with the fixations.                                                                                         |
-| `background_image_opacity` `--background-image-opacity`                  | `1.0`         | Stimulus image opacity, 0.1–1.0. Lower it so the fixations, saccades and word boxes stand out on a busy image.                                                                                                                      |
+| Option and `render` flag                                                 | Default       | Description                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `show_word_labels` `--no-show-word-labels` `--show-word-labels`          | `True`        | Draw the stimulus text.                                                                                                                                                                                                                                            |
+| `redact_text` `--no-redact-text` `--redact-text`                         | `False`       | Replace each word with a rounded block in the text color and hide its text in tooltips. Preserves the text layout while concealing the words (the app's Text → Redact).                                                                                            |
+| `line_spacing` `--line-spacing`                                          | `3.0`         | Line spacing, in font sizes: the text's font size is the distance between lines ÷ N.                                                                                                                                                                               |
+| `scale_text_to_boxes` `--no-scale-text-to-boxes` `--scale-text-to-boxes` | `True`        | Scale the stimulus text to its recorded word boxes. Turn this off to draw it at the base font size.                                                                                                                                                                |
+| `text_color` `--text-color`                                              | `'#000000'`   | Stimulus text color.                                                                                                                                                                                                                                               |
+| `font_color` `--font-color`                                              | `'#2a3f5f'`   | Color of the figure's own text: a chart's axis titles and tick labels, legends and color bars.                                                                                                                                                                     |
+| `highlight_column` `--highlight-column`                                  | `None`        | Boolean Words table column that marks the words to highlight (e.g. is_in_aspan, OneStop's answer span, or total_skip_flag, the words never fixated; default: none). `--critical-span-style` sets how they are drawn.                                               |
+| `highlight_tags` `--highlight-tags`                                      | `None`        | With `--highlight-column` annotation_tags, mark only the words with one of these tags: Target,Review.                                                                                                                                                              |
+| `highlight_text_color` `--highlight-text-color`                          | `'#D55E00'`   | Color of the `--highlight-column` words under `--critical-span-style` mark-text.                                                                                                                                                                                   |
+| `critical_span_style` `--critical-span-style`                            | `'Mark text'` | How the `--highlight-column` words are marked: mark-text recolors them, mark-border outlines their boxes, underline underlines each word, none hides the marks. One of `'Mark text'`, `'Mark border'`, `'Underline'`, `'None'`.                                    |
+| `span_border_color` `--span-border-color`                                | `'#000000'`   | Box color under `--critical-span-style` mark-border.                                                                                                                                                                                                               |
+| `selected_words` `--selected-words`                                      | `None`        | Mark these words, named by their Word ID: 2,4. *Single plot.*                                                                                                                                                                                                      |
+| `selected_word_style` `--selected-word-style`                            | `'Shade box'` | How the `--selected-words` are marked: shade-box tints and outlines their boxes, mark-text recolors them, mark-border outlines their boxes, underline draws a line under them. One of `'Shade box'`, `'Mark text'`, `'Mark border'`, `'Underline'`. *Single plot.* |
+| `selected_word_color` `--selected-word-color`                            | `'#FFC400'`   | Color of the `--selected-words`' marks. *Single plot.*                                                                                                                                                                                                             |
+| `show_stimulus_image` `--no-show-stimulus-image` `--show-stimulus-image` | `False`       | Draw each trial's stimulus image under the scanpath, from the image_path column of its rows, placed at image_x / image_y. `--image-root` fills that column, and `--sample` ships its images. `--stimulus-image` takes precedence.                                  |
+| `background_image` `--background-image`                                  | `None`        | Draw an image (PNG or JPG) under the scanpath as the stimulus. It is sized to the PNG's pixel size, else to the canvas. Use `--stimulus-image-size` and `--stimulus-image-origin` to place a cropped image in fixation coordinates.                                |
+| `background_image_size` `--background-image-size`                        | `None`        | Stimulus image size in px, e.g. 1310x991. Use with `--stimulus-image`.                                                                                                                                                                                             |
+| `background_image_origin` `--background-image-origin`                    | `None`        | Top-left corner of the stimulus image in screen px, e.g. 305,44. Use with `--stimulus-image` to line a centered crop up with the fixations.                                                                                                                        |
+| `background_image_opacity` `--background-image-opacity`                  | `1.0`         | Stimulus image opacity, 0.1–1.0. Lower it so the fixations, saccades and word boxes stand out on a busy image.                                                                                                                                                     |
 
 ### Word boxes
 
@@ -1287,42 +1524,63 @@ Every option not listed here changes all four views.
 
 ### Raw gaze
 
-| Option and `render` flag                                                    | Default     | Description                                                                                                                                                                |
-| --------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `show_raw_gaze` `--show-raw-gaze` `--no-show-raw-gaze` `--raw-gaze`         | `False`     | Draw the raw gaze samples supplied with `--raw-gaze`, `--sample-raw-gaze` or `--example-raw-gaze`.                                                                         |
-| `raw_gaze_color` `--raw-gaze-color`                                         | `'#888888'` | Raw gaze sample color. In a comparison, each scanpath's samples are drawn in its color instead. In Compare, set `raw_gaze_color` in `style_a` or `style_b`. *Single plot.* |
-| `raw_gaze_marker_size` `--raw-gaze-marker-size`                             | `4.0`       | Raw gaze sample size, 1–12 px.                                                                                                                                             |
-| `raw_gaze_opacity` `--raw-gaze-opacity`                                     | `0.6`       | Raw gaze sample opacity, 0.1–1.0.                                                                                                                                          |
-| `show_raw_gaze_legend` `--no-show-raw-gaze-legend` `--show-raw-gaze-legend` | `False`     | Name the raw gaze samples in the legend. *Single plot, Single replay.*                                                                                                     |
+| Option and `render` flag                                                          | Default      | Description                                                                                                                                                                                                                                                                           |
+| --------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `show_raw_gaze` `--show-raw-gaze` `--no-show-raw-gaze` `--raw-gaze`               | `False`      | Draw the raw gaze samples supplied with `--raw-gaze`, `--sample-raw-gaze` or `--example-raw-gaze`.                                                                                                                                                                                    |
+| `raw_gaze_color_mode` `--raw-gaze-color-mode`                                     | `'By time'`  | Color raw gaze samples by recorded time (sample order without timestamps), or all in `--raw-gaze-color`. In a comparison, each scanpath's samples are drawn in its color instead. One of `'By time'`, `'One color'`. *Single plot, Single replay.*                                    |
+| `raw_gaze_color` `--raw-gaze-color`                                               | `'#888888'`  | Raw gaze sample color for `--raw-gaze-color-mode` one-color, and for samples with neither timestamps nor an order. In a comparison, each scanpath's samples are drawn in its color instead. In Compare, set `raw_gaze_color` in `style_a` or `style_b`. *Single plot, Single replay.* |
+| `raw_gaze_marker_size` `--raw-gaze-marker-size`                                   | `4.0`        | Raw gaze sample size, 1–12 px.                                                                                                                                                                                                                                                        |
+| `raw_gaze_opacity` `--raw-gaze-opacity`                                           | `0.6`        | Raw gaze sample opacity, 0.1–1.0.                                                                                                                                                                                                                                                     |
+| `show_raw_gaze_legend` `--no-show-raw-gaze-legend` `--show-raw-gaze-legend`       | `False`      | Name the raw gaze samples in the legend. *Single plot, Single replay.*                                                                                                                                                                                                                |
+| `show_raw_gaze_colorbar` `--no-show-raw-gaze-colorbar` `--show-raw-gaze-colorbar` | `True`       | Draw the color bar of raw gaze samples colored by time. *Single plot, Single replay.*                                                                                                                                                                                                 |
+| `raw_gaze_colorbar_orientation` `--raw-gaze-colorbar-orientation`                 | `'Vertical'` | Raw gaze color bar: beside the plot (vertical, default) or below it. One of `'Vertical'`, `'Horizontal'`. *Single plot, Single replay.*                                                                                                                                               |
+| `raw_gaze_colorbar_length` `--raw-gaze-colorbar-length`                           | `None`       | Raw gaze color bar: length as a share of the plot's side, 0.1–1.0. *Single plot, Single replay.*                                                                                                                                                                                      |
+| `raw_gaze_colorbar_thickness` `--raw-gaze-colorbar-thickness`                     | `14`         | Raw gaze color bar: thickness, 4–40 px. *Single plot, Single replay.*                                                                                                                                                                                                                 |
+| `raw_gaze_colorbar_tickangle` `--raw-gaze-colorbar-tickangle`                     | `0`          | Raw gaze color bar: tick-label angle, -90–90. *Single plot, Single replay.*                                                                                                                                                                                                           |
+| `raw_gaze_colorbar_tickfont_size` `--raw-gaze-colorbar-tickfont-size`             | `12`         | Raw gaze color bar: tick-label size. *Single plot, Single replay.*                                                                                                                                                                                                                    |
 
 ### Filters & highlights
 
-| Option and `render` flag              | Default                        | Description                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fixation_flags` `--fixation-flags`   | `None`                         | Highlight or hide one kind of fixation, like the app's Filters & highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box) or blink. MODE is off, highlight or hide. threshold_ms applies to short and long only. hide removes the fixations from the figure only; measures and exports keep them. E.g. `--fixation-flag` short=hide,threshold_ms=80. |
-| `saccade_classes` `--saccade-classes` | `list`, see `figure_options()` | Draw only these saccade types, comma-separated, e.g. `--saccade-classes` regression,return_sweep. Types: forward, skip, refixation, return_sweep, regression, other (off the text). A hidden type loses its line and its arrow. Use none to hide every type. Default: all. *Single plot, Compare.*                                                                                                                                           |
+| Option and `render` flag                                | Default                        | Description                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fixation_flags` `--fixation-flags`                     | `None`                         | Highlight or hide one kind of fixation, like the app's Filters & highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N]\[,tags=A                                                                                                                                                           |
+| `selected_fixations` `--selected-fixations`             | `None`                         | Mark these fixations, named by their index in the trial: 26,33 marks the 26th and the 33rd. In a trial that repeats an index, 26:2 is the second fixation 26. *Single plot.*                                                                                                                       |
+| `selected_fixation_symbol` `--selected-fixation-symbol` | `'circle-open'`                | Shape drawn around the `--selected-fixations`; x and star are drawn on their centers. One of `'x'`, `'circle-open'`, `'diamond-open'`, `'square-open'`, `'star'`, `'triangle-up-open'`, `'triangle-down-open'`. *Single plot.*                                                                     |
+| `selected_fixation_color` `--selected-fixation-color`   | `'#FFC400'`                    | Color of the `--selected-fixations`' marks. *Single plot.*                                                                                                                                                                                                                                         |
+| `saccade_classes` `--saccade-classes`                   | `list`, see `figure_options()` | Draw only these saccade types, comma-separated, e.g. `--saccade-classes` regression,return_sweep. Types: forward, skip, refixation, return_sweep, regression, other (off the text). A hidden type loses its line and its arrow. Use none to hide every type. Default: all. *Single plot, Compare.* |
 
 ### Screen & framing
 
-| Option and `render` flag                                     | Default     | Description                                                                              |
-| ------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------------------- |
-| `background_color` `--background-color`                      | `'#ffffff'` | Plot background color.                                                                   |
-| `fit_to_monitor` `--no-fit-to-monitor` `--fit-to-monitor`    | `True`      | Frame the plot on the full screen. Turn this off to crop to the data.                    |
-| `crop_margin` `--crop-margin`                                | `None`      | The margin around the data, in screen px, when cropping to it. Implies `--crop-to-data`. |
-| `show_plot_frame` `--no-show-plot-frame` `--show-plot-frame` | `True`      | Draw the border around the plot area.                                                    |
-| `plot_frame_color` `--plot-frame-color`                      | `'#000000'` | Color of the border around the plot area.                                                |
+| Option and `render` flag                                     | Default     | Description                                                                                                         |
+| ------------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| `background_color` `--background-color`                      | `'#ffffff'` | Plot background color.                                                                                              |
+| `fit_to_monitor` `--no-fit-to-monitor` `--fit-to-monitor`    | `True`      | Frame the plot on the full screen. Turn this off to crop to the data.                                               |
+| `crop_margin` `--crop-margin`                                | `None`      | The margin around the data, in screen px, when cropping to it. Implies `--crop-to-data`.                            |
+| `x_range` `--x-range`                                        | `None`      | Show the screen from LEFT to RIGHT px across, instead of the full screen or the crop to the data. Screen axes only. |
+| `y_range` `--y-range`                                        | `None`      | Show the screen from TOP to BOTTOM px down, instead of the full screen or the crop to the data. Screen axes only.   |
+| `show_plot_frame` `--no-show-plot-frame` `--show-plot-frame` | `True`      | Draw the border around the plot area.                                                                               |
+| `plot_frame_color` `--plot-frame-color`                      | `'#000000'` | Color of the border around the plot area.                                                                           |
 
 ### Axes
 
-| Option and `render` flag                                                    | Default | Description                                                                                                                                                                                                                              |
-| --------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `show_coordinate_grid` `--no-show-coordinate-grid` `--show-coordinate-grid` | `False` | Draw a grid in screen pixels over the scanpath.                                                                                                                                                                                          |
-| `coordinate_grid_spacing` `--coordinate-grid-spacing`                       | `None`  | The grid's major spacing in px. Implies `--coordinate-grid`. Leave it out for an automatic spacing of 1, 2 or 5 × 10ⁿ px.                                                                                                                |
-| `coordinate_grid_font_size` `--coordinate-grid-font-size`                   | `18`    | Size of the coordinate grid's labels, 6–36 px.                                                                                                                                                                                           |
-| `x_field` `--x-field`                                                       | `'x'`   | Horizontal axis of the static chart. Choose a numeric fixation field, @elapsed_seconds from the first recorded fixation, or a raw sample field such as timestamp_ms, sample_index, pupil_area or pupil_diameter. *Single plot, Compare.* |
-| `y_field` `--y-field`                                                       | `'y'`   | Vertical axis of the static chart. Takes the same fields as `--x-field`. *Single plot, Compare.*                                                                                                                                         |
-| `reverse_x_axis` `--no-reverse-x-axis` `--reverse-x-axis`                   | `False` | Reverse the horizontal axis of a static chart. *Single plot, Compare.*                                                                                                                                                                   |
-| `reverse_y_axis` `--no-reverse-y-axis` `--reverse-y-axis`                   | `False` | Reverse the vertical axis of a static chart. *Single plot, Compare.*                                                                                                                                                                     |
+| Option and `render` flag                                                    | Default  | Description                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `show_coordinate_grid` `--no-show-coordinate-grid` `--show-coordinate-grid` | `False`  | Draw a grid in screen pixels over the scanpath.                                                                                                                                                                                                                                                                                                                                             |
+| `coordinate_grid_spacing` `--coordinate-grid-spacing`                       | `None`   | The grid's major spacing in px. Implies `--coordinate-grid`. Leave it out for an automatic spacing of 1, 2 or 5 × 10ⁿ px.                                                                                                                                                                                                                                                                   |
+| `coordinate_grid_font_size` `--coordinate-grid-font-size`                   | `18`     | Size of the coordinate grid's labels, 6–36 px.                                                                                                                                                                                                                                                                                                                                              |
+| `x_field` `--x-field`                                                       | `'x'`    | Horizontal axis of the static chart. Choose a numeric fixation field, @elapsed_seconds from the first recorded fixation, or a raw sample field such as timestamp_ms, sample_index, pupil_area or pupil_diameter. word_id places both fixations and raw samples by word number: a raw sample, or a fixation without a Word ID, is on the word whose box it falls in. *Single plot, Compare.* |
+| `y_field` `--y-field`                                                       | `'y'`    | Vertical axis of the static chart. Takes the same fields as `--x-field`. *Single plot, Compare.*                                                                                                                                                                                                                                                                                            |
+| `reverse_x_axis` `--no-reverse-x-axis` `--reverse-x-axis`                   | `False`  | Reverse the horizontal axis of a static chart. *Single plot, Compare.*                                                                                                                                                                                                                                                                                                                      |
+| `reverse_y_axis` `--no-reverse-y-axis` `--reverse-y-axis`                   | `False`  | Reverse the vertical axis of a static chart. *Single plot, Compare.*                                                                                                                                                                                                                                                                                                                        |
+| `x_axis_title` `--x-axis-title`                                             | `None`   | The title of a static chart's horizontal axis, instead of its field's name ('' hides it). *Single plot, Compare.*                                                                                                                                                                                                                                                                           |
+| `x_tick_step` `--x-tick-step`                                               | `None`   | The distance between two ticks on a static chart's horizontal axis, in the axis's units. *Single plot, Compare.*                                                                                                                                                                                                                                                                            |
+| `x_tick_suffix` `--x-tick-suffix`                                           | `''`     | Text after each tick label on a static chart's horizontal axis, e.g. ' s'. *Single plot, Compare.*                                                                                                                                                                                                                                                                                          |
+| `chart_x_range` `--chart-x-range`                                           | `None`   | Show a static chart's horizontal axis from LOW to HIGH, in the axis's units, instead of fitting what is drawn. *Single plot, Compare.*                                                                                                                                                                                                                                                      |
+| `y_axis_title` `--y-axis-title`                                             | `None`   | The title of a static chart's vertical axis, instead of its field's name ('' hides it). *Single plot, Compare.*                                                                                                                                                                                                                                                                             |
+| `y_axis_title_position` `--y-axis-title-position`                           | `'side'` | The title of a static chart's vertical axis: rotated beside the tick labels (side, default) or as one line above the plot (above). One of `'side'`, `'above'`. *Single plot, Compare.*                                                                                                                                                                                                      |
+| `y_tick_step` `--y-tick-step`                                               | `None`   | The distance between two ticks on a static chart's vertical axis, in the axis's units. *Single plot, Compare.*                                                                                                                                                                                                                                                                              |
+| `y_tick_suffix` `--y-tick-suffix`                                           | `''`     | Text after each tick label on a static chart's vertical axis, e.g. ' s'. *Single plot, Compare.*                                                                                                                                                                                                                                                                                            |
+| `chart_y_range` `--chart-y-range`                                           | `None`   | Show a static chart's vertical axis from LOW to HIGH, in the axis's units, instead of fitting what is drawn. *Single plot, Compare.*                                                                                                                                                                                                                                                        |
 
 ### Title & labels
 
@@ -1355,19 +1613,23 @@ Every option not listed here changes all four views.
 
 ### Animate
 
-| Option and `render` flag                                                          | Default     | Description                                                                                                                                            |
-| --------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `highlight_current_word` `--no-highlight-current-word` `--highlight-current-word` | `False`     | Highlight the word assigned to each fixation during playback. The highlight clears when the fixation ends. *Single replay, Compare + Animate.*         |
-| `anim_grid_step_ms` `--anim-grid-step-ms`                                         | `None`      | With `--animate`: one frame per MS of reading time. A smaller step is smoother and makes a larger file. *Single replay, Compare + Animate.*            |
-| `anim_max_frames` `--anim-max-frames`                                             | `None`      | With `--animate`: at most N frames. A trial too long for that many at `--anim-grid-step-ms` gets a wider step. *Single replay, Compare + Animate.*     |
-| `gaze_history` `--gaze-history`                                                   | `'current'` | Raw gaze during replay: current point, timed trail, or all samples so far. One of `'current'`, `'trail'`, `'all'`. *Single replay, Compare + Animate.* |
-| `gaze_trail_ms` `--gaze-trail-ms`                                                 | `250`       | Length of the raw gaze trail in milliseconds of recording time. *Single replay, Compare + Animate.*                                                    |
-| `gaze_hold` `--no-gaze-hold` `--gaze-hold`                                        | `False`     | Hold the last current gaze point through missing samples. *Single replay, Compare + Animate.*                                                          |
-| `gaze_fade` `--no-gaze-fade` `--gaze-fade`                                        | `False`     | Fade older raw gaze samples in a trail or full history. *Single replay, Compare + Animate.*                                                            |
-| `grow_fixations` `--no-grow-fixations` `--grow-fixations`                         | `False`     | With `--animate`: the current fixation starts small and reaches its full size when its duration has passed. *Single replay, Compare + Animate.*        |
-| `fade_fixations` `--no-fade-fixations` `--fade-fixations`                         | `False`     | With `--animate`: draw the fixations before the current one, their numbers and the saccades faded. *Single replay, Compare + Animate.*                 |
-| `grow_start` `--grow-start`                                                       | `0.15`      | With `--grow-fixations`: the share of its full size a fixation starts at, 0.05–1. *Single replay, Compare + Animate.*                                  |
-| `fade_opacity` `--fade-opacity`                                                   | `0.3`       | With `--fade-fixations`: the share of its opacity what has faded keeps, 0–1. *Single replay, Compare + Animate.*                                       |
+| Option and `render` flag                                                          | Default     | Description                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `highlight_current_word` `--no-highlight-current-word` `--highlight-current-word` | `False`     | Highlight the word assigned to each fixation during playback. The highlight clears when the fixation ends. *Single replay, Compare + Animate.*                                                                                           |
+| `anim_grid_step_ms` `--anim-grid-step-ms`                                         | `None`      | With `--animate`: one frame per MS of reading time. A smaller step is smoother and makes a larger file. *Single replay, Compare + Animate.*                                                                                              |
+| `anim_max_frames` `--anim-max-frames`                                             | `None`      | With `--animate`: at most N frames. A trial too long for that many at `--anim-grid-step-ms` gets a wider step. *Single replay, Compare + Animate.*                                                                                       |
+| `gaze_history` `--gaze-history`                                                   | `'current'` | Raw gaze during replay: current point, timed trail, or all samples so far. One of `'current'`, `'trail'`, `'all'`. *Single replay, Compare + Animate.*                                                                                   |
+| `gaze_trail_ms` `--gaze-trail-ms`                                                 | `250`       | Length of the raw gaze trail in milliseconds of recording time. *Single replay, Compare + Animate.*                                                                                                                                      |
+| `gaze_hold` `--no-gaze-hold` `--gaze-hold`                                        | `False`     | Hold the last current gaze point through missing samples. *Single replay, Compare + Animate.*                                                                                                                                            |
+| `gaze_fade` `--no-gaze-fade` `--gaze-fade`                                        | `False`     | Fade older raw gaze samples in a trail or full history. *Single replay, Compare + Animate.*                                                                                                                                              |
+| `grow_fixations` `--no-grow-fixations` `--grow-fixations`                         | `False`     | With `--animate`: the current fixation starts small and reaches its full size when its duration has passed. *Single replay, Compare + Animate.*                                                                                          |
+| `fade_fixations` `--no-fade-fixations` `--fade-fixations`                         | `False`     | With `--animate`: draw the fixations before the current one, their numbers and the saccades faded. *Single replay, Compare + Animate.*                                                                                                   |
+| `grow_start` `--grow-start`                                                       | `0.15`      | With `--grow-fixations`: the share of its full size a fixation starts at, 0.05–1. *Single replay, Compare + Animate.*                                                                                                                    |
+| `fade_opacity` `--fade-opacity`                                                   | `0.3`       | With `--fade-fixations`: the share of its opacity what has faded keeps, 0–1. *Single replay, Compare + Animate.*                                                                                                                         |
+| `trail_fixations` `--no-trail-fixations` `--trail-fixations`                      | `False`     | With `--animate`: keep only the last `--trail-length` fixations before the current one, with their numbers and saccades; older ones disappear. *Single replay, Compare + Animate.*                                                       |
+| `trail_length` `--trail-length`                                                   | `3`         | With `--trail-fixations`: how many fixations before the current one stay drawn, 0–100. *Single replay, Compare + Animate.*                                                                                                               |
+| `estimate_onsets` `--no-estimate-onsets` `--estimate-onsets`                      | `False`     | With `--animate`: play fixations that have no recorded start time at one estimated from the durations and the recorded start times. Without it, a reading that lacks any start time is not replayed. *Single replay, Compare + Animate.* |
+| `fixation_gap_ms` `--fixation-gap-ms`                                             | `0`         | With `--estimate-onsets`: the pause between two fixations when the data has no start times to place them by, 0–1000 ms. Recorded start times stay as they are. *Single replay, Compare + Animate.*                                       |
 
 ### Compare
 
@@ -1388,7 +1650,7 @@ Every option not listed here changes all four views.
 
 ## Reproduce a figure in code
 
-The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have.
+The app's **Share** tab → **Code** shows the Python or CLI code that rebuilds the figure on screen. Paste it into a notebook or a terminal to get the same figure. `figure_code` writes the same code without the app, and `render --print-code` prints it for a `render` command you already have. **Open it in the app**, on the same tab, shows the app_link call that opens the view in the app.
 
 ```
 print(
@@ -1438,6 +1700,7 @@ figure_code(
     compare_canvas=None,
     compare_labels=None,
     compare_source_options=None,
+    compare_extras=(),
     canvas_size=None,
     base_font_size=16,
     font_family=None,
@@ -1476,7 +1739,8 @@ Parameters:
 - **`compare_dataset`** (`str`, default: `''` ) – The dataset B was loaded from, when it is a second one. Both forms then load B's own tables (words_b= / fixations_b= / dataset_b=, and --compare-words / --compare-fixations), from compare_source_options, else from the placeholder paths B_WORDS / B_FIXATIONS that you point at its files.
 - **`compare_canvas`** (`tuple[int, int] | None`, default: `None` ) – B's screen, (width, height), with compare_dataset: written as setup_b= and --compare-canvas, which a co-animation across datasets needs.
 - **`compare_labels`** (`tuple[str, str] | None`, default: `None` ) – The two trace labels, when they are not the composed defaults: labels= and --label-a / --label-b.
-- **`compare_source_options`** (`dict[str, Any] | None`, default: `None` ) – How B's tables load when B is a second dataset, as source_options says it for A's files: "words" / "fixations" / "raw_gaze" paths in place of the placeholders, and "word_schema" / "fix_schema" / "raw_gaze_schema" mappings (--compare-word-schema and its siblings). Without compare_dataset, B is named "Dataset B", as render names it.
+- **`compare_source_options`** (`dict[str, Any] | None`, default: `None` ) – How B's tables load when B is a second dataset, as source_options says it for A's files: "words" / "fixations" / "raw_gaze" paths in place of the placeholders, and "word_schema" / "fix_schema" / "raw_gaze_schema" mappings (--compare-word-schema and its siblings), and "derive", the rules that make columns from B's file names (derive= in its loads, --compare-derive). For a built-in or public dataset, give "source" and its loader's options instead, as for A ({"source": "potec", "root": …}); the command still reads B from tables, so it keeps the placeholders. Without compare_dataset, B is named "Dataset B", as render names it.
+- **`compare_extras`** (`Sequence[Mapping[str, Any] | tuple[str, str]]`, default: `()` ) – Scanpaths C and D (at most two), drawn or co-animated after B (extra_scanpaths=, --compare-extra). Each is a (participant, trial) pair, or a dict with that pair under "trial" and any of "screen", "label", "style", "fix_index_range" and "fixation_flags", as CompareScanpath takes them. For one of another dataset, "dataset" names it, "canvas" is its screen and "source_options" says how its tables load, as compare_dataset, compare_canvas and compare_source_options do for B (repeat B's to take C from B's dataset). A comparison draws one recorded as raw gaze alone unless show_raw_gaze=False; other samples need show_raw_gaze=True.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The monitor size. Defaults to the screen render assumes for the source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the same figure.
 - **`base_font_size`** (`int`, default: `16` ) – As the builders take it.
 - **`font_family`** (`str | None`, default: `None` ) – As the builders take it.
@@ -1500,7 +1764,7 @@ Returns:
 
 Raises:
 
-- `ValueError` – An unknown flavor, or a key compare_source_options does not take.
+- `ValueError` – An unknown flavor, a key compare_source_options or one of compare_extras does not take, or compare_extras for a figure that draws no B.
 - `TypeError` – An option the builder does not take.
 
 Examples:
@@ -1515,6 +1779,8 @@ print(
     )
 )
 ```
+
+For the code that exports many figures at once, see [Export bundles](#export-bundles).
 
 ## Save
 
@@ -1622,7 +1888,7 @@ save_figure_layers(
 
 Save a scanpath figure as one file per layer, for editing.
 
-Each *visible* layer (stimulus image, heatmap, word boxes, saccades, fixations, raw gaze, labels, frame) is the full figure with only that layer's elements, on a transparent background, at the same size and axis ranges. The files line up when stacked in Illustrator or Inkscape. The app's Export bundle writes the same files under *Layers as separate files*. A successful revision replaces this format's previous exported layers. An inventory in the directory identifies the owned files.
+Each *visible* layer (stimulus image, heatmap, word boxes, labels, raw gaze, saccades, fixations, frame) is the full figure with only that layer's elements, on a transparent background, at the same size and axis ranges. The files line up when stacked in Illustrator or Inkscape, in that order from the bottom. The app's Export bundle writes the same files under *Layers as separate files*. A successful revision replaces this format's previous exported layers. An inventory in the directory identifies the owned files.
 
 Parameters:
 
@@ -1643,7 +1909,7 @@ Returns:
 
 ### Export bundles
 
-`export_bundle` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
+`export_bundle` writes many trials' figures and tables into one ZIP: the bundle the app's **Export** → **Export bundle** builds. An `ExportOptions` holds the panel's choices, and its `scope` the trials, as `AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`, spelled as the app's dataset list spells a public corpus, puts that corpus' citation in the bundle's `README.md` and `CITATION.bib`.
 
 ```
 words, fixations = sps.load_sample_data()
@@ -1658,6 +1924,40 @@ sps.export_bundle(
         scope=sps.OneParticipant("l7_183"),
         dataset_name="Sample data",
     ),
+)
+```
+
+The app writes this code for you: set the figure and the bundle there, then copy **Code for this bundle** from the Export bundle panel. `bundle_code` writes the same code without the app, and `scanpath-studio export --print-code` prints it for an `export` command you already have.
+
+```
+print(
+    sps.bundle_code(
+        options=sps.ExportOptions(
+            include_fixations=True,
+            scope=sps.OneParticipant("l7_183"),
+            screens=("Paragraph",),
+        ),
+        show_heatmap=True,
+    )
+)
+```
+
+```
+import scanpath_studio as sps
+
+words, fixations = sps.load_sample_data()
+
+sps.export_bundle(
+    words,
+    fixations,
+    'scanpath_export.zip',
+    options=sps.ExportOptions(
+        include_fixations=True,
+        dataset_name='Sample data',
+        scope=sps.OneParticipant('l7_183'),
+        screens=('Paragraph',),
+    ),
+    show_heatmap=True,
 )
 ```
 
@@ -1698,7 +1998,7 @@ Parameters:
 - **`base_font_size`** (`int`, default: `16` ) – The base font size in px.
 - **`font_family`** (`str | None`, default: `None` ) – The font family. Left out, the font the data declares, else monospace.
 - **`metadata`** (`Iterable[MetadataTable]`, default: `()` ) – Tables from load_participant_metadata, load_trial_metadata and load_text_metadata, one per kind. Each is written under metadata/ (narrowed by options.metadata_fields and its siblings), and their fields can be named in the file and title patterns, as {trials.condition}.
-- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path | None`, default: `None` ) – Favorites, tags and notes to write as annotations.json, in any form write_annotations takes. Passing annotations includes them when options is omitted. With explicit options, set include_annotations=True to write the exported trials' annotations.
+- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path | None`, default: `None` ) – Favorites, tags and notes to write as annotations.json, in any form write_annotations takes. Passing annotations includes them when options is omitted. With explicit options, set include_annotations=True to write the exported trials' annotations. The figures mark the flagged and tagged items by them either way (fixation_flags, highlight_column).
 - **`column_names`** (`dict[str, Any] | None`, default: `None` ) – The column map for frames loaded with names="canonical", as in plot_scanpath. The tables are written under the dataset's own column names either way.
 - **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design, as in plot_scanpath.
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto", "show" or "hide", as in plot_scanpath.
@@ -1710,7 +2010,7 @@ Returns:
 
 Raises:
 
-- `TypeError` – An unknown keyword, or an options.scope that is none of the four.
+- `TypeError` – An unknown keyword, or an options.scope that is none of the five.
 - `ValueError` – Options the app's panel would not offer or the data can't satisfy: a bundle with nothing in it, a scale, resolution or print width out of range, a file name pattern that names no trial field, a scope or screen no trial matches, a metadata field its table lacks, options.include_annotations without annotations, or the computed measures while they are experimental.
 
 Warns:
@@ -1734,6 +2034,69 @@ sps.export_bundle(
         dataset_name="Sample data",
     ),
     show_heatmap=True,
+)
+```
+
+### bundle_code
+
+```
+bundle_code(
+    *,
+    source="demo",
+    source_options=None,
+    options=None,
+    canvas_size=None,
+    base_font_size=16,
+    font_family=None,
+    metadata=None,
+    annotations=None,
+    illustration=False,
+    illustration_label="auto",
+    flavor="python",
+    explicit=False,
+    output="scanpath_export.zip",
+    **figure_overrides,
+)
+```
+
+Write the API or CLI code that exports many trials' figures.
+
+The headless form of **Code for this bundle** in the app's :material/file_export: **Export** → **Export bundle**, and figure_code for more than one figure. It returns the code of an export_bundle call, or of the `scanpath-studio export` command, with the choices that differ from the defaults.
+
+Parameters:
+
+- **`source`** (`str`, default: `'demo'` ) – How the data is loaded, as figure_code takes it.
+- **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments, likewise.
+- **`options`** (`ExportOptions | None`, default: `None` ) – What goes in the bundle, as export_bundle takes it.
+- **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – As export_bundle takes it.
+- **`base_font_size`** (`int`, default: `16` ) – As export_bundle takes it.
+- **`font_family`** (`str | None`, default: `None` ) – As export_bundle takes it.
+- **`metadata`** (`Mapping[str, str | Path] | None`, default: `None` ) – The metadata tables' files, by kind: {"participant": path, "trial": path, "text": path}.
+- **`annotations`** (`str | Path | None`, default: `None` ) – The annotations file, as export_bundle takes it.
+- **`illustration`** (`bool`, default: `False` ) – As export_bundle takes it.
+- **`illustration_label`** (`str`, default: `'auto'` ) – As export_bundle takes it.
+- **`flavor`** (`str`, default: `'python'` ) – "python", "cli", or "both" (separated by a blank line).
+- **`explicit`** (`bool`, default: `False` ) – Write every option at its current value, not only the ones that differ from the defaults.
+- **`output`** (`str`, default: `'scanpath_export.zip'` ) – The ZIP the code writes.
+- **`**figure_overrides`** (`Any`, default: `{}` ) – The figure options, as export_bundle takes them. show_raw_gaze=True loads and draws the raw gaze, as it does unasked for source="raw_gaze".
+
+Returns:
+
+- `str` – The code. What it can't name or do follows as # Note: comments.
+
+Raises:
+
+- `TypeError` – An option export_bundle does not take.
+- `ValueError` – An unknown flavor or kind of metadata, or options that export_bundle refuses.
+
+Examples:
+
+```
+print(
+    sps.bundle_code(
+        options=sps.ExportOptions(scope=sps.OneParticipant("l7_183")),
+        show_heatmap=True,
+    )
 )
 ```
 
@@ -1783,7 +2146,7 @@ Attributes:
 - **`include_pdf`** (`bool`) – A PDF of each figure.
 - **`include_html`** (`bool`) – An interactive HTML page of each figure. It needs no browser to build; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge.
 - **`include_plot_config`** (`bool`) – Each figure's settings file, plot_config.json, which reopens the figure in the app.
-- **`include_annotations`** (`bool`) – The exported trials' favorites, tags and notes as one annotations.json, the file 🗂️ Data → Annotations imports. Off by default, since notes can be personal.
+- **`include_annotations`** (`bool`) – The exported trials' annotations, and those on their fixations and words, as one annotations.json, the file 🗂️ Data → Annotations imports. The fixations and word tables then say what is annotated on each row (annotation_flagged, annotation_tags). Off by default, since notes can be personal.
 - **`include_fixations`** (`bool`) – Each trial's fixations table.
 - **`include_raw_gaze`** (`bool`) – Each trial's raw gaze samples, as recorded.
 - **`include_measures`** (`bool`) – Each trial's words table with the reading measures the dataset brought. The bundle computes none.
@@ -1800,7 +2163,7 @@ Attributes:
 - **`trial_metadata_fields`** (`tuple[str, ...] | None`) – The same for the trial metadata table.
 - **`text_metadata_fields`** (`tuple[str, ...] | None`) – The same for the text metadata table.
 - **`html_self_contained`** (`bool`) – HTML figures embed the plotting library, so they open offline, about 4.8 MB larger each, instead of loading it from cdn.plot.ly.
-- **`scope`** (`Scope`) – The trials the bundle covers: AllTrials, OneTrial, OneParticipant or OneText.
+- **`scope`** (`Scope`) – The trials the bundle covers: AllTrials, OneTrial, OneParticipant, OneText or SomeTrials.
 - **`screens`** (`tuple[str, ...] | None`) – Which screens of a multipart trial go in, by screen id, one id across trials (OneStop's "Paragraph"). None for every screen; a trial showing none of them is left out.
 - **`compact_pngs`** (`bool`) – Compress PNG figures and layers losslessly: the same pixels in a smaller file, for a slower build.
 - **`print_width_mm`** (`float | None`) – Size each PNG, TIFF, SVG and PDF figure to this print width in mm. None keeps each figure's own size.
@@ -1831,6 +2194,26 @@ Attributes:
 
 - **`participant`** (`str | None`) – The participant id. None (nothing picked) matches no trial, as in every scope.
 - **`trial`** (`str | None`) – The trial id.
+
+### SomeTrials
+
+```
+SomeTrials(trials)
+```
+
+The trials listed, whoever read them.
+
+Attributes:
+
+- **`trials`** (`tuple[tuple[str, str], ...]`) – (participant, trial) id pairs.
+
+#### missing_from
+
+```
+missing_from(combos)
+```
+
+The listed pairs that are no trial of `combos`.
 
 ### OneParticipant
 
@@ -1884,6 +2267,14 @@ add_dataset(
     raw_gaze_schema=None,
     trial_parts_manifest=None,
     keep_columns=None,
+    derive=None,
+    merge_character_boxes=False,
+    missing_codes=None,
+    drop_repeated_rows=False,
+    encoding=None,
+    delimiter=None,
+    header=True,
+    setup_file=None,
     canvas_size=None,
     setup=None,
     description=None,
@@ -1912,6 +2303,14 @@ Parameters:
 - **`raw_gaze_schema`** (`dict[str, Any] | None`, default: `None` ) – The same for the Raw gaze table, as load_raw_gaze takes it.
 - **`trial_parts_manifest`** (`dict[str, Any] | None`, default: `None` ) – As load_scanpath_data takes it.
 - **`keep_columns`** (`Iterable[str] | None`, default: `None` ) – As load_scanpath_data takes it.
+- **`derive`** (`DeriveLike | None`, default: `None` ) – Columns to make from the file names, as load_scanpath_data takes it. The dataset keeps the rules, so ✏️ Edit dataset makes the columns again and Share → Code writes them.
+- **`merge_character_boxes`** (`bool`, default: `False` ) – As load_scanpath_data takes it. ✏️ Edit dataset can turn it off again.
+- **`missing_codes`** (`Iterable[float] | None`, default: `None` ) – The numbers the files write for "no value", as load_scanpath_data takes them, for all three tables.
+- **`drop_repeated_rows`** (`bool`, default: `False` ) – Leave out rows that repeat an earlier one, as load_scanpath_data does. ✏️ Edit dataset can change this and missing_codes.
+- **`encoding`** (`str | None`, default: `None` ) – The text files' encoding, as load_scanpath_data takes it.
+- **`delimiter`** (`str | None`, default: `None` ) – What separates their columns, as load_scanpath_data takes it.
+- **`header`** (`bool`, default: `True` ) – Off when the first row of the text files holds data, as load_scanpath_data takes it.
+- **`setup_file`** (`SetupFileLike | None`, default: `None` ) – A setup saved with the import screen's Download setup file, as load_scanpath_data takes it, for all three tables. Its recording setup is the dataset's when neither canvas_size nor setup is given and the file states a screen.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The recording's screen, (width, height) px. Without it, the screen a table records is used, else one estimated from the extent of the data, as ➕ Add dataset suggests it. With replace, leaving out both this and setup keeps the saved dataset's setup.
 - **`setup`** (`SetupSnapshot | None`, default: `None` ) – The full recording setup, an experimental_setup.SetupSnapshot (screen, monitor width, text size), in place of canvas_size.
 - **`description`** (`str | None`, default: `None` ) – The sentence the 🗂️ Data page shows under its name.
@@ -1955,7 +2354,10 @@ app_link(
     animate=False,
     match=None,
     match_view=None,
+    match_columns=None,
+    trial_summary_fields=None,
     illustration=False,
+    eye=None,
     **figure_options,
 )
 ```
@@ -1976,8 +2378,11 @@ Parameters:
 - **`animate`** (`bool`, default: `False` ) – Open the replay instead of the static figure.
 - **`match`** (`str | None`, default: `None` ) – Open the Comparisons subtab with this Match field: a column as the dataset names it (one kept with add_dataset's keep_columns, say), or "same_text" / "same_participant" for the two choices before the columns, which a dataset offers when it maps a Text ID. The link opens in Full, the only mode with that subtab. A field the dataset doesn't offer is ignored with a notice.
 - **`match_view`** (`str | None`, default: `None` ) – The Comparisons subtab's View for match: "grid" (the default) or "overlay", every match on one figure.
+- **`match_columns`** (`int | None`, default: `None` ) – Panels per row in the Comparisons grid for match, 1 to 4 (its Columns).
+- **`trial_summary_fields`** (`Sequence[str] | None`, default: `None` ) – The fields the trial summary above the plot shows, in order, by the app's field names: canonical columns such as "participant_id" or "text_id", other columns as the dataset names them, and summary fields such as "@fixation_count". [] shows none. A field the dataset lacks is left out.
 - **`illustration`** (`bool`, default: `False` ) – The Illustration design, as plot_scanpath takes it; an option given beside it wins.
-- **`**figure_options`** (`Any`, default: `{}` ) – Figure options, as plot_scanpath takes them, with its fix_index_range and illustration_label, plus palette and the replay's anim_grid_step_ms, anim_max_frames, grow_fixations, fade_fixations, grow_start, fade_opacity, playback_speed and autoplay. None leaves the app's own value, except where it is a choice of its own (heatmap_metric counts fixations, fixation_flags turns them off). A link carries no file, so background_image and its size and origin are refused (show_stimulus_image=True draws the dataset's own pages), and no title or caption, which the app writes from its own patterns.
+- **`eye`** (`str | None`, default: `None` ) – One eye, "L" or "R", of a recording with both: the app's Eye filter (None or "Both" for every eye).
+- **`**figure_options`** (`Any`, default: `{}` ) – Figure options, as plot_scanpath takes them, with its fix_index_range and illustration_label, plus palette and the replay's anim_grid_step_ms, anim_max_frames, grow_fixations, fade_fixations, grow_start, fade_opacity, trail_fixations, trail_length, estimate_onsets, fixation_gap_ms, playback_speed and autoplay. None leaves the app's own value, except where it is a choice of its own (heatmap_metric counts fixations, fixation_flags turns them off). A link carries no file, so background_image and its size and origin are refused (show_stimulus_image=True draws the dataset's own pages), and no title or caption, which the app writes from its own patterns.
 
 Returns:
 
@@ -2027,48 +2432,47 @@ Examples:
 sps.remove_dataset("Pilot 3")
 ```
 
-A dataset's favorites, tags and notes can be read and written too, on a dataset you added and on a built-in or public one such as `"Sample data"`: `write_annotations` tags the readings a script flags, so reviewers find them in the app, and `read_annotations` gives back what they marked.
+A dataset's annotations can be read and written too, on a dataset you added and on a built-in or public one such as `"Sample data"`: favorites, tags and notes on its trials, and flags and tags on its fixations and words. `write_annotations` tags what a script finds, so reviewers find it in the app, and `read_annotations` gives back what they marked, one table for each of the three.
 
 ```
 flags = pd.DataFrame({"participant_id": ["p01"], "trial_id": ["3"], "tags": "Review"})
 sps.write_annotations("Pilot 3", flags)
 sps.read_annotations("Pilot 3")
+sps.read_annotations("Pilot 3", "fixations")  # or "words"
 ```
 
 ### read_annotations
 
 ```
-read_annotations(dataset)
+read_annotations(dataset, table='trials')
 ```
 
-Read the favorites, tags and notes saved on a dataset's readings.
+Read what was annotated on a dataset: its trials, fixations or words.
 
 What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from the app's saved work on this computer: what reviewers marked in the app, for an analysis to use. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Sample data"` or `"PoTeC"`. An app that is open saves an edit within moments of it being made.
 
 Parameters:
 
 - **`dataset`** (`str`) – The name the dataset list shows, ignoring case. The sample data is also found by its token, "Bundled demo".
+- **`table`** (`str`, default: `'trials'` ) – "trials" (the default) for the favorites, tags and notes on readings, "fixations" or "words" for the flags and tags on single fixations or words.
 
 Returns:
 
-- `DataFrame` – One row per annotated reading: participant_id, trial_id,
-- `DataFrame` – screen_id on a dataset recorded over several screens (blank on an
-- `DataFrame` – annotation of the whole trial), favorite (bool), tags (a list of
-- `DataFrame` – text) and note (text, "" when none). Ids are text, spelled as the
-- `DataFrame` – app's trial picker lists them. The columns carry these names whatever the
-- `DataFrame` – dataset calls its own, as the app's annotations.json does. Empty, with
-- `DataFrame` – the same columns, when the dataset has no annotations.
+- `DataFrame` – One row per annotated reading, fixation or word. Every table has participant_id, trial_id and, on a dataset recorded over several screens, screen_id (blank on an annotation of the whole trial). Trials add favorite (bool), tags (a list of text) and note (text, "" when none). Fixations add fixation_id, eye, flagged (bool) and tags, then the fixation's order_in_trial, timestamp_ms, duration_ms, x, y, and the word_id and text of its word. Words add word_id, flagged and tags, then the text_id and the word's text. What describes the fixation or word comes from the dataset, and is blank where it doesn't record it, and on a public corpus, which is not loaded. Ids are text, spelled as the app lists them. The columns carry these names whatever the dataset calls its own, as the app's annotations.json does. Empty, with the same columns, when nothing is annotated.
 
 Raises:
 
 - `StoredDatasetNotFoundError` – No saved, built-in or public dataset has this name. A LookupError.
-- `ValueError` – The saved work can't be read or was written by another version.
+- `ValueError` – table is none of the three, or the saved work can't be read or was written by another version.
 
 Examples:
 
 ```
 marked = sps.read_annotations("Pilot 3")
 excluded = marked[marked["tags"].map(lambda tags: "To exclude" in tags)]
+
+fixations = sps.read_annotations("Pilot 3", table="fixations")
+to_check = fixations[fixations["flagged"]]
 ```
 
 ### write_annotations
@@ -2077,18 +2481,18 @@ excluded = marked[marked["tags"].map(lambda tags: "To exclude" in tags)]
 write_annotations(dataset, annotations, *, mode='merge')
 ```
 
-Save favorites, tags and notes on a dataset's readings from a script.
+Save annotations on a dataset's trials, fixations or words from a script.
 
 A quality-control script can tag the readings it flags, and reviewers find them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial filters. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Sample data"`; the annotations are saved with it on this computer, as the 🗂️ **Data** page's **Annotations → Import** saves an imported file.
 
-In `"merge"` mode a reading's tags are added to the ones it has, and a favorite or note you give replaces its own; what a row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which adds new readings and keeps or swaps a reading's whole entry. `"replace"` makes the dataset's annotations exactly the ones given, and is refused when none of the given readings is in the dataset, so a file made for another dataset deletes nothing.
+In `"merge"` mode the tags you give are added to the ones a reading, fixation or word has, and a favorite, note or flag replaces its own; what a row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which adds new annotations and keeps or swaps one that differs. `"replace"` makes the dataset's annotations exactly the ones given (a table replaces only its own kind: trials, fixations or words), and is refused when none of the ones given is in the dataset, so a file made for another dataset deletes nothing.
 
-Each reading is looked up in the dataset's tables, as the trial picker lists it. One the dataset does not have is left out and listed in the result's `unknown`. A public corpus, and a hand-drawn sample you may have edited, are not loaded to check: every reading given is saved, and one the dataset lacks is never shown. A browser tab that has the app open shows the new annotations once reloaded. Edits made in it in the meantime are kept beside them, except an edit of the same reading, which the tab reports as a conflict.
+Each reading is looked up in the dataset's tables, as the trial picker lists it. One the dataset does not have is left out and listed in the result's `unknown`; a fixation or word it does not have is listed in `unknown_items`. One given without its `screen_id` or `eye` is annotated on each screen and eye with that ID. A public corpus, and a hand-drawn sample you may have edited, are not loaded to check: every reading given is saved, and one the dataset lacks is never shown. A browser tab that has the app open shows the new annotations once reloaded. Edits made in it in the meantime are kept beside them, except an edit of the same reading, which the tab reports as a conflict.
 
 Parameters:
 
 - **`dataset`** (`str`) – The name the dataset list shows, ignoring case. The sample data is also found by its token, "Bundled demo".
-- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – A table with participant_id, trial_id (or unique_trial_id, which wins when there are both, as the trial picker lists it), optionally screen_id, and any of favorite (true/false), tags (a list, or text with tags separated by ;) and note — what read_annotations returns. Rows on the same reading add their tags together. Or the app's exported annotations.json: its records, the parsed file, or the path to it, where two records on one reading must agree. A path ending in .csv is read as a table.
+- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – A table with participant_id, trial_id (or unique_trial_id, which wins when there are both, as the trial picker lists it), optionally screen_id, and any of favorite (true/false), tags (a list, or text with tags separated by ;) and note. With a fixation_id column (and an optional eye), or else a word_id one, each row annotates that fixation or word instead, with flagged (true/false) and tags. These are the tables read_annotations returns. Rows on the same reading or item add their tags together. Or the app's exported annotations.json: its records, the parsed file, or the path to it, where two records on one reading must agree and favorite can stand for the file's star. A path ending in .csv is read as a table.
 - **`mode`** (`str`, default: `'merge'` ) – "merge" (the default) or "replace".
 
 Returns:
@@ -2116,10 +2520,51 @@ result = sps.write_annotations("Pilot 3", flagged)
 print(result.written, "readings tagged;", len(result.unknown), "not found")
 ```
 
+### add_annotations
+
+```
+add_annotations(words, fixations, annotations)
+```
+
+Put the flags and tags of an annotations file on the tables, for a figure to mark or hide the annotated fixations and words.
+
+Each table gains `annotation_flagged` (true or false) and `annotation_tags` (text, separated by `;`), the columns an export_bundle table has. A figure reads them for the `"flagged"` and `"tagged"` rules of `fixation_flags` and for `highlight_column="annotation_flagged"` or `"annotation_tags"`.
+
+Parameters:
+
+- **`words`** (`DataFrame`) – The words table, of one trial or many.
+- **`fixations`** (`DataFrame`) – The fixations table.
+- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – The app's exported annotations (🗂️ Data → Annotations → Export), in any form write_annotations takes.
+
+Returns:
+
+- `tuple[DataFrame, DataFrame]` – The words and the fixations, each a copy with the two columns.
+
+Raises:
+
+- `ValueError` – The annotations are not in a form write_annotations takes.
+- `TypeError` – annotations is none of those forms.
+
+Examples:
+
+```
+words, fixations = sps.add_annotations(
+    words, fixations, "pilot_3_annotations.json"
+)
+fig = sps.plot_scanpath(
+    words,
+    fixations,
+    fixation_flags={"tagged": {"mode": "Highlight", "tags": ["Regression"]}},
+    highlight_column="annotation_flagged",
+)
+```
+
 ### AnnotationsWriteResult
 
 ```
-AnnotationsWriteResult(dataset, written, annotated, unknown)
+AnnotationsWriteResult(
+    dataset, written, annotated, unknown, unknown_items
+)
 ```
 
 What write_annotations did.
@@ -2130,6 +2575,7 @@ Attributes:
 - **`written`** (`int`) – How many readings the annotations were written on.
 - **`annotated`** (`int`) – How many readings of the dataset are annotated now.
 - **`unknown`** (`DataFrame`) – The readings the dataset does not have, which were left out: participant_id, trial_id and screen_id (blank on a whole trial). Empty when every reading was found.
+- **`unknown_items`** (`DataFrame`) – The fixations and words the dataset does not have on a reading it does, which were left out: participant_id, trial_id, screen_id, and fixation_id and eye, or word_id. Empty when every one was found.
 
 ### cache_status
 
@@ -2240,7 +2686,7 @@ print(sps.cite("apa", corpus="onestop"))  # APA, plus OneStop's reference
 Parameters:
 
 - **`format`** (`str`, default: `'bibtex'` ) – "bibtex", "apa", "ris" (Zotero, Mendeley, EndNote), "csl-json", or "credit" — one sentence to paste into a figure caption.
-- **`corpus`** (`str | None`, default: `None` ) – "onestop" or "potec" to add that corpus's citation after the software's; None for the software alone.
+- **`corpus`** (`str | None`, default: `None` ) – A public corpus, such as "onestop", to add its citation after the software's; None for the software alone. An unknown name's error lists them all.
 
 Returns:
 

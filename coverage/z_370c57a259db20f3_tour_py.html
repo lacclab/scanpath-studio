@@ -60,12 +60,12 @@
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">6<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
-            <a id="prevFileLink" class="nav" href="z_370c57a259db20f3_tabs_py.html">&#xab; prev</a> &nbsp; &nbsp;
+            <a id="prevFileLink" class="nav" href="z_370c57a259db20f3_text_files_py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a id="indexLink" class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
             <a id="nextFileLink" class="nav" href="z_370c57a259db20f3_trial_filters_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
-            <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 10:11 +0000
+            <a class="nav" href="https://coverage.readthedocs.io/en/7.18.1">coverage.py v7.18.1</a>,
+            created at 2026-12-27 12:55 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -496,9 +496,9 @@
     <p class="run run2"><span class="n"><a id="t414" href="#t414">414</a></span><span class="t">        <span class="com"># The add screen&#x27;s optional fourth part, drawn only on a local install.</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t415" href="#t415">415</a></span><span class="t">        <span class="nam">GuideStep</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t416" href="#t416">416</a></span><span class="t">            <span class="str">&quot;4 &#183; Stimulus images&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t417" href="#t417">417</a></span><span class="t">            <span class="str">&quot;Optionally, choose a folder of stimulus screenshots to display &quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t418" href="#t418">418</a></span><span class="t">            <span class="str">&quot;behind the scanpath. Use a filename pattern such as `{text_id}.png` &quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t419" href="#t419">419</a></span><span class="t">            <span class="str">&quot;to match each image to a text or trial.&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t417" href="#t417">417</a></span><span class="t">            <span class="str">&quot;Optionally, give the path of your stimulus screenshots to display &quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t418" href="#t418">418</a></span><span class="t">            <span class="str">&quot;behind the scanpath, with a field name in braces such as &quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t419" href="#t419">419</a></span><span class="t">            <span class="str">&quot;`/images/{text_id}.png` to match each image to a text or trial.&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t420" href="#t420">420</a></span><span class="t">            <span class="str">&quot;.st-key-wiz_part_images&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t421" href="#t421">421</a></span><span class="t">            <span class="nam">part</span><span class="op">=</span><span class="str">&quot;images&quot;</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t422" href="#t422">422</a></span><span class="t">            <span class="nam">gate</span><span class="op">=</span><span class="nam">Gate</span><span class="op">.</span><span class="nam">LOCAL_FILES</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
@@ -771,7 +771,7 @@
     <p class="pln"><span class="n"><a id="t689" href="#t689">689</a></span><span class="t"><span class="com">#: The card&#x27;s title is its handle; the fold button sits in the corner, left of</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t690" href="#t690">690</a></span><span class="t"><span class="com">#: the sample guide&#x27;s &#10005; where there is one. The folded tab is a fixed pill.</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t691" href="#t691">691</a></span><span class="t"><span class="nam">_GUIDE_MOVE_CSS</span> <span class="op">=</span> <span class="str">&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t692" href="#t692">692</a></span><span class="t"><span class="str">.st-key-tour_card h2 { cursor: move; user-select: none; }</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t692" href="#t692">692</a></span><span class="t"><span class="str">.st-key-tour_card h2 { cursor: move; -webkit-user-select: none; user-select: none; }</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t693" href="#t693">693</a></span><span class="t"><span class="str">[class*=&quot;st-key-guide_fold_&quot;] {</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t694" href="#t694">694</a></span><span class="t"><span class="str">    position: absolute;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t695" href="#t695">695</a></span><span class="t"><span class="str">    top: 0.6rem;</span>&nbsp;</span><span class="r"></span></p>
@@ -809,7 +809,7 @@
     <p class="run run2"><span class="n"><a id="t727" href="#t727">727</a></span><span class="t"><span class="str">    border-radius: 999px;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t728" href="#t728">728</a></span><span class="t"><span class="str">    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t729" href="#t729">729</a></span><span class="t"><span class="str">    cursor: move;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t730" href="#t730">730</a></span><span class="t"><span class="str">    user-select: none;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t730" href="#t730">730</a></span><span class="t"><span class="str">    -webkit-user-select: none; user-select: none;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t731" href="#t731">731</a></span><span class="t"><span class="str">}</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t732" href="#t732">732</a></span><span class="t"><span class="str">[class*=&quot;st-key-guide_pill_&quot;] p { margin: 0; font-size: 0.88rem; white-space: nowrap; }</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t733" href="#t733">733</a></span><span class="t"><span class="str">[class*=&quot;st-key-guide_pill_&quot;] button { min-height: 1.8rem; padding: 0 0.6rem; }</span>&nbsp;</span><span class="r"></span></p>
@@ -2080,12 +2080,12 @@
 <footer>
     <div class="content">
         <p>
-            <a class="nav" href="z_370c57a259db20f3_tabs_py.html">&#xab; prev</a> &nbsp; &nbsp;
+            <a class="nav" href="z_370c57a259db20f3_text_files_py.html">&#xab; prev</a> &nbsp; &nbsp;
             <a class="nav" href="index.html">&Hat; index</a> &nbsp; &nbsp;
             <a class="nav" href="z_370c57a259db20f3_trial_filters_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
-            <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-16 10:11 +0000
+            <a class="nav" href="https://coverage.readthedocs.io/en/7.18.1">coverage.py v7.18.1</a>,
+            created at 2026-12-27 12:55 +0000
         </p>
     </div>
 </footer>

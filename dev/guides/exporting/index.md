@@ -75,7 +75,7 @@ CSV bundles include `columns.json` and an editable `read_csv.R`. In R, set the w
 
 To export the same bundle from a script, open **Code for this bundle** under **Preview bundle contents** and copy the Python or CLI code. It holds the figure's settings, the trials you chose, the formats, the tables and the file names, and follows them as you change them. If a filter leaves out some trials, the code lists the ones that remain. For a dataset you imported, replace the placeholder file paths with your own. A note names what the code can't repeat, such as a drift correction or fixations you selected in the figure.
 
-The Python code calls [`export_bundle`](https://lacclab.github.io/scanpath-studio/dev/api/#export-bundles) and the command is [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/dev/cli/#export). The command loads the sample data, the example study and your own tables; a public dataset has Python code only. To save figures one at a time instead, loop over the trial list.
+The Python code calls [`export_bundle`](https://lacclab.github.io/scanpath-studio/dev/api/#export-bundles) and the command is [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/dev/cli/#export). The command loads the sample data and your own tables; a public dataset has Python code only. To save figures one at a time instead, loop over the trial list.
 
 Python: one HTML figure per trial
 

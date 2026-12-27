@@ -2428,6 +2428,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#exec-21--removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#exec-21--fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2489,7 +2500,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--removed" class="md-nav__link">
+  <a href="#exec-21--removed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Removed
@@ -2611,6 +2622,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#exec-21--removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#exec-21--fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2672,7 +2694,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--removed" class="md-nav__link">
+  <a href="#exec-21--removed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Removed
@@ -2739,6 +2761,11 @@
 <li>The Python package's code is now sorted into folders. <code>import scanpath_studio as sps</code> and the command line work as before, but a script that imports an inner module needs the new place in that line (<code>from scanpath_studio.figures.export import ExportOptions</code>, or simply <code>sps.ExportOptions</code>). That includes code copied earlier from Share → Code for the synthetic trial, or for a comparison with a dataset recorded on another screen: copy it again. The app no longer writes such imports.</li>
 <li>On a server with its own upload limit, such as the online demo, the limit now covers all the files of a dataset together instead of each file.</li>
 <li>The dataset library names the paper of each public dataset beside it, such as OneStop (Berzak et al., 2025), and lists the sample data as Sample data, without "recorded gaze".</li>
+<li>Draw this reading and the drawing editor's starting point now use the paragraph readings of the sample data, in the lines the reader saw; in Python it is <code>sample_reading_draft</code> (was <code>example_reading_draft</code>) and on the command line <code>scanpath-studio draft --sample PARTICIPANT TRIAL</code> (was <code>--example</code>).</li>
+</ul>
+<h3 id="exec-21--removed">Removed<a class="headerlink" href="#exec-21--removed" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The built-in Example study is gone: the online app opens the sample data and an installed copy opens with no dataset, a link that opens or compares with the Example study says it is no longer part of the app, settings files and annotations saved on it no longer find their dataset, and <code>load_example_data</code>, <code>load_example_raw_gaze</code>, <code>--example</code>, <code>--example-raw-gaze</code> and <code>--compare-example</code> no longer exist.</li>
 </ul>
 <h3 id="exec-21--fixed">Fixed<a class="headerlink" href="#exec-21--fixed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2846,7 +2873,7 @@
 <li>When only some fixations have a start time, a replay with estimated times keeps the recorded ones in place and estimates the missing ones between them, instead of laying the whole reading back to back.</li>
 <li>The All controls page also describes zooming the plot, the replay's play and step buttons, the Eye filter, each axis layout and the settings of scanpaths C and D, and names every setting as the app does.</li>
 </ul>
-<h3 id="exec-21--removed">Removed<a class="headerlink" href="#exec-21--removed" title="Permanent link">&para;</a></h3>
+<h3 id="exec-21--removed_1">Removed<a class="headerlink" href="#exec-21--removed_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Removed the Show positions before snapping switch that appeared above a figure with snapped fixations.</li>
 </ul>

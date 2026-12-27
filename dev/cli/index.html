@@ -3634,26 +3634,22 @@ has a flag.</p>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># The sample data: each reading has several screens, so name the one to draw</span>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>scanpath.html
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="c1"># The example study: generated readings by fictional readers, a passage and</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="c1"># a question screen each</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--example<span class="w"> </span>-p<span class="w"> </span>p04<span class="w"> </span>-t<span class="w"> </span>fisherman<span class="w"> </span>--screen<span class="w"> </span>passage<span class="w"> </span>-o<span class="w"> </span>hebrew.html
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="c1"># Your own data (replace p1 / t3 with IDs from --list-trials)</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">  </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">  </span>--participant<span class="w"> </span>p1<span class="w"> </span>--trial<span class="w"> </span>t3<span class="w"> </span>--output<span class="w"> </span>scanpath.svg
-<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>
-<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="c1"># A draft file saved from the app's Draw a scanpath screen</span>
-<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>authored-scanpath.json<span class="w"> </span>-o<span class="w"> </span>authored.html
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="c1"># Your own data (replace p1 / t3 with IDs from --list-trials)</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">  </span>--participant<span class="w"> </span>p1<span class="w"> </span>--trial<span class="w"> </span>t3<span class="w"> </span>--output<span class="w"> </span>scanpath.svg
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="c1"># A draft file saved from the app's Draw a scanpath screen</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>authored-scanpath.json<span class="w"> </span>-o<span class="w"> </span>authored.html
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="c1"># For a multi-trial draft, list the IDs and choose one reading</span>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>readings.json<span class="w"> </span>--list-trials
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>readings.json<span class="w"> </span>-p<span class="w"> </span>P02<span class="w"> </span>-t<span class="w"> </span>authored-2<span class="w"> </span>-o<span class="w"> </span>second.html
 <a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>
-<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="c1"># For a multi-trial draft, list the IDs and choose one reading</span>
-<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>readings.json<span class="w"> </span>--list-trials
-<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>readings.json<span class="w"> </span>-p<span class="w"> </span>P02<span class="w"> </span>-t<span class="w"> </span>authored-2<span class="w"> </span>-o<span class="w"> </span>second.html
-<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a>
-<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="c1"># A public dataset, loaded as the app loads it (downloaded on first use)</span>
-<a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--potec<span class="w"> </span>./potec<span class="w"> </span>--list-trials
-<a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--onestop<span class="w"> </span>./onestop<span class="w"> </span>--onestop-variant<span class="w"> </span>public<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="w">  </span>--onestop-regime<span class="w"> </span>ordinary<span class="w"> </span>--onestop-part<span class="w"> </span>Paragraph<span class="w"> </span>--list-trials
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="c1"># A public dataset, loaded as the app loads it (downloaded on first use)</span>
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--potec<span class="w"> </span>./potec<span class="w"> </span>--list-trials
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--onestop<span class="w"> </span>./onestop<span class="w"> </span>--onestop-variant<span class="w"> </span>public<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="w">  </span>--onestop-regime<span class="w"> </span>ordinary<span class="w"> </span>--onestop-part<span class="w"> </span>Paragraph<span class="w"> </span>--list-trials
 </code></pre></div>
 <p>The Python API loads the same datasets with
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="../api/#scanpath_studio.dataio.potec.load_potec"><code>load_potec</code></a> and
@@ -3979,8 +3975,7 @@ scanpath's default.</p>
 a comparison it covers both scanpaths, each in its scanpath's color.
 <code>--compare-raw-gaze PATH…</code> gives B's samples when B comes from another
 dataset. With the sample data, <code>--sample-raw-gaze</code> draws the recorded samples
-for the selected reading, and with the example study, <code>--example-raw-gaze</code> its
-generated 500 Hz samples. Add <code>--animate</code> to replay timestamped screen positions.
+for the selected reading. Add <code>--animate</code> to replay timestamped screen positions.
 The current point disappears during tracking loss unless you pass <code>--gaze-hold</code>.
 <code>--show-raw-gaze-legend</code> names the samples in the legend, which they leave out by default. For a trail, use <code>--gaze-history trail --gaze-trail-ms 250</code>. For every position
 reached so far, use <code>--gaze-history all</code>. Either history can use <code>--gaze-fade</code>.</p>
@@ -3990,8 +3985,6 @@ first sample. <code>--no-raw-gaze-colorbar</code> leaves the bar out, and the
 all samples in <code>--raw-gaze-color</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_2_2_Adv<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--sample-raw-gaze<span class="w"> </span>--raw-gaze-opacity<span class="w"> </span><span class="m">0</span>.4<span class="w"> </span>-o<span class="w"> </span>raw_gaze.html
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--example<span class="w"> </span>-p<span class="w"> </span>p01<span class="w"> </span>-t<span class="w"> </span>ferry<span class="w"> </span>--screen<span class="w"> </span>passage<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span>--example-raw-gaze<span class="w"> </span>--raw-gaze-opacity<span class="w"> </span><span class="m">0</span>.4<span class="w"> </span>-o<span class="w"> </span>example_raw_gaze.html
 </code></pre></div>
 <p>To plot the same reading's pupil area over its recorded clock, use
 <code>--x-field timestamp_ms --y-field pupil_area</code> with <code>--sample-raw-gaze</code>.</p>
@@ -4144,12 +4137,6 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>switch</td>
 <td>—</td>
 <td>Use the sample data, from OneStop: 2 participants, 12 trials each, every screen of a trial from title to feedback (<code>--list-trials</code> shows them; <code>--screen</code> picks one). The first use downloads it (about 7 MB).</td>
-</tr>
-<tr>
-<td><code>--example</code></td>
-<td>switch</td>
-<td>—</td>
-<td>Use the example study: generated readings by 6 fictional readers of 4 short texts (one in Hebrew), each a passage screen and a question screen (<code>--list-trials</code> shows them; <code>--screen</code> picks one).</td>
 </tr>
 <tr>
 <td><code>--authoring</code></td>
@@ -4971,7 +4958,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--show-raw-gaze</code><br><code>--no-show-raw-gaze</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Draw the raw gaze samples supplied with <code>--raw-gaze</code>, <code>--sample-raw-gaze</code> or <code>--example-raw-gaze</code>.</td>
+<td>Draw the raw gaze samples supplied with <code>--raw-gaze</code> or <code>--sample-raw-gaze</code>.</td>
 </tr>
 <tr>
 <td><code>--no-raw-gaze</code></td>
@@ -4984,12 +4971,6 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>switch</td>
 <td>—</td>
 <td>With <code>--sample</code>, draw the recorded EyeLink gaze samples for the selected reading.</td>
-</tr>
-<tr>
-<td><code>--example-raw-gaze</code></td>
-<td>switch</td>
-<td>—</td>
-<td>With <code>--example</code>, draw the generated 500 Hz gaze samples for the selected reading.</td>
 </tr>
 <tr>
 <td><code>--raw-gaze-schema</code></td>
@@ -5139,7 +5120,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--canvas</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
-<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--example</code>, <code>--authoring</code> and the public datasets, otherwise estimated from the data).</td>
+<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--authoring</code> and the public datasets, otherwise estimated from the data).</td>
 </tr>
 <tr>
 <td><code>--background-color</code></td>
@@ -6049,12 +6030,11 @@ choices, with an <code>index.csv</code> of every file, a <code>README.md</code> 
 Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;export_bundle&lt;/span&gt;" href="../api/#scanpath_studio.api.export_bundle"><code>export_bundle</code></a>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>bundle.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span>--tables<span class="w"> </span>fixations,word-measures<span class="w"> </span>--combine-trials<span class="w"> </span>-p<span class="w"> </span>l7_183<span class="w"> </span>--screens<span class="w"> </span>Paragraph
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--example<span class="w"> </span>-o<span class="w"> </span>example.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span>--screens<span class="w"> </span>passage
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-o<span class="w"> </span>bundle.zip<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span>--trial-metadata<span class="w"> </span>trials.csv<span class="w"> </span>--path-pattern<span class="w"> </span><span class="s1">'{trials.condition}/{trial_id}/{artifact}.{ext}'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">  </span>--heatmap
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>two.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">  </span>--trials<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>l37_273:l37_273_2_2_2_Adv
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-o<span class="w"> </span>bundle.zip<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span>--trial-metadata<span class="w"> </span>trials.csv<span class="w"> </span>--path-pattern<span class="w"> </span><span class="s1">'{trials.condition}/{trial_id}/{artifact}.{ext}'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span>--heatmap
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>two.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">  </span>--trials<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>l37_273:l37_273_2_2_2_Adv
 </code></pre></div>
 <p>Every trial goes in unless <code>-p</code> (one participant's trials), <code>-p</code> with <code>-t</code>
 (one trial), <code>--text</code> (one text's readings) or <code>--trials</code> (the ones you list,
@@ -6209,7 +6189,7 @@ and the command exits with an error that names it.</p>
 <td><code>--dataset-name</code></td>
 <td><code>DATASET_NAME</code></td>
 <td>—</td>
-<td>What {dataset_name} stands for, and the dataset README.md names (default: with <code>--sample</code>, 'Sample data', which also cites its corpus; with <code>--example</code>, 'Example study').</td>
+<td>What {dataset_name} stands for, and the dataset README.md names (default: with <code>--sample</code>, 'Sample data', which also cites its corpus).</td>
 </tr>
 </tbody>
 </table>
@@ -6286,7 +6266,7 @@ and the command exits with an error that names it.</p>
 </tbody>
 </table>
 </div>
-<p><strong>Input (the sample data, the example study or your own tables, as for render)</strong></p>
+<p><strong>Input (the sample data or your own tables, as for render)</strong></p>
 <div class="sps-reference-table sps-flag-table">
 <table>
 <thead>
@@ -6303,12 +6283,6 @@ and the command exits with an error that names it.</p>
 <td>switch</td>
 <td>—</td>
 <td>Use the sample data.</td>
-</tr>
-<tr>
-<td><code>--example</code></td>
-<td>switch</td>
-<td>—</td>
-<td>Use the example study: generated readings by 6 fictional readers of 4 short texts (one in Hebrew), each a passage screen and a question screen.</td>
 </tr>
 <tr>
 <td><code>--words</code></td>
@@ -6464,7 +6438,7 @@ and the command exits with an error that names it.</p>
 <td><code>--canvas</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
-<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--example</code>, <code>--authoring</code> and the public datasets, otherwise estimated from the data).</td>
+<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--authoring</code> and the public datasets, otherwise estimated from the data).</td>
 </tr>
 <tr>
 <td><code>--raw-gaze</code></td>
@@ -6477,12 +6451,6 @@ and the command exits with an error that names it.</p>
 <td>switch</td>
 <td>—</td>
 <td>With <code>--sample</code>, draw the recorded EyeLink gaze samples for the selected reading.</td>
-</tr>
-<tr>
-<td><code>--example-raw-gaze</code></td>
-<td>switch</td>
-<td>—</td>
-<td>With <code>--example</code>, draw the generated 500 Hz gaze samples for the selected reading.</td>
 </tr>
 <tr>
 <td><code>--raw-gaze-schema</code></td>
@@ -6807,14 +6775,14 @@ supplied the text IDs used by a metadata filter, pass its files with <code>--raw
 The command identifies any missing metadata or annotation input and verifies
 the regenerated CSV against the checksum in the recipe when available.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--example<span class="w"> </span>-o<span class="w"> </span>profile.csv
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>difference.recipe.json<span class="w"> </span>--sample<span class="w"> </span>--compare-example<span class="w"> </span>-o<span class="w"> </span>difference.csv
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>profile.csv
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>difference.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">  </span>--compare-sample<span class="w"> </span>-o<span class="w"> </span>difference.csv
 </code></pre></div>
 <p>A <strong>Groups</strong> table that compared two datasets also needs the other dataset:
 its files with <code>--compare-words</code> and <code>--compare-fixations</code>, or
-<code>--compare-sample</code> / <code>--compare-example</code> for a built-in one. The command reads
-it with the column mapping its recipe records. It takes one other dataset; a
-recipe that stacked several replays in Python with
+<code>--compare-sample</code> for the sample data. The command reads it with the column
+mapping its recipe records. It takes one other dataset; a recipe that stacked several replays in Python with
 <code>run_analysis_recipe(compared_datasets=…)</code>.</p>
 <p><strong>Positional arguments</strong></p>
 <div class="sps-reference-table sps-flag-table">
@@ -6854,12 +6822,6 @@ recipe that stacked several replays in Python with
 <td>switch</td>
 <td>—</td>
 <td>Use the sample data.</td>
-</tr>
-<tr>
-<td><code>--example</code></td>
-<td>switch</td>
-<td>—</td>
-<td>Use the example study.</td>
 </tr>
 <tr>
 <td><code>--words</code></td>
@@ -6979,12 +6941,6 @@ recipe that stacked several replays in Python with
 <td>It is the sample data.</td>
 </tr>
 <tr>
-<td><code>--compare-example</code></td>
-<td>switch</td>
-<td>—</td>
-<td>It is the example study.</td>
-</tr>
-<tr>
 <td><code>--compare-words</code></td>
 <td><code>FILE [FILE ...]</code></td>
 <td>—</td>
@@ -7012,12 +6968,12 @@ recipe that stacked several replays in Python with
 </table>
 </div>
 <h2 id="draft">draft<a class="headerlink" href="#draft" title="Permanent link">&para;</a></h2>
-<p>Write an <a href="../guides/loading-data/">Example study</a> reading as a drawing
-draft: its passage in the study's own lines and its fixations, the JSON the
-app's <strong>Draw a scanpath</strong> editor saves. Edit it, render it with
-<code>render --authoring</code>, or open it in the app with <strong>Load a saved draft</strong>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>draft<span class="w"> </span>--example<span class="w"> </span>p02<span class="w"> </span>bees<span class="w"> </span>-o<span class="w"> </span>bees.json
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>bees.json<span class="w"> </span>-o<span class="w"> </span>bees.png
+<p>Write a <a href="../guides/loading-data/">Sample data</a> reading as a drawing draft:
+its paragraph in the screen's own lines and its fixations, the JSON the app's
+<strong>Draw a scanpath</strong> editor saves. Edit it, render it with <code>render --authoring</code>,
+or open it in the app with <strong>Load a saved draft</strong>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>draft<span class="w"> </span>--sample<span class="w"> </span>l7_183<span class="w"> </span>2_2_5_Ele<span class="w"> </span>-o<span class="w"> </span>wolves.json
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>wolves.json<span class="w"> </span>-o<span class="w"> </span>wolves.png
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -7031,10 +6987,10 @@ app's <strong>Draw a scanpath</strong> editor saves. Edit it, render it with
 </thead>
 <tbody>
 <tr>
-<td><code>--example</code></td>
+<td><code>--sample</code></td>
 <td><code>PARTICIPANT TRIAL</code></td>
 <td>required</td>
-<td>The Example study reading: a reader p01 to p06 and a text (ferry, bees, maps or fisherman).</td>
+<td>The Sample data reading, as <code>render</code>--sample<code></code>--list-trials`` names it. The first use downloads the data (about 7 MB).</td>
 </tr>
 <tr>
 <td><code>-o</code><br><code>--output</code></td>
@@ -7051,7 +7007,7 @@ text, with its readers, its words, the mean of each word feature over them and
 the text. <code>--screen</code> counts and averages one screen of each text, as the
 table's <strong>Screen</strong> picker does. In Python, use
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;texts_table&lt;/span&gt;" href="../api/#scanpath_studio.api.texts_table"><code>texts_table</code></a>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>texts<span class="w"> </span>--example<span class="w"> </span>--screen<span class="w"> </span>passage<span class="w"> </span>-o<span class="w"> </span>texts.csv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>texts<span class="w"> </span>--sample<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>texts.csv
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -7069,12 +7025,6 @@ table's <strong>Screen</strong> picker does. In Python, use
 <td>switch</td>
 <td>—</td>
 <td>Use the sample data.</td>
-</tr>
-<tr>
-<td><code>--example</code></td>
-<td>switch</td>
-<td>—</td>
-<td>Use the example study.</td>
 </tr>
 <tr>
 <td><code>--words</code></td>

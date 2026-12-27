@@ -5944,15 +5944,21 @@ def save_figure(
             FAQ](faq.md#export-fails) for its setup.
             Use ``.publication.json`` for an editable recipe or ``.publication.html``
             for the offline figure editor.
-        scale: The render's scale factor: 2 for a static image and 1 (the
-            on-screen size) for a GIF or MP4 unless given.
-        width: The image width in px, overriding the figure's own. Ignored for
-            ``.html``; a GIF or MP4 refuses it, keeping the replay's own size.
-        height: The image height in px, likewise.
+        scale: The size of the file against the figure's own: 2 for a static image and
+            1 (the on-screen size) for a GIF or MP4 unless given. Beside ``width`` or
+            ``height`` it multiplies them, and is 1 unless given.
+        width: The image width in px. The whole figure is enlarged or shrunk to it,
+            text, markers and lines included: ``width=2560, height=1440`` draws a
+            2560 x 1440 screen at its own size, if the figure has no title or
+            caption around it. The height follows the figure's shape unless given.
+            Ignored for ``.html``; a GIF or MP4 refuses it, keeping the replay's own
+            size.
+        height: The image height in px, likewise. A width and height of another shape
+            than the figure's leave room around a scanpath, and stretch a chart's axes.
         width_mm: A PNG's print width in mm, as the app's Export → *Current figure* sets
             it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the
-            figure's aspect, with the dpi written into the file. It replaces ``scale``,
-            which is refused beside it.
+            figure's aspect, with the dpi written into the file. It replaces ``width``,
+            ``height`` and ``scale``, which are refused beside it.
         width_in: The same in inches.
         dpi: The resolution for ``width_mm`` / ``width_in``. Default 300.
         proof_width_mm: Total manuscript width of a split comparison SVG, as in
@@ -6018,14 +6024,13 @@ def _write_figure(fig: go.Figure, staged: Path, spec: FigureOutput) -> None:
             _write_html(fig, staged)
             stamp_file(staged)
         case Image(fmt=fmt, width=width, height=height, scale=scale):
-            staged.write_bytes(_static_bytes(fig, fmt, width, height, scale))
-        case PrintImage(
-            print_width=value, unit=unit, dpi=given, width=width, height=height
-        ):
+            layout = _export.sized_layout(_layout_size(fig), width, height, scale)
+            staged.write_bytes(_static_bytes(fig, fmt, *layout))
+        case PrintImage(print_width=value, unit=unit, dpi=given):
             dpi = int(given or _export.DEFAULT_PRINT_DPI)
-            base = int(width or fig.layout.width or 700)
-            scale = _export.print_scale(base, value, unit, dpi)
-            staged.write_bytes(_static_bytes(fig, "png", width, height, scale))
+            size = _layout_size(fig)
+            scale = _export.print_scale(size[0], value, unit, dpi)
+            staged.write_bytes(_static_bytes(fig, "png", *size, scale))
             _export.set_png_dpi(staged, dpi)
             stamp_file(staged)
         case Video(fmt=fmt, scale=scale, frame_cap=cap):
@@ -6045,16 +6050,21 @@ def _write_figure(fig: go.Figure, staged: Path, spec: FigureOutput) -> None:
         staged.write_bytes(compress(staged.read_bytes()))
 
 
+def _layout_size(fig: go.Figure) -> tuple[float, float]:
+    """The size in px ``fig`` is laid out at."""
+    return (
+        float(fig.layout.width or pio.defaults.default_width),
+        float(fig.layout.height or pio.defaults.default_height),
+    )
+
+
 def _static_bytes(
-    fig: go.Figure, fmt: str, width: int | None, height: int | None, scale: float
+    fig: go.Figure, fmt: str, width: float, height: float, scale: float
 ) -> bytes:
-    """``fig`` rendered by Kaleido, at ``width`` x ``height`` px when given."""
+    """``fig`` laid out at ``width`` x ``height`` px and rendered by Kaleido at
+    ``scale``."""
     return _export.render_static_figure_bytes(
-        fig,
-        fmt=fmt,
-        width=width or fig.layout.width or pio.defaults.default_width,
-        height=height or fig.layout.height or pio.defaults.default_height,
-        scale=scale,
+        fig, fmt=fmt, width=width, height=height, scale=scale
     )
 
 

@@ -1177,9 +1177,9 @@ def test_save_figure_refuses_frames_without_a_replay_clock(tmp_path):
 
 
 def test_save_figure_forwards_size(tmp_path, monkeypatch):
-    """width/height/scale reach Kaleido for raster output (no Chrome needed)."""
+    """A size enlarges the whole figure: the layout stays, the scale follows."""
     captured = {}
-    fig = go.Figure()
+    fig = go.Figure(layout={"width": 960, "height": 540})
 
     def raster(_figure, *, fmt, **kwargs):
         assert fmt == "png"
@@ -1189,8 +1189,15 @@ def test_save_figure_forwards_size(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "scanpath_studio.figures.export.render_static_figure_bytes", raster
     )
-    sps.save_figure(fig, tmp_path / "fig.png", scale=1, width=900, height=600)
-    assert captured == {"scale": 1, "width": 900, "height": 600}
+    sps.save_figure(fig, tmp_path / "fig.png")
+    assert captured == {"scale": 2, "width": 960, "height": 540}
+    sps.save_figure(fig, tmp_path / "fig.png", width=1920, height=1080)
+    assert captured == {"scale": 2, "width": 960, "height": 540}
+    sps.save_figure(fig, tmp_path / "fig.png", width=480, scale=3)
+    assert captured == {"scale": 1.5, "width": 960, "height": 540}
+    # Of another shape, the figure keeps its size against the text in it.
+    sps.save_figure(fig, tmp_path / "fig.png", width=1920, height=1200)
+    assert captured == {"scale": 2, "width": 960, "height": 600}
 
 
 def test_save_figure_reports_installed_renderer_readiness_separately(

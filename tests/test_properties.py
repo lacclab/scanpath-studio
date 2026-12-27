@@ -76,6 +76,7 @@ from scanpath_studio.figures import (
     view_links,
 )
 from scanpath_studio.figures.compared_readings import ComparedReading, ReadingFiles
+from scanpath_studio.figures.export import sized_layout
 from scanpath_studio.figures.export_formats import FORMAT_FIELDS, TABLE_FIELDS
 from scanpath_studio.figures.figure_mode import Mode
 from scanpath_studio.figures.figure_style import (
@@ -5266,3 +5267,21 @@ def test_a_combined_screen_never_moves_the_separate_ones_fixations(sizes, span, 
     place = read["timestamp_ms"].div(100).add(1).astype("int64")
     assert read.loc[~on_all, "order_in_trial"].tolist() == place[~on_all].tolist()
     assert read.loc[on_all, "order_in_trial"].tolist() == place[on_all].tolist()
+
+
+@given(
+    figure=st.tuples(st.integers(100, 960), st.integers(100, 690)),
+    width=st.none() | st.integers(1, 10_000),
+    height=st.none() | st.integers(1, 10_000),
+    scale=st.sampled_from([1.0, 1.5, 2.0, 3.0]),
+)
+def test_an_image_has_the_size_asked_for(figure, width, height, scale):
+    assume(width is not None or height is not None)
+    across, down, drawn = sized_layout(figure, width, height, scale)
+    # The figure is never laid out smaller, so its text still fits its boxes.
+    assert across >= figure[0] and down >= figure[1]
+    # The renderer drops the fraction of a pixel.
+    if width is not None:
+        assert math.floor(across * drawn) == math.floor(width * scale)
+    if height is not None:
+        assert math.floor(down * drawn) == math.floor(height * scale)

@@ -72,8 +72,9 @@ def draw(data: sps.ScanpathData, participant: str, trial: str) -> str:
         show_plot_frame=False,
     )
     path = OUTPUT / f"{trial}.svg"
-    # At the screen's own size, one unit in the SVG is one pixel on the screen.
-    sps.save_figure(figure, path, width=WIDTH, height=HEIGHT)
+    # Laid out at the screen's own size, one unit in the SVG is one pixel on the screen.
+    figure.update_layout(width=WIDTH, height=HEIGHT)
+    sps.save_figure(figure, path)
     svg = path.read_text(encoding="utf-8")
     assert f'viewBox="0 0 {WIDTH} {HEIGHT}"' in svg, "the figure has the screen's size"
     assert '<g class="xy" transform=""' in svg, "the plot fills the figure"

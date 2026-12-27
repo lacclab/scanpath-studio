@@ -61,7 +61,8 @@ def test_drawings_share_word_numbers_but_resolve_locations_and_clocks_locally():
     assert fixations["timestamp_ms"].tolist() == [0, 220, 0, 123]
     assert fixations["fixation_id"].tolist() == [1, 2, 2, 1]
     assert words["word_id"].tolist() == fixations["word_id"].tolist() == [1, 2, 1, 2]
-    assert fixations["x"].tolist() == (words["x"] + words["width"] / 2).tolist()
+    # Each on its own word's center, to the nearest whole pixel.
+    assert fixations["x"].tolist() == [90, 142, 811, 746]
     assert fixations["condition"].iloc[-1] == words["condition"].iloc[-1] == "Practice"
     assert fixations["text_id"].tolist() == words["text_id"].tolist()
     assert trial_canvas([trial, rtl]) == (1200, 480)

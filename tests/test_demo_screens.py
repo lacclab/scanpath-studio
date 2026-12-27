@@ -315,19 +315,29 @@ def test_the_demos_words_stand_where_the_experiments_images_show_them():
     assert {key: seen for key, seen in ends.items() if len(seen) > 1} == {}
 
 
-def test_onestops_words_start_on_a_whole_pixel_of_their_area():
-    """An even space is halved, an odd one leaves its extra pixel on the left, and
-    an area cut short on the right leaves the space on the left as it was."""
+@pytest.mark.parametrize(
+    ("part", "word", "left", "right", "start"),
+    [
+        ("Questions", "to", 814, 871, 824),  # an odd space: 10 px, then 9
+        ("Title", "Wolf", 738, 834, 748),  # an even one: 10 px on both sides
+        ("Answers", "Zero", 217, 333, 237),  # a one-word answer: 20 px
+        ("Paragraph", "e-", 2144, 2198, 2154),  # cut short at a line's last hyphen
+        ("Paragraph", "accelerate,", 1707, 1945, 1717),  # before a double space
+        ("Paragraph", "all", 1945, 2030, 1964),  # after a double space
+    ],
+)
+def test_onestops_words_start_where_the_experiment_started_them(
+    part, word, left, right, start
+):
     import pandas as pd
 
     from scanpath_studio.dataio.data import with_onestop_centers
 
     words = pd.DataFrame(
-        [("to", 814, 871), ("Wolf", 738, 834), ("Zero", 217, 333), ("e-", 2144, 2198)],
-        columns=["IA_LABEL", "IA_LEFT", "IA_RIGHT"],
+        {"part": [part], "IA_LABEL": [word], "IA_LEFT": [left], "IA_RIGHT": [right]}
     )
-    starts = with_onestop_centers(words)["stimulus_center_px"] - [19, 38, 38, 19]
-    assert (starts - words["IA_LEFT"]).tolist() == [10, 10, 20, 10]
+    center = with_onestop_centers(words)["stimulus_center_px"].item()
+    assert center - 19 * len(word) / 2 == start
 
 
 def test_the_demos_title_screen_is_labelled_in_bold_as_its_image_is():

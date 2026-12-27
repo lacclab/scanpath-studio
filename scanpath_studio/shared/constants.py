@@ -469,6 +469,9 @@ ONESTOP_FONT_PX = ONESTOP_CELL_PX / (1234 / 2048)
 # answers and feedback are all on this grid.
 ONESTOP_FIRST_BASELINE_PX = 186 + 31
 ONESTOP_LINE_PITCH_PX = 3 * 38
+# The left edge of OneStop's paragraphs, in screen pixels: where the experiment's
+# draw commands put them.
+ONESTOP_PARAGRAPH_LEFT_PX = 368
 # The feedback word is its own image, cropped to its ink and centered on its area.
 # The ink isn't in the middle of the word's letter cells, so the middle of the
 # cells is this far from the middle of the area.

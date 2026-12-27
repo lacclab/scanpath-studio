@@ -21,12 +21,10 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.dataio.data import (
-    load_example_data,
     load_sample_data,
     normalize,
     propose_fix_schema,
     propose_word_schema,
-    read_example_raw_gaze,
     read_sample_raw_gaze,
     text_ids,
 )
@@ -35,7 +33,6 @@ from scanpath_studio.dataio.onestop import ONESTOP
 from scanpath_studio.dataio.synthetic import load_synthetic_data
 from scanpath_studio.shared.constants import (
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     SAMPLE_DATA_NAME,
     SYNTHETIC_CHOICE,
 )
@@ -154,15 +151,6 @@ class TestDatasetsThatShipHere:
             assert dataset_registry.dataset_about(DEMO_CHOICE)[
                 "description"
             ].startswith(stated)
-
-    def test_the_example_study_figures_match_its_files(self):
-        words, fixations, raw_gaze = _normalized(
-            *load_example_data(), read_example_raw_gaze()
-        )
-        measured = _measure(words, fixations, raw_gaze, key=("example",))
-        published = _published(EXAMPLE_CHOICE)
-        assert published, "the example study publishes no figures"
-        assert published == {k: v for k, v in measured.items() if v is not None}
 
     def test_the_synthetic_figures_match_the_fixture(self):
         words, fixations = load_synthetic_data()
@@ -496,5 +484,4 @@ class TestWhatTheDataPageSays:
         assert noted == {
             "PoTeC — Potsdam Textbook Corpus",
             DEMO_CHOICE,
-            EXAMPLE_CHOICE,
         }

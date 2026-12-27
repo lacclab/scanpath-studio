@@ -3,7 +3,7 @@
 A dataset's setup comes from, in order: the snapshot an added dataset
 recorded, the setup the user saved for a built-in or public dataset on
 ✏️ Edit dataset (`dataset_setup_override`), the monitor the source declares
-(the demo, the example study, the manual samples and the public corpora's
+(the demo, the manual samples and the public corpora's
 registry), and last an estimate from the data's extent. `resolve_source_monitor`
 answers the screen alone, `active_setup_snapshot` the whole setup, and
 `source_setup_snapshot` what the source states before any override.
@@ -31,7 +31,6 @@ from scanpath_studio.figures.figure_style import (
 from scanpath_studio.shared.constants import (
     DATASET_SETUP_OVERRIDES_KEY,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     PUBLIC_DATASETS_CHOICE,
@@ -138,10 +137,6 @@ def _declared_monitor(data_choice: str | None) -> tuple[int, int] | None:
         from ..dataio.onestop import ONESTOP_MONITOR
 
         return ONESTOP_MONITOR[0], ONESTOP_MONITOR[1]
-    if data_choice == EXAMPLE_CHOICE:
-        from ..dataio.example_study import SCREEN_SIZE
-
-        return SCREEN_SIZE[0], SCREEN_SIZE[1]
     if data_choice in MANUAL_SAMPLE_CHOICES:
         return manual_sample_canvas(data_choice)
     if (monitor := _public_dataset_monitor(data_choice)) is not None:
@@ -483,7 +478,7 @@ def _declared_setup_snapshot(choice: str | None) -> SetupSnapshot | None:
     """What a built-in source itself declares (``active_setup_snapshot``'s
     answer without an override), or ``None`` when it declares nothing."""
     declared = (
-        choice in (ONESTOP_CHOICE, DEMO_CHOICE, EXAMPLE_CHOICE)
+        choice in (ONESTOP_CHOICE, DEMO_CHOICE)
         or _public_dataset_monitor(choice) is not None
         # A public corpus reached by its own label rather than through the
         # `Public datasets` picker still declares a monitor in the registry.

@@ -133,7 +133,6 @@ _API_FUNCTION = {
 #: `SOURCE_WRITERS` rather than a branch in each emitter. A public corpus is a
 #: kind too, named by its `corpora.CORPORA` key.
 SOURCE_DEMO = "demo"
-SOURCE_EXAMPLE = "example"
 SOURCE_SYNTHETIC = "synthetic"
 SOURCE_FILES = "files"
 SOURCE_AUTHOR = "author"
@@ -197,10 +196,6 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
         kind = SOURCE_ONESTOP
     if (corpus := find_corpus(kind)) is not None:
         return corpus.screen
-    if kind == SOURCE_EXAMPLE:
-        from ..dataio.example_study import SCREEN_SIZE
-
-        return SCREEN_SIZE
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None
@@ -306,10 +301,6 @@ def _keep_cli(source: SnippetSource) -> list[str]:
 
 def _demo_python(_source: SnippetSource) -> list[str]:
     return ["words, fixations = sps.load_sample_data()"]
-
-
-def _example_python(_source: SnippetSource) -> list[str]:
-    return ["words, fixations = sps.load_example_data()"]
 
 
 def _synthetic_python(_source: SnippetSource) -> list[str]:
@@ -467,10 +458,6 @@ def _unknown_python(source: SnippetSource) -> list[str]:
 
 def _demo_cli(_source: SnippetSource) -> list[str]:
     return ["--sample"]
-
-
-def _example_cli(_source: SnippetSource) -> list[str]:
-    return ["--example"]
 
 
 def _files_cli(source: SnippetSource) -> list[str]:
@@ -863,7 +850,6 @@ def image_folder_cli(source: SnippetSource) -> list[str]:
 #: than inventing one.
 SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
     SOURCE_DEMO: (_demo_python, _demo_cli),
-    SOURCE_EXAMPLE: (_example_python, _example_cli),
     SOURCE_SYNTHETIC: (_synthetic_python, None),
     SOURCE_FILES: (_files_python, _files_cli),
     SOURCE_AUTHOR: (_author_python, _author_cli),
@@ -2052,7 +2038,6 @@ def _raw_gaze_paths(source: SnippetSource) -> list[str] | None:
 #: in Python and on the command line.
 _BUNDLED_RAW_GAZE = {
     SOURCE_DEMO: ("sps.load_sample_raw_gaze()", "--sample-raw-gaze"),
-    SOURCE_EXAMPLE: ("sps.load_example_raw_gaze()", "--example-raw-gaze"),
 }
 
 
@@ -2236,7 +2221,6 @@ def dataset_loaders() -> dict[str, tuple[str, ...]]:
     ones take none, a public corpus its folder and its own."""
     return {
         SOURCE_DEMO: (),
-        SOURCE_EXAMPLE: (),
         SOURCE_SYNTHETIC: (),
         **{
             corpus.key: ("root", *(option.keyword for option in corpus.options))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key
 
 IMAGE, WORDS = "global_show_stimulus_image", "global_show_word_labels"
@@ -76,7 +77,8 @@ def test_a_link_to_an_answer_screen_keeps_its_own_settings():
 
 def test_leaving_the_sample_data_puts_the_drawn_words_back():
     at = _step(_open(source="demo"), 3)
-    at.session_state["_pending_source_choice"] = "builtin:example_study"
+    made_up_study.open_in(at, select=False)
+    at.session_state["_pending_source_choice"] = made_up_study.NAME
     _ran(at)
     assert at.session_state[IMAGE] is False
     assert at.session_state[WORDS] is True

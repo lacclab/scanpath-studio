@@ -20,6 +20,7 @@ from scanpath_studio.shared.constants import (
     SUBTAB_LINE_ASSIGNMENT,
 )
 from scanpath_studio.shared.session_keys import MULTI_VIEW, MULTI_VIEW_OVERLAY
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY
 from tests.element_tree import snapshot, write_snapshot
 
@@ -147,8 +148,8 @@ def test_grid_cells_take_the_height_of_the_cropped_panels(monkeypatch):
     monkeypatch.setattr(comparisons_tab, "render_true_scale_chart", record)
     for crop in ({}, {"y_range": "190,560", "x_range": "200,1720"}):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=240)
+        made_up_study.open_in(at)
         for param, value in {
-            "source": "example",
             "participant": "p04",
             "trial_id": "bees",
             "screen": "passage",

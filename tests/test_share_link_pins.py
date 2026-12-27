@@ -457,7 +457,6 @@ def _config(
 
 _SOURCES = (
     cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo"),
-    cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label="Example study"),
     cs.SnippetSource(kind=cs.SOURCE_SYNTHETIC),
     cs.SnippetSource(kind=cs.SOURCE_UNKNOWN, note=cs.UNKNOWN_SOURCE_NOTE),
     cs.SnippetSource(kind="potec", options={"root": "d/PoTeC"}),

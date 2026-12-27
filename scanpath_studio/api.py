@@ -300,29 +300,34 @@ def build_authored_scanpath(
     return words, fixations
 
 
-def example_reading_draft(participant_id: str, trial_id: str) -> str:
-    """One Example study reading's passage as a drawing draft.
+def sample_reading_draft(participant_id: str, trial_id: str) -> str:
+    """One Sample data reading's paragraph as a drawing draft.
 
-    The draft holds the reading's text in its own lines, laid out on its screen,
-    and its fixations, as the app's *Draw a scanpath* opens it from **Draw this
-    reading** or **Start from an Example study reading**. Edit the JSON, then
-    plot it with `load_authored_scanpath`, render it with the CLI's
-    ``--authoring``, or open it in the app with **Load a saved draft**.
+    The draft holds the paragraph in the lines the reader saw and the reader's
+    fixations, as the app's *Draw a scanpath* opens it from **Draw this
+    reading** or **Start from a Sample data reading**. Edit the JSON, then plot
+    it with `load_authored_scanpath`, render it with the CLI's ``--authoring``,
+    or open it in the app with **Load a saved draft**. The first call downloads
+    the sample data (see `load_sample_data`). Text and fixations come from
+    OneStop, so cite it when you publish a drawing made from them.
 
     Args:
-        participant_id: The reader, ``p01`` to ``p06``.
-        trial_id: The text they read: ``ferry``, ``bees``, ``maps`` or
-            ``fisherman``.
+        participant_id: The reader, as in `list_trials` of `load_sample_data`.
+        trial_id: The trial, with or without the reader's ID in front:
+            ``l7_183_2_2_5_Ele`` or ``2_2_5_Ele``.
 
     Returns:
         The draft, as the JSON the app's **Download draft (JSON)** saves.
 
     Raises:
-        ValueError: The Example study has no such reading.
+        ValueError: The Sample data has no such reading.
+        OSError: The sample data is not downloaded yet and the download failed.
     """
+    from .dataio.datasets import download_sample_data
     from .figures.authoring import authoring_json
-    from .figures.authoring import example_reading_draft as _draft
+    from .figures.authoring import sample_reading_draft as _draft
 
+    download_sample_data()
     text, layout, events = _draft(participant_id, trial_id)
     return authoring_json(text, events, layout=layout)
 
@@ -1588,19 +1593,6 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
 #: ``(width, height)`` px — read when no ``canvas_size`` is passed.
 RECORDED_SCREEN_ATTR = "scanpath_studio.recorded_screen"
 
-#: The `DataFrame.attrs` key that marks a frame the app generated
-#: (`load_example_data`, `load_example_raw_gaze`): nothing in it was recorded, so
-#: a figure drawn from it carries the Illustration label's "synthetic data"
-#: reason, as the app's own made-up sources do.
-GENERATED_ATTR = "scanpath_studio.generated"
-
-
-def _made_up(*frames: pd.DataFrame | None) -> bool:
-    """Whether any of ``frames`` was drawn by hand or generated, not recorded."""
-    return is_authored(*frames) or any(
-        frame is not None and frame.attrs.get(GENERATED_ATTR) for frame in frames
-    )
-
 
 def _recorded_screen(*frames: pd.DataFrame | None) -> tuple[int, int] | None:
     """The recorded screen one of ``frames`` carries (`load_sample_data`)."""
@@ -1805,75 +1797,6 @@ def load_sample_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
         _data.read_sample_raw_gaze(download_sample_data()), names=names
     )
     samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_DEMO)
-    return samples
-
-
-def load_example_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
-    """Load the example study: generated readings by fictional readers.
-
-    No person's eye movements are in it. The app generates it, with a fixed
-    seed, for trying the app out on a small complete study: six fictional
-    readers in two groups (``reader_group``: L1 or L2 readers of English),
-    each reading four short texts (three in English and one in Hebrew, laid out
-    right to left) in one of two conditions (``condition``: Reading or
-    Skimming). Each trial is a passage screen followed by a question screen
-    (``screen_id``), on a 1920×1080 screen the frames carry, as
-    [`load_sample_data`][scanpath_studio.api.load_sample_data] does. The Words
-    table brings its own reading measures (first fixation duration, gaze
-    duration, total fixation duration, skips and regressions). The frames are
-    marked as generated, so a figure drawn from them is labelled *Illustration ·
-    synthetic data*, as the app labels it (``illustration_label="hide"`` leaves
-    the label off).
-
-    Args:
-        names: ``"source"`` for the study's own column names, ``"canonical"`` for
-            the internal ones (see
-            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]).
-
-    Returns:
-        The ``(words, fixations)`` frames, as a
-            [`ScanpathData`][scanpath_studio.api.ScanpathData].
-
-    Examples:
-        ```python
-        words, fixations = sps.load_example_data()
-        fig = sps.plot_scanpath(words, fixations, "p04", "fisherman", screen="passage")
-        ```
-    """
-    from .dataio.example_study import read_table
-    from .figures.code_snippet import SOURCE_EXAMPLE, source_canvas
-
-    data = load_scanpath_data(read_table("words"), read_table("fixations"), names=names)
-    screen = source_canvas(SOURCE_EXAMPLE)
-    for frame in data:
-        frame.attrs[RECORDED_SCREEN_ATTR] = screen
-        frame.attrs[GENERATED_ATTR] = True
-    return data
-
-
-def load_example_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
-    """Load the example study's generated 500 Hz gaze samples.
-
-    One sample every 2 ms for every screen of every reading in
-    [`load_example_data`][scanpath_studio.api.load_example_data], with the
-    screen it belongs to (``screen_id`` / ``screen_index``), screen x/y in
-    pixels and a pupil area. One reading has a blink, whose samples keep their
-    timestamps with no position or pupil value, and one drifts down the
-    screen as it goes on, the way a calibration can.
-
-    Args:
-        names: ``"source"`` or ``"canonical"``, as
-            [`load_example_data`][scanpath_studio.api.load_example_data] takes.
-
-    Returns:
-        The normalized samples.
-    """
-    from .dataio.example_study import read_table
-    from .figures.code_snippet import SOURCE_EXAMPLE, source_canvas
-
-    samples = load_raw_gaze(read_table("raw_gaze"), names=names)
-    samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_EXAMPLE)
-    samples.attrs[GENERATED_ATTR] = True
     return samples
 
 
@@ -2313,7 +2236,7 @@ def run_analysis_recipe(
             "difference_profile_tfd.recipe.json",
             words,
             fixations,
-            compared_datasets={"Example study": sps.load_example_data()},
+            compared_datasets={"My study": sps.load_scanpath_data("ia.csv", "fix.csv")},
         )
         ```
     """
@@ -2415,7 +2338,7 @@ def combine_datasets(datasets: Mapping[str, DatasetLike]) -> ScanpathData:
         words, fixations = sps.combine_datasets(
             {
                 "Sample data": sps.load_sample_data(),
-                "Example study": sps.load_example_data(),
+                "My study": sps.load_scanpath_data("ia.csv", "fix.csv"),
             }
         )
         words.groupby("dataset")["total_fixation_duration_ms"].mean()
@@ -3623,7 +3546,7 @@ def plot_scanpath(
                     "align_algorithm": drift_correction,
                     "playback_speed": 1.0,
                 },
-                synthetic=_made_up(words, fixations, raw_gaze),
+                synthetic=is_authored(words, fixations, raw_gaze),
                 fix_index_range=fixation_range(trial_fixations),
                 full_fixation_range=full_fix_range,
             ),
@@ -4489,7 +4412,7 @@ def _replay_illustration_reasons(
     reading_a, reading_b = readings
     reasons = illustration_reasons(
         settings,
-        synthetic=_made_up(*frames),
+        synthetic=is_authored(*frames),
         # The replay draws neither the snap nor the arcs.
         static=False,
         fix_index_range=reading_a.window,
@@ -5548,7 +5471,7 @@ def _compare_illustration_reasons(
                 for reading, style in zip(readings, styles, strict=True)
                 if not reading.trial_fix.empty
             ],
-            synthetic=_made_up(
+            synthetic=is_authored(
                 *(
                     frame
                     for r in readings
@@ -6453,7 +6376,7 @@ def export_bundle(
     settings.update(
         illustration_label=label_mode,
         stimulus_image_opacity=settings["background_image_opacity"],
-        synthetic_source=_made_up(words, fixations, raw_gaze),
+        synthetic_source=is_authored(words, fixations, raw_gaze),
         title_pattern=options.title_pattern,
         caption_pattern=options.caption_pattern,
     )
@@ -6771,8 +6694,8 @@ def _named_loader(loader: str, options: dict[str, Any], param: str) -> ReadingFi
     return ReadingFiles(
         loader=loader,
         loader_options=options,
-        # The sample data and the example study have samples of their own.
-        raw_gaze=() if loader in ("demo", "example") else None,
+        # The sample data has samples of its own.
+        raw_gaze=() if loader == "demo" else None,
     )
 
 
@@ -6984,15 +6907,14 @@ def figure_code(
     Args:
         kind: ``"static"``, ``"animation"`` or ``"comparison"``: the builder the snippet
             calls.
-        source: How the data is loaded: ``"demo"``, ``"example"`` (the example
-            study), ``"synthetic"``, ``"files"``,
+        source: How the data is loaded: ``"demo"``, ``"synthetic"``, ``"files"``,
             ``"potec"``, ``"onestop"``, ``"author"``, ``"raw_gaze"`` (a dataset
             recorded as raw gaze alone, whose samples at ``source_options["raw_gaze"]``
             are the data), or ``"unknown"`` for data a snippet can't name.
         source_options: That loader's arguments: ``{"root": …}``, ``{"words": [...],
             "fixations": [...]}`` and so on. With ``show_raw_gaze=True``, ``"raw_gaze"``
             (and an optional ``"raw_gaze_schema"``) names the raw-gaze files; the
-            sample data and the example study use their own.
+            sample data uses its own.
         participant: The participant ID. Left empty, the snippet renders the first
             available trial, as ``render`` does.
         trial: The trial ID, likewise.
@@ -8041,12 +7963,10 @@ def _builtin_frames(token: str) -> tuple[pd.DataFrame, pd.DataFrame] | None:
     on first use) and the synthetic trial's. A public corpus is not loaded (it
     may not be downloaded, and is large), and a hand-drawn sample's readings
     are whatever the app's editor made of it, so those give ``None``."""
-    from .shared.constants import DEMO_CHOICE, EXAMPLE_CHOICE, SYNTHETIC_CHOICE
+    from .shared.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
 
     if token == DEMO_CHOICE:
         words, fixations = load_sample_data(names=NAMES_CANONICAL)
-    elif token == EXAMPLE_CHOICE:
-        words, fixations = load_example_data(names=NAMES_CANONICAL)
     elif token == SYNTHETIC_CHOICE:
         from .dataio.synthetic import load_synthetic_data
 

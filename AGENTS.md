@@ -183,8 +183,6 @@ scanpath_studio/
 │  ├─ persistence.py     the on-device recovery cache (loopback / desktop only)
 │  ├─ data_health.py     the Data page's *Data checks* (experimental)
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
-│  ├─ example_study.py   the *Example study*'s seeded generator (fictional readers, two groups,
-│  │                     two conditions, a Hebrew text, 500 Hz raw gaze) and its shipped files
 │  ├─ update_sample_data.py, onestop_shard.py
 │  │                     maintainer scripts: regenerate the bundled demo; shard full OneStop
 │  └─ caller_frames.py   table inputs for the API and recipes, normalized checks, the dataset's own column

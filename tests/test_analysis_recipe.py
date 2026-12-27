@@ -24,6 +24,7 @@ from scanpath_studio.analysis.analysis_recipe import (
     recipe_file_name,
     result_counts,
 )
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -316,7 +317,7 @@ def test_measure_vs_feature_replays_its_table_and_chart_unfiltered(
 
 @pytest.mark.timeout(240)
 def test_word_length_is_computed_when_the_words_table_has_none(monkeypatch, tmp_path):
-    """The Example study brings no word features: Measure vs feature offers
+    """The made-up study brings no word features: Measure vs feature offers
     Word length, counted from the words, and its recipe replays from the CLI."""
     import functools
 
@@ -335,7 +336,7 @@ def test_word_length_is_computed_when_the_words_table_has_none(monkeypatch, tmp_
 
     monkeypatch.setattr(corpus_tab, "partial", capture)
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
-    at.query_params["source"] = "example"
+    made_up_study.open_in(at)
     at.run(timeout=90)
     pin_view(at, "Corpus Analysis")
     at.session_state["corpus_subtab"] = "Per text"
@@ -351,7 +352,7 @@ def test_word_length_is_computed_when_the_words_table_has_none(monkeypatch, tmp_
     saved = tmp_path / "feature.recipe.json"
     saved.write_text(captured["recipe"](), encoding="utf-8-sig")
     out = tmp_path / "feature.csv"
-    cli.main(["recipe", str(saved), "--example", "-o", str(out)])
+    cli.main(["recipe", str(saved), *made_up_study.flags(), "-o", str(out)])
     assert out.read_bytes() == captured["csv"]()
 
 

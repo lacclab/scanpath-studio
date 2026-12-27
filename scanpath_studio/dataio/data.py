@@ -6719,23 +6719,6 @@ def _load_sample_from(folder: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     return tables
 
 
-@lazy_streamlit.cache_data
-def load_example_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The example study's words and fixations for app sessions, read once per
-    process.
-
-    Raises ``FileNotFoundError``, whose message says how to get them back, when
-    the files are not installed. It draws nothing: Streamlit replays what a
-    cached function drew wherever its result is reused, so the caller reports
-    it (`data_source.Example.load`, Compare's `load_secondary_dataset`)."""
-    from .example_study import read_table
-
-    tables = (read_table("words"), read_table("fixations"))
-    # Labelled with the load, as `_load_sample_from` labels the demo's.
-    stamp_source(tables)
-    return tables
-
-
 def read_sample_raw_gaze(folder: Path | None = None) -> pd.DataFrame:
     """Read the demo's 1 kHz EyeLink positions, timestamps, pupil area and eye,
     from ``folder`` or wherever the sample data is (`read_sample_tables`)."""
@@ -6745,63 +6728,24 @@ def read_sample_raw_gaze(folder: Path | None = None) -> pd.DataFrame:
 def normalized_sample_raw_gaze() -> tuple[
     pd.DataFrame, dict[str, Any] | None, ColumnNames | None
 ]:
-    """The demo samples, their mapping and what each column was read from,
-    shared by both scanpaths (`_normalized_bundled_raw_gaze`)."""
-    return _normalized_bundled_raw_gaze("demo")
-
-
-def normalized_example_raw_gaze() -> tuple[
-    pd.DataFrame, dict[str, Any] | None, ColumnNames | None
-]:
-    """The example study's samples, as :func:`normalized_sample_raw_gaze`
-    gives the demo's."""
-    return _normalized_bundled_raw_gaze("example")
-
-
-def read_example_raw_gaze() -> pd.DataFrame:
-    """Read the example study's generated 500 Hz samples."""
-    from .example_study import read_table
-
-    return read_table("raw_gaze")
-
-
-def _example_folder() -> Path:
-    """The package folder the example study ships in."""
-    return sample_store.package_folder() / "example_study"
-
-
-#: The raw gaze tables of the built-in datasets, by name: where each one's
-#: files are (``None`` while the sample data is not downloaded) and how its
-#: samples are read from there. The example study's always ship in the package.
-_BUNDLED_RAW_GAZE: dict[
-    str, tuple[Callable[[], Path | None], Callable[[Path], pd.DataFrame]]
-] = {
-    "demo": (sample_store.sample_folder, read_sample_raw_gaze),
-    "example": (_example_folder, lambda _folder: read_example_raw_gaze()),
-}
-
-
-def _normalized_bundled_raw_gaze(
-    name: str,
-) -> tuple[pd.DataFrame, dict[str, Any] | None, ColumnNames | None]:
-    """A built-in dataset's samples, their mapping and their column names.
+    """The sample data's samples, their mapping and what each column was read
+    from, shared by both scanpaths.
 
     The samples are read and normalized once per process and folder: they are
     the same file for everyone, and a copy per session would cost each visitor
-    ~54 MB for the demo. Each session gets its own shallow copy of that frame,
-    which shares its buffers, so a column assigned, a value set or ``attrs``
-    edited by one session lands in its copy only (pandas copy-on-write). Every
-    copy carries the shared frame's fingerprint, so caches keyed on it are
-    shared too.
+    ~54 MB. Each session gets its own shallow copy of that frame, which shares
+    its buffers, so a column assigned, a value set or ``attrs`` edited by one
+    session lands in its copy only (pandas copy-on-write). Every copy carries
+    the shared frame's fingerprint, so caches keyed on it are shared too.
 
-    Before the sample data is downloaded, or with no samples installed, the
+    Before the sample data is downloaded, or with no samples in its folder, the
     mapping and the names are ``None``; samples no mapping reads give an empty
     frame, no mapping and empty names.
     """
-    folder = _BUNDLED_RAW_GAZE[name][0]()
+    folder = sample_store.sample_folder()
     if folder is None:
         return pd.DataFrame(), None, None
-    shared, schema, names, ident = _shared_bundled_raw_gaze(name, str(folder))
+    shared, schema, names, ident = _shared_sample_raw_gaze(str(folder))
     if shared.empty or schema is None:
         return pd.DataFrame(), None, names
 
@@ -6812,21 +6756,21 @@ def _normalized_bundled_raw_gaze(
 
     # Kept for the session rather than made per call: the trial index
     # `readings.extract_trial` reads is built once per frame object (~125 ms
-    # on the demo).
-    frame = frame_cache(f"{name}_raw_gaze", ident, own_copy)
+    # on the sample data).
+    frame = frame_cache("demo_raw_gaze", ident, own_copy)
     return frame, dict(schema), names
 
 
 @lazy_streamlit.cache_resource(show_spinner=False)
-def _shared_bundled_raw_gaze(
-    name: str, folder: str
+def _shared_sample_raw_gaze(
+    folder: str,
 ) -> tuple[pd.DataFrame, dict[str, Any] | None, ColumnNames | None, tuple[str, str]]:
-    """The one normalized frame of a built-in dataset's samples per folder,
-    private to `_normalized_bundled_raw_gaze`."""
+    """The one normalized frame of the sample data's samples per folder,
+    private to `normalized_sample_raw_gaze`."""
     # Drawn once per load, so no session hashes 400k rows to look it up.
     ident = ("source", uuid.uuid4().hex)
     try:
-        sample = _BUNDLED_RAW_GAZE[name][1](Path(folder))
+        sample = read_sample_raw_gaze(Path(folder))
     except FileNotFoundError:
         sample = pd.DataFrame()
     if sample.empty:
@@ -8948,11 +8892,10 @@ def derive_trial_index(frame: pd.DataFrame) -> pd.Series:
 
 
 #: A study's design, said on every row of a reading: the reader's group, the
-#: reading's condition, and the text's title and language (the example study's
-#: own columns, `example_study`). Trial-level, so the trial filters, chips and
-#: Corpus Analysis groups offer them. Read as they are, never converted: a
-#: study may code its conditions or groups as numbers, and a filter or a
-#: ``condition == 1`` on them should still see numbers.
+#: reading's condition, and the text's title and language. Trial-level, so the
+#: trial filters, chips and Corpus Analysis groups offer them. Read as they are,
+#: never converted: a study may code its conditions or groups as numbers, and a
+#: filter or a ``condition == 1`` on them should still see numbers.
 _STUDY_DESIGN_FIELDS = (
     ("reader_group", "reader_group", "passthrough", "meta"),
     ("condition", "condition", "passthrough", "meta"),

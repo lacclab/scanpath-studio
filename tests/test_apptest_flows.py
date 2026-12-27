@@ -36,6 +36,7 @@ from scanpath_studio.dataio.data_fields import TableKind
 from scanpath_studio.dataio.trial_filters import Membership, TrialFilters
 from scanpath_studio.shared.constants import (
     AUTHOR_CHOICE,
+    DEMO_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     SAMPLE_DATA_NAME,
@@ -1388,24 +1389,44 @@ class TestAddDatasetMenu:
         )
 
     @pytest.mark.parametrize("view", [VIEW_SCANPATH, VIEW_DATA])
-    def test_draw_this_reading_opens_the_selected_example_reading(self, view):
-        from scanpath_studio.shared.constants import EXAMPLE_CHOICE
-
+    def test_draw_this_reading_opens_the_selected_reading(self, view):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params.update(
-            {"source": "example", "participant": "p02", "trial_id": "bees"}
+            {
+                "source": "demo",
+                "participant": "l7_183",
+                "trial_id": "l7_183_2_2_5_Ele",
+                "screen": "Answers",
+            }
         )
         at.run(timeout=60)
         _clean(at)
-        assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
+        assert at.session_state["data_source_choice"] == DEMO_CHOICE
         if view == VIEW_DATA:
             _rerun(at, view=VIEW_DATA)
         widget_named(at.button, "Draw this reading").click().run(timeout=60)
         _clean(at)
         assert at.session_state["data_source_choice"] == AUTHOR_CHOICE
         text = at.text_area(key=editor_key(at, "author_text")).value
-        assert text.startswith("A small bakery")
-        assert len(at.session_state["_authored_events_frame"]) > 10
+        assert text.startswith("Poland didn't have")
+        assert len(at.session_state["_authored_events_frame"]) == 81
+
+    def test_draw_this_reading_belongs_to_the_sample_data(self):
+        at = _boot(synthetic=True)
+        assert "Draw this reading" not in {b.label for b in at.button}
+
+    def test_the_starter_offers_the_sample_data_before_it_is_here(
+        self, monkeypatch, tmp_path
+    ):
+        from scanpath_studio.dataio import sample_store
+
+        monkeypatch.setattr(sample_store, "package_folder", lambda: tmp_path)
+        monkeypatch.setenv(sample_store.DOWNLOAD_DIR_ENV, str(tmp_path / "data"))
+        at = _boot(synthetic=True)
+        at.button(key="add_manual_dataset_btn").click().run(timeout=60)
+        _clean(at)
+        assert at.button(key=f"author_sample_{AUTHOR_CHOICE}_download")
+        assert "Use this reading" not in {b.label for b in at.button}
 
     def test_trying_a_sentence_and_clearing_its_fixations_are_undoable(self):
         at = _boot(synthetic=True)
@@ -1447,20 +1468,20 @@ class TestAddDatasetMenu:
         click("Redo")
         check_without_fixations(sentence)
 
-    def test_starting_from_an_example_reading_can_be_undone(self):
+    def test_starting_from_a_sample_reading_can_be_undone(self):
         at = _boot(synthetic=True)
         at.button(key="add_manual_dataset_btn").click().run(timeout=60)
         at.text_area(key=editor_key(at, "author_text")).set_value("My own words.").run(
             timeout=60
         )
         source = AUTHOR_CHOICE
-        at.selectbox(key=f"author_example_reading_{source}").select(
-            "p04\x1ffisherman"
+        at.selectbox(key=f"author_sample_reading_{source}").select(
+            "l7_183\x1fl7_183_2_2_5_Ele"
         ).run(timeout=60)
-        at.button(key=f"author_use_example_reading_{source}").click().run(timeout=60)
+        at.button(key=f"author_use_sample_reading_{source}").click().run(timeout=60)
         _clean(at)
-        assert at.checkbox(key=editor_key(at, "author_right_to_left")).value
-        assert at.text_area(key=editor_key(at, "author_text")).value.startswith("בכל")
+        text = at.text_area(key=editor_key(at, "author_text")).value
+        assert text.startswith("Poland didn't have")
         next(b for b in at.button if b.label == "Undo").click().run(timeout=60)
         _clean(at)
         assert at.text_area(key=editor_key(at, "author_text")).value == "My own words."
@@ -1508,11 +1529,8 @@ class TestAddDatasetMenu:
         assert "More coming soon!" not in picker.options
         assert len(picker.options) == len(at.session_state["_data_source_entries"])
 
-    def test_the_picker_lists_two_built_ins_beside_your_datasets(self):
-        """Example study then Sample data, and the user's datasets; the
-        hand-drawn samples are listed nowhere until a link opens one."""
-        from scanpath_studio.shared.constants import DEMO_CHOICE, EXAMPLE_CHOICE
-
+    def test_the_picker_lists_the_sample_data_beside_your_datasets(self):
+        """The hand-drawn samples are listed nowhere until a link opens one."""
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.session_state["_datasets"] = {
             "My study": {
@@ -1525,7 +1543,6 @@ class TestAddDatasetMenu:
         picker = at.selectbox(key="data_source_picker")
         assert picker.value == DEMO_CHOICE
         assert at.session_state["_data_source_entries"] == [
-            EXAMPLE_CHOICE,
             DEMO_CHOICE,
             "My study",
         ]
@@ -1541,8 +1558,6 @@ class TestAddDatasetMenu:
         ],
     )
     def test_a_link_to_a_hand_drawn_sample_opens_and_lists_it(self, link, source):
-        from scanpath_studio.shared.constants import DEMO_CHOICE
-
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.query_params["source"] = link
         at.run(timeout=60)
@@ -1552,7 +1567,7 @@ class TestAddDatasetMenu:
         assert picker.value == source
         assert any(MANUAL_SAMPLE_CHOICES[source] in o for o in picker.options)
         # Another dataset picked, the sample leaves the picker and the Dataset
-        # library: drawing starts from an Example study reading.
+        # library: drawing starts from a Sample data reading.
         picker.select(DEMO_CHOICE).run(timeout=60)
         _clean(at)
         assert source not in at.session_state["_data_source_entries"]

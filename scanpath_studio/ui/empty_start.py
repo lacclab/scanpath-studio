@@ -24,8 +24,6 @@ import streamlit as st
 
 from ..shared.constants import (
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
-    EXAMPLE_NAME,
     SAMPLE_DATA_NAME,
     VIEW_DATA,
     env_switch,
@@ -88,6 +86,9 @@ def _open_dataset(token: str) -> None:
 
 def _open_sample_data() -> None:
     """Open the sample data, downloading it first if it isn't here yet."""
+    from . import app
+
+    app.list_dataset_again(DEMO_CHOICE)
     st.session_state[SAMPLE_DOWNLOAD_ASKED_KEY] = True
     _open_dataset(DEMO_CHOICE)
 
@@ -153,7 +154,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
     """**Open your recordings**: what the Scanpath view's figure area and
     Corpus Analysis' chart area hold while no dataset is open. Import and
     drawing lead; the user's own datasets, when there are any, and then the
-    bundled datasets and the Dataset library sit on quiet lines under them.
+    sample data and the Dataset library sit on quiet lines under them.
     ``host`` is the frame; the panel draws no border of its own."""
     from . import app, dataset_registry
     from .wizard import enter_add_data_wizard
@@ -189,14 +190,6 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             horizontal=True, vertical_alignment="center", gap="xsmall"
         )
         others.caption("Or look around first:", width="content")
-        others.button(
-            f"{EXAMPLE_NAME} · simulated readers",
-            icon=ICONS["demo"],
-            key="open_recordings_example",
-            on_click=_open_dataset,
-            args=(EXAMPLE_CHOICE,),
-            help="Six made-up readers, built into the app.",
-        )
         others.button(
             SAMPLE_DATA_NAME,
             icon=ICONS["demo"],

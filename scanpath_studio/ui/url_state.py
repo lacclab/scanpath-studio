@@ -57,7 +57,6 @@ from ..figures.code_snippet import (
     SNIPPET_STATE_KEY,
     SOURCE_AUTHOR,
     SOURCE_DEMO,
-    SOURCE_EXAMPLE,
     SOURCE_ONESTOP,
     SOURCE_SYNTHETIC,
     SOURCE_UNKNOWN,
@@ -140,6 +139,7 @@ from ..figures.view_links import (
     AUTHORING_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
     GATED_URL_PARAMS,
+    REMOVED_LINK_SOURCES,
     SHAREABLE_SOURCES,
     corpus_slugs,
     legend_state,
@@ -156,7 +156,6 @@ from ..shared.constants import (
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     PUBLIC_DATASETS_CHOICE,
@@ -438,12 +437,14 @@ def _seed_linked_extras(qp: Mapping[str, str]) -> None:
 
     Every slot key is written, a slot the link leaves out with nothing, so the
     recovery cache cannot put back the recipient's own C and D into a link's
-    comparison."""
+    comparison. A reading of a dataset the app no longer has ends the list."""
     state = st.session_state
     count = 0
     for slot in COMPARE_EXTRA_SLOTS:
         names = COMPARE_EXTRA_PARAMS[slot]
         ids = parse_compare_value(qp.get(names["trial"])) if count + 2 == slot else None
+        if str(qp.get(names["source"]) or "").lower() in REMOVED_LINK_SOURCES:
+            ids = None
         if ids is None:
             for part in ("dataset", "trial", "screen_id"):
                 state[compare_extra_key(slot, part)] = None
@@ -589,7 +590,7 @@ def apply_url_preset() -> str | None:
 
     URL schema (all params optional):
         ?source=onestop          → force "OneStop (local export)" data source
-                                   (also demo / example / synthetic / upload —
+                                   (also demo / synthetic / upload —
                                    see main())
         ?source=corpus&corpus=potec
                                  → a public corpus: one entry of
@@ -1068,7 +1069,14 @@ def _linked_compare_source_kind(params: Mapping[str, str]) -> str | None:
         or source in LINK_TOKENS
     ):
         return "public"
-    return None
+    return "removed" if _removed_compare_source(params) else None
+
+
+def _removed_compare_source(params: Mapping[str, str]) -> str | None:
+    """The name of scanpath B's dataset when the app no longer has it. A link
+    without `cmp_source` compares within A's own dataset."""
+    token = params.get(COMPARE_SOURCE_PARAM) or params.get("source") or ""
+    return REMOVED_LINK_SOURCES.get(str(token).lower())
 
 
 def _linked_public_comparison(
@@ -1134,7 +1142,8 @@ def _linked_upload_comparison(
 
 
 def resolve_link_compare_source(primary: str | None) -> str | None:
-    """Select a linked upload or public B after the local session is restored."""
+    """Select a linked upload or public B after the local session is restored.
+    Without its dataset, or with one the app no longer has, only A opens."""
     params = st.query_params
     kind = _linked_compare_source_kind(params)
     if kind is None:
@@ -1163,6 +1172,15 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
     notice = None
     if kind == "public":
         token, notice = _linked_public_comparison(source, slug)
+    elif kind == "removed":
+        token = None
+        # A link whose own dataset is gone already says so.
+        if str(params.get("source") or "").lower() not in REMOVED_LINK_SOURCES:
+            notice = (
+                "Only scanpath A is open. The link compares it with a reading of "
+                f"the {_removed_compare_source(params)}, which is no longer part of "
+                "the app."
+            )
     else:
         token, notice = _linked_upload_comparison(name, share_id, digest, primary)
     if token is None:
@@ -3784,7 +3802,6 @@ def _snippet_source(data_choice: str) -> SnippetSource:
 #: The built-in datasets a snippet loads by name, by their choice.
 _BUILTIN_SNIPPET_SOURCES = {
     DEMO_CHOICE: SOURCE_DEMO,
-    EXAMPLE_CHOICE: SOURCE_EXAMPLE,
     SYNTHETIC_CHOICE: SOURCE_SYNTHETIC,
 }
 

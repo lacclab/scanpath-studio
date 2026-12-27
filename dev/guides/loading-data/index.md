@@ -56,14 +56,14 @@ For a separate example of importing mixed-script tables, use the bundled `sample
 | Trials                 | One row per trial, with metadata                                            |
 | Texts                  | One row per text, with metadata                                             |
 
-The app recognizes column names from common eye-tracker exports. Check the mapping when you import. To keep condition labels and other columns, pick them under **Extra fields to keep**. You can filter, sort and group trials by any metadata field.
+The app recognizes column names from common eye-tracker exports. [Column names](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/column-names/index.md) lists them for each field, and which fields are required. Check the mapping when you import. To keep condition labels and other columns, pick them under **Extra fields to keep**. You can filter, sort and group trials by any metadata field.
 
 In a **Trials** metadata table, a row applies to everyone with the same trial ID by default. If a row describes one reader’s trial, choose the reader column under **Participant ID for this trial (optional)**. The app then matches both IDs.
 
 ### Files and units
 
 - CSV, TSV, TXT, DAT, Parquet, Feather, Excel, R data (`.rda`, `.RData`, `.rds`), or a ZIP of these files. When a text file's columns, letters or column names come out wrong, see [Text files](#text-files). For a file saved from R, see [R data files](#r-files).
-- Positions in pixels. Positions recorded as fractions of the screen, such as Gazepoint's `FPOGX`/`FPOGY` or Pupil Labs' normalized positions, are scaled to the screen under **Recording setup**, or to 2560 × 1440 px when none is given; the import says which. When the dataset also has word boxes in pixels, give the real resolution so the two line up. In code, pass `screen_size=(1920, 1080)` to `load_scanpath_data` or `load_raw_gaze` (or `screen_size` in the column mapping); on the command line, `--screen-size 1920x1080` (`render` also reads `--canvas`).
+- Positions in pixels. Positions recorded as fractions of the screen, such as Gazepoint's `FPOGX`/`FPOGY` or Pupil Labs' normalized positions, are scaled to the screen under **Recording setup**, or to 2560 × 1440 px when none is given; the import says which. Pupil Core's `norm_pos_y` counts up from the bottom of the screen, so it is also turned over. When the dataset also has word boxes in pixels, give the real resolution so the two line up. In code, pass `screen_size=(1920, 1080)` to `load_scanpath_data` or `load_raw_gaze` (or `screen_size` in the column mapping); on the command line, `--screen-size 1920x1080` (`render` also reads `--canvas`).
 - Times in milliseconds. A time column whose header names its unit, such as `[s]`, `[μs]` or `[ns]`, is converted, and the field says so under the column. For a column whose header doesn't, pick its unit under the table's **More fields** on the import screen, such as **Seconds**. The unit is saved with the dataset. The import warns when fixation start times and durations don't seem to share a unit, as in older Tobii Pro Lab exports, whose `Recording timestamp` is in microseconds.
 - Choose the **Trial ID** columns that distinguish trials within a participant. For example, when trial numbers restart each session, map session and trial number together, in the same order in every table. Studio uses that choice as given. A label such as `T_r2` is an ordinary ID.
 - A blank duration stays blank, including in exports. A recorded zero stays zero. If a reading has only some start times, the rows keep their input order. A replay asks before it estimates the missing ones, only to play them. Tables and exports leave them blank.
@@ -120,7 +120,7 @@ A screen can be in one table only, such as a question screen nobody made word bo
 
 ### Reading measures
 
-Corpus Analysis uses the per-word reading measures in your Words table, such as first fixation duration or total fixation duration. Map them when you import. EyeLink's `IA_*` columns are detected.
+Corpus Analysis uses the per-word reading measures in your Words table, such as first fixation duration or total fixation duration. Map them when you import. EyeLink's `IA_*` columns are detected, and so are [other common names](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/column-names/#reading-measures).
 
 **Skip rate** counts the words your skip column flags. In EyeLink's `IA_SKIP`, that is every word not fixated on the first pass, including one the reader came back to later. **Total skip rate** counts only the words never fixated. The app takes it from the fixation count, or from the total fixation duration where a count is missing. When you map either one, it replaces a column of your own named `total_skip_flag`.
 

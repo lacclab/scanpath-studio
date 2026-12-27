@@ -1484,6 +1484,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#on-the-plot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On the plot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plot-controls" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1631,6 +1642,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Axes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#axis-layouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Axis layouts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1714,6 +1742,8 @@
       
         
       
+        
+      
     
     
     
@@ -1764,6 +1794,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../loading-data/column-names/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Column names
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -2653,6 +2711,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#on-the-plot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On the plot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plot-controls" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2799,6 +2868,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Axes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#axis-layouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Axis layouts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -3017,6 +3103,10 @@ the trial summary table with its pencil, which are in Full.</p>
 <td>Keep only these texts or participants. Empty keeps all.</td>
 </tr>
 <tr>
+<td><span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span> → <strong>Eye</strong></td>
+<td>For data recorded from both eyes: show <strong>Left</strong>, <strong>Right</strong> or <strong>Both</strong>. The choice applies to the dataset's fixations and gaze samples in every view.</td>
+</tr>
+<tr>
 <td><span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span> → <em>a field of your data</em></td>
 <td>Keep only trials with these values, or, for a number, in this range.</td>
 </tr>
@@ -3067,6 +3157,56 @@ the trial summary table with its pencil, which are in Full.</p>
 <tr>
 <td><span class="sps-icon" data-icon="left_panel_open" aria-hidden="true"></span> <strong>Data panel</strong>, at the figure's top-left corner</td>
 <td>Open a panel left of the plot with the trial's <strong>Fixations</strong> (onset, duration, position, word) or <strong><abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. <strong>⌘+click</strong> (Mac) or <strong>Ctrl+click</strong> (Windows, Linux) adds a fixation or word box to the selection, or takes it out again. The figure toolbar's <strong>Box select</strong> and <strong>Lasso select</strong> pick every fixation or word box inside the shape you draw. Both open the panel if it is closed, and the line above the table sums up the selection: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and exported and copied figures, share links, code and settings files keep the marks unless you turn off <strong>Include the selection</strong> in <strong>Export</strong> or <strong>Share</strong>. In an export bundle, only the figure of the reading on screen has them. The selection stays when you switch tables or close the panel, and clears when you open another trial or screen. <strong>Style the selection</strong> (<span class="sps-icon" data-icon="format_paint" aria-hidden="true"></span>) opens the menu that sets the marks' shape and color. <strong>Annotate</strong> below the summary flags or tags the picked rows; so does right-clicking a fixation or word in the figure. Annotated ones get a dashed outline on screen (orange when flagged, blue when only tagged) and <strong>⚑</strong> and <strong>Tags</strong> columns in the table. A link carries it as <code>data_panel=Fixations</code> or <code>data_panel=AOIs</code>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="on-the-plot">On the plot<a class="headerlink" href="#on-the-plot" title="Permanent link">&para;</a></h2>
+<p>The zoom and full-screen buttons work on every view. They are at the plot's
+corner, or at the end of the replay controls, which appear above the plot while
+<strong>Playback</strong> is on.</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>−</strong> and <strong>+</strong></td>
+<td>Zoom out or in. The text, markers and lines grow together, so the figure stays true to scale. You can also pinch, or scroll with <span class="keys"><kbd class="key-control">Ctrl</kbd></span> or <span class="keys"><kbd class="key-command">Cmd</kbd></span> held down.</td>
+</tr>
+<tr>
+<td>Drag, or scroll</td>
+<td>Move around a zoomed plot.</td>
+</tr>
+<tr>
+<td><strong>↻</strong></td>
+<td>Reset the zoom.</td>
+</tr>
+<tr>
+<td><strong>⛶</strong></td>
+<td>Show the plot in full screen. Press <span class="keys"><kbd class="key-escape">Esc</kbd></span> to leave.</td>
+</tr>
+<tr>
+<td>Plot toolbar, shown when you point at the plot</td>
+<td>Save the figure as a PNG. On the static figure, <strong>Box select</strong> and <strong>Lasso select</strong> pick fixations or word boxes, as described under <strong>Data panel</strong> above.</td>
+</tr>
+<tr>
+<td><strong>Play</strong>, <strong>Pause</strong>, <strong>Restart</strong></td>
+<td>Play the replay, pause it, or go back to its start.</td>
+</tr>
+<tr>
+<td><strong>‹ ›</strong></td>
+<td>Pause and step to the previous or next fixation, or gaze sample. When both can be stepped through, choose <strong>Fixations</strong> or <strong>Gaze samples</strong> in the list beside the arrows.</td>
+</tr>
+<tr>
+<td><strong>Replay time</strong> slider</td>
+<td>Drag to a moment in the reading. With the slider in focus, <span class="keys"><kbd class="key-arrow-left">Left</kbd></span> and <span class="keys"><kbd class="key-arrow-right">Right</kbd></span> step one frame.</td>
+</tr>
+<tr>
+<td><strong>Sampled preview</strong></td>
+<td>Draw fewer samples of a long gaze trail while it plays. See <a href="#animate-play-the-reading-as-a-video">Playback settings</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -3127,7 +3267,7 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <td>How fast the video plays, from ×0.25 to ×8: ×1 is the participant's recorded pace, ×2 twice as fast, ×0.5 half as fast.</td>
 </tr>
 <tr>
-<td><strong>Autoplay</strong></td>
+<td><strong>Autoplay</strong> → <strong>Play on load</strong></td>
 <td>Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. A computer set to reduce motion always waits for play.</td>
 </tr>
 <tr>
@@ -3135,7 +3275,7 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <td><strong>Current point</strong> shows the latest position. <strong>Trail</strong> shows the samples from the past 250 ms by default. <strong>Full history</strong> keeps every position reached so far.</td>
 </tr>
 <tr>
-<td><strong>Hold last point</strong></td>
+<td><strong>Tracking gaps</strong> → <strong>Hold last point</strong></td>
 <td>For <strong>Current point</strong>, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement.</td>
 </tr>
 <tr>
@@ -3143,7 +3283,7 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <td>Set the trail in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval.</td>
 </tr>
 <tr>
-<td><strong>Fade by age</strong></td>
+<td><strong>Earlier samples</strong> → <strong>Fade by age</strong></td>
 <td>Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly.</td>
 </tr>
 <tr>
@@ -3183,12 +3323,12 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <td>With estimated times, for data without fixation start times: the pause between one fixation's end and the next one's start, 0 by default (back to back). Recorded start times never move, so it is off when they already place every fixation. Link: <code>v=2&amp;fixation_gap_ms=30</code>; command line: <code>--fixation-gap-ms 30</code>; Python: <code>fixation_gap_ms=30</code>.</td>
 </tr>
 <tr>
-<td><strong>Duration</strong></td>
+<td>Timing line, such as <strong>Trial</strong> 12.3 s · <strong>Playback</strong> 6.2 s</td>
 <td>For information only: the trial's reading time, and how long the video runs at this speed. It says so when the time is estimated.</td>
 </tr>
 <tr>
 <td><strong>Smoothness</strong></td>
-<td>How smooth the video is: <strong>Coarse</strong>, <strong>Standard</strong> or <strong>Fine</strong>. More frames play more smoothly but take longer to build. Moving either slider below makes it <strong>Custom</strong>.</td>
+<td>How smooth the video is: <strong>Coarse</strong>, <strong>Standard</strong> or <strong>Fine</strong>. More frames play more smoothly but take longer to build. <strong>Coarse</strong> draws a frame every 300 ms of reading, up to 120 frames, <strong>Standard</strong> every 100 ms, up to 360, and <strong>Fine</strong> every 40 ms, up to 900. Moving either slider below makes it <strong>Custom</strong>.</td>
 </tr>
 <tr>
 <td><strong>Frame timing</strong> → <strong>Frame interval</strong></td>
@@ -3224,11 +3364,11 @@ Pick B in the <a href="#trial-control-bar">trial control bar</a>, above the plot
 <td><strong>Overlay</strong> both scanpaths, or give each a panel, <strong>Side by side</strong> or <strong>Top &amp; bottom</strong>. In <strong>Animation</strong>, the comparison is an overlay.</td>
 </tr>
 <tr>
-<td><strong>Overlay text</strong></td>
-<td>Choose <strong>Both</strong>, <strong>A</strong> or <strong>B</strong>. During playback, <strong>Both</strong> uses A’s words. When screens, words or positions differ, the figure warns you. Choose <strong>Stop playback and show side by side</strong> to see each reading on its own stimulus.</td>
+<td><strong>Overlay text</strong> (<strong>Replay text</strong> during playback)</td>
+<td>Whose text and word boxes an overlay draws: <strong>Both</strong>, <strong>A</strong> or <strong>B</strong>. During playback, <strong>Both</strong> uses A’s. When screens, words or positions differ, the figure warns you. Choose <strong>Stop playback and show side by side</strong> to see each reading on its own stimulus.</td>
 </tr>
 <tr>
-<td><strong>Reading labels</strong> → <strong>Label A</strong> / <strong>Label B</strong></td>
+<td><strong>Reading labels</strong> → <strong>Label A</strong> / <strong>Label B</strong> (and <strong>C</strong>, <strong>D</strong>)</td>
 <td>Each reading’s name in the comparison legend and above its panel in a split view, written with fields such as <code>{participant_id}</code>. Empty uses the automatic label.</td>
 </tr>
 <tr>
@@ -3236,8 +3376,8 @@ Pick B in the <a href="#trial-control-bar">trial control bar</a>, above the plot
 <td>The fields a label can use.</td>
 </tr>
 <tr>
-<td><strong>Trial arrows</strong></td>
-<td>◀ ▶ move both scanpaths at once.</td>
+<td><strong>Trial arrows</strong> → <strong>Step A and B together</strong></td>
+<td>◀ ▶ on either row move both scanpaths by one trial.</td>
 </tr>
 </tbody>
 </table>
@@ -3279,7 +3419,7 @@ saved:</p>
 </tr>
 <tr>
 <td><strong>Palette</strong></td>
-<td>Choose <strong>Colorblind-safe</strong>, <strong>Grayscale</strong> for print, or <strong>High contrast</strong>. The swatches preview each palette’s colors. For a grayscale comparison, A has filled markers and solid lines, and B has hollow markers and dashed lines.</td>
+<td>Choose <strong>Colorblind-safe</strong>, <strong>Grayscale</strong> for print, or <strong>High contrast</strong>. The swatches preview each palette’s colors. You can still change the color of each layer in its own menu. For a grayscale comparison, A has filled markers and solid lines, and B has hollow markers and dashed lines.</td>
 </tr>
 </tbody>
 </table>
@@ -3336,7 +3476,7 @@ saved:</p>
 </tr>
 <tr>
 <td><strong>Color range and color bar</strong> → <strong>Vertical</strong> / <strong>Horizontal</strong>, <strong>Angle</strong>, <strong>Size</strong>, <strong>Thickness</strong>, <strong>Length</strong></td>
-<td>Set the bar's direction (right of the plot or below it), its tick-label angle and size, and its thickness and length.</td>
+<td>Set the bar's direction (right of the plot or below it), its tick-label angle and size, and its thickness and length. <strong>Auto</strong> sets the length for you. The heatmap and the raw gaze each have a color bar with settings of its own.</td>
 </tr>
 <tr>
 <td><strong>Fixation index</strong> → <strong>Show</strong></td>
@@ -3351,7 +3491,7 @@ saved:</p>
 <td>Put each number above its fixation, inside it, or below it.</td>
 </tr>
 <tr>
-<td><strong>Position on the text</strong> → <strong>Snap to line</strong></td>
+<td><strong>Position on the text</strong> → <strong>Snap</strong> → <strong>To line</strong></td>
 <td>Move each fixation up or down onto its line of text. Downloads use the illustration.</td>
 </tr>
 <tr>
@@ -3606,7 +3746,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 </tr>
 </tbody>
 </table>
-<p>To inspect samples from one reading, open <strong>Axes → Axis layout</strong>. Choose <strong>Horizontal gaze position over recorded time</strong>, <strong>Vertical gaze position over recorded time</strong>, or a recorded pupil measurement. These presets turn on <strong>Raw gaze</strong>. A recording without timestamps offers sample number on the horizontal axis.</p>
+<p>To inspect samples from one reading, open <strong>Axes → Axis layout</strong>. Choose the horizontal or vertical gaze position, the word number, or a recorded pupil measurement. The <a href="#axis-layouts">table of layouts</a> lists them. These presets turn on <strong>Raw gaze</strong>.</p>
 <p>In the sample data, the clock starts at trial onset and each screen's samples start when the reader sees that screen. A sample with missing gaze coordinates has no pupil area either, so the pupil chart shows a gap there. The raw table and its exports keep those samples.</p>
 <h3 id="filters-highlights"><span class="sps-icon" data-icon="filter_list" aria-hidden="true"></span> Filters &amp; highlights<a class="headerlink" href="#filters-highlights" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/filters.webp" title="Open full size"><img src="../../../assets/screenshots/controls/filters.webp" alt="The Filters & highlights menu" loading="lazy"></a></p>
@@ -3704,7 +3844,15 @@ annotations, so the person who opens it sees their own. Send them the file from
 <tbody>
 <tr>
 <td><strong>Axis layout</strong></td>
-<td>Plot horizontal or vertical screen position by fixation index or elapsed time, compare fixation index with elapsed time or duration, or plot fixation index by the word each fixation landed on. <strong>Reverse horizontal axis</strong> and <strong>Reverse vertical axis</strong> run a chart axis the other way, for example to put the first fixation at the top; the screen view keeps the stimulus as shown. <strong>Connect fixations in order</strong> joins each reading’s fixations in reading order on any chart, including with fixation markers hidden. <strong>Hide</strong> filters also apply to the line. On a position-over-time chart the line is a staircase, flat for each fixation’s duration, and each bar spans that duration. Zero is the trial’s first recorded onset, including when viewing a later screen or a narrower fixation window.</td>
+<td>Choose what the two axes show: the screen, or a chart from <a href="#axis-layouts">this list</a>.</td>
+</tr>
+<tr>
+<td><strong>Reverse horizontal axis</strong> / <strong>Reverse vertical axis</strong></td>
+<td>Run a chart axis the other way, for example to put the first fixation at the top. The screen view keeps the stimulus as shown.</td>
+</tr>
+<tr>
+<td><strong>Layers</strong> → <strong>Connect fixations in order</strong></td>
+<td>The name of the <strong>Saccades</strong> layer while the axes show a chart. It joins each reading’s fixations in reading order, also with the fixation markers hidden. <strong>Hide</strong> filters also apply to the line. On a position-over-time chart the line is a staircase, flat for each fixation’s duration, and each bar spans that duration.</td>
 </tr>
 <tr>
 <td><strong>Choose axis fields</strong> → horizontal / vertical</td>
@@ -3715,19 +3863,66 @@ annotations, so the person who opens it sees their own. Send them the file from
 <td>The <strong>axis and legend text color</strong>, on every view: a chart's axis titles and tick labels, legends and color bars (link <code>font_color=%23111111</code>, command line <code>--font-color '#111111'</code>, Python <code>font_color="#111111"</code>). On a chart: show or hide each axis title, or write your own (blank keeps the field's name); put the vertical title <strong>Above the plot</strong>, as one line over the tick labels, for a short chart; set the <strong>tick step</strong> in the axis's units (blank: automatic) and a <strong>tick suffix</strong> such as <code>s</code>; and fix each axis's <strong>range</strong> in its units (<strong>Auto</strong> fits what is drawn). Link: <code>x_axis_title=Time&amp;show_y_axis_title=1&amp;y_axis_title_position=above&amp;x_tick_step=1&amp;x_tick_suffix=%20s&amp;chart_x_range=0,3</code>; command line: <code>--x-axis-title Time --y-axis-title-position above --x-tick-step 1 --x-tick-suffix ' s' --chart-x-range 0 3</code> (<code>--y-axis-title ''</code> hides a title); Python: <code>x_axis_title="Time", y_axis_title_position="above", x_tick_step=1, x_tick_suffix=" s", chart_x_range=(0, 3)</code>.</td>
 </tr>
 <tr>
-<td><strong>Grid</strong> → <strong>Show</strong></td>
+<td><strong>Coordinate grid</strong> → <strong>Show coordinate grid</strong></td>
 <td>Show a grid of screen coordinates, in px.</td>
 </tr>
 <tr>
-<td><strong>Grid spacing and labels</strong> → interval</td>
-<td>Set the grid spacing (interval), in px, or let <strong>Auto</strong> choose it.</td>
+<td><strong>Coordinate grid</strong> → <strong>Grid spacing and labels</strong></td>
+<td>Set the <strong>Distance between grid lines (px)</strong>, or tick <strong>Set spacing automatically</strong>.</td>
 </tr>
 <tr>
-<td><strong>Grid spacing and labels</strong> → label size</td>
+<td><strong>Coordinate grid</strong> → <strong>Grid spacing and labels</strong> → <strong>Grid label size (px)</strong></td>
 <td>Set the grid label (tick label) font size.</td>
 </tr>
 </tbody>
 </table>
+<h4 id="axis-layouts">Axis layouts<a class="headerlink" href="#axis-layouts" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Axis layout</th>
+<th>What it charts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Screen X and Y</strong></td>
+<td>The reading on its stimulus, the default.</td>
+</tr>
+<tr>
+<td><strong>Horizontal position over time</strong>, <strong>Vertical position over time</strong></td>
+<td>Where on the screen each fixation is, against the time since the trial's first fixation.</td>
+</tr>
+<tr>
+<td><strong>Word number over time</strong></td>
+<td>Which word each fixation is on, against the same time.</td>
+</tr>
+<tr>
+<td><strong>Horizontal position by fixation index</strong>, <strong>Vertical position by fixation index</strong></td>
+<td>Where on the screen each fixation is, in reading order.</td>
+</tr>
+<tr>
+<td><strong>Duration by fixation index</strong>, <strong>Elapsed time by fixation index</strong></td>
+<td>How long each fixation lasts, or when it starts, in reading order.</td>
+</tr>
+<tr>
+<td><strong>Fixation index by word number</strong></td>
+<td>When in the reading each word is fixated.</td>
+</tr>
+<tr>
+<td><strong>Horizontal gaze position</strong>, <strong>Vertical gaze position</strong>, <strong>Word number</strong>, <strong>Pupil area</strong> or <strong>Pupil diameter</strong> <em>over recorded time</em></td>
+<td>The gaze samples, for the measurements your Raw gaze table has. Samples without timestamps are charted <em>by sample number</em>.</td>
+</tr>
+</tbody>
+</table>
+<p>The fixation charts over time, and <strong>Elapsed time by fixation index</strong>, need
+recorded fixation start times. Their zero is the trial’s first recorded onset,
+also when you view a later screen or a narrower fixation window. The gaze sample
+charts use the samples' own timestamps.</p>
+<p>On a chart with word numbers, each gaze sample is drawn on the word whose box it
+falls in, and so is each fixation when the data has no Word ID column. Samples
+and fixations outside every word box, and fixations whose Word ID is blank, are
+not drawn.</p>
 <p><img alt="Vertical screen position by elapsed time for a sample-data reading" src="../../../assets/screenshots/elapsed-reading-chart.jpg" /></p>
 <p>Each dot is a fixation. The clusters step down as the reader looks lower on the screen. Around 39 seconds, the reader looks back near the top.</p>
 <h3 id="figure-canvas">Figure<a class="headerlink" href="#figure-canvas" title="Permanent link">&para;</a></h3>
@@ -3742,28 +3937,28 @@ annotations, so the person who opens it sees their own. Send them the file from
 </thead>
 <tbody>
 <tr>
-<td><strong>Screen &amp; framing</strong> → <strong>Background</strong></td>
-<td>Choose the figure background color.</td>
+<td><strong>Screen &amp; framing</strong> → <strong>Plot background</strong>, <strong>Background color</strong></td>
+<td>Choose the figure background: white, light gray, gray, black or a color of your own.</td>
 </tr>
 <tr>
 <td><strong>Crop to data</strong></td>
 <td>Crop (zoom) the figure to the part of the screen with data, instead of the whole screen.</td>
 </tr>
 <tr>
-<td><strong>Margins and border color</strong> → crop margin</td>
-<td>Set the crop margin: the space around the data when cropping. <strong>Auto</strong> uses 5% of the data's width and height, at least 20 px.</td>
+<td><strong>Margins and border color</strong> → <strong>Crop margin (px)</strong></td>
+<td>Set the crop margin: the space around the data when cropping. <strong>Set crop margin automatically</strong> uses 5% of the data's width and height, at least 20 px.</td>
 </tr>
 <tr>
 <td><strong>Axis range</strong> → <strong>X</strong>, <strong>Y</strong></td>
 <td>Set the part of the screen each axis shows, in screen pixels, instead of the whole screen or the crop: X from left to right, Y from top to bottom. Untick <strong>Auto</strong> and drag the range or type its ends, which may lie past the screen. <strong>Auto</strong> puts the axis back to following <strong>Crop to data</strong>. The same range applies to every trial, the replay and Compare; reading charts ignore it. Link: <code>x_range=100,900&amp;y_range=50,400</code>; command line: <code>--x-range 100 900 --y-range 50 400</code>; Python: <code>x_range=(100, 900), y_range=(50, 400)</code>.</td>
 </tr>
 <tr>
-<td><strong>Show plot border</strong>, <strong>Margins and border color</strong></td>
+<td><strong>Show plot border</strong>, <strong>Margins and border color</strong> → <strong>Border color</strong></td>
 <td>Show a 1 px border around the plot area, and choose its color. It marks the edge of the screen, or, with <strong>Crop to data</strong>, the edge of the cropped area.</td>
 </tr>
 <tr>
 <td><strong>Illustration label</strong> → <strong>When to show the label</strong></td>
-<td>Choose when the figure carries an <em>Illustration</em> note, saying it does not show the recorded positions. <strong>Auto</strong> adds it when a setting changes the geometry or the data (such as snapping fixations to a line or drawing saccades as arcs), <strong>Show</strong> always, <strong>Hide</strong> never.</td>
+<td>Choose when the figure carries an <em>Illustration</em> note, saying it does not show the recorded positions. <strong>Automatically</strong> adds it when a setting changes the geometry or the data (such as snapping fixations to a line or drawing saccades as arcs), <strong>Always</strong> adds it to every figure, and <strong>Never</strong> leaves it out.</td>
 </tr>
 <tr>
 <td><strong>Illustration label</strong> → <strong>Label text</strong></td>
@@ -3778,7 +3973,7 @@ annotations, so the person who opens it sees their own. Send them the file from
 <td>Add a figure caption below the plot, and set its font size and color. <code>{field}</code> works here too.</td>
 </tr>
 <tr>
-<td><strong>Credit</strong> → <strong>Show</strong></td>
+<td><strong>Add “Made with Scanpath Studio” below the plot</strong></td>
 <td>Add a small <em>Made with Scanpath Studio</em> line under the plot.</td>
 </tr>
 <tr>
@@ -3790,15 +3985,15 @@ annotations, so the person who opens it sees their own. Send them the file from
 <td>Show or hide each legend the figure draws: <strong>Compare (A/B)</strong>, <strong>Saccade types</strong>, <strong>Fixation colors</strong>, <strong>Fixation sizes</strong> or <strong>Text highlight</strong>. The fixation size legend starts hidden. Select <strong>Fixation sizes</strong> to include it in a saved figure.</td>
 </tr>
 <tr>
-<td><strong>Legend position and style</strong> → <strong>Position</strong></td>
-<td>Choose the legend position: a corner, the middle of an edge, or down a side, outside or inside the plot.</td>
+<td><strong>Legend position and style</strong> → position</td>
+<td>Choose the position of each legend: a corner, the middle of an edge, or down a side, outside or inside the plot.</td>
 </tr>
 <tr>
-<td><strong>Legend position and style</strong> → <strong>Arrangement</strong></td>
-<td>Choose the legend arrangement: <strong>Stacked</strong> or <strong>Side by side</strong>.</td>
+<td><strong>Legend position and style</strong> → arrangement</td>
+<td>Choose the arrangement of each legend: <strong>Auto</strong>, <strong>Stacked</strong> or <strong>Side by side</strong>.</td>
 </tr>
 <tr>
-<td><strong>Legend position and style</strong> → <strong>Text size</strong></td>
+<td><strong>Legend position and style</strong> → text size</td>
 <td>Set the legend text (font) size, in px. Empty uses the figure's text size.</td>
 </tr>
 </tbody>
@@ -3832,7 +4027,7 @@ annotations, so the person who opens it sees their own. Send them the file from
 <h2 id="in-compare">In Compare<a class="headerlink" href="#in-compare" title="Permanent link">&para;</a></h2>
 <p><a class="sps-ctl sps-ctl--wide" href="../../../assets/screenshots/controls/compare-row.webp" title="Open full size"><img src="../../../assets/screenshots/controls/compare-row.webp" alt="The trial control bar in Compare: scanpath A's row, and B's under it" loading="lazy"></a></p>
 <p>With <strong>Compare</strong> on, scanpath B gets a second row in the trial control bar, and
-several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B</strong> group.</p>
+several menus split into a group for each scanpath: <strong>Scanpath A</strong>, <strong>Scanpath B</strong>, and <strong>C</strong> and <strong>D</strong> when you add them.</p>
 <table>
 <thead>
 <tr>
@@ -3870,28 +4065,28 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
 <td>Filter that scanpath's trials, apart from the others.</td>
 </tr>
 <tr>
-<td><strong>Layers</strong> → <strong>Fixations</strong> → <strong>Scanpath A / B</strong> → <strong>Color</strong>, <strong>Size</strong>, <strong>Opacity</strong></td>
+<td><strong>Layers</strong> → <strong>Fixations</strong> → <strong>Scanpath A</strong> to <strong>D</strong> → <strong>Color</strong>, <strong>Size</strong>, <strong>Opacity</strong></td>
 <td>Choose each scanpath's fixation marker color, size range and opacity. When the markers are colored by a column, <strong>Color</strong> becomes <strong>Outline</strong>.</td>
 </tr>
 <tr>
-<td><strong>Layers</strong> → <strong>Saccades</strong> → <strong>Scanpath A / B</strong> → <strong>Color</strong>, <strong>Style</strong>, <strong>Width</strong></td>
+<td><strong>Layers</strong> → <strong>Saccades</strong> → <strong>Scanpath A</strong> to <strong>D</strong> → <strong>Color</strong>, <strong>Style</strong>, <strong>Width</strong></td>
 <td>Choose each scanpath's saccade line color, style and width.</td>
 </tr>
 <tr>
-<td><strong>Layers</strong> → <strong>Word boxes</strong> → <strong>Scanpath A / B</strong> → <strong>Line</strong>, <strong>Fill</strong></td>
+<td><strong>Layers</strong> → <strong>Word boxes</strong> → <strong>Scanpath A</strong> to <strong>D</strong> → <strong>Line</strong>, <strong>Fill</strong></td>
 <td>Choose each scanpath's word box outline and fill colors and opacities.</td>
 </tr>
 <tr>
-<td><strong>Layers</strong> → <strong>Heatmap</strong> → <strong>Scanpath A / B</strong> → <strong>Colors</strong></td>
+<td><strong>Layers</strong> → <strong>Heatmap</strong> → <strong>Scanpath A</strong> to <strong>D</strong> → <strong>Colors</strong></td>
 <td>Choose each scanpath's heatmap colors (color scale).</td>
 </tr>
 <tr>
-<td><strong>Layers</strong> → <strong>Raw gaze</strong> → <strong>Scanpath A / B</strong> → <strong>Color</strong></td>
+<td><strong>Layers</strong> → <strong>Raw gaze</strong> → <strong>Scanpath A</strong> to <strong>D</strong> → <strong>Color</strong></td>
 <td>Choose each scanpath's raw gaze sample color.</td>
 </tr>
 <tr>
-<td><strong>Layers</strong> → <strong>Filters &amp; highlights</strong> → <strong>Reading B</strong></td>
-<td>Set scanpath B's fixation range, fixation highlights and saccade types.</td>
+<td><strong>Layers</strong> → <strong>Filters &amp; highlights</strong> → <strong>Reading A</strong> to <strong>Reading D</strong></td>
+<td>Set each scanpath's fixation range, its fixation rules (show, highlight or hide) and its saccade types. The shape and color of the highlight markers are the same for all of them.</td>
 </tr>
 </tbody>
 </table>

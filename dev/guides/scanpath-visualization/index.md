@@ -51,7 +51,7 @@ Pick a trial in **Select trial** above the plot, or step through the list with *
 | The **Replay time** slider                       | `Home` / `End`                                        | Jump to the first or last frame                           |
 | The **Replay time** slider                       | `Space`                                               | Play or pause from the current frame                      |
 
-**Help → Keyboard shortcuts** lists them in the app. With **A and B together** on, either pair of trial shortcuts steps both readings. Use `Tab` and `Shift`+`Tab` to reach the replay controls. The slider keys also work in downloaded HTML replays.
+**Help → Keyboard shortcuts** lists them in the app. With **Step A and B together** on, either pair of trial shortcuts steps both readings. Use `Tab` and `Shift`+`Tab` to reach the replay controls. The slider keys also work in downloaded HTML replays.
 
 ## Control the layers
 

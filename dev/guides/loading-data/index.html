@@ -16,7 +16,7 @@
         <link rel="prev" href="../scanpath-visualization/controls/">
       
       
-        <link rel="next" href="public-datasets/">
+        <link rel="next" href="column-names/">
       
       
         
@@ -1457,6 +1457,8 @@
       
         
       
+        
+      
     
     
     
@@ -1507,6 +1509,34 @@
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
             
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="column-names/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Column names
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
               
             
               
@@ -2816,8 +2846,9 @@ the Arabic word on the second line.</p>
 </tr>
 </tbody>
 </table>
-<p>The app recognizes column names from common eye-tracker exports. Check the
-mapping when you import. To keep condition labels and other columns, pick them
+<p>The app recognizes column names from common eye-tracker exports.
+<a href="column-names/">Column names</a> lists them for each field, and which fields are
+required. Check the mapping when you import. To keep condition labels and other columns, pick them
 under <strong>Extra fields to keep</strong>. You can filter, sort and group trials by any
 metadata field.</p>
 <p>In a <strong>Trials</strong> metadata table, a row applies to everyone with the same
@@ -2833,7 +2864,8 @@ then matches both IDs.</p>
 <li>Positions in pixels. Positions recorded as fractions of the screen, such
   as Gazepoint's <code>FPOGX</code>/<code>FPOGY</code> or Pupil Labs' normalized positions, are
   scaled to the screen under <strong>Recording setup</strong>, or to 2560 × 1440 px when
-  none is given; the import says which. When the dataset also has word boxes
+  none is given; the import says which. Pupil Core's <code>norm_pos_y</code> counts up from
+  the bottom of the screen, so it is also turned over. When the dataset also has word boxes
   in pixels, give the real resolution so the two line up. In code, pass
   <code>screen_size=(1920, 1080)</code> to <code>load_scanpath_data</code> or <code>load_raw_gaze</code> (or
   <code>screen_size</code> in the column mapping); on the command line, <code>--screen-size
@@ -2991,7 +3023,8 @@ is in both tables, check that <strong>Screen ID</strong> is mapped to the same s
 <h3 id="reading-measures">Reading measures<a class="headerlink" href="#reading-measures" title="Permanent link">&para;</a></h3>
 <p>Corpus Analysis uses the per-word reading measures in your Words table, such as
 first fixation duration or total fixation duration. Map them when you import.
-EyeLink's <code>IA_*</code> columns are detected.</p>
+EyeLink's <code>IA_*</code> columns are detected, and so are
+<a href="column-names/#reading-measures">other common names</a>.</p>
 <p><strong>Skip rate</strong> counts the words your skip column flags. In EyeLink's <code>IA_SKIP</code>,
 that is every word not fixated on the first pass, including one the reader came
 back to later. <strong>Total skip rate</strong> counts only the words never fixated. The app
@@ -3358,13 +3391,13 @@ the export bundle include these references alongside the software citation.</p>
         
         
           
-          <a href="public-datasets/" class="md-footer__link md-footer__link--next" aria-label="Next: Public datasets">
+          <a href="column-names/" class="md-footer__link md-footer__link--next" aria-label="Next: Column names">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Public datasets
+                Column names
               </div>
             </div>
             <div class="md-footer__button md-icon">

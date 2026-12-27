@@ -57,6 +57,7 @@
 - Export → Export bundle has Code for this bundle: the Python or command-line code that exports the same trials, figures and tables. `bundle_code()` and `scanpath-studio export --print-code` write it without the app.
 - `export_bundle` takes `scope=SomeTrials([...])` and `scanpath-studio export` takes `--trials PARTICIPANT:TRIAL ...` to export the trials you list.
 - Raw gaze samples can be charted by word number: Axes > Axis layout has Word number over time, and `word_id` works as an axis field for samples in links, `render` and the Python API; each sample is on the word whose box it falls in, and samples outside every word box are counted under the figure and not drawn.
+- The documentation has a Column names page: every field the import maps, whether it is required, and the column names it recognizes.
 
 ### Changed
 
@@ -87,6 +88,7 @@
 - The smoothed heatmap's color bar now shows milliseconds or fixations, and its color range can be fixed to compare trials. A saved range that a smoothed heatmap used to ignore now applies, and its Log scale lifts low values more than before.
 - A replay no longer makes up times silently: when fixations have no recorded start time, the app shows the static figure and asks before it replays them at estimated times, and `render --animate` and `animate_scanpath` need `--estimate-onsets` / `estimate_onsets=True` (`estimate_onsets` in a link or settings file). Older links and scripts that replay such data have to allow it too.
 - When only some fixations have a start time, a replay with estimated times keeps the recorded ones in place and estimates the missing ones between them, instead of laying the whole reading back to back.
+- The All controls page also describes zooming the plot, the replay's play and step buttons, the Eye filter, each axis layout and the settings of scanpaths C and D, and names every setting as the app does.
 
 ### Removed
 

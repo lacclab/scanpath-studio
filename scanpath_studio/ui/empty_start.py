@@ -198,7 +198,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             help="Six made-up readers, built into the app.",
         )
         others.button(
-            f"{SAMPLE_DATA_NAME} · recorded gaze",
+            SAMPLE_DATA_NAME,
             icon=ICONS["demo"],
             key="open_recordings_sample",
             on_click=_open_sample_data,

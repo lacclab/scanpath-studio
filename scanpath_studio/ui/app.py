@@ -74,7 +74,7 @@ from scanpath_studio.dataio.column_names import (
     active_all,
 )
 from scanpath_studio.dataio.column_names import active as active_names
-from scanpath_studio.dataio.corpora import LINK_TOKENS
+from scanpath_studio.dataio.corpora import LINK_TOKENS, in_text_citation
 from scanpath_studio.dataio.data import (
     TRIAL_IDENTITY_SAMPLE,
     TrialIdentityReport,
@@ -5456,12 +5456,12 @@ _DATASET_TABLE_SORT_KEY = "_dataset_table_sort"
 DATASET_SEARCH_KEY = "dataset_table_search"
 DATASET_KIND_FILTER_KEY = "dataset_table_kinds"
 _DATASET_SORTABLE = ("Kind", "Dataset", *DATASET_COUNT_FIELDS, "Status")
-#: Cell widths, in px, shared by the header and every row so the columns line
-#: up. The name takes whatever is left (`width="stretch"`, with a CSS minimum).
+#: Cell widths, in px, shared by the header and every row so the columns line up.
 _DATASET_KIND_W = 92
 #: The name has a width of its own, so Status sits right after it and
 #: the free space goes between Status and the counts (`head.space("stretch")`).
-_DATASET_NAME_W = 280
+#: It fits the sample data's name, its citation and the Current badge on a line.
+_DATASET_NAME_W = 312
 _DATASET_COUNT_W = 96
 _DATASET_STATUS_W = 196  # fits the "Opens in the desktop app" badge
 #: ✏️ Edit and 🗑 Remove, each an icon of `_DATASET_ICON_W`.
@@ -5575,6 +5575,8 @@ def _dataset_table_rows(
                 or token in stored_uploads
                 or token in st.session_state.get(LOADED_THIS_SESSION_KEY, ()),
                 order=len(rows),
+                # An added dataset is the user's own, whatever its name.
+                citation="" if token in stored_uploads else in_text_citation((token,)),
             )
         )
     return rows
@@ -5642,6 +5644,7 @@ def _corpus_row(
         members=tuple(members),
         current=next((m for m in members if m in (active, stood_in_for)), ""),
         search_names=tuple(search_names),
+        citation=in_text_citation(members),
     )
 
 
@@ -6021,8 +6024,6 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
     named = md_literal(row.name)
     if row.token == EXAMPLE_CHOICE:
         named += " · simulated readers"
-    elif row.token == DEMO_CHOICE:
-        named += " · recorded gaze"
     short = md_literal(dataset_table.short_name(row.name))
     line = grid.container(
         # The open row's key carries `current`, which is what the tint keys on.
@@ -6056,8 +6057,13 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
         if row.status
         else ""
     )
+    citation = (
+        f' <span class="sps-ds-cite">({html.escape(row.citation)})</span>'
+        if row.citation
+        else ""
+    )
     name.markdown(
-        f'<span class="sps-ds-name" title="{html.escape(row.name)}">{named}</span>{mobile_status}',
+        f'<span class="sps-ds-name" title="{html.escape(row.name)}">{named}{citation}</span>{mobile_status}',
         unsafe_allow_html=True,
         width="content",
     )

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 import pytest
+from PIL import Image
 
 from benchmarks import computation_benchmark as bench
 from scanpath_studio.figures.animation_export import chrome_available
@@ -176,6 +178,41 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_change(
         )
         with pytest.raises(AssertionError, match="drawn once"):
             check.compare(svg, shape, report.iloc[1:], columns)
+
+
+@pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")
+def test_paper_text_is_closest_to_the_image_of_its_own_paragraph(tmp_path, monkeypatch):
+    import scanpath_studio as sps
+    from paper import paper_text as check
+
+    monkeypatch.setattr(check, "OUTPUT", tmp_path)
+    data = sps.load_sample_data()
+    words = pd.read_csv(check.SAMPLE_DATA / "ia.csv")
+    trials = words[words["part"] == "Paragraph"].drop_duplicates("image_path")
+    own, other = (
+        check.shown_text(*place)
+        for place in trials[["image_path", "image_x", "image_y"]]
+        .head(2)
+        .itertuples(index=False)
+    )
+    drawn = check.drawn_text(
+        data, *trials[["participant_id", "unique_trial_id"]].iloc[0]
+    )
+    assert own.shape == drawn.shape == (check.HEIGHT, check.WIDTH)
+    assert 0 < check.difference(own, drawn) < check.difference(other, drawn) / 2
+
+
+def test_paper_text_measures_the_mean_difference_in_brightness():
+    from paper import paper_text as check
+
+    white, black = (
+        check.brightness(Image.new("RGB", (4, 2), c)) for c in ("white", "black")
+    )
+    assert check.difference(white, white) == 0
+    assert check.difference(white, black) == 1
+    half = white.copy()
+    half[0] = 0
+    assert check.difference(white, half) == 0.5
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

@@ -8,12 +8,15 @@ users actually exercise every feature without uploading their own data: a
 handful of participants reading the same paragraphs at both Adv and Ele
 difficulty levels.
 
-The default slice is two readers in the published L1 cohort who read twelve
-paragraphs. Each reading keeps every screen the reader saw — the article's
-title (first paragraph only), the question preview, the paragraph, the
-question, the answers and the feedback — read from the full release's per-part
-interest-area and fixation reports, each part one screen of its trial as
-`onestop.load_onestop` makes it. Their raw gaze comes from the OneStop EyeLink
+The default slice is four readers in the published L1 cohort: two who read the
+twelve paragraphs of articles 2_1 and 2_2, and two who read the six of article
+1_2, one shown the question before the paragraph and one not. Each reading
+keeps every screen the reader saw — the article's title (first paragraph only),
+the question preview, the paragraph, the question, the answers and the
+feedback — read from the full release's per-part interest-area and fixation
+reports, each part one screen of its trial as `onestop.load_onestop` makes it.
+Beside the question and the answers it keeps QA, the two as the reader met them:
+the question first, then the answers joining it on the same display. Their raw gaze comes from the OneStop EyeLink
 ASC recordings: the fixation reports supply each screen's interest period and
 the origin of its trial clock.
 
@@ -37,25 +40,32 @@ from typing import Any, BinaryIO, Protocol, cast
 import pandas as pd
 from PIL import Image
 
+from .multipart import COMBINED_SCREEN
 from .onestop import (
     ONESTOP_MONITOR,
     ONESTOP_PARTS,
     compose_onestop_ids,
+    one_box_per_word,
     onestop_parts_as_screens,
 )
 
 DATA_DIR = Path(__file__).parents[1]
 DEFAULT_SOURCE_DIR = DATA_DIR / "OneStop"
 DEFAULT_OUTPUT_DIR = DATA_DIR / "sample_data"
-DEMO_PARTICIPANTS = ("l37_273", "l7_183")
-DEMO_ARTICLES = ((2, 1), (2, 2))
+DEMO_PARTICIPANTS = ("l37_273", "l7_183", "l57_288", "l45_135")
+#: ``(article_batch, article_id)``. The first two readers read batch 2 and the
+#: other two batch 1, so each keeps the articles of its own batch.
+DEMO_ARTICLES = ((1, 2), (2, 1), (2, 2))
 
 #: The screens of a OneStop trial the demo keeps, in presentation order: every
-#: part of the full release but QA, which is the Questions and Answers screens
-#: again as one interest period (`onestop.onestop_regime_parts`). A reading has
-#: the screens its reports hold — only an article's first paragraph has a title,
-#: only the information-seeking regimes a question preview.
-DEMO_PARTS = tuple(part for part in ONESTOP_PARTS if part != "QA")
+#: part of the full release. A reading has the screens its reports hold — only
+#: an article's first paragraph has a title, only the information-seeking
+#: regimes a question preview.
+DEMO_PARTS = ONESTOP_PARTS
+
+#: The combined screen, and the part whose display it ends on: the answers
+#: join the question, so the Answers image shows both.
+COMBINED_PART, COMBINED_PART_IMAGE = "QA", "Answers"
 
 #: OneStop's display (``DISPLAY_COORDS 0 0 2559 1439``), the surface every draw
 #: list is drawn on.
@@ -226,18 +236,20 @@ def load_parts(
     """Every ``DEMO_PARTS`` report of ``kind`` for ``participants``, stamped ``part``.
 
     ``kind`` is ``"ia"`` or ``"fixations"``; each part's report is
-    ``<kind>_<Part>.csv`` (or ``.csv.zip``), as the full release names them."""
+    ``<kind>_<Part>.csv`` (or ``.csv.zip``), as the full release names them. Each
+    report's rows are grouped by reader in the order of ``participants``, so the
+    first of them is the one the app opens on."""
     columns, readers = list(preferred_columns), list(participants)
-    return pd.concat(
-        [
-            load_participants(
-                source_dir / f"{kind}_{part}.csv", columns, readers
-            ).assign(part=part)
-            for part in DEMO_PARTS
-        ],
-        ignore_index=True,
-        sort=False,
-    )
+    reports = []
+    for part in DEMO_PARTS:
+        report = load_participants(source_dir / f"{kind}_{part}.csv", columns, readers)
+        if kind == "ia" and part == COMBINED_PART:
+            report = one_box_per_word(report)
+        report = report.sort_values(
+            "participant_id", key=lambda ids: ids.map(readers.index), kind="stable"
+        )
+        reports.append(report.assign(part=part))
+    return pd.concat(reports, ignore_index=True, sort=False)
 
 
 def check_fixations_cover_words(ia: pd.DataFrame, fixations: pd.DataFrame) -> None:
@@ -572,7 +584,9 @@ def stimulus_images(
     ``images/manifest.csv``, which records where each screen came from — its
     draw list, the screen's onset in it, and every image drawn there with its
     corner. A paragraph's screen is one file when every reader saw the same
-    pixels there, and one per reading otherwise."""
+    pixels there, and one per reading otherwise. The combined question and
+    answers screen starts with the question's, so no draw-list screen is its
+    own: it points at the Answers screen's file."""
     projects = _draw_list_projects(fixations["participant_id"], experiment_dirs)
     keys = ["participant_id", "unique_trial_id", "unique_paragraph_id", "TRIAL_INDEX"]
     periods = fixations[[*keys, "part", "IP_START_TIME"]].drop_duplicates()
@@ -587,7 +601,8 @@ def stimulus_images(
         drawn = read_draw_list(
             runtime / "dataviewer" / participant / "graphics" / f"VC_{index}.vcl"
         )
-        onsets = dict(zip(screens["part"], screens["IP_START_TIME"].astype(int)))
+        own = screens[screens["part"].ne(COMBINED_PART)]
+        onsets = dict(zip(own["part"], own["IP_START_TIME"].astype(int)))
         for part, screen in match_screens(onsets, drawn, reading=trial).items():
             image, x, y = compose_screen(screen, runtime / "images")
             source = "; ".join(f"{i.name} at ({i.x}, {i.y})" for i in screen.images)
@@ -636,7 +651,16 @@ def stimulus_images(
         + ["draw_list", "onset_ms", "drawn_images"]
     ]
     files["images/manifest.csv"] = manifest.to_csv(index=False).encode()
-    return table[[*columns, "image_x", "image_y"]], files
+    placed = table[[*columns, "image_x", "image_y"]]
+    combined = periods.loc[
+        periods["part"].eq(COMBINED_PART), ["participant_id", "unique_trial_id"]
+    ].merge(
+        placed[placed["part"].eq(COMBINED_PART_IMAGE)],
+        on=["participant_id", "unique_trial_id"],
+        validate="one_to_one",
+    )
+    combined["part"] = COMBINED_PART
+    return pd.concat([placed, combined], ignore_index=True), files
 
 
 def with_stimulus_images(frame: pd.DataFrame, images: pd.DataFrame) -> pd.DataFrame:
@@ -709,6 +733,10 @@ def without_lost_pupil(x: float, y: float, pupil: float) -> float:
     if pupil == 0 and (math.isnan(x) or math.isnan(y)):
         return math.nan
     return pupil
+
+
+#: What names a sample's screen, copied from the fixation report's rows.
+SCREEN_COLUMNS = ("part", "screen_index", COMBINED_SCREEN)
 
 
 class _Reading(Protocol):
@@ -796,27 +824,57 @@ def _trial_samples(
     ``periods`` holds the trial's screens' interest periods (``IP_START_TIME``
     inclusive, ``IP_END_TIME`` exclusive, tracker ms) and the screen columns to
     stamp on their samples. Times go on the fixation report's clock: tracker
-    time less ``TRIAL_START_TIME``."""
-    periods = periods.sort_values("IP_START_TIME", kind="stable")
-    starts = periods["IP_START_TIME"].to_numpy()
-    stops = periods["IP_END_TIME"].to_numpy()
-    if (
-        (starts < trial.TRIAL_START_TIME).any()
-        or (starts >= stops).any()
-        or (starts[1:] < stops[:-1]).any()
-    ):
-        raise ValueError(f"Invalid interest periods for {trial.unique_trial_id}")
+    time less ``TRIAL_START_TIME``. The screens' periods may not overlap, except
+    a combined screen's (`multipart.COMBINED_SCREEN`), whose samples follow as
+    rows of their own."""
+    combined = (
+        periods[COMBINED_SCREEN].astype(bool)
+        if COMBINED_SCREEN in periods
+        else pd.Series(False, index=periods.index)
+    )
+    layers = [periods[~combined]]
+    layers += [periods.loc[[index]] for index in periods.index[combined]]
+    layers = [layer.sort_values("IP_START_TIME") for layer in layers]
+    for layer in layers:
+        starts, stops = layer["IP_START_TIME"], layer["IP_END_TIME"]
+        if (
+            (starts < trial.TRIAL_START_TIME).any()
+            or (starts >= stops).any()
+            or (starts.to_numpy()[1:] < stops.to_numpy()[:-1]).any()
+        ):
+            raise ValueError(f"Invalid interest periods for {trial.unique_trial_id}")
     rows, pupil_field = _block_samples(
-        asc, trial, first=int(starts.min()), last=int(stops.max())
+        asc,
+        trial,
+        first=int(periods["IP_START_TIME"].min()),
+        last=int(periods["IP_END_TIME"].max()),
     )
     samples = pd.DataFrame(rows, columns=["time", "x", "y", pupil_field])
+    return pd.concat(
+        [
+            _samples_on_screens(samples, trial, layer, pupil_field=str(pupil_field))
+            for layer in layers
+        ],
+        ignore_index=True,
+    )
+
+
+def _samples_on_screens(
+    samples: pd.DataFrame, trial: _Reading, periods: pd.DataFrame, *, pupil_field: str
+) -> pd.DataFrame:
+    """The ``samples`` inside ``periods``, which follow one another in time,
+    each with its screen's columns."""
+    starts = periods["IP_START_TIME"].to_numpy()
+    stops = periods["IP_END_TIME"].to_numpy()
     # The screen whose period holds each sample; samples between periods
-    # (fixation targets, blank screens) belong to no screen and are dropped.
-    period = starts.searchsorted(samples["time"].to_numpy(), side="right") - 1
-    inside = samples["time"].to_numpy() < stops[period]
+    # (fixation targets, blank screens), or before the first, belong to no
+    # screen and are dropped.
+    time = samples["time"].to_numpy()
+    period = starts.searchsorted(time, side="right") - 1
+    inside = (period >= 0) & (time < stops[period])
     samples, period = samples.loc[inside], period[inside]
-    screen_columns = [c for c in ("part", "screen_index") if c in periods]
-    frame = pd.DataFrame(
+    screen_columns = [c for c in SCREEN_COLUMNS if c in periods]
+    return pd.DataFrame(
         {
             "participant_id": trial.participant_id,
             "unique_trial_id": trial.unique_trial_id,
@@ -829,7 +887,6 @@ def _trial_samples(
             "eye": trial.EYE_TRACKED,
         }
     )
-    return frame
 
 
 def extract_raw_gaze(fixations: pd.DataFrame, asc_dir: Path) -> pd.DataFrame:
@@ -838,7 +895,7 @@ def extract_raw_gaze(fixations: pd.DataFrame, asc_dir: Path) -> pd.DataFrame:
     The report's TRIAL_START_TIME identifies the ASC START block exactly. Each
     screen (``part``) of a reading has its own interest period, IP_START_TIME
     inclusive and IP_END_TIME exclusive, in tracker ms; its samples carry the
-    screen's ``part`` and ``screen_index``.
+    screen's `SCREEN_COLUMNS`.
     """
     trial_columns = [
         "participant_id",
@@ -847,7 +904,7 @@ def extract_raw_gaze(fixations: pd.DataFrame, asc_dir: Path) -> pd.DataFrame:
         "TRIAL_START_TIME",
         "EYE_TRACKED",
     ]
-    screen_columns = [c for c in ("part", "screen_index") if c in fixations]
+    screen_columns = [c for c in SCREEN_COLUMNS if c in fixations]
     periods = fixations[
         [*trial_columns, *screen_columns, "IP_START_TIME", "IP_END_TIME"]
     ].drop_duplicates()

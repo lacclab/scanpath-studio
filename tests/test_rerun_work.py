@@ -130,12 +130,12 @@ FIGURE_WORK = [
     (plots, "make_comparison_figure"),
 ]
 #: The most rows a figure builder's tables, or the data work it does, may hold:
-#: a few trials' worth, far below the bundled demo's whole corpus (1,894
-#: fixations, 2,614 words).
+#: a few trials' worth, far below the bundled demo's whole corpus (3,046
+#: fixations, 3,786 words).
 TRIAL_ROWS = 1000
 #: The most gaze samples a builder may be handed: Compare's two readings (the
-#: demo's longest has about 25,500), far below the demo's 401,200.
-TRIAL_SAMPLES = 60_000
+#: demo's longest has about 31,700), far below the demo's 654,967.
+TRIAL_SAMPLES = 65_000
 
 
 _WORDS, _FIXATIONS = api.load_sample_data(names="canonical")

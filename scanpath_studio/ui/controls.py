@@ -203,7 +203,7 @@ from ..shared.session_keys import (
     compare_extra_key,
 )
 from ..shared.session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
-from . import context_menu, dialogs
+from . import context_menu, dialogs, original_screen
 from .crash_report import guarded
 from .data_panel import select_aois
 from .data_source import (
@@ -1475,8 +1475,11 @@ def _apply_view_preset(
 
     ss = st.session_state
     kept = {key: ss[key] for key in keep if key in ss}
+    on_original_screen = original_screen.is_shown()
     _apply_view_preset_state(ss, name, saved)
     ss.update(kept)
+    if on_original_screen:
+        original_screen.keep_through_design()
 
 
 def _apply_view_preset_state(
@@ -2865,6 +2868,7 @@ _COLOR_BY_EXCLUDED = frozenset(
         "text_id",
         "screen_id",
         "screen_index",
+        "combined_screen",
         "fixation_id",
         "screen_fixation_id",
         "x",
@@ -9041,8 +9045,10 @@ def reset_viz_settings() -> None:
     # the *view* back to defaults; the user's saved designs are a library, not
     # a view, and losing them to a reset button would be the kind of undoless
     # deletion nothing here offers.
+    keys.add(_sk.ORIGINAL_SCREEN_SHOWN)
     for key in keys:
         st.session_state.pop(key, None)
+    original_screen.settle(st.session_state.get(_sk.SINGLE_SCREEN_ID))
     # Re-seeding is source-driven for these two (see app.seed_canvas_state);
     # dropping the guard makes the canvas / font snap back to the source's
     # authoritative monitor on the next run rather than sticking at the old size.

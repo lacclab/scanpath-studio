@@ -57,6 +57,7 @@ from ..dataio.corpora import CORPORA, find_corpus
 from ..dataio.corpus_spec import LoaderOption, PublicCorpus
 from ..dataio.data_fields import HEADER_KEY
 from ..dataio.item_annotations import ANNOTATED_COLUMNS, TAGS_COLUMN, highlighted_kinds
+from ..dataio.multipart import COMBINED_SCREEN, SCREEN_INDEX
 from ..dataio.selection import write_names
 from .compared_readings import ComparedReading
 from .figure_defaults import expand_palette, figure_options
@@ -275,7 +276,9 @@ def own_columns(names: Iterable[object]) -> list[str]:
     return [
         name
         for name in dict.fromkeys(map(str, names))
-        if name not in known and not name.startswith("_") and name != "screen_index"
+        if name not in known
+        and not name.startswith("_")
+        and name not in (SCREEN_INDEX, COMBINED_SCREEN)
     ]
 
 

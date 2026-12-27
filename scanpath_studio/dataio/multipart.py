@@ -26,6 +26,9 @@ SCREEN_TIMESTAMP = "screen_timestamp_ms"
 SCREEN_FIXATION_ID = "screen_fixation_id"
 CANVAS_WIDTH = "canvas_width"
 CANVAS_HEIGHT = "canvas_height"
+#: True on the rows of a screen that shows other screens of the same trial
+#: together, so its fixations, words and samples are theirs again.
+COMBINED_SCREEN = "combined_screen"
 
 
 class DatasetCanvas(NamedTuple):
@@ -62,6 +65,33 @@ def grouping_columns(frame: pd.DataFrame, *, include_word: bool = False) -> list
     if include_word and "word_id" in frame.columns:
         keys.append("word_id")
     return keys
+
+
+def combined_rows(frame: pd.DataFrame) -> pd.Series:
+    """Which rows of ``frame`` are on a combined screen (`COMBINED_SCREEN`)."""
+    if COMBINED_SCREEN not in frame.columns:
+        return pd.Series(False, index=frame.index)
+    return frame[COMBINED_SCREEN].fillna(False).astype(bool)
+
+
+def counted_once(frame: pd.DataFrame) -> pd.DataFrame:
+    """``frame`` without its combined screens, for whatever adds a trial's
+    screens up: their fixations and words are on the separate screens too.
+    ``frame`` itself when it has none."""
+    if COMBINED_SCREEN not in frame.columns:
+        return frame
+    combined = combined_rows(frame)
+    return frame.loc[~combined] if combined.any() else frame
+
+
+def screens_in_order(screens: pd.Series, places: pd.Series) -> list[str]:
+    """The distinct ``screens`` in reading order, from each row's ``places``
+    (its ``screen_index``): by the earliest place a reader had a screen at, then
+    by the latest, then by id. Readers who saw fewer screens reach the later ones
+    sooner, so the latest place decides between screens that share an earliest."""
+    numbers = pd.to_numeric(places, errors="coerce")
+    spans = numbers.groupby(screens).agg(["min", "max"])
+    return list(spans.sort_index().sort_values(["min", "max"], kind="stable").index)
 
 
 def _parent_columns(frame: pd.DataFrame) -> list[str]:

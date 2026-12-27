@@ -365,7 +365,7 @@ def test_adding_a_dataset_splits_the_groups_by_dataset():
     assert state["cmp_field"] == DATASET_COLUMN
     assert (state["cmp_a"], state["cmp_b"]) == (["Sample data"], ["Example study"])
     captions = " ".join(c.value for c in at.caption)
-    assert "**Group A (Sample data)**: 2 participants" in captions
+    assert "**Group A (Sample data)**: 4 participants" in captions
     assert "**Group B (Example study)**: 6 participants" in captions
     assert "no participant in both" in captions
     for view in TWO_GROUP_VIEWS:

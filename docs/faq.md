@@ -86,7 +86,7 @@ the current figure's PNG and SVG, work without a browser.
 
 Yes, but the link does not contain your data, so they need to load the same
 dataset first. The sample data opens directly; an installed copy offers to
-download it (about 7 MB) the first time. A public dataset opens if they have
+download it (about 13 MB) the first time. A public dataset opens if they have
 it set up.
 
 ## Privacy and storage

@@ -142,16 +142,14 @@ class TestDatasetsThatShipHere:
         words, fixations = load_sample_data()
         for table in (words, fixations):
             readings = table[["participant_id", "unique_trial_id"]].drop_duplicates()
-            paragraphs = table.groupby("participant_id")["unique_paragraph_id"].agg(
-                frozenset
-            )
-            # Every reader read the same paragraphs.
-            assert paragraphs.nunique() == 1
+            readers = table.groupby("unique_paragraph_id")["participant_id"].nunique()
+            assert set(readers) == {2}
+            articles = table[["article_batch", "article_id"]].drop_duplicates()
             stated = (
                 f"{len(readings)} readings by {table['participant_id'].nunique()} "
-                "native English speakers of the same "
-                f"{len(paragraphs.iloc[0])} paragraphs from "
-                f"{table['article_id'].nunique()} Guardian articles,"
+                f"native English speakers, two for each of {len(readers)} "
+                "paragraphs from "
+                f"{len(articles)} Guardian articles,"
             )
             assert dataset_registry.dataset_about(DEMO_CHOICE)[
                 "description"
@@ -260,7 +258,7 @@ class TestTheLookup:
         dataset_registry.dataset_about(DEMO_CHOICE)["published_counts"][
             "Participants"
         ] = 999
-        assert _published(DEMO_CHOICE)["Participants"] == 2
+        assert _published(DEMO_CHOICE)["Participants"] == 4
 
 
 class TestTrialsAreTrialsNotTrialIds:
@@ -465,7 +463,7 @@ class TestTheTableItself:
     def test_the_open_dataset_shows_what_it_loaded(self, table):
         row = table.set_index("Dataset").loc[SAMPLE_DATA_NAME]
         assert row["Counts"] == "Loaded"
-        assert row["Participants"] == 2
+        assert row["Participants"] == 4
 
 
 class TestWhatTheDataPageSays:

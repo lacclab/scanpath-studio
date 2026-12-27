@@ -27,10 +27,14 @@ import pandas as pd
 
 from ..dataio.data_fields import MEASURES, Measure, TableKind
 from ..dataio.multipart import (
+    COMBINED_SCREEN,
     SCREEN_ID,
     SCREEN_INDEX,
+    combined_rows,
+    counted_once,
     grouping_columns,
     has_screen_identity,
+    screens_in_order,
 )
 from ..shared.constants import WORD_KEY
 from .measures import classify_saccades, word_visits
@@ -301,9 +305,9 @@ def text_screen_options(
 
     Empty for a single-screen dataset — which is every corpus without
     screen identity, so callers can treat "no options" as "there is nothing to
-    pick". Ordered by ``screen_index`` when present (MultiplEYE ranks it by first
-    fixation onset, i.e. the order the reader actually went through the pages),
-    else by first appearance.
+    pick". Ordered by ``screen_index`` when present (`multipart.screens_in_order`;
+    MultiplEYE ranks it by first fixation onset, i.e. the order the reader
+    actually went through the pages), else by first appearance.
     """
     if frame is None or frame.empty or not has_screen_identity(frame):
         return []
@@ -311,14 +315,7 @@ def text_screen_options(
     if sub.empty:
         return []
     if SCREEN_INDEX in sub.columns:
-        order = (
-            sub[[SCREEN_ID, SCREEN_INDEX]]
-            .assign(**{SCREEN_INDEX: pd.to_numeric(sub[SCREEN_INDEX], errors="coerce")})
-            .groupby(SCREEN_ID, sort=False)[SCREEN_INDEX]
-            .min()
-            .sort_values(kind="stable")
-        )
-        return [str(value) for value in order.index]
+        return screens_in_order(sub[SCREEN_ID].astype(str), sub[SCREEN_INDEX])
     return [str(value) for value in sub[SCREEN_ID].astype(str).unique()]
 
 
@@ -584,11 +581,13 @@ def word_version_options(
 
 
 def _first_screen(sub: pd.DataFrame, screens: pd.Series) -> str | None:
-    """The lowest-``screen_index`` screen id in ``sub``, else the first seen."""
-    if SCREEN_INDEX in sub.columns:
-        index = pd.to_numeric(sub[SCREEN_INDEX], errors="coerce")
-        if index.notna().any():
-            return str(screens.iloc[index.argmin()])
+    """The first screen of ``sub`` in reading order (`multipart.screens_in_order`),
+    else the first seen."""
+    if (
+        SCREEN_INDEX in sub.columns
+        and pd.to_numeric(sub[SCREEN_INDEX], errors="coerce").notna().any()
+    ):
+        return screens_in_order(screens.astype(str), sub[SCREEN_INDEX])[0]
     return str(screens.iloc[0]) if len(screens) else None
 
 
@@ -1349,7 +1348,9 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
 
     Includes the standard reading totals plus run-derived refixation and
     first-pass/rereading measures. Missing source concepts stay absent/NaN
-    rather than being silently invented (for example blink count).
+    rather than being silently invented (for example blink count). A combined
+    screen has a row of its own, marked ``combined_screen``, since its
+    fixations are in the separate screens' rows too.
     """
     source = fixations if fixations is not None and not fixations.empty else words
     key_columns = grouping_columns(source)
@@ -1402,6 +1403,10 @@ def _trial_summary_row(
     text_id = _first_present(wd if not wd.empty else fx, ("text_id", "unique_text_id"))
     if text_id is not None:
         row["text_id"] = text_id
+    for frame in (fx, wd):
+        if COMBINED_SCREEN in frame.columns:
+            row[COMBINED_SCREEN] = bool(combined_rows(frame).any())
+            break
     n_words = (
         int(wd["word_id"].nunique()) if not wd.empty and "word_id" in wd.columns else 0
     )
@@ -1543,8 +1548,9 @@ def reader_summary(
 
     WPM, mean fixation duration, fixation count, regression rate, skip rate,
     mean saccade amplitude, trial count — computed from whatever columns exist.
+    Each fixation and word counts once (`multipart.counted_once`).
     """
-    return _summary_row(words, fixations, participant_id)
+    return _summary_row(counted_once(words), counted_once(fixations), participant_id)
 
 
 def _reader_trials(trial_summary: pd.DataFrame, pid: str) -> pd.DataFrame:
@@ -1659,8 +1665,14 @@ def cohort_summary_table(
 
     ``trial_summary`` is `trial_summary_table` of these same ``words`` and
     ``fixations``, when the caller has built it already: each reader's trial
-    totals are read from it instead of summarized again.
+    totals are read from it instead of summarized again. Each fixation and
+    word counts once: a combined screen's rows are left out.
     """
+    words, fixations = (
+        frame if frame is None else counted_once(frame) for frame in (words, fixations)
+    )
+    if trial_summary is not None:
+        trial_summary = counted_once(trial_summary)
     pids: list[Any] = []
     for frame in (fixations, words):
         if frame is not None and not frame.empty and "participant_id" in frame.columns:
@@ -2036,7 +2048,8 @@ def combine_datasets(
     ``datasets`` maps each dataset's name to its normalized ``(words,
     fixations)``; the first is the pool's own dataset. Every row gets the
     name in :data:`DATASET_COLUMN` (replacing a column of that name), so a
-    group is a dataset, or a dataset narrowed by its own fields.
+    group is a dataset, or a dataset narrowed by its own fields. A combined
+    screen's rows are left out (`multipart.counted_once`).
 
     The datasets' readers are different people even when two studies use
     the same IDs, so the other datasets' participant IDs are qualified with
@@ -2058,7 +2071,11 @@ def combine_datasets(
     from ..dataio.data import empty_fixations_frame
 
     tables = [
-        (str(name), words, empty_fixations_frame() if fix is None else fix)
+        (
+            str(name),
+            counted_once(words),
+            empty_fixations_frame() if fix is None else counted_once(fix),
+        )
         for name, (words, fix) in datasets.items()
     ]
     words = _combined_table([(n, w) for n, w, _ in tables], TableKind.WORDS)

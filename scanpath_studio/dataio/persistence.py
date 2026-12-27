@@ -115,6 +115,7 @@ from ..shared.session_keys import (
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
     MULTI_N_COLS,
+    ORIGINAL_SCREEN_SHOWN,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_STATE_KEYS,
     SELECTION_STATE_KEYS,
@@ -298,6 +299,7 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     # A screen the restored trial does not have falls back to its first.
     SINGLE_SCREEN_ID,
     SINGLE_COMPARE_SCREEN_ID,
+    ORIGINAL_SCREEN_SHOWN,
     # Scanpaths C and D: how many, and each one's dataset, trial and screen.
     *COMPARE_EXTRA_STATE_KEYS,
     *compare_state_keys(0),

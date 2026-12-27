@@ -203,9 +203,9 @@ def test_corpus_tables_offer_a_recipe_that_records_the_filters(monkeypatch):
     assert recipe["trial_filters"] == [{"field": "Participant", "values": ["l7_183"]}]
     assert recipe["pool"] == {
         "trials": 12,
-        "trials_in_dataset": 24,
+        "trials_in_dataset": 36,
         "readers": 1,
-        "readers_in_dataset": 2,
+        "readers_in_dataset": 4,
     }
     assert recipe["analysis"]["section"] == "Per text"
     assert recipe["analysis"]["view"] == "Per-participant profiles"

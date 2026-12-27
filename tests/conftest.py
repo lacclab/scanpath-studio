@@ -296,7 +296,7 @@ def demo_text_slice(
     """Both readers' readings of one demo text, every screen of each.
 
     For a check that runs a whole-dataset step (``analyze``, the derived
-    tables) and needs two readers and several screens, not all 24 readings:
+    tables) and needs two readers and several screens, not all 36 readings:
     every table those steps write still has rows. Takes the frames
     ``load_sample_data`` returns, in either naming.
     """

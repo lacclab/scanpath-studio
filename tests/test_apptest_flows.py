@@ -15,10 +15,10 @@ across a sequence of interactions instead of booting per assertion.
 
 Facts about the bundled demo used as expectations below:
 
-- 2 readers × 12 trials = **24**, every one with fixations, so the words table
-  and the trial picker (built from fixations) agree. Half of them are ``Adv``,
+- 4 readers, two with 12 trials and two with 6 = **36**, every one with
+  fixations, so the words table and the trial picker (built from fixations) agree. Half of them are ``Adv``,
   half ``Ele``.
-- ``universal_pos`` holds the 15 Universal-POS tags listed in ``_POS_TAGS``.
+- ``universal_pos`` holds the 16 Universal-POS tags listed in ``_POS_TAGS``.
 """
 
 from __future__ import annotations
@@ -59,10 +59,11 @@ AppTest = streamlit_testing.AppTest
 
 SYNTHETIC_SOURCE = "Synthetic test trial"
 
-DEMO_TRIALS_IN_PICKER = 24  # (participant, trial) pairs that have fixations
-DEMO_TRIALS_IN_WORDS = 24  # the same pairs: every demo trial has fixations
-DEMO_ADV_TRIALS_IN_PICKER = 12
-DEMO_ADV_TRIALS_IN_WORDS = 12
+DEMO_TRIALS_IN_PICKER = 36  # (participant, trial) pairs that have fixations
+DEMO_TRIALS_IN_WORDS = 36  # the same pairs: every demo trial has fixations
+DEMO_TRIALS_OF_L7_183 = 12
+DEMO_ADV_TRIALS_IN_PICKER = 18
+DEMO_ADV_TRIALS_IN_WORDS = 18
 
 # The Universal-POS values shipped with the demo's word table. Remapping the
 # word "text" field onto that column must make every rendered word label one of
@@ -74,6 +75,7 @@ _POS_TAGS = {
     "AUX",
     "CCONJ",
     "DET",
+    "INTJ",
     "NOUN",
     "NUM",
     "PART",
@@ -465,13 +467,13 @@ class TestTrialFilterFlow:
 
 
 def _assert_whole_dataset_bundle(names_all):
-    """Assert the scope-All bundle holds both readers and two files per trial."""
+    """Assert the scope-All bundle holds every reader and two files per trial."""
     exported = {
         name.split("/")[1].split("__")[0]
         for name in names_all
         if name.startswith("per_trial/")
     }
-    assert exported == {"l7_183", "l37_273"}
+    assert exported == {"l7_183", "l37_273", "l57_288", "l45_135"}
     # README, citation, inventory, dictionary and R reader, then two files
     # per trial.
     assert len(names_all) == 5 + 2 * DEMO_TRIALS_IN_PICKER
@@ -678,7 +680,7 @@ class TestBulkExportFlow:
         at.run(timeout=60)
         _clean(at, "after narrowing to one participant:")
         pool = _trial_ids(at)
-        assert len(pool) == DEMO_TRIALS_IN_PICKER // 2
+        assert len(pool) == DEMO_TRIALS_OF_L7_183
 
         # Figures off (PDF is the default and needs Kaleido/Chrome); one table;
         # one screen of each trial, so each trial is one unit of the build.
@@ -720,7 +722,7 @@ class TestBulkExportFlow:
         at.run(timeout=60)
         _clean(at, "after clicking the zip download button:")
 
-        # Scope "All" ignores the participant filter: the other reader's trials
+        # Scope "All" ignores the participant filter: the other readers' trials
         # come back, while the picker stays narrowed.
         at.radio(key=editor_key(at, "bulk_export_scope")).set_value("All")
         at.run(timeout=60)
@@ -872,7 +874,7 @@ class TestBulkExportFlow:
         at.run(timeout=60)
         _clean(at, "after picking HTML + SVG:")
         captions = " ".join(str(c.value) for c in at.caption)
-        assert "Exports 1 of 24 trials: 2 figure files." in captions
+        assert "Exports 1 of 36 trials: 2 figure files." in captions
 
         next(b for b in at.button if b.label == "Build export").click()
         at.run(timeout=120)

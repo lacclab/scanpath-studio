@@ -90,6 +90,7 @@ from ..dataio.multipart import (
     part_catalog,
     screen_canvas_size,
     screen_rows,
+    screens_in_order,
 )
 from ..dataio.readings import extract_trial
 from ..shared.citation import CREDIT_LINE, cite, software_apa
@@ -2146,9 +2147,9 @@ def write_inventory(
 
 
 def screen_choices(*frames: pd.DataFrame | None) -> list[str]:
-    """The screen ids ``frames`` carry, for the export's screen picker: in the
-    order they are shown (their lowest ``screen_index``), then by id. Empty when
-    no frame has screens."""
+    """The screen ids ``frames`` carry, for the export's screen picker, in the
+    order they are shown (`multipart.screens_in_order`). Empty when no frame has
+    screens."""
     parts = [
         # De-duplicated first: a raw-gaze table can hold millions of samples.
         frame[
@@ -2164,10 +2165,7 @@ def screen_choices(*frames: pd.DataFrame | None) -> list[str]:
     pairs = pairs.loc[pairs[SCREEN_ID].ne("")]
     if SCREEN_INDEX not in pairs.columns:
         pairs[SCREEN_INDEX] = float("nan")
-    pairs[SCREEN_INDEX] = pd.to_numeric(pairs[SCREEN_INDEX], errors="coerce")
-    first = pairs.groupby(SCREEN_ID)[SCREEN_INDEX].min().reset_index()
-    first = first.sort_values([SCREEN_INDEX, SCREEN_ID], na_position="last")
-    return cast("list[str]", first[SCREEN_ID].tolist())
+    return screens_in_order(pairs[SCREEN_ID], pairs[SCREEN_INDEX])
 
 
 def export_units(
@@ -2872,6 +2870,8 @@ def _bundle_readme_lines(facts: _ReadmeFacts) -> list[str]:
                 "Column names (Scanpath Studio's standard names):",
                 "- participant_id, trial_id, text_id, word_id",
                 "- screen_id, screen_index (multipart trials only)",
+                "- combined_screen (True on a screen that shows other screens of "
+                "the trial again; leave its rows out of totals)",
                 "- x, y, width, height (word bounding boxes in screen px)",
                 "- x, y, duration_ms, timestamp_ms (fixations)",
             ]

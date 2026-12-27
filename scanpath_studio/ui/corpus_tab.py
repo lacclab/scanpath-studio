@@ -134,6 +134,7 @@ from scanpath_studio.dataio.multipart import (
     SCREEN_ID,
     SCREEN_INDEX,
     has_screen_identity,
+    screens_in_order,
 )
 from scanpath_studio.figures.corpus_figures import (
     break_at_gaps,
@@ -2228,9 +2229,11 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
         )
         if SCREEN_ID in identity and SCREEN_INDEX in sentence_table:
             # Screens in reading order, not alphabetically.
-            order = sentence_table.groupby(identity, dropna=False)[SCREEN_INDEX].min()
+            order = screens_in_order(
+                sentence_table[SCREEN_ID].astype(str), sentence_table[SCREEN_INDEX]
+            )
             summary = (
-                summary.assign(_order=order.to_numpy())
+                summary.assign(_order=summary[SCREEN_ID].astype(str).map(order.index))
                 .sort_values(["_order" if c == SCREEN_ID else c for c in identity])
                 .drop(columns="_order")
                 .reset_index(drop=True)

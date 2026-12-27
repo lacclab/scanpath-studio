@@ -1212,9 +1212,9 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
     src.add_argument(
         "--sample",
         action="store_true",
-        help="Use the sample data, from OneStop: 2 participants, 12 trials each, "
+        help="Use the sample data, from OneStop: 36 trials by 4 participants, "
         "every screen of a trial from title to feedback (--list-trials shows "
-        "them; --screen picks one). The first use downloads it (about 7 MB).",
+        "them; --screen picks one). The first use downloads it (about 13 MB).",
     )
     src.add_argument(
         "--example",

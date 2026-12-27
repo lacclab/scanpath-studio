@@ -107,6 +107,7 @@ from scanpath_studio.dataio.data import (
     propose_word_schema,
     raw_gaze_trial_keys,
     read_table,
+    separate_screens_cached,
     set_digest,
     stimulus_image_source,
     text_ids,
@@ -131,7 +132,7 @@ from scanpath_studio.dataio.experimental_setup import (
     font_size_px,
     stimulus_font_css,
 )
-from scanpath_studio.dataio.multipart import screen_rows
+from scanpath_studio.dataio.multipart import counted_once, screen_rows
 from scanpath_studio.dataio.persistence import (
     PERSIST_ENV_VAR,
     SAVE_CONFLICT_KEY,
@@ -4253,9 +4254,11 @@ def _dataset_counts(
     one's counts.
     """
 
-    words = _words if _words is not None else pd.DataFrame()
-    fixations = _fixations if _fixations is not None else pd.DataFrame()
-    raw_gaze = _raw_gaze if _raw_gaze is not None else pd.DataFrame()
+    # A combined screen's rows are on the separate screens too.
+    words, fixations, raw_gaze = (
+        counted_once(frame) if frame is not None else pd.DataFrame()
+        for frame in (_words, _fixations, _raw_gaze)
+    )
     frames = (fixations, words, raw_gaze)
 
     def _union_unique(
@@ -8452,8 +8455,14 @@ def _render_corpus_view(view: _ViewInputs) -> None:
     with st.container(key="tutorial_corpus_analysis"):
         render_corpus_analysis_tab(
             CorpusContext(
-                words=view.words_filtered,
-                fixations=view.fixations_filtered,
+                # Charts over many readings pool their screens, so each
+                # fixation and word is in the pool once.
+                words=separate_screens_cached(
+                    view.words_filtered, slot="separate_words"
+                ),
+                fixations=separate_screens_cached(
+                    view.fixations_filtered, slot="separate_fixations"
+                ),
                 viz_settings=view.viz_settings,
                 canvas_width=view.canvas_width,
                 canvas_height=view.canvas_height,
@@ -8464,7 +8473,9 @@ def _render_corpus_view(view: _ViewInputs) -> None:
                 pool_options=analysis_pool.narrow_options,
             ),
             CorpusPage(
-                dataset_words=view.words_all,
+                dataset_words=separate_screens_cached(
+                    view.words_all, slot="separate_words_all"
+                ),
                 raw_gaze=view.raw_gaze_filtered,
                 has_raw_gaze=not view.raw_gaze_filtered.empty,
                 canvas_renderer=view.canvas_renderer,

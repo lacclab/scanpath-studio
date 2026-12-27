@@ -68,7 +68,6 @@ from scanpath_studio.data import (
     StimulusJoinWarning,
     aggregate_char_boxes,
     assign_fingerprint,
-    check_unpacked_size,
     compute_canvas_size,
     declared_screen_size,
     distinct_key_codes,
@@ -83,7 +82,6 @@ from scanpath_studio.data import (
     identity_text_plan,
     normalize,
     note_reading_texts,
-    oversized_when_unpacked,
     pop_read_notes,
     propose_fix_schema,
     propose_raw_gaze_schema,
@@ -173,7 +171,9 @@ from scanpath_studio.table_cleaning import mapped_without_codes
 from scanpath_studio.text_files import TextFormat, format_settings
 from scanpath_studio.upload_ui import say_read_error, say_read_note
 from scanpath_studio.uploads import (
+    admit_upload,
     forget_removed_file_format,
+    upload_refused,
     upload_text_format,
 )
 from scanpath_studio.widget_model import (
@@ -1444,6 +1444,7 @@ def _render_missing_table_uploads(
         if isinstance(frame, pd.DataFrame) and not frame.empty:
             continue
         raw_key = _added_raw_key(name, table_key)
+        box_key = f"remap_add_upload_{name}_{table_key}"
         box = host.container(border=True)
         box.markdown(f"**{headline}**")
         box.caption(
@@ -1454,7 +1455,7 @@ def _render_missing_table_uploads(
             prompt,
             type=list(UPLOAD_FILE_TYPES),
             accept_multiple_files=True,
-            key=f"remap_add_upload_{name}_{table_key}",
+            key=box_key,
             max_upload_size=upload_limit_mb(),
         )
         signature_key = f"_remap_add_file_{name}_{table_key}"
@@ -1488,7 +1489,7 @@ def _render_missing_table_uploads(
         )
         if stale:
             try:
-                check_unpacked_size(uploads)
+                admit_upload(box_key, uploads)
                 fresh = read_tables(
                     list(uploads),
                     plan_for=lambda header, table_key=table_key: _added_table_plan(
@@ -1512,7 +1513,7 @@ def _render_missing_table_uploads(
                 st.session_state.pop(raw_key, None)
                 say_read_error(box, ", ".join(f.name for f in uploads), exc)
                 # A zip refused for its size is not opened for a preview.
-                refused = any(oversized_when_unpacked(f) for f in uploads)
+                refused = upload_refused(box_key)
                 _added_file_format(
                     box, prefix, table_key, uploads, None if refused else form
                 )

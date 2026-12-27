@@ -42,11 +42,10 @@ from scanpath_studio.data import (
     ReadPlan,
     TableReadError,
     adopt_source,
-    check_unpacked_size,
+    check_upload_total,
     frame_cache,
     header_only_error,
     identity_text_plan,
-    oversized_when_unpacked,
     plan_table_read,
     pop_read_notes,
     propose_fix_schema,
@@ -56,6 +55,7 @@ from scanpath_studio.data import (
     read_table_sample,
     read_tables,
     stamp_source,
+    unpacked_bytes,
     upload_exceeds_limit,
     uploaded_files_total_bytes,
     zip_member_split,
@@ -657,7 +657,7 @@ def read_uploaded_frame(**box: Unpack[UploadBox]) -> pd.DataFrame:
         return pd.DataFrame()
     files = _files(uploaded, multi=multi)
     try:
-        check_unpacked_size(files)
+        admit_upload(f"{state_prefix}_upload", files)
     except TableReadError as exc:
         # Before the size warning: ticking *Load it anyway* can't help here.
         st.session_state.pop(f"{state_prefix}_header", None)
@@ -695,6 +695,82 @@ def read_uploaded_frame(**box: Unpack[UploadBox]) -> pd.DataFrame:
     return frame
 
 
+class _Admitted(NamedTuple):
+    """A file let in under the server's upload limit (`admit_upload`)."""
+
+    #: What it counts as. A zip of several reports goes into the box of each
+    #: table it holds, which reads its own part, so the same zip counts once.
+    counts_as: object
+    #: Its unzipped size.
+    size: int
+
+
+#: The files let in, by upload box and then by file. Scratch state.
+_ADMITTED_KEY = "_admitted_uploads"
+
+
+def _file_identity(upload: object) -> object:
+    """Which upload this is, by Streamlit's id for it."""
+    return getattr(upload, "file_id", None) or (
+        getattr(upload, "name", None),
+        getattr(upload, "size", None),
+    )
+
+
+def _box_files(box_key: str) -> list[object]:
+    held = st.session_state.get(box_key)
+    return list(held) if isinstance(held, (list, tuple)) else [held]
+
+
+def _admission(upload: object) -> _Admitted:
+    name = str(getattr(upload, "name", ""))
+    zipped = name.lower().endswith(".zip")
+    return _Admitted(
+        (name, getattr(upload, "size", None)) if zipped else _file_identity(upload),
+        unpacked_bytes(upload),
+    )
+
+
+def admit_upload(box_key: str, files: Sequence[object]) -> None:
+    """Let ``files`` in under the server's upload limit, which every box on the
+    screen shares, or raise the ``TableReadError`` that says they don't fit.
+
+    First come, first served: a file once let in keeps its room for as long as
+    its box holds it, whatever is added or removed beside it, and files that
+    were refused take none. Nothing happens on a server with no limit of its
+    own."""
+    if upload_limit_mb() is None:
+        return
+    admitted: dict[str, dict[object, _Admitted]] = {}
+    for key, entries in st.session_state.get(_ADMITTED_KEY, {}).items():
+        held = set(map(_file_identity, _box_files(key)))
+        admitted[key] = {file: e for file, e in entries.items() if file in held}
+    st.session_state[_ADMITTED_KEY] = admitted
+    mine = admitted.setdefault(box_key, {})
+    if all(_file_identity(f) in mine for f in files):
+        return
+    entries = {_file_identity(f): _admission(f) for f in files}
+    others = {
+        entry.counts_as: entry.size
+        for key, box in admitted.items()
+        if key != box_key
+        for entry in box.values()
+    }
+    for entry in entries.values():
+        others.pop(entry.counts_as, None)
+    check_upload_total(files, held=sum(others.values()))
+    admitted[box_key] = entries
+
+
+def upload_refused(box_key: str) -> bool:
+    """Whether `admit_upload` turned away any of the files in ``box_key``, and
+    so the box."""
+    if upload_limit_mb() is None:
+        return False
+    admitted = st.session_state.get(_ADMITTED_KEY, {}).get(box_key, {})
+    return any(_file_identity(f) not in admitted for f in _box_files(box_key))
+
+
 def _large_for_host(uploaded: UploadedFile | Sequence[UploadedFile]) -> bool:
     """Whether an upload is read only once the user opts in to it."""
     # The address first: on a local run no zip is opened for its size.
@@ -706,7 +782,7 @@ def _large_for_host(uploaded: UploadedFile | Sequence[UploadedFile]) -> bool:
 def large_upload_waits(files: Sequence[UploadedFile], state_prefix: str) -> bool:
     """Whether a table's files are unread for their size: over the server's
     limit once unzipped, or large with *Load it anyway* not ticked."""
-    if any(oversized_when_unpacked(f) for f in files):
+    if upload_refused(f"{state_prefix}_upload"):
         return True
     ticked = st.session_state.get(f"{state_prefix}_load_large") is True
     return not ticked and _large_for_host(files)

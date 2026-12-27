@@ -43,6 +43,10 @@ import pandas as pd
 from .data_fields import TOTAL_SKIP, UNFIXATED_BLANK_MEASURES
 from .multipart import grouping_columns
 
+#: How many points `assign_word_ids_single` tests against the boxes at once: a
+#: reading's gaze samples can be hundreds of thousands.
+_POINTS_PER_BLOCK = 20_000
+
 
 def assign_word_ids_single(
     fix_chunk: pd.DataFrame,
@@ -64,8 +68,11 @@ def assign_word_ids_single(
     fx = pd.to_numeric(fix_chunk["x"], errors="coerce").to_numpy(dtype=float)
     fy = pd.to_numeric(fix_chunk["y"], errors="coerce").to_numpy(dtype=float)
 
-    in_box = word_box_contains(fx[:, None], fy[:, None], bounds)
-    word_idx = np.where(in_box.any(axis=1), in_box.argmax(axis=1), -1)
+    word_idx = np.full(len(fx), -1)
+    for start in range(0, len(fx), _POINTS_PER_BLOCK):
+        block = slice(start, start + _POINTS_PER_BLOCK)
+        in_box = word_box_contains(fx[block, None], fy[block, None], bounds)
+        word_idx[block] = np.where(in_box.any(axis=1), in_box.argmax(axis=1), -1)
     return np.where(word_idx >= 0, wids[np.clip(word_idx, 0, None)], np.nan)
 
 
@@ -397,12 +404,17 @@ def assign_fixations_to_words(
     if fixations.empty or words.empty:
         return fixations
 
+    # Rows are written by label, and a caller's table can repeat its labels.
     out = fixations.copy()
+    out.index = pd.RangeIndex(len(out))
+    need_idx = (
+        pd.Series(True, index=out.index) if overwrite else needs_word_assignment(out)
+    )
     if "word_id" not in out.columns or overwrite:
         out["word_id"] = np.nan
 
-    need_idx = out["word_id"].isna() if overwrite else needs_word_assignment(fixations)
     if not need_idx.any():
+        out.index = fixations.index
         return out
 
     # Per (participant, trial), do a fast vectorized box-test against that
@@ -427,6 +439,7 @@ def assign_fixations_to_words(
         assignments.loc[fix_chunk.index] = assign_word_ids_single(fix_chunk, wchunk)
 
     out.loc[need_idx, "word_id"] = assignments
+    out.index = fixations.index
     return out
 
 

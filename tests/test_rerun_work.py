@@ -378,6 +378,25 @@ VIEWS = {
         VIEW_SCANPATH,
         {"data_source_choice": EXAMPLE_CHOICE, "global_show_raw_gaze": True},
     ),
+    # Fixations and samples by word number, which the word boxes give them.
+    **{
+        f"example · {name} · by word number": (
+            VIEW_SCANPATH,
+            {
+                "data_source_choice": EXAMPLE_CHOICE,
+                "single_animate": False,
+                "global_x_field": "timestamp_ms",
+                "global_y_field": "word_id",
+                "global_show_raw_gaze": True,
+                **state,
+            },
+        )
+        for name, state in {
+            "scanpath": {},
+            "compare": {"single_compare_toggle": True},
+            "Comparisons": {"single_subtab": _subtab("Comparisons")},
+        }.items()
+    },
     "example · corpus · Groups": (
         VIEW_CORPUS,
         {"data_source_choice": EXAMPLE_CHOICE, CORPUS_SUBTAB: "Groups"},

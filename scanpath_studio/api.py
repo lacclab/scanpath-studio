@@ -1635,7 +1635,9 @@ def load_raw_gaze(
     trial, ``x`` / ``y`` and usually a timestamp. Optional fields include the
     tracked eye, pupil area and pupil diameter in the recording's own units.
     ``plot_scanpath`` keeps the selected reading's samples. Use
-    ``x_field="timestamp_ms", y_field="pupil_area"`` to inspect pupil area over time.
+    ``x_field="timestamp_ms", y_field="pupil_area"`` to inspect pupil area over time,
+    and ``y_field="word_id"`` for the word whose box each sample falls in, whatever Word ID
+    the table names. Samples outside every word box are not drawn.
 
     Args:
         table: A DataFrame, path, glob or list of paths, as
@@ -3048,6 +3050,29 @@ def _apply_drift_correction(
     return corrected
 
 
+def _check_samples_on_words(
+    settings: FigureSettings,
+    readings: Iterable[tuple[pd.DataFrame | None, pd.DataFrame]],
+) -> None:
+    """Warn that a word-number axis leaves out the samples of a reading without
+    word boxes to place them by. ``readings`` are each one's samples and words."""
+    drawn = settings.show_raw_gaze and (
+        chart_axes.WORD_NUMBER in (settings.x_field, settings.y_field)
+    )
+    if not drawn or not any(
+        samples is not None
+        and not samples.empty
+        and not chart_axes.placeable_on_words(samples, words)
+        for samples, words in readings
+    ):
+        return
+    warnings.warn(
+        "word_id puts a raw gaze sample on the word whose box it falls in. A "
+        "reading here has no word boxes for its samples, so they are not drawn.",
+        stacklevel=3,
+    )
+
+
 def _check_recorded_saccades(settings: FigureSettings, fixations: pd.DataFrame) -> None:
     """Warn that ``saccade_source="Recorded"`` draws the derived saccades on
     screen axes for fixations that carry no recorded ones, as the app does
@@ -3443,6 +3468,9 @@ def plot_scanpath(
     through the map they carry. Use ``x_field="@elapsed_seconds"`` with
     ``y_field="x"`` or ``"y"`` to draw fixation durations against time since the
     reading's first recorded onset. Selecting a screen or index window keeps that origin.
+    ``y_field="word_id"`` charts the word number of fixations and raw gaze samples alike:
+    a fixation is on the word its Word ID names, and a gaze sample, or a fixation without
+    a Word ID, on the word whose box it falls in.
     ``reverse_x_axis=True`` / ``reverse_y_axis=True`` run a chart's axis the other
     way, such as the first fixation at the top of ``y_field="order_in_trial"``; the
     screen view (``x`` by ``y``) keeps the stimulus as it was shown.
@@ -3631,6 +3659,7 @@ def plot_scanpath(
     )
     if "saccade_source" in figure_overrides:
         _check_recorded_saccades(render_settings, trial_fixations)
+    _check_samples_on_words(render_settings, [(raw_gaze, trial_words)])
     fig = make_scanpath_figure(
         trial_words,
         trial_fixations,
@@ -5374,6 +5403,9 @@ def compare_scanpaths(
             canonical_fixations,
             *(r.fixations for r in readings[1:] if r.cross),
         ),
+    )
+    _check_samples_on_words(
+        render_settings, [(r.trial_raw, r.trial_words) for r in readings]
     )
     if reasons is None:
         reasons = _compare_illustration_reasons(

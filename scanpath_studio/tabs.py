@@ -15,6 +15,7 @@ import zlib
 from collections.abc import (
     Callable,
     Hashable,
+    Iterable,
     Mapping,
     Sequence,
 )
@@ -254,6 +255,7 @@ from scanpath_studio.plots import (
     replay_size_key_range,
     set_replay_clock,
     stimulus_image_settings,
+    tagged_trace_layer,
 )
 from scanpath_studio.preprocessing import annotate_report, report_row
 from scanpath_studio.rail_form import (
@@ -8778,7 +8780,66 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
     note = _full_screen_note(view.viz_settings, canvas_width, canvas_height)
     if note and (static_settings.x_field, static_settings.y_field) == ("x", "y"):
         st.caption(note)
+    if note := _off_words_note(
+        displayed_fig,
+        static_settings,
+        [_DrawnReading(reading.words, reading.plot_fixations, reading.raw_gaze)],
+    ):
+        st.caption(note)
     return displayed_fig
+
+
+class _DrawnReading(NamedTuple):
+    """One reading's tables as a figure was handed them."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    samples: pd.DataFrame | None
+
+
+def _off_words_note(
+    fig: go.Figure, settings: FigureSettings, readings: Iterable[_DrawnReading]
+) -> str:
+    """How many gaze samples and fixations of ``readings`` a word-number axis
+    leaves out of ``fig``, having no word to put them on; ``""`` when it draws
+    every one. A layer the chart's other axis can't place isn't counted."""
+    fields = (settings.x_field, settings.y_field)
+    word = chart_axes.WORD_NUMBER
+    if word not in fields:
+        return ""
+    axis, other = ("x", fields[1]) if fields[0] == word else ("y", fields[0])
+    samples = fixations = fixations_off = 0
+    for reading in readings:
+        if settings.show_raw_gaze and chart_axes.drawable_raw_samples(
+            (other, other), reading.samples, reading.fixations
+        ):
+            samples += len(cast("pd.DataFrame", reading.samples))
+        placed = chart_axes.with_fixation_words(reading.fixations, reading.words)
+        if (
+            settings.show_fixations
+            and word in placed
+            and chart_axes.drawable_fixations((other, other), placed)
+        ):
+            fixations += len(placed)
+            fixations_off += int(placed[word].isna().sum())
+    # A reading with no sample on a word has no trace, so the samples left out
+    # are those that no trace draws.
+    samples_on = sum(
+        int(np.isfinite(_trace_coordinates(getattr(trace, axis)).astype(float)).sum())
+        for trace in fig.data
+        if tagged_trace_layer(trace) == "raw_gaze" and getattr(trace, axis) is not None
+    )
+    counts = [
+        f"{off:,} of {total:,} {name}"
+        for name, off, total in (
+            ("gaze samples", samples - samples_on, samples),
+            ("fixations", fixations_off, fixations),
+        )
+        if off > 0
+    ]
+    if not counts:
+        return ""
+    return f"{' and '.join(counts)} are on no word and are not drawn."
 
 
 def _cached_static_figure(
@@ -10839,6 +10900,7 @@ def _render_view_rail(ctx: _ViewContext) -> _RailResult:
                         ),
                         trial_raw_gaze,
                         trial_fixations,
+                        trial_words,
                     ),
                 },
                 trial_words,
@@ -10918,7 +10980,7 @@ def _figure_base(ctx: _ViewContext, viz_settings: dict[str, Any]) -> _FigureBase
     effective_show_raw_gaze = trial.raw_shown and (
         trial.timed_a is not None
         if animate
-        else chart_axes.raw_axes_available(fields, reading.raw_gaze)
+        else chart_axes.raw_axes_available(fields, reading.raw_gaze, reading.words)
     )
     figure_settings = build_figure_settings(
         viz_settings, effective_show_raw_gaze=effective_show_raw_gaze
@@ -10990,13 +11052,19 @@ def _plan_compare(
     )
     rail.viz_settings["caption_raw_gaze"] = trial.raw_shown and (
         chart_axes.drawable_raw_samples(
-            fields, trial.timed_a if animate else reading.raw_gaze, reading.fixations
+            fields,
+            trial.timed_a if animate else reading.raw_gaze,
+            reading.fixations,
+            reading.words,
         )
         or (
             compare_shows_raw_gaze
             and compare_meta is not None
             and chart_axes.drawable_raw_samples(
-                fields, compare_raw_gaze, compare_meta["fixations"]
+                fields,
+                compare_raw_gaze,
+                compare_meta["fixations"],
+                compare_meta["words"],
             )
         )
     )
@@ -11801,7 +11869,7 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
         raw_gaze_shown=figure.base.effective_show_raw_gaze,
         drawable_samples=trial.has_fixations
         or chart_axes.drawable_raw_samples(
-            figure.base.fields, reading.raw_gaze, reading.fixations
+            figure.base.fields, reading.raw_gaze, reading.fixations, reading.words
         ),
         animate_requested=trial.animate_requested
         and not cmp.animate
@@ -13087,4 +13155,17 @@ def _render_comparison_figure(
         key=COMPARE_FIGURE_MENU_KEY,
     )
     _render_comparison_notes(inp, view, resolved)
+    if note := _off_words_note(
+        fig_compare,
+        settings,
+        (
+            _DrawnReading(
+                comparison_rows(words_filtered, slot, trial),
+                comparison_rows(fixations_filtered, slot, trial),
+                None if raw_gaze is None else comparison_rows(raw_gaze, slot, trial),
+            )
+            for slot, trial in enumerate(trials)
+        ),
+    ):
+        st.caption(note)
     return fig_compare

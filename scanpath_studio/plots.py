@@ -5205,6 +5205,13 @@ def _arrow_marker(
     )
 
 
+def _sample_value(coordinate: str, field: str) -> str:
+    """How a sample's hover writes its value on an axis: a word number whole,
+    anything else to two decimals."""
+    whole = field == chart_axes.WORD_NUMBER
+    return f"%{{{coordinate}}}" if whole else f"%{{{coordinate}:.2f}}"
+
+
 def _add_raw_gaze_layer(
     fig: go.Figure,
     raw_gaze: pd.DataFrame | None,
@@ -5257,8 +5264,8 @@ def _add_raw_gaze_layer(
             )
             | (_raw_gaze_scale(raw_gaze, settings) if on_scale else {}),
             hovertemplate=(
-                f"Raw gaze<br>{plotly_literal(_column_title(fields[0], 'raw_gaze'))}: %{{x:.2f}}"
-                f"<br>{plotly_literal(_column_title(fields[1], 'raw_gaze'))}: %{{y:.2f}}"
+                f"Raw gaze<br>{plotly_literal(_column_title(fields[0], 'raw_gaze'))}: {_sample_value('x', fields[0])}"
+                f"<br>{plotly_literal(_column_title(fields[1], 'raw_gaze'))}: {_sample_value('y', fields[1])}"
                 + when
                 + "<extra></extra>"
             ),
@@ -6380,11 +6387,13 @@ _INDEX_FIELDS = frozenset(
 )
 
 
-def _index_ticks(fixations: pd.DataFrame, field: str) -> dict[str, Any]:
-    """Whole-number ticks from 1, about ten across, for an index field's axis."""
-    if field not in _INDEX_FIELDS or fixations.empty:
+def _index_ticks(view: _StaticView, field: str) -> dict[str, Any]:
+    """Whole-number ticks from 1, about ten across, for an index field's axis:
+    over the fixations, or the samples of a reading with no fixation."""
+    rows = view.raw_gaze if view.fixations.empty else view.fixations
+    if field not in _INDEX_FIELDS or rows is None or field not in rows:
         return {}
-    span = pd.to_numeric(fixations[field], errors="coerce")
+    span = pd.to_numeric(rows[field], errors="coerce")
     extent = span.max() - span.min()
     if pd.isna(extent) or not np.isfinite(extent):
         return {}
@@ -6412,7 +6421,7 @@ def _chart_axis_layout(
                 coordinate,
                 reverse=_chart_axis_reversed(settings, coordinate, field),
             ),
-            **_index_ticks(view.fixations, field),
+            **_index_ticks(view, field),
         )
     return axes
 
@@ -9670,8 +9679,8 @@ def _add_comparison_raw_gaze_trace(
             opacity=settings.raw_gaze_opacity,
         ),
         hovertemplate=(
-            f"Raw gaze · {display_name}<br>{plotly_literal(_column_title(fields[0], 'raw_gaze'))}: %{{x:.2f}}"
-            f"<br>{plotly_literal(_column_title(fields[1], 'raw_gaze'))}: %{{y:.2f}}"
+            f"Raw gaze · {display_name}<br>{plotly_literal(_column_title(fields[0], 'raw_gaze'))}: {_sample_value('x', fields[0])}"
+            f"<br>{plotly_literal(_column_title(fields[1], 'raw_gaze'))}: {_sample_value('y', fields[1])}"
             + when
             + "<extra></extra>"
         ),
@@ -10468,7 +10477,7 @@ def _comparison_tracks(
         )
         if not spatial:
             trial_fix, samples = chart_axes.comparison_coordinates(
-                trial_fix, samples, fields
+                trial_fix, samples, fields, trial_words
             )
             if chart_axes.drawable_fixations(fields, trial_fix):
                 # A field can be numeric in one dataset and text in the other.
@@ -11229,8 +11238,13 @@ def make_scanpath_figure(
     fixations = _finite_for_plotting(fixations, fields_xy)
     if SAMPLE_INDEX in fields_xy:
         raw_gaze = chart_axes.with_sample_index(raw_gaze)
+    if chart_axes.WORD_NUMBER in fields_xy:
+        fixations = chart_axes.with_fixation_words(fixations, words)
+        if raw_gaze is not None:
+            raw_gaze = chart_axes.with_sample_words(raw_gaze, words)
     raw_gaze = _finite_for_plotting(raw_gaze, fields_xy)
-    if any(f in chart_axes.SAMPLE_FIELDS and f not in fixations for f in fields_xy):
+    sample_fields = (*chart_axes.SAMPLE_FIELDS, chart_axes.WORD_NUMBER)
+    if any(f in sample_fields and f not in fixations for f in fields_xy):
         if chart_axes.ELAPSED in fields_xy:
             fixations = chart_axes.with_origin(fixations)
         fixations = fixations.iloc[:0]

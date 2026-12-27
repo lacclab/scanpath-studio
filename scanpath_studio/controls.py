@@ -2996,9 +2996,14 @@ def _axis_clock_available(
 
 
 def numeric_field_options(
-    trial_fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None = None
+    trial_fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None = None,
+    words: pd.DataFrame | None = None,
 ) -> list[str]:
-    """Chart axes available across the fixations and recorded samples."""
+    """Chart axes available across the fixations and recorded samples.
+
+    ``words`` are the words the samples can be placed on, for the word-number
+    axis of samples recorded without fixations."""
     fields: list[str] = [
         col
         for col in own_columns(trial_fixations)
@@ -3018,6 +3023,10 @@ def numeric_field_options(
         # (`chart_axes.with_sample_index`), so the sample number is always an axis.
         if charts.SAMPLE_INDEX not in fields:
             fields.append(charts.SAMPLE_INDEX)
+        if charts.WORD_NUMBER not in fields and charts.placeable_on_words(
+            raw_gaze, words
+        ):
+            fields.append(charts.WORD_NUMBER)
     return fields
 
 
@@ -4648,7 +4657,7 @@ def render_compare_filters(
     ss = st.session_state
     axes = ss.get("global_x_field", "x"), ss.get("global_y_field", "y")
     chart = not mode.animates and axes != ("x", "y")
-    drawable = not chart or charts.drawable_fixations(axes, compare_fixations)
+    drawable = not chart or charts.drawable_fixations(axes, compare_fixations, words)
     markers = bool(ss.get("global_show_fixations", True)) and drawable
     lines = ss.get("global_show_saccades", True) and drawable
     window_active = (
@@ -4952,7 +4961,7 @@ def _seed_viz_state(
     # One flat colour by default — see `color_field_options`.
     seed_default("global_color_by", UNIFORM_COLOR_FIELD)
 
-    numeric_fields = numeric_field_options(trial_fixations, raw_gaze)
+    numeric_fields = numeric_field_options(trial_fixations, raw_gaze, words)
     if numeric_fields:
         ss = st.session_state
         axes = (ss.get("global_x_field"), ss.get("global_y_field"))
@@ -6089,6 +6098,7 @@ class _RailFacts:
     secondary: Mapping[str, Any]
     b_fix: pd.DataFrame | None
     b_samples: pd.DataFrame | None
+    b_words: pd.DataFrame | None
     #: A or B has fixations; A, or B in Compare, has raw gaze on the trial
     #: shown; the reading has a stimulus image.
     has_fixations: bool
@@ -6125,6 +6135,11 @@ class _RailFacts:
             if self.fix_range_fixations is not None
             else self.trial_fixations
         )
+
+    @property
+    def reading_words(self) -> pd.DataFrame | None:
+        """The words of A's reading, or the words of every trial shown."""
+        return self.trial_words if self.trial_words is not None else self.words
 
     @property
     def has_markers(self) -> bool:
@@ -6216,9 +6231,14 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
         and facts.has_raw_gaze
         and not (
             charts.drawable_raw_samples(
-                facts.fields, facts.trial_samples, facts.primary_fix
+                facts.fields,
+                facts.trial_samples,
+                facts.primary_fix,
+                facts.reading_words,
             )
-            or charts.drawable_raw_samples(facts.fields, facts.b_samples, facts.b_fix)
+            or charts.drawable_raw_samples(
+                facts.fields, facts.b_samples, facts.b_fix, facts.b_words
+            )
         )
     )
     return _RawGazeGate(bool(raw_disabled), raw_reason, bool(raw_axis_off))
@@ -8010,6 +8030,7 @@ def _draw_raw_gaze_color_rows(
                         ("x", "y") if facts.mode.animates else facts.fields,
                         (facts.trial_samples, facts.b_samples)[idx],
                         (facts.primary_fix, facts.b_fix)[idx],
+                        (facts.reading_words, facts.b_words)[idx],
                     )
                 ),
             )
@@ -8280,8 +8301,13 @@ def _axis_presets(
             ("y", "Vertical gaze position"),
             ("pupil_area", "Pupil area"),
             ("pupil_diameter", "Pupil diameter"),
+            (charts.WORD_NUMBER, "Word number"),
         ):
-            if field in samples:
+            if (
+                charts.placeable_on_words(samples, facts.reading_words)
+                if field == charts.WORD_NUMBER
+                else field in samples
+            ):
                 sample_presets[f"{label} {along}"] = (clock, field)
     presets.update(sample_presets)
     return presets, sample_presets, has_sample_time
@@ -8298,7 +8324,7 @@ def _reading_fields(facts: _RailFacts, *, has_sample_time: bool) -> set[str]:
     }
     if facts.mode.compares and facts.b_fix is not None:
         reading_fields.intersection_update(
-            numeric_field_options(facts.b_fix, facts.b_samples)
+            numeric_field_options(facts.b_fix, facts.b_samples, facts.b_words)
         )
         if facts.secondary.get("dataset"):
             reading_fields.intersection_update(charts.COMPARISON_FIELDS)
@@ -8366,11 +8392,48 @@ def _draw_axes_tab(axes: DeltaGenerator, facts: _RailFacts, *, raw_shown: bool) 
             axis_gate=(axis_disabled, axis_help),
             preset=current,
         )
+        if note := _placed_on_words_note(facts, raw_shown=raw_shown):
+            st.caption(note)
     _draw_axis_text_popover(
         _plot_menu(
             axes, "Titles and ticks", icon=ICONS["labels"], slug="axis_text", lazy=True
         ),
         facts,
+    )
+
+
+def _placed_on_words_note(facts: _RailFacts, *, raw_shown: bool) -> str:
+    """What a word-number axis puts on words by position rather than by the
+    data's own answer; ``""`` when that is nothing."""
+    if not facts.chart_axes or charts.WORD_NUMBER not in facts.fields:
+        return ""
+    fixations = st.session_state.get("global_show_fixations", True) and any(
+        drawn and rows is not None and charts.fixations_need_words(rows, words)
+        for drawn, rows, words in (
+            (facts.primary_markers, facts.primary_fix, facts.reading_words),
+            (facts.secondary_markers, facts.b_fix, facts.b_words),
+        )
+    )
+    samples = raw_shown and any(
+        charts.raw_axes_available(facts.fields, rows, words)
+        for rows, words in (
+            (facts.trial_samples, facts.reading_words),
+            (facts.b_samples, facts.b_words),
+        )
+    )
+    placed = [
+        name
+        for name, shown in (
+            ("fixation without a Word ID", fixations),
+            ("gaze sample", samples),
+        )
+        if shown
+    ]
+    if not placed:
+        return ""
+    return (
+        f"Each {' and each '.join(placed)} is on the word whose box it falls in. "
+        "Those outside every word box are not drawn."
     )
 
 
@@ -8444,10 +8507,16 @@ def _chart_extent(facts: _RailFacts, field: str) -> tuple[float, float]:
     """The span of ``field`` over the reading's fixations, or its samples for
     a sample field, for a chart axis's range slider; ``(0, 1)`` when nothing
     has it."""
-    fixations, samples = charts.comparison_coordinates(
-        facts.trial_fixations, facts.trial_samples, (field, field)
+    on_fixations = not facts.trial_fixations.empty and (
+        field == charts.ELAPSED or field in facts.trial_fixations
     )
-    frame = fixations if field in fixations else samples
+    fixations, samples = charts.comparison_coordinates(
+        facts.trial_fixations,
+        None if on_fixations else facts.trial_samples,
+        (field, field),
+        facts.reading_words,
+    )
+    frame = fixations if on_fixations else samples
     if frame is None or field not in frame:
         return (0.0, 1.0)
     values = pd.to_numeric(frame[field], errors="coerce").to_numpy(dtype=float)
@@ -8606,12 +8675,14 @@ def _rail_facts(
     b_has_words = charts.has_word_boxes(b_words)
     primary_markers = has_fixations and (
         (not chart_axes and mode.animates)
-        or charts.drawable_fixations(fields, primary_fix)
+        or charts.drawable_fixations(
+            fields, primary_fix, trial_words if trial_words is not None else words
+        )
     )
     secondary_markers = (
         b_fix is not None
         and not b_fix.empty
-        and (not chart_axes or charts.drawable_fixations(fields, b_fix))
+        and (not chart_axes or charts.drawable_fixations(fields, b_fix, b_words))
     )
     has_fixations = has_fixations or (b_fix is not None and not b_fix.empty)
     # A trial with no fixations (raw gaze only, or words only) has nothing for
@@ -8661,6 +8732,7 @@ def _rail_facts(
         secondary=secondary,
         b_fix=b_fix,
         b_samples=b_samples,
+        b_words=b_words,
         has_fixations=has_fixations,
         has_raw_gaze=has_raw_gaze,
         has_stimulus_image=has_stimulus_image,

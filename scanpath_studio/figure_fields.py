@@ -692,7 +692,9 @@ FIELDS: tuple[Field, ...] = (
         help="Horizontal axis of the static chart (default: x). Choose a numeric "
         "fixation field, @elapsed_seconds from the first recorded fixation, or a "
         "raw sample field such as timestamp_ms, sample_index, pupil_area or "
-        "pupil_diameter.",
+        "pupil_diameter. word_id places both fixations and raw samples by word "
+        "number: a raw sample, or a fixation without a Word ID, is on the word "
+        "whose box it falls in.",
         metavar="FIELD",
     ),
     Column(

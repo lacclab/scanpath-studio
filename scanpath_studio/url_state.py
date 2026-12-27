@@ -1940,6 +1940,7 @@ def _restore_plot_config(
     combos: pd.DataFrame,
     fixations: pd.DataFrame,
     raw_gaze: pd.DataFrame | None = None,
+    words: pd.DataFrame | None = None,
 ) -> tuple[int, list[Any]]:
     """Seed session_state from an uploaded plot-config dict so the rail
     widgets render with the saved settings. Returns ``(applied, skipped)`` where
@@ -1970,7 +1971,7 @@ def _restore_plot_config(
     _restore_animation(restore)
     _restore_export(restore)
     _restore_setup(restore)
-    _restore_axes(restore, fixations, raw_gaze)
+    _restore_axes(restore, fixations, raw_gaze, words)
     _restore_text(restore)
     restore.put_plain("labels", restore.section("labels"))
     _restore_highlighting(restore)
@@ -2289,11 +2290,14 @@ def _restore_setup(restore: _RestoreContext) -> None:
 
 
 def _restore_axes(
-    restore: _RestoreContext, fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None
+    restore: _RestoreContext,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    words: pd.DataFrame | None,
 ) -> None:
     """The axis fields, each one the data has; Gaze over time needs both."""
     axes = restore.section("axes")
-    numeric = numeric_field_options(fixations, raw_gaze)
+    numeric = numeric_field_options(fixations, raw_gaze, words)
     if (axes.get("x_field"), axes.get("y_field")) == GAZE_OVER_TIME and not all(
         field in numeric for field in GAZE_OVER_TIME
     ):
@@ -2754,7 +2758,10 @@ def _restore_extra_windows(
 
 
 def apply_uploaded_plot_config(
-    combos: pd.DataFrame, fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None = None
+    combos: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None = None,
+    words: pd.DataFrame | None = None,
 ) -> None:
     """Restore settings from a freshly uploaded plot-config JSON, once per file.
 
@@ -2801,7 +2808,9 @@ def apply_uploaded_plot_config(
         st.rerun()
 
     try:
-        applied, skipped = _restore_plot_config(config, combos, fixations, raw_gaze)
+        applied, skipped = _restore_plot_config(
+            config, combos, fixations, raw_gaze, words
+        )
     except Exception as exc:  # backstop for an unexpectedly shaped config
         # A `DocumentError` says on its own what the file is not.
         failed = f"Couldn't apply that settings file: {exc}"

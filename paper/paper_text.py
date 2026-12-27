@@ -72,13 +72,15 @@ def draw_text(data: sps.ScanpathData, participant: str, trial: str) -> np.ndarra
 
 
 def f_measure(shown: np.ndarray, drawn: np.ndarray) -> float:
-    """How well the text pixels of the two images match, from 0 to 1."""
+    """How well the text pixels of the two images match, from 0 to 1.
+
+    This is the harmonic mean of precision (how much of the drawn text was shown) and
+    recall (how much of the shown text was drawn), written without the two fractions.
+    """
     shown_text = shown < 0.5  # a text pixel is closer to black than to white
     drawn_text = drawn < 0.5
     shared = (shown_text & drawn_text).sum()
-    precision = shared / drawn_text.sum()  # how much of the drawn text was shown
-    recall = shared / shown_text.sum()  # how much of the shown text was drawn
-    return 2 * precision * recall / (precision + recall)
+    return float(2 * shared / (shown_text.sum() + drawn_text.sum()))
 
 
 def brightness_difference(shown: np.ndarray, drawn: np.ndarray) -> float:

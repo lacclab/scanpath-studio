@@ -216,6 +216,7 @@ def test_paper_text_measures_on_images_with_known_answers():
     text = picture((0, 0), (1, 0))
     assert check.f_measure(text, text) == 1
     assert check.brightness_difference(text, text) == 0
+    assert check.f_measure(text, picture()) == 0  # nothing drawn
     # Three pixels drawn, one of the two shown: precision 1/3, recall 1/2.
     drawn = picture((1, 0), (2, 0), (3, 0))
     assert check.f_measure(text, drawn) == pytest.approx(0.4)

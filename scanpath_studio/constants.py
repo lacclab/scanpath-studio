@@ -287,6 +287,10 @@ UPLOAD_FILE_TYPES = (
 )
 
 
+#: A megabyte, for the unzipped sizes the app states and checks itself.
+BYTES_PER_MB = 1_000_000
+
+
 def configured_upload_limit_mb() -> int | None:
     """``SCANPATH_MAX_UPLOAD_MB`` as a positive whole number of MB, else ``None``.
 

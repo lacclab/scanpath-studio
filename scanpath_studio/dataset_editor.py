@@ -68,6 +68,7 @@ from scanpath_studio.data import (
     StimulusJoinWarning,
     aggregate_char_boxes,
     assign_fingerprint,
+    check_unpacked_size,
     compute_canvas_size,
     declared_screen_size,
     distinct_key_codes,
@@ -82,6 +83,7 @@ from scanpath_studio.data import (
     identity_text_plan,
     normalize,
     note_reading_texts,
+    oversized_when_unpacked,
     pop_read_notes,
     propose_fix_schema,
     propose_raw_gaze_schema,
@@ -169,7 +171,7 @@ from scanpath_studio.source_tables import (
 from scanpath_studio.styles import mapping_menu_css
 from scanpath_studio.table_cleaning import mapped_without_codes
 from scanpath_studio.text_files import TextFormat, format_settings
-from scanpath_studio.upload_ui import say_read_note
+from scanpath_studio.upload_ui import say_read_error, say_read_note
 from scanpath_studio.uploads import (
     forget_removed_file_format,
     upload_text_format,
@@ -1486,6 +1488,7 @@ def _render_missing_table_uploads(
         )
         if stale:
             try:
+                check_unpacked_size(uploads)
                 fresh = read_tables(
                     list(uploads),
                     plan_for=lambda header, table_key=table_key: _added_table_plan(
@@ -1507,11 +1510,12 @@ def _render_missing_table_uploads(
                 st.session_state[signature_key] = ((files, form), literal, notes)
             except Exception as exc:  # unreadable file — say so, keep the page
                 st.session_state.pop(raw_key, None)
-                box.error(
-                    "Could not read that file. Check that it is a CSV, TSV, "
-                    f"Parquet, Excel or R data table. ({exc})"
+                say_read_error(box, ", ".join(f.name for f in uploads), exc)
+                # A zip refused for its size is not opened for a preview.
+                refused = any(oversized_when_unpacked(f) for f in uploads)
+                _added_file_format(
+                    box, prefix, table_key, uploads, None if refused else form
                 )
-                _added_file_format(box, prefix, table_key, uploads, form)
                 continue
         raw = st.session_state.get(raw_key)
         if isinstance(raw, pd.DataFrame) and not raw.empty:
@@ -1531,7 +1535,7 @@ def _added_file_format(
     prefix: str,
     table_key: TableName,
     files: Sequence[UploadedFile],
-    form: TextFormat,
+    form: TextFormat | None,
 ) -> None:
     """The *File format* menu of a table being added."""
     table_options_ui.file_format_menu(

@@ -8,6 +8,7 @@ import io
 import itertools
 import json
 import logging
+import math
 import os
 import re
 import string
@@ -31,6 +32,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 from typing import (
+    IO,
     TYPE_CHECKING,
     Any,
     NamedTuple,
@@ -57,6 +59,7 @@ from .column_names import (
 )
 from .constants import (
     BOTH_EYES,
+    BYTES_PER_MB,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     ONESTOP_FONT_FAMILY,
     ONESTOP_FONT_PX,
@@ -66,6 +69,7 @@ from .constants import (
     UPLOAD_FILE_TYPES,
     WORD_KEY,
     plural,
+    upload_limit_mb,
 )
 from .data_fields import (
     ALL_UNIT_KEYS,
@@ -6132,25 +6136,74 @@ def _read_zipped_table(
 
 
 # Guard the memory-constrained hosted demo against a too-large upload.
-# The bytes upload fine; the OOM comes later, when a big (often zipped) table
-# decompresses and pandas holds several copies through parse + normalization —
-# on Streamlit Community Cloud (~1 GB RAM) that silently kills the process with
-# no traceback. Above this raw-upload size the wizard warns and asks for an
-# explicit opt-in before parsing (a one-click confirm locally, real protection on
-# the host). Tuned to sit below the OneStop repeated-reading export
-# (~29–37 MB per zipped table), which is enough to exhaust that host.
+# The bytes upload fine; the OOM comes later, when pandas holds several copies of
+# the table through parse + normalization: a fixation report takes roughly ten
+# times its unzipped size at the peak. On Streamlit Community Cloud (2.7 GB for
+# every visitor together) that kills the process with no traceback, and the app
+# does not come back by itself. Above this size — unzipped, since that
+# is what gets read — the wizard warns and asks for an explicit opt-in before
+# parsing. A deployment's own upload limit is the hard stop
+# (`check_unpacked_size`).
 UPLOAD_SIZE_WARN_BYTES = 25 * 1024 * 1024
 
 
-def uploaded_files_total_bytes(uploaded: object) -> int:
-    """Total byte size of a Streamlit upload — one ``UploadedFile`` or a list.
+def unpacked_bytes(upload: object) -> int:
+    """How many bytes of table a Streamlit upload holds: its own ``.size``, or
+    for a ``.zip`` what its table files unpack to.
 
-    Reads the ``.size`` each file already carries (no data copy). ``None`` /
-    empty → 0, so an absent upload is trivially under any threshold."""
+    Reads only the archive's directory, whose sizes bound what ``zipfile`` will
+    unpack from a member. A zip that can't be opened counts as its own size;
+    reading it says what is wrong with it."""
+    size = int(getattr(upload, "size", 0) or 0)
+    if not str(getattr(upload, "name", "")).lower().endswith(".zip"):
+        return size
+    source = cast("IO[bytes]", upload)
+    position = source.tell()
+    try:
+        with zipfile.ZipFile(source) as zf:
+            return max(size, sum(i.file_size for i in _zip_table_members(zf)))
+    except Exception:  # any archive `zipfile` can't open; the read says why
+        return size
+    finally:
+        source.seek(position)
+
+
+def uploaded_files_total_bytes(uploaded: object) -> int:
+    """Total unzipped size of a Streamlit upload — one ``UploadedFile`` or a list.
+
+    ``None`` / empty → 0, so an absent upload is trivially under any threshold."""
     if not uploaded:
         return 0
     files = uploaded if isinstance(uploaded, (list, tuple)) else [uploaded]
-    return sum(int(getattr(f, "size", 0) or 0) for f in files)
+    return sum(unpacked_bytes(f) for f in files)
+
+
+def oversized_when_unpacked(upload: object) -> bool:
+    """Whether a zip unpacks past the deployment's upload limit
+    (`constants.upload_limit_mb`); never, where none is set. Any other file is
+    the browser's to hold to the limit, and it counts a megabyte its own way."""
+    limit = upload_limit_mb()
+    return (
+        limit is not None
+        and str(getattr(upload, "name", "")).lower().endswith(".zip")
+        and unpacked_bytes(upload) > limit * BYTES_PER_MB
+    )
+
+
+def check_unpacked_size(files: Sequence[object]) -> None:
+    """Refuse a zip that unpacks past the deployment's upload limit.
+
+    The browser holds each file to that limit as sent, so without this a small
+    zip carries in a table many times over it."""
+    for upload in files:
+        if oversized_when_unpacked(upload):
+            raise TableReadError(
+                str(getattr(upload, "name", "the file")),
+                f"unzips to {math.ceil(unpacked_bytes(upload) / BYTES_PER_MB)} MB, over "
+                f"this server's limit of {upload_limit_mb()} MB per file",
+                "Upload a subset, such as a few participants, or use the desktop "
+                "app or `pip install scanpath-studio` for the whole file.",
+            )
 
 
 def upload_exceeds_limit(

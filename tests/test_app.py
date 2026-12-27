@@ -410,9 +410,10 @@ class TestBuildShareQuery:
         )
 
         private = default_events(layout_text("Private draft"))
-        fake_st.session_state.update(
-            author_text="Private draft", _authored_events_frame=private
-        )
+        fake_st.session_state["author_text"] = "Private draft"
+        fake_st.session_state["_manual_scanpath_drafts"] = {
+            app_module.AUTHOR_CHOICE: ("Private draft", dict(DEFAULT_LAYOUT), private)
+        }
         query, _ = _build_share_query(source)
         params = parse_qs(query)
         assert params["source"] == [token]

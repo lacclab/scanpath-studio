@@ -940,9 +940,7 @@ def _seed_link_drawing(qp: Mapping[str, str]) -> None:
     events = (
         document.events
         if "author_events" in qp
-        else default_events(
-            layout_text(text, **cast("dict[str, Any]", document.layout))
-        )
+        else default_events(layout_text(text, **document.layout))
     )
     drafts.setdefault(source_key, (text, document.layout, events))
     _mark_link_handed_over("drawing", signature)

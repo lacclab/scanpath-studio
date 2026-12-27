@@ -275,7 +275,9 @@ def build_authored_scanpath(
             ``x``, ``y``, ``duration_ms``). Left out, each word gets one fixation at its
             center.
         **layout_options: Passed to `authoring.layout_text` (``canvas_width``,
-            ``margin``, ``character_width``, ``word_height``, ``line_height``, ``right_to_left``).
+            ``margin``, ``character_width``, ``word_height``, ``line_height``, ``right_to_left``,
+            and ``word_boxes``, a ``{word_id: (x, y, width, height)}`` of the words
+            with a box of their own).
 
     Returns:
         The ``(words, fixations)`` frames, ready to plot.

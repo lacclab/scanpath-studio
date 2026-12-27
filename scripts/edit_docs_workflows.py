@@ -49,16 +49,16 @@ FONT_FILE = next(
 # trial steps and click-count closing cards.
 EDITS = {
     "home-filter-annotate": [
-        ("trial-filtering", 5.1, 7.6, "Filter by condition and reader"),
-        ("favorites", 0.5, 5.9, "Star and tag readings for follow-up"),
+        ("trial-filtering", 7.2, 8.6, "Filter by condition and reader"),
+        ("favorites", 0.5, 6.6, "Star and tag readings for follow-up"),
     ],
     "home-compare": [
         ("compare", 0, 12.5, "Overlay readings or place them side by side"),
-        ("subtabs", 7.2, 2.5, "Comparisons - find matching trials"),
+        ("subtabs", 7.9, 2.7, "Comparisons - find matching trials"),
     ],
     "home-customize": [
         ("design-presets", 0, 10.8, "Start with a design preset"),
-        ("plot-controls", 0.7, 14.8, "Adjust layers, properties and palette"),
+        ("plot-controls", 0.7, 18.4, "Adjust layers, properties and palette"),
     ],
     "home-export-share": [
         ("pdf-format.png", 0, 1.5, "Choose a download format"),

@@ -1,1 +1,0 @@
-The smoothed heatmap's color bar now shows milliseconds or fixations, and its color range can be fixed to compare trials. A saved range that a smoothed heatmap used to ignore now applies, and its Log scale lifts low values more than before.

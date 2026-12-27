@@ -1,1 +1,0 @@
-`scanpath-studio render --print-code` writes the flags that say how your files are read (such as `--missing-code`, `--delimiter`, `--keep-columns`, `--setup-file` and `--screen-size`) into the code. It left them out.

@@ -86,7 +86,10 @@ the placeholder file paths with your own.
 [Render in code](../scanpath-visualization/index.md#render-in-code) shows a minimal example.
 
 For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or
-`--width-mm` and `--dpi` to `render`. To edit the layers in a vector editor,
+`--width-mm` and `--dpi` to `render`. For a size in pixels, pass `width`,
+`height` or both (`--width`, `--height`): the whole figure is enlarged or shrunk,
+text included, so `width=2560, height=1440` draws a 2560 × 1440 screen at its
+own size. To edit the layers in a vector editor,
 save each layer to a separate file with `save_figure_layers` or
 `render --separable-layers`. In the app's export bundle, this is
 **Layers as separate files**.

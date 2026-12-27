@@ -1,0 +1,1 @@
+A width or height given to `save_figure`, `save_figure_layers` or `render` now enlarges the whole figure, text, markers and lines included, and writes an image of exactly that size; before, only positions grew and the file was twice as large. They can no longer be combined with a print width.

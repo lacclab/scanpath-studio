@@ -207,6 +207,39 @@ def test_a_table_added_while_editing_takes_a_file_format():
     assert isinstance(entry["fixations"], pd.DataFrame)
 
 
+def test_a_table_added_while_editing_refuses_a_zip_over_the_limit(monkeypatch):
+    """Refused before it is read, and not opened for a *File format* preview."""
+    import io
+    import zipfile
+
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
+    from scanpath_studio.ui import table_options_ui
+
+    # Before the first run: a box's limit is part of its widget's identity.
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    at = _upload(_wizard(), "fix", "fixations.txt", _FIXATIONS.encode())
+    at.button(key="wizard_finalize").click()
+    _run(at)
+    (name,) = at.session_state["_datasets"]
+    open_dataset_editor(at)
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("words.csv", _WORDS + "\n" * 1_500_000)
+    forms = []
+    menu = table_options_ui.file_format_menu
+    monkeypatch.setattr(
+        table_options_ui,
+        "file_format_menu",
+        lambda *args, **kw: (forms.append(kw["form"]), menu(*args, **kw)),
+    )
+    at.file_uploader(key=f"remap_add_upload_{name}_words").upload(
+        "words.zip", packed.getvalue()
+    )
+    _run(at)
+    assert any("unzips to 2 MB" in e.value for e in at.error)
+    assert forms[-1] is None
+
+
 def test_the_command_line_reads_and_cleans_a_file_as_told(tmp_path):
     from scanpath_studio import cli
 

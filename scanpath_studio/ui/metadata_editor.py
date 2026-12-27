@@ -11,6 +11,7 @@ import streamlit as st
 
 from ..dataio import metadata as md
 from ..dataio.data import (
+    check_unpacked_size,
     explain_read_error,
     header_only_error,
     pop_read_notes,
@@ -114,6 +115,7 @@ def _read_metadata_uploads(
     headers = []
     for upload in uploads:
         try:
+            check_unpacked_size([upload])
             headers.append(read_table_columns(upload))
         except Exception as exc:
             raise _MetadataReadError(upload.name, exc) from exc

@@ -14,9 +14,9 @@ the script
 
 For scale, it also compares every drawn text with the images of the other paragraphs.
 
-Run from the repo root (about a minute), on a computer that has the experiment's font,
-Lucida Sans Typewriter. Without it, the text is drawn in another font and the numbers
-are wrong. The drawn images stay in OUTPUT:
+Run from the repo root (one to two minutes), on a computer that has the experiment's
+font, Lucida Sans Typewriter. Without it, the text is drawn in another font and the
+numbers are wrong. The drawn images stay in OUTPUT:
 
     uv run python paper/paper_text.py
 """

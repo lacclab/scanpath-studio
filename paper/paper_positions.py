@@ -30,13 +30,26 @@ REPORTS = Path(sps.__file__).parent / "sample_data"
 OUTPUT = Path("paper/figures/positions")
 WIDTH, HEIGHT = 2560, 1440  # the participants' screen, in pixels
 
-# How the two shapes look in the SVG file. The parentheses mark the numbers to read.
-# A fixation is a circle, placed by its center (x, y):
+# The columns of the reports that hold the coordinates.
+CENTER = ["CURRENT_FIX_X", "CURRENT_FIX_Y"]
+EDGES = ["IA_LEFT", "IA_TOP", "IA_RIGHT", "IA_BOTTOM"]
+
+# The SVG file is text, with one <path ...> per drawn shape. Each pattern below finds
+# all shapes of one kind and picks out their coordinates.
+NUMBER = r"([\d.-]+)"
+
+# A fixation is a circle, moved to its center. With its center at x = 384.9, y = 211.4:
 #     <path class="point plotly-customdata" transform="translate(384.9,211.4)" ...
-FIXATION = r'<path class="point[^>]*translate\(([\d.-]+),([\d.-]+)\)'
-# An area of interest is a rectangle, drawn from its left, top, right and bottom edge:
+FIXATION = rf'<path class="point[^>]*translate\({NUMBER},{NUMBER}\)'
+
+# An area of interest is a rectangle, drawn as if with a pen. With its left edge at 358,
+# top at 154, right at 491 and bottom at 264:
 #     <path ... d="M358,154H491V264H358Z" ...
-AREA = r' d="M([\d.-]+),([\d.-]+)H([\d.-]+)V([\d.-]+)H[\d.-]+Z"'
+#   M358,154  start at the top left corner
+#   H491      draw across to the right edge
+#   V264      draw down to the bottom edge
+#   H358Z     draw back to the left edge and close the rectangle
+AREA = rf' d="M{NUMBER},{NUMBER}H{NUMBER}V{NUMBER}H'
 
 
 def load_report(name: str, order: str) -> pd.DataFrame:
@@ -67,27 +80,14 @@ def draw(data: sps.ScanpathData, participant: str, trial: str) -> str:
     return svg
 
 
-def read_svg(svg: str, shape: str) -> np.ndarray:
-    """The coordinates of every `shape` in the SVG, one row per shape."""
-    return np.array(re.findall(shape, svg), dtype=float)
-
-
 def compare(
-    svg: str, fixations: pd.DataFrame, areas: pd.DataFrame
-) -> tuple[np.ndarray, np.ndarray]:
-    """How far one trial's shapes are drawn from where the reports put them."""
-    reported = fixations[["CURRENT_FIX_X", "CURRENT_FIX_Y"]].to_numpy()
-    drawn = read_svg(svg, FIXATION)
-    assert len(drawn) == len(reported), "every fixation is drawn once"
-    x_difference, y_difference = (drawn - reported).T
-    distances = np.sqrt(x_difference**2 + y_difference**2)
-
-    reported = areas[["IA_LEFT", "IA_TOP", "IA_RIGHT", "IA_BOTTOM"]].to_numpy()
-    drawn = read_svg(svg, AREA)
-    assert len(drawn) == len(reported), "every area of interest is drawn once"
-    edge_differences = np.abs(drawn - reported)
-
-    return distances, edge_differences
+    svg: str, shape: str, report: pd.DataFrame, columns: list[str]
+) -> np.ndarray:
+    """The absolute difference between every drawn and reported coordinate."""
+    drawn = np.array(re.findall(shape, svg), dtype=float)
+    reported = report[columns].to_numpy()
+    assert len(drawn) == len(reported), "every row of the report is drawn once"
+    return np.abs(drawn - reported)
 
 
 def main() -> None:
@@ -97,20 +97,18 @@ def main() -> None:
     fixations = load_report("fixations.csv", "CURRENT_FIX_INDEX").groupby(trial_columns)
     areas = load_report("ia.csv", "IA_ID").groupby(trial_columns)
 
-    distances, edge_differences = [], []
-    for (participant, trial), trial_fixations in fixations:
-        svg = draw(data, participant, trial)
-        trial_areas = areas.get_group((participant, trial))
-        distance, edge_difference = compare(svg, trial_fixations, trial_areas)
-        distances.extend(distance)
-        edge_differences.extend(edge_difference)
+    fixation_differences, area_differences = [], []
+    for trial, trial_fixations in fixations:
+        svg = draw(data, *trial)
+        trial_areas = areas.get_group(trial)
+        fixation_differences.extend(compare(svg, FIXATION, trial_fixations, CENTER))
+        area_differences.extend(compare(svg, AREA, trial_areas, EDGES))
 
     print(f"{len(fixations)} paragraph screens")
-    print(f"{len(distances):,} fixations, at most {np.max(distances):.3f} px off")
-    print(
-        f"{len(edge_differences):,} areas of interest, "
-        f"no edge more than {np.max(edge_differences):.3f} px off"
-    )
+    print(f"{len(fixation_differences):,} fixations")
+    print(f"  largest difference in x or y: {np.max(fixation_differences)} pixels")
+    print(f"{len(area_differences):,} areas of interest")
+    print(f"  largest difference in any edge: {np.max(area_differences)} pixels")
 
 
 if __name__ == "__main__":

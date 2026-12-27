@@ -161,22 +161,21 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_change(
     areas = areas.groupby(columns).get_group(trial)
     svg = check.draw(sps.load_sample_data(), *trial)
 
-    distances, edges = check.compare(svg, fixations, areas)
-    assert len(distances) == len(fixations) > 0
-    assert edges.shape == (len(areas), 4) and len(areas) > 0
-    assert distances.max() < 0.02 and edges.max() < 0.02
+    for shape, report, columns in (
+        (check.FIXATION, fixations, check.CENTER),
+        (check.AREA, areas, check.EDGES),
+    ):
+        differences = check.compare(svg, shape, report, columns)
+        assert differences.shape == (len(report), len(columns)) and len(report) > 0
+        assert differences.max() == 0
 
-    distances, edges = check.compare(
-        svg,
-        fixations.assign(CURRENT_FIX_X=fixations["CURRENT_FIX_X"] + 3),
-        areas.assign(IA_TOP=areas["IA_TOP"] + 3),
-    )
-    assert distances == pytest.approx(3, abs=0.02)
-    assert edges.max(axis=1) == pytest.approx(3, abs=0.02)
-    with pytest.raises(AssertionError, match="every fixation"):
-        check.compare(svg, fixations.iloc[1:], areas)
-    with pytest.raises(AssertionError, match="every area"):
-        check.compare(svg, fixations, areas.iloc[1:])
+        shifted = report.assign(**{columns[1]: report[columns[1]] + 3})
+        differences = check.compare(svg, shape, shifted, columns)
+        assert differences.max(axis=0) == pytest.approx(
+            [3 if column == columns[1] else 0 for column in columns]
+        )
+        with pytest.raises(AssertionError, match="drawn once"):
+            check.compare(svg, shape, report.iloc[1:], columns)
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

@@ -175,6 +175,13 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_change(
     assert edges.max(axis=1) == pytest.approx(3, abs=0.02)
     with pytest.raises(AssertionError, match="every fixation"):
         check.compare(svg, fixations.iloc[1:], areas)
+    with pytest.raises(AssertionError, match="every area"):
+        check.compare(svg, fixations, areas.iloc[1:])
+    moved = svg.replace(
+        '<g class="xy" transform=""', '<g class="xy" transform="translate(50,50)"'
+    )
+    with pytest.raises(AssertionError, match="fills the figure"):
+        check.compare(moved, fixations, areas)
 
 
 @pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")

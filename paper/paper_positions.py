@@ -10,7 +10,8 @@ paragraph and the question), the script
 3. compares them with the coordinates in Data Viewer's reports, in screen pixels.
 
 The reports are the two files in `scanpath_studio/sample_data`. The script reads them
-directly, not through Scanpath Studio.
+directly, not through Scanpath Studio. Seventeen of the fixations were recorded outside
+the screen: they are in the SVG and compared too, but the figure's edge hides them.
 
 Run from the repo root (about 5 minutes). The SVG files stay in OUTPUT:
 
@@ -66,6 +67,8 @@ def draw(data: sps.ScanpathData, participant: str, trial: str, part: str) -> str
 
 def read_svg(svg: str, shape: str) -> np.ndarray:
     """The coordinates of every `shape` in the SVG, one row each, in screen pixels."""
+    # Coordinates count from the plot's corner, which must be the figure's corner too.
+    assert '<g class="xy" transform=""' in svg, "the plot fills the figure"
     coordinates = np.array(re.findall(shape, svg), dtype=float)
     # The figure is smaller than the monitor, so scale it up to the monitor's width.
     svg_width = float(re.findall(r'viewBox="0 0 ([\d.]+)', svg)[0])

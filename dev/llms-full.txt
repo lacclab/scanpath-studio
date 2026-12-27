@@ -757,29 +757,35 @@ An installed copy (the desktop app or `scanpath-studio`) starts with no dataset 
 
 ### Draw a scanpath
 
-Choose **+ → Draw a scanpath** and click **Try a sentence**. Click the first word, the third word, then the first again. Each click adds a fixation, a pause in the reader's gaze. **Play preview** shows the three visits in order. For your own drawing, open **Text**, paste a passage into **Stimulus text** and press Tab. You can also draw without text. Editing the passage keeps any fixations you've already placed.
+Choose **+ → Draw a scanpath** and click **Try a sentence**. Click the first word, the third word, then the first again. Each click adds a fixation, a pause in the reader's gaze. **Play preview** shows the three visits in order. For your own drawing, paste a passage into **Stimulus text** and press Tab. You can also draw without text. Editing the passage keeps any fixations you've already placed.
 
-- In **Draw** mode, click a word to add a fixation, or click between words for a fixation without a target. With the keyboard, tab to the first word, use the left and right arrow keys to move between words and press Enter to add a fixation.
-- **Add one fixation per word** places a 220 ms fixation at the center of every word. When you already have a path, **Reset to one fixation per word** replaces it. **Clear fixations** removes the path and keeps the passage. **Undo** restores the previous drawing after either action.
-- An existing path opens in **Select & move**. Click a marker to select it. The orange outline shows its **Target word**, even if you drag the marker elsewhere. Use the **Fixation** list to select overlapping visits and **Duration (ms)** to adjust their timing. Choose **Draw** to add more visits.
+- In **Draw** mode, click a word or an empty spot to add a fixation. With the keyboard, tab to the first word, use the left and right arrow keys to move between words and press Enter to add a fixation.
 - To set the duration as you draw, hold on a word or an empty spot until **220 ms** appears. Drag right or up to lengthen the fixation, left or down to shorten it. Release to place the marker where you first pressed.
-- To adjust an existing fixation in either mode, hold the marker until its duration appears, then drag the same way. The marker stays in place. Press Escape to cancel a drag or **Undo** to reverse it after release.
-- Under **Fixations**, select a row to find its marker. Selecting a marker on the canvas also selects its row. For exact coordinates or changes to reading order, choose **Edit rows**. Leave both coordinates blank to center a fixation on its target word.
-- **Words** shows how often you visited each word and the total time in milliseconds. Select a word to see its box, line and assigned fixations. In **Select & move**, you can also click the word on the canvas. Choose a fixation number to jump to that visit. **Assign to fixation** changes the selected marker's target and keeps its position.
+- To change the duration of a fixation you've placed, select its marker and drag the small handle beside it, right for longer or left for shorter.
+- Drag a marker to move its fixation, in either mode. On a touch screen, choose **Select & move** first. Press Escape to cancel a drag or **Undo** to reverse it after release.
+- To move a word, choose **Select & move** and drag it. To resize its box, click it and drag a corner. The fixations stay where they are. **Reset word boxes**, under the **Words** table, gives every word its first place and size back. A longer passage moves the words after it, but not the ones you placed yourself.
+- **Add one fixation per word** places a 220 ms fixation at the center of every word. When you already have a path, **Reset to one fixation per word** replaces it. **Clear fixations** removes the path and keeps the passage. **Undo** restores the previous drawing after either action.
 
-Right-click a fixation to edit its duration, copy its values, replay from that visit or delete it. Right-click a word to add a visit or assign it to the selected fixation without moving the marker. Right-click empty space to add a fixation without a target or move the selected one there. You can also touch and hold, then release without dragging, or press `Shift`+`F10` on a focused word or marker. Press Escape to close the menu without changing the selection.
+The tables beside the canvas hold the same drawing as numbers. Click a value to change it. The button at the left of the toolbar hides them.
+
+- **Fixations** lists each fixation's place in the reading order, word, position and duration. A new number in **#** moves the fixation there. Selecting a marker selects its row, and the other way round.
+- **Words** lists the edges of each word's box, its number of fixations and its total fixation duration. A new edge resizes the box. Select a row to highlight the word and its fixations on the canvas.
+
+A fixation counts towards the word it lies on, so its **Word** changes when you move it. If it belongs to another word, for example because it landed just next to it, select the fixation, right-click that word and choose **Assign fixation … to this word**. The choice holds until you move the fixation again.
+
+Right-click a fixation to edit its duration, copy its values, replay from that visit or delete it. Right-click a word to add a visit or assign the selected fixation to it without moving the marker. Right-click empty space to add a fixation or move the selected one there. You can also touch and hold, then release without dragging, or press `Shift`+`F10` on a focused word or marker. Press Escape to close the menu without changing the selection.
 
 **Layers** shows or hides the lines between fixations (saccades), fixation numbers and word boxes. These choices affect only the editor.
 
 #### Draw several trials
 
-Use **Trial details** to name a reading, set its participant ID or record a condition. **Add trial** lets you reuse the passage with an empty path, copy the passage and fixations, or start with a new passage. For example, to draw another reader's path over the same text, choose **Same passage, empty path** and enter the second participant's ID.
+The trial's participant ID, name, text ID and condition are beside its text. **Add trial** lets you reuse the passage with an empty path, copy the passage and fixations, or start with a new passage. For example, to draw another reader's path over the same text, choose **Same passage, empty path** and enter the second participant's ID.
 
-Switch trials above the canvas. Each has its own undo history. If you edit a shared passage, only the current trial's text changes. **Review** lists the trials and their fixation counts. To save the dataset, give every trial at least one fixation and every fixation a position or a valid target word.
+Switch trials above the text. Each has its own undo history. If you edit a shared passage, only the current trial's text changes, and it gets a text ID of its own. **Review** lists the trials and their fixation counts. To save the dataset, give every trial at least one fixation.
 
 **Close** keeps a new draft in the current session. Choose **+ → Resume drawing** to continue. **Save dataset** opens the current trial in Scanpath View. To revise the dataset, click **Edit drawing** beside its name in Scanpath View or Data Management. **Save changes** updates the dataset. If you remove a saved trial or change its participant ID, use **Save as copy** to keep the original readings and their annotations together.
 
-To continue on another computer, choose **Download draft (JSON)** in the editor or download the draft from **Share**. Open the file under **Text → Load a saved draft**. The file keeps all trials, including unfinished ones. Studio still opens older drawings. Drafts with multiple trials or custom trial details need a version that supports them.
+To continue on another computer, choose **Download draft (JSON)** in the editor or download the draft from **Share**. Open the file under **Load a saved draft**. The file keeps all trials, including unfinished ones. Studio still opens older drawings. Drafts with multiple trials, custom trial details or words you moved or resized need a version that supports them.
 
 ## What your data needs
 
@@ -2492,7 +2498,7 @@ Parameters:
 
 - **`text`** (`str`) – The text to lay out as word boxes. Explicit line breaks are kept.
 - **`events`** (`DataFrame | None`, default: `None` ) – The fixations, one row each, with the columns the app's Draw a scanpath table has (fixation_id, order_in_trial, word_id, x, y, duration_ms). Left out, each word gets one fixation at its center.
-- **`**layout_options`** (`Any`, default: `{}` ) – Passed to authoring.layout_text (canvas_width, margin, character_width, word_height, line_height, right_to_left).
+- **`**layout_options`** (`Any`, default: `{}` ) – Passed to authoring.layout_text (canvas_width, margin, character_width, word_height, line_height, right_to_left, and word_boxes, a {word_id: (x, y, width, height)} of the words with a box of their own).
 
 Returns:
 
@@ -6346,6 +6352,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The sample data has a QA screen that shows each question together with its answers, as the reader met them, beside the separate Questions and Answers screens; a combined_screen column marks it in the tables, and Corpus Analysis and the dataset counts leave it out, since its fixations are on those two screens too.
 - The sample data has two more OneStop readers on six more paragraphs (36 readings in all), one shown the question before the paragraph and one not; an installed copy downloads the new sample data (about 13 MB) the next time it opens it.
 - A Words table can say where the middle of each word's letters was, in a `stimulus_center_px` column, and the word is drawn there; OneStop declares it, so its exported Words tables have the column too.
+- Drawing editor: words can be moved and their boxes resized, by dragging them in Select & move or by their edges in the table (`word_boxes` in `build_authored_scanpath` and in draft files and links, which older versions cannot read).
 
 ### Changed
 
@@ -6355,6 +6362,9 @@ Developed with AI assistance. Cross-check results before publishing.
 - The dataset library names the paper of each public dataset beside it, such as OneStop (Berzak et al., 2025), and lists the sample data as Sample data, without "recorded gaze".
 - Draw this reading and the drawing editor's starting point now use the paragraph readings of the sample data, in the lines the reader saw; in Python it is `sample_reading_draft` (was `example_reading_draft`) and on the command line `scanpath-studio draft --sample PARTICIPANT TRIAL` (was `--example`).
 - Moving to an Answers or QA screen of the sample data shows it on the experiment's original image, with the letters a) to d) beside the answers; the Stimulus menu switches back to the drawn text.
+- Drawing editor: the dataset name and Save are under the title, Undo and Redo are above the canvas, and a trial's participant, name, text ID and condition are beside its text instead of behind a button, each with a help text.
+- Drawing editor: one pair of tables beside the canvas, which can be hidden, edits every fixation's order, position and duration and the edges of every word's box; the table and fields below the canvas are gone. Positions set on the canvas are whole pixels; one typed in a table can have a decimal.
+- Drawing editor: a fixation counts towards the word it lies on and changes word as you move it, until you assign it to another word from that word's right-click menu (this was the "target word", which stayed behind when the fixation moved).
 
 ### Removed
 
@@ -6370,6 +6380,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - OneStop's QA part loads each word of the question once, with its reading measures, instead of twice.
 - Lists of a text's screens (the Dataset library, Corpus Analysis and bulk export) follow the reading order also when some of its readers skipped a screen.
 - OneStop's words, in the sample data and in the public dataset, are drawn exactly where the experiment showed them from left to right, instead of up to 1 px to the side (a few px next to a double space or a line-end hyphen).
+- Drawing editor: dragging a fixation always moves it, also after a pause or while the change before is still being saved, and quick clicks no longer lose one another's change; a handle beside the selected fixation now sets its duration, instead of holding the marker and dragging.
 
 ## Release v0.54.0
 

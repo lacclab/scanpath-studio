@@ -2743,57 +2743,62 @@ sample data.</p>
 <p>Choose <strong>+ → Draw a scanpath</strong> and click <strong>Try a sentence</strong>. Click the first
 word, the third word, then the first again. Each click adds a fixation,
 a pause in the reader's gaze. <strong>Play preview</strong> shows the three visits in order.
-For your own drawing, open <strong>Text</strong>, paste a passage into <strong>Stimulus text</strong> and press
-Tab. You can also draw without text. Editing the passage keeps any fixations
-you've already placed.</p>
+For your own drawing, paste a passage into <strong>Stimulus text</strong> and press Tab. You
+can also draw without text. Editing the passage keeps any fixations you've
+already placed.</p>
 <ul>
-<li>In <strong>Draw</strong> mode, click a word to add a fixation, or click between words
-  for a fixation without a target. With the keyboard, tab to the first word,
-  use the left and right arrow keys to move between words and press Enter to
-  add a fixation.</li>
+<li>In <strong>Draw</strong> mode, click a word or an empty spot to add a fixation. With the
+  keyboard, tab to the first word, use the left and right arrow keys to move
+  between words and press Enter to add a fixation.</li>
+<li>To set the duration as you draw, hold on a word or an empty spot until
+  <strong>220 ms</strong> appears. Drag right or up to lengthen the fixation, left or down
+  to shorten it. Release to place the marker where you first pressed.</li>
+<li>To change the duration of a fixation you've placed, select its marker and drag
+  the small handle beside it, right for longer or left for shorter.</li>
+<li>Drag a marker to move its fixation, in either mode. On a touch screen, choose
+  <strong>Select &amp; move</strong> first. Press Escape to cancel a drag or <strong>Undo</strong> to reverse
+  it after release.</li>
+<li>To move a word, choose <strong>Select &amp; move</strong> and drag it. To resize its box, click
+  it and drag a corner. The fixations stay where they are. <strong>Reset word boxes</strong>,
+  under the <strong>Words</strong> table, gives every word its first place and size back. A
+  longer passage moves the words after it, but not the ones you placed yourself.</li>
 <li><strong>Add one fixation per word</strong> places a 220 ms fixation at the center of
   every word. When you already have a path, <strong>Reset to one fixation per word</strong>
   replaces it. <strong>Clear fixations</strong> removes the path and keeps the passage.
   <strong>Undo</strong> restores the previous drawing after either action.</li>
-<li>An existing path opens in <strong>Select &amp; move</strong>. Click a marker to select it.
-  The orange outline shows its <strong>Target word</strong>, even if you drag the marker
-  elsewhere. Use the <strong>Fixation</strong> list to select overlapping visits and
-  <strong>Duration (ms)</strong> to adjust their timing. Choose <strong>Draw</strong> to add more visits.</li>
-<li>To set the duration as you draw, hold on a word or an empty spot until
-  <strong>220 ms</strong> appears. Drag right or up to lengthen the fixation, left or down
-  to shorten it. Release to place the marker where you first pressed.</li>
-<li>To adjust an existing fixation in either mode, hold the marker until its
-  duration appears, then drag the same way. The marker stays in place.
-  Press Escape to cancel a drag or <strong>Undo</strong> to reverse it after release.</li>
-<li>Under <strong>Fixations</strong>, select a row to find its marker. Selecting a marker
-  on the canvas also selects its row. For exact coordinates or changes to
-  reading order, choose <strong>Edit rows</strong>. Leave both coordinates blank to center
-  a fixation on its target word.</li>
-<li><strong>Words</strong> shows how often you visited each word and the total time in
-  milliseconds. Select a word to see its box, line and assigned fixations.
-  In <strong>Select &amp; move</strong>, you can also click the word on the
-  canvas. Choose a fixation number to jump to that visit. <strong>Assign to
-  fixation</strong> changes the selected marker's target and keeps its position.</li>
 </ul>
+<p>The tables beside the canvas hold the same drawing as numbers. Click a value to
+change it. The button at the left of the toolbar hides them.</p>
+<ul>
+<li><strong>Fixations</strong> lists each fixation's place in the reading order, word, position
+  and duration. A new number in <strong>#</strong> moves the fixation there. Selecting a
+  marker selects its row, and the other way round.</li>
+<li><strong>Words</strong> lists the edges of each word's box, its number of fixations and its
+  total fixation duration. A new edge resizes the box. Select a row to highlight the word and its fixations on the canvas.</li>
+</ul>
+<p>A fixation counts towards the word it lies on, so its <strong>Word</strong> changes when you
+move it. If it belongs to another word, for example because it landed just next
+to it, select the fixation, right-click that word and choose
+<strong>Assign fixation … to this word</strong>.
+The choice holds until you move the fixation again.</p>
 <p>Right-click a fixation to edit its duration, copy its values, replay from
-that visit or delete it. Right-click a word to add a visit or assign it to
-the selected fixation without moving the marker. Right-click empty space to
-add a fixation without a target or move the selected one there. You can also
-touch and hold, then release without dragging, or press <span class="keys"><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-f10">F10</kbd></span> on a
-focused word or marker. Press
-Escape to close the menu without changing the selection.</p>
+that visit or delete it. Right-click a word to add a visit or assign the
+selected fixation to it without moving the marker. Right-click empty space to
+add a fixation or move the selected one there. You can also touch and hold,
+then release without dragging, or press <span class="keys"><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-f10">F10</kbd></span> on a focused word or
+marker. Press Escape to close the menu without changing the selection.</p>
 <p><strong>Layers</strong> shows or hides the lines between fixations (saccades), fixation
 numbers and word boxes. These choices affect only the editor.</p>
 <h4 id="draw-several-trials">Draw several trials<a class="headerlink" href="#draw-several-trials" title="Permanent link">&para;</a></h4>
-<p>Use <strong>Trial details</strong> to name a reading, set its participant ID or record a
-condition. <strong>Add trial</strong> lets you reuse the passage with an empty path, copy
-the passage and fixations, or start with a new passage. For example, to draw
-another reader's path over the same text, choose <strong>Same passage, empty path</strong>
-and enter the second participant's ID.</p>
-<p>Switch trials above the canvas. Each has its own undo history. If you edit a
-shared passage, only the current trial's text changes. <strong>Review</strong> lists the
-trials and their fixation counts. To save the dataset, give every trial at
-least one fixation and every fixation a position or a valid target word.</p>
+<p>The trial's participant ID, name, text ID and condition are beside its text.
+<strong>Add trial</strong> lets you reuse the passage with an empty path, copy the passage
+and fixations, or start with a new passage. For example, to draw another
+reader's path over the same text, choose <strong>Same passage, empty path</strong> and enter
+the second participant's ID.</p>
+<p>Switch trials above the text. Each has its own undo history. If you edit a
+shared passage, only the current trial's text changes, and it gets a text ID of
+its own. <strong>Review</strong> lists the trials and their fixation counts. To save the
+dataset, give every trial at least one fixation.</p>
 <p><strong>Close</strong> keeps a new draft in the current session. Choose <strong>+ → Resume
 drawing</strong> to continue. <strong>Save dataset</strong> opens the current trial in Scanpath
 View. To revise the dataset, click <strong>Edit drawing</strong> beside its name in
@@ -2802,9 +2807,10 @@ If you remove a saved trial or change its participant ID, use <strong>Save as co
 to keep the original readings and their annotations together.</p>
 <p>To continue on another computer, choose
 <strong>Download draft (JSON)</strong> in the editor or download the draft from <strong>Share</strong>.
-Open the file under <strong>Text → Load a saved draft</strong>. The file keeps all trials,
+Open the file under <strong>Load a saved draft</strong>. The file keeps all trials,
 including unfinished ones. Studio still opens older drawings. Drafts with
-multiple trials or custom trial details need a version that supports them.</p>
+multiple trials, custom trial details or words you moved or resized need a version that
+supports them.</p>
 <h2 id="what-your-data-needs">What your data needs<a class="headerlink" href="#what-your-data-needs" title="Permanent link">&para;</a></h2>
 <p>Start with a Fixations, Words or Raw gaze table. You can add the other tables
 whenever you need them.</p>

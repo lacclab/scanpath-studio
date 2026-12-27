@@ -638,7 +638,7 @@ Parameters:
 
 - **`text`** (`str`) – The text to lay out as word boxes. Explicit line breaks are kept.
 - **`events`** (`DataFrame | None`, default: `None` ) – The fixations, one row each, with the columns the app's Draw a scanpath table has (fixation_id, order_in_trial, word_id, x, y, duration_ms). Left out, each word gets one fixation at its center.
-- **`**layout_options`** (`Any`, default: `{}` ) – Passed to authoring.layout_text (canvas_width, margin, character_width, word_height, line_height, right_to_left).
+- **`**layout_options`** (`Any`, default: `{}` ) – Passed to authoring.layout_text (canvas_width, margin, character_width, word_height, line_height, right_to_left, and word_boxes, a {word_id: (x, y, width, height)} of the words with a box of their own).
 
 Returns:
 

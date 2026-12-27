@@ -16,29 +16,35 @@ An installed copy (the desktop app or `scanpath-studio`) starts with no dataset 
 
 ### Draw a scanpath
 
-Choose **+ → Draw a scanpath** and click **Try a sentence**. Click the first word, the third word, then the first again. Each click adds a fixation, a pause in the reader's gaze. **Play preview** shows the three visits in order. For your own drawing, open **Text**, paste a passage into **Stimulus text** and press Tab. You can also draw without text. Editing the passage keeps any fixations you've already placed.
+Choose **+ → Draw a scanpath** and click **Try a sentence**. Click the first word, the third word, then the first again. Each click adds a fixation, a pause in the reader's gaze. **Play preview** shows the three visits in order. For your own drawing, paste a passage into **Stimulus text** and press Tab. You can also draw without text. Editing the passage keeps any fixations you've already placed.
 
-- In **Draw** mode, click a word to add a fixation, or click between words for a fixation without a target. With the keyboard, tab to the first word, use the left and right arrow keys to move between words and press Enter to add a fixation.
-- **Add one fixation per word** places a 220 ms fixation at the center of every word. When you already have a path, **Reset to one fixation per word** replaces it. **Clear fixations** removes the path and keeps the passage. **Undo** restores the previous drawing after either action.
-- An existing path opens in **Select & move**. Click a marker to select it. The orange outline shows its **Target word**, even if you drag the marker elsewhere. Use the **Fixation** list to select overlapping visits and **Duration (ms)** to adjust their timing. Choose **Draw** to add more visits.
+- In **Draw** mode, click a word or an empty spot to add a fixation. With the keyboard, tab to the first word, use the left and right arrow keys to move between words and press Enter to add a fixation.
 - To set the duration as you draw, hold on a word or an empty spot until **220 ms** appears. Drag right or up to lengthen the fixation, left or down to shorten it. Release to place the marker where you first pressed.
-- To adjust an existing fixation in either mode, hold the marker until its duration appears, then drag the same way. The marker stays in place. Press Escape to cancel a drag or **Undo** to reverse it after release.
-- Under **Fixations**, select a row to find its marker. Selecting a marker on the canvas also selects its row. For exact coordinates or changes to reading order, choose **Edit rows**. Leave both coordinates blank to center a fixation on its target word.
-- **Words** shows how often you visited each word and the total time in milliseconds. Select a word to see its box, line and assigned fixations. In **Select & move**, you can also click the word on the canvas. Choose a fixation number to jump to that visit. **Assign to fixation** changes the selected marker's target and keeps its position.
+- To change the duration of a fixation you've placed, select its marker and drag the small handle beside it, right for longer or left for shorter.
+- Drag a marker to move its fixation, in either mode. On a touch screen, choose **Select & move** first. Press Escape to cancel a drag or **Undo** to reverse it after release.
+- To move a word, choose **Select & move** and drag it. To resize its box, click it and drag a corner. The fixations stay where they are. **Reset word boxes**, under the **Words** table, gives every word its first place and size back. A longer passage moves the words after it, but not the ones you placed yourself.
+- **Add one fixation per word** places a 220 ms fixation at the center of every word. When you already have a path, **Reset to one fixation per word** replaces it. **Clear fixations** removes the path and keeps the passage. **Undo** restores the previous drawing after either action.
 
-Right-click a fixation to edit its duration, copy its values, replay from that visit or delete it. Right-click a word to add a visit or assign it to the selected fixation without moving the marker. Right-click empty space to add a fixation without a target or move the selected one there. You can also touch and hold, then release without dragging, or press `Shift`+`F10` on a focused word or marker. Press Escape to close the menu without changing the selection.
+The tables beside the canvas hold the same drawing as numbers. Click a value to change it. The button at the left of the toolbar hides them.
+
+- **Fixations** lists each fixation's place in the reading order, word, position and duration. A new number in **#** moves the fixation there. Selecting a marker selects its row, and the other way round.
+- **Words** lists the edges of each word's box, its number of fixations and its total fixation duration. A new edge resizes the box. Select a row to highlight the word and its fixations on the canvas.
+
+A fixation counts towards the word it lies on, so its **Word** changes when you move it. If it belongs to another word, for example because it landed just next to it, select the fixation, right-click that word and choose **Assign fixation … to this word**. The choice holds until you move the fixation again.
+
+Right-click a fixation to edit its duration, copy its values, replay from that visit or delete it. Right-click a word to add a visit or assign the selected fixation to it without moving the marker. Right-click empty space to add a fixation or move the selected one there. You can also touch and hold, then release without dragging, or press `Shift`+`F10` on a focused word or marker. Press Escape to close the menu without changing the selection.
 
 **Layers** shows or hides the lines between fixations (saccades), fixation numbers and word boxes. These choices affect only the editor.
 
 #### Draw several trials
 
-Use **Trial details** to name a reading, set its participant ID or record a condition. **Add trial** lets you reuse the passage with an empty path, copy the passage and fixations, or start with a new passage. For example, to draw another reader's path over the same text, choose **Same passage, empty path** and enter the second participant's ID.
+The trial's participant ID, name, text ID and condition are beside its text. **Add trial** lets you reuse the passage with an empty path, copy the passage and fixations, or start with a new passage. For example, to draw another reader's path over the same text, choose **Same passage, empty path** and enter the second participant's ID.
 
-Switch trials above the canvas. Each has its own undo history. If you edit a shared passage, only the current trial's text changes. **Review** lists the trials and their fixation counts. To save the dataset, give every trial at least one fixation and every fixation a position or a valid target word.
+Switch trials above the text. Each has its own undo history. If you edit a shared passage, only the current trial's text changes, and it gets a text ID of its own. **Review** lists the trials and their fixation counts. To save the dataset, give every trial at least one fixation.
 
 **Close** keeps a new draft in the current session. Choose **+ → Resume drawing** to continue. **Save dataset** opens the current trial in Scanpath View. To revise the dataset, click **Edit drawing** beside its name in Scanpath View or Data Management. **Save changes** updates the dataset. If you remove a saved trial or change its participant ID, use **Save as copy** to keep the original readings and their annotations together.
 
-To continue on another computer, choose **Download draft (JSON)** in the editor or download the draft from **Share**. Open the file under **Text → Load a saved draft**. The file keeps all trials, including unfinished ones. Studio still opens older drawings. Drafts with multiple trials or custom trial details need a version that supports them.
+To continue on another computer, choose **Download draft (JSON)** in the editor or download the draft from **Share**. Open the file under **Load a saved draft**. The file keeps all trials, including unfinished ones. Studio still opens older drawings. Drafts with multiple trials, custom trial details or words you moved or resized need a version that supports them.
 
 ## What your data needs
 

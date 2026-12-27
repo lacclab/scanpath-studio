@@ -174,7 +174,7 @@ from scanpath_studio.data import (
     TrialIdentityReport,
     adopt_source,
     assign_new,
-    check_unpacked_size,
+    check_upload_total,
     clear_frame_cache,
     count_trials,
     dataset_part_catalog,
@@ -3142,7 +3142,7 @@ def load_raw_gaze_data(
         if uploaded_raw_gaze:
             upload_key = (uploaded_raw_gaze.file_id, uploaded_raw_gaze.size)
             try:
-                check_unpacked_size([uploaded_raw_gaze])
+                check_upload_total([uploaded_raw_gaze])
                 raw_gaze_df = frame_cache(
                     "raw_gaze_upload",
                     upload_key,

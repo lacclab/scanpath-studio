@@ -254,8 +254,12 @@ class CorpusCitation:
             "DOI": self.doi,
         }
 
+    def in_text(self) -> str:
+        """``Berzak et al., 2025``: the form a sentence or a list names it by."""
+        return _short_authors(self.authors, self.year)
+
     def credit(self) -> str:
-        return f"Data: {self.name} ({_short_authors(self.authors, self.year)})."
+        return f"Data: {self.name} ({self.in_text()})."
 
 
 #: The ``format`` values ``cite`` takes, in the order the app offers them.

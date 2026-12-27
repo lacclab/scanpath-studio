@@ -1090,6 +1090,26 @@ class TestDatasetTable:
         assert at.session_state["data_source_choice"] == self.POTEC
         assert armed_dialog(at) is None
 
+    def test_a_public_dataset_is_cited_beside_its_name(self):
+        """A dataset of a public corpus names its paper; one you added, even
+        under the sample data's shown name, and the example study don't."""
+        from scanpath_studio.shared.constants import EXAMPLE_NAME
+
+        at = self._at()
+        cells = [m.value for m in at.markdown if "sps-ds-name" in str(m.value)]
+        cited = {
+            name: cite.group(1)
+            if (cite := re.search(r"sps-ds-cite.>\((.*?)\)", c))
+            else ""
+            for c in cells
+            for name in (re.search(r">([^<]*)<", c).group(1).strip(),)
+        }
+        assert cited["Sample data"] == "Berzak et al., 2025"
+        assert cited["OneStop"] == "Berzak et al., 2025"
+        assert cited["PoTeC"] == "Jakobi et al., 2025"
+        assert cited[self.NAME] == ""
+        assert cited[f"{EXAMPLE_NAME} · simulated readers"] == ""
+
     def test_a_sorted_table_opens_the_row_that_was_clicked(self):
         """The row controls are keyed by dataset, so a sort cannot shift them."""
         from scanpath_studio.ui.app import _DATASET_TABLE_SORT_KEY

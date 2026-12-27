@@ -332,6 +332,9 @@ from scanpath_studio.ui.dataset_registry import (
     sample_data_offline_hint,
 )
 from scanpath_studio.ui.dataset_setup import (
+    FONT_SNAP_KEYS,
+    FONT_SNAP_RESTORE_KEY,
+    FONT_SNAP_VALUES_KEY,
     SETUP_DEFAULTS,
     active_setup_snapshot,
     apply_dataset_values,
@@ -2110,18 +2113,6 @@ def _load_public_dataset(
         desc.markdown(f"[Home page ↗]({spec['link']})")
     return cast("tuple[pd.DataFrame, pd.DataFrame]", spec["loader"](location_host))
 
-
-#: The font controls a declared stimulus typeface overwrites, and where
-#: `seed_canvas_state` parks their pre-snap values so leaving that corpus can put
-#: them back. All are wire format (share link + saved config), which is why
-#: leaking one across a source switch outlives the session that caused it. The
-#: base size is not one: it is the axis, legend and hover text, the user's own.
-_FONT_SNAP_KEYS = (
-    "global_font_family",
-    "global_scale_text_to_boxes",
-    "global_use_stimulus_font_pt",
-)
-_FONT_SNAP_RESTORE_KEY = "_font_snap_restore"
 
 #: The raw-gaze layer's per-dataset default follows the font snap's
 #: shape: `constants.RAW_GAZE_SEEDED_FOR_KEY` records the dataset it was
@@ -6351,10 +6342,10 @@ def _snap_font_to_source(
             # back on the way out — so it is stashed as absent, and leaving the
             # corpus restores the factory value rather than the corpus' font.
             st.session_state.setdefault(
-                _FONT_SNAP_RESTORE_KEY,
+                FONT_SNAP_RESTORE_KEY,
                 {
                     key: None if key in from_link else st.session_state.get(key)
-                    for key in _FONT_SNAP_KEYS
+                    for key in FONT_SNAP_KEYS
                 },
             )
             # The base size is left alone: it is the axis, legend and hover
@@ -6367,12 +6358,12 @@ def _snap_font_to_source(
             }
             if font_css:
                 snapped["global_font_family"] = font_css
+            st.session_state[FONT_SNAP_VALUES_KEY] = snapped
             for key, value in snapped.items():
                 if key not in from_link:
                     st.session_state[key] = value
-        elif (
-            stashed := st.session_state.pop(_FONT_SNAP_RESTORE_KEY, None)
-        ) is not None:
+        elif (stashed := st.session_state.pop(FONT_SNAP_RESTORE_KEY, None)) is not None:
+            st.session_state.pop(FONT_SNAP_VALUES_KEY, None)
             for key, value in stashed.items():
                 if value is None:
                     # Absent before the snap — drop it so the `defaults` pin a

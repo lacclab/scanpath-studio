@@ -112,20 +112,41 @@ def session():
     st.session_state.clear()
 
 
-def _open(choice):
+#: Words that name the font they were shown in, as the sample's do.
+DECLARES_FONT = pd.DataFrame(
+    {
+        "participant_id": ["p"],
+        "trial_id": ["t"],
+        "stimulus_font_px": [31.5],
+        "stimulus_font_family": ["Lucida Sans Typewriter"],
+    }
+)
+
+
+def _open(choice, words=None):
     import streamlit as st
 
     from scanpath_studio.ui import app
 
     st.session_state["data_source_choice"] = choice
     empty = pd.DataFrame({"participant_id": [], "trial_id": []})
-    return app.seed_canvas_state(empty, empty, data_choice=choice)
+    words = empty if words is None else words
+    return app.seed_canvas_state(words, empty, data_choice=choice)
 
 
 def _colors(session):
     from scanpath_studio.figures.rail_settings import resolved_background_color
 
     return session["global_text_color"], resolved_background_color(session)
+
+
+def _keep_as_custom(session):
+    """Leave the figure drawn now for the Scanpath tile."""
+    from scanpath_studio.ui import controls
+
+    session[controls._QUICK_VIEW_SELECTION_KEY] = "custom"
+    controls._apply_view_preset("scanpath", built_in=True)
+    controls._active_quick_view()
 
 
 class TestTheFigure:
@@ -272,6 +293,195 @@ class TestTheFigure:
             "heatmap", keep=("global_text_color",), built_in=True
         )
         _open("Dark")
+        assert _colors(session) == ("#cccccc", "#000000")
+
+    def test_the_custom_figure_leaves_the_datasets_setup_behind(self, session):
+        """🛠️ Custom brings back the plot settings on another dataset, drawn on
+        that dataset's own screen, in its own font and colors."""
+        from scanpath_studio.shared.constants import SETUP_OVERRIDE_SESSION_KEYS
+        from scanpath_studio.ui import controls
+
+        session["_datasets"]["Dark"]["setup"].update(
+            canvas_width=1024, canvas_height=768, monitor_width_mm=300.0
+        )
+        _open(DEMO_CHOICE)
+        before = {key: session.get(key) for key in SETUP_OVERRIDE_SESSION_KEYS}
+        _open("Dark")
+        controls._apply_view_preset("scanpath", built_in=True)
+        _open("Dark")
+        controls._active_quick_view()
+        session["global_fixation_opacity"] = 0.31
+        assert controls._active_quick_view() == "custom"
+        controls._apply_view_preset("scanpath", built_in=True)
+        _open("Dark")
+        controls._active_quick_view()
+        _open(DEMO_CHOICE)
+        controls._active_quick_view()
+        controls._apply_view_preset("custom", built_in=True)
+        _open(DEMO_CHOICE)
+        after = {key: session.get(key) for key in SETUP_OVERRIDE_SESSION_KEYS}
+        assert session["global_fixation_opacity"] == 0.31
+        assert after == before
+
+    def test_the_custom_figure_keeps_its_screen_on_its_own_dataset(self, session):
+        from scanpath_studio.ui import controls
+
+        _open("Dark")
+        session["global_canvas_width"] = 1111
+        session["global_text_color"] = "#ff0000"
+        _keep_as_custom(session)
+        _open("Dark")
+        controls._apply_view_preset("custom", built_in=True)
+        assert _open("Dark")[0] == 1111
+        assert session["global_text_color"] == "#ff0000"
+
+    def test_a_visit_to_another_dataset_loses_nothing_of_the_custom_figure(
+        self, session
+    ):
+        """Back on its own dataset, the figure has the screen and font set by
+        hand there again."""
+        from scanpath_studio.ui import controls
+
+        _open("Dark")
+        session["global_canvas_width"] = 1111
+        session["global_font_family"] = "'Arial', sans-serif"
+        _keep_as_custom(session)
+        for choice in ("Plain", "Dark"):
+            _open(choice)
+            controls._active_quick_view()
+        controls._apply_view_preset("custom", built_in=True)
+        assert _open("Dark")[0] == 1111
+        assert session["global_font_family"] == "'Arial', sans-serif"
+
+    @pytest.mark.parametrize("start", ["Dark", "Plain", None])
+    def test_what_was_set_by_hand_travels_with_the_custom_figure(self, session, start):
+        """A font and colors chosen on the figure are its look, also when it was
+        set up with no dataset open or on one that is gone since."""
+        from scanpath_studio.ui import controls
+
+        if start is not None:
+            _open(start)
+        session["global_font_family"] = "'Arial', sans-serif"
+        session["global_text_color"] = "#ff0000"
+        session["global_bg_choice"] = "Gray"
+        session["global_canvas_width"] = 1111
+        _keep_as_custom(session)
+        session["_datasets"].pop(start, None)
+        _open(DEMO_CHOICE)
+        controls._active_quick_view()
+        controls._apply_view_preset("custom", built_in=True)
+        assert _open(DEMO_CHOICE)[0] != 1111
+        assert session["global_font_family"] == "'Arial', sans-serif"
+        assert _colors(session) == ("#ff0000", "#bdbdbd")
+
+    def test_the_custom_figure_takes_nothing_from_a_saved_preset(self, session):
+        """What it leaves behind is filled in by the open dataset, also while a
+        preset of other colors and text size is in force there."""
+        from scanpath_studio.ui import controls
+
+        _open("Plain")
+        session[controls.DESIGN_PRESETS_KEY] = {
+            "Slides": {
+                **controls._capture_quick_view_state(),
+                "global_text_color": "#ffffff",
+                "global_bg_choice": "Black",
+                "global_base_font_size": 44,
+            }
+        }
+        session["global_fixation_opacity"] = 0.31
+        _keep_as_custom(session)
+        controls._apply_view_preset("Slides")
+        _open(DEMO_CHOICE)
+        controls._active_quick_view()
+        assert _colors(session)[0] == "#ffffff"
+        assert controls._custom_figure_differs("Slides")
+        controls._apply_view_preset("custom", built_in=True)
+        assert _open(DEMO_CHOICE)[2] == 16
+        assert session["global_fixation_opacity"] == 0.31
+        assert _colors(session) == ("#000000", "#ffffff")
+
+    def test_a_declared_font_stays_and_one_chosen_over_it_travels(self, session):
+        """A word table that names its font opens the figure in it, which is that
+        dataset's; a font or point size set there is the user's."""
+        from scanpath_studio.ui import controls
+
+        def custom_on_plain():
+            _keep_as_custom(session)
+            _open("Plain")
+            controls._active_quick_view()
+            controls._apply_view_preset("custom", built_in=True)
+            _open("Plain")
+
+        _open("Plain")
+        plain = session["global_font_family"]
+        _open(DEMO_CHOICE, DECLARES_FONT)
+        assert session["global_font_family"] != plain
+        custom_on_plain()
+        assert session["global_font_family"] == plain
+
+        _open(DEMO_CHOICE, DECLARES_FONT)
+        session["global_font_family"] = "'Arial', sans-serif"
+        session["global_scale_text_to_boxes"] = False
+        session["global_use_stimulus_font_pt"] = True
+        session["global_stimulus_font_pt"] = 30.0
+        custom_on_plain()
+        assert session["global_font_family"] == "'Arial', sans-serif"
+        assert not session["global_scale_text_to_boxes"]
+        assert session["global_use_stimulus_font_pt"]
+
+    def test_text_sizing_set_by_hand_holds_on_a_dataset_that_declares_a_font(
+        self, session
+    ):
+        from scanpath_studio.ui import controls
+
+        _open("Plain")
+        session["global_scale_text_to_boxes"] = False
+        session["global_base_font_size"] = 40
+        _keep_as_custom(session)
+        _open(DEMO_CHOICE, DECLARES_FONT)
+        declared = session["global_font_family"]
+        controls._active_quick_view()
+        controls._apply_view_preset("custom", built_in=True)
+        assert _open(DEMO_CHOICE, DECLARES_FONT)[2] == 40
+        assert not session["global_scale_text_to_boxes"]
+        assert session["global_font_family"] == declared
+
+    def test_the_apps_own_colors_stay_out_of_another_datasets_figure(self, session):
+        """Black on white was nobody's choice on Plain, so the Custom figure made
+        there draws Dark in Dark's colors."""
+        from scanpath_studio.ui import controls
+
+        _open("Plain")
+        session["global_fixation_opacity"] = 0.31
+        _keep_as_custom(session)
+        _open("Dark")
+        controls._active_quick_view()
+        assert controls._custom_figure_differs("scanpath")
+        controls._apply_view_preset("custom", built_in=True)
+        _open("Dark")
+        assert session["global_fixation_opacity"] == 0.31
+        assert _colors(session) == ("#cccccc", "#000000")
+        # Nothing but what stayed behind is different now.
+        assert not controls._custom_figure_differs("scanpath")
+
+    def test_a_saved_preset_leaves_the_screen_alone(self, session):
+        """A preset is a look: applied on another dataset it brings its font and
+        colors, never the screen it was saved on."""
+        from scanpath_studio.ui import controls, dataset_setup
+
+        session["_datasets"]["Dark"]["setup"].update(
+            canvas_width=1024, canvas_height=768, monitor_width_mm=300.0
+        )
+        _open(DEMO_CHOICE)
+        screen = {key: session.get(key) for key in dataset_setup.SCREEN_KEYS}
+        _open("Dark")
+        session[controls.DESIGN_PRESETS_KEY] = {
+            "mine": controls._capture_quick_view_state()
+        }
+        _open(DEMO_CHOICE)
+        controls._apply_view_preset("mine")
+        _open(DEMO_CHOICE)
+        assert {key: session.get(key) for key in dataset_setup.SCREEN_KEYS} == screen
         assert _colors(session) == ("#cccccc", "#000000")
 
     def test_code_that_opens_the_app_names_a_return_to_black_on_white(self, session):

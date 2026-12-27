@@ -1489,15 +1489,15 @@ def _apply_view_preset_state(
     forget_set_aside_values(ss)
     current = ss.get(_QUICK_VIEW_SELECTION_KEY)
     if current == _CUSTOM_VIEW:
-        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
+        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_custom_figure()
     ss.pop(AUTO_REPLAY_FIXATIONS, None)
 
     if name in saved:
         preset = presets.Preset.saved(saved[name], _VIZ_WIDGET_DEFAULTS)
         selection = _design_selection(name)
     elif name == _CUSTOM_VIEW:
-        snapshot = ss.get(_QUICK_VIEW_CUSTOM_STATE)
-        preset = presets.Preset.custom(snapshot) if isinstance(snapshot, dict) else None
+        snapshot = _kept_custom_figure()
+        preset = None if snapshot is None else presets.Preset.custom(snapshot)
         selection = _CUSTOM_VIEW
     else:
         preset = presets.Preset.view(name, _VIZ_WIDGET_DEFAULTS)
@@ -1505,27 +1505,37 @@ def _apply_view_preset_state(
         _forget_raw_gaze_default(ss)
 
     if preset is not None:
+        held: Collection[str] = ()
+        if name in saved:
+            # A preset is a look: the figure stays on the screen it has.
+            screen = _figure_screen(ss)
+            preset = replace(preset, values={**preset.values, **screen})
+            held = {*saved[name], *screen}
+        elif name == _CUSTOM_VIEW:
+            held = preset.values.keys()
         preset.apply(ss)
         _drop_linked_view_params()
+        _reapply_dataset_setup(held)
     if selection != _CUSTOM_VIEW:
         ss.pop("_palette_picked", None)
         ss.pop(_PRE_ILLUSTRATION_STATE, None)
-        if name not in saved:
-            _reapply_dataset_setup()
-        else:
-            ss.pop("_canvas_seeded_for", None)
-            if "global_font_family" not in saved[name]:
-                ss.pop("_font_seeded_for", None)
 
     ss[_QUICK_VIEW_SELECTION_KEY] = selection
     # Capture the baseline once the rerun restores data-dependent defaults.
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
 
 
-def _reapply_dataset_setup() -> None:
+def _reapply_dataset_setup(held: Collection[str] = ()) -> None:
     from scanpath_studio.ui.dataset_setup import reapply_dataset_setup
 
-    reapply_dataset_setup()
+    reapply_dataset_setup(held)
+
+
+def _figure_screen(ss: Mapping[Any, Any]) -> dict[str, object]:
+    """The screen the figure is drawn on now (`dataset_setup.SCREEN_KEYS`)."""
+    from scanpath_studio.ui.dataset_setup import SCREEN_KEYS
+
+    return {key: ss[key] for key in SCREEN_KEYS if key in ss}
 
 
 def _dataset_text_color() -> str | None:
@@ -1743,7 +1753,7 @@ def _design_save_dialog() -> None:
                 key=_DESIGN_NEW_NAME_KEY,
                 placeholder="e.g. Paper figure",
                 help="Saves every plot setting on screen: layers, colors, "
-                "filters, figure and canvas.",
+                "filters and figure. The screen stays each dataset's own.",
             )
         row = st.columns(2, gap="small")
         save = row[0].form_submit_button(
@@ -1920,6 +1930,48 @@ def _capture_quick_view_state() -> dict[str, object]:
     return state
 
 
+#: In the kept Custom figure: the dataset it was drawn on, and the setup keys
+#: that were that dataset's own (`dataset_setup.setup_keys_of_dataset`).
+_CUSTOM_FIGURE_OF = "_custom_figure_of"
+
+
+def _capture_custom_figure() -> dict[str, Any]:
+    """The live plot settings as 🛠️ Custom keeps them: marked with the dataset
+    they were set on and with what in them is that dataset's own."""
+    from .data_source import current_dataset_token
+    from .dataset_setup import setup_keys_of_dataset
+
+    ss = st.session_state
+    own = setup_keys_of_dataset(ss, FIGURE_TEXT_DEFAULTS)
+    return {
+        **_capture_quick_view_state(),
+        _CUSTOM_FIGURE_OF: (current_dataset_token(ss), sorted(own)),
+    }
+
+
+def _kept_custom_figure() -> dict[str, Any] | None:
+    """The settings 🛠️ Custom brings back on the open dataset, or ``None`` when
+    none are kept. On another dataset than they were set on, what was that
+    one's own (its screen, and the font and colors nobody changed) is the open
+    dataset's instead."""
+    from .data_source import current_dataset_token
+    from .dataset_setup import opened_values
+
+    ss = st.session_state
+    snapshot = ss.get(_QUICK_VIEW_CUSTOM_STATE)
+    if not isinstance(snapshot, dict):
+        return None
+    figure = dict(snapshot)
+    dataset, own = figure.pop(_CUSTOM_FIGURE_OF, (None, ()))
+    if dataset != current_dataset_token(ss):
+        here = {**opened_values(FIGURE_TEXT_DEFAULTS), **_figure_screen(ss)}
+        for key in own:
+            figure.pop(key, None)
+            if key in here:
+                figure[key] = here[key]
+    return figure
+
+
 #: `global_*` keys that *mirror* a setting rather than hold one, so
 #: they are left out of the drift check below. The highlight-span pair is an
 #: older form of `global_critical_span_style` that a saved design can still
@@ -2013,7 +2065,7 @@ def _drift_to_custom(selected: str, applied: dict[str, Any]) -> str:
     """Drop the highlight to Custom, remembering the design it left."""
     ss = st.session_state
     ss[_QUICK_VIEW_SELECTION_KEY] = _CUSTOM_VIEW
-    ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
+    ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_custom_figure()
     ss[_QUICK_VIEW_DRIFTED_FROM] = (selected, applied)
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
     return _CUSTOM_VIEW
@@ -2176,7 +2228,7 @@ def _seed_quick_view_selection() -> str:
     selected = _initial_plot_design(current)
     ss[_QUICK_VIEW_SELECTION_KEY] = selected
     if selected == _CUSTOM_VIEW:
-        ss[_QUICK_VIEW_CUSTOM_STATE] = current
+        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_custom_figure()
     else:
         ss[_QUICK_VIEW_APPLIED_STATE] = current
     return selected
@@ -2203,7 +2255,7 @@ def _active_quick_view() -> str:
         returned = _returned_to_design()
         if returned is not None:
             return returned
-        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
+        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_custom_figure()
         return _CUSTOM_VIEW
 
     return _applied_design_highlight(str(selected))
@@ -2342,10 +2394,10 @@ def _custom_figure_differs(current: str | None) -> bool:
 
     Lit, or with no edits kept (none made yet, or the ones kept are what is
     already drawn), it has nothing to bring back, so a click explains instead."""
-    snapshot = st.session_state.get(_QUICK_VIEW_CUSTOM_STATE)
+    snapshot = _kept_custom_figure()
     return (
         current != _CUSTOM_VIEW
-        and isinstance(snapshot, dict)
+        and snapshot is not None
         and _design_drifted(snapshot, _capture_quick_view_state())
     )
 

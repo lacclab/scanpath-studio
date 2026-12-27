@@ -253,10 +253,11 @@ def eyelink_import_enabled() -> bool:
 #: answers for the memory-capped hosted demo.
 UPLOAD_MAX_SIZE_MB = 5000
 
-#: A deployment's own, lower per-file ceiling, in MB — set on the hosted
-#: demo (its Community Cloud secrets, which Streamlit loads into the environment
-#: at startup) so a visitor cannot send a multi-GB file at a ~1 GB container,
-#: while every other install keeps :data:`UPLOAD_MAX_SIZE_MB`.
+#: A deployment's own, lower ceiling, in MB, for each file and for a dataset's
+#: files together (`uploads.admit_upload`) — set on the hosted demo (its
+#: Community Cloud secrets, which Streamlit loads into the environment at
+#: startup) so a visitor cannot send more than its container can load, while
+#: every other install keeps :data:`UPLOAD_MAX_SIZE_MB`.
 UPLOAD_LIMIT_ENV = "SCANPATH_MAX_UPLOAD_MB"
 
 

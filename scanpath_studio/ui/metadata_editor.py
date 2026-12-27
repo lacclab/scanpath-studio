@@ -11,7 +11,7 @@ import streamlit as st
 
 from ..dataio import metadata as md
 from ..dataio.data import (
-    check_unpacked_size,
+    TableReadError,
     explain_read_error,
     header_only_error,
     pop_read_notes,
@@ -24,6 +24,7 @@ from ..shared.constants import UPLOAD_FILE_TYPES, plural, upload_limit_mb
 from ..shared.icons import ICONS, md_literal
 from .fields import row_label
 from .upload_ui import say_read_error, say_read_note
+from .uploads import admit_upload, upload_refused
 from .widget_model import ModelMenu, commit_pending_choice
 
 if TYPE_CHECKING:
@@ -112,10 +113,13 @@ def _read_metadata_uploads(
     handle — combined when the rows agree, dropped and reported when not.
     """
     grain = md.Grain(grain)
+    try:
+        admit_upload(md.upload_key(grain), uploads)
+    except TableReadError as exc:
+        raise _MetadataReadError(exc.name, exc) from exc
     headers = []
     for upload in uploads:
         try:
-            check_unpacked_size([upload])
             headers.append(read_table_columns(upload))
         except Exception as exc:
             raise _MetadataReadError(upload.name, exc) from exc
@@ -175,7 +179,9 @@ def _uploaded_metadata_frame(
         try:
             raw = _read_metadata_uploads(uploads, grain, mapping)
         except _MetadataReadError as exc:
-            _clear_metadata(grain)
+            # A file with no room left leaves the attached table as it was.
+            if not upload_refused(md.upload_key(grain)):
+                _clear_metadata(grain)
             exc.say()
             return None
         st.session_state[grain.raw_key] = raw

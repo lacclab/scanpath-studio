@@ -6144,7 +6144,7 @@ def _read_zipped_table(
 # does not come back by itself. Above this size — unzipped, since that
 # is what gets read — the wizard warns and asks for an explicit opt-in before
 # parsing. A deployment's own upload limit is the hard stop
-# (`check_unpacked_size`).
+# (`check_upload_total`).
 UPLOAD_SIZE_WARN_BYTES = 25 * 1024 * 1024
 
 
@@ -6179,32 +6179,33 @@ def uploaded_files_total_bytes(uploaded: object) -> int:
     return sum(unpacked_bytes(f) for f in files)
 
 
-def oversized_when_unpacked(upload: object) -> bool:
-    """Whether a zip unpacks past the deployment's upload limit
-    (`constants.upload_limit_mb`); never, where none is set. Any other file is
-    the browser's to hold to the limit, and it counts a megabyte its own way."""
+def check_upload_total(files: Sequence[object], *, held: int = 0) -> None:
+    """Refuse ``files`` that don't fit, unzipped, in the deployment's upload
+    limit (`constants.upload_limit_mb`) beside the ``held`` bytes of the
+    dataset's other files.
+
+    The browser holds each file to that limit as sent, so without this several
+    files, or one small zip, carry in many times over it. Some browsers count a
+    megabyte as 1024² bytes, so that is the size here: a file the upload box
+    accepted on its own is never refused."""
     limit = upload_limit_mb()
-    return (
-        limit is not None
-        and str(getattr(upload, "name", "")).lower().endswith(".zip")
-        and unpacked_bytes(upload) > limit * BYTES_PER_MB
+    size = held + sum(map(unpacked_bytes, files))
+    if limit is None or size <= limit * 1024**2:
+        return
+    total = math.ceil(size / BYTES_PER_MB)
+    alone = len(files) == 1 and not held
+    raise TableReadError(
+        ", ".join(str(getattr(f, "name", "the file")) for f in files),
+        (
+            f"unzips to {total} MB"
+            if alone
+            else f"can't be added: this dataset's files would come to {total} MB "
+            "unzipped"
+        )
+        + f", over this server's limit of {limit} MB for a dataset",
+        "Upload a subset, such as a few participants, or use the desktop "
+        "app or `pip install scanpath-studio` for all of it.",
     )
-
-
-def check_unpacked_size(files: Sequence[object]) -> None:
-    """Refuse a zip that unpacks past the deployment's upload limit.
-
-    The browser holds each file to that limit as sent, so without this a small
-    zip carries in a table many times over it."""
-    for upload in files:
-        if oversized_when_unpacked(upload):
-            raise TableReadError(
-                str(getattr(upload, "name", "the file")),
-                f"unzips to {math.ceil(unpacked_bytes(upload) / BYTES_PER_MB)} MB, over "
-                f"this server's limit of {upload_limit_mb()} MB per file",
-                "Upload a subset, such as a few participants, or use the desktop "
-                "app or `pip install scanpath-studio` for the whole file.",
-            )
 
 
 def upload_exceeds_limit(

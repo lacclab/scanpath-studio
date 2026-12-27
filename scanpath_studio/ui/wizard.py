@@ -472,12 +472,12 @@ WIZARD_IMAGES_PATTERN_KEY = "wizard_stimulus_pattern"
 
 
 def upload_types_note() -> str:
-    """The formats a table upload takes and the per-file limit, as one sentence."""
-    # A server that sets its own limit counts a zip by what it unpacks to.
-    counted = ", counted unzipped" if upload_limit_mb() is not None else ""
+    """The formats a table upload takes and the upload limit, as one sentence."""
+    # A server that sets its own limit holds a dataset's files to it together.
+    scope = "per file" if upload_limit_mb() is None else "per dataset, unzipped"
     return (
         ", ".join(t.upper() for t in uploads.UPLOAD_TYPES)
-        + f". Up to {upload_limit_label()} per file{counted}."
+        + f". Up to {upload_limit_label()} {scope}."
     )
 
 

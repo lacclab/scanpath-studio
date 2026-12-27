@@ -12,8 +12,7 @@ import pytest
 from scanpath_studio.dataio.data import (
     UPLOAD_SIZE_WARN_BYTES,
     TableReadError,
-    check_unpacked_size,
-    oversized_when_unpacked,
+    check_upload_total,
     unpacked_bytes,
     upload_exceeds_limit,
     uploaded_files_total_bytes,
@@ -111,11 +110,11 @@ def test_a_zip_with_an_unreadable_member_name_counts_as_its_own_size():
     assert unpacked_bytes(upload) == len(data)
 
 
-def test_only_a_zip_is_held_to_the_limit_here(monkeypatch):
+def test_a_file_the_browser_accepted_is_not_refused(monkeypatch):
     """The browser already held a plain file to it, counting a megabyte as
     1024² bytes on Windows; refusing it again would refuse an accepted file."""
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
-    check_unpacked_size([_NamedUpload("fix.csv", _table(1.04))])
+    check_upload_total([_NamedUpload("fix.csv", _table(1.04))])
 
 
 def test_a_metadata_table_refuses_a_zip_over_the_limit(monkeypatch):
@@ -132,13 +131,26 @@ def test_a_metadata_table_refuses_a_zip_over_the_limit(monkeypatch):
 def test_a_zip_over_the_servers_limit_is_refused(monkeypatch):
     upload = _ZipUpload({"a.csv": _table(1.9)})
     monkeypatch.delenv(UPLOAD_LIMIT_ENV, raising=False)
-    check_unpacked_size([upload])  # no limit set: every install but a capped host
+    check_upload_total([upload])  # no limit set: every install but a capped host
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "3")
-    check_unpacked_size([upload])
+    check_upload_total([upload])
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
-    assert oversized_when_unpacked(upload)
-    with pytest.raises(TableReadError, match=r"unzips to 2 MB, over .* 1 MB per file"):
-        check_unpacked_size([_FakeUpload(10), upload])
+    with pytest.raises(TableReadError, match=r"unzips to 2 MB, over .* 1 MB for a"):
+        check_upload_total([upload])
+
+
+def test_the_files_of_a_dataset_share_the_limit(monkeypatch):
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "2")
+    files = [_FakeUpload(1_000_000), _FakeUpload(900_000)]
+    check_upload_total(files)
+    with pytest.raises(
+        TableReadError, match=r"files would come to 3 MB unzipped, over"
+    ):
+        check_upload_total([*files, _FakeUpload(900_000)])
+    with pytest.raises(
+        TableReadError, match=r"files would come to 3 MB unzipped, over"
+    ):
+        check_upload_total(files, held=900_000)
 
 
 def test_the_wizard_says_a_capped_server_counts_zips_unzipped(monkeypatch):
@@ -147,7 +159,7 @@ def test_the_wizard_says_a_capped_server_counts_zips_unzipped(monkeypatch):
     monkeypatch.delenv(UPLOAD_LIMIT_ENV, raising=False)
     assert upload_types_note().endswith("per file.")
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "100")
-    assert upload_types_note().endswith("Up to 100MB per file, counted unzipped.")
+    assert upload_types_note().endswith("Up to 100MB per dataset, unzipped.")
 
 
 # --- the guard is a *hosted-demo* guard ---------------------------------------
@@ -220,11 +232,11 @@ def test_an_upload_box_refuses_a_zip_over_the_limit(monkeypatch, local):
         at.file_uploader[0].set_value(("fixations.zip", data, "application/zip")).run()
         assert not at.exception, at.exception
 
-    upload(30.5)
+    upload(32.5)
     assert at.session_state["_rows"] == 0
     assert not at.warning and not at.checkbox
     (error,) = at.error
-    assert "unzips to 31 MB" in error.value and "limit of 30 MB" in error.value
+    assert "unzips to 33 MB" in error.value and "limit of 30 MB" in error.value
 
     upload(28)
     assert not at.error

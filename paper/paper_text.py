@@ -4,11 +4,13 @@ Reproduces the text comparison in the manuscript's Technical Validation section,
 the paragraph screens of the 36 OneStop trials of the sample data. For every trial,
 the script
 
-1. draws only the text of the paragraph with Scanpath Studio and saves it as an image
-   of the same size as the participants' screen,
-2. takes the brightness of every pixel, from 0 (black) to 1 (white), in this image and
-   in the experiment's image of the same paragraph,
-3. computes the mean absolute difference between the two, over all pixels.
+1. loads the image of the paragraph that the participant saw,
+2. draws the text of the same paragraph with Scanpath Studio, at the same size,
+3. compares the two images pixel by pixel, with two measures:
+   - the F-measure of the text pixels: 1 if exactly the same pixels are black, 0 if
+     no black pixel is shared. White pixels, which are most of a screen, don't count.
+   - the mean absolute difference in brightness over all pixels, where 0 is no
+     difference and 1 is the difference between black and white.
 
 For scale, it also compares every drawn text with the images of the other paragraphs.
 
@@ -37,16 +39,16 @@ def brightness(image: Image.Image) -> np.ndarray:
     return np.asarray(image.convert("L"), dtype=np.float32) / 255
 
 
-def shown_text(path: str, x: float, y: float) -> np.ndarray:
-    """The experiment's image of a paragraph, at its place on the white screen."""
+def load_shown_text(path: str, x: float, y: float) -> np.ndarray:
+    """The screen a participant saw: the paragraph's image at (x, y) on white."""
     screen = Image.new("RGB", (WIDTH, HEIGHT), "white")
     with Image.open(SAMPLE_DATA / path) as image:
         screen.paste(image.convert("RGB"), (int(x), int(y)))
     return brightness(screen)
 
 
-def drawn_text(data: sps.ScanpathData, participant: str, trial: str) -> np.ndarray:
-    """The same paragraph drawn by Scanpath Studio, with everything but text hidden."""
+def draw_text(data: sps.ScanpathData, participant: str, trial: str) -> np.ndarray:
+    """The same screen drawn by Scanpath Studio, with everything but text hidden."""
     figure = sps.plot_scanpath(
         data.words,
         data.fixations,
@@ -54,47 +56,66 @@ def drawn_text(data: sps.ScanpathData, participant: str, trial: str) -> np.ndarr
         trial=trial,
         screen="Paragraph",
         canvas_size=(WIDTH, HEIGHT),
-        show_words=False,  # the boxes around the words, not their text
+        show_word_labels=True,  # the text
+        show_words=False,  # the boxes around the words
         show_fixations=False,
         show_saccades=False,
         show_plot_frame=False,
     )
     path = OUTPUT / f"{trial}.png"
-    # The figure is smaller than the screen, so enlarge it, text included.
+    # A figure measures 960 x 540 units, with its text sized to match. This scale draws
+    # it with one pixel for every pixel of the screen, and the text at its exact size.
     sps.save_figure(figure, path, scale=WIDTH / figure.layout.width)
     with Image.open(path) as image:
         assert image.size == (WIDTH, HEIGHT), "the image has the screen's size"
         return brightness(image)
 
 
-def difference(shown: np.ndarray, drawn: np.ndarray) -> float:
-    """The mean absolute difference in brightness, over all pixels."""
+def f_measure(shown: np.ndarray, drawn: np.ndarray) -> float:
+    """How well the text pixels of the two images match, from 0 to 1."""
+    shown_text = shown < 0.5  # a text pixel is closer to black than to white
+    drawn_text = drawn < 0.5
+    shared = (shown_text & drawn_text).sum()
+    precision = shared / drawn_text.sum()  # how much of the drawn text was shown
+    recall = shared / shown_text.sum()  # how much of the shown text was drawn
+    return 2 * precision * recall / (precision + recall)
+
+
+def brightness_difference(shown: np.ndarray, drawn: np.ndarray) -> float:
+    """The mean absolute difference in brightness over all pixels, from 0 to 1."""
     return float(np.abs(shown - drawn).mean())
 
 
 def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     data = sps.load_sample_data()
+
+    # The report has one row per word. All rows of a trial name the same image.
     words = pd.read_csv(SAMPLE_DATA / "ia.csv")
-    # Every word of a trial names the trial's image and its place on the screen.
     trials = words[words["part"] == "Paragraph"].drop_duplicates("unique_trial_id")
-    places = trials[["image_path", "image_x", "image_y"]].drop_duplicates()
-    shown = {
-        path: shown_text(path, x, y) for path, x, y in places.itertuples(index=False)
+    paragraphs = trials.drop_duplicates("image_path")
+    shown_texts = {
+        paragraph.image_path: load_shown_text(
+            paragraph.image_path, paragraph.image_x, paragraph.image_y
+        )
+        for paragraph in paragraphs.itertuples()
     }
 
-    same_paragraph, other_paragraphs = [], []
-    columns = ["participant_id", "unique_trial_id", "image_path"]
-    for participant, trial, path in trials[columns].itertuples(index=False):
-        drawn = drawn_text(data, participant, trial)
-        for shown_path, image in shown.items():
-            result = same_paragraph if shown_path == path else other_paragraphs
-            result.append(difference(image, drawn))
+    results = []
+    for trial in trials.itertuples():
+        drawn = draw_text(data, trial.participant_id, trial.unique_trial_id)
+        for image_path, shown in shown_texts.items():
+            same = image_path == trial.image_path
+            results.append(
+                {
+                    "compared with": "same paragraph" if same else "other paragraphs",
+                    "F-measure": f_measure(shown, drawn),
+                    "brightness difference": brightness_difference(shown, drawn),
+                }
+            )
 
-    print(f"{len(trials)} paragraph screens, {len(shown)} paragraphs")
-    print("Mean difference in brightness, from white (0%) to black (100%)")
-    print(f"  with the image of the same paragraph: {np.mean(same_paragraph):.1%}")
-    print(f"  with images of other paragraphs: {np.mean(other_paragraphs):.1%}")
+    print(f"{len(trials)} paragraph screens, {len(paragraphs)} paragraphs. Means:")
+    print(pd.DataFrame(results).groupby("compared with").mean().round(3))
 
 
 if __name__ == "__main__":

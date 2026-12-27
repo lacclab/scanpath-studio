@@ -190,29 +190,36 @@ def test_paper_text_is_closest_to_the_image_of_its_own_paragraph(tmp_path, monke
     words = pd.read_csv(check.SAMPLE_DATA / "ia.csv")
     trials = words[words["part"] == "Paragraph"].drop_duplicates("image_path")
     own, other = (
-        check.shown_text(*place)
+        check.load_shown_text(*place)
         for place in trials[["image_path", "image_x", "image_y"]]
         .head(2)
         .itertuples(index=False)
     )
-    drawn = check.drawn_text(
+    drawn = check.draw_text(
         data, *trials[["participant_id", "unique_trial_id"]].iloc[0]
     )
     assert own.shape == drawn.shape == (check.HEIGHT, check.WIDTH)
-    assert 0 < check.difference(own, drawn) < check.difference(other, drawn) / 2
+    difference, f_measure = check.brightness_difference, check.f_measure
+    assert 0 < difference(own, drawn) < difference(other, drawn) / 2
+    assert 1 > f_measure(own, drawn) > 2 * f_measure(other, drawn)
 
 
-def test_paper_text_measures_the_mean_difference_in_brightness():
+def test_paper_text_measures_on_images_with_known_answers():
     from paper import paper_text as check
 
-    white, black = (
-        check.brightness(Image.new("RGB", (4, 2), c)) for c in ("white", "black")
-    )
-    assert check.difference(white, white) == 0
-    assert check.difference(white, black) == 1
-    half = white.copy()
-    half[0] = 0
-    assert check.difference(white, half) == 0.5
+    def picture(*text_pixels):
+        image = Image.new("RGB", (4, 2), "white")
+        for pixel in text_pixels:
+            image.putpixel(pixel, (0, 0, 0))
+        return check.brightness(image)
+
+    text = picture((0, 0), (1, 0))
+    assert check.f_measure(text, text) == 1
+    assert check.brightness_difference(text, text) == 0
+    # Three pixels drawn, one of the two shown: precision 1/3, recall 1/2.
+    drawn = picture((1, 0), (2, 0), (3, 0))
+    assert check.f_measure(text, drawn) == pytest.approx(0.4)
+    assert check.brightness_difference(text, drawn) == pytest.approx(3 / 8)
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

@@ -31,7 +31,6 @@ from ..shared.constants import (
     AUTHOR_CHOICE,
     BUILTIN_SHOWN_NAMES,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     ONESTOP_CHOICE,
@@ -675,9 +674,11 @@ AUTHORING_LINK_SOURCES = {
 #: them from a link as they are, and Share writes the same tokens.
 BUILTIN_LINK_SOURCES = {
     "demo": DEMO_CHOICE,
-    "example": EXAMPLE_CHOICE,
     "synthetic": SYNTHETIC_CHOICE,
 }
+#: ``?source=`` tokens of datasets the app no longer has, and their names:
+#: a link that names one says so (`app._linked_source_choice`).
+REMOVED_LINK_SOURCES = {"example": "Example study"}
 SHAREABLE_SOURCES = {
     **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
     **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},

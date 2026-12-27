@@ -1,0 +1,1 @@
+Draw this reading and the drawing editor's starting point now use the paragraph readings of the sample data, in the lines the reader saw; in Python it is `sample_reading_draft` (was `example_reading_draft`) and on the command line `scanpath-studio draft --sample PARTICIPANT TRIAL` (was `--example`).

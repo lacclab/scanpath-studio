@@ -48,7 +48,6 @@ from .dataio.selection import read_names
 from .figures.code_snippet import (
     FIELD_FLAGS,
     SOURCE_DEMO,
-    SOURCE_EXAMPLE,
     SOURCE_MULTIPLEYE,
     SnippetSource,
     field_flag,
@@ -110,7 +109,6 @@ from .figures.figure_style import (
 from .figures.settings_kinds import HEX_COLOR
 from .shared.constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
-    EXAMPLE_NAME,
     SAMPLE_DATA_NAME,
     drift_correction_enabled,
     eyelink_import_enabled,
@@ -745,17 +743,18 @@ def _own_file_flag(args: argparse.Namespace) -> str | None:
     )
 
 
-def _refuse_builtin_derive(args: argparse.Namespace, builtin: str | None) -> None:
-    """Refuse a flag that reads your own files beside a bundled dataset, and
+def _refuse_sample_derive(args: argparse.Namespace) -> None:
+    """Refuse a flag that reads your own files beside the sample data, and
     ``--merge-character-boxes`` without ``--words``: either would change
     nothing, silently. ``--derive`` and ``--setup-file`` still serve your own
     ``--raw-gaze``."""
     flag = _own_file_flag(args)
     if flag is None:
         return
-    bundled = getattr(args, "sample", False) or getattr(args, "example", False)
-    if bundled and (not args.raw_gaze or flag == "--merge-character-boxes"):
-        raise SystemExit(f"{builtin} has no files of your own for {flag} to read.")
+    if getattr(args, "sample", False) and (
+        not args.raw_gaze or flag == "--merge-character-boxes"
+    ):
+        raise SystemExit(f"--sample has no files of your own for {flag} to read.")
     if args.merge_character_boxes and not args.words:
         raise SystemExit(
             "--merge-character-boxes merges the boxes of the --words table; "
@@ -1146,13 +1145,6 @@ def launch_app(extra_args: list[str]) -> None:
         sys.exit(stcli.main())
 
 
-#: What `--example` loads, as each command's help says it.
-_EXAMPLE_HELP = (
-    "Use the example study: generated readings by 6 fictional readers of 4 "
-    "short texts (one in Hebrew), each a passage screen and a question screen"
-)
-
-
 def _render_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio render",
@@ -1168,8 +1160,7 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Draw the view saved by Share → Settings file or plot_config.json in an export bundle. Explicit flags override the saved view.",
     )
     src = parser.add_argument_group(
-        "input (your own tables, the sample data, the example study, or a public "
-        "dataset)"
+        "input (your own tables, the sample data, or a public dataset)"
     )
     _add_input_flags(src)
     _add_experimental_input_flags(src)
@@ -1215,11 +1206,6 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
         help="Use the sample data, from OneStop: 2 participants, 12 trials each, "
         "every screen of a trial from title to feedback (--list-trials shows "
         "them; --screen picks one). The first use downloads it (about 7 MB).",
-    )
-    src.add_argument(
-        "--example",
-        action="store_true",
-        help=_EXAMPLE_HELP + " (--list-trials shows them; --screen picks one).",
     )
     src.add_argument(
         "--authoring",
@@ -1688,7 +1674,7 @@ def _add_screen_flags(viz: argparse._ArgumentGroup) -> None:
         "--canvas",
         metavar="WxH",
         help="Screen size in px, e.g. 2560x1440 (default: the dataset's own "
-        "screen size for --sample, --example, --authoring and the public "
+        "screen size for --sample, --authoring and the public "
         "datasets, "
         + (
             "the session set's own monitor for --multipleye, "
@@ -1840,19 +1826,12 @@ def _add_raw_gaze_flags(viz: argparse._ArgumentGroup) -> None:
     _add_switch(
         viz,
         "show_raw_gaze",
-        "Draw the raw gaze samples supplied with --raw-gaze, --sample-raw-gaze "
-        "or --example-raw-gaze.",
+        "Draw the raw gaze samples supplied with --raw-gaze or --sample-raw-gaze.",
     )
     viz.add_argument(
         "--sample-raw-gaze",
         action="store_true",
         help="With --sample, draw the recorded EyeLink gaze samples for the selected reading.",
-    )
-    viz.add_argument(
-        "--example-raw-gaze",
-        action="store_true",
-        help="With --example, draw the generated 500 Hz gaze samples for the "
-        "selected reading.",
     )
     viz.add_argument(
         "--raw-gaze-schema",
@@ -3225,7 +3204,7 @@ _IMPLIED_FLAGS = {
     "show_connectors": ("--drift-connectors",),
     "connector_y": ("--drift-connectors",),
     "illustration_reasons": ("--illustration",),
-    "raw_gaze": ("--sample-raw-gaze", "--example-raw-gaze"),
+    "raw_gaze": ("--sample-raw-gaze",),
 }
 
 
@@ -3399,11 +3378,8 @@ def _snippet_data_source(args: argparse.Namespace) -> SnippetSource:
         return source
     if args.words or args.fixations:
         return _files_snippet_source(args)
-    if args.example:
-        return cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label=EXAMPLE_NAME)
     if args.raw_gaze and not args.sample:
-        # --raw-gaze as the only input (--example returned above) — the
-        # samples are the dataset.
+        # --raw-gaze as the only input — the samples are the dataset.
         return cs.SnippetSource(
             kind=cs.SOURCE_RAW_GAZE,
             label="raw gaze",
@@ -4030,7 +4006,7 @@ def _saved_view_defaults(
         drift_correction=view.drift_correction,
         drift_connectors=view.drift_connectors,
     )
-    defaults.update(_saved_builtin_defaults(args, view))
+    defaults.update(_saved_sample_defaults(args, view))
     for name, window in (
         ("fix_index_range", view.fix_index_range),
         ("compare_fix_index_range", view.fix_index_range_b),
@@ -4087,37 +4063,11 @@ def _drop_compared_datasets(args: argparse.Namespace) -> None:
             setattr(args, f"{option}{suffix}", None)
 
 
-#: The built-in datasets a settings file can name and `render` loads itself:
-#: the name the file records → the input flag and its raw-gaze flag's dest.
-#: Each built-in's input flag and its raw-gaze flag.
-_BUILTIN_INPUT_FLAGS = (("sample", "sample_raw_gaze"), ("example", "example_raw_gaze"))
-
-
-def _saved_builtin_defaults(
+def _saved_sample_defaults(
     args: argparse.Namespace, view: SavedView
 ) -> dict[str, bool]:
-    """The input a settings file saved on a built-in dataset implies, when no
-    other input is given, and its raw gaze when the saved view draws it.
-
-    A file may record the example study by the name the list shows, which a
-    dataset saved on this computer can also hold (the store keeps a dataset's
-    name even where a built-in shows the same one). That file is taken to be
-    the saved dataset's, as the app's annotations take the name, so render asks
-    for its tables rather than draw the example."""
-    flags = (
-        ("sample", "sample_raw_gaze")
-        if view.sample
-        else ("example", "example_raw_gaze")
-        if view.example
-        else None
-    )
-    if not view.example and view.dataset_name.casefold() == EXAMPLE_NAME.casefold():
-        print(
-            f"--settings: {view.dataset_name!r} is a dataset saved on this computer, "
-            "so the file is read as that dataset's: give its tables, or --example "
-            "for the built-in example study.",
-            file=sys.stderr,
-        )
+    """The ``--sample`` a settings file saved on the sample data implies, when
+    no other input is given, and its raw gaze when the saved view draws it."""
     given = (
         args.words,
         args.fixations,
@@ -4127,19 +4077,17 @@ def _saved_builtin_defaults(
         args.multipleye,
         args.eyelink_study,
         args.sample,
-        args.example,
     )
     defaults: dict[str, bool] = {}
-    if flags is not None and not any(given):
-        defaults[flags[0]] = True
-    for source, samples in _BUILTIN_INPUT_FLAGS:
-        if (
-            (getattr(args, source) or defaults.get(source))
-            and view.settings.get("show_raw_gaze")
-            and not args.raw_gaze
-            and args.show_raw_gaze is not False
-        ):
-            defaults[samples] = True
+    if view.sample and not any(given):
+        defaults["sample"] = True
+    if (
+        (args.sample or defaults.get("sample"))
+        and view.settings.get("show_raw_gaze")
+        and not args.raw_gaze
+        and args.show_raw_gaze is not False
+    ):
+        defaults["sample_raw_gaze"] = True
     return defaults
 
 
@@ -4160,17 +4108,6 @@ def _render_sample(_args: argparse.Namespace) -> _RenderTables:
         raise SystemExit(str(exc)) from None
     words, fixations = data
     return words, fixations, dict(data.column_names), source_canvas(SOURCE_DEMO)
-
-
-def _render_example(_args: argparse.Namespace) -> _RenderTables:
-    from . import api
-
-    try:
-        data = api.load_example_data(names="canonical")
-    except FileNotFoundError as exc:
-        raise SystemExit(str(exc)) from None
-    words, fixations = data
-    return words, fixations, dict(data.column_names), source_canvas(SOURCE_EXAMPLE)
 
 
 def _render_authoring(args: argparse.Namespace) -> _RenderTables:
@@ -4293,7 +4230,6 @@ def _render_own_tables(
 #: first one set wins, else the user's own tables.
 _RENDER_SOURCES = (
     ("sample", _render_sample),
-    ("example", _render_example),
     ("authoring", _render_authoring),
     *(
         (corpus.key, functools.partial(_render_corpus, corpus=corpus))
@@ -4387,7 +4323,6 @@ def _parse_render(argv: list[str]) -> _RenderRun:
     parser = _render_parser()
     args, saved_view = _saved_render_args(parser, argv)
     args.sample_raw_gaze = _use_sample_gaze(args)
-    args.example_raw_gaze = _use_example_gaze(args)
     args.compare_ids = _comparison_ids(args)
     args.compare_extras = _comparison_extras(args)
     mode = Mode.from_flags(animate=args.animate, compare=args.compare_ids is not None)
@@ -4415,9 +4350,8 @@ def _check_render_flags(
     _check_render_input_choice(args)
     word_schema = _parse_schema_arg(args.word_schema, "--word-schema")
     fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
-    # Raw gaze is a third table, from a file or — for the demo and the
-    # example study — the bundled one. Checked before the load, like the two
-    # schemas above.
+    # Raw gaze is a third table, from a file or, for the sample data, its own
+    # one. Checked before the load, like the two schemas above.
     _check_bundled_raw_gaze(args)
     _warn_unused_raw_gaze_switch(args, run.saved_view)
     _check_compare_tables(args, run.mode)
@@ -4440,7 +4374,6 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
     manifest beside the table it describes."""
     corpus_inputs = [
         args.sample,
-        args.example,
         bool(args.authoring),
         *map(bool, _corpus_folders(args)),
         bool(args.multipleye),
@@ -4455,7 +4388,6 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
     if sum([*corpus_inputs, own_tables]) != 1:
         inputs = [
             "--sample",
-            "--example",
             "--authoring PATH",
             *(f"--{corpus.key} DIR" for corpus in CORPORA),
             *(["--multipleye DIR"] if multipleye_format_enabled() else []),
@@ -5522,7 +5454,7 @@ def analyze(argv: list[str]) -> None:
 
     from . import api
 
-    _refuse_builtin_derive(args, None)
+    _refuse_sample_derive(args)
     manifest = _trial_parts_manifest(args.trial_parts_manifest)
     try:
         words, fixations = api.load_scanpath_data(
@@ -5628,7 +5560,6 @@ def _texts_parser() -> argparse.ArgumentParser:
     )
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--sample", action="store_true", help="Use the sample data.")
-    source.add_argument("--example", action="store_true", help="Use the example study.")
     source.add_argument("--words", nargs="+", help="Words table(s), as for render.")
     parser.add_argument(
         "--fixations", nargs="+", help="Fixations table(s), as for render."
@@ -5663,17 +5594,14 @@ def texts(argv: list[str]) -> None:
     args = _texts_parser().parse_args(argv)
     from . import api
 
-    builtin = "--sample" if args.sample else "--example" if args.example else None
-    _refuse_builtin_derive(args, builtin)
-    if builtin and args.fixations:
-        raise SystemExit(f"{builtin} uses the bundled tables. Pass --words instead.")
+    _refuse_sample_derive(args)
+    if args.sample and args.fixations:
+        raise SystemExit("--sample uses the bundled tables. Pass --words instead.")
     if args.words and not args.fixations:
         raise SystemExit("--words needs --fixations too.")
     try:
         if args.sample:
             words, fixations = api.load_sample_data()
-        elif args.example:
-            words, fixations = api.load_example_data()
         else:
             words, fixations = api.load_scanpath_data(
                 args.words,
@@ -5725,7 +5653,6 @@ def _recipe_parser() -> argparse.ArgumentParser:
     )
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--sample", action="store_true", help="Use the sample data.")
-    source.add_argument("--example", action="store_true", help="Use the example study.")
     source.add_argument("--words", nargs="+", help="Original Words table(s).")
     parser.add_argument("--fixations", nargs="+", help="Original Fixations table(s).")
     parser.add_argument(
@@ -5773,9 +5700,6 @@ def _add_recipe_compare_flags(parser: argparse.ArgumentParser) -> None:
         "--compare-sample", action="store_true", help="It is the sample data."
     )
     source.add_argument(
-        "--compare-example", action="store_true", help="It is the example study."
-    )
-    source.add_argument(
         "--compare-words", nargs="+", metavar="FILE", help="Its Words table(s)."
     )
     other.add_argument(
@@ -5797,8 +5721,8 @@ def _add_recipe_compare_flags(parser: argparse.ArgumentParser) -> None:
 
 
 def _input_tables(args: argparse.Namespace) -> tuple[Any, Any, Any]:
-    """The Words, Fixations and raw gaze a command reads: a built-in
-    dataset's own tables (``--sample``, ``--example``), or the paths given.
+    """The Words, Fixations and raw gaze a command reads: the sample data's
+    own tables (``--sample``), or the paths given.
     ``--sample`` downloads the sample data on first use."""
     from .dataio import data
 
@@ -5810,28 +5734,24 @@ def _input_tables(args: argparse.Namespace) -> tuple[Any, Any, Any]:
         except OSError as exc:
             raise SystemExit(str(exc)) from None
         return (*data.read_sample_tables(sample), data.read_sample_raw_gaze(sample))
-    if args.example:
-        from .dataio import example_study
-
-        return example_study.read_tables()
     return args.words, args.fixations, args.raw_gaze
 
 
 def _draft_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="scanpath-studio draft",
-        description="Write a drawing draft: an Example study reading's passage "
+        description="Write a drawing draft: a Sample data reading's paragraph "
         "and fixations, as the app's Draw a scanpath editor saves it. Edit it, "
         "render it with `render --authoring`, or open it in the app with Load a "
         "saved draft.",
     )
     parser.add_argument(
-        "--example",
+        "--sample",
         nargs=2,
         metavar=("PARTICIPANT", "TRIAL"),
         required=True,
-        help="The Example study reading: a reader p01 to p06 and a text "
-        "(ferry, bees, maps or fisherman).",
+        help="The Sample data reading, as `render --sample --list-trials` names "
+        "it. The first use downloads the data (about 7 MB).",
     )
     parser.add_argument(
         "-o",
@@ -5843,13 +5763,13 @@ def _draft_parser() -> argparse.ArgumentParser:
 
 
 def draft(argv: list[str]) -> None:
-    """Write an Example study reading's drawing draft (`api.example_reading_draft`)."""
+    """Write a Sample data reading's drawing draft (`api.sample_reading_draft`)."""
     args = _draft_parser().parse_args(argv)
     from . import api
 
     try:
-        document = api.example_reading_draft(*args.example)
-    except ValueError as exc:
+        document = api.sample_reading_draft(*args.sample)
+    except (OSError, ValueError) as exc:
         raise SystemExit(str(exc)) from None
     if args.output:
         Path(args.output).write_text(document + "\n", encoding="utf-8")
@@ -5861,8 +5781,7 @@ def draft(argv: list[str]) -> None:
 def recipe(argv: list[str]) -> None:
     """Rerun a cohort profile using the same inputs as its author."""
     args = _recipe_parser().parse_args(argv)
-    builtin = "--sample" if args.sample else "--example" if args.example else None
-    if builtin and any(
+    if args.sample and any(
         (
             args.fixations,
             args.raw_gaze,
@@ -5874,7 +5793,7 @@ def recipe(argv: list[str]) -> None:
         )
     ):
         raise SystemExit(
-            f"{builtin} uses the bundled tables and their mappings. Pass --words "
+            "--sample uses the bundled tables and their mappings. Pass --words "
             "to use your own."
         )
     from . import api
@@ -5921,20 +5840,20 @@ def _recipe_compared_dataset(
     ``--compare-*`` flags, or ``None`` for a recipe that compares none."""
     from .analysis.analysis_recipe import compared_dataset_names, load_recipe_sources
 
-    given = args.compare_sample or args.compare_example or args.compare_words
+    given = args.compare_sample or args.compare_words
     if not given:
         for flag in ("compare_fixations", "compare_word_schema", "compare_fix_schema"):
             if getattr(args, flag):
                 raise SystemExit(
-                    f"--{flag.replace('_', '-')} needs --compare-words, "
-                    "--compare-sample or --compare-example."
+                    f"--{flag.replace('_', '-')} needs --compare-words or "
+                    "--compare-sample."
                 )
-    if (args.compare_sample or args.compare_example) and (
+    if args.compare_sample and (
         args.compare_fixations or args.compare_word_schema or args.compare_fix_schema
     ):
         raise SystemExit(
-            "--compare-sample and --compare-example use the bundled tables and "
-            "their mappings. Pass --compare-words to use your own."
+            "--compare-sample uses the bundled tables and their mappings. "
+            "Pass --compare-words to use your own."
         )
     try:
         names = compared_dataset_names(saved)
@@ -5954,14 +5873,13 @@ def _recipe_compared_dataset(
     if not given:
         raise SystemExit(
             f"This recipe compares the dataset {names[0]!r} too. Give its tables "
-            "with --compare-words and --compare-fixations, or --compare-sample "
-            "or --compare-example."
+            "with --compare-words and --compare-fixations, or "
+            "--compare-sample."
         )
     entry = next(iter(saved.get("compared_datasets") or []), {})
     words, fixations, _raw = _input_tables(
         argparse.Namespace(
             sample=args.compare_sample,
-            example=args.compare_example,
             words=args.compare_words,
             fixations=args.compare_fixations,
             raw_gaze=None,
@@ -6396,7 +6314,7 @@ def add(argv: list[str]) -> None:
     fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
     raw_gaze_schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
     canvas = _parse_canvas(args.canvas)
-    _refuse_builtin_derive(args, None)
+    _refuse_sample_derive(args)
 
     from . import api
 
@@ -6660,7 +6578,6 @@ _OPEN_SKIPPED_FLAGS = frozenset(
         "raw_gaze",
         "raw_gaze_schema",
         "sample_raw_gaze",
-        "example_raw_gaze",
         "scale",
         "separable_layers",
         "stimulus_image",
@@ -6931,7 +6848,6 @@ _EXPORT_INPUT_FLAGS = (
     "raw_gaze",
     "raw_gaze_schema",
     "sample_raw_gaze",
-    "example_raw_gaze",
     "canvas",
     "font_size",
     "font_family",
@@ -7015,10 +6931,9 @@ def _export_parser() -> argparse.ArgumentParser:
     )
     _export_bundle_flags(parser)
     src = parser.add_argument_group(
-        "input (the sample data, the example study or your own tables, as for render)"
+        "input (the sample data or your own tables, as for render)"
     )
     src.add_argument("--sample", action="store_true", help="Use the sample data.")
-    src.add_argument("--example", action="store_true", help=_EXAMPLE_HELP + ".")
     src.add_argument(
         "--words", metavar="PATH", nargs="+", help="The Words table(s), as for render."
     )
@@ -7162,8 +7077,8 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     names.add_argument(
         "--dataset-name",
         help="What {dataset_name} stands for, and the dataset README.md names "
-        f"(default: with --sample, {SAMPLE_DATA_NAME!r}, which also cites its corpus; "
-        f"with --example, {EXAMPLE_NAME!r}).",
+        f"(default: with --sample, {SAMPLE_DATA_NAME!r}, which also "
+        "cites its corpus).",
     )
     size = parser.add_argument_group("image files")
     size.add_argument(
@@ -7311,8 +7226,6 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
             if args.dataset_name is not None
             else SAMPLE_DATA_NAME
             if args.sample
-            else EXAMPLE_NAME
-            if args.example
             else ""
         ),
         metadata_fields=_field_list(args.participant_metadata_fields),
@@ -7365,55 +7278,34 @@ def _use_sample_gaze(args: argparse.Namespace) -> bool:
     )
 
 
-def _use_example_gaze(args: argparse.Namespace) -> bool:
-    """`_use_sample_gaze` for the example study."""
-    return bool(
-        args.example_raw_gaze
-        or (args.example and args.show_raw_gaze and not args.raw_gaze)
-    )
-
-
-#: Each built-in dataset's raw-gaze flag: its dest, its own input's dest and
-#: spelling, and the flag itself.
-_BUNDLED_GAZE_FLAGS = (
-    ("sample_raw_gaze", "sample", "--sample", "--sample-raw-gaze"),
-    ("example_raw_gaze", "example", "--example", "--example-raw-gaze"),
-)
-
-
 def _any_raw_gaze(args: argparse.Namespace) -> bool:
-    """Whether the input has raw gaze to draw: a table, or a built-in's own."""
-    return bool(args.raw_gaze) or any(
-        getattr(args, dest) for dest, *_ in _BUNDLED_GAZE_FLAGS
-    )
+    """Whether the input has raw gaze to draw: a table, or the sample data's own."""
+    return bool(args.raw_gaze or args.sample_raw_gaze)
 
 
 def _check_bundled_raw_gaze(args: argparse.Namespace) -> None:
-    """A built-in's raw-gaze flag needs that built-in as the input, and no
-    other raw gaze table."""
-    for dest, source, source_flag, flag in _BUNDLED_GAZE_FLAGS:
-        if not getattr(args, dest):
-            continue
-        if not getattr(args, source):
-            raise SystemExit(
-                f"{flag} draws the raw gaze that comes with {source_flag}; it "
-                f"needs {source_flag}. Pass your own table with --raw-gaze PATH."
-            )
-        if args.raw_gaze:
-            raise SystemExit(f"Pass --raw-gaze PATH or {flag}, not both.")
+    """``--sample-raw-gaze`` needs the sample data as the input, and no other
+    raw gaze table."""
+    if not args.sample_raw_gaze:
+        return
+    if not args.sample:
+        raise SystemExit(
+            "--sample-raw-gaze draws the raw gaze that comes with --sample; it "
+            "needs --sample. Pass your own table with --raw-gaze PATH."
+        )
+    if args.raw_gaze:
+        raise SystemExit("Pass --raw-gaze PATH or --sample-raw-gaze, not both.")
 
 
 def _load_raw_gaze_input(
     args: argparse.Namespace, schema: dict[str, object] | None
 ) -> pd.DataFrame:
-    """The raw gaze `_any_raw_gaze` found: a built-in's own, or the table."""
+    """The raw gaze `_any_raw_gaze` found: the sample data's own, or the table."""
     from . import api
 
     try:
         if args.sample_raw_gaze:
             return api.load_sample_raw_gaze()
-        if args.example_raw_gaze:
-            return api.load_example_raw_gaze()
         return api.load_raw_gaze(
             args.raw_gaze,
             raw_gaze_schema=schema,
@@ -7432,24 +7324,19 @@ def _export_frames(
     """``(words, fixations, raw_gaze)`` as `export`'s input flags load them."""
     from . import api
 
-    builtin = args.sample or args.example
-    if sum([args.sample, args.example, bool(args.words or args.fixations)]) != 1 and (
-        not args.raw_gaze or builtin
-    ):
+    own_tables = bool(args.words or args.fixations)
+    if args.sample == own_tables and (args.sample or not args.raw_gaze):
         raise SystemExit(
-            "Provide one input: --sample, --example, or your own tables (--words "
+            "Provide one input: --sample, or your own tables (--words "
             "and/or --fixations; --raw-gaze alone for raw gaze only)."
         )
-    for dest, source, source_flag, flag in _BUNDLED_GAZE_FLAGS:
-        if getattr(args, dest) and not getattr(args, source):
-            raise SystemExit(f"{flag} needs {source_flag}.")
-    _refuse_builtin_derive(args, "--sample" if args.sample else "--example")
+    if args.sample_raw_gaze and not args.sample:
+        raise SystemExit("--sample-raw-gaze needs --sample.")
+    _refuse_sample_derive(args)
     words = fixations = None
     try:
         if args.sample:
             words, fixations = api.load_sample_data()
-        elif args.example:
-            words, fixations = api.load_example_data()
         elif args.words or args.fixations:
             words, fixations = api.load_scanpath_data(
                 args.words,
@@ -7465,7 +7352,7 @@ def _export_frames(
                 setup_file=args.setup_file,
                 **_file_format_options(args),
             )
-        if args.image_root and builtin:
+        if args.image_root and args.sample:
             words, fixations = api.attach_stimulus_images(
                 words, fixations, args.image_root, args.image_pattern
             )
@@ -7548,7 +7435,6 @@ def export(argv: list[str]) -> None:
         parser.error("-o/--output is the bundle's .zip file.")
     options = _export_options(args)
     args.sample_raw_gaze = _use_sample_gaze(args)
-    args.example_raw_gaze = _use_example_gaze(args)
     words, fixations, raw_gaze = _export_frames(args)
     metadata = _export_metadata(args, words, fixations, raw_gaze)
 
@@ -8036,16 +7922,10 @@ def _check_parser() -> argparse.ArgumentParser:
         "reports what it finds and changes nothing. The exit status is 0 "
         "whatever it finds; a table that cannot be read is an error.",
     )
-    builtin = parser.add_mutually_exclusive_group()
-    builtin.add_argument(
+    parser.add_argument(
         "--sample",
         action="store_true",
         help="Check the sample data instead of your own tables.",
-    )
-    builtin.add_argument(
-        "--example",
-        action="store_true",
-        help="Check the example study instead of your own tables.",
     )
     parser.add_argument(
         "--words", nargs="+", metavar="PATH", help="Words table(s), as for render."
@@ -8162,14 +8042,13 @@ def check(argv: list[str]) -> None:
     failure: nothing is dropped from the tables, so the exit status stays 0.
     """
     args = _check_parser().parse_args(argv)
-    builtin = "--sample" if args.sample else "--example" if args.example else None
-    if builtin and (args.words or args.fixations or args.raw_gaze):
-        raise SystemExit(f"Pass {builtin} or your own tables, not both.")
-    _refuse_builtin_derive(args, builtin)
-    if not (builtin or args.words or args.fixations or args.raw_gaze):
+    if args.sample and (args.words or args.fixations or args.raw_gaze):
+        raise SystemExit("Pass --sample or your own tables, not both.")
+    _refuse_sample_derive(args)
+    if not (args.sample or args.words or args.fixations or args.raw_gaze):
         raise SystemExit(
             "Nothing to check: pass --words and/or --fixations (and/or "
-            "--raw-gaze), or --sample or --example."
+            "--raw-gaze), or --sample."
         )
     if args.raw_gaze_schema and not args.raw_gaze:
         raise SystemExit(
@@ -8226,7 +8105,7 @@ def _checked_tables(
     from . import api
 
     words = fixations = raw_gaze = None
-    if args.sample or args.example:
+    if args.sample:
         words, fixations, raw_gaze = _input_tables(args)
         words, fixations = api.load_scanpath_data(words, fixations, _row_counts=counts)
         raw_gaze = api.load_raw_gaze(raw_gaze, _row_counts=counts)
@@ -8401,8 +8280,8 @@ _COMMANDS: tuple[_Command, ...] = (
         name="draft",
         run=lambda argv: draft(argv),
         usage="""\
-  scanpath-studio draft --example PARTICIPANT TRIAL
-                                   write an Example study reading as a drawing
+  scanpath-studio draft --sample PARTICIPANT TRIAL
+                                   write a Sample data reading as a drawing
                                    draft, for `render --authoring` or the app""",
     ),
     _Command(

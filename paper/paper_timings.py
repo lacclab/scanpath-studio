@@ -264,7 +264,7 @@ def measure_interface(
     """One run on a fresh server: open ``dataset``, then ``trials`` trial changes."""
     with app_server(data_dir) as (url, process):
         # A first visit to another dataset imports the app's modules.
-        warm, _ = open_dataset(browser, url, "source=example")
+        warm, _ = open_dataset(browser, url, "source=synthetic")
         settle(warm)
         warm.context.close()
         with PeakMemory(process) as memory:

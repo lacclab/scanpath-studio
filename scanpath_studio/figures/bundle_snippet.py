@@ -43,7 +43,6 @@ DEFAULT_BUNDLE = "scanpath_export.zip"
 _CLI_SOURCES = frozenset(
     {
         cs.SOURCE_DEMO,
-        cs.SOURCE_EXAMPLE,
         cs.SOURCE_FILES,
         cs.SOURCE_UPLOAD,
         cs.SOURCE_UNKNOWN,
@@ -475,9 +474,8 @@ def _words(options: ExportOptions, fields_by_word: Mapping[str, str]) -> str:
 
 def _named_by_input(source: cs.SnippetSource) -> str:
     """The dataset name ``export`` gives a bundle of ``source`` unasked."""
-    from ..shared.constants import EXAMPLE_NAME, SAMPLE_DATA_NAME
+    from ..shared.constants import SAMPLE_DATA_NAME
 
     return {
         cs.SOURCE_DEMO: SAMPLE_DATA_NAME,
-        cs.SOURCE_EXAMPLE: EXAMPLE_NAME,
     }.get(source.kind, "")

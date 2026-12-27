@@ -1490,11 +1490,13 @@ def test_a_narrow_full_window_gives_the_pickers_their_width(
 
 def test_one_trial_with_screens_keeps_both_pickers_wide(app_url, browser):
     """Filter each reading to one trial, leaving only its screen navigator."""
-    page = _open(browser, f"{app_url}/?ui=full&source=example&compare=p02:ferry")
+    page = _open(
+        browser, f"{app_url}/?ui=full&source=demo&compare=l7_183:l7_183_2_2_6_Ele"
+    )
     try:
-        for target, reader in (("trials", "p01"), ("compare", "p02")):
+        for target, reader in (("trials", "l37_273"), ("compare", "l7_183")):
             page.locator(f".st-key-iconpop_filter_{target} button").first.click()
-            for label, option in (("Text", "ferry"), ("Participant", reader)):
+            for label, option in (("Text", "2_2_6_Ele"), ("Participant", reader)):
                 page.get_by_role("combobox", name=label, exact=True).fill(option)
                 page.get_by_role("option", name=option, exact=True).click()
                 _settle(page)
@@ -2583,7 +2585,7 @@ def test_draw_tables_inspect_before_assigning_and_link_back_to_the_marker(drawin
 
 def test_draw_canvas_loading_a_reading_starts_in_select_mode(drawing_page):
     page = drawing_page
-    page.get_by_text("Start from an Example study reading", exact=True).click()
+    page.get_by_text("Start from a Sample data reading", exact=True).click()
     page.get_by_role("button", name="Use this reading").click()
     edit = page.get_by_role("button", name="Select & move")
     sync_api.expect(edit).to_have_attribute("aria-pressed", "true")

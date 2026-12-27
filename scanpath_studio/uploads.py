@@ -28,17 +28,25 @@ import streamlit as st
 
 from scanpath_studio import loading
 from scanpath_studio.column_names import ACTIVE_COLUMN_NAMES_KEY, ColumnNames
-from scanpath_studio.constants import CITATION, UPLOAD_FILE_TYPES, upload_limit_mb
+from scanpath_studio.constants import (
+    BYTES_PER_MB,
+    CITATION,
+    UPLOAD_FILE_TYPES,
+    upload_limit_mb,
+)
 from scanpath_studio.data import (
     FIX_OPTIONAL_FIELDS,
     IDENTITY_SCHEMA_FIELDS,
     WORD_OPTIONAL_FIELDS,
     NormalizedPair,
     ReadPlan,
+    TableReadError,
     adopt_source,
+    check_unpacked_size,
     frame_cache,
     header_only_error,
     identity_text_plan,
+    oversized_when_unpacked,
     plan_table_read,
     pop_read_notes,
     propose_fix_schema,
@@ -645,9 +653,18 @@ def read_uploaded_frame(**box: Unpack[UploadBox]) -> pd.DataFrame:
         max_upload_size=upload_limit_mb(),
     )
     forget_removed_file_format(state_prefix, holds_files=bool(uploaded))
-    if not uploaded or _large_upload_declined(uploaded, messages, state_prefix):
+    if not uploaded:
         return pd.DataFrame()
     files = _files(uploaded, multi=multi)
+    try:
+        check_unpacked_size(files)
+    except TableReadError as exc:
+        # Before the size warning: ticking *Load it anyway* can't help here.
+        st.session_state.pop(f"{state_prefix}_header", None)
+        say_read_error(messages, exc.name, exc)
+        return pd.DataFrame()
+    if _large_upload_declined(uploaded, messages, state_prefix):
+        return pd.DataFrame()
     # A file the readers refuse — an empty file, a corrupt archive or
     # workbook — is the user's to fix, so it is said in the box
     # that took it, the way the metadata uploaders do, instead of a
@@ -680,13 +697,17 @@ def read_uploaded_frame(**box: Unpack[UploadBox]) -> pd.DataFrame:
 
 def _large_for_host(uploaded: UploadedFile | Sequence[UploadedFile]) -> bool:
     """Whether an upload is read only once the user opts in to it."""
-    return upload_exceeds_limit(uploaded) and not is_loopback_url(
-        str(st.context.url or "")
+    # The address first: on a local run no zip is opened for its size.
+    return not is_loopback_url(str(st.context.url or "")) and upload_exceeds_limit(
+        uploaded
     )
 
 
 def large_upload_waits(files: Sequence[UploadedFile], state_prefix: str) -> bool:
-    """Whether a table's large files are unread, *Load it anyway* not ticked."""
+    """Whether a table's files are unread for their size: over the server's
+    limit once unzipped, or large with *Load it anyway* not ticked."""
+    if any(oversized_when_unpacked(f) for f in files):
+        return True
     ticked = st.session_state.get(f"{state_prefix}_load_large") is True
     return not ticked and _large_for_host(files)
 
@@ -699,16 +720,20 @@ def _large_upload_declined(
     """Has the user not (yet) opted in to reading a large upload?
 
     A large upload parses/normalizes into several in-memory copies that can
-    OOM-kill the ~1 GB hosted demo (no traceback). Warn and require an
+    OOM-kill the hosted demo (no traceback). Warn and require an
     explicit opt-in before parsing — but only on the *hosted* demo. Running
     locally there is no such ceiling, and the "Load it anyway" tick would be
     a step between the user and their own data on their own machine. Same
     loopback test the wizard's "run locally" tip uses."""
     if not _large_for_host(uploaded):
         return False
-    mb = uploaded_files_total_bytes(uploaded) / (1024 * 1024)
+    total = uploaded_files_total_bytes(uploaded)
+    sent = sum(
+        f.size for f in _files(uploaded, multi=isinstance(uploaded, (list, tuple)))
+    )
+    unzipped = " unzipped" if total > sent else ""
     messages.warning(
-        f"This upload is **{mb:.0f} MB**. The online demo may run out "
+        f"This upload is **{total / BYTES_PER_MB:.0f} MB**{unzipped}. The online demo may run out "
         "of memory while loading a file this large. "
         f"For large corpora, use the [desktop app]({CITATION['desktop_url']}) "
         "or `pip install scanpath-studio`, or upload a subset, such as a few "

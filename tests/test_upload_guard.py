@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import io
+import zipfile
 from dataclasses import dataclass
+from typing import Any, cast
 
 import pytest
 
+from scanpath_studio.constants import UPLOAD_LIMIT_ENV
 from scanpath_studio.data import (
     UPLOAD_SIZE_WARN_BYTES,
+    TableReadError,
+    check_unpacked_size,
+    oversized_when_unpacked,
+    unpacked_bytes,
     upload_exceeds_limit,
     uploaded_files_total_bytes,
 )
@@ -48,8 +56,102 @@ def test_onestop_repeated_export_would_trip_guard():
     assert upload_exceeds_limit(_FakeUpload(28_875_283))
 
 
+# --- a zip counts as what it unpacks to ---------------------------------------
+
+_HEADER = b"participant,trial,x,y,duration\n"
+
+
+def _table(megabytes: float) -> bytes:
+    row = b"p1,t1,1,2,200\n"
+    return _HEADER + row * int(megabytes * 1_000_000 / len(row))
+
+
+class _ZipUpload(io.BytesIO):
+    """An uploaded zip: a named, sized, seekable buffer."""
+
+    def __init__(self, members: dict[str, bytes], name: str = "fixations.zip") -> None:
+        super().__init__()
+        with zipfile.ZipFile(self, "w", zipfile.ZIP_DEFLATED) as archive:
+            for member, data in members.items():
+                archive.writestr(member, data)
+        self.name = name
+        self.size = self.tell()
+        self.seek(0)
+
+
+class _NamedUpload(io.BytesIO):
+    """An uploaded file of these bytes."""
+
+    def __init__(self, name: str, data: bytes) -> None:
+        super().__init__(data)
+        self.name = name
+        self.size = len(data)
+
+
+def test_a_zip_counts_as_its_unzipped_tables():
+    table = _table(2)
+    upload = _ZipUpload({"a.csv": table, "b.tsv": table, "README.md": b"x" * 500_000})
+    assert upload.size < 100_000
+    assert unpacked_bytes(upload) == 2 * len(table)
+    assert uploaded_files_total_bytes([upload, _FakeUpload(5)]) == 2 * len(table) + 5
+    assert upload.tell() == 0, "the read that follows starts where it did"
+
+
+def test_a_broken_zip_counts_as_its_own_size():
+    upload = _NamedUpload("fixations.zip", b"not a zip")
+    assert unpacked_bytes(upload) == 9
+
+
+def test_a_zip_with_an_unreadable_member_name_counts_as_its_own_size():
+    """`zipfile` raises UnicodeDecodeError, not BadZipFile, for this one."""
+    data = _ZipUpload({"é.csv": _table(0.001)}).getvalue()
+    upload = _NamedUpload("fixations.zip", data.replace("é".encode(), b"\xff\xff"))
+    with pytest.raises(UnicodeDecodeError):
+        zipfile.ZipFile(upload)
+    assert unpacked_bytes(upload) == len(data)
+
+
+def test_only_a_zip_is_held_to_the_limit_here(monkeypatch):
+    """The browser already held a plain file to it, counting a megabyte as
+    1024² bytes on Windows; refusing it again would refuse an accepted file."""
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    check_unpacked_size([_NamedUpload("fix.csv", _table(1.04))])
+
+
+def test_a_metadata_table_refuses_a_zip_over_the_limit(monkeypatch):
+    from scanpath_studio.metadata_editor import (
+        _MetadataReadError,
+        _read_metadata_uploads,
+    )
+
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    with pytest.raises(_MetadataReadError, match="unzips to 2 MB"):
+        _read_metadata_uploads(cast("Any", [_ZipUpload({"a.csv": _table(1.5)})]))
+
+
+def test_a_zip_over_the_servers_limit_is_refused(monkeypatch):
+    upload = _ZipUpload({"a.csv": _table(1.9)})
+    monkeypatch.delenv(UPLOAD_LIMIT_ENV, raising=False)
+    check_unpacked_size([upload])  # no limit set: every install but a capped host
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "3")
+    check_unpacked_size([upload])
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
+    assert oversized_when_unpacked(upload)
+    with pytest.raises(TableReadError, match=r"unzips to 2 MB, over .* 1 MB per file"):
+        check_unpacked_size([_FakeUpload(10), upload])
+
+
+def test_the_wizard_says_a_capped_server_counts_zips_unzipped(monkeypatch):
+    from scanpath_studio.wizard import upload_types_note
+
+    monkeypatch.delenv(UPLOAD_LIMIT_ENV, raising=False)
+    assert upload_types_note().endswith("per file.")
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "100")
+    assert upload_types_note().endswith("Up to 100MB per file, counted unzipped.")
+
+
 # --- the guard is a *hosted-demo* guard ---------------------------------------
-# It exists because the ~1 GB demo OOM-kills without a traceback. Running
+# It exists because the hosted demo OOM-kills without a traceback. Running
 # locally there is no such ceiling, so the warning would be noise and the "Load
 # it anyway" tick a step between the user and their own data on their own
 # machine. Same loopback test the wizard's "run locally" tip uses.
@@ -99,3 +201,36 @@ def test_the_size_warning_is_skipped_on_a_local_run(monkeypatch, local):
     asked[0].check().run()
     assert not at.exception, at.exception
     assert at.session_state["_rows"] == 1
+
+
+@pytest.mark.parametrize("local", [True, False], ids=["local", "hosted"])
+def test_an_upload_box_refuses_a_zip_over_the_limit(monkeypatch, local):
+    """Over the server's own limit there is nothing to tick: the zip is
+    refused, and never read."""
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import uploads
+
+    monkeypatch.setattr(uploads, "is_loopback_url", lambda url: local)
+    monkeypatch.setenv(UPLOAD_LIMIT_ENV, "30")
+    at = AppTest.from_function(_upload_box_app, default_timeout=60).run()
+
+    def upload(megabytes: float) -> None:
+        data = _ZipUpload({"fixations.csv": _table(megabytes)}).getvalue()
+        at.file_uploader[0].set_value(("fixations.zip", data, "application/zip")).run()
+        assert not at.exception, at.exception
+
+    upload(30.5)
+    assert at.session_state["_rows"] == 0
+    assert not at.warning and not at.checkbox
+    (error,) = at.error
+    assert "unzips to 31 MB" in error.value and "limit of 30 MB" in error.value
+
+    upload(28)
+    assert not at.error
+    if local:
+        assert at.session_state["_rows"] > 0
+    else:
+        assert "**28 MB** unzipped" in at.warning[0].value
+        at.checkbox[0].check().run()
+        assert at.session_state["_rows"] > 0

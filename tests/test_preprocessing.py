@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from scanpath_studio.analysis import alignment
 from scanpath_studio.analysis.measures import (
@@ -17,6 +18,8 @@ from scanpath_studio.analysis.preprocessing import (
     saccade_table,
     sentence_measures,
 )
+from scanpath_studio.figures.chart_axes import fixation_window
+from scanpath_studio.figures.plots import discard_flagged_fixations
 
 
 def test_disabled_preprocessing_is_identity(
@@ -115,6 +118,146 @@ def test_text_blink_flags_read_as_flags():
         settings={"enabled": True, "discard_blink_adjacent": True},
     )
     assert list(processed["excluded"]) == [False, False, True]
+
+
+def _reading(**columns) -> pd.DataFrame:
+    """Five fixations of one reading, 100 ms apart."""
+    return pd.DataFrame(
+        {
+            "participant_id": "p1",
+            "trial_id": "t1",
+            "timestamp_ms": [0, 100, 200, 300, 400],
+            "order_in_trial": [1, 2, 3, 4, 5],
+            "duration_ms": 100,
+            "x": [100, 110, 120, 130, 140],
+            "y": 60,
+            **columns,
+        }
+    )
+
+
+BLINK_ROW = [False, False, True, False, False]
+BESIDE_IT = [False, True, True, True, False]
+
+
+def test_near_a_blink_takes_the_fixations_beside_a_blink_row():
+    from scanpath_studio.dataio.data import near_blink
+
+    fixations = _reading(is_blink=BLINK_ROW)
+    assert near_blink(fixations).tolist() == BESIDE_IT
+    # In onset order, whatever the table's own.
+    assert near_blink(fixations.iloc[[4, 2, 0, 3, 1]]).tolist() == [
+        False,
+        True,
+        False,
+        True,
+        True,
+    ]
+    # Never across two trials.
+    split = fixations.assign(trial_id=["t1", "t1", "t1", "t2", "t2"])
+    assert near_blink(split).tolist() == [False, True, True, False, False]
+
+
+@pytest.mark.parametrize("order", [[0, 1, 2, 3, 4, 5], [0, 2, 4, 1, 3, 5]])
+def test_a_blink_marks_the_fixations_of_its_own_eye(order):
+    """Whether the table lists the eyes interleaved or one after the other."""
+    from scanpath_studio.dataio.data import near_blink
+
+    both = pd.DataFrame(
+        {
+            "participant_id": "p1",
+            "trial_id": "t1",
+            "eye": ["L", "R"] * 3,
+            "timestamp_ms": [0, 5, 100, 105, 200, 205],
+            "is_blink": [False, False, True, False, False, False],
+        }
+    )
+    marked = near_blink(both.iloc[order]).sort_index()
+    assert marked.tolist() == [True, False, True, False, True, False]
+
+
+def test_the_saccade_table_knows_the_blinks_without_preprocessing():
+    around = ["NONE", "AFTER", "BEFORE", "NONE", "NONE"]
+    recorded = saccade_table(_reading(blink_around=around))
+    assert recorded["blink_before"].tolist() == [False, True, False, False]
+    assert recorded["blink_after"].tolist() == [False, True, False, False]
+
+
+def test_data_viewer_blink_around_places_the_blink():
+    """`AFTER` is a blink after the fixation, so the fixation is before it."""
+    from scanpath_studio.dataio.data import (
+        blink_flags,
+        near_blink,
+        normalize,
+        propose_fix_schema,
+    )
+    from scanpath_studio.dataio.data_fields import TableKind
+
+    raw = pd.DataFrame(
+        {
+            "RECORDING_SESSION_LABEL": "p1",
+            "TRIAL_INDEX": 1,
+            "CURRENT_FIX_INDEX": [1, 2, 3, 4, 5],
+            "CURRENT_FIX_START": [0, 200, 400, 600, 800],
+            "CURRENT_FIX_DURATION": 150,
+            "CURRENT_FIX_X": [100, 110, 120, 130, 140],
+            "CURRENT_FIX_Y": 60,
+            "CURRENT_FIX_BLINK_AROUND": ["NONE", "AFTER", "BOTH", "BEFORE", "."],
+        }
+    )
+    fixations = normalize(TableKind.FIXATIONS, raw, propose_fix_schema(raw)).frame
+    assert (
+        fixations["blink_around"].tolist() == raw["CURRENT_FIX_BLINK_AROUND"].tolist()
+    )
+    assert near_blink(fixations).tolist() == BESIDE_IT
+    flags = blink_flags(fixations)
+    assert flags["blink_before"].tolist() == [False, True, True, False, False]
+    assert flags["blink_after"].tolist() == [False, False, True, True, False]
+    processed, _ = preprocess_fixations(
+        fixations,
+        pd.DataFrame(),
+        settings={"enabled": True, "discard_blink_adjacent": True},
+    )
+    assert processed["excluded"].tolist() == BESIDE_IT
+    # The table has no blink rows, so it gives no blink count.
+    assert "is_blink" not in processed
+
+
+@pytest.mark.parametrize(
+    "leave_out",
+    [
+        lambda f: fixation_window(f, 4, 5),
+        # The blink row is the short one.
+        lambda f: discard_flagged_fixations(
+            f, pd.DataFrame(), {"short": {"mode": "Hide", "threshold_ms": 80}}
+        ),
+    ],
+    ids=["window", "hide"],
+)
+def test_near_a_blink_is_settled_before_rows_are_left_out(leave_out):
+    from scanpath_studio.dataio.data import drop_internal_columns, near_blink
+
+    fixations = _reading(is_blink=BLINK_ROW, duration_ms=[100, 100, 40, 100, 100])
+    columns = list(fixations)
+    left = leave_out(fixations)
+    whole = pd.Series(BESIDE_IT, index=fixations.index)
+    assert len(left) < len(fixations)
+    assert near_blink(left).tolist() == whole[left.index].tolist()
+    # Neither the reading nor what is exported of it gains a column.
+    assert list(fixations) == columns
+    assert set(drop_internal_columns(left)) == set(columns)
+
+
+def test_the_import_screen_keeps_blink_columns():
+    from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS, categorize_columns
+    from scanpath_studio.ui.wizard import _keep_options
+
+    header = pd.DataFrame(
+        columns=["CURRENT_FIX_BLINK_AROUND", "blink", "NEXT_SAC_AMPLITUDE"]
+    )
+    found = categorize_columns(header, {}, FIX_OPTIONAL_FIELDS)["detected_optional"]
+    kept = _keep_options(found, [], mapped=set(), sample=header).default
+    assert set(kept) == {"CURRENT_FIX_BLINK_AROUND", "blink"}
 
 
 def test_run_structure_marks_word_revisits(normalized_fixations_df):

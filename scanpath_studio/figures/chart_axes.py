@@ -13,6 +13,7 @@ from ..dataio.data import (
     assign_derived,
     frame_fingerprint,
     synthesized_onset_mask,
+    with_near_blink,
 )
 from ..dataio.multipart import grouping_columns
 from ..shared import lazy_streamlit
@@ -104,8 +105,12 @@ def origin_ms(fixations: pd.DataFrame) -> float:
 
 
 def fixation_window(fixations: pd.DataFrame, lo: int, hi: int) -> pd.DataFrame:
-    """Keep the screen origin when a replay starts inside the reading."""
-    window = fixations[fixations["order_in_trial"].between(lo, hi)]
+    """Keep the screen origin when a replay starts inside the reading, and which
+    fixations are near a blink when the blink is outside the window."""
+    inside = fixations["order_in_trial"].between(lo, hi)
+    if not inside.all():
+        fixations = with_near_blink(fixations)
+    window = fixations[inside]
     if len(window) < len(fixations) and "timestamp_ms" in fixations:
         window.attrs[SCREEN_START] = recorded_onsets(fixations).min()
         # The same rows can form a complete reading with a different clock.

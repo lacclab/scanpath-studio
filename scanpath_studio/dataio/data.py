@@ -7041,6 +7041,9 @@ SCREEN_ORDER_DERIVED = "_screen_order_derived"
 DURATION_MISSING = "_duration_missing"
 PLACED_COORDINATES = {"x": "_estimated_x", "y": "_estimated_y"}
 PLACED_FROM_LANDING = "_placed_from_landing"
+#: On a fixation of a reading cut to some of its rows: whether it was at or
+#: next to a blink in the whole reading (`with_near_blink`).
+NEAR_BLINK = "_near_blink"
 ANONYMOUS_READER = "_anonymous_reader"
 SOURCE_WORD_ID = "_source_word_id"
 #: Bookkeeping columns the pipeline needs and the user never sees: kept in the
@@ -7066,6 +7069,7 @@ INTERNAL_COLUMNS = frozenset(
         "_unmatched_text_id",
         *PLACED_COORDINATES.values(),
         PLACED_FROM_LANDING,
+        NEAR_BLINK,
     }
 )
 
@@ -7124,6 +7128,100 @@ def with_onset_provenance(fixations: pd.DataFrame) -> pd.DataFrame:
         **{TIMESTAMP_SYNTHESIZED: synthesized_onset_mask(fixations)}
     )
     assign_derived(result, "fixation_onset_provenance", fixations)
+    return result
+
+
+#: The names a column marking the blink rows themselves can have.
+BLINK_ROW_COLUMNS = ("is_blink", "blink", "blink_flag")
+#: Data Viewer's column for the blinks on both sides of a fixation, by the
+#: name a load gives it and the one a frame that kept it verbatim has.
+_BLINK_AROUND_COLUMNS = ("blink_around", "CURRENT_FIX_BLINK_AROUND")
+#: Every column that says where the blinks are, any one of which is enough.
+BLINK_COLUMNS = frozenset(
+    {*BLINK_ROW_COLUMNS, "blink_before", "blink_after", *_BLINK_AROUND_COLUMNS}
+)
+#: The `blink_around` values behind each flag. They place the blink relative to
+#: the fixation (``AFTER``: the blink follows it), while the flags place the
+#: fixation relative to the blink (`blink_before`: it comes before one).
+_BLINK_AROUND_VALUES = {
+    "blink_before": ("AFTER", "BOTH"),
+    "blink_after": ("BEFORE", "BOTH"),
+}
+
+
+def _beside_blink_rows(
+    fixations: pd.DataFrame, blink: np.ndarray
+) -> dict[str, np.ndarray]:
+    """Which rows come right before and right after a ``blink`` row, in onset
+    order within a trial, a screen and, in a recording of both eyes, an eye."""
+    keys = grouping_columns(fixations)
+    order = [c for c in ("timestamp_ms", "order_in_trial") if c in fixations]
+    timeline = fixations[[*keys, *order]].reset_index(drop=True)
+    groups = [*keys]
+    if "eye" in fixations:
+        eye = read_eye(fixations["eye"]).reset_index(drop=True)
+        if eye.nunique() > 1:
+            timeline["_eye"] = eye
+            groups.append("_eye")
+    timeline = in_fixation_order(timeline.assign(_blink=blink))
+    blinks = timeline["_blink"]
+    by_stream = (
+        blinks.groupby([timeline[key] for key in groups], dropna=False)
+        if groups
+        else blinks
+    )
+    return {
+        column: by_stream.shift(step, fill_value=False)
+        .sort_index()
+        .to_numpy(dtype=bool)
+        for column, step in (("blink_before", -1), ("blink_after", 1))
+    }
+
+
+def blink_flags(fixations: pd.DataFrame) -> pd.DataFrame:
+    """Which rows of a loaded table are a blink (`is_blink`), come right before
+    one (`blink_before`) and come right after one (`blink_after`).
+
+    A row counts as beside a blink when the table says so, in a column of that
+    name or in `blink_around`, or when the row next to it is a blink. A table
+    with none of :data:`BLINK_COLUMNS` has no flag set."""
+    none = np.zeros(len(fixations), dtype=bool)
+    flags = {"is_blink": none, "blink_before": none, "blink_after": none}
+    rows = next((c for c in BLINK_ROW_COLUMNS if c in fixations), None)
+    if rows is not None:
+        blink = coerce_flag(fixations[rows]).to_numpy(dtype=bool)
+        flags = {"is_blink": blink, **_beside_blink_rows(fixations, blink)}
+    around = next((c for c in _BLINK_AROUND_COLUMNS if c in fixations), None)
+    for column, values in _BLINK_AROUND_VALUES.items():
+        if column in fixations:
+            recorded = coerce_flag(fixations[column]).to_numpy(dtype=bool)
+            flags[column] = flags[column] | recorded
+        if around is not None:
+            side = fixations[around].astype(str).str.strip().str.upper()
+            flags[column] = flags[column] | side.isin(values).to_numpy(dtype=bool)
+    return pd.DataFrame(flags, index=fixations.index)
+
+
+def near_blink(fixations: pd.DataFrame) -> pd.Series:
+    """Which fixations are at or next to a blink, in the whole reading when
+    ``fixations`` is a part of one (:func:`with_near_blink`)."""
+    if NEAR_BLINK in fixations:
+        return fixations[NEAR_BLINK].fillna(value=False).astype(bool)
+    return blink_flags(fixations).any(axis=1)
+
+
+def with_near_blink(fixations: pd.DataFrame) -> pd.DataFrame:
+    """Settle which fixations are near a blink before leaving some rows out:
+    without the blink's own row, or with new neighbors, the rows left can't
+    tell. Only a table that marks its blink rows needs it."""
+    if (
+        fixations.empty
+        or NEAR_BLINK in fixations
+        or not set(BLINK_ROW_COLUMNS).intersection(fixations.columns)
+    ):
+        return fixations
+    result = fixations.assign(**{NEAR_BLINK: near_blink(fixations)})
+    assign_derived(result, "near_blink", fixations)
     return result
 
 
@@ -9027,6 +9125,10 @@ FIX_OPTIONAL_FIELDS = [
     # the blinks themselves out.
     ("blink_before", "blink_before", "boolean", "fixation"),
     ("blink_after", "blink_after", "boolean", "fixation"),
+    # Data Viewer's one column for both sides, kept as recorded: NONE, BEFORE,
+    # AFTER or BOTH, where the blink is relative to the fixation.
+    ("blink_around", "blink_around", "string", "fixation"),
+    ("CURRENT_FIX_BLINK_AROUND", "blink_around", "string", "fixation"),
     # MultiplEYE trial-level facets + side-data → Trial Info chips / filter
     # facets / the comprehension panel / the stimulus-image layer. All are
     # MultiplEYE-specific source names (carried only when the loader emits them),

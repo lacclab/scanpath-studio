@@ -31,7 +31,7 @@ from scanpath_studio.tour import TOUR_OPTOUT_COOKIE
 
 ROOT = Path(__file__).resolve().parents[1]
 VIDEOS = ROOT / "docs/assets/workflows"
-STILLS = ROOT / "assets/workflow-sources"
+STILLS = ROOT / "scripts/workflow-sources"
 #: The montages' frame, and how far the recordings' viewport is scaled to fit
 #: it — the caption is drawn at the same scale, so it matches the source bars.
 WIDTH, HEIGHT = 1280, 800
@@ -46,7 +46,7 @@ FONT_FILE = next(
     )
 )
 # (source, start, duration, caption); time ranges omit the source clips' extra
-# trial steps, replay-speed adjustment, and click-count closing cards.
+# trial steps and click-count closing cards.
 EDITS = {
     "home-filter-annotate": [
         ("trial-filtering", 7.2, 8.6, "Filter by condition and reader"),

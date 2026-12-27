@@ -34,7 +34,6 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`onestop.download_onestop`) |
 | `paper_stats.py` | descriptive statistics + a check of the reading measures | sample data (none) |
 | `paper_positions.py` | the technical validation: drawn positions of fixations and areas of interest on every recorded screen of the sample trials (not the QA ones, which repeat two others) against the EyeLink Data Viewer reports (the SVGs stay in `paper/figures/positions/`) | sample data (none) |
-| `paper_made_up_trials.py` | the independent check in the technical validation: made-up trials drawn with the `render` command, then read back from the saved SVG and compared with the made-up values, without importing the package (add a folder name to keep the tables and SVGs) | none |
 | `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 

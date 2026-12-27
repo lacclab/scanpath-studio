@@ -2054,7 +2054,7 @@ def test_the_sample_help_names_the_readers_it_ships(capsys):
         cli.main(["render", "--help"])
     out = " ".join(capsys.readouterr().out.split())
     assert "3-participant" not in out and "3 readers" not in out
-    assert "2 participants, 12 trials each" in out
+    assert "36 trials by 4 participants" in out
 
 
 # ---------------------------------------------------------------------------

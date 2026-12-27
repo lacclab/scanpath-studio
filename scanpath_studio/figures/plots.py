@@ -983,8 +983,12 @@ def _is_fullwidth(ch: str) -> bool:
 #: puts the baseline of Noto Sans (Mono) CJK about 0.15 em higher than the line
 #: a page typeset in it sits on: on MultiplEYE's stimulus images (28 px), every
 #: line's labels drew 4 px above the image's own text, Chinese and Latin words
-#: alike. A Latin font's labels centre on its text already.
+#: alike.
 _CJK_FONT_LABEL_DROP_EM = 0.15
+
+#: How far below its anchor Plotly puts the baseline of a "middle center" text,
+#: in ems, whatever the font.
+_PLOTLY_MIDDLE_BASELINE_EM = 0.25
 
 
 #: Full-width punctuation, which a browser trims when two stand side by side.
@@ -1020,6 +1024,27 @@ def _label_drop_em(font_family: str | None) -> float:
     family names CJK), else 0."""
     first = str(font_family or "").split(",", 1)[0]
     return _CJK_FONT_LABEL_DROP_EM if "cjk" in first.lower() else 0.0
+
+
+def _word_label_y(words: pd.DataFrame, em: float, *, drop_em: float = 0.0) -> pd.Series:
+    """Where each word label is anchored: ``drop_em`` below its box's middle —
+    except a word that declares the baseline it was drawn on
+    (``stimulus_baseline_px``), which is anchored so that its letters stand
+    there. ``em`` is the label's font size in data px.
+
+    A baseline outside the word's own box is not one the word stood on, so it
+    is not used. One on the box's bottom edge is: letters may end where their
+    box does."""
+    from ..analysis.measures import word_box_bounds
+
+    _, top, _, bottom = word_box_bounds(words)
+    middle = pd.Series((top + bottom) / 2 + drop_em * em, index=words.index)
+    if "stimulus_baseline_px" not in words.columns:
+        return middle
+    baseline = pd.to_numeric(words["stimulus_baseline_px"], errors="coerce")
+    return (baseline - _PLOTLY_MIDDLE_BASELINE_EM * em).where(
+        (baseline >= top) & (baseline <= bottom), middle
+    )
 
 
 def _latin_advance(words: pd.DataFrame) -> float:
@@ -4386,9 +4411,10 @@ def _word_label_traces(
     font_px: float,
     px_per_unit: float = 1.0,
 ) -> list[go.Scatter]:
-    """The reading text's traces: each word centred in its box, with the word
-    hover, at ``font_px`` screen px (``px_per_unit`` screen px per data unit),
-    styled by the figure's text, highlight, hover and redaction settings.
+    """The reading text's traces: each word centred in its box, or on the
+    baseline it declares (`_word_label_y`), with the word hover, at ``font_px``
+    screen px (``px_per_unit`` screen px per data unit), styled by the figure's
+    text, highlight, hover and redaction settings.
 
     ``redact_text`` draws a solid block over each word's letters instead
     (`_redaction_traces`; the caller has masked the text with
@@ -4431,14 +4457,19 @@ def _word_label_traces(
             words["text"].astype(str).map(_keep_punctuation_width), rtl
         )
     ]
-    label_y = words["y"] + words["height"] / 2
+    em = font_px / (px_per_unit or 1.0)
     font_family = settings.font_family or FONT_FAMILY
+    label_y = _word_label_y(
+        words,
+        em,
+        drop_em=0.0 if settings.redact_text else _label_drop_em(font_family),
+    )
     traces = []
     if settings.redact_text:
         traces = _redaction_traces(
             words,
             (label_x, label_y.to_numpy(dtype=float)),
-            block_height=_REDACTION_BLOCK_EM * font_px / (px_per_unit or 1.0),
+            block_height=_REDACTION_BLOCK_EM * em,
             color=label_color,
             underline=underline,
         )
@@ -4463,7 +4494,6 @@ def _word_label_traces(
                 else None,
             ),
         )
-        label_y = label_y + _label_drop_em(font_family) * font_px / (px_per_unit or 1.0)
     trace = go.Scatter(
         x=label_x,
         y=label_y,

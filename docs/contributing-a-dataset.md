@@ -151,7 +151,7 @@ The `PublicCorpus` at the end of the module says the rest:
     link="https://…",              # the corpus' home page
     provides="<The tables it brings, and anything reconstructed>.",
     license="<The corpus' license>",
-    citation=CorpusCitation(...),  # the paper `cite` and exports add
+    citation=CorpusCitation(...),  # the paper `cite`, exports and the library name
     screen=(1680, 1050),           # the recording monitor in px, for true scale
     folder="data/<Corpus>",
     folder_help="<What the folder box asks for>",

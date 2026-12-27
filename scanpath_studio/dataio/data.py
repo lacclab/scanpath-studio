@@ -52,8 +52,10 @@ from ..shared.constants import (
     BOTH_EYES,
     BYTES_PER_MB,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
+    ONESTOP_FIRST_BASELINE_PX,
     ONESTOP_FONT_FAMILY,
     ONESTOP_FONT_PX,
+    ONESTOP_LINE_PITCH_PX,
     RECORDED_SACCADE_COLUMNS,
     SAMPLE_INDEX,
     SOURCE_FILE_COLUMN,
@@ -1102,7 +1104,7 @@ def load_onestop_server_bundle(
             # Parse only the columns the mapping + registry keep.
             return stamp_source(
                 (
-                    _with_onestop_font(read_mapped_table(ia_shard, kind="words")),
+                    with_onestop_font(read_mapped_table(ia_shard, kind="words")),
                     read_mapped_table(fix_shard, kind="fixations"),
                 )
             )
@@ -1138,7 +1140,7 @@ def load_onestop_server_bundle(
     # ~25 GB resident before a single measure is computed.
     words = read_mapped_table(ia_path, kind="words")
     fixations = read_mapped_table(fix_path, kind="fixations")
-    return stamp_source((_with_onestop_font(words), fixations))
+    return stamp_source((with_onestop_font(words), fixations))
 
 
 def _column_and_unit(name: object) -> tuple[str, str | None]:
@@ -1194,15 +1196,16 @@ def _col_tokens(name: object) -> list[str]:
 
 #: Columns that declare something of their own, normalized, so a part of their
 #: name is never taken for a field: how the stimulus was drawn — its typeface
-#: (`with_stimulus_font`, `with_onestop_title_weight`) and its reading direction
-#: (``right_to_left``, which is not a decorated ``left`` or ``right`` box edge) —
-#: and which screens are combined ones (`multipart.COMBINED_SCREEN`, a flag and
-#: not a screen's name).
+#: (`with_stimulus_font`, `with_onestop_title_weight`), the height of its lines
+#: (`with_onestop_baselines`) and its reading direction (``right_to_left``, which
+#: is not a decorated ``left`` or ``right`` box edge) — and which screens are
+#: combined ones (`multipart.COMBINED_SCREEN`, a flag and not a screen's name).
 _DECLARING_COLUMNS = frozenset(
     {
         "stimulusfontpx",
         "stimulusfontfamily",
         "stimulusfontweight",
+        "stimulusbaselinepx",
         "righttoleft",
         "combinedscreen",
     }
@@ -6618,14 +6621,14 @@ def read_sample_tables(
     fixations = _resolve_sample_image_paths(_load_bundled(folder, "fixations"), folder)
     if words.empty or fixations.empty:
         raise FileNotFoundError(f"The sample data in {folder} is incomplete.")
-    return _with_onestop_font(words), fixations
+    return with_onestop_font(words), fixations
 
 
-def _with_onestop_font(words: pd.DataFrame) -> pd.DataFrame:
-    """OneStop's words, declaring the font its experiment drew them in."""
-    return with_onestop_title_weight(
-        with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
-    )
+def with_onestop_font(words: pd.DataFrame) -> pd.DataFrame:
+    """OneStop's words, declaring the font its experiment drew them in and the
+    baseline each one stood on."""
+    words = with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
+    return with_onestop_baselines(with_onestop_title_weight(words))
 
 
 #: The screen OneStop's experiment drew in bold: the article's title.
@@ -6645,6 +6648,26 @@ def with_onestop_title_weight(words: pd.DataFrame) -> pd.DataFrame:
         words["part"].astype(str).eq(ONESTOP_BOLD_PART),
         FONT_WEIGHT_BOLD,
         FONT_WEIGHT_REGULAR,
+    )
+    return words
+
+
+def with_onestop_baselines(words: pd.DataFrame) -> pd.DataFrame:
+    """OneStop's words declaring the baseline each was drawn on
+    (``stimulus_baseline_px``, screen px from the top).
+
+    The experiment spaced its lines evenly, while the interest areas of a
+    text's first and last lines are cut shorter than the others. So a word's
+    line is the one of the experiment's grid nearest the middle of its area.
+    Words without an EyeLink report's area edges are returned as they are."""
+    if words.empty or not {"IA_TOP", "IA_BOTTOM"} <= set(words.columns):
+        return words
+    words = words.copy()
+    top = pd.to_numeric(words["IA_TOP"], errors="coerce")
+    bottom = pd.to_numeric(words["IA_BOTTOM"], errors="coerce")
+    line = ((top + bottom) / 2 - ONESTOP_FIRST_BASELINE_PX) / ONESTOP_LINE_PITCH_PX
+    words["stimulus_baseline_px"] = (
+        ONESTOP_FIRST_BASELINE_PX + line.round() * ONESTOP_LINE_PITCH_PX
     )
     return words
 
@@ -9049,6 +9072,8 @@ WORD_OPTIONAL_FIELDS = [
     # bold, or the words "normal" / "bold"): per word, since one screen of a
     # trial can be bold where the rest are not (OneStop's article title).
     ("stimulus_font_weight", "stimulus_font_weight", "passthrough", "meta"),
+    # The height each word's baseline was drawn at, in screen px from the top.
+    ("stimulus_baseline_px", "stimulus_baseline_px", "numeric", "meta"),
     ("genre", "genre", "string", "meta"),
     *_STUDY_DESIGN_FIELDS,
     # Multipart screens: what a screen *is* (`reading` / `question` on

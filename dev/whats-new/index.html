@@ -2756,6 +2756,7 @@
 <li>Record the text and background colors of the stimulus with a dataset, under Recording setup → Colors when you add or edit it, and its figures open in them. The form also says when to use stimulus images instead.</li>
 <li>The sample data has a QA screen that shows each question together with its answers, as the reader met them, beside the separate Questions and Answers screens; a combined_screen column marks it in the tables, and Corpus Analysis and the dataset counts leave it out, since its fixations are on those two screens too.</li>
 <li>The sample data has two more OneStop readers on six more paragraphs (36 readings in all), one shown the question before the paragraph and one not; an installed copy downloads the new sample data (about 13 MB) the next time it opens it.</li>
+<li>A Words table can say where the middle of each word's letters was, in a <code>stimulus_center_px</code> column, and the word is drawn there; OneStop declares it, so its exported Words tables have the column too.</li>
 </ul>
 <h3 id="exec-21--changed">Changed<a class="headerlink" href="#exec-21--changed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2779,6 +2780,7 @@
 <li>The Custom tile and your saved presets no longer draw a dataset on another one's screen size, and Custom carries over only the font, text size and colors you changed yourself.</li>
 <li>OneStop's QA part loads each word of the question once, with its reading measures, instead of twice.</li>
 <li>Lists of a text's screens (the Dataset library, Corpus Analysis and bulk export) follow the reading order also when some of its readers skipped a screen.</li>
+<li>OneStop's words, in the sample data and in the public dataset, are drawn exactly where the experiment showed them from left to right, instead of up to 1 px to the side (a few px next to a double space or a line-end hyphen).</li>
 </ul>
 <h2 id="exec-21--release-v0540">Release v0.54.0<a class="headerlink" href="#exec-21--release-v0540" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--feature-highlights">Feature highlights<a class="headerlink" href="#exec-21--feature-highlights" title="Permanent link">&para;</a></h3>

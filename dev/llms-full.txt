@@ -818,7 +818,7 @@ In a **Trials** metadata table, a row applies to everyone with the same trial ID
 - Several files for one table, such as one file per trial, are stacked into one table, with each file's name in a `source_file` column. When an ID is only in the file name, use **Extract IDs from file names or columns** to extract it into a column you can map. When you click **Apply**, a derived column named like an ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it is empty. With no Participant ID mapped, Fixations or Raw gaze files that hold the same trial are read as one participant, and the import says so. Some exports (Gazepoint's) name the participant only in the file name: map Participant ID to `source_file`, or derive it from part of the name. In code, the loaders' `derive=` and the CLI's `--derive` do the same ([below](#ids-in-file-names)).
 - Trial and Text IDs are matched exactly, so spell them the same way in both tables, including upper and lower case. The import screen says when they differ only in case.
 - The typeface the text was shown in, as Words columns, makes the word labels match a stimulus image: `stimulus_font_px` (the font size in screen pixels), `stimulus_font_family` (a CSS font family) and `stimulus_font_weight` (a CSS weight such as `700`, or `bold` / `normal`). The weight is read per word, so one bold screen, such as OneStop's article title, is labelled in bold.
-- Each word is drawn in the middle of its interest area. If the experiment placed its lines elsewhere, add a Words column `stimulus_baseline_px`: the height of the line that the word's letters stand on, in screen pixels from the top of the screen. A word with no value, or with a value outside its interest area, stays in the middle.
+- Each word is drawn in the middle of its interest area. If the experiment placed its text elsewhere, add one or both of these Words columns. `stimulus_baseline_px` is the height of the line that the word's letters stand on, in screen pixels from the top of the screen. `stimulus_center_px` is the middle of the word's letters, in screen pixels from the left; in a table with one row per character, give every row the middle of its whole word. A word with no value, or with a value outside its interest area, stays in the middle.
 - Words tables with one box per character, as in Chinese or Japanese: turn on **Merge character boxes into word boxes**. The import screen suggests it when a word's rows are at different positions. On a dataset that kept a copy of its files, **Edit dataset** can turn it on or off. In code, pass `merge_character_boxes=True` (`--merge-character-boxes`).
 
 ### Text files
@@ -6345,6 +6345,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Record the text and background colors of the stimulus with a dataset, under Recording setup → Colors when you add or edit it, and its figures open in them. The form also says when to use stimulus images instead.
 - The sample data has a QA screen that shows each question together with its answers, as the reader met them, beside the separate Questions and Answers screens; a combined_screen column marks it in the tables, and Corpus Analysis and the dataset counts leave it out, since its fixations are on those two screens too.
 - The sample data has two more OneStop readers on six more paragraphs (36 readings in all), one shown the question before the paragraph and one not; an installed copy downloads the new sample data (about 13 MB) the next time it opens it.
+- A Words table can say where the middle of each word's letters was, in a `stimulus_center_px` column, and the word is drawn there; OneStop declares it, so its exported Words tables have the column too.
 
 ### Changed
 
@@ -6368,6 +6369,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The Custom tile and your saved presets no longer draw a dataset on another one's screen size, and Custom carries over only the font, text size and colors you changed yourself.
 - OneStop's QA part loads each word of the question once, with its reading measures, instead of twice.
 - Lists of a text's screens (the Dataset library, Corpus Analysis and bulk export) follow the reading order also when some of its readers skipped a screen.
+- OneStop's words, in the sample data and in the public dataset, are drawn exactly where the experiment showed them from left to right, instead of up to 1 px to the side (a few px next to a double space or a line-end hyphen).
 
 ## Release v0.54.0
 

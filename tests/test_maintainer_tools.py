@@ -145,33 +145,37 @@ def test_paper_validation_uses_geometry_even_with_mapped_fixation_ids(
 
 
 @pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")
-def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
+def test_paper_positions_agree_with_the_reports_and_notice_a_change(
     tmp_path, monkeypatch
 ):
-    from paper import paper_positions
+    import scanpath_studio as sps
+    from paper import paper_positions as check
 
-    drawn = {}
-    draw, read_report = paper_positions.draw, paper_positions.read_report
+    monkeypatch.setattr(check, "OUTPUT", tmp_path)
+    fixations = check.load_report("fixations.csv", "CURRENT_FIX_INDEX")
+    areas = check.load_report("ia.csv", "IA_ID")
+    assert {*fixations["part"], *areas["part"]} == {"Paragraph"}
+    columns = ["participant_id", "unique_trial_id"]
+    trial = tuple(fixations[columns].iloc[0])
+    fixations = fixations.groupby(columns).get_group(trial)
+    areas = areas.groupby(columns).get_group(trial)
+    svg = check.draw(sps.load_sample_data(), *trial)
 
-    def draw_once(trials, out):
-        if not drawn:
-            drawn.update(draw(trials, out))
-        return drawn
+    for shape, report, columns in (
+        (check.FIXATION, fixations, check.CENTER),
+        (check.AREA, areas, check.EDGES),
+    ):
+        differences = check.compare(svg, shape, report, columns)
+        assert differences.shape == (len(report), len(columns)) and len(report) > 0
+        assert differences.max() == 0
 
-    monkeypatch.setattr(paper_positions, "draw", draw_once)
-    distance, edge = paper_positions.validate(tmp_path, trials=1)
-    assert 0 < len(distance) and 0 < len(edge)
-    assert distance.max() < 0.02 and edge.max() < 0.02
-
-    def shifted(name, order):
-        report = read_report(name, order)
-        columns = [c for c in ("CURRENT_FIX_X", "IA_TOP") if c in report]
-        return report.assign(**{c: report[c] + 3 for c in columns})
-
-    monkeypatch.setattr(paper_positions, "read_report", shifted)
-    distance, edge = paper_positions.validate(tmp_path, trials=1)
-    assert distance == pytest.approx(3, abs=0.02)
-    assert edge == pytest.approx(3, abs=0.02)
+        shifted = report.assign(**{columns[1]: report[columns[1]] + 3})
+        differences = check.compare(svg, shape, shifted, columns)
+        assert differences.max(axis=0) == pytest.approx(
+            [3 if column == columns[1] else 0 for column in columns]
+        )
+        with pytest.raises(AssertionError, match="drawn once"):
+            check.compare(svg, shape, report.iloc[1:], columns)
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

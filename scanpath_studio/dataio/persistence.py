@@ -340,6 +340,7 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     # relaunch must not snap a font the user changed back to the corpus'.
     "_font_seeded_for",
     "_font_snap_restore",
+    "_font_snap_values",
     # What the empty Scanpath view seeded: restored with the settings it
     # describes, so the first dataset after a relaunch still seeds them anew.
     EMPTY_VIEW_SEEDED_KEY,
@@ -3056,6 +3057,7 @@ def _leave_dataset_values(values: dict[str, Any], token: str) -> None:
     font_for = values.get("_font_seeded_for")
     if isinstance(font_for, list | tuple) and font_for and font_for[0] == token:
         values.pop("_font_seeded_for", None)
+        values.pop("_font_snap_values", None)
         stashed = values.pop("_font_snap_restore", None)
         for key, value in _as_mapping(stashed or {}).items():
             if value is None:

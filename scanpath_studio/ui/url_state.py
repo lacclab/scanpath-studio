@@ -294,7 +294,7 @@ _DESIGN_PARAMS = (
 
 #: The settings a source's own declared monitor or typeface overwrites
 #: the first time that source is seeded (`app.seed_canvas_state`: the canvas
-#: pair, and `app._FONT_SNAP_KEYS`). A link that carries one names it under
+#: pair, and `dataset_setup.FONT_SNAP_KEYS`). A link that carries one names it under
 #: `LINK_SETUP_STATE_KEY`, so the snap keeps the sender's value. A recording
 #: setup the recipient saved for that dataset (`dataset_setup.apply_setup_override`) is
 #: applied on the same first seeding, and keeps a linked value the same way.

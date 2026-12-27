@@ -297,6 +297,21 @@ class TestFirstVisit:
         _run(at)
         assert at.session_state["_quick_view_selection"] == "heatmap"
 
+    def test_a_setting_changed_while_empty_stays_in_the_custom_figure(self, forced):
+        at = _fresh()
+        at.session_state["global_text_color"] = "#ff0000"
+        _run(at)
+        assert at.session_state["_quick_view_selection"] == "custom"
+        at.button(key="viz_view_heatmap").click()
+        _run(at)
+        at.button(key="open_recordings_sample").click()
+        _run(at)
+        width = at.session_state["global_canvas_width"]
+        at.button(key="viz_view_custom").click()
+        _run(at)
+        assert at.session_state["global_text_color"] == "#ff0000"
+        assert at.session_state["global_canvas_width"] == width
+
     def test_the_first_dataset_seeds_what_the_empty_rail_seeded(self, forced):
         # The empty tables offer no measures to hover; the first dataset's
         # hover list is the one a session opened on it would have.

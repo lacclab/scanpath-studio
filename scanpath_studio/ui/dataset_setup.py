@@ -15,7 +15,7 @@ back what it replaced (`save_dataset_setup_override`,
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -28,6 +28,7 @@ from scanpath_studio.figures.figure_style import (
     DEFAULT_FIGURE_SIZE,
     background_state,
 )
+from scanpath_studio.figures.rail_settings import resolved_background_color
 from scanpath_studio.shared.constants import (
     DATASET_SETUP_OVERRIDES_KEY,
     DEMO_CHOICE,
@@ -400,17 +401,79 @@ def open_setup_values() -> dict[str, Any]:
     return upload_setup_values(token) or {}
 
 
-def reapply_dataset_setup() -> None:
+#: The font controls a declared stimulus typeface overwrites, and where
+#: `seed_canvas_state` parks their pre-snap values so leaving that corpus can put
+#: them back. All are wire format (share link + saved config), which is why
+#: leaking one across a source switch outlives the session that caused it. The
+#: base size is not one: it is the axis, legend and hover text, the user's own.
+FONT_SNAP_KEYS = (
+    "global_font_family",
+    "global_scale_text_to_boxes",
+    "global_use_stimulus_font_pt",
+)
+FONT_SNAP_RESTORE_KEY = "_font_snap_restore"
+#: What the snap wrote: the open dataset's declared font, as the figure opened.
+FONT_SNAP_VALUES_KEY = "_font_snap_values"
+
+#: The setup keys that describe the screen the stimulus was shown on: a fact
+#: about a dataset's recording, never part of a figure's look.
+SCREEN_KEYS = (
+    "global_canvas_width",
+    "global_canvas_height",
+    "global_monitor_width_mm",
+    "global_viewing_distance_mm",
+    "global_display_dpi",
+)
+
+
+_SIZING_KEYS = frozenset({"global_scale_text_to_boxes", "global_use_stimulus_font_pt"})
+
+
+def opened_values(defaults: Mapping[str, Any]) -> dict[str, Any]:
+    """The setup values the open dataset's figure starts with: its recorded setup,
+    then the font its word table declares, then ``defaults``."""
+    declared = st.session_state.get(FONT_SNAP_VALUES_KEY) or {}
+    return {**defaults, **SETUP_DEFAULTS, **declared, **open_setup_values()}
+
+
+def setup_keys_of_dataset(
+    settings: Mapping[Any, Any], defaults: Mapping[str, Any]
+) -> frozenset[str]:
+    """The setup keys of ``settings``, the figure now, that belong to the open
+    dataset rather than to the user: its screen always, and the font, text size
+    and colors still as the dataset opened. ``defaults`` — what a setting is
+    where the dataset records none."""
+    opened = opened_values(defaults)
+
+    def unchanged(key: str) -> bool:
+        return bool(settings.get(key, opened.get(key)) == opened.get(key))
+
+    text_keys = set(SETUP_OVERRIDE_SESSION_KEYS) - {*SCREEN_KEYS, *_COLOR_KEYS}
+    own = {*SCREEN_KEYS, *filter(unchanged, text_keys)}
+    # How the text is sized is one choice: a point size counts only while the
+    # text isn't scaled to its boxes.
+    if not own >= _SIZING_KEYS:
+        own -= _SIZING_KEYS
+    # The two colors go together, so the text stays readable.
+    if unchanged("global_text_color") and (
+        resolved_background_color(settings) == resolved_background_color(opened)
+    ):
+        own |= _COLOR_KEYS
+    return frozenset(own)
+
+
+def reapply_dataset_setup(held: Collection[str] = ()) -> None:
     """Put the open dataset's own setup back on the figure after a preset or
-    *Reset* cleared the plot settings.
+    *Reset* cleared the plot settings. ``held`` — the settings the preset
+    itself holds, which stay.
 
     What the setup leaves open is the source's: its screen and font snap in
     again on the next run (`app.seed_canvas_state`)."""
-    values = open_setup_values()
+    values = {k: v for k, v in open_setup_values().items() if k not in held}
     st.session_state.update(values)
-    if "global_canvas_width" not in values:
+    if "global_canvas_width" not in {*values, *held}:
         st.session_state.pop("_canvas_seeded_for", None)
-    if "global_font_family" not in values:
+    if "global_font_family" not in {*values, *held}:
         st.session_state.pop("_font_seeded_for", None)
 
 

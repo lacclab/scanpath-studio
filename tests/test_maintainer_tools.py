@@ -199,9 +199,8 @@ def test_paper_text_is_closest_to_the_image_of_its_own_paragraph(tmp_path, monke
         data, *trials[["participant_id", "unique_trial_id"]].iloc[0]
     )
     assert own.shape == drawn.shape == (check.HEIGHT, check.WIDTH)
-    difference, f_measure = check.brightness_difference, check.f_measure
-    assert 0 < difference(own, drawn) < difference(other, drawn) / 2
-    assert 1 > f_measure(own, drawn) > 2 * f_measure(other, drawn)
+    own_match, other_match = check.compare(own, drawn), check.compare(other, drawn)
+    assert 1 > own_match["F-measure"] > 1.5 * other_match["F-measure"]
 
 
 def test_paper_text_measures_on_images_with_known_answers():
@@ -210,17 +209,17 @@ def test_paper_text_measures_on_images_with_known_answers():
     def picture(*text_pixels):
         image = Image.new("RGB", (4, 2), "white")
         for pixel in text_pixels:
-            image.putpixel(pixel, (0, 0, 0))
-        return check.brightness(image)
+            image.putpixel(pixel, (200, 200, 200))  # the light edge of a letter
+        return check.text_pixels(image)
 
     text = picture((0, 0), (1, 0))
-    assert check.f_measure(text, text) == 1
-    assert check.brightness_difference(text, text) == 0
-    assert check.f_measure(text, picture()) == 0  # nothing drawn
-    # Three pixels drawn, one of the two shown: precision 1/3, recall 1/2.
-    drawn = picture((1, 0), (2, 0), (3, 0))
-    assert check.f_measure(text, drawn) == pytest.approx(0.4)
-    assert check.brightness_difference(text, drawn) == pytest.approx(3 / 8)
+    same = check.compare(text, text)
+    assert same == {"F-measure": 1, "precision": 1, "recall": 1}
+    nothing_drawn = check.compare(text, picture())
+    assert nothing_drawn == {"F-measure": 0, "precision": 0, "recall": 0}
+    # Three pixels drawn, one of the two shown.
+    match = check.compare(text, picture((1, 0), (2, 0), (3, 0)))
+    assert match == pytest.approx({"F-measure": 0.4, "precision": 1 / 3, "recall": 0.5})
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

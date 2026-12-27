@@ -25,7 +25,9 @@ permissions:
 jobs:
   build-deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Longer than the coverage step's own limit, so the site still deploys when
+    # that step runs out of time.
+    timeout-minutes: 75
     env:
       SCANPATH_DOCS_CHANNEL: ${{ inputs.channel || (github.ref_type == 'tag' && 'stable') || 'dev' }}
       # Link-preview cards (the Material social plugin) — rendered for
@@ -86,7 +88,10 @@ jobs:
       - name: Coverage report
         if: env.SCANPATH_DOCS_CHANNEL == 'stable'
         continue-on-error: true
-        run: pytest -q -n auto --cov --cov-fail-under=0 --cov-report=html:site/coverage --cov-report=json
+        # It runs the whole test suite, about half an hour. `-n logical` uses
+        # every vCPU (`auto` counts physical cores: 2 of the runner's 4).
+        timeout-minutes: 55
+        run: pytest -q -n logical --cov --cov-fail-under=0 --cov-report=html:site/coverage --cov-report=json
       - name: Coverage badge
         if: ${{ !cancelled() && env.SCANPATH_DOCS_CHANNEL == 'stable' && steps.build.outcome == 'success' }}
         run: |
@@ -125,7 +130,10 @@ jobs:
             mkdir -p "$pages/dev"
             rsync -a --checksum --delete site/ "$pages/dev/"
           else
-            rsync -a --checksum --delete --exclude=/.git --exclude=/dev/ --exclude=/CNAME site/ "$pages/"
+            # With no new coverage report, keep the published one.
+            keep=()
+            [ -f site/coverage/badge.json ] || keep=(--exclude=/coverage/)
+            rsync -a --checksum --delete "${keep[@]}" --exclude=/.git --exclude=/dev/ --exclude=/CNAME site/ "$pages/"
           fi
           touch "$pages/.nojekyll"
           git -C "$pages" add -A

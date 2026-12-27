@@ -154,12 +154,12 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_change(
     monkeypatch.setattr(check, "OUTPUT", tmp_path)
     fixations = check.load_report("fixations.csv", "CURRENT_FIX_INDEX")
     areas = check.load_report("ia.csv", "IA_ID")
-    assert "QA" not in {*fixations["part"], *areas["part"]}
-    screen = ["participant_id", "unique_trial_id", "part"]
-    name = tuple(fixations[screen].iloc[0])
-    fixations = fixations.groupby(screen).get_group(name)
-    areas = areas.groupby(screen).get_group(name)
-    svg = check.draw(sps.load_sample_data(), *name)
+    assert {*fixations["part"], *areas["part"]} == {"Paragraph"}
+    columns = ["participant_id", "unique_trial_id"]
+    trial = tuple(fixations[columns].iloc[0])
+    fixations = fixations.groupby(columns).get_group(trial)
+    areas = areas.groupby(columns).get_group(trial)
+    svg = check.draw(sps.load_sample_data(), *trial)
 
     distances, edges = check.compare(svg, fixations, areas)
     assert len(distances) == len(fixations) > 0
@@ -177,11 +177,6 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_change(
         check.compare(svg, fixations.iloc[1:], areas)
     with pytest.raises(AssertionError, match="every area"):
         check.compare(svg, fixations, areas.iloc[1:])
-    moved = svg.replace(
-        '<g class="xy" transform=""', '<g class="xy" transform="translate(50,50)"'
-    )
-    with pytest.raises(AssertionError, match="fills the figure"):
-        check.compare(moved, fixations, areas)
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

@@ -200,6 +200,35 @@ class TestScreens:
         )
         assert code.count("canvas_width=1600") == 2
 
+    @pytest.mark.parametrize(
+        ("kind", "others", "screen"),
+        [
+            ("comparison", ["ru_2"], (1600, 1024)),
+            ("comparison", ["en_1"], (1920, 1080)),
+            ("comparison", ["ru_2", "en_1"], (1920, 1080)),
+            ("static", ["en_1"], (1600, 1024)),  # draws no B
+        ],
+    )
+    def test_the_readers_drawn_from_one_load_decide_its_screen(
+        self, kind, others, screen
+    ):
+        """Readers of labs with different monitors share the usual screen."""
+        b, *extras = [(reader, f"{reader}-1") for reader in others]
+        code = sps.figure_code(
+            kind=kind,
+            source="meco",
+            source_options={"root": "data/MECO", "release": RELEASE},
+            participant="ru_1",
+            trial="ru_1-1",
+            compare=b,
+            compare_extras=extras,
+        )
+        assert f"canvas_size={screen}" in code
+
+    def test_the_screen_of_an_unknown_release_is_refused(self):
+        with pytest.raises(ValueError, match="release must be one of"):
+            meco.MECO.screen_for({"release": "l3"})
+
 
 class TestReadings:
     def test_a_text_is_the_lab_and_item_numbered_from_one(self, meco_root):

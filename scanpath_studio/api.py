@@ -6902,17 +6902,17 @@ def _snippet_source_screen(
     source: str,
     source_options: Mapping[str, Any] | None,
     participant: str,
-    same_dataset: Sequence[tuple[str, str]],
+    compared: str | None,
     extras: Iterable[ComparedReading],
 ) -> tuple[int, int] | None:
     """The screen A's dataset was recorded on, told by the readers drawn from it:
-    ``participant``, those of ``same_dataset`` and the ``extras`` that name no
-    dataset of their own."""
+    ``participant``, ``compared`` (B, when it is of A's dataset) and the
+    ``extras`` that name no dataset of their own."""
     from .figures.code_snippet import source_canvas
 
     readers = [
         participant,
-        *(str(reader) for reader, _trial in same_dataset),
+        *(() if compared is None else (compared,)),
         *(extra.participant for extra in extras if not extra.dataset),
     ]
     return source_canvas(
@@ -7142,9 +7142,10 @@ def figure_code(
         # `render` snaps these sources to their recorded screen while
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
-        others = (compare,) if compare and not compare_dataset else ()
+        # A static figure draws no B, so its reader says nothing of the screen.
+        b_of_a = compare if kind != "static" and not compare_dataset else None
         canvas_size = _snippet_source_screen(
-            source, source_options, participant, others, extras
+            source, source_options, participant, b_of_a and str(b_of_a[0]), extras
         )
     target = (
         _snippet.Comparison(

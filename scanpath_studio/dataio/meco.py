@@ -774,6 +774,7 @@ _SCREEN_NOTES = {
 def _published_screen(release: str, labs: Iterable[str]) -> tuple[int, int] | None:
     """The monitor the paper gives for ``labs``, or ``None`` when they had
     different ones or it cannot be the recording's."""
+    _meco_release(release)
     others = _OTHER_MONITORS[release]
     screens = {others.get(lab, MECO_CANVAS) for lab in labs}
     return screens.pop() if len(screens) == 1 else None

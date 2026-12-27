@@ -1,4 +1,4 @@
-"""The R data reader (`scanpath_studio.rda`).
+"""The R data reader (`scanpath_studio.dataio.rda`).
 
 The files are written with `tests.rda_fixtures`, since no R runs in CI;
 `tests/test_r_files.py` reads files R itself wrote.
@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.rda import RDataError, _number_text, read_rda
+from scanpath_studio.dataio.rda import RDataError, _number_text, read_rda
 from tests.rda_fixtures import (
     NA_INT,
     NA_REAL,

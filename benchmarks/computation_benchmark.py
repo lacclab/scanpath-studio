@@ -37,19 +37,16 @@ from typing import Any, TypeVar
 import pandas as pd
 import psutil
 
-from scanpath_studio import (
+from scanpath_studio.analysis import (
     aggregation,
     alignment,
-    data_fields,
-    experimental_setup,
     illustration,
     measures,
     preprocessing,
     similarity,
 )
-from scanpath_studio import (
-    data as data_module,
-)
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio import data_fields, experimental_setup
 
 PROCESS = psutil.Process()
 DELIMITED_SUFFIXES = {".csv", ".tsv", ".tab", ".txt"}
@@ -206,7 +203,7 @@ def read_table(
 
 
 def _sample_paths() -> tuple[Path, Path]:
-    sample_dir = Path(data_module.__file__).parent / "sample_data"
+    sample_dir = Path(data_module.__file__).parents[1] / "sample_data"
     return sample_dir / "ia.parquet", sample_dir / "fixations.parquet"
 
 

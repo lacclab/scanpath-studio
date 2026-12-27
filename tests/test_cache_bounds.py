@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import data as data_module
+from scanpath_studio.dataio import data as data_module
 
 #: Cached functions whose key includes a single trial's frames.
 PER_TRIAL_CACHES = [

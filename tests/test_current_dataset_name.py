@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import streamlit as st
 
-from scanpath_studio import dataset_registry
-from scanpath_studio.constants import DEMO_CHOICE, EXAMPLE_CHOICE
-from scanpath_studio.data_source import current_dataset_name
+from scanpath_studio.shared.constants import DEMO_CHOICE, EXAMPLE_CHOICE
+from scanpath_studio.ui import dataset_registry
+from scanpath_studio.ui.data_source import current_dataset_name
 
 
 def test_it_is_the_name_the_dataset_picker_shows():

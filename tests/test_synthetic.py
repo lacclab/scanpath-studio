@@ -10,14 +10,14 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.measures import (
+from scanpath_studio.analysis.measures import (
     assign_fixation_lines,
     assign_fixations_to_words,
     cluster_word_lines,
     compute_per_word_measures,
     fixation_in_text_mask,
 )
+from scanpath_studio.dataio.data_fields import TableKind
 from tests.synthetic_data import (
     EXPECTED,
     make_synthetic_fixations,
@@ -84,8 +84,8 @@ def test_per_word_measures_exact():
 def test_synthetic_source_through_app_pipeline():
     """The 'Synthetic test trial' data source must survive infer + normalize
     (the app's load path) and still yield the ground-truth measures."""
-    from scanpath_studio.data import compute_word_metrics, normalize
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.data import compute_word_metrics, normalize
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
     from tests.conftest import infer_fix_schema, infer_word_schema
 
     words, fixations = load_synthetic_data()

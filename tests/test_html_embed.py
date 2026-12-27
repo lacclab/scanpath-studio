@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import html_embed
+from scanpath_studio.ui import html_embed
 
 
 @pytest.fixture

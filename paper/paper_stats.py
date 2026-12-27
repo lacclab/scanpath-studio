@@ -42,8 +42,8 @@ import pandas as pd
 from scipy import stats
 
 import scanpath_studio as sps
-from scanpath_studio import data as _data
-from scanpath_studio import measures as _measures
+from scanpath_studio.analysis import measures as _measures
+from scanpath_studio.dataio import data as _data
 
 # Word-level columns that arrive pre-computed from the EyeLink IA report; these
 # are dropped before recomputation so compute_word_metrics derives everything
@@ -178,7 +178,7 @@ def eyelink_reference() -> tuple[
     words, fixations = paragraph_demo()
     eyelink = sps.compute_word_metrics(words, fixations)  # IA values win
     raw = pd.read_csv(
-        Path(_data.__file__).parent / "sample_data" / "ia.csv", low_memory=False
+        Path(_data.__file__).parents[1] / "sample_data" / "ia.csv", low_memory=False
     )
     return words, fixations, eyelink, raw.loc[raw["part"].eq("Paragraph")]
 

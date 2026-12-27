@@ -31,8 +31,8 @@ from pathlib import Path
 
 import streamlit
 
-from scanpath_studio import app, page_scripts
-from scanpath_studio.styles import get_app_css
+from scanpath_studio.ui import app, page_scripts
+from scanpath_studio.ui.styles import get_app_css
 
 TRIGGERS = ("stTooltipHoverTarget", "stTooltipErrorHoverTarget")
 PANELS = ("stTooltipContent", "stTooltipErrorContent")

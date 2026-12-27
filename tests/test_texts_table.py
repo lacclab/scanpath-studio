@@ -11,7 +11,7 @@ import pytest
 
 import scanpath_studio.api as sps
 from scanpath_studio import cli
-from scanpath_studio.dataset_overview import stimuli_table, text_screens
+from scanpath_studio.dataio.dataset_overview import stimuli_table, text_screens
 
 
 def _words(readers: dict[str, list[str]]) -> pd.DataFrame:
@@ -106,8 +106,8 @@ def test_the_cli_refuses_fixations_beside_a_bundled_dataset():
 
 @pytest.mark.timeout(400)
 def test_the_texts_table_counts_the_screen_picked():
-    from scanpath_studio.constants import DATA_INSPECTION_KEY
-    from scanpath_studio.data_page import TEXTS_SCREEN_KEY
+    from scanpath_studio.shared.constants import DATA_INSPECTION_KEY
+    from scanpath_studio.ui.data_page import TEXTS_SCREEN_KEY
     from tests.conftest import APP_SCRIPT, pin_data_view
 
     at = pytest.importorskip("streamlit.testing.v1").AppTest.from_file(

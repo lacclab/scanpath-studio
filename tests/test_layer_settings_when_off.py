@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import rail_form
+from scanpath_studio.ui import rail_form
 from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -25,8 +25,8 @@ AppTest = streamlit_testing.AppTest
 
 def _off_app():
     """One `Form.field` row and one slider, both inside an off layer."""
-    from scanpath_studio.controls import _layer_off, numeric_slider
-    from scanpath_studio.rail_form import SLIDER_W, current_form
+    from scanpath_studio.ui.controls import _layer_off, numeric_slider
+    from scanpath_studio.ui.rail_form import SLIDER_W, current_form
 
     with _layer_off("↗️ Saccades", off=True):
         current_form().field(
@@ -48,8 +48,8 @@ def _off_app():
 
 def _on_app():
     """The same row with the layer on — nothing is greyed."""
-    from scanpath_studio.controls import _layer_off
-    from scanpath_studio.rail_form import current_form
+    from scanpath_studio.ui.controls import _layer_off
+    from scanpath_studio.ui.rail_form import current_form
 
     with _layer_off("↗️ Saccades", off=False):
         current_form().field(

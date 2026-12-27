@@ -14,15 +14,16 @@ import pandas as pd
 import pytest
 
 import scanpath_studio.api as sps
-from scanpath_studio import cli, persistence
-from scanpath_studio.constants import (
+from scanpath_studio import cli
+from scanpath_studio.dataio import persistence
+from scanpath_studio.dataio.corpora import RESERVED_SOURCE_NAMES
+from scanpath_studio.dataio.data import read_sample_raw_gaze, read_sample_tables
+from scanpath_studio.dataio.dataset_identity import DATASET_IDS_KEY
+from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio.shared.constants import (
     DATASET_ALIASES_KEY,
     DATASET_DESCRIPTIONS_KEY,
 )
-from scanpath_studio.corpora import RESERVED_SOURCE_NAMES
-from scanpath_studio.data import read_sample_raw_gaze, read_sample_tables
-from scanpath_studio.dataset_identity import DATASET_IDS_KEY
-from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from tests.conftest import APP_SCRIPT
 
 
@@ -263,7 +264,7 @@ def test_a_name_other_saved_work_still_holds_gets_its_own_store_key(cache_dir, s
 
 
 def test_reserved_names_match_the_apps_registry():
-    from scanpath_studio.app import reserved_source_names
+    from scanpath_studio.ui.app import reserved_source_names
 
     assert RESERVED_SOURCE_NAMES == reserved_source_names()
 
@@ -298,7 +299,7 @@ def test_it_keeps_a_copy_of_the_files_for_edit_dataset(cache_dir):
     `load_scanpath_data` read them, so a copy of them is kept — left on disk
     until it is read, each file named as that read names it — and read again
     under the same mapping it gives the dataset's frames."""
-    from scanpath_studio.source_tables import convert, kept_upload, read_kept
+    from scanpath_studio.dataio.source_tables import convert, kept_upload, read_kept
 
     given = {
         "words": _SAMPLE_FILES / "ia.parquet",
@@ -332,7 +333,7 @@ def test_files_are_named_as_given_so_editing_reads_the_same_readers(
     """Each file is named by the path it was given, after a pattern is
     expanded — relative, and at different depths — so reading the copy again
     labels its rows as `load_scanpath_data` labels them."""
-    from scanpath_studio.source_tables import kept_upload
+    from scanpath_studio.dataio.source_tables import kept_upload
     from tests.test_remap import TestStimulusLevelWordsRemap
 
     _raw_words, raw_fixations = TestStimulusLevelWordsRemap._raw()
@@ -420,7 +421,7 @@ def test_a_copy_removed_while_the_editor_is_open_costs_the_copy(cache_dir):
     from their columns, and ✅ Save changes saves what they hold."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.source_tables import kept_upload
+    from scanpath_studio.dataio.source_tables import kept_upload
     from tests.conftest import editor_key
     from tests.test_remap import _kept_upload_editor_app
 
@@ -463,10 +464,10 @@ def test_a_copy_that_cannot_be_read_on_save_saves_nothing(cache_dir):
     field the mapping lacks — and leaves the dataset as it was, without it."""
     import streamlit as st
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.dataio.source_tables import kept_upload
+    from scanpath_studio.ui.dataset_editor import (
         _KEPT_UNREADABLE_KEY,
     )
-    from scanpath_studio.source_tables import kept_upload
     from tests.test_remap import TestStimulusLevelWordsRemap
 
     sps.add_dataset(
@@ -550,7 +551,7 @@ def test_files_sharing_a_name_are_told_apart_by_their_folders(cache_dir, tmp_pat
 def test_a_table_given_as_a_frame_keeps_no_copy(cache_dir, sample):
     """A table given as a frame, this API's own or any other, keeps no copy:
     ✏️ Edit dataset re-derives such a dataset from its frames."""
-    from scanpath_studio.source_tables import kept_upload
+    from scanpath_studio.dataio.source_tables import kept_upload
 
     sps.add_dataset("Prepared", *sps.load_scanpath_data(*sample))
     sps.add_dataset("Frames", *sample)

@@ -15,7 +15,7 @@ import zipfile
 import pandas as pd
 
 from scanpath_studio import api
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     diagnose_trial_identity,
     normalize,
     propose_fix_schema,
@@ -27,7 +27,7 @@ from scanpath_studio.data import (
     trial_identity_warning,
     zip_member_split,
 )
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
 
 _IA_HEADER = (
     "RECORDING_SESSION_LABEL\tTRIAL_INDEX\titem\tIA_ID\tIA_LABEL\t"

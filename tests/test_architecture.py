@@ -15,28 +15,37 @@ import functools
 import subprocess
 import sys
 from collections import deque
-from pathlib import Path
 
 import pytest
 
-from scanpath_studio.corpora import CORPORA
+from scanpath_studio.dataio.corpora import CORPORA
+from tests.package_modules import FOLDERS, MODULE_FILES, PACKAGE, dotted
 
-PACKAGE = Path(__file__).resolve().parents[1] / "scanpath_studio"
-MODULES = frozenset(path.stem for path in PACKAGE.glob("*.py"))
+MODULES = frozenset(MODULE_FILES)
 
 #: The edge to Streamlit, in the graphs below.
 STREAMLIT = "<streamlit>"
 
 
+def _without_folder(name: str) -> str:
+    """``scanpath_studio.figures.plots.x`` as ``scanpath_studio.plots.x``: the
+    module names are unique, so the graphs below leave the folders out."""
+    parts = name.split(".")
+    if parts[0] == "scanpath_studio" and len(parts) > 1 and parts[1] in FOLDERS:
+        del parts[1]
+    return ".".join(parts)
+
+
 def _imported_names(node: ast.Import | ast.ImportFrom) -> list[str]:
     """The dotted names an import statement binds, package-relative ones
-    spelled in full."""
+    spelled in full and without their folder."""
     if isinstance(node, ast.Import):
-        return [alias.name for alias in node.names]
+        return [_without_folder(alias.name) for alias in node.names]
     base = node.module or ""
-    if node.level == 1:
+    if node.level:
         base = f"scanpath_studio.{base}".rstrip(".")
-    return [base, *(f"{base}.{alias.name}" for alias in node.names)]
+    base = _without_folder(base)
+    return [base, *(_without_folder(f"{base}.{alias.name}") for alias in node.names)]
 
 
 @functools.cache
@@ -52,7 +61,7 @@ def _lazy_package_names() -> dict[str, frozenset[str]]:
     ):
         served.update(dict.fromkeys(names, frozenset(modules)))
     for name, module in package._DATASET_EXPORTS.items():
-        served[name] = frozenset({module})
+        served[name] = frozenset({module.rpartition(".")[2]})
     return served
 
 
@@ -131,8 +140,7 @@ def _import_graph() -> dict[str, frozenset[str]]:
     package's `__init__` first, so every module also has that edge."""
     return {
         module: frozenset(
-            _import_time_imports((PACKAGE / f"{module}.py").read_text("utf-8"))
-            | {"__init__"}
+            _import_time_imports(MODULE_FILES[module].read_text("utf-8")) | {"__init__"}
         )
         - {module}
         for module in MODULES
@@ -165,9 +173,11 @@ def _path(start: str, goal: str) -> list[str] | None:
     [
         "from .datasets import load_multipleye",
         "from . import datasets as ds",
-        "from scanpath_studio import datasets",
-        "import scanpath_studio.datasets as ds",
-        "from scanpath_studio.datasets import load_multipleye",
+        "from ..dataio import datasets",
+        "from ..dataio.datasets import load_multipleye",
+        "from scanpath_studio.dataio import datasets",
+        "import scanpath_studio.dataio.datasets as ds",
+        "from scanpath_studio.dataio.datasets import load_multipleye",
     ],
 )
 def test_package_import_spellings(source):
@@ -215,7 +225,7 @@ def test_package_import_spellings(source):
     ],
 )
 def test_module_dependencies_are_one_way(module, forbidden):
-    imports = _package_imports((PACKAGE / f"{module}.py").read_text(encoding="utf-8"))
+    imports = _package_imports(MODULE_FILES[module].read_text(encoding="utf-8"))
     assert imports.isdisjoint(forbidden), f"{module} imports {imports & forbidden}"
 
 
@@ -408,8 +418,8 @@ def test_the_listed_modules_import_without_streamlit_for_real():
     the one that loads it."""
     script = (
         "import importlib, sys\n"
-        f"for name in {sorted(STREAMLIT_FREE & MODULES)!r}:\n"
-        "    importlib.import_module(f'scanpath_studio.{name}')\n"
+        f"for name in {[dotted(m) for m in sorted(STREAMLIT_FREE & MODULES)]!r}:\n"
+        "    importlib.import_module(name)\n"
         "    if any(m.partition('.')[0].startswith('streamlit') for m in sys.modules):\n"
         "        print(name)\n"
         "        break\n"
@@ -463,6 +473,54 @@ def test_a_script_draws_a_scanpath_without_streamlit():
     assert not result.stdout.strip(), f"the call tried to import {result.stdout}"
 
 
+#: The folders from the bottom up: a module imports from its own folder and the
+#: ones before it. The app and the public surfaces (`api`, `cli`) are on top.
+LAYERS = ("shared", "dataio", "analysis", "figures")
+
+#: Import-time imports that go up the layers, by ``(module, imported)``. Debt:
+#: the list only shrinks.
+UPWARD_IMPORTS: set[tuple[str, str]] = {
+    ("caller_frames", "chart_axes"),
+    ("cohort_audit", "aggregation"),
+    ("cohort_audit", "analysis_recipe"),
+    ("data", "figure_style"),
+    ("data_health", "figure_style"),
+    ("dataset_overview", "export"),
+    ("plots", "styles"),
+    ("session_keys", "settings_kinds"),
+}
+
+
+def _layer(module: str) -> int:
+    folder = MODULE_FILES[module].parent.name
+    return LAYERS.index(folder) if folder in LAYERS else len(LAYERS)
+
+
+def test_every_folder_is_a_known_layer():
+    assert set(FOLDERS) == {*LAYERS, "ui"}
+    folder_inits = {PACKAGE / folder / "__init__.py" for folder in FOLDERS}
+    assert set(PACKAGE.rglob("*.py")) - folder_inits == set(MODULE_FILES.values()), (
+        "a module outside the folders: the tests that read MODULE_FILES miss it"
+    )
+    for folder in FOLDERS:
+        body = ast.parse((PACKAGE / folder / "__init__.py").read_text("utf-8")).body
+        assert len(body) == 1, f"{folder}/__init__.py holds more than its docstring"
+
+
+def test_imports_go_down_the_folders():
+    upward = {
+        (module, other)
+        for module, others in _import_graph().items()
+        for other in others - {STREAMLIT, "__init__"}
+        if _layer(other) > _layer(module)
+    }
+    assert upward - UPWARD_IMPORTS == set(), (
+        f"imported from a folder above its own (the order is {LAYERS}, then `ui` "
+        "and the top level); move the shared part down or import it in the function"
+    )
+    assert UPWARD_IMPORTS - upward == set(), "no longer there; delete these entries"
+
+
 def _is_private(name: str) -> bool:
     return name.startswith("_") and not name.startswith("__")
 
@@ -477,13 +535,18 @@ def _module_aliases(tree: ast.Module) -> dict[str, str]:
                 if alias.name.split(".")[0] != "scanpath_studio":
                     continue
                 if alias.asname:
-                    aliases[alias.asname] = alias.name
+                    aliases[alias.asname] = _without_folder(alias.name)
                 else:
                     aliases["scanpath_studio"] = "scanpath_studio"
         elif (
             isinstance(node, ast.ImportFrom)
             and _imported_names(node)[0] == "scanpath_studio"
         ):
+            aliases |= {
+                alias.asname or alias.name: f"scanpath_studio.{alias.name}"
+                for alias in node.names
+                if alias.name in FOLDERS
+            }
             for alias in node.names:
                 if alias.name in MODULES:
                     aliases[alias.asname or alias.name] = (
@@ -519,7 +582,8 @@ def _resolved(node: ast.expr, aliases: dict[str, str]) -> list[str] | None:
     parts = _dotted(node)
     if parts is None or parts[0] not in aliases:
         return None
-    return [*aliases[parts[0]].split("."), *parts[1:]]
+    reached = ".".join([aliases[parts[0]], *parts[1:]])
+    return _without_folder(reached).split(".")
 
 
 def _private_references(source: str) -> set[tuple[str, str]]:
@@ -571,7 +635,7 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
 def _private_reference_table() -> dict[tuple[str, str], set[str]]:
     table: dict[tuple[str, str], set[str]] = {}
     for module in sorted(MODULES):
-        source = (PACKAGE / f"{module}.py").read_text("utf-8")
+        source = MODULE_FILES[module].read_text("utf-8")
         for owner, name in _private_references(source):
             if owner != module:
                 table.setdefault((module, owner), set()).add(name)
@@ -606,11 +670,14 @@ def test_the_private_reference_list_only_names_what_is_still_used():
     [
         ("from .app import _x", {("app", "_x")}),
         ("from . import app as a\na._y", {("app", "_y")}),
-        ("import scanpath_studio.app as a\na._y", {("app", "_y")}),
+        ("import scanpath_studio.ui.app as a\na._y", {("app", "_y")}),
+        ("from ..ui import app as a\na._y", {("app", "_y")}),
+        ("from ..ui.app import _x", {("app", "_x")}),
+        ("from scanpath_studio import ui\nui.app._y", {("app", "_y")}),
         ("from . import app\napp.__name__", set()),
         ("from .app import x", set()),
-        ("import scanpath_studio.app\nscanpath_studio.app._y", {("app", "_y")}),
-        ("import scanpath_studio as sps\nsps.app._y", {("app", "_y")}),
+        ("import scanpath_studio.ui.app\nscanpath_studio.ui.app._y", {("app", "_y")}),
+        ("import scanpath_studio as sps\nsps.ui.app._y", {("app", "_y")}),
         ("import scanpath_studio as sps\nsps._HELD", {("__init__", "_HELD")}),
         ("from scanpath_studio import _HELD", {("__init__", "_HELD")}),
         ("from . import app\ngetattr(app, '_y')", {("app", "_y")}),
@@ -667,9 +734,9 @@ def test_offscreen_page_twins_are_actually_hidden():
     """
     import re
 
-    from scanpath_studio.constants import DATA_PAGE_OFFSCREEN_KEY
+    from scanpath_studio.shared.constants import DATA_PAGE_OFFSCREEN_KEY
 
-    css = (PACKAGE / "styles.py").read_text(encoding="utf-8")
+    css = MODULE_FILES["styles"].read_text(encoding="utf-8")
     for key in (DATA_PAGE_OFFSCREEN_KEY,):
         pattern = rf"\.st-key-{re.escape(key)}\s*\{{[^}}]*display:\s*none"
         assert re.search(pattern, css), (
@@ -720,7 +787,7 @@ def test_the_desktop_launcher_reads_the_apps_on_spellings(monkeypatch):
     """The launcher keeps its own copy of the on spellings (it imports only
     the standard library before it starts the app); the copy must match."""
     from desktop import launcher
-    from scanpath_studio.constants import SWITCH_OFF, SWITCH_ON
+    from scanpath_studio.shared.constants import SWITCH_OFF, SWITCH_ON
 
     for word in sorted(SWITCH_ON | SWITCH_OFF | {"", "maybe"}):
         monkeypatch.setenv("SCANPATH_DESKTOP_NO_BROWSER", f" {word.upper()} ")

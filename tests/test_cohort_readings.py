@@ -15,8 +15,8 @@ import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.util import calc_hash
 
-from scanpath_studio import api, corpus_tab
-from scanpath_studio.aggregation import (
+from scanpath_studio import api
+from scanpath_studio.analysis.aggregation import (
     MEASURES,
     READING_KEY,
     apply_group,
@@ -24,6 +24,7 @@ from scanpath_studio.aggregation import (
     paired_group_summary,
     resolve_group_spec,
 )
+from scanpath_studio.ui import corpus_tab
 from tests.conftest import APP_SCRIPT, editor_key
 
 ADV = {"difficulty_level": ["Adv"]}
@@ -150,7 +151,7 @@ def _groups_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     owner = st.session_state.get("_owner", "words")
     words = pd.DataFrame(
@@ -353,7 +354,7 @@ def test_group_means_without_reader_ids_pool_recorded_values():
     at = AppTest.from_string(
         """
 import pandas as pd
-from scanpath_studio import corpus_tab, tabs
+from scanpath_studio.ui import corpus_tab, tabs
 
 corpus_tab.render_group_comparison_tab(corpus_tab.CorpusContext(
     pd.DataFrame({"first_fixation_ms": [100.0, None, 300.0]}),

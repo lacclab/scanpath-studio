@@ -3,7 +3,7 @@
 ``uv run python scripts/build_sample_data_archive.py`` writes
 ``dist/scanpath-studio-sample-data-v<N>.zip`` from the repository's
 ``scanpath_studio/sample_data/`` and prints its SHA-256 and size beside the
-values `scanpath_studio.sample_store` pins. The archive is the same, byte for
+values `scanpath_studio.dataio.sample_store` pins. The archive is the same, byte for
 byte, on every machine (`sample_store.write_archive`), so a rebuild from the
 same files always matches the published asset.
 
@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scanpath_studio import sample_store  # noqa: E402
+from scanpath_studio.dataio import sample_store  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:

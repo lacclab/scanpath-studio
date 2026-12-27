@@ -14,7 +14,8 @@ import re
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots, rail_settings, tabs
+from scanpath_studio.figures import plots, rail_settings
+from scanpath_studio.ui import tabs
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -82,9 +83,9 @@ def _rail_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import controls
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui import controls
+    from scanpath_studio.ui.url_state import _build_share_query
     from tests.test_color_range_pinned import _frames
 
     words, fixations = _frames()
@@ -309,7 +310,7 @@ class TestTheWordHeatmapRangeIsInDwell:
 
 class TestHeatmapValueBounds:
     def test_repeated_fixations_sum_per_word(self):
-        from scanpath_studio.controls import heatmap_value_bounds
+        from scanpath_studio.ui.controls import heatmap_value_bounds
 
         words, fixations = _frames()
         assert heatmap_value_bounds(fixations, words) == (300.0, 600.0)
@@ -318,7 +319,7 @@ class TestHeatmapValueBounds:
         assert heatmap_value_bounds(reread, words) == (300.0, 900.0)
 
     def test_without_word_ids_a_reading_bounds_it(self):
-        from scanpath_studio.controls import heatmap_value_bounds
+        from scanpath_studio.ui.controls import heatmap_value_bounds
 
         words, fixations = _frames()
         assert heatmap_value_bounds(fixations.drop(columns="word_id"), words) == (
@@ -327,7 +328,7 @@ class TestHeatmapValueBounds:
         )
 
     def test_words_only_data_maps_its_own_dwell(self):
-        from scanpath_studio.controls import heatmap_value_bounds
+        from scanpath_studio.ui.controls import heatmap_value_bounds
 
         words, _ = _frames()
         words["total_fixation_duration_ms"] = [250.0, 0.0]
@@ -401,7 +402,7 @@ class TestASmoothedHeatmapsRange:
         assert blur.value == (40.0 if shown else 8.0)
 
     def test_the_code_snippet_writes_it(self):
-        from scanpath_studio.code_snippet import figure_kwargs
+        from scanpath_studio.figures.code_snippet import figure_kwargs
 
         settings = {
             "heatmap_range": (0.0, 600.0),
@@ -417,7 +418,7 @@ class TestHeatmapBoundsOnlyWhenShown:
     fixations, and words reach the cache key only when they are read."""
 
     def _counting(self, monkeypatch):
-        from scanpath_studio import controls
+        from scanpath_studio.ui import controls
 
         calls = []
         real = controls.heatmap_value_bounds
@@ -445,7 +446,7 @@ class TestHeatmapBoundsOnlyWhenShown:
         assert (slider.proto.min, slider.proto.max) == (0, 600)
 
     def test_words_key_the_cache_only_on_the_words_only_fallback(self, monkeypatch):
-        from scanpath_studio import controls
+        from scanpath_studio.ui import controls
 
         seen = []
         monkeypatch.setattr(

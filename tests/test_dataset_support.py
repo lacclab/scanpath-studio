@@ -12,11 +12,12 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import data as data_module
-from scanpath_studio import datasets as datasets_module
-from scanpath_studio import onestop, potec, progress
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.plots import make_scanpath_figure
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio import datasets as datasets_module
+from scanpath_studio.dataio import onestop, potec
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures.plots import make_scanpath_figure
+from scanpath_studio.shared import progress
 from tests.multipleye_fixtures import IMAGE, MONITOR, OFF_X, OFF_Y, write_screen_config
 
 # ---------------------------------------------------------------------------
@@ -650,7 +651,7 @@ def test_the_app_maps_potec_trials_as_reader_and_text(potec_root, monkeypatch):
     Trial ID is the reader + text the headless loader uses, not the text alone."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app, dataset_registry
+    from scanpath_studio.ui import app, dataset_registry
     from tests.conftest import APP_SCRIPT, pin_data_view
 
     label = next(k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
@@ -694,7 +695,7 @@ def test_potec_reports_each_fixation_file(potec_root, monkeypatch):
     snapshot, since a cancel checkpoint needs the intermediate reports to
     actually have happened, in order, one per file. The first, "0 of 2", comes
     before any file is read (see the next test)."""
-    from scanpath_studio.potec import potec_raw_frames
+    from scanpath_studio.dataio.potec import potec_raw_frames
 
     calls = []
     real_report = progress.report
@@ -1206,7 +1207,7 @@ def test_onestop_composed_ids_match_the_bundled_demo(onestop_offline, tmp_path):
     """The composed ids are the same strings update_sample_data writes into the
     bundled demo — the demo IS a subset of this corpus, so a trial must not
     change identity depending on which of the two you opened."""
-    from scanpath_studio import update_sample_data
+    from scanpath_studio.dataio import update_sample_data
 
     words, _ = onestop.onestop_raw_frames(tmp_path, regime="ordinary", download=True)
     demo = update_sample_data.add_unique_ids(
@@ -1232,7 +1233,7 @@ def test_onestop_composed_ids_match_the_bundled_demo(onestop_offline, tmp_path):
 def test_bundled_demo_trial_ids_are_reader_and_paragraph(table, suffix):
     """The demo holds first readings only, so each trial id is the reader and
     the paragraph, with no reading suffix, in every bundled table and format."""
-    from scanpath_studio import update_sample_data
+    from scanpath_studio.dataio import update_sample_data
 
     path = update_sample_data.DEFAULT_OUTPUT_DIR / f"{table}.{suffix}"
     frame = pd.read_csv(path) if suffix == "csv" else pd.read_parquet(path)
@@ -1248,7 +1249,7 @@ def test_bundled_demo_trial_ids_are_reader_and_paragraph(table, suffix):
 
 
 def test_demo_builder_composes_reader_and_paragraph():
-    from scanpath_studio import update_sample_data
+    from scanpath_studio.dataio import update_sample_data
 
     demo = update_sample_data.add_unique_ids(
         _onestop_public_words().assign(repeated_reading_trial=[False, False])
@@ -2808,7 +2809,7 @@ def test_categorize_columns_splits_mapped_detected_unclaimed():
 def _secondary_options_app():
     import streamlit as st
 
-    from scanpath_studio.data_source import (
+    from scanpath_studio.ui.data_source import (
         load_secondary_dataset,
         secondary_dataset_options,
     )
@@ -2843,7 +2844,7 @@ def test_a_missing_public_corpus_is_offered_but_disabled_never_loaded():
 
 
 def test_this_dataset_and_unknown_names_load_to_none():
-    from scanpath_studio.data_source import THIS_DATASET, load_secondary_dataset
+    from scanpath_studio.ui.data_source import THIS_DATASET, load_secondary_dataset
 
     assert load_secondary_dataset(None) is None
     assert load_secondary_dataset(THIS_DATASET) is None
@@ -2853,7 +2854,7 @@ def _secondary_load_app():
     """Load the bundled demo as a comparison source and inspect what came back."""
     import streamlit as st
 
-    from scanpath_studio.data_source import load_secondary_dataset
+    from scanpath_studio.ui.data_source import load_secondary_dataset
 
     source = load_secondary_dataset("Bundled demo")
     st.session_state["_name"] = source.name
@@ -2884,9 +2885,9 @@ def _secondary_stored_upload_app():
     import streamlit as st
 
     from scanpath_studio import api
-    from scanpath_studio.data import load_sample_data
-    from scanpath_studio.data_source import load_secondary_dataset
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.dataio.data import load_sample_data
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.ui.data_source import load_secondary_dataset
 
     words, fixations = api.load_scanpath_data(*load_sample_data(), names="canonical")
     st.session_state["_datasets"] = {
@@ -2987,7 +2988,7 @@ def test_a_screen_only_one_report_has_is_dropped_not_fatal(tmp_path, caplog):
         pd.concat([_onestop_public_fixations(), orphan], ignore_index=True),
         part="Answers",
     )
-    with caplog.at_level("WARNING", logger="scanpath_studio.datasets"):
+    with caplog.at_level("WARNING", logger="scanpath_studio.dataio.datasets"):
         words, fixations = onestop.load_onestop(
             tmp_path,
             regime="ordinary",
@@ -3001,7 +3002,10 @@ def test_a_screen_only_one_report_has_is_dropped_not_fatal(tmp_path, caplog):
 
 
 def test_characters_do_not_assign_the_space_between_two_rectangles():
-    from scanpath_studio.measures import assign_word_ids_single, fixation_in_text_mask
+    from scanpath_studio.analysis.measures import (
+        assign_word_ids_single,
+        fixation_in_text_mask,
+    )
 
     chars = pd.DataFrame(
         dict(

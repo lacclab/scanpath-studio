@@ -117,8 +117,8 @@ scanpath-studio render --onestop ./onestop --onestop-variant public \
 ```
 
 The Python API loads the same datasets with
-[`load_potec`][scanpath_studio.potec.load_potec] and
-[`load_onestop`][scanpath_studio.onestop.load_onestop].
+[`load_potec`][scanpath_studio.dataio.potec.load_potec] and
+[`load_onestop`][scanpath_studio.dataio.onestop.load_onestop].
 
 ### Common tasks
 

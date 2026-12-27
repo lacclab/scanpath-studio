@@ -62,7 +62,7 @@ found with `gh issue list --state all --search VIZ-37`.
   An item closed without being implemented gets the reason in a closing comment
   and `--reason "not planned"`.
 - **Link code with full blob URLs** —
-  `https://github.com/lacclab/scanpath-studio/blob/main/scanpath_studio/controls.py#L622`.
+  `https://github.com/lacclab/scanpath-studio/blob/main/scanpath_studio/ui/controls.py#L622`.
   A repo-relative path renders as a dead link in an issue body.
 
 ## Body shape

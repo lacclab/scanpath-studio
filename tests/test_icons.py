@@ -16,8 +16,9 @@ from pathlib import Path
 import pytest
 from streamlit.material_icon_names import ALL_MATERIAL_ICONS
 
-from scanpath_studio import constants, controls, fields
-from scanpath_studio.icons import ICONS, icon_html, icons_to_html
+from scanpath_studio.shared import constants
+from scanpath_studio.shared.icons import ICONS, icon_html, icons_to_html
+from scanpath_studio.ui import controls, fields
 
 PACKAGE = Path(__file__).resolve().parents[1] / "scanpath_studio"
 SHORTCODE = re.compile(r"^:material/([a-z0-9_]+):$")
@@ -102,7 +103,7 @@ def test_a_greyed_rows_caption_tooltip_never_spells_out_a_shortcode():
 
 def test_every_data_tip_goes_through_the_tooltip_helper():
     """A raw ``data-tip=`` built elsewhere would skip the shortcode strip."""
-    for path in PACKAGE.glob("*.py"):
+    for path in PACKAGE.rglob("*.py"):
         for line in path.read_text(encoding="utf-8").splitlines():
             if 'data-tip="{' in line:
                 assert "tooltip(" in line or 'data-tip="{tip}"' in line, (
@@ -148,7 +149,7 @@ def test_no_icon_argument_is_a_literal():
     # registry, so the next swap would miss it.
     offenders = {
         path.name: hits
-        for path in sorted(PACKAGE.glob("*.py"))
+        for path in sorted(PACKAGE.rglob("*.py"))
         if (hits := _icon_literals(path))
     }
     assert not offenders, f"use icons.ICONS for icon=: {offenders}"

@@ -9,7 +9,8 @@ import json
 
 import pytest
 
-from scanpath_studio import controls, presets
+from scanpath_studio.figures import presets
+from scanpath_studio.ui import controls
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -160,7 +161,7 @@ def test_anything_else_is_refused(payload):
 def _import_app():
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     class _Upload:
         def __init__(self, text: str) -> None:
@@ -243,7 +244,7 @@ def _apply_bad_design_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     # As if it reached the library some other way (an old session).
     st.session_state.setdefault(
@@ -268,7 +269,7 @@ def test_every_design_key_has_a_rule():
     """`sanitize_design` promises no bad value reaches a widget, so
     every key a design can hold must reject a value no widget writes — and
     accept its own default."""
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     keys = {k for k in controls._VIZ_WIDGET_DEFAULTS if presets.is_design_key(k)} | set(
         presets.DESIGN_EXTRA_KEYS

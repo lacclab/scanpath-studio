@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.constants import (
+from scanpath_studio.shared.constants import (
     DATA_INSPECTION_KEY,
     SUBTAB_ANNOTATIONS,
     VIEW_DATA,

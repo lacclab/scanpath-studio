@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.saved_view import read_view
+from scanpath_studio.figures.saved_view import read_view
 from tests.conftest import page_shows
 
 
@@ -342,7 +342,7 @@ def test_a_saved_replay_with_no_b_fixations_on_the_selected_screen_draws_a(sampl
 def test_saved_replay_draws_raw_gaze_from_its_source(
     sample, tmp_path, monkeypatch, second_dataset, capsys
 ):
-    from scanpath_studio.replay_frames import READINGS
+    from scanpath_studio.figures.replay_frames import READINGS
 
     config = _file(
         "co_replay" if second_dataset else "replay",
@@ -688,7 +688,7 @@ def test_bundle_tooltips_reopen_in_python_and_the_app(
 ):
     from zipfile import ZipFile
 
-    from scanpath_studio.export import ExportOptions, OneTrial
+    from scanpath_studio.figures.export import ExportOptions, OneTrial
     from tests.test_plot_config_restore import _restore_app, _run
 
     reader, trial = "l37_273", "l37_273_2_2_2_Adv"
@@ -758,7 +758,7 @@ def test_bundle_converts_numpy_values_to_json_scalars(sample, tmp_path):
 
     import numpy as np
 
-    from scanpath_studio.export import ExportOptions, OneTrial
+    from scanpath_studio.figures.export import ExportOptions, OneTrial
 
     file = api.export_bundle(
         *sample,
@@ -799,8 +799,8 @@ def test_bundle_converts_numpy_values_to_json_scalars(sample, tmp_path):
 
 
 def test_saved_windows_accept_whole_numbers_for_all_readings(sample):
-    from scanpath_studio.documents import envelope
-    from scanpath_studio.settings_document import SETTINGS_FILE
+    from scanpath_studio.figures.settings_document import SETTINGS_FILE
+    from scanpath_studio.shared.documents import envelope
 
     selection = _file()["selection"]
     selection["fixation_window"] = [25.0, 28.0]
@@ -821,8 +821,8 @@ def test_saved_windows_accept_whole_numbers_for_all_readings(sample):
 @pytest.mark.parametrize("indices", [[0, 2], [2, 1], [2.5, 3], [1], ["x", 2], False])
 @pytest.mark.parametrize("slot", range(4))
 def test_saved_window_is_checked_in_every_slot(indices, slot):
-    from scanpath_studio.documents import envelope
-    from scanpath_studio.settings_document import SETTINGS_FILE
+    from scanpath_studio.figures.settings_document import SETTINGS_FILE
+    from scanpath_studio.shared.documents import envelope
 
     readings = [_file()["selection"] for _ in range(4)]
     readings[slot]["fixation_window"] = indices

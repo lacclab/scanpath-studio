@@ -11,8 +11,9 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, plots
-from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio import api
+from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio.figures import plots
 
 
 def _words(participant: str, trial: str, *, x0: float = 100.0) -> pd.DataFrame:
@@ -512,7 +513,7 @@ class TestCoAnimationDrawsOneSecondReading:
         return trace
 
     def test_trial_b_picks_one_reading_out_of_the_corpus(self):
-        from scanpath_studio.readings import extract_trial
+        from scanpath_studio.dataio.readings import extract_trial
 
         words, fixations = api.load_sample_data(names="canonical")
         reading_b = extract_trial(fixations, *self._B)
@@ -621,7 +622,7 @@ class TestCoAnimationAcrossTwoDatasets:
         return len(TestCoAnimationDrawsOneSecondReading._trace_b(fig).x)
 
     def test_two_different_stated_screens_raise(self):
-        from scanpath_studio.experimental_setup import IncomparableScreensError
+        from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
         with pytest.raises(IncomparableScreensError) as excinfo:
             self._animate(
@@ -639,7 +640,7 @@ class TestCoAnimationAcrossTwoDatasets:
     def test_a_screen_nobody_stated_is_read_off_the_data(self):
         """B's screen is inferred, as the static overlay infers it (400x300 for
         these frames), never assumed to be A's."""
-        from scanpath_studio.experimental_setup import IncomparableScreensError
+        from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
         with pytest.raises(IncomparableScreensError, match="400×300") as excinfo:
             self._animate(dataset_b="PoTeC", canvas_size=(1920, 1080))
@@ -661,7 +662,7 @@ class TestCoAnimationAcrossTwoDatasets:
         assert {row[0] for row in trace.customdata} == {"PoTeC · p9"}
 
     def test_setup_b_alone_declares_a_second_dataset(self):
-        from scanpath_studio.experimental_setup import IncomparableScreensError
+        from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
         with pytest.raises(IncomparableScreensError):
             self._animate(setup=_measured(1920, 1080), setup_b=_measured(1680, 1050))
@@ -714,7 +715,7 @@ def test_the_default_comparison_draws_the_apps_marker_opacity(monkeypatch, layou
     """The app seeds each scanpath's `cmp{idx}_opacity` from the same constant
     the builder falls back to, so the app's and a headless caller's default
     figures agree."""
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     seeded: dict = {}
     monkeypatch.setattr(
@@ -745,7 +746,7 @@ class TestBoxOutline:
 
     @staticmethod
     def _outlines(**styles) -> set:
-        from scanpath_studio.plots import _shape_layer
+        from scanpath_studio.figures.plots import _shape_layer
 
         words, fixations = _pair()
         fig = api.compare_scanpaths(
@@ -784,7 +785,7 @@ class TestBoxFill:
 
     @staticmethod
     def _fills(**kwargs) -> set:
-        from scanpath_studio.plots import _shape_layer
+        from scanpath_studio.figures.plots import _shape_layer
 
         words, fixations = _pair()
         fig = api.compare_scanpaths(
@@ -822,7 +823,7 @@ class TestBoxOpacity:
 
     @staticmethod
     def _boxes(**kwargs) -> dict:
-        from scanpath_studio.plots import _shape_layer
+        from scanpath_studio.figures.plots import _shape_layer
 
         words, fixations = _pair()
         fig = api.compare_scanpaths(
@@ -992,7 +993,7 @@ class TestReadingChartOverlay:
         assert not [t for t in quiet.data if t.name == "Fixation sequence"]
 
     def test_only_a_screen_position_axis_needs_one_screen_size(self):
-        from scanpath_studio.experimental_setup import IncomparableScreensError
+        from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
         screens = dict(setup=_measured(1920, 1080), setup_b=_measured(1680, 1050))
         fig = self._compare(layout="overlay", **screens)
@@ -1018,7 +1019,7 @@ def test_the_sequence_line_joins_the_fixations_either_side_of_an_unplaced_one():
 
 
 def test_a_word_axis_overlay_of_two_texts_says_what_it_lines_up():
-    from scanpath_studio.tabs import _different_texts_note
+    from scanpath_studio.ui.tabs import _different_texts_note
 
     note = _different_texts_note("t1", "t2", word_axis=True)
     assert "word *n* of one text sits on word *n* of the other" in note

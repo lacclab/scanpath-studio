@@ -20,7 +20,7 @@ from starlette.applications import Starlette
 from streamlit.components.lib.local_component_registry import LocalComponentRegistry
 from streamlit.web.server.starlette.starlette_routes import create_component_routes
 
-from scanpath_studio import html_embed
+from scanpath_studio.ui import html_embed
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")

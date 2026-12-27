@@ -27,8 +27,9 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import scanpath_studio as sps
-from scanpath_studio import cli, data, datasets, sample_store
-from scanpath_studio.constants import (
+from scanpath_studio import cli
+from scanpath_studio.dataio import data, datasets, sample_store
+from scanpath_studio.shared.constants import (
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
     EXAMPLE_CHOICE,
@@ -479,7 +480,7 @@ def _stored_upload() -> dict[str, pd.DataFrame]:
 def _open_from_library(at, token: str) -> None:
     """Open ``token`` with its row's button in the Dataset library: the
     missing-sample panel shows no dataset picker."""
-    from scanpath_studio.app import _dataset_row_slug
+    from scanpath_studio.ui.app import _dataset_row_slug
 
     pin_data_view(at, section="Dataset library")
     at.run()
@@ -487,7 +488,7 @@ def _open_from_library(at, token: str) -> None:
 
 
 def _rows(at) -> pd.DataFrame:
-    from scanpath_studio.app import DATASET_TABLE_ROWS_KEY
+    from scanpath_studio.ui.app import DATASET_TABLE_ROWS_KEY
 
     return pd.DataFrame(at.session_state[DATASET_TABLE_ROWS_KEY]).set_index("_token")
 
@@ -537,7 +538,7 @@ def test_the_sample_data_opened_from_the_library_offers_the_tour_once_here(onlin
     """A fresh session opens the sample data from the Dataset library: no tour
     is offered for a reading that is not there, and the download brings the
     invitation."""
-    from scanpath_studio.app import VIEW_SCANPATH
+    from scanpath_studio.ui.app import VIEW_SCANPATH
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.run()
@@ -564,7 +565,7 @@ def test_sample_data_from_open_your_recordings_downloads_it(online, monkeypatch)
     """A desktop session opening empty: **Sample data** opens it and starts
     its first download itself, then offers the tour the empty page held
     back."""
-    from scanpath_studio.empty_start import OPEN_EMPTY_ENV
+    from scanpath_studio.ui.empty_start import OPEN_EMPTY_ENV
 
     monkeypatch.setenv(OPEN_EMPTY_ENV, "1")
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
@@ -721,7 +722,7 @@ def test_scanpath_b_names_the_folder_when_its_download_fails(absent, offline):
 def test_the_library_lists_the_sample_data_as_not_downloaded(online):
     """Its row reads *Not downloaded* until it is opened and downloaded, the
     way a public dataset's does."""
-    from scanpath_studio.app import _dataset_row_slug
+    from scanpath_studio.ui.app import _dataset_row_slug
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["data_source_choice"] = SYNTHETIC_CHOICE
@@ -810,7 +811,7 @@ def test_the_wheel_ships_the_small_examples_but_not_the_subset(tmp_path):
     assert "scanpath_studio/sample_data/mixed_script_words.csv" in names
     assert "scanpath_studio/sample_data/coauthor/README.md" in names
     assert "scanpath_studio/sample_data/example_study/raw_gaze.parquet" in names
-    assert "scanpath_studio/sample_store.py" in names
+    assert "scanpath_studio/dataio/sample_store.py" in names
     (sdist,) = (tmp_path / "dist").glob("*.tar.gz")
     with tarfile.open(sdist) as archive:
         members = archive.getnames()

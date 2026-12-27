@@ -15,8 +15,9 @@ import os
 from pathlib import Path
 
 import scanpath_studio as sps
-from scanpath_studio import alignment, figure_style, plots
+from scanpath_studio.analysis import alignment
 from scanpath_studio.api import save_figure
+from scanpath_studio.figures import figure_style, plots
 
 POTEC_ROOT = Path("data/PoTeC")
 

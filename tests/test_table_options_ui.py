@@ -10,9 +10,10 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio import app, metadata
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.wizard import _wizard_setup_config
+from scanpath_studio.dataio import metadata
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.ui import app
+from scanpath_studio.ui.wizard import _wizard_setup_config
 from tests.conftest import (
     APP_SCRIPT,
     answer_setup_step,
@@ -69,7 +70,7 @@ def _said(at) -> str:
 
 
 def _setup_file(at, monkeypatch) -> dict:
-    from scanpath_studio import wizard
+    from scanpath_studio.ui import wizard
 
     with monkeypatch.context() as patch:
         patch.setattr(wizard.st, "session_state", at.session_state)
@@ -230,7 +231,7 @@ def _metadata(at, *files: tuple[str, str]):
 def test_the_tables_of_a_new_dataset_share_the_upload_limit(monkeypatch):
     """A file that would pass the limit is refused. It takes no room, and what
     was read before it stays."""
-    from scanpath_studio.constants import UPLOAD_LIMIT_ENV
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
 
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
     at = _upload(_wizard(), "fix", "fixations.txt", (_FIXATIONS + _PADDING).encode())
@@ -257,7 +258,7 @@ def test_the_tables_of_a_new_dataset_share_the_upload_limit(monkeypatch):
 
 def test_a_file_that_was_read_keeps_its_room_when_its_box_changes(monkeypatch):
     """Even with a refused file waiting in a box drawn before it."""
-    from scanpath_studio.constants import UPLOAD_LIMIT_ENV
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
 
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
     words = _WORDS.encode("cp1255")
@@ -286,7 +287,7 @@ def test_a_zip_of_both_reports_counts_once(monkeypatch):
     import io
     import zipfile
 
-    from scanpath_studio.constants import UPLOAD_LIMIT_ENV
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
 
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
     packed = io.BytesIO()
@@ -298,7 +299,7 @@ def test_a_zip_of_both_reports_counts_once(monkeypatch):
 
 
 def test_tables_and_metadata_added_while_editing_share_the_upload_limit(monkeypatch):
-    from scanpath_studio.constants import UPLOAD_LIMIT_ENV
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
 
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
     at = _upload(_wizard(), "fix", "fixations.txt", _FIXATIONS.encode())
@@ -326,8 +327,8 @@ def test_a_table_added_while_editing_refuses_a_zip_over_the_limit(monkeypatch):
     import io
     import zipfile
 
-    from scanpath_studio import table_options_ui
-    from scanpath_studio.constants import UPLOAD_LIMIT_ENV
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
+    from scanpath_studio.ui import table_options_ui
 
     # Before the first run: a box's limit is part of its widget's identity.
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
@@ -391,7 +392,7 @@ _ALL_SETTINGS = {
 
 
 def test_starting_from_a_dataset_brings_its_settings():
-    from scanpath_studio.wizard import _mapping_keys_from_schemas
+    from scanpath_studio.ui.wizard import _mapping_keys_from_schemas
 
     schema = {"trial": "column_1", **_ALL_SETTINGS}
     keys = _mapping_keys_from_schemas({"fixations": schema})
@@ -399,7 +400,7 @@ def test_starting_from_a_dataset_brings_its_settings():
 
 
 def test_a_second_setup_turns_off_what_the_first_set(monkeypatch):
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     state = {}
     monkeypatch.setattr(url_state.st, "session_state", state)
@@ -412,7 +413,7 @@ def test_a_second_setup_turns_off_what_the_first_set(monkeypatch):
 
 
 def test_the_editors_setup_file_says_how_the_files_were_read():
-    from scanpath_studio.dataset_editor import _setup_file_mapping
+    from scanpath_studio.ui.dataset_editor import _setup_file_mapping
 
     stored = {"schemas": {"fixations": {"trial": "column_1", **_ALL_SETTINGS}}}
     pending = {"fixations": {"trial": ["column_1"], "missing_codes": None}}
@@ -424,8 +425,8 @@ def test_the_editors_setup_file_says_how_the_files_were_read():
 
 
 def test_the_code_keeps_the_columns_copies_are_told_by():
-    from scanpath_studio.code_snippet import upload_caveats, upload_source
-    from scanpath_studio.source_tables import kept_for_copies
+    from scanpath_studio.dataio.source_tables import kept_for_copies
+    from scanpath_studio.figures.code_snippet import upload_caveats, upload_source
 
     schema = {"trial": "t", "x": "x", "drop_repeated_rows": True}
     words, fixations = TableKind.WORDS, TableKind.FIXATIONS
@@ -443,7 +444,7 @@ def test_the_code_keeps_the_columns_copies_are_told_by():
 
 def test_the_rows_are_checked_once(monkeypatch):
     """Neither a rerun nor a setting that changes no row checks them again."""
-    from scanpath_studio import table_options_ui
+    from scanpath_studio.ui import table_options_ui
 
     calls = []
     for name in ("repeated_rows", "suspected_codes"):
@@ -468,7 +469,7 @@ def test_the_rows_are_checked_once(monkeypatch):
 
 
 def test_a_metadata_file_with_no_room_leaves_the_attached_table(monkeypatch):
-    from scanpath_studio.constants import UPLOAD_LIMIT_ENV
+    from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
 
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "1")
     at = _upload(_wizard(), "fix", "fixations.txt", _FIXATIONS.encode())

@@ -15,10 +15,10 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import data as data_module
-from scanpath_studio.data import StimulusJoin, StimulusJoinError, normalize
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.readings import extract_trial
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio.data import StimulusJoin, StimulusJoinError, normalize
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.readings import extract_trial
 
 
 def plan_stimulus_join(
@@ -615,7 +615,7 @@ class TestZeroPadding:
         assert _boxes(w, "p1", "007") == ["seven"]
 
     def test_the_wizards_cached_normalization_reports_it_too(self):
-        from scanpath_studio import uploads
+        from scanpath_studio.ui import uploads
 
         words = _aoi(["7"], ["7"], ["seven"])
         fixations = _fix(["p1"], ["007"], ["007"])
@@ -821,7 +821,7 @@ class TestReservedColumns:
         )
         with (
             warnings.catch_warnings(),
-            caplog.at_level(logging.INFO, "scanpath_studio.data"),
+            caplog.at_level(logging.INFO, "scanpath_studio.dataio.data"),
         ):
             warnings.simplefilter("error", UserWarning)
             w, f = sps.load_scanpath_data(
@@ -943,7 +943,8 @@ class TestInternalColumns:
         import io
         import zipfile
 
-        from scanpath_studio import export, trial_filters_ui
+        from scanpath_studio.figures import export
+        from scanpath_studio.ui import trial_filters_ui
 
         w, f = sps.load_scanpath_data(
             words=_text_words(), fixations=_reader_fixations(), names="canonical"
@@ -964,7 +965,7 @@ class TestInternalColumns:
 def test_no_field_picker_offers_an_internal_column():
     """The hover pickers, the Q&A / span candidates and the comparison fields
     all draw from `data.user_columns`."""
-    from scanpath_studio import controls, tabs
+    from scanpath_studio.ui import controls, tabs
 
     w, f = sps.load_scanpath_data(
         words=_text_words(), fixations=_reader_fixations(), names="canonical"
@@ -1081,7 +1082,7 @@ class TestReadingTextsFromWords:
         )
 
     def test_the_fixations_take_the_words_texts(self):
-        from scanpath_studio.trial_picker import build_combo_options_for
+        from scanpath_studio.ui.trial_picker import build_combo_options_for
 
         _w, f = self._load()
         assert f["text_id"].tolist() == ["A", "A"]

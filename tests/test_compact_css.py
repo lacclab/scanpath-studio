@@ -7,7 +7,7 @@ documented one, and reaches the page whole through `st.html` — is
 
 from __future__ import annotations
 
-from scanpath_studio.styles import compact_css, get_app_css
+from scanpath_studio.ui.styles import compact_css, get_app_css
 
 
 def test_comments_go_and_whitespace_collapses():

@@ -15,8 +15,8 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import uploads
-from scanpath_studio.constants import DATASET_STIMULUS_IMAGES_KEY
+from scanpath_studio.shared.constants import DATASET_STIMULUS_IMAGES_KEY
+from scanpath_studio.ui import uploads
 from tests.conftest import editor_key, editor_owners
 
 
@@ -31,13 +31,13 @@ def session():
 
 class TestTheStoredSource:
     def test_anything_malformed_names_no_folder(self):
-        from scanpath_studio.data import stimulus_image_source
+        from scanpath_studio.dataio.data import stimulus_image_source
 
         for value in (None, "x", {}, {"folder": ""}, {"folder": "  "}, {"folder": 3}):
             assert stimulus_image_source(value) is None
 
     def test_a_blank_pattern_is_the_default_one(self):
-        from scanpath_studio.data import stimulus_image_source
+        from scanpath_studio.dataio.data import stimulus_image_source
 
         assert stimulus_image_source({"folder": " ~/imgs ", "pattern": " "}) == {
             "folder": "~/imgs",
@@ -48,8 +48,8 @@ class TestTheStoredSource:
         ) == {"folder": "/imgs", "pattern": "{trial_id}.jpg"}
 
     def test_the_recovery_cache_keeps_it_per_dataset(self, tmp_path):
-        from scanpath_studio import persistence
-        from scanpath_studio.persistence import restore_state, save_state
+        from scanpath_studio.dataio import persistence
+        from scanpath_studio.dataio.persistence import restore_state, save_state
 
         assert DATASET_STIMULUS_IMAGES_KEY in persistence._SESSION_KEYS
         source = {
@@ -69,7 +69,7 @@ class TestTheStoredSource:
     def test_it_is_not_on_the_wire(self):
         """A machine-local path: never a share-link param or a settings-file
         key."""
-        from scanpath_studio import session_keys
+        from scanpath_studio.shared import session_keys
 
         names = {
             str(value)
@@ -83,14 +83,14 @@ class TestTheStoredSource:
 class TestTheEditorWaitsForSave:
     @staticmethod
     def _session(monkeypatch) -> dict:
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         state: dict = {}
         monkeypatch.setattr(app.st, "session_state", state)
         return state
 
     def test_a_folder_is_a_draft_until_save(self, monkeypatch, tmp_path):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         state["_datasets"] = {"Probe": {}}
@@ -107,7 +107,7 @@ class TestTheEditorWaitsForSave:
         assert folder_key not in state and pattern_key not in state
 
     def test_a_cancelled_folder_is_dropped(self, monkeypatch, tmp_path):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         app.hold_editor_staging("Probe")
@@ -118,7 +118,7 @@ class TestTheEditorWaitsForSave:
         assert DATASET_STIMULUS_IMAGES_KEY not in state
 
     def test_fields_showing_the_saved_folder_are_no_change(self, monkeypatch):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         app.set_dataset_stimulus_images("Probe", "/imgs", "")
@@ -140,7 +140,7 @@ class TestTheEditorWaitsForSave:
         path would split back differently (a subfolder, or no ``{field}``)."""
         from unittest.mock import MagicMock
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         monkeypatch.setattr(app.ModelMenu, "draw", lambda *_, **__: None)
@@ -157,7 +157,7 @@ class TestTheEditorWaitsForSave:
         assert not app.editor_staging_dirty()
 
     def test_clearing_the_folder_forgets_it(self, monkeypatch):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         app.set_dataset_stimulus_images("Probe", "/imgs", "")
@@ -179,7 +179,7 @@ def _resolve_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     words = pd.DataFrame(
         {
@@ -192,7 +192,7 @@ def _resolve_app() -> None:
     fixations = pd.DataFrame(
         {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["a"]}
     )
-    from scanpath_studio.data import frame_fingerprint
+    from scanpath_studio.dataio.data import frame_fingerprint
 
     out = {}
     for token in ("Mine", "Other"):
@@ -309,7 +309,7 @@ class TestTheAddScreen:
         return {"words": words, "fixations": pd.DataFrame(), "raw_gaze": pd.DataFrame()}
 
     def test_add_dataset_saves_the_folder_under_its_name(self, session, tmp_path):
-        from scanpath_studio import app, wizard
+        from scanpath_studio.ui import app, wizard
 
         session["_wizard_finalize_payload"] = self._payload()
         session["wizard_dataset_name"] = "My corpus"
@@ -322,7 +322,7 @@ class TestTheAddScreen:
         }
 
     def test_a_blank_folder_saves_nothing(self, session):
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         session["_wizard_finalize_payload"] = self._payload()
         session["wizard_dataset_name"] = "My corpus"
@@ -331,7 +331,7 @@ class TestTheAddScreen:
         assert not session.get(DATASET_STIMULUS_IMAGES_KEY)
 
     def test_a_new_dataset_starts_with_empty_fields(self, session):
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         session[wizard.WIZARD_IMAGES_FOLDER_KEY] = "/left/over"
         session[wizard.WIZARD_IMAGES_PATTERN_KEY] = "{trial_id}.png"
@@ -340,7 +340,7 @@ class TestTheAddScreen:
         assert wizard.WIZARD_IMAGES_PATTERN_KEY not in session
 
     def test_the_folder_follows_a_rename_and_leaves_with_the_dataset(self, session):
-        from scanpath_studio import app, wizard
+        from scanpath_studio.ui import app, wizard
 
         session["_datasets"] = {"My corpus": {"words": "My corpus"}}
         session["data_source_choice"] = "My corpus"
@@ -355,7 +355,7 @@ class TestTheAddScreen:
 class TestThePart:
     @staticmethod
     def _wizard(monkeypatch, local: str):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
         from tests.conftest import APP_SCRIPT
 
         monkeypatch.setenv("SCANPATH_LOCAL_FS", local)
@@ -410,7 +410,7 @@ class TestThePart:
     def test_the_add_screen_asks_for_the_folder_on_a_local_install(
         self, monkeypatch, tmp_path
     ):
-        from scanpath_studio import app, wizard
+        from scanpath_studio.ui import app, wizard
 
         at = self._wizard(monkeypatch, "1")
         parts = self._parts(at)
@@ -429,7 +429,7 @@ class TestThePart:
         assert "Found an image in this folder for 5 rows." in captions
 
     def test_and_not_where_a_path_means_nothing(self, monkeypatch):
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         at = self._wizard(monkeypatch, "0")
         parts = self._parts(at)
@@ -443,8 +443,8 @@ def test_the_editor_saves_the_folder_with_its_dataset(tmp_path):
     """✏️ Edit dataset draws the fields only while it is open, seeded from the
     open dataset's own folder, and ✅ Save changes is what stores them — for a
     built-in dataset as for an added one."""
-    from scanpath_studio import app
-    from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+    from scanpath_studio.ui import app
     from tests.conftest import APP_SCRIPT, pin_data_view
 
     folder_key, _ = app._stimulus_field_keys(DEMO_CHOICE)
@@ -495,8 +495,8 @@ def test_the_editor_saves_the_folder_with_its_dataset(tmp_path):
 
 def test_compares_b_draws_its_own_datasets_images(session, tmp_path):
     """Scanpath B from another dataset brings that dataset's folder, not A's."""
-    from scanpath_studio import app
-    from scanpath_studio.data_source import load_secondary_dataset
+    from scanpath_studio.ui import app
+    from scanpath_studio.ui.data_source import load_secondary_dataset
 
     (tmp_path / "t1.png").write_bytes(b"")
     fixations = pd.DataFrame(

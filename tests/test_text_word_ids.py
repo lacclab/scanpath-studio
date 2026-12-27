@@ -17,17 +17,20 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, cli, dataset_editor, measures, plots
-from scanpath_studio import data as data_module
-from scanpath_studio.column_names import ColumnNames
-from scanpath_studio.constants import WORD_KEY
-from scanpath_studio.data import (
+from scanpath_studio import api, cli
+from scanpath_studio.analysis import measures
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio.column_names import ColumnNames
+from scanpath_studio.dataio.data import (
     harmonize_frames,
     harmonize_frames_reporting,
     normalize,
     read_word_ids,
 )
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures import plots
+from scanpath_studio.shared.constants import WORD_KEY
+from scanpath_studio.ui import dataset_editor
 
 WORD_SCHEMA = {
     "participant": "reader",
@@ -480,7 +483,7 @@ class TestLoadingItAgain:
         """✏️ Edit dataset seeds the Word ID with the stored keys
         (`dataset_editor._remap_proposed`), re-numbers the words and matches the
         fixations again — the same numbers, the same keys."""
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
@@ -760,7 +763,7 @@ def test_explicit_row_order_is_local_to_the_reading_and_screen():
     ("choice", "positions"), [("@rows", [1, 2, 3]), ("pos", [3, 1, 2])]
 )
 def test_edit_and_share_keep_manual_word_order(choice, positions):
-    from scanpath_studio.column_names import source_schema
+    from scanpath_studio.dataio.column_names import source_schema
 
     schema = {**WORD_SCHEMA, "word_order": choice}
     loaded = _quiet_load(
@@ -811,7 +814,11 @@ def test_manual_order_matches_literal_ids_before_file_type_inference(
 
 
 def test_editing_automatic_order_rereads_literal_word_ids_in_both_tables(tmp_path):
-    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, convert_pair, read_kept
+    from scanpath_studio.dataio.source_tables import (
+        KEPT_UPLOAD_KEY,
+        convert_pair,
+        read_kept,
+    )
 
     words, fixations = tmp_path / "words.csv", tmp_path / "fixations.csv"
     _words(["01", "1"]).to_csv(words, index=False)
@@ -837,7 +844,7 @@ def test_upload_rereads_the_chosen_word_ids_when_switching_to_row_order(monkeypa
 
     import streamlit as st
 
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     state = {"col_map_words_word_id": "ia", "col_map_fixations_word_id": "fix_ia"}
     monkeypatch.setattr(st, "session_state", state)

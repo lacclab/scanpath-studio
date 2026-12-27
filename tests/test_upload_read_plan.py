@@ -13,8 +13,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import uploads
-from scanpath_studio.uploads import _columns_chosen_in_state, upload_read_plan
+from scanpath_studio.ui import uploads
+from scanpath_studio.ui.uploads import _columns_chosen_in_state, upload_read_plan
 
 HEADER = [
     "RECORDING_SESSION_LABEL",

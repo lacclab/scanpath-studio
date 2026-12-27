@@ -12,8 +12,8 @@ from unittest import mock
 
 import pytest
 
-from scanpath_studio import html_embed, page_scripts, tabs
-from scanpath_studio.fields import accessible_name
+from scanpath_studio.ui import html_embed, page_scripts, tabs
+from scanpath_studio.ui.fields import accessible_name
 from tests.conftest import needs_node, run_node
 
 

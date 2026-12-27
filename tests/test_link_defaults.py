@@ -6,10 +6,11 @@ from urllib.parse import parse_qsl
 
 import pytest
 
-from scanpath_studio import link_defaults, url_state
-from scanpath_studio.constants import DEMO_CHOICE
-from scanpath_studio.session_keys import SETUP_PARAMS, TRIAL_SUMMARY_FIELDS
-from scanpath_studio.view_request import link_params
+from scanpath_studio.figures import link_defaults
+from scanpath_studio.figures.view_request import link_params
+from scanpath_studio.shared.constants import DEMO_CHOICE
+from scanpath_studio.shared.session_keys import SETUP_PARAMS, TRIAL_SUMMARY_FIELDS
+from scanpath_studio.ui import url_state
 from tests import wire_golden as g
 
 
@@ -26,7 +27,7 @@ def _full_and_short(state) -> tuple[str, str]:
 
 
 def _states() -> dict[str, dict]:
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     with g.fake_streamlit():
         fresh = controls.fresh_settings()
@@ -131,7 +132,7 @@ def test_an_older_link_keeps_the_assumed_setup_of_the_dataset_it_names(two_versi
 
 
 def test_an_older_link_keeps_the_summary_fields_it_was_made_with(two_versions):
-    from scanpath_studio.trial_filters_ui import DEFAULT_SUMMARY_FIELDS
+    from scanpath_studio.ui.trial_filters_ui import DEFAULT_SUMMARY_FIELDS
 
     old = link_defaults.summary_fields({"defaults": "1"})
     assert old == list(DEFAULT_SUMMARY_FIELDS)
@@ -140,7 +141,7 @@ def test_an_older_link_keeps_the_summary_fields_it_was_made_with(two_versions):
 
 
 def test_the_app_shows_an_older_links_summary_fields(monkeypatch):
-    from scanpath_studio import trial_filters_ui
+    from scanpath_studio.ui import trial_filters_ui
 
     monkeypatch.setattr(trial_filters_ui, "DEFAULT_SUMMARY_FIELDS", ("is_correct",))
     linked = g._app("source=demo&v=2&defaults=1")
@@ -194,7 +195,7 @@ def test_saved_settings_stay_out_of_a_short_link_only():
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch):
-    from scanpath_studio import persistence
+    from scanpath_studio.dataio import persistence
 
     monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
     monkeypatch.setattr(persistence, "state_directory", lambda: tmp_path)
@@ -205,7 +206,7 @@ SAVED = {"global_heatmap_range": [1.0, 2.0], "global_canvas_width": 1234}
 
 
 def _visit(*, claimed: bool = True, held: tuple[str, ...] = ()) -> dict:
-    from scanpath_studio import persistence
+    from scanpath_studio.dataio import persistence
 
     session: dict = {}
     persistence.restore_local_state(
@@ -218,7 +219,7 @@ def _visit(*, claimed: bool = True, held: tuple[str, ...] = ()) -> dict:
 
 
 def _run_ends(session: dict) -> None:
-    from scanpath_studio import persistence
+    from scanpath_studio.dataio import persistence
 
     persistence.save_local_state(session, "http://localhost")
 

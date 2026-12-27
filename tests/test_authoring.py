@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio.authoring import (
+from scanpath_studio.figures.authoring import (
     apply_authoring_event,
     authored_fixations,
     authoring_json,
@@ -260,7 +260,7 @@ class TestExampleReadingDraft:
 
     @pytest.mark.parametrize("reading", example_readings())
     def test_the_words_are_the_studys_and_each_fixation_sits_in_its_word(self, reading):
-        from scanpath_studio.example_study import CHAR_ADVANCE, read_table
+        from scanpath_studio.dataio.example_study import CHAR_ADVANCE, read_table
 
         text, layout, events = example_reading_draft(*reading)
         drawn = layout_text(text, **layout)
@@ -286,7 +286,7 @@ class TestExampleReadingDraft:
 
     def test_the_passage_starts_one_margin_from_the_top_and_side(self):
         # The drawing has one margin for both; the study's passage uses it.
-        from scanpath_studio import example_study
+        from scanpath_studio.dataio import example_study
 
         assert example_study.PASSAGE_TOP == example_study.MARGIN
 

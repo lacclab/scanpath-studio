@@ -10,9 +10,9 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio.data import aggregate_char_boxes
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.table_cleaning import (
+from scanpath_studio.dataio.data import aggregate_char_boxes
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.table_cleaning import (
     as_setting,
     clean,
     missing_codes,
@@ -316,7 +316,7 @@ def test_codes_given_as_an_array():
 
 
 def test_the_screen_is_not_estimated_from_a_code():
-    from scanpath_studio.data import canvas_geometry_frames
+    from scanpath_studio.dataio.data import canvas_geometry_frames
 
     fixations = pd.DataFrame({"x": [10, 9999, 500], "y": [20, 9999, 300]})
     schema = {"x": "x", "y": "y", "missing_codes": [9999]}

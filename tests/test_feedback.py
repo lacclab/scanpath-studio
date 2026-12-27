@@ -9,20 +9,22 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import __version__, feedback, menu, persistence
-from scanpath_studio.constants import CITATION
+from scanpath_studio import __version__
+from scanpath_studio.dataio import persistence
+from scanpath_studio.shared.constants import CITATION
+from scanpath_studio.ui import feedback, menu
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def _pending_dialog() -> None:
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     app._show_page_dialog("")
 
 
 def _dialog_script() -> None:
-    from scanpath_studio import feedback
+    from scanpath_studio.ui import feedback
 
     feedback.feedback_dialog()
 
@@ -67,7 +69,7 @@ def test_environment_details_identify_the_computer_running_the_app(local, monkey
 
 
 def test_answers_stay_short_and_use_edition_specific_links():
-    from scanpath_studio.build_info import build_info
+    from scanpath_studio.shared.build_info import build_info
 
     items = feedback.troubleshooting_items()
     assert items
@@ -127,7 +129,7 @@ def test_recovery_answer_accounts_for_unsaved_session_changes(
 
 
 def test_about_says_where_data_goes_for_this_run():
-    from scanpath_studio.app import _about_privacy_line
+    from scanpath_studio.ui.app import _about_privacy_line
 
     for local, location in [(True, "on this computer"), (False, "on this server")]:
         saved = _about_privacy_line(local=local, saving=True)
@@ -146,13 +148,13 @@ def test_about_says_where_data_goes_for_this_run():
     ],
 )
 def test_about_shows_the_storage_state_for_a_hosted_run(monkeypatch, problem, status):
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1" if problem else "0")
     monkeypatch.setattr(app, "server_bound_to_loopback", lambda: False)
 
     def about():
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         app._about_dialog()
 

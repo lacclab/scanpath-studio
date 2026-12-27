@@ -10,9 +10,10 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, plots
-from scanpath_studio.figure_fields import FigureSettings
-from scanpath_studio.plots import _COLORBAR_RESERVE_PX, _colorbar_owners
+from scanpath_studio import api
+from scanpath_studio.figures import plots
+from scanpath_studio.figures.figure_fields import FigureSettings
+from scanpath_studio.figures.plots import _COLORBAR_RESERVE_PX, _colorbar_owners
 
 
 def _frames(participant: str = "p"):

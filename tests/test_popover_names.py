@@ -25,8 +25,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from scanpath_studio.icons import spoken
-from scanpath_studio.styles import get_app_css
+from scanpath_studio.shared.icons import spoken
+from scanpath_studio.ui.styles import get_app_css
 
 PACKAGE = Path(__file__).resolve().parents[1] / "scanpath_studio"
 _BUTTONS = {"button", "download_button", "form_submit_button", "link_button"}
@@ -90,7 +90,7 @@ def teardown_module():
 
 
 def _calls(package=PACKAGE):
-    for path in sorted(package.glob("*.py")):
+    for path in sorted(package.rglob("*.py")):
         for node in _controls(path.read_text(encoding="utf-8")):
             yield f"{path.name}:{node.lineno}", node
 

@@ -11,8 +11,14 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.figure_style import COMPARISON_PALETTE, MAX_COMPARE_SCANPATHS
-from scanpath_studio.plots import make_comparison_figure, make_scanpath_animation
+from scanpath_studio.figures.figure_style import (
+    COMPARISON_PALETTE,
+    MAX_COMPARE_SCANPATHS,
+)
+from scanpath_studio.figures.plots import (
+    make_comparison_figure,
+    make_scanpath_animation,
+)
 
 READERS = ("p1", "p2", "p3", "p4")
 
@@ -248,7 +254,7 @@ def test_co_animation_filters_a_later_scanpath_by_its_own_flags():
 
 
 def _api_frames():
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
 
     words, fixations = _frames(3)
     setup = SetupSnapshot(
@@ -324,7 +330,7 @@ def test_api_keeps_a_repeated_reading_apart():
 
 def test_api_refuses_an_overlay_onto_a_later_reading_on_another_screen():
     from scanpath_studio import api
-    from scanpath_studio.experimental_setup import (
+    from scanpath_studio.dataio.experimental_setup import (
         IncomparableScreensError,
         Provenance,
         SetupSnapshot,

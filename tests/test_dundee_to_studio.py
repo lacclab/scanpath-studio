@@ -16,8 +16,8 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.data_health import check_data_health
-from scanpath_studio.setup_file import read_setup_file
+from scanpath_studio.dataio.data_health import check_data_health
+from scanpath_studio.dataio.setup_file import read_setup_file
 
 _SCRIPT = Path(__file__).parents[1] / "scripts" / "dundee_to_studio.py"
 _HEADER = "WORD  TEXT  LINE  OLEN  WLEN  XPOS  WNUM  FDUR  OBLP  WDLP  LAUN  TXFR\r\n"
@@ -168,7 +168,7 @@ def _apply_dundee_setup_app():
     """The import screen's *Start from → A setup file*, on the Dundee setup."""
     import streamlit as st
 
-    from scanpath_studio import wizard
+    from scanpath_studio.ui import wizard
 
     if not st.session_state.get("_applied"):
         st.session_state["_applied"] = True

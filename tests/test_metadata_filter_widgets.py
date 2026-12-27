@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import metadata as md
+from scanpath_studio.dataio import metadata as md
 from tests.conftest import editor_key
 
 
@@ -20,8 +20,11 @@ def _constant_field_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import metadata as md
-    from scanpath_studio.trial_filters_ui import _FilterPanel, _render_metadata_filters
+    from scanpath_studio.dataio import metadata as md
+    from scanpath_studio.ui.trial_filters_ui import (
+        _FilterPanel,
+        _render_metadata_filters,
+    )
 
     grain = st.query_params.get("grain", "trial")
     case = st.query_params.get("case", "repeated")

@@ -7,8 +7,8 @@ from functools import partial
 import pandas as pd
 import pytest
 
-from scanpath_studio import export_ui
-from scanpath_studio import metadata as md
+from scanpath_studio.dataio import metadata as md
+from scanpath_studio.ui import export_ui
 from tests.conftest import editor_key
 
 
@@ -127,8 +127,9 @@ def _publication_picker_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import export, export_ui
-    from scanpath_studio import metadata as md
+    from scanpath_studio.dataio import metadata as md
+    from scanpath_studio.figures import export
+    from scanpath_studio.ui import export_ui
 
     replacement = st.toggle("Replace tables")
     fields = (

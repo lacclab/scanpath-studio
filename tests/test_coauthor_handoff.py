@@ -15,9 +15,9 @@ import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-import scanpath_studio.annotations as trial_annotations
+import scanpath_studio.dataio.annotations as trial_annotations
 from scanpath_studio import cli
-from scanpath_studio.readings import reading_key
+from scanpath_studio.dataio.readings import reading_key
 
 
 def _open_settings():
@@ -27,9 +27,9 @@ def _open_settings():
     import streamlit as st
 
     from scanpath_studio import load_scanpath_data
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import _restore_plot_config
-    from scanpath_studio.wizard import _clean_setup_config
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import _restore_plot_config
+    from scanpath_studio.ui.wizard import _clean_setup_config
 
     _, fixes = load_scanpath_data("words.csv", "fixations.csv", names="canonical")
     combos, _, _ = build_combo_options(fixes)

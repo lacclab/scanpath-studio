@@ -9,8 +9,7 @@ from typing import Any, cast
 
 import pytest
 
-from scanpath_studio.constants import UPLOAD_LIMIT_ENV
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     UPLOAD_SIZE_WARN_BYTES,
     TableReadError,
     check_upload_total,
@@ -18,6 +17,7 @@ from scanpath_studio.data import (
     upload_exceeds_limit,
     uploaded_files_total_bytes,
 )
+from scanpath_studio.shared.constants import UPLOAD_LIMIT_ENV
 
 
 @dataclass
@@ -118,7 +118,7 @@ def test_a_file_the_browser_accepted_is_not_refused(monkeypatch):
 
 
 def test_a_metadata_table_refuses_a_zip_over_the_limit(monkeypatch):
-    from scanpath_studio.metadata_editor import (
+    from scanpath_studio.ui.metadata_editor import (
         _MetadataReadError,
         _read_metadata_uploads,
     )
@@ -154,7 +154,7 @@ def test_the_files_of_a_dataset_share_the_limit(monkeypatch):
 
 
 def test_the_wizard_says_a_capped_server_counts_zips_unzipped(monkeypatch):
-    from scanpath_studio.wizard import upload_types_note
+    from scanpath_studio.ui.wizard import upload_types_note
 
     monkeypatch.delenv(UPLOAD_LIMIT_ENV, raising=False)
     assert upload_types_note().endswith("per file.")
@@ -173,7 +173,7 @@ def _upload_box_app():
     """One upload box; the rows it read go to ``_rows``."""
     import streamlit as st
 
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     frame = uploads.read_uploaded_frame(
         uploader_label="Fixations",
@@ -190,7 +190,7 @@ def test_the_size_warning_is_skipped_on_a_local_run(monkeypatch, local):
     hosted demo reads a large upload only once it is ticked."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     monkeypatch.setattr(uploads, "upload_exceeds_limit", lambda uploaded: True)
     monkeypatch.setattr(uploads, "is_loopback_url", lambda url: local)
@@ -221,7 +221,7 @@ def test_an_upload_box_refuses_a_zip_over_the_limit(monkeypatch, local):
     refused, and never read."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     monkeypatch.setattr(uploads, "is_loopback_url", lambda url: local)
     monkeypatch.setenv(UPLOAD_LIMIT_ENV, "30")

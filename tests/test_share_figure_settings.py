@@ -55,8 +55,8 @@ def _round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query, apply_url_preset
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query, apply_url_preset
 
     sent = st.session_state["_sent"]
     for key, value in sent.items():
@@ -86,7 +86,7 @@ def test_every_figure_setting_survives_the_link():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     st.session_state["_seeded"] = {

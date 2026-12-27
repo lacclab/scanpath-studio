@@ -14,8 +14,8 @@ import pandas as pd
 import pytest
 import streamlit as st
 
-from scanpath_studio import annotations_ui, context_menu, controls, data_panel
-from scanpath_studio.item_annotations import Item
+from scanpath_studio.dataio.item_annotations import Item
+from scanpath_studio.ui import annotations_ui, context_menu, controls, data_panel
 
 
 class _Drawn:
@@ -214,7 +214,7 @@ def test_star_from_the_figure_keeps_tags_and_note(state):
         f"{annotations_ui.WIDGET_PREFIX}star_{annotations_ui.widget_slug('p1', 't1')}"
     )
     state[star_key] = False
-    with patch("scanpath_studio.annotations.live_store", return_value=store):
+    with patch("scanpath_studio.dataio.annotations.live_store", return_value=store):
         assert annotations_ui.toggle_star("p1", "t1") is True
     assert store[("p1", "t1")] == {"star": True, "tags": ["Review"], "note": "odd"}
     assert star_key not in state
@@ -223,7 +223,7 @@ def test_star_from_the_figure_keeps_tags_and_note(state):
 def test_the_figure_star_follows_the_editors_screen_scope(state):
     store: dict = {}
     scope_key = annotations_ui._scope_key("p1", "t1")
-    with patch("scanpath_studio.annotations.live_store", return_value=store):
+    with patch("scanpath_studio.dataio.annotations.live_store", return_value=store):
         assert data_panel._menu_trial(("d", "p1", "t1", "2", None)) == {
             "starred": False,
             "screen": False,
@@ -350,7 +350,7 @@ def test_a_pick_on_a_row_that_moved_away_acts_on_nothing(state):
 def _saved_designs_app() -> None:
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     controls._render_saved_designs(st.container())
 
@@ -397,7 +397,7 @@ def _menu_items(ids: list[str]) -> dict[str, Any]:
 
 def test_flagging_from_the_figure_names_the_fixation_by_its_id(state):
     store: dict = {}
-    with patch("scanpath_studio.annotations.live_store", return_value=store):
+    with patch("scanpath_studio.dataio.annotations.live_store", return_value=store):
         assert _menu_items(["5", "9"]) == {
             "fixations": {
                 "flagged": [],
@@ -429,7 +429,7 @@ def test_flagging_from_the_figure_names_the_fixation_by_its_id(state):
 
 
 def test_a_menu_pick_opens_the_annotation_dialog_for_the_picked_rows(state):
-    from scanpath_studio import dialogs
+    from scanpath_studio.ui import dialogs
 
     _menu_items(["5", "9", "11"])
     _menu(state, action="annotate", kind="fixations", rows=[0, 2])
@@ -440,7 +440,7 @@ def test_a_menu_pick_opens_the_annotation_dialog_for_the_picked_rows(state):
 
 
 def test_replay_from_a_fixation_starts_the_replay(state):
-    from scanpath_studio.session_keys import SINGLE_ANIMATE
+    from scanpath_studio.shared.session_keys import SINGLE_ANIMATE
 
     with patch.object(controls, "on_animation_change"):
         _menu(state, action="replay")
@@ -448,7 +448,7 @@ def test_replay_from_a_fixation_starts_the_replay(state):
 
 
 def test_compare_from_the_figure_turns_compare_on_unless_it_cant(state):
-    from scanpath_studio.session_keys import SINGLE_COMPARE_TOGGLE
+    from scanpath_studio.shared.session_keys import SINGLE_COMPARE_TOGGLE
 
     with patch.object(controls, "static_plot_view", return_value="illustration"):
         _menu(state, action="trial", what="compare")
@@ -465,7 +465,7 @@ def test_a_presets_menu_ends_with_delete(state):
 
 
 def _edit(key: str, before: object, after: object) -> Any:
-    from scanpath_studio.viz_history import Design, Edit
+    from scanpath_studio.ui.viz_history import Design, Edit
 
     blank = Design(None, None, None)
     return Edit({key: before}, {key: after}, (blank, blank), (False, False))
@@ -487,8 +487,8 @@ def test_the_undo_menu_lists_newest_first_and_jumps_that_many_steps(state):
 
 
 def test_the_step_menus_jump_to_the_ends_and_the_nearest_marked_trial(state):
-    from scanpath_studio import trial_picker
-    from scanpath_studio.readings import reading_key
+    from scanpath_studio.dataio.readings import reading_key
+    from scanpath_studio.ui import trial_picker
 
     options = [reading_key("p", f"t{i}") for i in range(6)]
     state[trial_picker.trial_options_snapshot_key("single")] = options
@@ -504,7 +504,7 @@ def test_the_step_menus_jump_to_the_ends_and_the_nearest_marked_trial(state):
             "fixations": [{"fixation_id": "7", "flagged": True, "tags": []}],
         },
     }
-    with patch("scanpath_studio.annotations.live_store", return_value=store):
+    with patch("scanpath_studio.dataio.annotations.live_store", return_value=store):
         prev, nxt = trial_picker.step_menus("single")
     labels = {i.action: i for i in prev.items if i is not None}
     assert set(labels) == {"end", "starred"}
@@ -517,8 +517,8 @@ def test_the_step_menus_jump_to_the_ends_and_the_nearest_marked_trial(state):
 
 
 def test_narrowing_from_the_trial_menu_derives_the_filters_again(state):
-    from scanpath_studio import trial_filters_ui, trial_picker
-    from scanpath_studio.readings import reading_key
+    from scanpath_studio.dataio.readings import reading_key
+    from scanpath_studio.ui import trial_filters_ui, trial_picker
 
     snapshot = trial_picker.trial_options_snapshot_key("single")
     state[snapshot] = [reading_key("p1", "t"), reading_key("p2", "t")]
@@ -538,7 +538,7 @@ def test_narrowing_from_the_trial_menu_derives_the_filters_again(state):
 
 
 def test_a_summary_chip_offers_its_value_as_a_filter_only_for_listed_values(state):
-    from scanpath_studio import tabs, trial_filters_ui
+    from scanpath_studio.ui import tabs, trial_filters_ui
 
     words = pd.DataFrame(
         {"difficulty_level": ["Adv", "Adv"], "is_correct": [True, True], "n": [1, 1]}
@@ -569,7 +569,7 @@ def test_a_summary_chip_offers_its_value_as_a_filter_only_for_listed_values(stat
 
 @pytest.mark.parametrize("correct", [True, False])
 def test_a_true_false_summary_chip_keeps_the_trials_with_its_value(state, correct):
-    from scanpath_studio import tabs, trial_filters_ui
+    from scanpath_studio.ui import tabs, trial_filters_ui
 
     words = pd.DataFrame({"is_correct": [correct, correct]})
     fixations = pd.DataFrame({"x": [1.0]})
@@ -588,7 +588,7 @@ def test_a_true_false_summary_chip_keeps_the_trials_with_its_value(state, correc
 
 
 def test_a_summary_chip_offers_no_filter_that_would_keep_every_trial(state):
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     pool = pd.DataFrame({"is_correct": [True, True], "difficulty_level": ["Adv"] * 2})
     fixations = pd.DataFrame({"x": [1.0]})
@@ -607,9 +607,9 @@ def test_an_html_part_menu_keeps_its_at_name_as_the_target(state):
 
 
 def test_a_compared_scanpath_can_swap_with_a_or_open_alone(state):
-    from scanpath_studio import tabs, trial_picker
-    from scanpath_studio.compared_readings import compare_value
-    from scanpath_studio.readings import reading_key
+    from scanpath_studio.dataio.readings import reading_key
+    from scanpath_studio.figures.compared_readings import compare_value
+    from scanpath_studio.ui import tabs, trial_picker
 
     a, c = reading_key("p1", "t1"), reading_key("p2", "t9")
     state[trial_picker.trial_options_snapshot_key("single")] = [a, c]
@@ -635,8 +635,8 @@ def test_a_compared_scanpath_can_swap_with_a_or_open_alone(state):
 
 
 def test_the_comparison_figure_offers_each_panel_its_scanpaths_items(state):
-    from scanpath_studio import tabs
-    from scanpath_studio.compared_readings import compare_value
+    from scanpath_studio.figures.compared_readings import compare_value
+    from scanpath_studio.ui import tabs
 
     state[tabs.compare_extra_key(2, "trial")] = compare_value("p2", "t9")
     state[tabs.compare_extra_key(3, "trial")] = compare_value("p3", "t1")
@@ -665,7 +665,7 @@ def test_the_comparison_figure_offers_each_panel_its_scanpaths_items(state):
 
 def test_a_trials_tags_offer_a_filter_and_their_removal(state):
     store = {("p1", "t1"): {"star": True, "tags": ["odd", "check"], "note": "n"}}
-    with patch("scanpath_studio.annotations.live_store", return_value=store):
+    with patch("scanpath_studio.dataio.annotations.live_store", return_value=store):
         items = [i for i in annotations_ui._tag_items("p1", "t1") if i is not None]
         assert [i.label for i in items][:2] == [
             "Show only trials tagged “odd”",
@@ -710,7 +710,7 @@ def test_a_point_item_runs_with_the_point_the_pick_was_made_over(state):
 
 
 def test_a_dot_of_the_overview_inspects_or_opens_its_readings(state):
-    from scanpath_studio import corpus_overview
+    from scanpath_studio.ui import corpus_overview
 
     menu = corpus_overview._overview_menu("chart", "text", ["a", "b"])
     inspect, readings = (i for i in menu.items if i is not None and i.point)
@@ -723,7 +723,7 @@ def test_a_dot_of_the_overview_inspects_or_opens_its_readings(state):
 
 
 def test_leaving_a_dot_out_unpicks_it_from_the_pools_narrow_by_filter(state):
-    from scanpath_studio import corpus_overview, trial_filters_ui
+    from scanpath_studio.ui import corpus_overview, trial_filters_ui
 
     assert (
         corpus_overview._overview_menu("chart", "text", ["a", "b"]).items[2].action
@@ -753,7 +753,7 @@ def test_leaving_a_dot_out_unpicks_it_from_the_pools_narrow_by_filter(state):
 
 
 def test_the_overview_menu_keeps_the_pools_values_not_its_frames(state):
-    from scanpath_studio import corpus_overview
+    from scanpath_studio.ui import corpus_overview
 
     asked: list[str] = []
 
@@ -792,7 +792,7 @@ def _render_as(key: str) -> None:
 
 
 def test_the_pools_narrow_by_options_are_the_panels():
-    from scanpath_studio.analysis_pool import AnalysisPool
+    from scanpath_studio.ui.analysis_pool import AnalysisPool
 
     words = pd.DataFrame({"participant_id": ["p2", "p1"], "text_id": ["x", "y"]})
     fixations = pd.DataFrame({"participant_id": ["p3"]})
@@ -804,7 +804,7 @@ def test_the_pools_narrow_by_options_are_the_panels():
 def test_a_corpus_chart_copies_a_value_only_where_a_point_has_one(state):
     import plotly.graph_objects as go
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     def actions(fig: go.Figure) -> list[str]:
         menu = corpus_tab._chart_menu(fig, "corpus_chart_x", "chart_x")
@@ -816,7 +816,7 @@ def test_a_corpus_chart_copies_a_value_only_where_a_point_has_one(state):
         corpus_tab._value_axis(go.Figure(go.Bar(x=[1], y=["a"], orientation="h")))
         == "x"
     )
-    from scanpath_studio.corpus_figures import make_corpus_overview_figure
+    from scanpath_studio.figures.corpus_figures import make_corpus_overview_figure
 
     assert corpus_tab._value_axis(_overview_figure(make_corpus_overview_figure)) == "x"
     assert actions(go.Figure(go.Violin(y=[1, 2]))) == [
@@ -836,7 +836,8 @@ def test_a_corpus_chart_copies_a_value_only_where_a_point_has_one(state):
 
 
 def test_a_profiles_trial_table_counts_flagged_fixations_when_there_are_any(state):
-    from scanpath_studio import annotations, corpus_tab
+    from scanpath_studio.dataio import annotations
+    from scanpath_studio.ui import corpus_tab
 
     trials = pd.DataFrame({"trial_id": ["t1", "t2"], "n": [1, 2]})
     with patch.object(annotations, "flag_counts", return_value={}):
@@ -850,8 +851,8 @@ def test_a_profiles_trial_table_counts_flagged_fixations_when_there_are_any(stat
 
 
 def test_a_dataset_row_offers_remove_only_for_a_dataset_you_added(state):
-    from scanpath_studio import app
-    from scanpath_studio.dataset_table import DatasetRow
+    from scanpath_studio.ui import app
+    from scanpath_studio.ui.dataset_table import DatasetRow
 
     rows = [DatasetRow(token="mine", name="Mine"), DatasetRow(token="demo", name="D")]
     drawn = _Drawn()

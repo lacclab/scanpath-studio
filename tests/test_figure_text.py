@@ -11,7 +11,7 @@ from urllib.parse import quote, unquote
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio import animation_export, bulk_renderer, export
+from scanpath_studio.figures import animation_export, bulk_renderer, export
 
 # The stylesheet assets/kaleido_page/no_ligatures.js puts in every SVG.
 NO_LIGATURES = "<style>text,tspan{font-variant-ligatures:none!important}</style>"

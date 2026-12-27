@@ -23,20 +23,20 @@ from typing import TYPE_CHECKING, Any
 from packaging.version import Version
 
 from scanpath_studio import __release__
-from scanpath_studio.build_info import Channel
-from scanpath_studio.code_snippet import option_flags
-from scanpath_studio.dataset_table import CatalogueEntry
-from scanpath_studio.figure_fields import (
+from scanpath_studio.figures.code_snippet import option_flags
+from scanpath_studio.figures.figure_fields import (
     INDEX_LABEL_OPTIONS,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
     drawn_in,
 )
-from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.shared.build_info import Channel
+from scanpath_studio.ui.dataset_table import CatalogueEntry
 
 if TYPE_CHECKING:
     import plotly.graph_objects as go
 
-    from scanpath_studio.data_fields import Field
+    from scanpath_studio.dataio.data_fields import Field
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO_URL = "https://github.com/lacclab/scanpath-studio"
@@ -50,12 +50,12 @@ REPO_URL = "https://github.com/lacclab/scanpath-studio"
 def software_citation() -> str:
     """The software citation, as BibTeX and APA tabs.
 
-    Built by ``scanpath_studio.citation``, the same code ❓ Help → About shows,
+    Built by ``scanpath_studio.shared.citation``, the same code ❓ Help → About shows,
     so the site and the app print one entry; ``tests/test_citation.py`` keeps
     its metadata equal to ``CITATION.cff``, which feeds GitHub's *Cite this
     repository* button and the Zenodo record.
     """
-    from scanpath_studio.citation import software_apa, software_bibtex
+    from scanpath_studio.shared.citation import software_apa, software_bibtex
 
     return "\n".join(
         [
@@ -116,7 +116,7 @@ def public_datasets_table() -> str:
     Read from the app's own catalogue (`dataset_registry.public_catalogue`), the list the
     Dataset library draws its rows from, so a corpus added there is listed here.
     """
-    from scanpath_studio.dataset_registry import public_catalogue
+    from scanpath_studio.ui.dataset_registry import public_catalogue
 
     lines = [
         "| " + " | ".join(_PUBLIC_DATASET_COLUMNS) + " |",
@@ -160,7 +160,7 @@ def _code_list(names: Iterable[str]) -> str:
 
 def _shared_field_keys() -> list[str]:
     """The fields all three tables detect from the same column names."""
-    from scanpath_studio.data_fields import FIELD, FIELDS, TableKind
+    from scanpath_studio.dataio.data_fields import FIELD, FIELDS, TableKind
 
     return [
         field.key
@@ -176,7 +176,7 @@ def _shared_field_keys() -> list[str]:
 
 def _form_position(field: Field) -> int:
     """Where the import screen lists ``field``; last when it is not on it."""
-    from scanpath_studio.data_fields import ALTERNATIVES, BOX_ROW, FORM_ORDER
+    from scanpath_studio.dataio.data_fields import ALTERNATIVES, BOX_ROW, FORM_ORDER
 
     order = FORM_ORDER[field.table]
     if field.key in order:
@@ -189,8 +189,8 @@ def _form_position(field: Field) -> int:
 
 def _detected_names(field: Field) -> str:
     """Every column name auto-detection takes for ``field``, in its order."""
-    from scanpath_studio.constants import WORD_KEY
-    from scanpath_studio.data import _EXACT_ONLY_CANDIDATES
+    from scanpath_studio.dataio.data import _EXACT_ONLY_CANDIDATES
+    from scanpath_studio.shared.constants import WORD_KEY
 
     names = _code_list(((WORD_KEY,) if field.word_key else ()) + field.candidates)
     exact = _EXACT_ONLY_CANDIDATES.get(field.table, {}).get(field.key)
@@ -203,7 +203,7 @@ def _detected_names(field: Field) -> str:
 
 def _where_mapped(field: Field, *, shared: bool) -> str:
     """A note for a field the import screen has no row for, else nothing."""
-    from scanpath_studio.data_fields import FIELD, Place, TableKind
+    from scanpath_studio.dataio.data_fields import FIELD, Place, TableKind
 
     if field.place is Place.RESOLVED:
         return "<br>*Filled in automatically, not on the import screen*"
@@ -218,7 +218,7 @@ def _where_mapped(field: Field, *, shared: bool) -> str:
 
 
 def _field_row(field: Field, *, shared: bool = False) -> str:
-    from scanpath_studio.data_fields import ALTERNATIVES, MEASURES, Place
+    from scanpath_studio.dataio.data_fields import ALTERNATIVES, MEASURES, Place
 
     if field.place is Place.MEASURE:
         label = MEASURES[field.key.removeprefix("measure_")].name
@@ -236,7 +236,7 @@ def _field_row(field: Field, *, shared: bool = False) -> str:
 
 
 def _metadata_rows() -> list[str]:
-    from scanpath_studio.metadata import ID_CANDIDATES
+    from scanpath_studio.dataio.metadata import ID_CANDIDATES
 
     return [
         f"| {grain.plural.capitalize()} table: {grain.capitalize()} ID "
@@ -248,7 +248,7 @@ def _metadata_rows() -> list[str]:
 def _extra_fixation_rows() -> list[str]:
     """The optional fixation columns, the name that wins first: normalization
     lets a later registry entry overwrite an earlier one."""
-    from scanpath_studio.data import FIX_OPTIONAL_FIELDS
+    from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS
 
     sources: dict[str, list[str]] = {}
     for source, name, _kind, category in FIX_OPTIONAL_FIELDS:
@@ -270,7 +270,7 @@ def column_names_table(group: str) -> str:
     listed here; a new extra fixation column without a description fails the
     build.
     """
-    from scanpath_studio.data_fields import FIELD, FIELDS, Place, TableKind
+    from scanpath_studio.dataio.data_fields import FIELD, FIELDS, Place, TableKind
 
     shared = _shared_field_keys()
     if group == "metadata":
@@ -893,7 +893,7 @@ def figure_options_reference(*, heading: str = "##") -> str:
     have fails the docs build rather than being printed.
     """
     from scanpath_studio import cli
-    from scanpath_studio.constants import drift_correction_enabled
+    from scanpath_studio.shared.constants import drift_correction_enabled
 
     kinds = _figure_kinds()
     views = _figure_views(kinds)
@@ -945,7 +945,7 @@ def option_views_reference(*, heading: str = "##") -> str:
     """The options that change fewer than all four views, grouped by the views
     they change: each field's views in `figure_fields.FIELDS`, as the option
     tables name them row by row."""
-    from scanpath_studio.constants import drift_correction_enabled
+    from scanpath_studio.shared.constants import drift_correction_enabled
 
     views = _figure_views(_figure_kinds())
     view_order = list(views)
@@ -1004,7 +1004,7 @@ _PLOT_CONFIG = {
 
 def saccade_class_legend() -> list[tuple[str, str]]:
     """The reading classes' labels and colours, as the app draws them."""
-    from scanpath_studio.figure_style import (
+    from scanpath_studio.figures.figure_style import (
         SACCADE_CLASS_COLORS,
         SACCADE_CLASS_LABELS,
         SACCADE_CLASS_ORDER,
@@ -1066,7 +1066,7 @@ def embed(
     """
     from plotly.io.json import to_json_plotly
 
-    from scanpath_studio.plots import replay_page
+    from scanpath_studio.figures.plots import replay_page
 
     width = int(fig.layout.width or 900)
     height = int(fig.layout.height or 600)

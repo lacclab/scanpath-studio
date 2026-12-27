@@ -282,7 +282,7 @@ def measure_interface(
 
 def load_tables(dataset: Dataset, data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The words and fixations the app opens, normalized: every screen."""
-    from scanpath_studio import onestop, potec
+    from scanpath_studio.dataio import onestop, potec
 
     if dataset.folder == "OneStop":
         return onestop.load_onestop(
@@ -295,7 +295,7 @@ def load_tables(dataset: Dataset, data_dir: Path) -> tuple[pd.DataFrame, pd.Data
 
 def is_downloaded(dataset: Dataset, data_dir: Path) -> bool:
     """Whether every file the app needs is there; it opens other data if not."""
-    from scanpath_studio import onestop, potec
+    from scanpath_studio.dataio import onestop, potec
 
     root = data_dir / dataset.folder
     if dataset.folder == "OneStop":
@@ -306,7 +306,7 @@ def is_downloaded(dataset: Dataset, data_dir: Path) -> bool:
 
 def source_files(dataset: Dataset, data_dir: Path) -> list[Path]:
     """The files the app reads the words and fixations from."""
-    from scanpath_studio import onestop, potec
+    from scanpath_studio.dataio import onestop, potec
 
     if dataset.folder == "OneStop":
         parts = onestop.onestop_regime_parts("ordinary")

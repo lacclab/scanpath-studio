@@ -26,25 +26,26 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, tabs
-from scanpath_studio import code_snippet as cs
-from scanpath_studio.app import seed_raw_gaze_default
-from scanpath_studio.constants import (
-    DEMO_CHOICE,
-    RAW_GAZE_SEEDED_FOR_KEY,
-    RAW_GAZE_SNAP_RESTORE_KEY,
-)
-from scanpath_studio.data import (
+from scanpath_studio import api, cli
+from scanpath_studio.analysis.illustration import illustration_reasons
+from scanpath_studio.dataio.data import (
     empty_fixations_frame,
     empty_words_frame,
     raw_gaze_in_pool,
 )
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.illustration import illustration_reasons
-from scanpath_studio.link_defaults import expand
-from scanpath_studio.readings import reading_key
-from scanpath_studio.trial_picker import combo_source
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.readings import reading_key
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.link_defaults import expand
+from scanpath_studio.shared.constants import (
+    DEMO_CHOICE,
+    RAW_GAZE_SEEDED_FOR_KEY,
+    RAW_GAZE_SNAP_RESTORE_KEY,
+)
+from scanpath_studio.ui import tabs
+from scanpath_studio.ui.app import seed_raw_gaze_default
+from scanpath_studio.ui.trial_picker import combo_source
 from tests.conftest import APP_SCRIPT, editor_key
 
 LAYER = "global_show_raw_gaze"
@@ -91,7 +92,8 @@ def _key(raw_gaze):
 def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
     raw_gaze, monkeypatch
 ):
-    from scanpath_studio import metadata, metadata_editor, trial_filters_ui
+    from scanpath_studio.dataio import metadata
+    from scanpath_studio.ui import metadata_editor, trial_filters_ui
 
     reader, trial = _key(raw_gaze)
     text_id = str(raw_gaze["text_id"].iloc[0])
@@ -118,7 +120,7 @@ def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
 
 
 def test_editing_raw_gaze_preserves_the_text_mapping():
-    from scanpath_studio import data, metadata
+    from scanpath_studio.dataio import data, metadata
 
     source = pd.DataFrame(
         {"participant_id": ["r"], "trial_id": ["t"], "x": [1], "y": [2]}
@@ -299,7 +301,7 @@ class TestRawGazeDefault:
         assert session[LAYER] is False
 
     def test_a_named_preset_or_reset_decides_again(self):
-        from scanpath_studio.controls import _forget_raw_gaze_default
+        from scanpath_studio.ui.controls import _forget_raw_gaze_default
 
         session = {LAYER: False}
         seed_raw_gaze_default(session, self.RAW, samples_only=True)
@@ -309,7 +311,7 @@ class TestRawGazeDefault:
         assert session[LAYER] is True
 
     def test_the_decision_rides_the_recovery_cache(self):
-        from scanpath_studio.persistence import _SESSION_KEYS
+        from scanpath_studio.dataio.persistence import _SESSION_KEYS
 
         assert {RAW_GAZE_SEEDED_FOR_KEY, RAW_GAZE_SNAP_RESTORE_KEY} <= _SESSION_KEYS
 
@@ -532,7 +534,7 @@ class TestApi:
     def test_stepping_preserves_missing_rows_and_duplicate_timestamp_order(
         self, raw_gaze
     ):
-        from scanpath_studio import replay_frames
+        from scanpath_studio.figures import replay_frames
 
         gaze = raw_gaze.iloc[:8].assign(
             timestamp_ms=[2, 1, 2, 2, 3, 4, 5, 6],
@@ -553,8 +555,8 @@ class TestApi:
         assert stamps.tolist() == [3, 5]
 
     def test_a_tracking_loss_only_window_and_recording_keep_their_steps(self):
-        from scanpath_studio import replay_frames
-        from scanpath_studio.synthetic import load_synthetic_data
+        from scanpath_studio.dataio.synthetic import load_synthetic_data
+        from scanpath_studio.figures import replay_frames
 
         words, fixes = load_synthetic_data()
         pid, tid = _key(fixes)
@@ -793,8 +795,8 @@ def _snippet_source_script():
     import streamlit as st
 
     from scanpath_studio import api
-    from scanpath_studio.data import empty_fixations_frame, empty_words_frame
-    from scanpath_studio.url_state import _snippet_source
+    from scanpath_studio.dataio.data import empty_fixations_frame, empty_words_frame
+    from scanpath_studio.ui.url_state import _snippet_source
 
     st.session_state["_datasets"] = {
         "Gaze": {
@@ -812,8 +814,8 @@ def _snippet_source_script():
 
 
 def test_the_bundle_draws_and_writes_a_samples_only_trial(raw_gaze):
-    from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-    from scanpath_studio.trial_picker import build_combo_options
+    from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
+    from scanpath_studio.ui.trial_picker import build_combo_options
 
     combos, _, _ = build_combo_options(raw_gaze)
     # The layer switch is all the batch needs; every other option takes the
@@ -855,9 +857,9 @@ def test_the_bundle_exports_multipart_samples_one_screen_at_a_time(
     """A samples-only trial takes its screens from its samples, so each screen is
     its own folder and figure rather than both coordinate spaces pooled; a trial
     with fixations beside it keeps its own screens."""
-    from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
-    from scanpath_studio.trial_picker import build_combo_options
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
+    from scanpath_studio.ui.trial_picker import build_combo_options
 
     gaze = two_screen_raw_gaze.assign(
         canvas_width=[640 if s == "s1" else 800 for s in two_screen_raw_gaze.screen_id],
@@ -1019,12 +1021,12 @@ class TestScanpathView:
     def test_raw_only_secondary_reading_follows_the_gaze_switch(self, raw_gaze):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.data_source import COMPARE_SOURCE_KEY
-        from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
-        from scanpath_studio.synthetic import (
+        from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+        from scanpath_studio.dataio.synthetic import (
             make_synthetic_fixations,
             make_synthetic_words,
         )
+        from scanpath_studio.ui.data_source import COMPARE_SOURCE_KEY
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
         setup = SetupSnapshot(screen_provenance=Provenance.MEASURED).to_dict()
@@ -1142,7 +1144,7 @@ class TestScanpathView:
         assert recipient.session_state[LAYER] is False
 
     def test_corpus_analysis_says_what_it_needs(self, raw_gaze):
-        from scanpath_studio.constants import VIEW_CORPUS
+        from scanpath_studio.shared.constants import VIEW_CORPUS
         from tests.conftest import pin_view
 
         at = self._open(raw_gaze, demo_first=False)
@@ -1206,9 +1208,9 @@ def two_screen_raw_gaze(raw_gaze) -> pd.DataFrame:
 def test_compare_reader_filter_keeps_a_samples_only_recording(
     two_trial_raw_gaze, monkeypatch
 ):
-    from scanpath_studio.data_source import SecondaryDataset
-    from scanpath_studio.experimental_setup import SetupSnapshot
-    from scanpath_studio.trial_filters import Participants, TrialFilters
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+    from scanpath_studio.dataio.trial_filters import Participants, TrialFilters
+    from scanpath_studio.ui.data_source import SecondaryDataset
 
     combos = api.list_trials(None, None, raw_gaze=two_trial_raw_gaze)
     source = SecondaryDataset(
@@ -1255,8 +1257,8 @@ def test_multipart_samples_draw_one_screen_at_a_time(two_screen_raw_gaze):
 
 
 def test_screen_with_only_samples_is_listed_drawn_and_exported():
-    from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
 
     words, fix = make_multipart_synthetic_data()
     pid, tid = _key(fix)
@@ -1327,8 +1329,8 @@ def test_screen_with_only_samples_is_listed_drawn_and_exported():
 
 @pytest.mark.parametrize("combine", [False, True])
 def test_unassigned_rows_are_exported_exactly_once(combine):
-    from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-    from scanpath_studio.synthetic import example_import_tables
+    from scanpath_studio.dataio.synthetic import example_import_tables
+    from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
 
     words, events = api.load_scanpath_data(*example_import_tables(), names="canonical")
     pid, tid = _key(events)
@@ -1476,7 +1478,7 @@ class TestLinkIsOneVisit:
     RAW = ("Gaze", None)
 
     def test_a_preset_after_a_link_turns_the_layer_back_on(self):
-        from scanpath_studio.controls import _forget_raw_gaze_default
+        from scanpath_studio.ui.controls import _forget_raw_gaze_default
 
         session = {LAYER: False}  # the link said 0
         seed_raw_gaze_default(

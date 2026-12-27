@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from scanpath_studio import page_scripts
+from scanpath_studio.ui import page_scripts
 from tests.conftest import needs_node, run_node
 
 HARNESS = r"""

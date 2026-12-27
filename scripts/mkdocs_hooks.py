@@ -46,7 +46,7 @@ def on_config(
     from docs_support import docs_channel
 
     from scanpath_studio import __release__
-    from scanpath_studio.build_info import DEV_APP_URL, STABLE_APP_URL, docs_site
+    from scanpath_studio.shared.build_info import DEV_APP_URL, STABLE_APP_URL, docs_site
 
     channel = docs_channel()
     config.site_url = docs_site(channel)
@@ -83,7 +83,7 @@ def on_page_markdown(
     **kwargs: object,  # noqa: ARG001 — the event's other keywords, unused here
 ) -> str:
     """Turn each ``:material/…:`` shortcode outside code into its icon."""
-    from scanpath_studio.build_info import DEV_APP_URL, STABLE_APP_URL
+    from scanpath_studio.shared.build_info import DEV_APP_URL, STABLE_APP_URL
 
     if config and config.extra["docs_channel"] == "dev":
         markdown = markdown.replace(f"]({STABLE_APP_URL})", f"]({DEV_APP_URL})")
@@ -114,7 +114,7 @@ def on_post_build(
     """Ship ``plotly.min.js`` beside ``figures.js`` — the build the figure JSON
     was written for, since it comes from the same plotly package — and the
     icon font, the one the installed Streamlit draws its icons with."""
-    from scanpath_studio.html_embed import plotlyjs_dir
+    from scanpath_studio.ui.html_embed import plotlyjs_dir
 
     site = Path(config["site_dir"])
     target = site / "javascripts" / "plotly.min.js"

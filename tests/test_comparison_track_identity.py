@@ -6,8 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, plots, synthetic
-from scanpath_studio.readings import comparison_frame, comparison_rows
+from scanpath_studio import api
+from scanpath_studio.dataio import synthetic
+from scanpath_studio.dataio.readings import comparison_frame, comparison_rows
+from scanpath_studio.figures import plots
 
 
 @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])

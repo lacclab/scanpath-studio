@@ -6,8 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import data as data_module
-from scanpath_studio.data import (
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio.data import (
     compute_canvas_size,
     compute_word_metrics,
     default_filters,
@@ -25,8 +25,8 @@ from scanpath_studio.data import (
     validate_raw_gaze_schema,
     validate_word_schema,
 )
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.mapping_ui import (
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.ui.mapping_ui import (
     BOX_FORMAT_EDGES,
     BOX_FORMAT_ORIGIN,
     _default_box_format,
@@ -819,7 +819,7 @@ class TestUnreadableNumbers:
         )
         with pytest.warns(UserWarning, match="Choose the column"):
             fixations = normalize(TableKind.FIXATIONS, raw, schema).frame
-        from scanpath_studio.data_health import check_data_health
+        from scanpath_studio.dataio.data_health import check_data_health
 
         (found,) = [
             f
@@ -892,8 +892,8 @@ class TestUnreadableNumbers:
         assert "1 of its 2 values isn't a number (e.g. 'Robert')" in line
 
     def test_the_field_names_match_the_mapping_form(self):
-        from scanpath_studio.data_fields import FIELDS, TableKind
-        from scanpath_studio.mapping_ui import (
+        from scanpath_studio.dataio.data_fields import FIELDS, TableKind
+        from scanpath_studio.ui.mapping_ui import (
             _BOX_SUBFIELDS,
             FIX_FIELD_SPECS,
             WORD_FIELD_SPECS,
@@ -1161,7 +1161,7 @@ class TestTextWordIds:
         NaN id too, so the snap to line skips id-less boxes: a fixation on no
         word takes the line nearest its y, never the line of the box with no
         id."""
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         # The id-less box is on the lower line (y 100), word 1 on the upper (0).
         words = normalize(
@@ -1663,7 +1663,7 @@ class TestCompositeTrialId:
         # OneStop's unique trial id is participant + paragraph + repeated
         # reading; composing those three columns must partition the bundled
         # OneStop sample exactly like the precomputed unique_trial_id.
-        from scanpath_studio.data import load_sample_data
+        from scanpath_studio.dataio.data import load_sample_data
 
         words, _ = load_sample_data()
         composite_cols = [
@@ -1902,13 +1902,13 @@ class TestCoerceFlag:
     missing-value sentinel), so a truthiness cast would make every row True."""
 
     def test_the_eyelink_sentinel_column_is_not_all_true(self):
-        from scanpath_studio.data import coerce_flag
+        from scanpath_studio.dataio.data import coerce_flag
 
         col = pd.Series(["0", "1", ".", "1", "0"])
         assert list(coerce_flag(col)) == [False, True, False, True, False]
 
     def test_plain_numbers_go_by_non_zero(self):
-        from scanpath_studio.data import coerce_flag
+        from scanpath_studio.dataio.data import coerce_flag
 
         assert list(coerce_flag(pd.Series([0, 1, 2, 0]))) == [
             False,
@@ -1918,18 +1918,18 @@ class TestCoerceFlag:
         ]
 
     def test_real_booleans_pass_through(self):
-        from scanpath_studio.data import coerce_flag
+        from scanpath_studio.dataio.data import coerce_flag
 
         col = pd.Series([True, False, None], dtype="object")
         assert list(coerce_flag(col)) == [True, False, False]
 
     def test_missing_values_are_false(self):
-        from scanpath_studio.data import coerce_flag
+        from scanpath_studio.dataio.data import coerce_flag
 
         assert list(coerce_flag(pd.Series([float("nan"), 1.0]))) == [False, True]
 
     def test_word_sentinels_are_recognised(self):
-        from scanpath_studio.data import coerce_flag
+        from scanpath_studio.dataio.data import coerce_flag
 
         col = pd.Series(["yes", "no", "NA", "true", "False", "-"])
         assert list(coerce_flag(col)) == [True, False, False, True, False, False]
@@ -1959,7 +1959,7 @@ class TestCoerceFlag:
 
     def test_the_bundled_demo_no_longer_flags_every_row(self):
         """EyeLink flags must keep their recorded values during normalization."""
-        from scanpath_studio.data import load_sample_data, normalize
+        from scanpath_studio.dataio.data import load_sample_data, normalize
 
         words_raw, _ = load_sample_data()
         words = normalize(
@@ -2074,7 +2074,7 @@ class TestFrameFingerprint:
     def test_an_edited_frame_reaches_a_cached_consumer(self):
         """The same edit through a real cached consumer: the corrected frame gets
         its own trial summary, not the one cached for the original."""
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         n = 200_001
         fix = pd.DataFrame(
@@ -2162,7 +2162,7 @@ class TestUnregisteredFramesAreHashedEachCall:
 
     def test_the_api_sees_durations_edited_in_place(self):
         from scanpath_studio import api
-        from scanpath_studio.synthetic import load_synthetic_data
+        from scanpath_studio.dataio.synthetic import load_synthetic_data
 
         words, fixations = api.load_scanpath_data(
             *load_synthetic_data(), names="canonical"

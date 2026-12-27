@@ -19,8 +19,8 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from scanpath_studio import data as data_module
-from scanpath_studio.data import (
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio.data import (
     WORD_OPTIONAL_FIELDS,
     normalize,
     plan_table_read,
@@ -29,7 +29,7 @@ from scanpath_studio.data import (
     read_table,
     read_table_columns,
 )
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
 
 # One row per word of a two-word trial, in the shape of a lacclab IA export:
 # the eight mapped columns, four the registry claims, and three it does not.

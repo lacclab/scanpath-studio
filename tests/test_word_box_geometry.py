@@ -17,14 +17,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.measures import (
+from scanpath_studio.analysis.measures import (
     assign_fixations_to_words,
     fixation_in_text_mask,
     word_box_bounds,
     word_box_space_px,
     word_glyph_span,
 )
+from scanpath_studio.dataio.data_fields import TableKind
 
 ADVANCE = 19.0
 
@@ -219,7 +219,7 @@ class TestDependentConsumers:
     """Every consumer that tests against a box or draws one uses the same box."""
 
     def test_the_drawn_outlines_are_the_experiments_boxes(self):
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         words = _tiling_words()
         outlines = [(s["x0"], s["x1"]) for s in plots.build_word_boxes(words)]
@@ -228,7 +228,7 @@ class TestDependentConsumers:
         )
 
     def test_the_word_heatmap_rects_sit_on_the_word_box_outlines(self):
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         words = _tiling_words()
         fixations = _fixation(485.0, timestamp_ms=0.0)  # Robert's trailing space
@@ -253,7 +253,7 @@ class TestDependentConsumers:
     def test_a_fixation_on_a_shared_edge_is_counted_once(self):
         """The heatmap bins with the assignment's rule. A closed test per word
         would count a fixation at 491 towards both Robert and Myslajek."""
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         words = _tiling_words()
         shapes = plots._add_word_level_heatmap(
@@ -272,7 +272,7 @@ class TestDependentConsumers:
         assert rects == [(491.0, 662.0)]
 
     def test_the_critical_span_outline_uses_the_experiments_edges(self):
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         words = _tiling_words()
         words["is_in_aspan"] = [False, True, True, False, False]
@@ -284,7 +284,7 @@ class TestDependentConsumers:
     def test_fill_xy_places_a_coordinate_less_fixation_in_its_box(self):
         """AOI-sequence data gets the interest area's centre, which the
         assignment then credits to the same word."""
-        from scanpath_studio.data import fill_fixation_xy_from_words
+        from scanpath_studio.dataio.data import fill_fixation_xy_from_words
 
         words = _tiling_words()
         fix = _fixation(np.nan, word_id=0)
@@ -312,7 +312,7 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
         """The label sits in the middle of the box the data defines — 'Robert',
         358 → 491, at 424.5 — not on its glyph run (415), which would draw every
         tiling word flush left in its box."""
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         words = _tiling_words()
         fig = plots.go.Figure()
@@ -327,7 +327,7 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
         """Render-only, like the label, and vertical only — the
         linear-reading schematic moves the dot onto its line (the top edge by
         default) and leaves it where it landed along the line."""
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         words = _tiling_words()
         out = plots._snap_fixations_to_lines(_fixation(400.0, word_id=0), words, "y")
@@ -347,7 +347,7 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
         is on its space — Myslajek's, as in EyeLink — and reads 164/171, where
         the glyph-run fraction (164/152) would be clipped onto exactly 1.0.
         """
-        from scanpath_studio.aggregation import landing_positions
+        from scanpath_studio.analysis.aggregation import landing_positions
 
         words = _tiling_words()
         words["first_fix_x"] = [400.0, 655.0, np.nan, np.nan, np.nan]
@@ -361,7 +361,7 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
 
 def test_the_bundled_demo_is_recognised_as_a_tiling_layout():
     """The bundled demo is detected as tiling, with a 19 px space."""
-    from scanpath_studio.data import load_sample_data, normalize
+    from scanpath_studio.dataio.data import load_sample_data, normalize
     from tests.conftest import infer_word_schema
 
     words_raw, _ = load_sample_data()
@@ -401,8 +401,8 @@ class TestTheBundledDemoAgreesWithEyeLink:
     def test_no_landing_fraction_piles_up_at_the_end_of_the_word(self, demo):
         """A landing in the trailing space must not be clipped onto the last
         letter's edge."""
-        from scanpath_studio.aggregation import landing_positions
-        from scanpath_studio.measures import compute_per_word_measures
+        from scanpath_studio.analysis.aggregation import landing_positions
+        from scanpath_studio.analysis.measures import compute_per_word_measures
 
         words, fix = demo
         words = words[words["participant_id"].isin(set(fix["participant_id"]))]
@@ -414,8 +414,8 @@ class TestTheBundledDemoAgreesWithEyeLink:
 
 
 def test_repeated_row_labels_preserve_reading_geometry():
-    from scanpath_studio.measures import assign_fixation_lines
-    from scanpath_studio.plots import _fixation_hover_head
+    from scanpath_studio.analysis.measures import assign_fixation_lines
+    from scanpath_studio.figures.plots import _fixation_hover_head
 
     words = pd.DataFrame(
         {

@@ -567,7 +567,7 @@ def test_render_separable_layers_skips_html(tmp_path, monkeypatch, capsys):
 
 
 def test_render_from_files(tmp_path):
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
 
     words_raw, fix_raw = data_module.load_sample_data()
     words_path = tmp_path / "ia.csv"
@@ -593,7 +593,7 @@ def test_render_from_files(tmp_path):
 def test_render_multipart_manifest_lists_and_renders_all_screens(tmp_path, capsys):
     import json
 
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
     words["page_code"] = words.pop("screen_id")
@@ -678,7 +678,7 @@ def test_render_multipart_manifest_lists_and_renders_all_screens(tmp_path, capsy
 
 def test_render_fixations_only_multifile(tmp_path):
     """Fixations-only, multi-file glob input renders without a words table."""
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
 
     _, fix_raw = data_module.load_sample_data()
     for pid, group in fix_raw.groupby("participant_id"):
@@ -697,7 +697,7 @@ def test_render_potec_conflicts_with_other_inputs():
 def test_render_potec_narrows_by_the_text_in_a_reader_text_trial(tmp_path, monkeypatch):
     """A PoTeC trial is ``<reader>_<text>``; ``-t 0_b0`` loads text b0
     and renders that reader's reading of it."""
-    from scanpath_studio import potec
+    from scanpath_studio.dataio import potec
 
     calls = []
     real = potec.load_potec
@@ -768,7 +768,11 @@ def _write_tiny_potec(root) -> None:
 
 
 def test_render_authoring_json(tmp_path):
-    from scanpath_studio.authoring import authoring_json, default_events, layout_text
+    from scanpath_studio.figures.authoring import (
+        authoring_json,
+        default_events,
+        layout_text,
+    )
 
     words = layout_text("alpha beta")
     source = tmp_path / "authored.json"
@@ -783,7 +787,7 @@ def test_render_authoring_json(tmp_path):
 def test_analyze_and_corpus_commands(tmp_path):
     import pandas as pd
 
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
     from tests.conftest import demo_text_slice
 
     words, fixations = demo_text_slice(*data_module.load_sample_data())
@@ -832,7 +836,7 @@ def _seed_cache(state_dir):
     """Write a cache the way a local app session would."""
     import pandas as pd
 
-    from scanpath_studio import persistence
+    from scanpath_studio.dataio import persistence
 
     session = {
         "_datasets": {
@@ -1254,7 +1258,7 @@ def test_compare_setup_snapshot_comes_from_a_stated_canvas_only():
     screen to `api.compare_scanpaths`, which reads it off the data. Nothing
     else builds one: a snapshot around the *default* canvas (ASSUMED) would
     replace the data's own screen in the gate with one nobody stated."""
-    from scanpath_studio.experimental_setup import Provenance, setups_comparable
+    from scanpath_studio.dataio.experimental_setup import Provenance, setups_comparable
 
     assert cli._compare_setup_snapshot(None) is None
     stated = cli._compare_setup_snapshot((1680, 1050))
@@ -1327,7 +1331,7 @@ def test_an_explicit_flag_wins_over_the_illustration_preset(tmp_path, monkeypatc
 
 
 def test_the_illustration_preset_alone_is_unchanged(tmp_path, monkeypatch):
-    from scanpath_studio.figure_style import UNIFORM_COLOR_FIELD
+    from scanpath_studio.figures.figure_style import UNIFORM_COLOR_FIELD
 
     captured = _captured_static(tmp_path, monkeypatch, ["--illustration"])
     assert captured["color_by"] == UNIFORM_COLOR_FIELD
@@ -1662,7 +1666,7 @@ def test_a_malformed_fixation_flag_is_refused(tmp_path, monkeypatch, bad):
 # ---------------------------------------------------------------------------
 def _renamed_sample(tmp_path):
     """The raw demo with its id/box columns renamed past auto-detection."""
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
 
     words, fixations = data_module.load_sample_data()
     words = words.rename(
@@ -1927,7 +1931,7 @@ def test_analyze_writes_a_readable_cleaning_qa_with_preprocessing_off(tmp_path):
     `pd.read_csv` refuses."""
     import pandas as pd
 
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
     from tests.conftest import demo_text_slice
 
     words, fixations = demo_text_slice(*data_module.load_sample_data())
@@ -1957,7 +1961,7 @@ def test_analyze_writes_a_readable_cleaning_qa_with_preprocessing_off(tmp_path):
 def test_analyze_keeps_the_preprocessing_report_when_it_ran(tmp_path):
     import pandas as pd
 
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
     from tests.conftest import demo_text_slice
 
     words, fixations = demo_text_slice(*data_module.load_sample_data())
@@ -2335,7 +2339,11 @@ def test_style_spec_reads_a_box_color():
 
 
 def test_version_command_names_the_build_and_install(capsys):
-    from scanpath_studio.build_info import INSTALL_KINDS, build_info, install_kind
+    from scanpath_studio.shared.build_info import (
+        INSTALL_KINDS,
+        build_info,
+        install_kind,
+    )
 
     cli.main(["version"])
     out = capsys.readouterr().out.splitlines()
@@ -2347,7 +2355,7 @@ def test_version_command_names_the_build_and_install(capsys):
 
 
 def test_version_check_prints_the_answer(capsys, monkeypatch):
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     release = updates.Release(
         "99.0.0",
@@ -2367,7 +2375,7 @@ def test_version_check_prints_the_answer(capsys, monkeypatch):
 
 
 def test_version_check_waits_as_long_as_it_is_told(capsys, monkeypatch):
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     waited = []
 
@@ -2382,7 +2390,7 @@ def test_version_check_waits_as_long_as_it_is_told(capsys, monkeypatch):
 
 
 def test_a_failed_version_check_exits_1(capsys, monkeypatch):
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     def offline(timeout=5.0):
         raise updates.UpdateCheckError(

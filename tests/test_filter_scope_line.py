@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.analysis_pool import funnel_state_css
-from scanpath_studio.icons import md_literal
+from scanpath_studio.shared.icons import md_literal
+from scanpath_studio.ui.analysis_pool import funnel_state_css
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -59,7 +59,7 @@ def test_scanpath_view_names_active_filters_and_clears_them():
 
 @pytest.mark.timeout(240)
 def test_empty_annotations_open_the_scanpath_annotations_subtab():
-    from scanpath_studio.constants import (
+    from scanpath_studio.shared.constants import (
         DATA_INSPECTION_KEY,
         SUBTAB_ANNOTATIONS,
         VIEW_SCANPATH,
@@ -81,7 +81,7 @@ def test_empty_annotations_open_the_scanpath_annotations_subtab():
 @pytest.mark.timeout(240)
 def test_an_open_the_filters_hide_offers_to_clear_them_and_open():
     from scanpath_studio import api
-    from scanpath_studio.url_state import PENDING_TRIAL_KEY
+    from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 
     _, fixations = api.load_sample_data(names="canonical")
     other = fixations[fixations["participant_id"] != "l7_183"].iloc[0]

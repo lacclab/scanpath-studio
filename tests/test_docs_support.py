@@ -22,7 +22,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import docs_support  # noqa: E402
 
-from scanpath_studio import api, cli, tour  # noqa: E402
+from scanpath_studio import api, cli  # noqa: E402
+from scanpath_studio.ui import tour  # noqa: E402
 
 
 def test_whats_new_uses_fragments_only_in_dev(monkeypatch):
@@ -262,7 +263,7 @@ def test_an_embedded_replay_carries_the_replay_player():
     import json
 
     from scanpath_studio import api
-    from scanpath_studio.plots import animation_player_post_script, replay_page
+    from scanpath_studio.figures.plots import animation_player_post_script, replay_page
 
     words, fixations = api.load_sample_data(names="canonical")
     pid, tid = api.list_trials(words, fixations).iloc[0]
@@ -294,9 +295,9 @@ def _names_by_field(table: str) -> dict[str, list[str]]:
 
 
 def test_the_column_names_page_lists_every_name_the_import_tries():
-    from scanpath_studio.data import FIX_OPTIONAL_FIELDS
-    from scanpath_studio.data_fields import FIELDS
-    from scanpath_studio.metadata import ID_CANDIDATES
+    from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS
+    from scanpath_studio.dataio.data_fields import FIELDS
+    from scanpath_studio.dataio.metadata import ID_CANDIDATES
 
     page = (ROOT / "docs/guides/loading-data/column-names.md").read_text("utf-8")
     groups = re.findall(r'column_names_table\("(\w+)"\)', page)
@@ -321,7 +322,7 @@ def test_the_column_names_page_lists_the_names_with_rules_of_their_own():
 
 
 def test_the_first_extra_fixation_column_listed_is_the_one_read():
-    from scanpath_studio.data import FIX_OPTIONAL_FIELDS, _apply_optional_fields
+    from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS, _apply_optional_fields
 
     rows = docs_support.column_names_table("extra_fixations").splitlines()
     pass_names = next(row for row in rows if row.startswith("| Reading pass |"))

@@ -197,16 +197,6 @@ def merge_short_fixations(
     return out.sort_index(), merged, dropped
 
 
-def _flag(fixations: pd.DataFrame, *columns: str) -> pd.Series:
-    """The first of ``columns`` the table has, as True or False; else all False."""
-    from ..dataio.data import coerce_flag
-
-    for column in columns:
-        if column in fixations:
-            return coerce_flag(fixations[column])
-    return pd.Series(False, index=fixations.index)
-
-
 def preprocess_fixations(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
@@ -219,22 +209,22 @@ def preprocess_fixations(
     report is empty. Enabled rows are never hard-dropped; ``excluded`` and
     ``excluded_reason`` retain the audit trail.
     """
+    from ..dataio.data import BLINK_ROW_COLUMNS, blink_flags
+
     cfg = {**DEFAULT_PREPROCESSING, **dict(settings or {})}
     if not cfg["enabled"]:
         return fixations, pd.DataFrame()
     out = fixations.copy()
     out["excluded"] = out.get("excluded", False)
     out["excluded_reason"] = out.get("excluded_reason", "")
-    blink = _flag(out, "is_blink", "blink", "blink_flag")
-    out["is_blink"] = blink
-    keys = grouping_columns(out)
-    by_trial = blink.groupby([out[key] for key in keys]) if keys else blink
-    for column, step in (("blink_before", -1), ("blink_after", 1)):
-        # A table without its blink rows can name the fixations beside them.
-        recorded = _flag(out, column)
-        out[column] = recorded | by_trial.shift(step).fillna(False).astype(bool)
+    blinks = blink_flags(out)
+    if not set(BLINK_ROW_COLUMNS).intersection(out.columns):
+        # No blink rows to count is not a count of none.
+        blinks = blinks.drop(columns="is_blink")
+    for column in blinks:
+        out[column] = blinks[column]
     if cfg["discard_blink_adjacent"]:
-        mask = out["blink_before"] | out["blink_after"] | out["is_blink"]
+        mask = blinks.any(axis=1)
         out.loc[mask, "excluded"] = True
         out.loc[mask, "excluded_reason"] = "blink_adjacent"
 
@@ -866,7 +856,12 @@ def saccade_table(
     leaving its first fixation, each column renamed ``recorded_*`` (its start
     and end points, duration, amplitude and peak velocity), beside the values
     derived from the fixation pair."""
-    from ..dataio.data import in_fixation_order, with_onset_provenance
+    from ..dataio.data import (
+        BLINK_COLUMNS,
+        blink_flags,
+        in_fixation_order,
+        with_onset_provenance,
+    )
 
     if fixations.empty:
         return pd.DataFrame()
@@ -881,8 +876,13 @@ def saccade_table(
         pixels_per_degree = None
     out = []
     # A frame without the flag still says which onsets are made up: resolve that
-    # on the whole reading, before any fixation is left out.
+    # on the whole reading, before any fixation is left out, and the blinks too.
     analysis = with_onset_provenance(fixations)
+    if BLINK_COLUMNS.intersection(analysis.columns):
+        blinks = blink_flags(analysis)
+        analysis = analysis.assign(
+            blink_before=blinks["blink_before"], blink_after=blinks["blink_after"]
+        )
     if "excluded" in analysis:
         analysis = analysis.loc[~analysis["excluded"].fillna(False).astype(bool)]
     keys = grouping_columns(analysis)

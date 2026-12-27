@@ -934,8 +934,10 @@ REGISTER: tuple[Computation, ...] = (
         category=CATEGORY_PREPROCESSING,
         summary="Drop fixations immediately before/after a blink.",
         formula=(
-            "Exclude the rows flagged `is_blink`, the fixations beside them, and "
-            "those the table itself flags `blink_before` or `blink_after`."
+            "Exclude the rows flagged `is_blink`, the fixations beside them in "
+            "the trial's onset order, and those the table itself puts beside a "
+            "blink: `blink_before`, `blink_after`, or a `blink_around` "
+            "(`CURRENT_FIX_BLINK_AROUND`) of BEFORE, AFTER or BOTH."
         ),
         code="scanpath_studio/analysis/preprocessing.py:preprocess_fixations",
         missing="None of these columns ⇒ the option has no effect.",

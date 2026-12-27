@@ -41,6 +41,7 @@ from ..dataio.annotation_highlights import (
 )
 from ..dataio.annotations import known_item_tags
 from ..dataio.data import (
+    BLINK_COLUMNS,
     frame_fingerprint,
 )
 from ..dataio.item_annotations import (
@@ -928,9 +929,7 @@ def _available_fixation_rules(
         return set()
     unavailable = set()
     if fixations is not None:
-        if not {"blink", "is_blink", "blink_before", "blink_after"}.intersection(
-            fixations
-        ):
+        if not BLINK_COLUMNS.intersection(fixations.columns):
             unavailable.add("blink")
         if (
             "duration_ms" not in fixations

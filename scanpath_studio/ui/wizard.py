@@ -33,6 +33,7 @@ from ..dataio.column_names import (
     stored_source_recipe,
 )
 from ..dataio.data import (
+    BLINK_COLUMNS,
     FIX_OPTIONAL_FIELDS,
     READING_MEASURE_KEYS,
     SOURCE_FILE_COLUMN,
@@ -2303,9 +2304,12 @@ def _keep_options(
         # measures* lines above, and pre-keeping the rest (last-run dwell,
         # trial dwell/count, …) would only widen every table by default.
         # The eye is pre-kept too: without it, a recording of both eyes would
-        # read as one scanpath, with nothing to choose an eye by.
+        # read as one scanpath, with nothing to choose an eye by. So are the
+        # blink columns, which *Near a blink* works from.
         if (
-            d["category"] in ("meta", "linguistic") or d["dest"] == "eye"
+            d["category"] in ("meta", "linguistic")
+            or d["dest"] == "eye"
+            or d["dest"] in BLINK_COLUMNS
         ) and src not in mapped:
             default.append(src)
         if d["category"] == "meta":

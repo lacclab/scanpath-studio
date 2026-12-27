@@ -5378,20 +5378,14 @@ def _fixation_flag_masks(
             else pd.Series(False, index=fixations.index)
         )
     if "blink" in active:
-        masks["blink"] = _near_blink(fixations)
+        from ..dataio.data import near_blink
+
+        masks["blink"] = near_blink(fixations)
     if "flagged" in active:
         masks["flagged"] = flagged_rows(fixations)
     if "tagged" in active:
         masks["tagged"] = tagged_rows(fixations, flags["tagged"].get("tags"))
     return masks
-
-
-def _near_blink(fixations: pd.DataFrame) -> pd.Series:
-    blink = pd.Series(data=False, index=fixations.index)
-    for column in ("is_blink", "blink_before", "blink_after", "blink"):
-        if column in fixations:
-            blink |= fixations[column].fillna(False).astype(bool)
-    return blink
 
 
 def discard_flagged_fixations(
@@ -5414,9 +5408,9 @@ def discard_flagged_fixations(
             drop = drop | mask
     if not drop.any():
         return fixations
-    from ..dataio.data import with_onset_provenance
+    from ..dataio.data import with_near_blink, with_onset_provenance
 
-    return with_onset_provenance(fixations)[~drop]
+    return with_near_blink(with_onset_provenance(fixations))[~drop]
 
 
 def _staircase(

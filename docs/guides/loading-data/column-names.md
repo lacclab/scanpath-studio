@@ -57,9 +57,9 @@ print(column_names_table("fixations"))
 ### Extra fixation columns { #extra-fixation-columns }
 
 The import also recognizes these columns and lists them under **Extra fields to
-keep**. The app keeps only the tracked eye unless you pick the others; Python
-and the command line keep them all. Here the name has to match exactly, capital
-letters included. The outgoing saccade is the one that leaves the fixation, as
+keep**. The app keeps only the tracked eye and the blink columns unless you pick
+the others; Python and the command line keep them all. Here the name has to
+match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as
 recorded by the eye tracker. To draw it, see
 [Saccades](../scanpath-visualization/controls.md#saccades).
 

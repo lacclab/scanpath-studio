@@ -280,7 +280,7 @@ DEFAULT_FILTER_FIELDS = [
     "genre",
     "session",
     "is_practice",
-    # A study's design, as the example study states it on every row.
+    # A study's design, stated on every row.
     "reader_group",
     "condition",
     "text_language",
@@ -749,7 +749,7 @@ _CHIP_DEFAULT_CONDITIONS = [
     "session",
     "pp_age",
     "pp_gender",
-    # A study's design (the example study's).
+    # A study's design.
     "reader_group",
     "condition",
 ]

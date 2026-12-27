@@ -820,7 +820,7 @@ def rename_dataset(token: str, requested: str) -> str | None:
 
     The name the dataset already has is kept as it is, even one a built-in
     reserves: ✅ Save changes passes the **Name** field, which starts at that
-    name, and a dataset saved as "Example study" keeps it through an edit."""
+    name, and a dataset saved as "Sample data" keeps it through an edit."""
     if token not in (st.session_state.get("_datasets") or {}):
         return None
     current = dataset_registry.dataset_display_name(token)

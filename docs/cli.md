@@ -93,10 +93,6 @@ scanpath-studio render --sample --list-trials
 # The sample data: each reading has several screens, so name the one to draw
 scanpath-studio render --sample --screen Paragraph -o scanpath.html
 
-# The example study: generated readings by fictional readers, a passage and
-# a question screen each
-scanpath-studio render --example -p p04 -t fisherman --screen passage -o hebrew.html
-
 # Your own data (replace p1 / t3 with IDs from --list-trials)
 scanpath-studio render \
   --words ia.csv --fixations fixations.csv \
@@ -268,8 +264,7 @@ The `--animate` replay draws one set of word boxes and ignores the per-reading `
 a comparison it covers both scanpaths, each in its scanpath's color.
 `--compare-raw-gaze PATH…` gives B's samples when B comes from another
 dataset. With the sample data, `--sample-raw-gaze` draws the recorded samples
-for the selected reading, and with the example study, `--example-raw-gaze` its
-generated 500 Hz samples. Add `--animate` to replay timestamped screen positions.
+for the selected reading. Add `--animate` to replay timestamped screen positions.
 The current point disappears during tracking loss unless you pass `--gaze-hold`.
 `--show-raw-gaze-legend` names the samples in the legend, which they leave out by default. For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position
 reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
@@ -282,8 +277,6 @@ all samples in `--raw-gaze-color`.
 ```bash
 scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragraph \
   --sample-raw-gaze --raw-gaze-opacity 0.4 -o raw_gaze.html
-scanpath-studio render --example -p p01 -t ferry --screen passage \
-  --example-raw-gaze --raw-gaze-opacity 0.4 -o example_raw_gaze.html
 ```
 
 To plot the same reading's pupil area over its recorded clock, use
@@ -373,7 +366,6 @@ Python, use [`export_bundle`][scanpath_studio.api.export_bundle].
 ```bash
 scanpath-studio export --sample -o bundle.zip --formats html \
   --tables fixations,word-measures --combine-trials -p l7_183 --screens Paragraph
-scanpath-studio export --example -o example.zip --formats html --screens passage
 scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --trial-metadata trials.csv --path-pattern '{trials.condition}/{trial_id}/{artifact}.{ext}' \
   --heatmap
@@ -460,15 +452,15 @@ the regenerated CSV against the checksum in the recipe when available.
 
 ```bash
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
-scanpath-studio recipe profile.recipe.json --example -o profile.csv
-scanpath-studio recipe difference.recipe.json --sample --compare-example -o difference.csv
+scanpath-studio recipe profile.recipe.json --sample -o profile.csv
+scanpath-studio recipe difference.recipe.json --words words.csv --fixations fixations.csv \
+  --compare-sample -o difference.csv
 ```
 
 A **Groups** table that compared two datasets also needs the other dataset:
 its files with `--compare-words` and `--compare-fixations`, or
-`--compare-sample` / `--compare-example` for a built-in one. The command reads
-it with the column mapping its recipe records. It takes one other dataset; a
-recipe that stacked several replays in Python with
+`--compare-sample` for the sample data. The command reads it with the column
+mapping its recipe records. It takes one other dataset; a recipe that stacked several replays in Python with
 `run_analysis_recipe(compared_datasets=…)`.
 
 ```python exec="true"
@@ -479,14 +471,14 @@ print(cli_reference("recipe"))
 
 ## draft
 
-Write an [Example study](guides/loading-data/index.md) reading as a drawing
-draft: its passage in the study's own lines and its fixations, the JSON the
-app's **Draw a scanpath** editor saves. Edit it, render it with
-`render --authoring`, or open it in the app with **Load a saved draft**.
+Write a [Sample data](guides/loading-data/index.md) reading as a drawing draft:
+its paragraph in the screen's own lines and its fixations, the JSON the app's
+**Draw a scanpath** editor saves. Edit it, render it with `render --authoring`,
+or open it in the app with **Load a saved draft**.
 
 ```bash
-scanpath-studio draft --example p02 bees -o bees.json
-scanpath-studio render --authoring bees.json -o bees.png
+scanpath-studio draft --sample l7_183 2_2_5_Ele -o wolves.json
+scanpath-studio render --authoring wolves.json -o wolves.png
 ```
 
 ```python exec="true"
@@ -504,7 +496,7 @@ table's **Screen** picker does. In Python, use
 [`texts_table`][scanpath_studio.api.texts_table].
 
 ```bash
-scanpath-studio texts --example --screen passage -o texts.csv
+scanpath-studio texts --sample --screen Paragraph -o texts.csv
 ```
 
 ```python exec="true"

@@ -6,17 +6,21 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
+from scanpath_studio.dataio import sample_store
+from scanpath_studio.dataio.data import load_sample_data
 from scanpath_studio.figures.authoring import (
+    SAMPLE_PASSAGE,
     apply_authoring_event,
     authored_fixations,
     authoring_json,
     default_events,
     event_problems,
-    example_reading_draft,
-    example_readings,
+    layout_problems,
     layout_text,
     parse_authoring_document,
     reconcile_event_table,
+    sample_reading_draft,
+    sample_readings,
     unusable_event_rows,
 )
 
@@ -255,62 +259,91 @@ def test_integer_coordinates_accept_a_fractional_drag_from_the_canvas():
     assert updated.loc[0, ["x", "y"]].tolist() == [20.2, 30.7]
 
 
-class TestExampleReadingDraft:
-    """An Example study reading's passage, opened as a drawing."""
+class TestSampleReadingDraft:
+    """A Sample data reading's paragraph, opened as a drawing."""
 
-    @pytest.mark.parametrize("reading", example_readings())
-    def test_the_words_are_the_studys_and_each_fixation_sits_in_its_word(self, reading):
-        from scanpath_studio.dataio.example_study import CHAR_ADVANCE, read_table
-
-        text, layout, events = example_reading_draft(*reading)
+    @pytest.mark.parametrize("reading", sample_readings())
+    def test_the_words_are_the_screens_and_each_fixation_sits_in_its_word(
+        self, reading
+    ):
+        text, layout, events = sample_reading_draft(*reading)
         drawn = layout_text(text, **layout)
-        study = read_table("words")
-        study = study[
-            (study["participant_id"] == reading[0])
-            & (study["trial_id"] == reading[1])
-            & (study["screen_id"] == "passage")
-        ].sort_values("word_id")
-        assert drawn["text"].tolist() == study["text"].tolist()
-        assert bool(layout["right_to_left"]) == bool(study["right_to_left"].iloc[0])
+        words, fixations = (
+            table[
+                (table["unique_trial_id"] == reading[1])
+                & (table["part"] == SAMPLE_PASSAGE)
+            ]
+            for table in load_sample_data()
+        )
+        words = words.sort_values("IA_ID")
+        assert drawn["text"].tolist() == words["IA_LABEL"].tolist()
+        assert drawn["word_id"].tolist() == words["IA_ID"].tolist()
+        # The screen's own lines: none wraps, though the drawing makes a
+        # one-letter word wider.
+        lines = words["IA_TOP"].rank(method="dense").to_numpy() - 1
+        assert drawn["line_idx"].tolist() == lines.tolist()
+        assert not layout_problems(
+            drawn, canvas_width=layout["canvas_width"], margin=layout["margin"]
+        )
         assert events["order_in_trial"].tolist() == list(range(1, len(events) + 1))
+        assert events["duration_ms"].tolist() == (
+            fixations.sort_values("CURRENT_FIX_INDEX")["CURRENT_FIX_DURATION"].tolist()
+        )
         boxes = drawn.set_index("word_id")
         targeted = events.dropna(subset=["word_id"])
         assert len(targeted) > len(events) / 2
-        half = CHAR_ADVANCE / 2
+        half = layout["character_width"] / 2
+        # A row of the screen's boxes can be a few pixels taller than the pitch.
+        slack = 5
         for row in targeted.itertuples():
             box = boxes.loc[float(row.word_id)]
-            # In its word, or in the half space either side the study's box
+            # In its word, or in the half space either side the screen's box
             # held, on its word's line.
-            assert box.x - half - 1e-6 <= row.x <= box.x + box.width + half + 1e-6
-            assert box.y <= row.y < box.y + box.height
+            assert box.x - half - 1 <= row.x <= box.x + box.width + half + 1
+            assert box.y <= row.y < box.y + box.height + slack
 
-    def test_the_passage_starts_one_margin_from_the_top_and_side(self):
-        # The drawing has one margin for both; the study's passage uses it.
-        from scanpath_studio.dataio import example_study
+    def test_every_paragraph_reading_is_offered(self):
+        words, _ = load_sample_data()
+        shown = words[words["part"] == SAMPLE_PASSAGE]
+        assert {trial for _, trial in sample_readings()} == set(
+            shown["unique_trial_id"]
+        )
 
-        assert example_study.PASSAGE_TOP == example_study.MARGIN
+    def test_a_trial_is_named_with_or_without_its_reader(self):
+        text, layout, events = sample_reading_draft("l7_183", "2_2_5_Ele")
+        full = sample_reading_draft("l7_183", "l7_183_2_2_5_Ele")
+        assert (text, layout) == full[:2]
+        assert events.equals(full[2])
 
     def test_an_unknown_reading_is_refused(self):
         with pytest.raises(ValueError, match="no reading"):
-            example_reading_draft("p99", "ferry")
+            sample_reading_draft("p99", "2_2_5_Ele")
+
+    def test_the_sample_data_not_downloaded_has_no_readings(self, monkeypatch):
+        monkeypatch.setattr(sample_store, "sample_folder", lambda: None)
+        assert sample_readings() == ()
+        with pytest.raises(ValueError, match="no reading"):
+            sample_reading_draft("l7_183", "2_2_5_Ele")
 
     def test_the_api_draft_plots(self):
-        draft = sps.example_reading_draft("p05", "maps")
-        assert parse_authoring_document(draft).text
+        draft = sps.sample_reading_draft("l7_183", "2_2_5_Ele")
+        assert parse_authoring_document(draft).text.startswith("Poland didn't")
         words, fixations = sps.load_authored_scanpath(draft)
-        assert len(words) > 30
-        assert len(fixations) > 20
+        assert len(words) == 107
+        assert len(fixations) == 81
 
 
 def test_the_cli_writes_the_draft_render_reads(tmp_path, capsys):
     from scanpath_studio import cli
 
-    out = tmp_path / "bees.json"
-    cli.main(["draft", "--example", "p02", "bees", "-o", str(out)])
+    out = tmp_path / "wolves.json"
+    reading = ["l7_183", "2_2_5_Ele"]
+    cli.main(["draft", "--sample", *reading, "-o", str(out)])
     words, fixations = sps.load_authored_scanpath(out)
-    assert words["text"].iloc[0] == "A"
+    assert words["text"].iloc[0] == "Poland"
     assert len(fixations) > 10
-    cli.main(["draft", "--example", "p02", "bees"])
+    capsys.readouterr()
+    cli.main(["draft", "--sample", *reading])
     assert json.loads(capsys.readouterr().out) == json.loads(out.read_text())
     with pytest.raises(SystemExit, match="no reading"):
-        cli.main(["draft", "--example", "p99", "bees"])
+        cli.main(["draft", "--sample", "p99", "2_2_5_Ele"])

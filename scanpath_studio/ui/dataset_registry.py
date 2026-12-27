@@ -45,7 +45,6 @@ from scanpath_studio.shared.constants import (
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
     DOWNLOAD_DIR_KEY,
-    EXAMPLE_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     ONESTOP_CHOICE,
@@ -836,31 +835,6 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         "article's title to the answer feedback, each with the experiment's own "
         "stimulus image. Raw gaze comes from the original recordings for every "
         "screen. Gaps mark samples without a recorded position.",
-    ),
-    EXAMPLE_CHOICE: dict(
-        language="English, Hebrew",
-        # Written by `python -m scanpath_studio.dataio.example_study`.
-        description="Generated readings by six fictional readers, three with "
-        "English as their first language (L1) and three with English as their "
-        "second (L2), of three short English texts and one Hebrew text, read "
-        "for comprehension or skimmed.",
-        published_counts={
-            "Participants": 6,
-            "Texts": 4,
-            "Trials": 24,
-            "Screens": 48,
-            "Words": 1434,
-            "Fixations": 1247,
-            "Gaze points": 152_314,
-        },
-        published_counts_source=(
-            "Counted from the files bundled with this release of the package."
-        ),
-        reading_note="Nothing in it was recorded: the app generates every "
-        "fixation and gaze sample, for trying the app out, so it shows no real "
-        "person's eye movements. Every trial has a passage screen and a question "
-        "screen, with gaze sampled at 500 Hz; one reading (p01, ferry) has a "
-        "blink and one (p05, maps) drifts down the screen.",
     ),
     ONESTOP_CHOICE: dict(
         language="English (L1)",

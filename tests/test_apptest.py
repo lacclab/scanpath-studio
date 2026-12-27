@@ -29,6 +29,7 @@ from scanpath_studio.shared.session_keys import CorpusSection
 from scanpath_studio.ui import controls, dialogs, trial_filters_ui, uploads
 from scanpath_studio.ui import menu as menu_mod
 from scanpath_studio.ui.wizard import _SCREEN_KNOW, _SETUP_MODE_KEYS
+from tests import made_up_study
 from tests.conftest import (
     APP_SCRIPT,
     SUBTAB_COMPARISONS,
@@ -1091,10 +1092,8 @@ class TestDatasetTable:
         assert armed_dialog(at) is None
 
     def test_a_public_dataset_is_cited_beside_its_name(self):
-        """A dataset of a public corpus names its paper; one you added and the
-        example study don't."""
-        from scanpath_studio.shared.constants import EXAMPLE_NAME
-
+        """A dataset of a public corpus names its paper; one you added
+        doesn't."""
         at = self._at()
         cells = [m.value for m in at.markdown if "sps-ds-name" in str(m.value)]
         cited = {
@@ -1108,7 +1107,6 @@ class TestDatasetTable:
         assert cited["OneStop"] == "Berzak et al., 2025"
         assert cited["PoTeC"] == "Jakobi et al., 2025"
         assert cited[self.NAME] == ""
-        assert cited[f"{EXAMPLE_NAME} · simulated readers"] == ""
 
     def test_a_sorted_table_opens_the_row_that_was_clicked(self):
         """The row controls are keyed by dataset, so a sort cannot shift them."""
@@ -2712,13 +2710,15 @@ class TestSampleReading:
         assert at.session_state["single_animate"] == (start == "saccades_only")
 
     def test_switching_datasets_ends_the_sample_guide(self):
-        from scanpath_studio.shared.constants import EXAMPLE_CHOICE
-
-        at = _make_apptest().run(timeout=45)
+        at = _make_apptest()
+        made_up_study.open_in(at, select=False)
+        at.run(timeout=45)
         at.button(key="sample_invitation_replay").click().run(timeout=45)
-        at.selectbox(key="data_source_picker").select(EXAMPLE_CHOICE).run(timeout=45)
+        at.selectbox(key="data_source_picker").select(made_up_study.NAME).run(
+            timeout=45
+        )
         assert not at.exception, at.exception
-        assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
+        assert at.session_state["data_source_choice"] == made_up_study.NAME
         assert not any(b.key == "tour_sp_next" for b in at.button)
 
     @pytest.mark.parametrize("replaying", [False, True])

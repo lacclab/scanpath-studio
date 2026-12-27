@@ -740,7 +740,6 @@ _FLAG_TOPICS = {
     "--font-size": "Stimulus",
     "--font-family": "Stimulus",
     "--sample-raw-gaze": "Raw gaze",
-    "--example-raw-gaze": "Raw gaze",
     "--raw-gaze-schema": "Raw gaze",
     "--title": "Title & labels",
     "--caption": "Title & labels",
@@ -1017,28 +1016,34 @@ def saccade_class_legend() -> list[tuple[str, str]]:
 
 
 def first_sentence_replay() -> str:
-    """Show just the first sentence of the Example study on the home page."""
+    """Show just the first sentence of a Sample data paragraph on the home page."""
     from scanpath_studio import api
 
-    words, fixations = api.load_example_data(names="canonical")
+    reader, trial = "l37_273", "l37_273_2_2_6_Ele"
+    # The sentence's part of the screen, in pixels, moved to the origin.
+    left, top, width, height = 330, 130, 1042, 160
+    words, fixations = (
+        frame[(frame["trial_id"] == trial) & (frame["screen_id"] == "Paragraph")]
+        for frame in api.load_sample_data(names="canonical")
+    )
+    sentence = words[words["word_id"] <= 8]
+    path = fixations.nsmallest(9, "order_in_trial")
     fig = api.animate_scanpath(
-        words,
-        fixations,
-        "p02",
-        "ferry",
-        screen="passage",
-        fix_index_range=(1, 6),
+        sentence.assign(x=sentence["x"] - left, y=sentence["y"] - top),
+        path.assign(x=path["x"] - left, y=path["y"] - top),
+        reader,
+        trial,
+        # A replay sizes its text for a figure 960 px wide, and this one is 660.
+        canvas_size=(round(width * 960 / 660), height),
         highlight_current_word=True,
         show_plot_frame=False,
         autoplay=False,
     )
-    # Keep the sentence in view. Plotly's axis zoom would move the points
-    # apart without enlarging the text or fixation markers.
     fig.update_layout(
         width=660,
         height=240,
-        xaxis_range=(200, 1040),
-        yaxis_range=(340, 220),
+        xaxis_range=(0, width),
+        yaxis_range=(height, 0),
         dragmode=False,
         xaxis_fixedrange=True,
         yaxis_fixedrange=True,

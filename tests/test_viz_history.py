@@ -6,6 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key, widget_named
 
 
@@ -280,13 +281,12 @@ def test_switching_comparison_readers_discards_bs_old_window():
 
 
 def test_new_dataset_starts_with_empty_history():
-    at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    made_up_study.open_in(at, select=False)
+    at.run()
     _click(at, "viz_view_illustration")
     assert not at.button(key="viz_undo").disabled
-    picker = at.selectbox(key="data_source_picker")
-    picker.select_index(
-        next(i for i, label in enumerate(picker.options) if "Example study" in label)
-    ).run()
+    at.selectbox(key="data_source_picker").select(made_up_study.NAME).run()
     assert not at.exception
     assert at.button(key="viz_undo").disabled and at.button(key="viz_redo").disabled
 

@@ -75,7 +75,7 @@ Load fixation, word and raw-gaze tables from any eye tracker.
     print(first_sentence_replay())
     ```
 
-    **Follow a reading.** Press **Play** or drag the slider to see how one fictional reader moves through a sentence from the Example study.
+    **Follow a reading.** Press **Play** or drag the slider to see how one reader moves through a sentence of the sample data.
 
     [Review a session :material-arrow-right:](tutorials/data-collection/check-a-session.md){ .md-button }
 

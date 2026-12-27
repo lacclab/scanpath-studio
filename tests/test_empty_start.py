@@ -16,7 +16,6 @@ from scanpath_studio.shared.constants import (
     DATA_LIBRARY,
     DATA_WORKSPACE_KEY,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     NO_DATASET_CHOICE,
     VIEW_CORPUS,
     VIEW_DATA,
@@ -37,7 +36,6 @@ pytestmark = pytest.mark.timeout(240)
 PANEL_BUTTONS = {
     "open_recordings_import",
     "open_recordings_draw",
-    "open_recordings_example",
     "open_recordings_sample",
     "open_recordings_library",
 }
@@ -217,15 +215,37 @@ class TestFirstVisit:
 
     def test_a_hosted_copy_opens_the_default_dataset(self):
         at = _fresh()
-        assert at.session_state["data_source_choice"] in (DEMO_CHOICE, EXAMPLE_CHOICE)
+        assert at.session_state["data_source_choice"] == DEMO_CHOICE
         assert not _shows_panel(at)
         assert at.selectbox(key="data_source_picker")
 
-    @pytest.mark.parametrize(("source", "choice"), [("example", EXAMPLE_CHOICE)])
-    def test_a_link_opens_what_it_names(self, desktop, source, choice):
-        at = _fresh(source=source)
-        assert at.session_state["data_source_choice"] == choice
+    def test_a_link_opens_what_it_names(self, desktop):
+        at = _fresh(source="demo")
+        assert at.session_state["data_source_choice"] == DEMO_CHOICE
         assert not _shows_panel(at)
+
+    def test_a_link_to_a_dataset_the_app_no_longer_has_says_so(self):
+        at = _fresh(source="example")
+        assert at.session_state["data_source_choice"] == DEMO_CHOICE
+        (note,) = (w.value for w in at.warning)
+        assert "Example study, which is no longer part of the app" in note
+
+    @pytest.mark.parametrize(
+        "link", [{"source": "example"}, {"source": "demo", "cmp_source": "example"}]
+    )
+    def test_a_link_that_compares_with_such_a_dataset_opens_only_a(self, link):
+        at = _fresh(**link, compare="p02:ferry", cmp3="p03:ferry")
+        assert not at.session_state["single_compare_toggle"]
+        (note,) = (w.value for w in at.warning if "Example study" in w.value)
+        assert ("Only scanpath A is open" in note) == ("cmp_source" in link)
+
+    def test_the_only_dataset_of_a_hosted_copy_stays(self, confirm_inline):
+        at = _fresh()
+        pin_data_view(at, section=DATA_LIBRARY)
+        _run(at)
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.RemoveDataset(DEMO_CHOICE)
+        _run(at)
+        assert at.button(key="dataset_delete_confirm").disabled
 
     def test_a_link_without_a_source_opens_the_default(self, forced):
         at = _fresh(trial_id="anything")
@@ -261,11 +281,11 @@ class TestFirstVisit:
 
     def test_the_dataset_picker_opens_any_dataset(self, forced):
         at = _fresh()
-        at.selectbox(key="data_source_picker").select(EXAMPLE_CHOICE)
+        at.selectbox(key="data_source_picker").select(DEMO_CHOICE)
         _run(at)
-        assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
+        assert at.session_state["data_source_choice"] == DEMO_CHOICE
         assert not _shows_panel(at)
-        assert at.selectbox(key="data_source_picker").value == EXAMPLE_CHOICE
+        assert at.selectbox(key="data_source_picker").value == DEMO_CHOICE
 
     def test_a_preset_picked_while_empty_carries_to_the_first_dataset(self, forced):
         at = _fresh()
@@ -273,7 +293,7 @@ class TestFirstVisit:
         at.button(key="viz_view_heatmap").click()
         _run(at)
         assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
-        at.button(key="open_recordings_example").click()
+        at.button(key="open_recordings_sample").click()
         _run(at)
         assert at.session_state["_quick_view_selection"] == "heatmap"
 
@@ -351,13 +371,19 @@ class TestThePanelsWaysOut:
         assert _shows_panel(at)
         assert at.button(key="open_recordings_draw").label == "Resume drawing"
 
-    def test_example_study_opens_it(self, forced):
-        at = _fresh()
-        at.button(key="open_recordings_example").click()
+    @pytest.mark.parametrize("removed", [False, True])
+    def test_sample_data_opens_it(self, forced, removed):
+        """Also after its row was removed from the dataset list this session."""
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        if removed:
+            at.session_state[app.HIDDEN_DATASETS_KEY] = [DEMO_CHOICE]
         _run(at)
-        assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
+        assert _shows_panel(at)
+        at.button(key="open_recordings_sample").click()
+        _run(at)
+        assert at.session_state["data_source_choice"] == DEMO_CHOICE
         assert not _shows_panel(at)
-        assert at.selectbox(key="data_source_picker").value == EXAMPLE_CHOICE
+        assert at.selectbox(key="data_source_picker").value == DEMO_CHOICE
 
     def test_dataset_library_opens_it(self, forced):
         at = _fresh()
@@ -366,7 +392,7 @@ class TestThePanelsWaysOut:
         assert at.session_state["main_nav"] == VIEW_DATA
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
 
-    def test_a_selection_that_is_gone_closes_rather_than_opening_an_example(
+    def test_a_selection_that_is_gone_closes_rather_than_opening_the_sample(
         self, forced
     ):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
@@ -471,12 +497,12 @@ def test_a_reload_restores_the_dataset_once_one_is_open(forced, monkeypatch):
     reopens it, as the recovery cache restores any session."""
     monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
     at = _fresh()
-    at.button(key="open_recordings_example").click()
+    at.button(key="open_recordings_sample").click()
     _run(at)
     pin_view(at, VIEW_SCANPATH)
     _run(at)
     reloaded = _fresh()
-    assert reloaded.session_state["data_source_choice"] == EXAMPLE_CHOICE
+    assert reloaded.session_state["data_source_choice"] == DEMO_CHOICE
     assert not _shows_panel(reloaded)
 
 

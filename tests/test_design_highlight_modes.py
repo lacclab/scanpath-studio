@@ -15,16 +15,19 @@ from urllib.parse import parse_qsl
 import pytest
 
 from scanpath_studio.ui import controls
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(240)
 
 
-def _app(query: dict | None = None):
+def _app(query: dict | None = None, *, study: bool = False):
     testing = pytest.importorskip("streamlit.testing.v1")
     at = testing.AppTest.from_file(APP_SCRIPT, default_timeout=90)
     for key, value in (query or {}).items():
         at.query_params[key] = value
+    if study:
+        made_up_study.open_in(at, select=False)
     at.run()
     assert not at.exception
     return at
@@ -56,10 +59,8 @@ def test_a_mode_does_not_move_the_highlight(mode):
 
 
 def test_another_dataset_keeps_the_design():
-    at = _app()
-    picker = at.selectbox(key="data_source_picker")
-    other = next(i for i, o in enumerate(picker.options) if "Example study" in o)
-    picker.select_index(other).run()
+    at = _app(study=True)
+    at.selectbox(key="data_source_picker").select(made_up_study.NAME).run()
     assert not at.exception
     assert _highlight(at) == "scanpath"
 

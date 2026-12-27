@@ -173,7 +173,7 @@ def _draws_a_trial(at: AppTest) -> None:
 
 
 def _draws_the_author_editor(at: AppTest) -> None:
-    assert f"author_example_reading_{AUTHOR_CHOICE}" in {w.key for w in at.selectbox}
+    assert f"author_sample_reading_{AUTHOR_CHOICE}" in {w.key for w in at.selectbox}
     assert not _rail_drawn(at)
 
 

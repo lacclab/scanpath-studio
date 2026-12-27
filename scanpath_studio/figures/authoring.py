@@ -8,6 +8,7 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
@@ -24,6 +25,8 @@ DEFAULT_READING = {
     "trial_id": "authored-1",
     "text_id": "authored-text",
 }
+#: The Sample data's screen a reading's drawing starts from (its ``part``).
+SAMPLE_PASSAGE = "Paragraph"
 SAMPLE_TEXT = "The cat sat\non the mat."
 DEFAULT_LAYOUT = {
     "canvas_width": 1200,
@@ -193,111 +196,176 @@ def sample_draft(
     return SAMPLE_TEXT, dict(DEFAULT_LAYOUT), default_events(layout_text(SAMPLE_TEXT))
 
 
-@functools.cache
-def example_readings() -> tuple[tuple[str, str], ...]:
-    """The Example study's readings, as ``(participant_id, trial_id)`` in the
-    study's order: the ones `example_reading_draft` draws. The package ships
-    the study, so it is read once."""
-    from ..dataio.example_study import read_table
+def _sample_passages() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The Sample data's paragraph screens, words and fixations: the screens
+    `sample_reading_draft` draws. Empty before the data is downloaded."""
+    from ..dataio.data import load_sample_data
 
-    words = read_table("words")
-    pairs = words[["participant_id", "trial_id"]].drop_duplicates()
+    words, fixations = load_sample_data()
+    if words.empty:
+        return words, fixations
+    return (
+        words[words["part"] == SAMPLE_PASSAGE],
+        fixations[fixations["part"] == SAMPLE_PASSAGE],
+    )
+
+
+def sample_readings() -> tuple[tuple[str, str], ...]:
+    """The Sample data's readings, as ``(participant_id, trial_id)`` in its
+    order; none before it is downloaded."""
+    from ..dataio.sample_store import sample_folder
+
+    folder = sample_folder()
+    return _readings_in(folder) if folder is not None else ()
+
+
+@functools.lru_cache(maxsize=2)
+def _readings_in(folder: Path) -> tuple[tuple[str, str], ...]:  # noqa: ARG001 — the cache key
+    """`sample_readings` of the Sample data in ``folder``."""
+    words, _ = _sample_passages()
+    pairs = words[["participant_id", "unique_trial_id"]].drop_duplicates()
     return tuple((str(p), str(t)) for p, t in pairs.itertuples(index=False))
 
 
-def example_reading_draft(
+def letter_scale(character_width: float) -> float:
+    """How much larger than the default drawing's letters these are, never less
+    than 1: what the canvas scales its labels, markers and margin by."""
+    return max(1.0, character_width / DEFAULT_LAYOUT["character_width"])
+
+
+def _screen_boxes(words: pd.DataFrame) -> tuple[np.ndarray, ...]:
+    """The words' interest areas on the screen, as `word_box_bounds` gives them,
+    from the Sample data's own columns."""
+    from ..analysis.measures import word_box_bounds
+
+    left, top = words["IA_LEFT"], words["IA_TOP"]
+    return word_box_bounds(
+        pd.DataFrame(
+            {
+                "x": left,
+                "y": top,
+                "width": words["IA_RIGHT"] - left,
+                "height": words["IA_BOTTOM"] - top,
+            }
+        )
+    )
+
+
+def _passage_layout(
+    text: str, words: pd.DataFrame
+) -> tuple[dict[str, int], pd.DataFrame]:
+    """The drawing's settings for a passage of the Sample data, and its words
+    laid out with them: the screen's letter width and line pitch, on a canvas
+    as wide as the longest line and a margin each side, so that no line wraps.
+    """
+    from ..analysis.measures import word_box_bounds
+
+    left, top, right, bottom = _screen_boxes(words)
+    letters = words["IA_LABEL"].astype(str).str.len().to_numpy() + 1
+    letter = round(float(np.median((right - left) / letters)))
+    tops = np.unique(top)
+    pitch = float(np.median(np.diff(tops) if len(tops) > 1 else bottom - top))
+    lay_out = functools.partial(
+        layout_text,
+        text,
+        character_width=letter,
+        word_height=round(pitch),
+        line_height=round(pitch),
+    )
+    unwrapped = lay_out(canvas_width=10**9, margin=0)
+    widest = float(word_box_bounds(unwrapped)[2].max())
+    margin = round(DEFAULT_LAYOUT["margin"] * letter_scale(letter))
+    width = math.ceil(widest) + 2 * margin
+    layout = {
+        "canvas_width": width,
+        "margin": margin,
+        "character_width": letter,
+        "word_height": round(pitch),
+        "line_height": round(pitch),
+        "right_to_left": 0,
+    }
+    return layout, lay_out(canvas_width=width, margin=margin)
+
+
+def sample_reading_draft(
     participant_id: str, trial_id: str
 ) -> tuple[str, dict[str, int], pd.DataFrame]:
-    """One Example study reading's passage as an editable drawing.
+    """One Sample data reading's paragraph as an editable drawing.
 
-    The text keeps the study's own lines, on its screen's width, in its letter
-    width and line pitch. The drawing lays words out its own way — a box starts
-    at a word's first letter, and a one-letter word is two letters wide, so a
-    line can wrap where the study's did not — so each fixation moves with its
-    word: by the distance between the word's first letter in the study and in
-    the drawing, across and down. A fixation off every word moves with the
-    nearest word, on its line if there is one, and keeps no target. Order and
-    durations are the reader's.
+    The text keeps the experiment's own lines, in its letter width and line
+    pitch. The drawing lays words out its own way — one margin on every side, in
+    place of the screen's empty space, a box that starts at a word's first letter, a
+    one-letter word two letters wide — so each fixation moves with its word: by
+    the distance between the word's first letter on the screen and in the
+    drawing, across and down. A fixation off every word moves with the nearest
+    word, on its line if there is one, and keeps no target. Order and durations
+    are the reader's.
+
+    ``trial_id`` can leave out the reader's ID it starts with, as the app's trial
+    list does.
     """
-    from ..analysis.measures import word_box_bounds, word_box_contains
-    from ..dataio.example_study import (
-        CHAR_ADVANCE,
-        LINE_PITCH,
-        MARGIN,
-        SCREEN_SIZE,
-        read_table,
-    )
+    all_words, all_fixations = _sample_passages()
 
-    def passage(frame: pd.DataFrame) -> pd.DataFrame:
+    def reading(frame: pd.DataFrame) -> pd.DataFrame:
+        trials = (trial_id, f"{participant_id}_{trial_id}")
         return frame[
             (frame["participant_id"].astype(str) == participant_id)
-            & (frame["trial_id"].astype(str) == trial_id)
-            & (frame["screen_id"] == "passage")
+            & frame["unique_trial_id"].astype(str).isin(trials)
         ]
 
-    words = passage(read_table("words")).sort_values("word_id")
-    if words.empty:
+    if all_words.empty or (words := reading(all_words)).empty:
         raise ValueError(
-            f"The Example study has no reading {trial_id!r} by {participant_id!r}."
+            f"The Sample data has no reading {trial_id!r} by {participant_id!r}."
         )
-    right_to_left = bool(words["right_to_left"].iloc[0])
+    words = words.sort_values("IA_ID")
     text = "\n".join(
-        " ".join(line["text"].astype(str))
-        for _, line in words.groupby("line_idx", sort=True)
+        " ".join(line["IA_LABEL"].astype(str))
+        for _, line in words.groupby("IA_TOP", sort=True)
     )
-    # The drawing's one margin is both its left and its top: the study's
-    # passage starts that far from both.
-    layout = {
-        "canvas_width": int(SCREEN_SIZE[0]),
-        "margin": int(MARGIN),
-        "character_width": int(CHAR_ADVANCE),
-        "word_height": int(LINE_PITCH),
-        "line_height": int(LINE_PITCH),
-        "right_to_left": int(right_to_left),
-    }
-    drawn = layout_text(
-        text,
-        canvas_width=layout["canvas_width"],
-        margin=layout["margin"],
-        character_width=layout["character_width"],
-        word_height=layout["word_height"],
-        line_height=layout["line_height"],
-        right_to_left=right_to_left,
-    )
-    # A word's first letter: in the study, half a space inside its box (a
-    # centred tiling box, `measures.word_glyph_span`); in the drawing, at its
-    # box's edge.
-    x0, y0, x1, y1 = word_box_bounds(words)
-    dx0, dy0, dx1, _dy1 = word_box_bounds(drawn)
-    half = CHAR_ADVANCE / 2
-    across = dx1 - (x1 - half) if right_to_left else dx0 - (x0 + half)
-    down = dy0 - y0
-    word_ids = words["word_id"].to_numpy(int)
-    centres = (x0 + x1) / 2
-    fixations = passage(read_table("fixations")).sort_values("timestamp_ms")
-    xs = fixations["x"].to_numpy(float)
-    ys = fixations["y"].to_numpy(float)
+    layout, drawn = _passage_layout(text, words)
+    fixations = reading(all_fixations).sort_values("CURRENT_FIX_INDEX")
+    return text, layout, _moved_with_words(words, drawn, fixations, layout)
+
+
+def _moved_with_words(
+    words: pd.DataFrame,
+    drawn: pd.DataFrame,
+    fixations: pd.DataFrame,
+    layout: Mapping[str, int],
+) -> pd.DataFrame:
+    """The reader's fixations as events on the ``drawn`` words, each moved as
+    far as the word it is on, or the nearest one."""
+    from ..analysis.measures import word_box_contains
+
+    x0, y0, x1, y1 = _screen_boxes(words)
+    # A word's first letter is half a space inside its box on the screen, and
+    # at its box's edge in the drawing.
+    across = drawn["x"].to_numpy(float) - (x0 + layout["character_width"] / 2)
+    down = drawn["y"].to_numpy(float) - y0
+    word_ids = drawn["word_id"].to_numpy(int)
+    centers = (x0 + x1) / 2
+    xs = fixations["CURRENT_FIX_X"].to_numpy(float)
+    ys = fixations["CURRENT_FIX_Y"].to_numpy(float)
+    durations = fixations["CURRENT_FIX_DURATION"].to_numpy(int)
     inside = word_box_contains(xs[:, None], ys[:, None], (x0, y0, x1, y1))
     events = []
-    durations = fixations["duration_ms"].to_numpy(int)
     for order, (x, y, duration, hits) in enumerate(
         zip(xs, ys, durations, inside, strict=True), 1
     ):
-        hit = int(hits.argmax()) if hits.any() else None
         on_line = (y0 <= y) & (y < y1)
-        distance = np.abs(centres - x) + np.where(on_line, 0.0, np.abs(y0 - y) * 1e3)
-        nearest = hit if hit is not None else int(distance.argmin())
+        distance = np.abs(centers - x) + np.where(on_line, 0.0, np.abs(y0 - y) * 1e3)
+        word = int(hits.argmax()) if hits.any() else int(distance.argmin())
         events.append(
             (
                 order,
                 order,
-                int(word_ids[hit]) if hit is not None else None,
-                round(float(x + across[nearest]), 1),
-                round(float(y + down[nearest]), 1),
+                int(word_ids[word]) if hits.any() else None,
+                round(float(x + across[word]), 1),
+                round(float(y + down[word]), 1),
                 int(duration),
             )
         )
-    return text, layout, pd.DataFrame(events, columns=EVENT_COLUMNS)
+    return pd.DataFrame(events, columns=EVENT_COLUMNS)
 
 
 def _number(value: Any) -> float | None:  # noqa: ANN401 — float() needs a convertible type; it rejects the rest at run time

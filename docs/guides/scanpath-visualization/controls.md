@@ -42,7 +42,7 @@ the trial summary table with its pencil, which are in Full.
 | --- | --- |
 | **Select dataset** | The dataset the view shows. |
 | :material/add: → :material/draw: **Draw a scanpath** | [Draw a scanpath](../loading-data/index.md#draw-a-scanpath) with or without text. If you closed an unfinished drawing, choose **Resume drawing** here. |
-| :material/add: → :material/draw: **Draw this reading** | Open the selected **Example study** passage and its fixations in the editor. Saving creates your own dataset. |
+| :material/add: → :material/draw: **Draw this reading** | With the **Sample data** open: edit a copy of the selected trial's paragraph and its fixations in the drawing editor. Saving creates your own dataset. |
 | :material/draw: **Edit drawing** | Reopen a hand-drawn scanpath. You can also right-click **Select dataset** to open it. |
 | :material/add: → :material/upload: **Import files** | Upload your own Fixations and Words tables as a new dataset. |
 | **Select trial** | The trial to show. Click it and type to narrow the list. |

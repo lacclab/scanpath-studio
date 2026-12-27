@@ -108,6 +108,23 @@ class TestAMergedTrialIsCaught:
         assert "TRIAL_INDEX" in message
         assert "Trial ID mapping" in message
 
+    def test_copies_of_a_reading_are_not_blamed_on_the_trial_id(self):
+        fixations = _clean_fixations()
+        copied = pd.concat([fixations, fixations[fixations["trial_id"] == "t1"]])
+        report = diagnose_trial_identity(_clean_words(), copied)
+        assert report["affected_trials"] == 1 and report["copied_rows"] == 3
+        warning = trial_identity_warning(report)
+        assert "3 rows repeat an earlier row exactly" in warning
+        assert "Trial ID" not in warning
+
+    def test_copies_do_not_hide_merged_readings(self):
+        merged = _merged(_clean_fixations())
+        report = diagnose_trial_identity(
+            _merged(_clean_words()), pd.concat([merged, merged])
+        )
+        assert report["copied_rows"] == 0
+        assert "Trial ID" in trial_identity_warning(report)
+
     def test_it_counts_readings_not_rows(self, report):
         assert report["affected_trials"] == 1
         assert report["trials"] == 1
@@ -212,8 +229,7 @@ class TestOnTheBundledDemo:
 
     def test_an_under_specified_mapping_is_caught(self):
         """Drop the columns that separate the readings from the Trial ID —
-        a composite mapping, which `_disambiguate_repeated_readings` treats as
-        authoritative and does *not* rescue — and every signal lights up.
+        the selected columns are authoritative, so the checks must flag the merge.
 
         With the screens mapped, the merge never gets that far: each merged
         trial holds one Screen ID at several screen positions."""

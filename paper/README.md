@@ -26,15 +26,31 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | --- | --- | --- |
 | `paper_figs.py` | `fig_scanpath`, `fig_comparison`, `fig_replay` | sample data (none) |
 | `paper_fig_architecture.py` | `fig1_architecture.pdf` | none |
-| `paper_fig_workflow.py` | `fig_scanpath_studio_workflow.pdf` (run with `uv run --with pymupdf`) | sample data (none) |
+| `paper_fig_workflow.py` | `fig_scanpath_studio_workflow.pdf` (run with `uv run --with pymupdf --with matplotlib --with qtawesome`) | `figure1/` (written by `figure1_inputs.py`; see `figure1/README.md`) |
+| `paper_fig_corpus_features.py` | `fig_corpus_features.pdf` | four OneStop questions in `corpus_texts/` |
+| `paper_fig_static_views.py` | `fig_static_views.pdf` (run with `uv run --with pymupdf --with matplotlib`; needs Figure 1's Carlito font) | one OneStop question screen in `static_views/` |
 | `paper_fig_potec.py` | `fig_potec` | a local PoTeC copy under `data/PoTeC` |
 | `paper_fig_drift.py` | `fig_drift` | PoTeC under `data/PoTeC` |
-| `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`datasets.download_onestop`) |
-| `paper_stats.py` | case-study descriptives + the measure validation | sample data (none) |
-| `paper_timings.py` | the runtime table | sample data, plus PoTeC for the long-trial row |
+| `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`onestop.download_onestop`) |
+| `paper_stats.py` | descriptive statistics + a check of the reading measures | sample data (none) |
+| `paper_positions.py` | the technical validation: drawn positions of fixations and areas of interest against the EyeLink Data Viewer reports (add a folder name to keep the SVGs and tables) | sample data (none) |
+| `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 
-The corpus scripts look for their inputs relative to the working directory.
+To reproduce `fig_corpus_features`, use
+the [same fonts and Chromium setup as Figure 1](figure1/README.md).
+
+```bash
+uv run --with pymupdf --with matplotlib --with wordfreq==3.0.2 --with 'setuptools<81' python paper/paper_fig_corpus_features.py
+```
+
+The script supplies each word's Zipf frequency in the `wordfreq_frequency`
+column. The first row is the two recipes in `corpus_texts/recipes/`. The second is
+Corpus Analysis's Text characteristics of the questions: their number of words
+and mean word frequency. The third plots the word-level means for Text 4 without
+fitted lines or correlations.
+
+The PoTeC and OneStop scripts look for their inputs relative to the working directory.
 From the repository root, put the PoTeC checkout at `data/PoTeC/` and the two
 ordinary-reading reports at these paths. Existing data directories can be
 linked into place.
@@ -43,6 +59,10 @@ linked into place.
 data/OneStop/ia_Paragraph_ordinary.csv.zip
 data/OneStop/fixations_Paragraph_ordinary.csv.zip
 ```
+
+`paper_timings.py` opens the whole ordinary-reading dataset, so it also needs
+the reports of its other screens. `onestop.download_onestop` fetches them with
+`parts=onestop.onestop_regime_parts("ordinary")`.
 
 Run `uv run python paper/paper_fig_corpus.py` to check the OneStop figure.
 The ordinary reports select passage `1_0_1_Adv` with 60 readers and 128 words.

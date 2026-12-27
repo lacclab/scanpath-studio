@@ -65,9 +65,28 @@ class FakeElement {
   setAttribute(key, value) {
     this.attributes[key] = String(value);
   }
+  getAttribute(key) {
+    return key in this.attributes ? this.attributes[key] : null;
+  }
+  hasAttribute(key) {
+    return key in this.attributes;
+  }
   querySelector(selector) {
     if (selector !== "[data-toolbar]") throw new Error(`unknown selector ${selector}`);
     return this.children.find((child) => "data-toolbar" in child.attributes) || null;
+  }
+  querySelectorAll(selector) {
+    if (selector !== "button[data-name]") throw new Error(`unknown selector ${selector}`);
+    return this.children.filter((c) => c.tagName === "button" && "data-name" in c.attributes);
+  }
+  // A row `config.slot_width` px wide: its buttons' labels (10px a character)
+  // either fit on one row or wrap to a second, far taller.
+  get clientWidth() {
+    return config.slot_width || 100000;
+  }
+  get offsetHeight() {
+    const chars = this.children.reduce((n, c) => n + (c.tagName === "button" ? c.textContent.length : 0), 0);
+    return chars * 10 > this.clientWidth ? 1000 : 0;
   }
   appendChild(child) {
     // Appending an existing child moves it to the end, as in the browser.
@@ -151,6 +170,7 @@ if (config.parent === "cross-origin") {
 } else {
   global.window.parent = global.window;
 }
+global.getComputedStyle = () => ({ paddingLeft: "0px", paddingRight: "0px" });
 global.performance = { now: () => now };
 global.requestAnimationFrame = (cb) => {
   rafs.set(++rafSeq, cb);
@@ -312,6 +332,9 @@ function setHidden(hidden) {
         width: bar.style.width,
         font: bar.style.fontFamily,
         buttons: bar.children.filter((c) => c.tagName === "button").map((c) => c.textContent),
+        names: bar.children
+          .filter((c) => c.tagName === "button")
+          .map((c) => c.attributes["aria-label"] || c.textContent),
         range: (({ min, max, value, attributes }) => ({ min, max, value, attributes }))(
           bar.children.find((c) => c.type === "range"),
         ),

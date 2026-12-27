@@ -165,6 +165,20 @@ def test_removing_the_dataset_compare_b_shows_leaves_no_trace():
 
 
 @pytest.mark.timeout(300)
+def test_removing_the_dataset_compare_c_shows_leaves_no_trace():
+    at = _session(
+        data_source_choice=DEMO_CHOICE,
+        single_compare_toggle=True,
+        single_compare_extra_count=1,
+        single_compare2_dataset=TOKEN,
+    )
+    at.run()
+    assert at.session_state["_compare2_source_resolved"] == TOKEN
+    _remove(at, TOKEN)
+    assert _left_behind(at, TOKEN) == []
+
+
+@pytest.mark.timeout(300)
 def test_removing_the_dataset_being_edited_closes_the_editor():
     """Left open, the editor would sit on the next dataset with this one's
     name, and ✅ Save changes would rename that dataset."""

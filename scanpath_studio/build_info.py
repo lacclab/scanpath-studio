@@ -63,6 +63,7 @@ INSTALL_KINDS = {
     "pipx": "pipx",
     "uv": "uv pip",
     "pip": "pip",
+    "unknown": "installer unknown",
 }
 
 
@@ -405,7 +406,7 @@ def install_kind(
     bundle is frozen; a ``pip install git+…`` says so through ``info``; a
     checkout, even one without tags, is :func:`is_checkout`; ``uv tool`` and
     pipx are recognised by where their environments live; uv by the
-    ``INSTALLER`` file it records; anything else is pip.
+    ``INSTALLER`` file it records. Without that evidence the installer is unknown.
     """
     if getattr(sys, "frozen", False) if frozen is None else frozen:
         return "desktop"
@@ -421,4 +422,5 @@ def install_kind(
         return "pipx"
     if installer is None:
         installer = _dist_text("INSTALLER") or ""
-    return "uv" if installer.strip().lower() == "uv" else "pip"
+    name = installer.strip().lower()
+    return name if name in {"uv", "pip"} else "unknown"

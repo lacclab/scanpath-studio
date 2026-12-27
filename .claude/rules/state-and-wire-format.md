@@ -13,6 +13,8 @@ paths:
   - "scanpath_studio/settings_document.py"
   - "scanpath_studio/view_links.py"
   - "scanpath_studio/link_names.py"
+  - "scanpath_studio/link_defaults.py"
+  - "scanpath_studio/link_defaults.json"
   - "scanpath_studio/settings_kinds.py"
   - "scanpath_studio/persistence.py"
   - "scanpath_studio/presets.py"
@@ -62,6 +64,12 @@ paths:
   apply.
   A settings-file shape change bumps `session_keys.PLOT_CONFIG_SCHEMA_VERSION`
   and registers a migration in `settings_document.MIGRATIONS`.
+- **Changing a default setting adds a version of the link defaults.** Share
+  leaves out settings at their default and writes `defaults=N`; the reader fills
+  them in from version N in `link_defaults.json`. That covers the palettes, a
+  comparison's styles, the assumed setup and the trial summary's fields. Run
+  `scripts/capture_golden.py --link-defaults` after changing one, and never edit
+  a version that is on main (`tests/test_link_defaults.py`).
 - A plain model key survives while its control is unmounted. Seed the control
   from the model and commit edits in its callback, whether it is drawn every
   run or only while its menu is open. `widget_model.ModelMenu` keeps delayed

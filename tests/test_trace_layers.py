@@ -1,12 +1,10 @@
 """Every trace and shape of the scanpath figure is filed under the layer whose
 switch draws it.
 
-`plots._trace_layer` names a handful of layers by their traces' fixed names
-and files everything else under fixations; `split_scanpath_layers` (the export's
-separable layers) relies on it. A new top-level trace that is not given its
-layer there lands in the fixations file. Here each layer switch is turned off
-on a figure with every layer on: what disappears must be that layer's, and
-something must.
+`plots._trace_layer` reads the tag on a trace. Saved figures that predate
+the tags can fall back to their original names. Each layer switch is turned
+off on a figure with every layer on: what disappears must be that layer's,
+and something must.
 """
 
 from __future__ import annotations
@@ -113,6 +111,16 @@ def test_a_comparisons_layer_switch_takes_away_only_its_own_layer(demo, switch, 
     _only_its_layer(every, without, switch)
 
 
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_the_legend_cannot_change_the_export_layer(demo, variant):
+    fig = _figure(demo, VARIANTS[variant])
+    for trace in fig.data:
+        assert trace.meta is not None
+        layer = plots._trace_layer(trace)
+        trace.name = "Raw gaze" if layer != "raw_gaze" else "Fixations"
+        assert plots._trace_layer(trace) == layer
+
+
 def test_every_trace_has_a_switch(demo):
     """With every layer switched off nothing is drawn, so each trace and shape
     belongs to a switch above, and its layer is checked there."""
@@ -121,3 +129,28 @@ def test_every_trace_has_a_switch(demo):
         assert not _drawn(_figure(demo, variant, **off))
     for layout in ("overlay", "side_by_side"):
         assert not _drawn(_comparison(demo, layout, **off))
+
+
+#: The layers drawn over the reading's text.
+_OVER_THE_TEXT = {"fixations", "saccades", "raw_gaze"}
+
+
+@pytest.mark.parametrize("redact_text", [False, True])
+@pytest.mark.parametrize("layout", [None, "overlay", "side_by_side", "stacked"])
+def test_the_text_is_drawn_under_every_scanpath(demo, layout, redact_text):
+    """In each panel, every reading's text (or its redaction blocks) comes
+    before every reading's samples and scanpath, so no text covers a fixation:
+    a later reading's text drawn after an earlier scanpath would hide it."""
+    fig = (
+        _figure(demo, {}, redact_text=redact_text)
+        if layout is None
+        else _comparison(demo, layout, redact_text=redact_text)
+    )
+    by_panel: dict[str, list[str]] = {}
+    for trace in fig.data:
+        by_panel.setdefault(trace.xaxis or "x", []).append(plots._trace_layer(trace))
+    for panel, layers in by_panel.items():
+        assert "labels" in layers, panel
+        last_text = max(i for i, layer in enumerate(layers) if layer == "labels")
+        first_over = min(i for i, layer in enumerate(layers) if layer in _OVER_THE_TEXT)
+        assert last_text < first_over, (panel, layers)

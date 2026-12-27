@@ -16,12 +16,15 @@ import pytest
 
 from scanpath_studio import data_page
 from scanpath_studio.multipart import (
+    ScreenGapWarning,
     ScreensWithoutFixationsWarning,
+    ScreensWithoutWordsWarning,
     apply_trial_parts_manifest,
     extract_part,
     normalize_screen_identity,
     part_catalog,
     screen_canvas_size,
+    screen_gap_warnings,
     screens_without_fixations,
     validate_matching_parts,
 )
@@ -211,19 +214,34 @@ class TestMatchingParts:
                 pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"]}),
             )
 
-    def test_an_orphan_screen_is_named(self):
+    def test_tables_with_no_screen_in_common_are_refused(self):
+        """No shared screen means the two tables' Screen IDs don't line up."""
+        words = normalize_screen_identity(_frame())
+        fixations = normalize_screen_identity(_frame(screen_id=["c", "c", "d", "d"]))
+        with pytest.raises(ValueError, match="no screen in common") as err:
+            validate_matching_parts(words, fixations)
+        assert "no words for p1/t1/c, p1/t1/d" in str(err.value)
+
+    def test_each_side_of_a_partial_match_is_named(self):
         words = normalize_screen_identity(_frame())
         fixations = normalize_screen_identity(_frame(screen_id=["a", "a", "c", "c"]))
-        with pytest.raises(ValueError, match="one table only"):
+        with pytest.warns(ScreenGapWarning) as caught:
             validate_matching_parts(words, fixations)
+        said = {type(w.message): str(w.message) for w in caught}
+        assert "p1/t1/c" in said[ScreensWithoutWordsWarning]
+        assert "p1/t1/b" in said[ScreensWithoutFixationsWarning]
 
-    def test_fixations_on_a_screen_with_no_words_are_refused(self):
-        """Fixations need a stimulus to land on: a screen only the fixations
-        have means the two tables' Screen IDs don't line up."""
+    def test_a_screen_with_no_words_loads_with_a_warning(self):
+        """Word boxes are often made for the passage and not for the question
+        screens around it."""
         words = normalize_screen_identity(_frame(screen_id=["a", "a", "a", "a"]))
         fixations = normalize_screen_identity(_frame())
-        with pytest.raises(ValueError, match="no words for p1/t1/b"):
+        with pytest.warns(
+            ScreensWithoutWordsWarning, match=r"1 screen has fixations.*p1/t1/b"
+        ):
             validate_matching_parts(words, fixations)
+        # A shared Words table has said so already where it says how it attached.
+        assert screen_gap_warnings(words, fixations, words_noted=True) == []
 
     def test_a_screen_with_no_fixations_loads_with_a_warning(self):
         """A screen the recording missed is a gap in the data, not a mapping

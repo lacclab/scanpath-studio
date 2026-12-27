@@ -89,6 +89,8 @@ test = [
     # Writes the .xlsx fixtures the readers are tested on; the app itself
     # reads workbooks with calamine and writes none.
     "openpyxl>=3.1.5",
+    # Render exported PDFs to check the visible page edges and extract text.
+    "pypdfium2>=5",
     # Reads the EyeLink ASC files the EDF-import tests write.
     "pymovements>=0.28.0",
 ]
@@ -156,11 +158,14 @@ include = ["scanpath_studio", "scanpath_studio.*"]
     # because only this list ships — a logo outside it would leave every
     # pip-installed copy with an empty header.
     "assets/*.png",
+    "link_defaults.json",
+    "assets/authoring/*.js",
     "publication_assets/*.html",
     "publication_assets/*.css",
     "publication_assets/*.js",
     "assets/bundle_download/*.html",
     "assets/bundle_download/*.js",
+    "assets/kaleido_page/*.js",
     "assets/page_scripts/*.js",
     "assets/replay/*.js",
     # The small examples in sample_data/. Its OneStop subset (the tables, the

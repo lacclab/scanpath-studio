@@ -18,11 +18,12 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from .column_names import humanize_column
+from .corpus_style import TREND_TRACE
 from .figure_style import (
+    CHART_FONT_FAMILY,
     COMPARISON_PALETTE,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_HEATMAP_COLORSCALE,
-    FONT_FAMILY,
     QUALITATIVE_PALETTE,
     TRENDLINE_COLOR,
 )
@@ -84,7 +85,7 @@ def make_trend_figure(
     if x_label is None:
         x_label = x_col.replace("_", " ").capitalize()
     fig = go.Figure()
-    font_settings = dict(family=font_family or FONT_FAMILY, size=base_font_size)
+    font_settings = dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size)
     if df is None or df.empty:
         fig.update_layout(
             template="plotly_white",
@@ -166,7 +167,7 @@ def _no_data_figure(
     fig = go.Figure()
     fig.update_layout(
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{title} (no data)",
         height=height,
     )
@@ -267,7 +268,7 @@ def make_small_multiples_figure(
         autosize=False,
         margin=dict(l=55, r=10, t=margin_top, b=margin_bottom),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=title,
         legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="right", x=1),
     )
@@ -330,7 +331,7 @@ def make_word_matrix_heatmap(
         autosize=False,
         margin=dict(l=120, r=10, t=50, b=45),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{measure_label} — {row_label} × word",
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title=row_label, autorange="reversed"),
@@ -439,7 +440,7 @@ def make_word_profile_figure(
         autosize=False,
         margin=dict(l=60, r=10, t=65, b=45),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=title,
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title=measure_label),
@@ -459,11 +460,13 @@ def make_feature_scatter_figure(
     base_font_size: int,
     font_family: str,
     height: int = 400,
+    colors: Sequence[str] | None = None,
 ) -> go.Figure:
     """Per-word measure vs a bundled linguistic feature.
 
-    Numeric feature → scatter + OLS trend line (with Pearson r in the title);
-    categorical feature (POS) → one box per category.
+    Numeric feature → scatter + OLS trend line, with Pearson r and n inside
+    the plot, its dots in ``colors[0]``; categorical feature (POS) → one box per
+    category.
     """
     if df is None or df.empty or "feature" not in df.columns:
         return _no_data_figure(
@@ -472,7 +475,7 @@ def make_feature_scatter_figure(
             base_font_size=base_font_size,
             height=height,
         )
-    font_settings = dict(family=font_family or FONT_FAMILY, size=base_font_size)
+    font_settings = dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size)
     fig = go.Figure()
     if categorical:
         cats = sorted(df["feature"].dropna().astype(str).unique())
@@ -503,7 +506,11 @@ def make_feature_scatter_figure(
                 x=x,
                 y=y,
                 mode="markers",
-                marker=dict(size=6, color=COMPARISON_PALETTE[0], opacity=0.6),
+                marker=dict(
+                    size=6,
+                    color=colors[0] if colors else COMPARISON_PALETTE[0],
+                    opacity=0.6,
+                ),
                 name="words",
                 customdata=df.loc[ok, "word_text"].to_numpy()
                 if "word_text" in df
@@ -515,7 +522,7 @@ def make_feature_scatter_figure(
                 ),
             )
         )
-        r_txt = ""
+        stats = None
         if x.size >= 2 and np.std(x) > 0:
             slope, intercept = np.polyfit(x, y, 1)
             xs = np.array([x.min(), x.max()])
@@ -525,18 +532,19 @@ def make_feature_scatter_figure(
                     y=slope * xs + intercept,
                     mode="lines",
                     line=dict(color=TRENDLINE_COLOR, width=2, dash="dash"),
-                    name="trend",
+                    name=TREND_TRACE,
                     hoverinfo="skip",
                 )
             )
-            r = float(np.corrcoef(x, y)[0, 1])
-            r_txt = f" (r = {r:.2f}, n = {x.size})"
+            stats = (float(np.corrcoef(x, y)[0, 1]), x.size)
         fig.update_layout(
             xaxis=dict(title=feature_label),
             yaxis=dict(title=measure_label),
             showlegend=False,
         )
-        title = f"{measure_label} vs {feature_label}{r_txt}"
+        if stats is not None:
+            _add_correlation_label(fig, *stats)
+        title = f"{measure_label} vs {feature_label}"
     fig.update_layout(
         height=height,
         width=canvas_width,
@@ -547,6 +555,29 @@ def make_feature_scatter_figure(
         title=title,
     )
     return fig
+
+
+#: The annotation that states a measure vs feature chart's r and n.
+CORRELATION_ANNOTATION = "corpus_feature_correlation"
+
+
+def _add_correlation_label(fig: go.Figure, r: float, n: int) -> None:
+    """``r`` and ``n`` inside the plot, in the top corner the trend line
+    leaves free: the left for a rising line, the right for a falling one.
+    Inside the plot, they stay when the chart's title is hidden or retitled."""
+    side = "left" if r >= 0 else "right"
+    fig.add_annotation(
+        name=CORRELATION_ANNOTATION,
+        text=f"r = {r:.2f}, n = {n}",
+        xref="paper",
+        yref="paper",
+        x=0.02 if side == "left" else 0.98,
+        y=0.98,
+        xanchor=side,
+        yanchor="top",
+        showarrow=False,
+        bgcolor="rgba(255,255,255,0.75)",
+    )
 
 
 def make_word_rate_figure(
@@ -592,7 +623,7 @@ def make_word_rate_figure(
         autosize=False,
         margin=dict(l=55, r=10, t=45, b=45),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title="Skip / regression-in rate per word",
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title="Rate", tickformat=".0%"),
@@ -604,31 +635,17 @@ def make_word_rate_figure(
 
 OVERVIEW_VISIBLE_ROWS = 12
 
+#: What an overview draws around each dot, and the columns it reads for it.
+OVERVIEW_SPREADS = {"range": ("lo", "hi"), "sd": ("sd",), "none": ()}
 
-def make_corpus_overview_figure(
-    table: pd.DataFrame,
-    *,
-    group_col: str,
-    value_col: str = "value",
-    measure_label: str,
-    canvas_width: int,
-    base_font_size: int,
-    font_family: str,
-    colors: Sequence[str] | None = None,
-    as_percent: bool = False,
-) -> go.Figure:
-    """Rank the measured groups by mean, with a line from minimum to maximum."""
-    stats = [value_col, "lo", "hi"]
-    measured = table[[group_col, *stats]].copy()
-    measured[stats] = measured[stats].apply(pd.to_numeric)
-    measured = measured.dropna(subset=stats, how="all")
-    if measured.empty:
-        return _no_data_figure(
-            measure_label, font_family=font_family, base_font_size=base_font_size
-        )
-    if measured[group_col].isna().any():
-        raise ValueError("Each measured overview row needs a group ID.")
-    mean, lo, hi = measured[stats].to_numpy(dtype=float, na_value=np.nan).T
+
+def _overview_range(
+    rows: pd.DataFrame, value_col: str, *, as_percent: bool
+) -> tuple[pd.Series, pd.Series]:
+    """Check observed bounds and return their distances above and below the mean."""
+    mean, lo, hi = (
+        rows[[value_col, "lo", "hi"]].to_numpy(dtype=float, na_value=np.nan).T
+    )
     if not np.isfinite([mean, lo, hi]).all():
         raise ValueError(
             "Each measured overview row needs a finite mean, minimum (lo) and maximum (hi)."
@@ -643,12 +660,80 @@ def make_corpus_overview_figure(
         raise ValueError(
             "An overview mean must fall between its minimum (lo) and maximum (hi)."
         )
-    rows = measured.sort_values(value_col, ascending=False, kind="stable").head(
-        OVERVIEW_VISIBLE_ROWS
-    )
+    return (rows["hi"] - rows[value_col]).clip(lower=0), (
+        rows[value_col] - rows["lo"]
+    ).clip(lower=0)
+
+
+def _overview_sd(rows: pd.DataFrame, value_col: str, *, as_percent: bool) -> pd.Series:
+    """A missing sample SD leaves a dot without a bar. Never clip mean ± SD."""
+    mean, sd = rows[[value_col, "sd"]].to_numpy(dtype=float, na_value=np.nan).T
+    if not np.isfinite(mean).all() or np.isinf(sd).any() or (sd < 0).any():
+        raise ValueError(
+            "An overview needs finite means and nonnegative, finite SDs or blanks."
+        )
+    if as_percent and ((mean < 0).any() or (mean > 1).any() or (sd > 1).any()):
+        raise ValueError("Supply overview means and SDs as proportions from 0 to 1.")
+    return rows["sd"]
+
+
+def make_corpus_overview_figure(
+    table: pd.DataFrame,
+    *,
+    group_col: str,
+    value_col: str = "value",
+    measure_label: str,
+    canvas_width: int,
+    base_font_size: int,
+    font_family: str,
+    colors: Sequence[str] | None = None,
+    as_percent: bool = False,
+    overview_spread: str = "range",
+) -> go.Figure:
+    """Rank groups by value, highest first: means with the observed range or one
+    sample SD either side, or with ``overview_spread="none"`` a single value
+    each, as a text has one number of words."""
+    if overview_spread not in OVERVIEW_SPREADS:
+        raise ValueError("Choose 'range', 'sd' or 'none' for overview_spread.")
+    stats = [value_col, *OVERVIEW_SPREADS[overview_spread]]
+    measured = table[[group_col, *stats]].copy()
+    measured[stats] = measured[stats].apply(pd.to_numeric)
+    measured = measured.dropna(subset=stats, how="all")
+    if measured.empty:
+        return _no_data_figure(
+            measure_label, font_family=font_family, base_font_size=base_font_size
+        )
+    if measured[group_col].isna().any():
+        raise ValueError("Each measured overview row needs a group ID.")
+    measured = measured.sort_values(value_col, ascending=False, kind="stable")
+    rows = measured.head(OVERVIEW_VISIBLE_ROWS)
     names = rows[group_col].astype(str).tolist()
     color = colors[0] if colors else DEFAULT_FIXATION_COLOR
     fmt = ".1%" if as_percent else ".4~g"
+    what, bars = "Mean ", None
+    if overview_spread == "none":
+        values = measured[value_col].to_numpy(dtype=float, na_value=np.nan)
+        if not np.isfinite(values).all():
+            raise ValueError("Each overview row needs a finite value.")
+        if as_percent and ((values < 0) | (values > 1)).any():
+            raise ValueError("Supply overview percentages as proportions from 0 to 1.")
+        custom = [(name,) for name in names]
+        # A count shows every digit: 12,345 words.
+        what, detail, fmt = "", "", ".1%" if as_percent else ",.6~g"
+    elif overview_spread == "sd":
+        sd = _overview_sd(measured, value_col, as_percent=as_percent)
+        bars = sd, sd
+        sd_fmt = ".1%" if as_percent else ".4g"
+        labels = [
+            "SD unavailable" if pd.isna(sd) else f"SD {sd:{sd_fmt}}"
+            for sd in rows["sd"]
+        ]
+        custom = list(zip(names, labels, strict=True))
+        detail = "<br>%{customdata[1]}"
+    else:
+        bars = _overview_range(measured, value_col, as_percent=as_percent)
+        custom = list(zip(names, rows["lo"], rows["hi"], strict=True))
+        detail = f"<br>Range %{{customdata[1]:{fmt}}} to %{{customdata[2]:{fmt}}}"
     fig = go.Figure(
         go.Scatter(
             x=rows[value_col],
@@ -658,16 +743,18 @@ def make_corpus_overview_figure(
             error_x=dict(
                 type="data",
                 symmetric=False,
-                array=(rows["hi"] - rows[value_col]).clip(lower=0),
-                arrayminus=(rows[value_col] - rows["lo"]).clip(lower=0),
+                array=bars[0].head(len(rows)),
+                arrayminus=bars[1].head(len(rows)),
                 color=color,
                 thickness=1.5,
                 width=4,
-            ),
-            customdata=list(zip(names, rows["lo"], rows["hi"], strict=True)),
+            )
+            if bars is not None
+            else None,
+            customdata=custom,
             hovertemplate=(
                 "<b>%{customdata[0]}</b>"
-                f"<br>Mean %{{x:{fmt}}}<br>Range %{{customdata[1]:{fmt}}} to %{{customdata[2]:{fmt}}}<extra></extra>"
+                f"<br>{what}%{{x:{fmt}}}{detail}<extra></extra>"
             ),
         )
     )
@@ -677,9 +764,10 @@ def make_corpus_overview_figure(
         width=canvas_width,
         height=max(195, 82 + 25 * len(rows)),
         margin=dict(l=10, r=25, t=34 if truncated else 12, b=40),
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=dict(
-            text=f"Highest {len(rows)} of {len(measured):,} means",
+            text=f"Highest {len(rows)} of {len(measured):,} "
+            + ("values" if bars is None else "means"),
             font_size=base_font_size,
         )
         if truncated
@@ -760,7 +848,7 @@ def make_distribution_figure(
         autosize=False,
         margin=dict(l=60, r=10, t=45, b=40),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{metric_label} distribution",
         yaxis=dict(title=metric_label),
         showlegend=False,
@@ -809,7 +897,7 @@ def make_density_scatter_figure(
         autosize=False,
         margin=dict(l=60, r=10, t=45, b=50),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{y_label} vs {x_label} (n = {x.size})",
         xaxis=dict(title=x_label),
         yaxis=dict(title=y_label),
@@ -874,7 +962,7 @@ def make_progression_figure(
         autosize=False,
         margin=dict(l=55, r=55, t=45, b=80),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title="Progressive vs regressive saccades per trial",
         barmode="stack",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
@@ -943,7 +1031,7 @@ def make_paired_bars_figure(
         autosize=False,
         margin=dict(l=55, r=10, t=55, b=40),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"Group {aggregate}s per measure",
         legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="right", x=1),
         barmode="group",
@@ -996,7 +1084,7 @@ def make_landing_curve_figure(
         autosize=False,
         margin=dict(l=55, r=10, t=45, b=50),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"Landing-position curve (n = {arr.size})",
         xaxis=dict(title=x_title),
         yaxis=dict(title="Count"),
@@ -1061,7 +1149,7 @@ def make_difference_profile_figure(
         autosize=False,
         margin=dict(l=60, r=10, t=50, b=45),
         template="plotly_white",
-        font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
         title=f"{measure_label}: {label_a} − {label_b} by word",
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title=f"Δ {measure_label}"),

@@ -3,7 +3,7 @@
 Each case boots the app with the wizard open on the 🗂️ Data page, attaches
 some tables (`uploads.read_uploaded_frame` stands in for the uploaders, which
 AppTest cannot drive), sets the session values a user's choices would, and
-runs it: the name, the tables and their mapping, *Derive columns from text*,
+runs it: the name, the tables and their mapping, *Extract IDs*,
 the kept fields, *Start from*, Recording setup and the footer are drawn by
 `wizard.render_data_setup`, or by its MultiplEYE branch, and none may raise.
 A few cases draw the collapsed *Data & mapping* panel instead
@@ -232,7 +232,7 @@ CASES: dict[str, Case] = {
         {"fix": "wide"},
         {"wizard_keep_col_map_fix": [f"extra_{i:02d}" for i in range(60)]},
     ),
-    # *Derive columns from text*: switched on, nothing applied yet…
+    # *Extract IDs*: switched on, nothing applied yet…
     "derive_on": Case(FIX_WORDS, {"wizard_filename_split": True}),
     # …one split applied…
     "derive_split": Case(
@@ -487,3 +487,16 @@ def test_the_wizard_draws_in_every_state(name, monkeypatch, tmp_path):
         return re.sub(r"pytest-\d+", "pytest-N", text)
 
     write_snapshot(f"wizard_{name}", clean(snapshot(at) + _state(at, clean)))
+
+
+def test_word_order_is_a_choice_in_the_words_row(monkeypatch, tmp_path):
+    from tests.conftest import editor_key
+
+    at = _wizard("fixations_words", monkeypatch, tmp_path)
+    key = "col_map_words_word_order"
+    picker = at.selectbox(key=editor_key(at, key))
+    assert picker.value is None
+    assert "Row order" in picker.options
+    picker.set_value("@rows").run()
+    assert not at.exception
+    assert at.selectbox(key=editor_key(at, key)).value == "@rows"

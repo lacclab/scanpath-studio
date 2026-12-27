@@ -60,6 +60,7 @@ from scanpath_studio.dataset_overview import (
     dataset_statistics,
     ids_from_data,
     stimuli_table,
+    text_screens,
 )
 from scanpath_studio.icons import ICONS, md_literal
 from scanpath_studio.trial_filters_ui import metadata_readings
@@ -159,8 +160,8 @@ _RECORDING_TABLES = {
 # The sentence the Texts and Stimuli tables' caption adds when they have the
 # column naming the screens readers saw differently.
 STIMULUS_VERSIONS_NOTE = (
-    "Where readers saw different versions of a text, each version is"
-    " shown with the readers who saw it."
+    "Each distinct set of word IDs and spellings appears with its readers. "
+    "A missing word counts as a separate version."
 )
 
 _ENTITY_TABLES = {
@@ -174,7 +175,8 @@ _ENTITY_TABLES = {
     ),
     "text": (
         "Texts",
-        "One row per text. Passages are assembled from the words when available.",
+        "One row per text. Passages are assembled from the words when "
+        "available, with the mean of each word feature over the words counted.",
     ),
 }
 
@@ -186,18 +188,47 @@ def _ids_from_data(
     _fixations: pd.DataFrame,
     cache_key: Hashable,
     _raw_gaze: pd.DataFrame | None = None,
+    screen: str | None = None,
 ) -> pd.DataFrame:
     """`dataset_overview.ids_from_data` for the Participants, Trials and Texts
-    tables, cached on ``cache_key`` (the kind and the frames' fingerprints);
-    the frames themselves are passed un-hashed."""
+    tables, cached on ``cache_key`` (the kind and the frames' fingerprints)
+    and the Texts table's ``screen``; the frames themselves are passed
+    un-hashed."""
     return ids_from_data(
         kind,
         Recordings(_words, _fixations, _raw_gaze),
         metadata_readings(_words, _fixations, _raw_gaze),
         lambda texts: _build_stimuli_table_cached(
-            _words, cache_key, _reading_texts=texts
+            _words, cache_key, _reading_texts=texts, screen=screen
         ),
     )
+
+
+#: The Texts table's screen picker: every screen of a text, or one of them.
+TEXTS_SCREEN_KEY = "data_texts_screen"
+_ALL_SCREENS = "All screens"
+
+
+def _texts_screen(words: pd.DataFrame) -> str | None:
+    """The screen the Texts table is limited to, from its picker, drawn when
+    the texts have more than one screen; ``None`` for every screen."""
+    screens = frame_cache(
+        "data_text_screens", frame_fingerprint(words), lambda: text_screens(words)
+    )
+    if len(screens) < 2:
+        return None
+    if st.session_state.get(TEXTS_SCREEN_KEY) not in (None, _ALL_SCREENS, *screens):
+        # A screen of another dataset: back to every screen.
+        del st.session_state[TEXTS_SCREEN_KEY]
+    choice = st.selectbox(
+        "Screen",
+        [_ALL_SCREENS, *screens],
+        key=TEXTS_SCREEN_KEY,
+        width=320,
+        help="Count and average one screen of each text, such as its passage "
+        "without the question after it.",
+    )
+    return None if choice == _ALL_SCREENS else choice
 
 
 def _render_raw_metadata_tab(
@@ -226,6 +257,7 @@ def _render_raw_metadata_tab(
             kind,
             *(frame_fingerprint(frame) for frame in (words, fixations, raw_gaze)),
         ),
+        screen=_texts_screen(words) if kind == "text" else None,
     )
     if derived.empty:
         st.caption(
@@ -253,12 +285,13 @@ def _build_stimuli_table_cached(
     cache_key: Hashable,
     *,
     _reading_texts: pd.DataFrame | None = None,
+    screen: str | None = None,
 ) -> pd.DataFrame:
     """`dataset_overview.stimuli_table`, cached on a cheap content fingerprint
     of the words frame (the frame itself is passed un-hashed via the underscore
     arg) so a rerun that doesn't change the data reuses the result."""
     del cache_key  # Only the cache reads it.
-    return stimuli_table(_words, reading_texts=_reading_texts)
+    return stimuli_table(_words, reading_texts=_reading_texts, screen=screen)
 
 
 def _render_data_provenance() -> None:
@@ -514,6 +547,16 @@ def render_dataset_summary(
         ),
     )
     render_data_scope(scope, key="data_scope_stats")
+    omitted = fixations.attrs.get("omitted_screens") if fixations is not None else None
+    if omitted:
+        with st.expander(f"Screens left out of this dataset ({len(omitted):,})"):
+            st.dataframe(
+                pd.DataFrame(
+                    omitted, columns=["Participant", "Trial", "Screen", "Missing table"]
+                ),
+                hide_index=True,
+            )
+
     with st.container(key="data_totals"):
         size = st.grid(3, min_column_width=100, gap="small")
         for label, field, icon in (
@@ -940,16 +983,12 @@ def _render_derived_tables(
     if not panel.open:
         return
     with panel:
-        from scanpath_studio.experimental_setup import pixels_per_degree
+        from scanpath_studio.dataset_setup import active_setup_snapshot
 
-        try:
-            ppd = pixels_per_degree(
-                float(st.session_state.get("global_viewing_distance_mm", 800.0)),
-                float(st.session_state.get("global_canvas_width", 1200.0)),
-                float(st.session_state.get("global_monitor_width_mm", 597.0)),
-            )
-        except (TypeError, ValueError):
-            ppd = None
+        # A screen or viewing distance assumed for display cannot establish
+        # the visual angle or angular velocity of the recorded movements.
+        setup = active_setup_snapshot()
+        ppd = setup.measured_px_per_degree if setup is not None else None
         derived = _c_derived_tables(
             words_filtered,
             fixations_filtered,

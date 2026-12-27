@@ -28,9 +28,10 @@ from typing import cast
 from . import figure_fields as ff
 from .alignment import OPTIONS as ALIGN_OPTIONS
 from .column_names import encode_field_list, json_field_list, split_field_list
-from .constants import parse_switch
+from .constants import EYE_CHOICES, parse_switch
 from .figure_style import (
     BG_CHOICES,
+    COLOR_BARS,
     COLORSCALES,
     CROP_MARGIN_BOUNDS,
     CUSTOM_PALETTE,
@@ -53,9 +54,12 @@ from .figure_style import (
     SACCADE_DASH_OPTIONS,
     SNAP_POSITION_BOUNDS,
     STIMULUS_IMAGE_OFFSET_BOUNDS,
+    TICK_STEP_BOUNDS,
     canonical_legend_position,
 )
+from .item_annotations import chosen_tags
 from .link_names import LINK_ALIASES, option_name, state_key
+from .selection import read_names, write_names
 
 #: The longest figure text (title, caption, Illustration label, legend label) a
 #: link may carry, and the longest value any other param may. Far beyond
@@ -155,6 +159,27 @@ def _parse_saccade_classes(v: object) -> list[str]:
     if unknown:
         raise ValueError(f"unknown saccade class: {', '.join(unknown)}")
     return [cls for cls in SACCADE_CLASS_ORDER if cls in set(names)]
+
+
+#: The Comparisons grid's panels per row (its *Columns* slider).
+MATCH_COLUMN_BOUNDS = (1, 4)
+#: The params whose value is a list of fields: a link spells one with a comma
+#: in it as a JSON array, under ``<param>_json``.
+_FIELD_LIST_PARAMS = (
+    "word_hover_fields",
+    "fixation_hover_fields",
+    "trial_summary_fields",
+)
+
+
+#: The params whose value is a list of names (`selection.write_names`): picked
+#: fixations or words, or tags.
+_NAME_LIST_PARAMS = (
+    "selected_fixations",
+    "selected_words",
+    "fixclass_tagged_tags",
+    "highlight_tags",
+)
 
 
 def _saccade_classes_value(value: object) -> list[str]:
@@ -361,6 +386,14 @@ class Range:
     bounds are). Without bounds the rail draws the range as given."""
 
     bounds: tuple[float, float] | None = None
+    #: Two equal ends are refused: an axis range needs a width.
+    distinct: bool = False
+
+
+def _distinct(setting: Range, pair: tuple[float, float]) -> tuple[float, float]:
+    if setting.distinct and pair[0] == pair[1]:
+        raise ValueError(f"a range needs two different ends: {pair!r}")
+    return pair
 
 
 def _whole(bounds: tuple[float | None, float | None] | None) -> bool:
@@ -484,6 +517,14 @@ _FIGURE: Mapping[str, Setting | None] = MappingProxyType(
 )
 
 
+def _tag_list(v: object) -> list[str]:
+    """A highlight's stored tags. Anything but text or a list of it is refused:
+    read as no tags, it would mark every tagged item."""
+    if not isinstance(v, (str, list, tuple, set, frozenset)):
+        raise TypeError(f"not a list of tags: {v!r}")
+    return chosen_tags(v)
+
+
 def _words(name: str, what: str) -> Choice:
     """The figure option ``name``'s menu, a link's text read as words."""
     return Choice(ff.choice(name).values, link=Spelling.WORDS, what=what)
@@ -491,7 +532,6 @@ def _words(name: str, what: str) -> Choice:
 
 #: Each comparison scanpath's own keys, A to D.
 _SIDES = ("cmp0", "cmp1", "cmp2", "cmp3")
-_BARS = ("fixation", "heatmap")
 
 
 def _settings() -> dict[str, Setting | None]:
@@ -511,11 +551,14 @@ def _settings() -> dict[str, Setting | None]:
                     "heatmap_opacity_auto",
                     "fixation_colorbar_length_auto",
                     "heatmap_colorbar_length_auto",
+                    "raw_gaze_colorbar_length_auto",
                     "show_stimulus",
                     "drift_connectors",
                     "heatmap_sigma_auto",
                     "show_title",
                     "show_caption",
+                    "show_x_axis_title",
+                    "show_y_axis_title",
                     "coordinate_grid_auto",
                     "crop_margin_auto",
                     "preproc_enabled",
@@ -567,12 +610,19 @@ def _settings() -> dict[str, Setting | None]:
             what="compare stimulus source",
             stored=Spelling.WORDS,
         ),
+        "single_eye": Choice(
+            EYE_CHOICES, link=Spelling.WORDS, what="eye", stored=Spelling.WORDS
+        ),
         "single_data_panel": Choice(
             ("Off", "Fixations", "AOIs"),
             link=Spelling.WORDS,
             what="data panel",
             stored=Spelling.WORDS,
         ),
+        # The trial summary's fields, in order; the picker drops one the
+        # dataset lacks. An empty list shows no field.
+        "trial_chip_fields": Custom(read=split_field_list),
+        "multi_n_cols": Bounded(MATCH_COLUMN_BOUNDS),
         **{f"global_saccade_color_{kind}": Color() for kind in SACCADE_CLASS_EDITABLE},
         **{
             f"global_fixclass_{c}_{part}": setting
@@ -688,6 +738,16 @@ def _settings() -> dict[str, Setting | None]:
             ("global_fixation_colorscale", "global_heatmap_colorscale"),
             Custom(check=_colorscale_value),
         ),
+        # The fixations and words picked by hand, by name.
+        **dict.fromkeys(
+            ("single_selected_fixations", "single_selected_words"),
+            Custom(read=read_names),
+        ),
+        **dict.fromkeys(
+            ("global_fixclass_tagged_tags", "global_highlight_tags"),
+            Custom(read=read_names, check=_tag_list),
+        ),
+        "global_selected_word_style": _words("selected_word_style", "word mark"),
         "single_playback_speed": Custom(check=parse_playback_speed),
         "global_heatmap_style": Choice(
             ff.choice("heatmap_style").values,
@@ -704,7 +764,7 @@ def _settings() -> dict[str, Setting | None]:
             f"global_{bar}_colorbar_orientation": _words(
                 f"{bar}_colorbar_orientation", "color bar orientation"
             )
-            for bar in _BARS
+            for bar in COLOR_BARS
         },
         "global_heatmap_metric": Choice(("duration_ms", "counts")),
         # The controls' own ranges, for numbers the figure takes unbounded.
@@ -716,11 +776,37 @@ def _settings() -> dict[str, Setting | None]:
         "global_fixation_snap_position": Bounded(SNAP_POSITION_BOUNDS),
         "global_coordinate_grid_spacing": Bounded((10.0, 5000.0)),
         "global_crop_margin": Bounded(CROP_MARGIN_BOUNDS),
-        **{f"global_{bar}_colorbar_tickfont_size": Bounded((6, 20)) for bar in _BARS},
+        **{
+            f"global_{bar}_colorbar_tickfont_size": Bounded((6, 20))
+            for bar in COLOR_BARS
+        },
         "global_marker_size_range": Range(_MARKER_BOUNDS),
         "global_marker_duration_range": Range(MARKER_DURATION_BOUNDS),
         "global_fixation_color_range": Range(),
         "global_heatmap_range": Range(),
+        # The screen view's own axis limits: absent while the axis is Auto.
+        "global_x_range": Range(distinct=True),
+        "global_y_range": Range(distinct=True),
+        # A chart axis's title (blank: the field's name), shown unless its
+        # switch is off; its ticks (a blank step lets Plotly choose) and its
+        # limits, absent while the axis fits what is drawn.
+        **dict.fromkeys(
+            (
+                "global_x_axis_title",
+                "global_y_axis_title",
+                "global_x_tick_suffix",
+                "global_y_tick_suffix",
+            ),
+            Text(),
+        ),
+        **{
+            f"global_{axis}_tick_step": Bounded(
+                TICK_STEP_BOUNDS, field=f"{axis}_tick_step", blank_ok=True
+            )
+            for axis in ("x", "y")
+        },
+        "global_chart_x_range": Range(distinct=True),
+        "global_chart_y_range": Range(distinct=True),
     }
 
 
@@ -803,6 +889,19 @@ def _wire_type(setting: Setting) -> WireType:
     return WireType.VALUE
 
 
+def _encode_list(
+    key: str, value: tuple[object, ...] | list[object]
+) -> tuple[str, str] | None:
+    """A list of values on the wire: the param that carries it and its text."""
+    names = [str(item) for item in value]
+    if key in _NAME_LIST_PARAMS:
+        return (key, write_names(names)) if names else None
+    if key in _FIELD_LIST_PARAMS:
+        fields, as_json = encode_field_list(names)
+        return f"{key}_json" if as_json else key, fields
+    return key, ",".join(names)
+
+
 @dataclass(frozen=True)
 class LinkField:
     """One setting on the wire: the option it sets, its released param, its
@@ -827,10 +926,7 @@ class LinkField:
                 )
             case WireType.VALUE | WireType.INT:
                 if isinstance(value, (tuple, list)):
-                    if key in ("word_hover_fields", "fixation_hover_fields"):
-                        fields, as_json = encode_field_list(value)
-                        return f"{key}_json" if as_json else key, fields
-                    return key, ",".join(map(str, value))
+                    return _encode_list(key, value)
                 if value == "":
                     return None
         return None if value is None else (key, str(value))
@@ -871,6 +967,7 @@ _LINK_READERS: Mapping[str, Callable[[str], object]] = MappingProxyType(
     {
         "word_hover_fields_json": json_field_list,
         "fixation_hover_fields_json": json_field_list,
+        "trial_summary_fields_json": json_field_list,
     }
 )
 
@@ -886,6 +983,7 @@ LINK_PARAMS: Mapping[str, str] = MappingProxyType(
         },
         "word_hover_fields_json": "global_word_hover_fields",
         "fixation_hover_fields_json": "global_fixation_hover_fields",
+        "trial_summary_fields_json": "trial_chip_fields",
     }
 )
 
@@ -899,7 +997,8 @@ def _read_number(setting: Bounded | Range, raw: str) -> object:
             return _parse_int(raw) if whole else _parse_finite_float(raw)
         case Range():
             whole = _whole(setting.bounds)
-            return _parse_int_range(raw) if whole else _parse_float_range(raw)
+            pair = _parse_int_range(raw) if whole else _parse_float_range(raw)
+            return _distinct(setting, pair)
 
 
 def read_text(key: str, raw: str) -> object:
@@ -965,10 +1064,10 @@ def _check_pair(setting: Range | Window, value: object) -> object:
     match setting:
         case Range(bounds=(lo, hi)):
             a, b = _bounded_number(a, lo, hi), _bounded_number(b, lo, hi)
-            return (min(a, b), max(a, b))
+            return _distinct(setting, (min(a, b), max(a, b)))
         case Range():
             a, b = _bounded_number(a, None, None), _bounded_number(b, None, None)
-            return (min(a, b), max(a, b))
+            return _distinct(setting, (min(a, b), max(a, b)))
     a, b = int(_bounded_number(a, None, None)), int(_bounded_number(b, None, None))
     return (min(a, b), max(a, b))
 

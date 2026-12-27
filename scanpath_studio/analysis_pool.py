@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import (
     Callable,
+    Mapping,
 )
 from dataclasses import dataclass
 from typing import (
@@ -28,10 +29,14 @@ from scanpath_studio.constants import (
 from scanpath_studio.icons import ICONS, md_literal
 from scanpath_studio.trial_filters_ui import (
     active_filter_items,
+    chosen_eye,
     clear_trial_filters,
+    eye_filter_item,
     format_filter_item,
     has_active_trial_filters,
+    narrow_options,
     read_trial_filters,
+    render_eye_choice,
     render_narrow_by,
     render_trial_filters,
 )
@@ -70,14 +75,24 @@ def filter_scope_line(
     The counts are the trial picker's pool against the dataset's, so the slider's
     ``n/N`` can be read as a share of the whole dataset.
     """
-    if not has_active_trial_filters():
+    eye = chosen_eye()
+    if not has_active_trial_filters() and eye is None:
         return None
     described = " · ".join(
         md_literal(format_filter_item(i))
-        for i in active_filter_items(words_all, fixations_all)
+        for i in _pool_filter_items(words_all, fixations_all, eye)
     )
     text = f"**Filtered:** {len(combos):,} of {plural(len(combos_all), 'trial')}"
     return f"{text} · {described}" if described else text
+
+
+def _pool_filter_items(
+    words_all: pd.DataFrame, fixations_all: pd.DataFrame, eye: str | None
+) -> list[dict[str, Any]]:
+    """Everything narrowing the main pool: the eye first, then the trial
+    filters (`active_filter_items`)."""
+    items = active_filter_items(words_all, fixations_all)
+    return items if eye is None else [eye_filter_item(eye), *items]
 
 
 def render_filter_scope(
@@ -118,6 +133,7 @@ def render_pool_filters(
     draw the same widgets under the same ``filter_*`` keys; only one view runs
     per rerun, so the keys never meet.
     """
+    render_eye_choice(host)
     words, fixations = pool_filter_frames(words_all, fixations_all, raw_gaze_all)
     render_narrow_by(words, fixations, raw_gaze_all, text_host=host, part_host=host)
     render_trial_filters(words, fixations, raw_gaze_all, host=host)
@@ -179,11 +195,12 @@ def data_scope_text(
     fixations_all: pd.DataFrame,
 ) -> str | None:
     """Explain an active Scanpath filter once, wherever its results are shown."""
-    if not has_active_trial_filters():
+    eye = chosen_eye()
+    if not has_active_trial_filters() and eye is None:
         return None
     described = ", ".join(
         md_literal(format_filter_item(i))
-        for i in active_filter_items(words_all, fixations_all)
+        for i in _pool_filter_items(words_all, fixations_all, eye)
     )
     count = f"{len(combos):,} of {plural(len(combos_all), 'trial')}"
     note = f"Scanpath filters include {count}."
@@ -208,6 +225,14 @@ class AnalysisPool:
     combos: pd.DataFrame
     combos_all: pd.DataFrame
 
+    def narrow_options(self, what: str) -> list[str]:
+        """The values the pool's **Narrow by** filter offers for ``what``
+        (``"participant"`` or ``"text"``), as its panel lists them."""
+        words, fixations = pool_filter_frames(
+            self.words_all, self.fixations_all, self.raw_gaze_all
+        )
+        return narrow_options(what, words, fixations)
+
 
 def render_analysis_pool_bar(
     host: DeltaGenerator,
@@ -226,7 +251,8 @@ def render_analysis_pool_bar(
     Returns what it showed — the filters and the counts — for the table recipes,
     so the file and the line on screen cannot disagree.
     """
-    active = has_active_trial_filters()
+    eye = chosen_eye()
+    active = has_active_trial_filters() or eye is not None
     words_all, fixations_all = source.words_all, source.fixations_all
     pool = {
         "trials": len(source.combos),
@@ -240,7 +266,7 @@ def render_analysis_pool_bar(
         pool["readers"],
         pool["readers_in_dataset"],
     )
-    items = active_filter_items(words_all, fixations_all) if active else []
+    items = _pool_filter_items(words_all, fixations_all, eye) if active else []
     described = " · ".join(md_literal(format_filter_item(i)) for i in items)
     text = f"**{counts}**"
     if described:
@@ -283,8 +309,18 @@ def render_analysis_pool_bar(
     return {
         "trial_filters": items,
         "pool": pool,
-        "selection": read_trial_filters().recipe,
+        "selection": _selection_with_eye(read_trial_filters().recipe, eye),
     }
+
+
+def _selection_with_eye(
+    selection: Mapping[str, object] | None, eye: str | None
+) -> Mapping[str, object]:
+    """The recipe's ``selection``, with the eye its fixations were read with.
+    An unfiltered pool records an empty selection: every reading."""
+    if eye is None:
+        return dict(selection or {})
+    return {**(selection or {}), "eye": eye}
 
 
 _POOL_POPOVER_KEY = "corpus_pool_popover"

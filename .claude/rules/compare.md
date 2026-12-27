@@ -1,6 +1,7 @@
 ---
 paths:
   - "scanpath_studio/data_source.py"
+  - "scanpath_studio/aggregation.py"
   - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/readings.py"
   - "scanpath_studio/compared_readings.py"
@@ -30,6 +31,12 @@ paths:
   placeholder) takes the raw id (`compare_meta["raw_participant"]`, the API's
   `trial_b`, the CLI's `--compare-participant`), and no table or file is
   written from the namespaced frames.
+- **Corpus Analysis' Groups stack whole datasets** (`aggregation.combine_datasets`),
+  a different rule: there the other datasets' participants *are* the qualified
+  ids, in the tables and CSVs too, beside a `dataset` column, because a
+  group mean must count two studies' `p01` as two readers. The open dataset
+  keeps its raw ids, which its metadata, annotations and trial filters key on.
+  A recipe replays the stack from the datasets' names (`compared_datasets`).
 - **Overlay and co-animation across datasets need equal canvases**
   (`experimental_setup.setups_comparable`): the app falls back to side by side,
   the API raises `IncomparableScreensError`, the CLI exits.

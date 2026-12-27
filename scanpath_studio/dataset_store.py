@@ -19,9 +19,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Generic, TypeVar
 
-from .session_keys import COMPARE_SOURCE_STATE_KEY, SAME_DATASET
+from .session_keys import (
+    COMPARE_EXTRA_SLOTS,
+    COMPARE_SOURCE_STATE_KEY,
+    SAME_DATASET,
+    compare_extra_filter_prefix,
+    compare_extra_key,
+)
 
 Session = MutableMapping[Any, Any]
 #: What one dataset's state is stored as: a mapping, empty when there is none.
@@ -33,6 +40,17 @@ PENDING_DATASET = "\x00pending"
 #: (``tabs._COMPARE_FILTER_PREFIX``) — not imported: `tabs` imports the
 #: modules that import this one.
 COMPARE_PREFIX = "cmp"
+#: Each Compare filter prefix and the session key naming the dataset its
+#: filters read: B's *Dataset B* picker, then C's and D's own.
+COMPARE_PREFIX_SOURCES = MappingProxyType(
+    {
+        COMPARE_PREFIX: COMPARE_SOURCE_STATE_KEY,
+        **{
+            compare_extra_filter_prefix(slot): compare_extra_key(slot, "dataset")
+            for slot in COMPARE_EXTRA_SLOTS
+        },
+    }
+)
 #: The Compare picker's "same dataset" answer (``data_source.THIS_DATASET``).
 COMPARE_SAME_DATASET = SAME_DATASET
 
@@ -180,14 +198,15 @@ class DatasetStore(Generic[V]):
     def compare_dataset(self, session: Session, prefix: str) -> str | None:
         """The *other* dataset the filters under key ``prefix`` read, if any.
 
-        The main pool's filters read the live state. Compare mode's scanpath B
-        (the ``cmp`` prefix) can come from another dataset, and then its
-        filters must read *that* dataset's stored value, not A's. ``None``
-        means the live state.
+        The main pool's filters read the live state. Compare mode's scanpaths
+        B, C and D (`COMPARE_PREFIX_SOURCES`) can each come from another
+        dataset, and then their filters must read *that* dataset's stored
+        value, not A's. ``None`` means the live state.
         """
-        if prefix != COMPARE_PREFIX:
+        source_key = COMPARE_PREFIX_SOURCES.get(prefix)
+        if source_key is None:
             return None
-        other = session.get(COMPARE_SOURCE_STATE_KEY)
+        other = session.get(source_key)
         if (
             not other
             or other == COMPARE_SAME_DATASET

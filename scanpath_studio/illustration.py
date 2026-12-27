@@ -75,7 +75,7 @@ def illustration_reasons(
         for flags in flag_sets
         for value in flags.values()
     ):
-        reasons.append("flagged fixations hidden")
+        reasons.append("some fixations hidden")
     windows = [
         (fix_index_range, full_fixation_range),
         (fix_index_range_b, full_fixation_range_b),

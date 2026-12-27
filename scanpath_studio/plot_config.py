@@ -21,6 +21,7 @@ from .documents import envelope
 from .figure_fields import COLORBAR_DEFAULTS
 from .figure_mode import Mode
 from .figure_style import (
+    COLOR_BARS,
     DEFAULT_CROP_MARGIN_PX,
     DEFAULT_HEATMAP_SIGMA_PX,
     DEFAULT_ORDER_FONT_SIZE,
@@ -31,6 +32,7 @@ from .figure_style import (
 from .link_names import LINK_ALIASES
 from .plots import FigureSettings, normalize_legend_layout
 from .preprocessing import DEFAULT_PREPROCESSING
+from .selection import included_selection
 from .session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_FIX_RANGES,
@@ -38,6 +40,7 @@ from .session_keys import (
     DESIGN_FLOAT_PARAMS,
     DESIGN_INT_PARAMS,
     DESIGN_TOGGLE_PARAMS,
+    SELECTION_STATE_KEYS,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_LAYOUT,
     SINGLE_COMPARE_STIMULUS,
@@ -113,10 +116,27 @@ def _editor_choices(viz: Mapping[str, Any], state: Mapping[str, Any]) -> dict[st
         "show_raw_gaze": bool(viz.get("show_raw_gaze", False)),
         "show_stimulus_image": bool(viz.get("show_stimulus_image", False)),
         "show_stimulus": bool(state.get("global_show_stimulus", True)),
+        # The master switch masks its children in the drawn figure. Retain
+        # their choices so showing the stimulus again restores both layers.
+        **{
+            name: bool(state[f"global_{name}"])
+            for name in ("show_word_labels", "show_stimulus_image")
+            if f"global_{name}" in state
+        },
         "show_title": bool(state.get("global_show_title", False)),
         "show_caption": bool(state.get("global_show_caption", False)),
         "reverse_x_axis": bool(state.get("global_reverse_x_axis", False)),
         "reverse_y_axis": bool(state.get("global_reverse_y_axis", False)),
+        # A chart axis's title as typed (blank: the field's name) and its
+        # switch, which the figure's own value folds into one.
+        **{
+            name: str(state.get(f"global_{name}") or "")
+            for name in ("x_axis_title", "y_axis_title")
+        },
+        **{
+            f"show_{name}": bool(state.get(f"global_show_{name}", True))
+            for name in ("x_axis_title", "y_axis_title")
+        },
         "coordinate_grid_auto": bool(viz.get("coordinate_grid_auto", True)),
         "coordinate_grid_spacing": float(
             state.get("global_coordinate_grid_spacing", 100.0)
@@ -182,6 +202,10 @@ def _portable_options(view: ViewRequest, choices: Mapping[str, Any]) -> dict[str
         "marker_duration_range",
         "fixation_color_range",
         "heatmap_range",
+        "x_range",
+        "y_range",
+        "chart_x_range",
+        "chart_y_range",
         "word_hover_fields",
         "fixation_hover_fields",
     ):
@@ -226,6 +250,7 @@ def build_plot_config(
             state, SINGLE_COMPARE_FIX_RANGE, "compare_full_fix_range"
         ),
         all_trials=bool(state.get("single_fix_range_all_trials")),
+        picked=included_selection(state),
         compare_styles=compare_styles,
     )
     return jsonable(
@@ -283,6 +308,7 @@ def _view_document(
     window: list[int] | None = None,
     window_b: list[int] | None = None,
     all_trials: bool = False,
+    picked: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Encode the selected readings and portable figure options for either writer."""
     selection: dict[str, Any] = {
@@ -290,6 +316,7 @@ def _view_document(
         "trial_id": view.trial,
         "fixation_window": window,
         "window_all_trials": all_trials,
+        **{name: (picked or {}).get(name) for name in SELECTION_STATE_KEYS},
     }
     if view.screen:
         selection["screen_id"] = view.screen
@@ -380,6 +407,12 @@ def render_plot_config(
             settings.get("show_stimulus_image") or settings.get("background_image")
         ),
         "show_title": bool(settings.get("title_pattern")),
+        # A hidden chart title is "", the field's own None.
+        **{name: settings.get(name) or "" for name in ("x_axis_title", "y_axis_title")},
+        **{
+            f"show_{name}": settings.get(name) != ""
+            for name in ("x_axis_title", "y_axis_title")
+        },
         "show_caption": bool(settings.get("caption_pattern")),
         "heatmap_metric": settings.get("heatmap_metric") or "counts",
         "heatmap_opacity_auto": settings.get("heatmap_opacity") is None,
@@ -405,7 +438,7 @@ def render_plot_config(
         **{
             f"{bar}_colorbar_length_auto": settings.get(f"{bar}_colorbar_length")
             is None
-            for bar in ("fixation", "heatmap")
+            for bar in COLOR_BARS
         },
     }
     for name, (flag, manual) in auto.items():
@@ -417,6 +450,7 @@ def render_plot_config(
         data_source=settings.get("data_source_label", settings.get("data_source")),
         app_version=build_info().version,
         comparison=comparison,
+        picked={name: settings.get(name) for name in SELECTION_STATE_KEYS},
         compare_styles=settings.get("compare_styles")
         if comparison is not None
         else None,

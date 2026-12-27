@@ -176,10 +176,15 @@ def test_url_bounded_state_keys_frozen():
         for kind in ("INT", "FLOAT", "INT_RANGE", "FLOAT_RANGE")
         for key in groups[kind].values()
     }
-    # Data and the playback-speed choices supply these limits at runtime.
+    # Data and the playback-speed choices supply these limits at runtime, and
+    # an axis range may reach past the screen.
     data_or_choice = {
         "global_fixation_color_range",
         "global_heatmap_range",
+        "global_x_range",
+        "global_y_range",
+        "global_chart_x_range",
+        "global_chart_y_range",
         "single_compare_fix_range",
         "single_compare2_fix_range",
         "single_compare3_fix_range",
@@ -348,6 +353,7 @@ def test_deep_link_seeds_frozen_state_keys():
         sk.COMPARE_STIMULUS_PARAM: "B",
         # The data panel reads its menu's spellings, in any case.
         "data_panel": "aois",
+        "eye": "R",
     }
     # Colours are read as `#rrggbb` only, so a placeholder is rejected.
     from scanpath_studio.settings_kinds import LINK_PARAMS, SETTINGS, Color
@@ -363,10 +369,11 @@ def test_deep_link_seeds_frozen_state_keys():
     validated["fixation_colorbar_orientation"] = "Horizontal"
     validated["heatmap_style"] = "Smoothed"
     validated["heatmap_colorbar_orientation"] = "Horizontal"
+    validated["raw_gaze_colorbar_orientation"] = "Horizontal"
     validated["gaze_history"] = "trail"
     validated["marker_size_scale"] = "linear"
     validated["order_label_position"] = "inside"
-    for category in ("short", "long", "oob", "blink"):
+    for category in ("short", "long", "oob", "blink", "flagged", "tagged"):
         validated[f"fixclass_{category}_mode"] = "Hide"
         validated[f"fixclass_{category}_symbol"] = "x"
         # B's flag modes, the same closed vocabulary.
@@ -387,10 +394,14 @@ def test_deep_link_seeds_frozen_state_keys():
             "illustration_label": "Auto",
             "palette": "Print / grayscale",
             "preproc_short_policy": "Merge",
+            "raw_gaze_color_mode": "One color",
             "saccade_color_mode": "By type",
             "saccade_render_mode": "Arc",
             "saccade_source": "Recorded",
             "saccade_style": "Dashed",
+            "selected_fixation_symbol": "square-open",
+            "selected_word_style": "Underline",
+            "y_axis_title_position": "above",
         }
     )
     # A per-scanpath line style is the selectbox's own label.
@@ -439,6 +450,7 @@ def _share_query_app():
 
     from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
     from scanpath_studio.session_keys import (
+        SELECTION_STATE_KEYS,
         SHARE_FLOAT_PARAMS,
         SHARE_FLOAT_RANGE_PARAMS,
         SHARE_INT_PARAMS,
@@ -470,6 +482,8 @@ def _share_query_app():
         "compare": {"participant_id": "p2", "trial_id": "t2"},
     }
     st.session_state[SINGLE_ANIMATE] = True
+    for picked in SELECTION_STATE_KEYS.values():
+        st.session_state[picked] = ["2"]
 
     query, caveats = _build_share_query(ONESTOP_REGIME_CHOICES["ordinary"])
     st.session_state["_query"] = query
@@ -584,6 +598,7 @@ def _restore_config_app():
             "heatmap_metric": "duration_ms",
             "show_fixation_colorbar": True,
             "show_heatmap_colorbar": True,
+            "show_raw_gaze_colorbar": True,
             "fixation_colorscale": "Blues",
             "heatmap_colorscale": "Greens",
             "fixation_range": [0, 1],
@@ -620,6 +635,9 @@ def _restore_config_app():
             "heatmap_colorbar_orientation": "Horizontal",
             "heatmap_colorbar_tickangle": -10,
             "heatmap_colorbar_tickfont_size": 14,
+            "raw_gaze_colorbar_orientation": "Horizontal",
+            "raw_gaze_colorbar_tickangle": 20,
+            "raw_gaze_colorbar_tickfont_size": 11,
         },
         "sizing": {
             "marker_size_range": [4, 10],
@@ -640,6 +658,10 @@ def _restore_config_app():
             "gaze_hold": True,
             "gaze_fade": True,
             "highlight_current_word": True,
+            "trail_fixations": True,
+            "trail_length": 5,
+            "estimate_onsets": True,
+            "fixation_gap_ms": 30,
         },
         # Figure → Legends: every legend, as the writer saves them.
         "legends": {
@@ -673,12 +695,26 @@ def _restore_config_app():
             "coordinate_grid_spacing": 250.0,
             "crop_margin_auto": False,
             "crop_margin_px": 40.0,
+            "x_range": [100.0, 900.0],
+            "y_range": [50.0, 600.0],
+            "x_axis_title": "Time",
+            "show_x_axis_title": True,
+            "x_tick_step": 1.0,
+            "x_tick_suffix": " s",
+            "chart_x_range": [0.0, 3.0],
+            "y_axis_title": "Position (px)",
+            "show_y_axis_title": True,
+            "y_axis_title_position": "above",
+            "y_tick_step": 200.0,
+            "y_tick_suffix": "",
+            "chart_y_range": [300.0, 900.0],
         },
         "text": {
             "scale_text_to_boxes": True,
             "line_spacing": 3.0,
             "font_family": "Arial",
             "text_color": "#010203",
+            "font_color": "#111111",
             "redact_text": True,
         },
         "highlighting": {
@@ -689,12 +725,19 @@ def _restore_config_app():
                 "long": flag,
                 "oob": flag,
                 "blink": flag,
+                "flagged": flag,
+                "tagged": {**flag, "tags": ["Target"]},
             },
+            "highlight_tags": ["Review"],
             "highlight_text_color": "#123456",
             # Deliberately NOT a BACKGROUND_PRESETS value, so the custom-colour
             # branch runs and both background keys are exercised.
             "background_color": "#abcdef",
             "span_border_color": "#000000",
+            "selected_fixation_symbol": "square-open",
+            "selected_fixation_color": "#009e73",
+            "selected_word_style": "Underline",
+            "selected_word_color": "#009e73",
         },
         "labels": {
             "show_title": True,
@@ -704,6 +747,7 @@ def _restore_config_app():
         },
         # Raw gaze's own style (`available`/`points` are read-only).
         "raw_gaze": {
+            "color_mode": "One color",
             "color": "#445566",
             "marker_size": 6.0,
             "opacity": 0.4,
@@ -725,6 +769,8 @@ def _restore_config_app():
                     "long": {"mode": "Highlight", "threshold_ms": 900},
                     "oob": {"mode": "Hide"},
                     "blink": {"mode": "Off"},
+                    "flagged": {"mode": "Hide"},
+                    "tagged": {"mode": "Highlight"},
                 },
                 "saccade_classes": ["forward", "regression"],
             },
@@ -737,6 +783,8 @@ def _restore_config_app():
                         "long": {"mode": "Highlight", "threshold_ms": 900},
                         "oob": {"mode": "Hide"},
                         "blink": {"mode": "Off"},
+                        "flagged": {"mode": "Hide"},
+                        "tagged": {"mode": "Highlight"},
                     },
                     "saccade_classes": ["forward"],
                 }
@@ -752,6 +800,8 @@ def _restore_config_app():
             "trial_id": "t1",
             "fixation_window": [2, 4],
             "window_all_trials": False,
+            "selected_fixations": ["2"],
+            "selected_words": ["3"],
             # Scanpaths B, C and D, each with a screen.
             "compared": [
                 {
@@ -793,7 +843,7 @@ def _restore_config_app():
             "coordinate_grid_font_size": 12,
             **{
                 f"{bar}_colorbar_{name}": value
-                for bar in ("fixation", "heatmap")
+                for bar in ("fixation", "heatmap", "raw_gaze")
                 for name, value in (
                     ("thickness", 20),
                     ("length_auto", False),
@@ -1046,9 +1096,12 @@ def test_corpus_bookmark_keys_and_sections_frozen():
         "corpus_subtab",
         "corpus_group_by",
         "corpus_measure",
+        "corpus_spread",
+        "corpus_characteristic",
     }
     assert tuple(sk.CorpusSection) == (
         "Overview",
+        "Text characteristics",
         "Per text",
         "Per sentence",
         "Per participant",

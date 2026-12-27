@@ -26,8 +26,8 @@ from scanpath_studio import (
     data_source,
     dataset_registry,
     dataset_setup,
-    datasets,
     loading,
+    potec,
     progress,
     tabs,
     trial_picker,
@@ -292,7 +292,7 @@ def test_a_filter_changes_default_filters_report_on_a_miss():
 
 def test_compares_second_dataset_reports_on_a_miss():
     # The Corpus view computes no measures, so it has no miss to report.
-    data_source._comparison_frames.clear()
+    data_source.clear_shared_frames()
     assert _reports_on_a_miss(
         lambda: data_source._comparison_frames(data_source.Synthetic())
     )
@@ -370,22 +370,18 @@ def test_the_missing_corpus_notice_stays_above_the_view(at, monkeypatch):
     inside the reserved area it has to go in there too, or it lands below the
     whole page."""
 
-    def _notice():
-        import streamlit as st
-
-        st.markdown("missing-corpus-notice")
-
     def _view(*_args, **_kwargs):
         import streamlit as st
 
         st.markdown("scanpath-view-body")
 
-    monkeypatch.setattr(app, "_render_dataset_unavailable", _notice)
+    _loading_an_unavailable_corpus(monkeypatch)
     monkeypatch.setattr(app, "render_single_trial_tab", _view)
     at.run()
     assert not at.exception, at.exception
     order = [m.value for m in at.markdown]
-    assert order.index("missing-corpus-notice") < order.index("scanpath-view-body")
+    notice = next(i for i, text in enumerate(order) if "A corpus" in text)
+    assert notice < order.index("scanpath-view-body")
 
 
 @pytest.mark.parametrize(
@@ -480,7 +476,7 @@ def test_the_editors_download_releases_the_page_first(at, monkeypatch, tmp_path)
         raise OSError("offline")  # the run carries on, no rerun
 
     monkeypatch.setattr(loading, "DELAY_S", 0)
-    monkeypatch.setattr(datasets, "download_potec", _download)
+    monkeypatch.setattr(potec, "download_potec", _download)
     at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
     at.session_state["public_dataset_choice"] = "PoTeC — Potsdam Textbook Corpus"
     at.session_state["potec_dir"] = str(tmp_path)  # empty dir → not present yet
@@ -632,22 +628,16 @@ def test_the_views_blocks_keep_their_place_when_a_notice_comes_and_goes(
     the view's own blocks inside `sps_view`, so today it shifts them too — the
     plot/rail columns block would land on the wrong slot and inherit its
     children."""
-    calls = {"n": 0}
-
-    def _unavailable_once():
-        import streamlit as st
-
-        calls["n"] += 1
-        if calls["n"] == 1:
-            st.warning("gone after this run")
-
-    monkeypatch.setattr(app, "_render_dataset_unavailable", _unavailable_once)
-    at.run()
+    with monkeypatch.context() as missing:
+        _loading_an_unavailable_corpus(missing)
+        at.run()
     assert not at.exception, at.exception
+    assert "A corpus" in _markdown(at)
     view_area = at.main.children[_child_index(at.main, loading.VIEW_AREA_KEY)]
     index_before = _child_index(view_area, "scanpath_rail")
     at.run()
     assert not at.exception, at.exception
+    assert "A corpus" not in _markdown(at)
     view_area = at.main.children[_child_index(at.main, loading.VIEW_AREA_KEY)]
     index_after = _child_index(view_area, "scanpath_rail")
     assert index_after == index_before

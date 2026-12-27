@@ -26,6 +26,7 @@ from scanpath_studio.plots import (
     animation_timeline_summary,
     build_critical_span_overlay,
     build_word_boxes,
+    heatmap_style_opacity,
     make_comparison_figure,
     make_scanpath_animation,
     make_scanpath_figure,
@@ -377,7 +378,93 @@ class TestHeatmapNormalization:
         )
         heat = [t for t in fig.data if t.name == "Fixation heatmap"]
         assert heat and isinstance(heat[0], go.Heatmap)
-        assert heat[0].colorbar.title.text.endswith("(log)")
+        (bar,) = [t for t in fig.data if t.name == "Fixation heatmap colorbar"]
+        assert bar.marker.colorbar.title.text.endswith("(log)")
+        assert (bar.marker.cmin, bar.marker.cmax) == (heat[0].zmin, heat[0].zmax)
+        # One fixation in every cell: the one value is mid-scale and labelled.
+        assert bar.marker.colorbar.ticktext == ("1",)
+        # The grid draws no second bar in the colours of an opaque heatmap.
+        assert heat[0].showscale is False
+
+    @pytest.mark.parametrize(
+        ("background", "paper"),
+        [
+            (None, (255, 255, 255)),
+            ("#223344", (34, 51, 68)),
+            ("black", (0, 0, 0)),
+            ("rgba(0,0,0,0)", (255, 255, 255)),
+            ("rgba(0, 0, 0, 0.2)", (204, 204, 204)),
+            ("#00000000", (255, 255, 255)),
+            ("hsl(0, 100%, 50%)", (255, 0, 0)),
+            ("hsla(0, 100%, 50%, 1)", (255, 0, 0)),
+            ("rgba(10,20,30)", (10, 20, 30)),
+            ("rgba(0,0,0,5)", (0, 0, 0)),
+        ],
+    )
+    @pytest.mark.parametrize("opacity", [None, 0.2, 1.0])
+    @pytest.mark.parametrize("style", ["Word boxes", "Density", "Smoothed"])
+    def test_the_colorbar_shows_the_heatmaps_colours_as_drawn(
+        self,
+        normalized_words_df,
+        normalized_fixations_df,
+        style,
+        opacity,
+        background,
+        paper,
+    ):
+        """Each colour on the bar is the heatmap's own, seen through its opacity
+        over the background, so a word or cell is read off the bar as it looks."""
+        from plotly.colors import sample_colorscale, unlabel_rgb
+
+        words = normalized_words_df
+        fig = make_scanpath_figure(
+            words.iloc[0:0] if style == "Density" else words,
+            normalized_fixations_df,
+            **_scanpath_kwargs(
+                show_heatmap=True,
+                heatmap_style="Smoothed" if style == "Smoothed" else "Word boxes",
+                heatmap_metric="duration_ms",
+                heatmap_opacity=opacity,
+                heatmap_colorscale="Blues",
+                background_color=background,
+                show_heatmap_colorbar=True,
+            ),
+        )
+        (bar,) = [t for t in fig.data if str(t.name).endswith("heatmap colorbar")]
+        if style == "Word boxes":
+            drawn = next(
+                s for s in fig.layout.shapes if s.name == "__sps_layer:heatmap"
+            )
+            shown = drawn.opacity
+        else:
+            shown = next(t for t in fig.data if isinstance(t, go.Heatmap)).opacity
+        assert shown == heatmap_style_opacity(style, opacity)
+        places = [0, 0.3, 0.5, 0.8, 1]
+        full = sample_colorscale("Blues", places)
+        on_bar = sample_colorscale([list(s) for s in bar.marker.colorscale], places)
+        for own, seen in zip(full, on_bar, strict=True):
+            mixed = [
+                shown * front + (1 - shown) * back
+                for front, back in zip(unlabel_rgb(own), paper, strict=True)
+            ]
+            assert unlabel_rgb(seen) == pytest.approx(mixed, abs=1)
+
+    def test_a_smoothed_heatmap_and_its_bar_share_one_range(
+        self, normalized_words_df, normalized_fixations_df
+    ):
+        fig = make_scanpath_figure(
+            normalized_words_df,
+            normalized_fixations_df,
+            **_scanpath_kwargs(
+                show_heatmap=True,
+                heatmap_style="Smoothed",
+                show_heatmap_colorbar=True,
+            ),
+        )
+        (heat,) = [t for t in fig.data if isinstance(t, go.Heatmap)]
+        (bar,) = [t for t in fig.data if t.name == "Fixation heatmap colorbar"]
+        assert heat.zmin == bar.marker.cmin == 0
+        assert heat.zmax == bar.marker.cmax == np.nanmax(heat.z)
 
     def test_word_box_range_endpoints_transform_with_values(self):
         # The core contract: under Log the raw-unit heatmap_range keeps its
@@ -669,6 +756,43 @@ class TestLinearReadingView:
         arc_top, arc_apex = top_and_apex("Arc")
         assert arc_apex >= arc_top  # apex sits inside the view (not clipped)
         assert arc_top < straight_top  # Arc reserved extra headroom above
+
+    def test_arc_headroom_counts_only_saccades_inside_a_set_window(self):
+        # A window on the bottom line: its own saccade arches above the
+        # window's top, so the window grows a little; the wide saccade along
+        # the top line is outside it and must not stretch the window further.
+        words = pd.DataFrame(
+            {
+                "participant_id": ["p1"] * 4,
+                "trial_id": ["t1"] * 4,
+                "word_id": [1, 2, 3, 4],
+                "text": ["a", "b", "c", "d"],
+                "x": [100, 900, 100, 250],
+                "y": [50, 50, 300, 300],
+                "width": [80, 80, 80, 80],
+                "height": [40, 40, 40, 40],
+            }
+        )
+        fix = pd.DataFrame(
+            {
+                "participant_id": ["p1"] * 4,
+                "trial_id": ["t1"] * 4,
+                "x": [140.0, 940.0, 110.0, 290.0],
+                "y": [70.0, 70.0, 320.0, 320.0],
+                "duration_ms": [200.0] * 4,
+                "timestamp_ms": [0, 100, 200, 300],
+                "order_in_trial": [1, 2, 3, 4],
+            }
+        )
+        fig = make_scanpath_figure(
+            words,
+            fix,
+            **self._kwargs(
+                saccade_render_mode="Arc", x_range=(80.0, 300.0), y_range=(300.0, 360.0)
+            ),
+        )
+        top = min(fig.layout.yaxis.range)
+        assert 250 < top < 300
 
     def test_arc_mode_works_with_by_type_colouring(self):
         words, fix = self._trial()
@@ -3242,7 +3366,11 @@ class TestNonFiniteValues:
                 **self._SETTINGS,
             )
         anim = make_scanpath_animation(
-            words, fixations, fixations_b=fixations, **self._SETTINGS
+            words,
+            fixations,
+            fixations_b=fixations,
+            estimate_onsets=True,
+            **self._SETTINGS,
         )
         assert anim.frames
         both_words = pd.concat([words, words.assign(participant_id="q")])

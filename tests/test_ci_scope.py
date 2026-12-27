@@ -143,3 +143,12 @@ def test_a_commit_that_is_not_a_merge_runs_everything(tmp_path):
     (tmp_path / "README.md").write_text("# New\n")
     _git(tmp_path, "commit", "-qam", "docs")
     assert ci_scope.changed_paths(tmp_path) == []
+
+
+def test_markdown_test_imports_are_transitive(tmp_path):
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "reader.py").write_text('PAGE = "guide.md"')
+    (tests / "helper.py").write_text("from .reader import PAGE")
+    (tests / "test_guide.py").write_text("from tests import helper")
+    assert ci_scope.markdown_tests(tmp_path) == ["tests/test_guide.py"]

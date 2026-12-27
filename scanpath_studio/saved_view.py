@@ -23,7 +23,7 @@ from .constants import (
     BUILTIN_SHOWN_NAMES,
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
-    builtin_token,
+    builtin_source,
     preprocessing_enabled,
 )
 from .figure_defaults import expand_palette
@@ -43,6 +43,7 @@ from .figure_fields import (
 )
 from .figure_mode import Mode
 from .multipart import DatasetCanvas
+from .session_keys import SELECTION_STATE_KEYS
 from .settings_document import PORTABLE_FIELDS, read_document, with_demo_screen
 from .view_request import Comparison, ViewRequest
 
@@ -156,6 +157,16 @@ class SavedView(ViewRequest):
             if same_reading or self.editor_canvas is None
             else replace(self, canvas=self.editor_canvas)
         )
+        if not same_reading:
+            # The items picked by hand belong to the reading the file was saved on.
+            view = replace(
+                view,
+                settings={
+                    name: value
+                    for name, value in view.settings.items()
+                    if name not in SELECTION_STATE_KEYS
+                },
+            )
         view = view._with_extra_labels(words, fixations)
         patterns = {
             name: pattern
@@ -197,7 +208,7 @@ class SavedView(ViewRequest):
         text = {
             name: render_pattern(pattern, fields) for name, pattern in patterns.items()
         }
-        options = self.settings.copy()
+        options = view.settings.copy()
         if self.image_alignment and options.get("show_stimulus_image"):
             self._place_pages(options, page_words, page_fix, word_rows, fix_rows)
         return replace(view, settings=options, **text)
@@ -354,7 +365,7 @@ class _SavedDatasets:
     """How the dataset names in a settings file read here.
 
     A file names a built-in source by its token or by the name the app showed
-    when it was saved (`constants.builtin_token`). A dataset saved on this
+    when it was saved (`constants.builtin_source`). A dataset saved on this
     computer under that name is the user's own, and then the name means it:
     ``own`` holds the names their datasets are listed under.
     """
@@ -376,18 +387,19 @@ class _SavedDatasets:
 
     def is_demo(self, name: object) -> bool:
         """Whether ``name`` is the sample data."""
-        return builtin_token(name, lambda: self.own) == DEMO_CHOICE
+        return builtin_source(name, lambda: self.own) == DEMO_CHOICE
 
     def is_example(self, name: object) -> bool:
         """Whether ``name`` is the example study."""
-        return builtin_token(name, lambda: self.own) == EXAMPLE_CHOICE
+        return builtin_source(name, lambda: self.own) == EXAMPLE_CHOICE
 
     def shown(self, name: object) -> str:
         """``name`` as the app lists that dataset now: a built-in source's
         token or earlier shown name becomes its `BUILTIN_SHOWN_NAMES` entry,
         so ``{dataset_name}`` expands as it does in the app."""
         text = str(name or "")
-        return BUILTIN_SHOWN_NAMES.get(builtin_token(text, lambda: self.own), text)
+        source = builtin_source(text, lambda: self.own)
+        return text if source is None else BUILTIN_SHOWN_NAMES[source]
 
 
 def _saved_target(
@@ -637,6 +649,13 @@ def _saved_options(
     ):
         if key in allowed and options.get(auto) is True:
             result[key] = None
+    # A chart axis's title is typed text (blank: the field's name) behind its
+    # own switch; the builder takes "" for a hidden title and None for the
+    # field's name.
+    for key in ("x_axis_title", "y_axis_title"):
+        if key in allowed and (key in result or f"show_{key}" in options):
+            shown = options.get(f"show_{key}", True) is not False
+            result[key] = (result.get(key) or None) if shown else ""
     if not options.get("show_stimulus", True):
         result.update(show_word_labels=False, show_stimulus_image=False)
     result.update(
@@ -651,6 +670,18 @@ def _saved_options(
     if not result.get("illustration_reasons"):
         result.pop("illustration_reasons", None)
     return result
+
+
+def _saved_picked(selection: Mapping[str, object], mode: Mode) -> dict[str, Any]:
+    """The fixations and words picked in the saved reading, which only its
+    still figure marks."""
+    if mode is not Mode.STATIC:
+        return {}
+    return {
+        name: _saved_field(name, selection[name])
+        for name in SELECTION_STATE_KEYS
+        if selection.get(name)
+    }
 
 
 def read_view(
@@ -786,7 +817,10 @@ def read_view(
             if key in options and options[key] != default
         },
         mode=mode,
-        settings=_saved_options(options, mode, styles),
+        settings={
+            **_saved_options(options, mode, styles),
+            **_saved_picked(selection, mode),
+        },
         participant=str(selection.get("participant_id", "")),
         trial=str(selection.get("trial_id", "")),
         screen=screen,

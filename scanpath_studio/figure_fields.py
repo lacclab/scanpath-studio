@@ -29,10 +29,12 @@ from .figure_style import (
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_FIXATION_COLORSCALE,
+    DEFAULT_FIXATION_GAP_MS,
     DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
     DEFAULT_FIXATION_SYMBOL,
+    DEFAULT_FONT_COLOR,
     DEFAULT_GRID_FONT_SIZE,
     DEFAULT_GROW_START,
     DEFAULT_HEATMAP_COLORSCALE,
@@ -47,9 +49,15 @@ from .figure_style import (
     DEFAULT_SACCADE_ARROW_SIZE,
     DEFAULT_SACCADE_OPACITY,
     DEFAULT_SACCADE_WIDTH,
+    DEFAULT_SELECTED_WORD_STYLE,
+    DEFAULT_SELECTION_COLOR,
+    DEFAULT_SELECTION_SYMBOL,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
+    FIXATION_FLAG_MARKERS,
+    FIXATION_GAP_BOUNDS,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
@@ -58,20 +66,26 @@ from .figure_style import (
     HIGHLIGHTED_TEXT_COLOR,
     MARKER_SIZE_SCALES,
     ORDER_LABEL_POSITIONS,
+    RAW_GAZE_COLOR_MODES,
     SACCADE_ARROW_SIZE_BOUNDS,
     SACCADE_COLOR,
     SACCADE_COLOR_MODES,
     SACCADE_DASH_OPTIONS,
     SACCADE_SOURCES,
     SACCADE_WIDTH_BOUNDS,
+    SELECTED_WORD_STYLES,
+    TICK_STEP_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
+    TRAIL_LENGTH_BOUNDS,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
     WORD_LABEL_COLOR,
+    Y_TITLE_POSITIONS,
 )
+from .selection import picked_names
 
 
 @dataclass(frozen=True)
@@ -100,6 +114,22 @@ class FigureSettings:
     #: view always draws the stimulus as it was shown.
     reverse_x_axis: bool = False
     reverse_y_axis: bool = False
+    #: A chart axis's title (``None`` names the axis's field, ``""`` hides
+    #: it), the distance between two ticks in the axis's units (``None`` lets
+    #: Plotly choose), the text after each tick label (``" s"``) and the
+    #: axis's limits in its units (``None`` fits what is drawn; a reversed
+    #: axis keeps running high to low between them). Chart axes only.
+    x_axis_title: str | None = None
+    x_tick_step: float | None = None
+    x_tick_suffix: str = ""
+    chart_x_range: tuple[float, float] | None = None
+    y_axis_title: str | None = None
+    #: The y title rotated beside the tick labels (``"side"``) or as one line
+    #: above the plot, left-aligned over them (``"above"``).
+    y_axis_title_position: str = "side"
+    y_tick_step: float | None = None
+    y_tick_suffix: str = ""
+    chart_y_range: tuple[float, float] | None = None
     show_words: bool = True
     #: The word boxes' outline colour at ``word_box_line_opacity``, and their
     #: fill — a colour drawn at ``word_box_fill_opacity``. A comparison outlines
@@ -168,12 +198,25 @@ class FigureSettings:
     fixation_colorscale: str = DEFAULT_FIXATION_COLORSCALE
     heatmap_colorscale: str = DEFAULT_HEATMAP_COLORSCALE
     show_raw_gaze: bool = False
+    #: "By time" falls back to ``raw_gaze_color`` for samples with neither a
+    #: clock nor an order.
+    raw_gaze_color_mode: str = "By time"
     raw_gaze_color: str = "#888888"
     raw_gaze_marker_size: float = 4.0
     raw_gaze_opacity: float = 0.6
     show_raw_gaze_legend: bool = False
+    #: The colour bar of samples coloured "By time", which a plot with a time
+    #: or sample axis leaves out.
+    show_raw_gaze_colorbar: bool = True
+    raw_gaze_colorbar_orientation: str = "Vertical"
+    raw_gaze_colorbar_tickangle: int = 0
+    raw_gaze_colorbar_tickfont_size: int = 12
+    raw_gaze_colorbar_thickness: int = DEFAULT_COLORBAR_THICKNESS
+    raw_gaze_colorbar_length: float | None = None
     critical_span_style: str = "Mark text"
     highlight_column: str | None = None
+    #: The tags ``highlight_column="annotation_tags"`` marks; none is any tag.
+    highlight_tags: Sequence[str] | None = None
     saccade_color: str = SACCADE_COLOR
     saccade_style: str = "solid"
     saccade_width: float = DEFAULT_SACCADE_WIDTH
@@ -220,12 +263,24 @@ class FigureSettings:
     #: carries the layout of the text but none of its words.
     redact_text: bool = False
     background_color: str | None = None
+    #: The figure's own text: a chart's axis titles and tick labels, legends
+    #: and colour bars. Word labels, fixation numbers and the coordinate grid
+    #: keep their own colours.
+    font_color: str = DEFAULT_FONT_COLOR
     color_by_line: bool = False
     fixation_flags: dict[str, dict[str, object]] | None = None
     #: Scanpath B's own flags in a co-animation (Animate + Compare);
     #: ``None`` gives B the same ``fixation_flags`` as A.
     fixation_flags_b: dict[str, dict[str, object]] | None = None
     span_border_color: str = "#000000"
+    #: The fixations and words picked by hand (`selection`), marked on the
+    #: still figure in a style of their own.
+    selected_fixations: Sequence[str] | None = None
+    selected_fixation_symbol: str = DEFAULT_SELECTION_SYMBOL
+    selected_fixation_color: str = DEFAULT_SELECTION_COLOR
+    selected_words: Sequence[str] | None = None
+    selected_word_style: str = DEFAULT_SELECTED_WORD_STYLE
+    selected_word_color: str = DEFAULT_SELECTION_COLOR
     line_spacing: float = DEFAULT_LINE_SPACING
     scale_text_to_boxes: bool = True
     background_image: str | None = None
@@ -244,6 +299,12 @@ class FigureSettings:
     #: cropped to it (``fit_to_monitor`` off). ``None`` is the automatic one:
     #: 5% of the data's extent on each axis, at least ``CANVAS_PAD_MIN_PX``.
     crop_margin: float | None = None
+    #: The screen view's axis limits, in screen px: ``(left, right)`` and
+    #: ``(top, bottom)``. Either replaces that axis's range, whether the view
+    #: shows the full screen or crops to the data; ``None`` leaves it to them.
+    #: Chart axes (another ``x_field`` / ``y_field``) ignore both.
+    x_range: tuple[float, float] | None = None
+    y_range: tuple[float, float] | None = None
     #: The static figure's border round the plot area.
     show_plot_frame: bool = True
     plot_frame_color: str = DEFAULT_PLOT_FRAME_COLOR
@@ -286,6 +347,17 @@ class FigureSettings:
     grow_start: float = DEFAULT_GROW_START
     #: The share of its opacity a faded fixation, number or saccade keeps.
     fade_opacity: float = DEFAULT_FADE_OPACITY
+    #: Replay only: of the fixations before the current one, only the last
+    #: ``trail_length`` stay drawn, with their numbers and the saccades
+    #: between them; the older ones disappear.
+    trail_fixations: bool = False
+    trail_length: int = DEFAULT_TRAIL_LENGTH
+    #: Replay only: play fixations without a recorded start time at an
+    #: estimated one. Off, a reading that lacks any is not replayed.
+    estimate_onsets: bool = False
+    #: Replay only: the pause between two fixations when the data records no
+    #: start time to place them by. Recorded start times never move.
+    fixation_gap_ms: int = DEFAULT_FIXATION_GAP_MS
     label_a: str = "Scanpath A"
     label_b: str = "Scanpath B"
     show_legend: bool = False
@@ -480,11 +552,17 @@ class Pair(_Field):
 
     #: A command line takes whole numbers only.
     integer: bool = False
+    #: Two different finite numbers, read as a ``(low, high)`` pair of floats
+    #: in whichever order they are given.
+    ordered: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
 class Many(_Field):
-    """A list of names."""
+    """A list of names. ``picked``: of fixations or words picked by hand
+    (`selection.picked_names`)."""
+
+    picked: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -508,9 +586,58 @@ _GROW_START = (0.05, 1.0)
 _COLORBAR_ORIENTATIONS = ("Vertical", "Horizontal")
 
 
+def _chart_axis_text(axis: str, direction: str) -> tuple[Field, ...]:
+    """A chart axis's title, ticks and limits (``axis`` ``"x"`` or ``"y"``)."""
+    chart = f"a static chart's {direction} axis"
+    position = (
+        (
+            Choice(
+                "y_axis_title_position",
+                values=Y_TITLE_POSITIONS,
+                views=STILL,
+                help=f"The title of {chart}: rotated beside the tick labels "
+                "(side, default) or as one line above the plot (above).",
+            ),
+        )
+        if axis == "y"
+        else ()
+    )
+    return (
+        Text(
+            f"{axis}_axis_title",
+            views=STILL,
+            help=f"The title of {chart}, instead of its field's name ('' hides it).",
+            metavar="TEXT",
+        ),
+        *position,
+        Number(
+            f"{axis}_tick_step",
+            bounds=TICK_STEP_BOUNDS,
+            views=STILL,
+            help=f"The distance between two ticks on {chart}, in the axis's "
+            "units (default: automatic).",
+            metavar="STEP",
+        ),
+        Text(
+            f"{axis}_tick_suffix",
+            views=STILL,
+            help=f"Text after each tick label on {chart}, e.g. ' s'.",
+            metavar="TEXT",
+        ),
+        Pair(
+            f"chart_{axis}_range",
+            ordered=True,
+            views=STILL,
+            help=f"Show {chart} from LOW to HIGH, in the axis's units, instead "
+            "of fitting what is drawn.",
+            metavar=("LOW", "HIGH"),
+        ),
+    )
+
+
 def _colorbar_style(bar: str, views: frozenset[Mode]) -> tuple[Field, ...]:
-    """The fixations' (``bar="fixation"``) or the heatmap's colour bar style."""
-    title = f"{bar.capitalize()} color bar:"
+    """The style of one of the `COLOR_BARS`."""
+    title = f"{bar.replace('_', ' ').capitalize()} color bar:"
     return (
         Choice(
             f"{bar}_colorbar_orientation",
@@ -565,7 +692,9 @@ FIELDS: tuple[Field, ...] = (
         help="Horizontal axis of the static chart (default: x). Choose a numeric "
         "fixation field, @elapsed_seconds from the first recorded fixation, or a "
         "raw sample field such as timestamp_ms, sample_index, pupil_area or "
-        "pupil_diameter.",
+        "pupil_diameter. word_id places both fixations and raw samples by word "
+        "number: a raw sample, or a fixation without a Word ID, is on the word "
+        "whose box it falls in.",
         metavar="FIELD",
     ),
     Column(
@@ -585,6 +714,8 @@ FIELDS: tuple[Field, ...] = (
         views=STILL,
         help="Reverse the vertical axis of a static chart.",
     ),
+    *_chart_axis_text("x", "horizontal"),
+    *_chart_axis_text("y", "vertical"),
     Switch("show_words", help="Draw the word boxes."),
     Color(
         "word_box_color",
@@ -741,11 +872,21 @@ FIELDS: tuple[Field, ...] = (
         metavar="NAME",
     ),
     Switch("show_raw_gaze"),
+    Choice(
+        "raw_gaze_color_mode",
+        values=RAW_GAZE_COLOR_MODES,
+        aliases={"time": "By time", "one": "One color"},
+        views=ONE_SCANPATH,
+        help="Color raw gaze samples by recorded time (sample order without "
+        "timestamps), or all in --raw-gaze-color (default: by-time). In a "
+        "comparison, each scanpath's samples are drawn in its color instead.",
+    ),
     Color(
         "raw_gaze_color",
-        views=STATIC_ONLY,
-        help="Raw gaze sample color (default: #888888). In a comparison, each "
-        "scanpath's samples are drawn in its color instead.",
+        views=ONE_SCANPATH,
+        help="Raw gaze sample color for --raw-gaze-color-mode one-color, and for "
+        "samples with neither timestamps nor an order (default: #888888). In a "
+        "comparison, each scanpath's samples are drawn in its color instead.",
         metavar="COLOR",
     ),
     Number(
@@ -765,6 +906,12 @@ FIELDS: tuple[Field, ...] = (
         views=ONE_SCANPATH,
         help="Name the raw gaze samples in the legend (default: off).",
     ),
+    Switch(
+        "show_raw_gaze_colorbar",
+        views=ONE_SCANPATH,
+        help="Draw the color bar of raw gaze samples colored by time.",
+    ),
+    *_colorbar_style("raw_gaze", ONE_SCANPATH),
     Choice(
         "critical_span_style",
         values=("Mark text", "Mark border", "Underline", "None"),
@@ -773,6 +920,11 @@ FIELDS: tuple[Field, ...] = (
         "none hides the marks (default: mark-text).",
     ),
     Column("highlight_column"),
+    Many(
+        "highlight_tags",
+        help="With --highlight-column annotation_tags, mark only the words with "
+        "one of these tags: Target,Review (default: any tag).",
+    ),
     Color(
         "saccade_color",
         views=ONE_SCANPATH,
@@ -926,6 +1078,13 @@ FIELDS: tuple[Field, ...] = (
         help="Plot background color (default: #ffffff).",
         metavar="COLOR",
     ),
+    Color(
+        "font_color",
+        help="Color of the figure's own text: a chart's axis titles and tick "
+        "labels, legends and color bars "
+        f"(default: {DEFAULT_FONT_COLOR}, with black legends).",
+        metavar="COLOR",
+    ),
     Switch(
         "color_by_line",
         help="Color each fixation by the text line it lands on, with the lines "
@@ -936,6 +1095,48 @@ FIELDS: tuple[Field, ...] = (
     Color(
         "span_border_color",
         help="Box color under --critical-span-style mark-border (default: #000000).",
+        metavar="COLOR",
+    ),
+    Many(
+        "selected_fixations",
+        views=STATIC_ONLY,
+        picked=True,
+        help="Mark these fixations, named by their index in the trial: "
+        "26,33 marks the 26th and the 33rd. In a trial that repeats an index, "
+        "26:2 is the second fixation 26.",
+    ),
+    Choice(
+        "selected_fixation_symbol",
+        views=STATIC_ONLY,
+        values=tuple(FIXATION_FLAG_MARKERS),
+        help="Shape drawn around the --selected-fixations; x and star are drawn on "
+        f"their centers (default: {DEFAULT_SELECTION_SYMBOL}).",
+    ),
+    Color(
+        "selected_fixation_color",
+        views=STATIC_ONLY,
+        help="Color of the --selected-fixations' marks "
+        f"(default: {DEFAULT_SELECTION_COLOR}).",
+        metavar="COLOR",
+    ),
+    Many(
+        "selected_words",
+        views=STATIC_ONLY,
+        picked=True,
+        help="Mark these words, named by their Word ID: 2,4.",
+    ),
+    Choice(
+        "selected_word_style",
+        views=STATIC_ONLY,
+        values=SELECTED_WORD_STYLES,
+        help="How the --selected-words are marked: shade-box tints and outlines "
+        "their boxes, mark-text recolors them, mark-border outlines their boxes, "
+        "underline draws a line under them (default: shade-box).",
+    ),
+    Color(
+        "selected_word_color",
+        views=STATIC_ONLY,
+        help=f"Color of the --selected-words' marks (default: {DEFAULT_SELECTION_COLOR}).",
         metavar="COLOR",
     ),
     Number(
@@ -976,6 +1177,20 @@ FIELDS: tuple[Field, ...] = (
         "(default: 5%% of the data's extent, at least 20 px). Implies "
         "--crop-to-data.",
         metavar="PX",
+    ),
+    Pair(
+        "x_range",
+        ordered=True,
+        help="Show the screen from LEFT to RIGHT px across, instead of the full "
+        "screen or the crop to the data. Screen axes only.",
+        metavar=("LEFT", "RIGHT"),
+    ),
+    Pair(
+        "y_range",
+        ordered=True,
+        help="Show the screen from TOP to BOTTOM px down, instead of the full "
+        "screen or the crop to the data. Screen axes only.",
+        metavar=("TOP", "BOTTOM"),
     ),
     Switch("show_plot_frame", help="Draw the border around the plot area."),
     Color(
@@ -1129,6 +1344,41 @@ FIELDS: tuple[Field, ...] = (
         f"(default: {DEFAULT_FADE_OPACITY:g}).",
         metavar="SHARE",
     ),
+    Switch(
+        "trail_fixations",
+        views=REPLAY,
+        help="With --animate: keep only the last --trail-length fixations before "
+        "the current one, with their numbers and saccades; older ones disappear.",
+    ),
+    Number(
+        "trail_length",
+        bounds=TRAIL_LENGTH_BOUNDS,
+        integer=True,
+        views=REPLAY,
+        help="With --trail-fixations: how many fixations before the current one "
+        f"stay drawn, {TRAIL_LENGTH_BOUNDS[0]}–{TRAIL_LENGTH_BOUNDS[1]} "
+        f"(default: {DEFAULT_TRAIL_LENGTH}; 0 keeps only the current one).",
+        metavar="N",
+    ),
+    Switch(
+        "estimate_onsets",
+        views=REPLAY,
+        help="With --animate: play fixations that have no recorded start time at "
+        "one estimated from the durations and the recorded start times. Without "
+        "it, a reading that lacks any start time is not replayed.",
+    ),
+    Number(
+        "fixation_gap_ms",
+        bounds=FIXATION_GAP_BOUNDS,
+        integer=True,
+        views=REPLAY,
+        help="With --estimate-onsets: the pause between two fixations when the data has "
+        "no start times to place them by, "
+        f"{FIXATION_GAP_BOUNDS[0]}–{FIXATION_GAP_BOUNDS[1]} ms (default: "
+        f"{DEFAULT_FIXATION_GAP_MS}, back to back). Recorded start times stay "
+        "as they are.",
+        metavar="MS",
+    ),
     Text("label_a", views=CO_REPLAY),
     Text("label_b", views=CO_REPLAY),
     Switch("show_legend", views=TWO_SCANPATHS),
@@ -1225,7 +1475,7 @@ STYLE_KEY_FIELDS: Mapping[str, str] = MappingProxyType(
 INDEX_LABEL_OPTIONS = ("order_font_size", "order_font_color", "order_label_position")
 #: The fixation markers' and the saccades' opacity.
 MARK_OPACITIES = ("fixation_opacity", "saccade_opacity")
-#: The two colour bars' settings (fixations', heatmap's) and their defaults —
+#: The colour bars' settings (`COLOR_BARS`) and their defaults —
 #: the one list the app's settings dicts and saved config copy them by.
 COLORBAR_DEFAULTS: Mapping[str, Any] = MappingProxyType(
     FigureSettings.defaults(
@@ -1446,6 +1696,8 @@ def _in_bounds(label: str, lo: float, hi: float, number: float, given: object) -
 
 def _parse_as(name: str, label: str, value: object) -> object:
     match BY_NAME.get(name):
+        case Many(picked=True):
+            return picked_names(value) or None
         case Many() if isinstance(value, Iterator):
             # An export and its reproduction both need to read these names.
             return list(value)
@@ -1454,8 +1706,23 @@ def _parse_as(name: str, label: str, value: object) -> object:
         case Number(integer=whole, bounds=(lo, hi)) if value is not None:
             number = _in_bounds(label, lo, hi, _as_float(value), value)
             return int(number) if whole and number % 1 == 0 else number
+        case Pair(ordered=True) if value is not None:
+            return _ordered_pair(label, value)
         case _:
             return value
+
+
+def _ordered_pair(label: str, value: object) -> tuple[float, float]:
+    """Two different finite numbers as a sorted ``(low, high)``."""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        raise ValueError(f"{label}: expected two numbers, got {value!r}")
+    items = list(value)
+    if len(items) != 2:
+        raise ValueError(f"{label}: expected two numbers, got {value!r}")
+    a, b = (_as_float(item) for item in items)
+    if not (math.isfinite(a) and math.isfinite(b)) or a == b:
+        raise ValueError(f"{label}: expected two different numbers, got {value!r}")
+    return (min(a, b), max(a, b))
 
 
 def parse(name: str, value: object) -> object:

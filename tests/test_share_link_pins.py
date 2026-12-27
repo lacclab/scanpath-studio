@@ -455,7 +455,7 @@ _SOURCES = (
     cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label="Example study"),
     cs.SnippetSource(kind=cs.SOURCE_SYNTHETIC),
     cs.SnippetSource(kind=cs.SOURCE_UNKNOWN, note=cs.UNKNOWN_SOURCE_NOTE),
-    cs.SnippetSource(kind=cs.SOURCE_POTEC, options={"root": "d/PoTeC"}),
+    cs.SnippetSource(kind="potec", options={"root": "d/PoTeC"}),
     cs.SnippetSource(
         kind=cs.SOURCE_ONESTOP,
         options={"root": "d/OneStop", "regime": "repeated", "parts": ["QA"]},

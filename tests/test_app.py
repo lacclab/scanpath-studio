@@ -818,6 +818,20 @@ class TestApplyUrlTrialSelection:
         if hidden:
             assert miss.hidden["trial_id"] == trial
 
+    def test_a_hidden_readings_picked_items_wait_with_it(self, fake_st):
+        fake_st.query_params = {
+            "participant": "p9",
+            "trial_id": "t1",
+            "selected_fixations": "2",
+        }
+        picks = {"single_selected_fixations": ["2"]}
+        fake_st.session_state.update(picks)
+        everything = pd.DataFrame({"participant_id": ["p9"], "trial_id": ["t1"]})
+        miss = apply_url_trial_selection(self._combos(), lambda: everything)
+        assert miss is not None and miss.hidden is not None
+        assert miss.hidden["picked_items"] == picks
+        assert not picks.keys() & fake_st.session_state.keys()
+
     def test_an_ambiguous_participant_free_trial_is_reported(self, fake_st):
         fake_st.query_params = {"trial_id": "t1"}
         combos = pd.DataFrame({"participant_id": ["p1", "p2"], "trial_id": ["t1"] * 2})

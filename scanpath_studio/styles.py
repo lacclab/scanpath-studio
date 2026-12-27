@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from scanpath_studio.constants import (
+    DATA_PANEL_CLOSED_CLASS,
     SELECTOR_ROW_FLOOR_CAPS,
     SELECTOR_ROW_FLOORS_REM,
     SELECTOR_ROW_WRAP_REM,
@@ -15,6 +16,7 @@ from scanpath_studio.constants import (
     SELECTOR_STEPS_FLOOR_REM,
 )
 from scanpath_studio.figure_style import PALETTES, palette_tile_key
+from scanpath_studio.session_keys import COMPARE_EXTRA_SLOTS, compare_extra_key
 
 # --- App theme -----------------------------------------------------------------
 # The branded look. Streamlit only auto-loads ``.streamlit/config.toml`` relative
@@ -126,6 +128,14 @@ def get_app_css() -> str:
         position: absolute !important; width: 1px; height: 1px;
         overflow: hidden; clip-path: inset(50%); margin: 0 !important;
     }
+    /* Share link: its frame grows to show the whole link
+       (`url_state._render_share_link_widget`), and Streamlit holds the
+       frame's container at the embedded height. */
+    [data-testid="stElementContainer"]:has(> iframe[title="Shareable link with a copy button"]) {
+        height: auto !important;
+    }
+    /* Closed, the frame keeps the height it was embedded at. */
+    iframe[title="Shareable link with a copy button"] {height: 76px;}
     .stPlotlyChart {margin: 0 !important; padding: 0 !important;}
     /* Target parent containers */
     div[data-testid="stVerticalBlock"] > div:has(> div[data-testid="stPlotlyChart"]) {padding: 0 !important; margin: 0 !important; gap: 0 !important;}
@@ -237,6 +247,11 @@ def get_app_css() -> str:
     /* The add-dataset wizard's watcher (`wizard_watch`): a script with
        nothing to show, drawn on every run at the top of the page's notices. */
     .st-key-wizard_watch { display: none !important; }
+
+    /* The right-click menus' scripts (`context_menu` under the preset
+       tiles, `context_menu_<part>` elsewhere): nothing to show, so they take
+       no room. */
+    [class*="st-key-context_menu"] { display: none !important; }
 
     /* 📂 Available datasets as a focused table, built from keyed
        containers (`app.render_dataset_table`): `dsrow_head` + one
@@ -518,10 +533,82 @@ def get_app_css() -> str:
         background: var(--sps-hover-soft);
     }
     [class*="st-key-more_to_advanced_"] { margin-top: 0.35rem; }
+    /* A saved preset's ⋯: the same narrow menu of one-line rows as its
+       right-click menu. */
+    [data-testid="stPopoverBody"]:has([class*="st-key-design_more_rows_"]) {
+        width: 17rem !important;
+        min-width: 0 !important;
+    }
+    [class*="st-key-design_more_rows_"] { gap: 0.1rem; }
+    [class*="st-key-design_more_rows_"] button,
+    [class*="st-key-design_more_rows_"] button > div {
+        justify-content: flex-start;
+    }
+    [class*="st-key-design_more_rows_"] button {
+        padding: 0.3rem 0.5rem;
+        min-height: 0;
+        border-radius: 0.5rem;
+        text-align: left;
+    }
+    [class*="st-key-design_more_rows_"] [data-testid="stElementContainer"] {
+        margin: 0;
+    }
+    [class*="st-key-design_more_rows_"] button:hover {
+        background: var(--sps-hover-soft);
+    }
+    [class*="st-key-design_more_rows_"] hr { margin: 0.25rem 0; }
     /* The data panel's figure link draws over the figure from script and has
        no box of its own; without this its empty element would still take a
-       block gap above the figure while the panel is closed. */
+       block gap under the figure while the panel is closed. */
     .st-key-data_panel_link { display: none; }
+    /* The data panel's button over the figure area's top-left corner
+       (`tabs._figure_tools`). It takes no height, so the figure starts where
+       it would without it, and sits in the empty left end of the row the
+       figure's zoom buttons are in; a replay's toolbar there starts after it
+       (`insetToolbar`). Open, the panel's table switch starts after it. */
+    .st-key-figure_tools {
+        position: relative;
+        z-index: 6;
+        height: 0;
+        overflow: visible;
+        align-items: flex-start !important;
+        padding: 3px 0 0 4px;
+    }
+    [data-testid="stLayoutWrapper"]:has(> .st-key-figure_tools) {
+        height: 0;
+        margin-bottom: 0 !important;
+    }
+    .st-key-figure_tools > div {
+        flex: 0 0 auto !important;
+        width: auto !important;
+    }
+    /* `data_panel_head` and `no_positions_notice` below make room for this
+       button by its size and inset: change them with it. */
+    .st-key-figure_tools :is([data-testid="stPopoverButton"], [data-testid^="stBaseButton"]) {
+        min-height: 0 !important;
+        height: 1.68rem;
+        min-width: 2.3rem;
+        padding: 0.1rem 0.65rem !important;
+        border-radius: 999px !important;
+        font-size: 0.9rem !important;
+        background: var(--sps-page-bg);
+    }
+    .st-key-data_panel_head { padding-left: calc(2.3rem + 1.6rem); }
+    /* With no figure, the notice that takes its place starts under the
+       button, which would otherwise cover its first words. */
+    .st-key-no_positions_notice { padding-top: calc(1.68rem + 6px); }
+    /* The panel's column is drawn while the panel is closed too, so the
+       figure keeps its place in the page as it opens; closed, the column is
+       hidden and the figure's takes the row. */
+    .st-key-scanpath_figure_area [data-testid="stColumn"]:has(.__PANEL_CLOSED__) {
+        display: none !important;
+    }
+    .st-key-scanpath_figure_area [data-testid="stHorizontalBlock"]:has(.__PANEL_CLOSED__)
+        > [data-testid="stColumn"] {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
     /* An icon-only *button* names itself with `icons.spoken`, an
        `<em>` in its label clipped the same way, so the glyph or icon stays
        all that is drawn. No button label uses emphasis for anything else
@@ -1098,7 +1185,11 @@ def get_app_css() -> str:
         white-space: nowrap;
         font-weight: 400;
     }
+    /* The header row is at least two lines tall, whether its labels wrap or
+       not, so a trial whose values widen a column keeps the plot below where
+       it was. */
     .sps-chip-table-wrap table.sps-chip-table thead th {
+        height: calc(2.5em + 0.28rem);
         padding-top: 0;
         vertical-align: bottom;
         white-space: normal;
@@ -1220,13 +1311,20 @@ def get_app_css() -> str:
        one widget. The outer block already takes the usual 0.25rem margin. */
     :is(.st-key-ui_mode_switch, .st-key-single_trial_id, .st-key-single_trial_pos,
         .st-key-cmp_dataset, .st-key-single_compare_trial, .st-key-single_compare_pos,
-        .st-key-single_screen_id, .st-key-single_compare_screen_id)
+        .st-key-single_screen_id, .st-key-single_compare_screen_id,
+        __COMPARE_EXTRA_PICKERS__)
         > [data-testid="stElementContainer"]:only-child { margin-bottom: 0 !important; }
     /* The dataset row is bottom-aligned, and + sits under its help icon in a
        column of its own; the usual last-child margin would lift + above the
        picker and the tables button. */
     .st-key-tour_grp_data_source [data-testid="stVerticalBlock"] > div:last-child {
         margin-bottom: 0 !important;
+    }
+    /* Edit drawing sits on the dataset label line, above + and Tables. */
+    .st-key-edit_drawing_btn button {
+        color: var(--sps-accent);
+        min-height: 1.5rem;
+        padding: 0 .125rem;
     }
     /* The picker and rail-switch names are bold here, not as `**`
        in the label string: Streamlit reads a label verbatim as the widget's
@@ -1236,7 +1334,8 @@ def get_app_css() -> str:
     .st-key-data_source_picker [data-testid="stWidgetLabel"] p,
     .st-key-single_trial_id [data-testid="stWidgetLabel"] p,
     .st-key-single_compare_trial [data-testid="stWidgetLabel"] p,
-    .st-key-cmp_dataset [data-testid="stWidgetLabel"] p {
+    .st-key-cmp_dataset [data-testid="stWidgetLabel"] p,
+    :is(__COMPARE_EXTRA_NAMED_PICKERS__) [data-testid="stWidgetLabel"] p {
         font-weight: 600;
     }
     /* Every toggle in these rows takes `wrap=True`, which switches
@@ -1425,7 +1524,7 @@ def get_app_css() -> str:
         width: auto !important;
     }
     [class*="st-key-railbtn_"] > div + div { margin-left: 3px !important; }
-    /* The ⇅ 🔎 ◫ ✏️ cluster at the end of a trial row nests each trigger a few
+    /* The ⇅ 🔎 ✏️ cluster at the end of a trial row nests each trigger a few
        blocks deep, and the usual 0.25rem under every block stacks up and lifts
        the pills above the ◀ ▶ beside them. Without those margins the cluster is
        one button tall; its own margin then puts its bottom where the ◀ ▶ end,
@@ -1577,6 +1676,15 @@ def get_app_css() -> str:
                 > [data-testid="stLayoutWrapper"]:has([class*="screen_picker"]) {
                 flex-basis: __SELECTOR_SCREEN_PICKER_WRAPPED__ !important;
             }
+            /* The tail fills the rest of its line, so A's ✏️ reaches the
+               row's right end (below). Every row's tail does, so B's screen
+               picker still starts under A's. Later than the shrink-wrap
+               above. */
+            [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="_row_tail"]) {
+                flex-grow: 1 !important;
+            }
         }
         :where([data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__)) > [data-testid="stColumn"] {
             min-width: 0;
@@ -1612,6 +1720,21 @@ def get_app_css() -> str:
     }
     [class*="_row_tail"] {
         flex-wrap: nowrap !important;
+    }
+    /* A's ✏️ (the trial summary's menu) sits at the row's right end, right
+       above the summary table's top-right corner, and stays there while the
+       table is hidden. Its row tail and the ⇅ 🔎 ✏️ cells grow to the row's
+       end, and the ✏️ takes the space before it. */
+    [data-testid="stLayoutWrapper"]:has(> .st-key-single_row_tail),
+    .st-key-single_row_tail > [data-testid="stLayoutWrapper"]:has(
+        > .st-key-railbtn_single_menus),
+    .st-key-railbtn_single_menus > [data-testid="stLayoutWrapper"]:has(
+        > :is(.st-key-railbtn_single_filter, .st-key-railbtn_single_filter_solo)) {
+        flex: 1 1 auto !important;
+    }
+    :is(.st-key-railbtn_single_filter, .st-key-railbtn_single_filter_solo)
+        > [data-testid="stLayoutWrapper"]:has(> .st-key-adv_only_chip_fields) {
+        margin-left: auto !important;
     }
     /* One width on both rows (`SELECTOR_SCREEN_PICKER_REM`), so B's screen
        picker lines up under A's and its ⇅ 🔎 under A's; it only gives way
@@ -2037,7 +2160,10 @@ def get_app_css() -> str:
         padding-right: 0.65rem;
         display: flex;
         flex-direction: column;
-        justify-content: center;
+        /* The table's name at the top, level with its first line of titles,
+           so it reads as the head of the block rather than floating beside
+           its middle. */
+        justify-content: flex-start;
         overflow: hidden;
     }
     /* The title's own `.sps-fhelp` tooltip (the row's `emphasis=True`
@@ -2241,6 +2367,29 @@ def get_app_css() -> str:
     }
     [class*="st-key-"][class*="_cell_confirm"] button p { font-size: 0.95rem; }
 
+    /* A mapping field's title line (`mapping_ui.field_head`): one height
+       whether its flag slot holds the ✨ button, a plain ✨ or nothing, so
+       across a top-aligned line every select starts at the same height. */
+    [class*="st-key-sps_mhead_"] {
+        min-height: 1.6rem;
+        justify-content: center;
+    }
+    [class*="st-key-sps_mhead_"] [data-testid="stHorizontalBlock"] {
+        min-height: 1.6rem;
+        flex-wrap: nowrap;
+    }
+
+    /* A table name's parenthetical — "(interest areas)" under "Words" — on a
+       line of its own, smaller, so the name is never cut off in its narrow
+       column. */
+    .sps-flabel-sub {
+        display: block;
+        font-size: 0.78rem;
+        font-weight: 400;
+        opacity: 0.75;
+        white-space: normal;
+    }
+
     /* The hairline between the Fixations block and the AOI block, and
        every other block boundary in the mapping part (filename-derive vs.
        Fixations, Raw gaze vs. whatever sits above it). The mapping is grouped
@@ -2265,7 +2414,7 @@ def get_app_css() -> str:
         border-bottom: 1px solid var(--sps-line, rgba(128, 128, 128, 0.22));
         opacity: 0.45;
         pointer-events: none;
-        user-select: none;
+        -webkit-user-select: none; user-select: none;
     }
 
     /* The filename-derive row's Apply button: a gentle tint of the
@@ -2320,7 +2469,7 @@ def get_app_css() -> str:
         direction: ltr;
         font-feature-settings: "liga";
         vertical-align: -0.2em;
-        user-select: none;
+        -webkit-user-select: none; user-select: none;
     }
     /* The auto-detection flag beside a mapping row is the ✨ and
        nothing else; which column was detected is on its tooltip. An inline
@@ -2444,10 +2593,15 @@ def get_app_css() -> str:
             z-index: 1;
         }
         __WORKSPACE_ROW__:has(.sps-browse[open]) { column-gap: 0.6rem !important; }
+        /* With the rail hidden the column holds only the button, which sits
+           a little lower than the column is tall: its own scroll box would
+           show a scrollbar where scrollbars take room, and that narrower box
+           clips the button's left edge. */
         __WORKSPACE_ROW__ > __RAIL_COLUMN__:has(.sps-browse[open]) {
             flex: 0 0 calc(var(--browse-width) + 0.5rem) !important;
             min-width: 0 !important;
             min-height: 2.75rem;
+            overflow: visible !important;
         }
         __WORKSPACE_ROW__:has(.sps-browse[open]) .st-key-scanpath_rail {
             display: none !important;
@@ -2692,7 +2846,8 @@ def get_app_css() -> str:
     /* The titles below the tiles start a new part of the column. */
     :is(.st-key-rail_modes_section, .st-key-rail_customize_section) { margin-top: 0.35rem; }
     /* The script that keeps the folds in a cookie takes no room. */
-    .st-key-rail_fold_cookie { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .st-key-rail_fold_cookie,
+    .st-key-rail_scroll { position: absolute; width: 0; height: 0; overflow: hidden; }
     .st-key-scanpath_rail :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles) {
         margin-top: 0;
         margin-bottom: 0.05rem;
@@ -3079,6 +3234,13 @@ def get_app_css() -> str:
         "__WORKSPACE_ROW__",
         '.st-key-scanpath_workspace > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]',
     ).replace("__RAIL_COLUMN__", '[data-testid="stColumn"]:has(.st-key-scanpath_rail)')
+    # Scanpaths C's and D's pickers, as B's are listed by name above.
+    css = css.replace(
+        "__COMPARE_EXTRA_PICKERS__",
+        _compare_extra_selectors("dataset", "trial", "pos", "screen_id"),
+    ).replace(
+        "__COMPARE_EXTRA_NAMED_PICKERS__", _compare_extra_selectors("dataset", "trial")
+    )
     css = css.replace(
         "__SELECTOR_ROW_END__",
         '[data-testid="stColumn"] > [data-testid="stVerticalBlock"] '
@@ -3100,6 +3262,7 @@ def get_app_css() -> str:
         )
         .replace("__SELECTOR_SCREEN_PICKER__", f"{SELECTOR_SCREEN_PICKER_REM}rem")
         .replace("__SELECTOR_ROW_WRAP__", f"{SELECTOR_ROW_WRAP_REM:g}rem")
+        .replace("__PANEL_CLOSED__", DATA_PANEL_CLOSED_CLASS)
     )
     swatches = []
     for name, colors in PALETTES.items():
@@ -3172,6 +3335,16 @@ def menu_width_css(widget_key: str, labels: Iterable[object]) -> str:
         f" width: max(var(--trigger-width, 0px), min({want}, 92vw)) !important;"
         " max-width: 92vw !important; }"
         f' {scope} {menu} [role="option"] {{ white-space: nowrap; }}</style>'
+    )
+
+
+def _compare_extra_selectors(*parts: str) -> str:
+    """``.st-key-…`` selectors for each of scanpath C's and D's ``parts``
+    (`session_keys.compare_extra_key`), comma-separated."""
+    return ", ".join(
+        f".st-key-{compare_extra_key(slot, part)}"
+        for slot in COMPARE_EXTRA_SLOTS
+        for part in parts
     )
 
 

@@ -18,6 +18,7 @@ import pytest
 from scanpath_studio import api, cli, url_state
 from scanpath_studio import code_snippet as cs
 from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
+from scanpath_studio.corpora import CORPORA
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import palette_slug
 from tests.conftest import (
@@ -39,9 +40,7 @@ def _state(kind: str = "static", **overrides) -> cs.ViewRequest:
             ),
         ),
         settings={**api.figure_options(kind), **figure},
-        participant="p1",
-        trial="t1",
-        **overrides,
+        **{"participant": "p1", "trial": "t1", **overrides},
     )
 
 
@@ -620,7 +619,7 @@ def test_an_animation_carries_its_playback_settings():
     [
         (cs.SnippetSource(kind=cs.SOURCE_DEMO), "load_sample_data()", "--sample"),
         (
-            cs.SnippetSource(kind=cs.SOURCE_POTEC, options={"root": "d/PoTeC"}),
+            cs.SnippetSource(kind="potec", options={"root": "d/PoTeC"}),
             "load_potec(",
             "--potec d/PoTeC",
         ),
@@ -1583,7 +1582,7 @@ def test_an_uploaded_dataset_maps_to_the_unnameable_source():
 
 def test_a_onestop_regime_carries_its_regime_and_every_part():
     """The dataset is the regime, whatever the session's leftover keys."""
-    from scanpath_studio import datasets
+    from scanpath_studio import onestop
     from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
 
     source = _resolve_source(
@@ -1594,8 +1593,7 @@ def test_a_onestop_regime_carries_its_regime_and_every_part():
     )
     assert source.kind == cs.SOURCE_ONESTOP
     assert source.options["regime"] == "repeated"
-    assert source.options["variant"] == "public"
-    assert source.options["parts"] == datasets.onestop_regime_parts("repeated")
+    assert source.options["parts"] == onestop.onestop_regime_parts("repeated")
     assert source.options["root"] == "/data/OneStop"
 
 
@@ -2242,10 +2240,134 @@ def test_a_session_set_b_says_how_to_load_it(monkeypatch):
         "session_state",
         {"_datasets": {"Set": {"source_recipe": {"multipleye": {"root": None}}}}},
     )
-    schemas, caveats = url_state.second_dataset_load("Set")
-    assert schemas == {}
-    assert "MultiplEYE session set" in caveats[0]
-    assert url_state.second_dataset_load("PoTeC") == ({}, ())
+    files = url_state.second_dataset_load("Set")
+    assert files.schemas == {}
+    assert "MultiplEYE session set" in files.caveats[0]
+    assert url_state.second_dataset_load("Nothing stored") == ReadingFiles()
+
+
+def _across_datasets(kind: str, **choices: str) -> cs.ViewRequest:
+    """A comparison whose readings each come from the dataset ``choices``
+    names, loaded as Share → Code loads them."""
+    readings = [
+        ComparedReading(
+            participant="reader",
+            trial="t1",
+            dataset=choice,
+            canvas=(1024, 768),
+            slot=slot,
+            files=url_state.second_dataset_load(choice, letter=letter.upper()),
+        )
+        for slot, (letter, choice) in enumerate(choices.items(), start=1)
+    ]
+    return _state(
+        kind,
+        participant="reader",
+        canvas=(1024, 768),
+        compare=cs.Comparison(b=readings[0], extras=tuple(readings[1:])),
+    )
+
+
+@pytest.mark.parametrize("kind", ["comparison", "animation"])
+@pytest.mark.parametrize(
+    "dataset",
+    [
+        pytest.param(dataset, id=dataset.short)
+        for corpus in CORPORA
+        for dataset in corpus.datasets
+    ],
+)
+def test_a_comparison_across_public_datasets_runs_unedited(monkeypatch, kind, dataset):
+    """B's and C's public datasets are read by their own loaders, called as
+    A's would be, so the Python code has nothing to fill in."""
+    import scanpath_studio as sps
+
+    monkeypatch.setattr(url_state.st, "session_state", {})
+    words, fixations = api.build_authored_scanpath("Read this short line")
+    tables = [
+        frame.assign(participant_id="reader", trial_id="t1")
+        for frame in (words, fixations)
+    ]
+    calls = []
+    for corpus in CORPORA:
+        name = f"load_{corpus.key}"
+        signature = inspect.signature(getattr(sps, name))
+
+        def load(*args, _key=corpus.key, _signature=signature, **kwargs):
+            calls.append((_key, _signature.bind(*args, **kwargs).arguments))
+            return tables
+
+        monkeypatch.setattr(sps, name, load)
+    drawn: list = []
+    monkeypatch.setattr(api, "save_figure", lambda fig, *_a, **_k: drawn.append(fig))
+    monkeypatch.setattr(sps, "save_figure", api.save_figure)
+
+    first = CORPORA[0].datasets[0]
+    code = cs.reproduction_code(
+        url_state._snippet_source(first.choice),
+        _across_datasets(kind, b=dataset.choice, c=first.choice),
+        output="figure.html",
+    )
+    assert "_WORDS" not in code.python
+    exec(compile(code.python, "<snippet>", "exec"), {})  # noqa: S102
+    assert len(drawn) == 1
+    key = next(corpus.key for corpus in CORPORA if dataset in corpus.datasets)
+    assert [call[0] for call in calls][:2] == [CORPORA[0].key, key]
+    loaded = calls[1][1]
+    assert {name: loaded[name] for name in dataset.options} == dataset.options
+    # `render` reads B, C and D from tables, so that half still names them.
+    assert "--compare-words B_WORDS" in _one_line(code.cli)
+    note = next(n for n in code.caveats if n.startswith("Scanpath B comes from"))
+    assert (
+        "The Python code calls that dataset's own loader. The command line reads it from"
+        in note
+    )
+
+
+@pytest.mark.parametrize("choice", list(url_state._BUILTIN_SNIPPET_SOURCES))
+def test_a_built_in_b_and_c_load_themselves(monkeypatch, choice):
+    """The built-in datasets have loaders too, and C of the same dataset as B
+    is not loaded twice."""
+    monkeypatch.setattr(url_state.st, "session_state", {})
+    state = _across_datasets("comparison", b=choice, c=choice)
+    code = cs.reproduction_code(cs.SnippetSource(CORPORA[0].key), state)
+    ast.parse(code.python)
+    assert "_WORDS" not in code.python
+    assert code.python.count("words_b, fixations_b = ") == 1
+    assert "words_c, fixations_c" not in code.python
+    assert "words=words_b, fixations=fixations_b" in code.python
+
+
+@pytest.mark.parametrize("source", [cs.SOURCE_DEMO, cs.SOURCE_EXAMPLE])
+def test_a_built_in_datasets_own_samples_are_loaded_by_name(source):
+    """The sample data and the example study bring their raw gaze; only the
+    command line needs a table of it."""
+    files = ReadingFiles(loader=source, raw_gaze=())
+    state = _state(
+        "comparison",
+        figure={"show_raw_gaze": True},
+        compare=cs.Comparison(
+            b=ComparedReading("p2", "t2", dataset="Built in", files=files),
+            extras=(
+                ComparedReading(
+                    "p3",
+                    "t3",
+                    dataset="Built in too",
+                    slot=2,
+                    files=files,
+                ),
+            ),
+        ),
+    )
+    code = cs.reproduction_code(cs.SnippetSource(CORPORA[0].key), state)
+    call = cs._BUNDLED_RAW_GAZE[source][0]
+    assert f"raw_gaze_b = {call}" in code.python
+    assert f"raw_gaze_c = {call}" in code.python
+    assert "_RAW_GAZE" not in code.python.replace("'RAW_GAZE", "")
+    assert "--compare-raw-gaze B_RAW_GAZE" in _one_line(code.cli)
+    notes = " ".join(code.caveats)
+    assert "On the command line, scanpath B's raw gaze is loaded from" in notes
+    assert "On the command line, its raw gaze is loaded from `C_RAW_GAZE`" in notes
 
 
 def test_bs_tables_need_a_comparison(demo_trial, tmp_path):
@@ -2954,7 +3076,7 @@ def test_a_fixations_only_dataset_loads_only_its_fixations(tmp_path, monkeypatch
     assert namespace["words"].empty and len(namespace["fixations"]) == 2
 
 
-def test_what_the_loader_cannot_replay_is_named():
+def test_what_the_snippet_cannot_replay_is_named():
     import pandas as pd
 
     from scanpath_studio.data_fields import TableKind
@@ -2970,7 +3092,10 @@ def test_what_the_loader_cannot_replay_is_named():
     )
     assert recipe["derived"] == ["session_1"]
     source = cs.upload_source("Lab", recipe, words=True, fixations=False)
-    assert "character boxes" in source.note
+    # The loader merges the character boxes itself, so only the derived
+    # column is left to recreate.
+    assert "character boxes" not in source.note
+    assert source.options["merge_character_boxes"] is True
     assert "`session_1`" in source.note and "file names" in source.note
     # The paths are placeholders, and the caveat says so — without implying
     # they are all there is to change.
@@ -3058,19 +3183,182 @@ def test_a_files_source_carries_its_column_mapping_in_both_forms():
     ast.parse(code.python)
 
 
-def test_render_args_hand_their_schemas_to_the_snippet_source():
-    import argparse
-
-    args = argparse.Namespace(
-        authoring=None,
-        potec=None,
-        onestop=None,
-        multipleye=None,
-        words=["w.csv"],
-        fixations=["f.csv"],
-        word_schema='{"trial": "TRIAL"}',
-        fix_schema=None,
+def test_figure_code_names_c_and_d_as_it_names_b():
+    """C from another dataset and D from A's, in both forms."""
+    out = _one_line(
+        api.figure_code(
+            kind="comparison",
+            participant="p1",
+            trial="t1",
+            compare=("p2", "t2"),
+            compare_extras=[
+                {
+                    "trial": ("p3", "t3"),
+                    "screen": "s2",
+                    "label": "Third",
+                    "style": {"fix_color": "#112233"},
+                    "fix_index_range": (2, 3),
+                    "canvas": (1680, 1050),
+                    "source_options": {
+                        "words": "c_words.csv",
+                        "fixations": ["c_1.csv", "c_2.csv"],
+                        "word_schema": {"participant": "Reader"},
+                        "derive": r"(?P<participant>.+)_words",
+                    },
+                },
+                ("p4", "t4"),
+            ],
+            flavor="both",
+        )
     )
+    for part in (
+        "words_c, fixations_c = sps.load_scanpath_data( 'c_words.csv',",
+        "sps.CompareScanpath(('p3', 't3'), words=words_c, fixations=fixations_c, "
+        "dataset='Dataset C', setup=setup_c, screen='s2', label='Third', "
+        "style={'fix_color': '#112233'}, fix_index_range=(2, 3)), ('p4', 't4')]",
+        "--compare-extra p3:t3 --compare-extra p4:t4",
+        "--compare-words-c c_words.csv",
+        """--compare-word-schema-c '{"participant":"Reader"}'""",
+        "'--compare-derive-c=(?P<participant>.+)_words'",
+        "--compare-canvas-c 1680x1050",
+        "--fix-index-range-c 2:3",
+    ):
+        assert part in out, part
+    assert "C_WORDS" not in out
+
+
+def test_an_extra_keeps_its_palettes_colours_beside_its_own():
+    """A style names what it changes; the rest is the palette's for that letter,
+    which the figure draws, so the recipe does not write other colours."""
+    code = api.figure_code(
+        kind="comparison",
+        compare=("p2", "t2"),
+        compare_extras=[{"trial": ("p3", "t3"), "style": {"fix_color": "#112233"}}],
+        palette="print",
+    )
+    assert "sps.CompareScanpath(('p3', 't3'), style={'fix_color': '#112233'})" in code
+
+
+def test_figure_code_gives_a_replays_c_its_flags_apart():
+    code = api.figure_code(
+        kind="animation",
+        compare=("p2", "t2"),
+        compare_extras=[
+            {"trial": ("p3", "t3"), "fixation_flags": {"short": {"mode": "hide"}}}
+        ],
+    )
+    assert "sps.CompareScanpath(('p3', 't3'), fixation_flags=" in code
+
+
+def test_figure_code_loads_c_and_b_from_a_named_dataset():
+    code = api.figure_code(
+        kind="comparison",
+        compare=("p2", "t2"),
+        compare_dataset="PoTeC",
+        compare_source_options={"source": "potec", "root": "data/mine"},
+        compare_extras=[
+            {"trial": ("p3", "t3"), "source_options": {"source": "example"}}
+        ],
+        show_raw_gaze=True,
+        flavor="both",
+    )
+    python, command = code.split("\n\nscanpath-studio render", 1)
+    assert "words_b, fixations_b = sps.load_potec(\n    'data/mine'," in python
+    assert "words_c, fixations_c = sps.load_example_data()" in python
+    assert "raw_gaze_c = sps.load_example_raw_gaze()" in python
+    assert "B_WORDS" not in python
+    # Each is on the screen its dataset was recorded on.
+    assert "canvas_width=1680,\n    canvas_height=1050," in python
+    assert "canvas_width=1920,\n    canvas_height=1080," in python
+    assert "--compare-words B_WORDS" in _one_line(command)
+    assert "--compare-raw-gaze-c C_RAW_GAZE" in _one_line(command)
+
+
+def test_figure_code_draws_a_c_that_has_only_samples():
+    """As `render` draws it, and without the samples A has beside its fixations."""
+    c = {"trial": ("p3", "t3"), "source_options": {"raw_gaze": "c_gaze.csv"}}
+    options = {"kind": "comparison", "compare": ("p2", "t2"), "compare_extras": [c]}
+    code = api.figure_code(**options, flavor="both")
+    assert "raw_gaze=raw_gaze_c" in code
+    assert "show_raw_gaze=False" not in code and "--no-show-raw-gaze" not in code
+    assert "load_sample_raw_gaze" not in code and "--sample-raw-gaze" not in code
+    assert "show_raw_gaze=False" in api.figure_code(**options, show_raw_gaze=False)
+    b = api.figure_code(
+        **options, compare_source_options={"source": "demo"}, flavor="both"
+    )
+    assert "raw_gaze=raw_gaze_c" in b
+    assert "raw_gaze_b" not in b and "--compare-raw-gaze " not in b
+
+
+def test_figure_code_does_not_give_a_the_samples_only_c_has():
+    code = api.figure_code(
+        kind="comparison",
+        source="potec",
+        compare=("p2", "t2"),
+        compare_extras=[
+            {"trial": ("p3", "t3"), "source_options": {"raw_gaze": "c_gaze.csv"}}
+        ],
+        show_raw_gaze=True,
+    )
+    assert "raw_gaze_c = sps.load_raw_gaze('c_gaze.csv')" in code
+    assert "\nraw_gaze = " not in code
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"compare_extras": [("p", "t")]}, "needs kind=.comparison"),
+        ({"compare_extras": [("p", "t")] * 3}, "at most 2; got 3"),
+        (
+            {"compare_source_options": {"source": "nowhere"}},
+            r"compare_source_options\['source'\] must be one of demo",
+        ),
+        (
+            {"compare_source_options": {"source": "potec", "words": "w.csv"}},
+            "with source='potec' takes root",
+        ),
+        ({"compare_extras": ["p:t"]}, r"compare_extras\[0\]\['trial'\]"),
+        ({"compare_extras": [{"screen": "s"}]}, r"compare_extras\[0\]\['trial'\]"),
+        (
+            {"compare_extras": [("p", "t"), {"trial": ("p", "t"), "trail": 1}]},
+            r"compare_extras\[1\] takes .*got 'trail'",
+        ),
+        (
+            {"compare_extras": [{"trial": ("p", "t"), "canvas": (800, 600)}]},
+            "needs 'dataset' or 'source_options'",
+        ),
+        (
+            {
+                "compare_extras": [
+                    {"trial": ("p", "t"), "source_options": {"wrods": "w.csv"}}
+                ]
+            },
+            r"compare_extras\[0\]\['source_options'\] takes",
+        ),
+    ],
+)
+def test_figure_code_refuses_an_extra_it_cannot_write(options, message):
+    with pytest.raises(ValueError, match=message):
+        api.figure_code(**options)
+
+
+def test_every_reading_is_scaled_to_the_screen_it_was_loaded_with(tmp_path, capsys):
+    """Positions recorded as fractions of the screen: A and B get the size."""
+    table = "participant_id,trial_id,x,y,duration,start\n{0},t,0.1,0.2,100,0\n"
+    for reader in "ab":
+        (tmp_path / f"{reader}.csv").write_text(table.format(reader))
+    argv = ["render", "--fixations", str(tmp_path / "a.csv"), "-p", "a", "-t", "t"]
+    argv += ["--compare-fixations", str(tmp_path / "b.csv")]
+    argv += ["--compare-participant", "b", "--compare-trial", "t"]
+    argv += ["--screen-size", "1920x1080", "-o", str(tmp_path / "o.html")]
+    cli.main([*argv, "--print-code", "python"])
+    assert capsys.readouterr().out.count("screen_size=(1920, 1080)") == 2
+
+
+def test_render_args_hand_their_schemas_to_the_snippet_source():
+    argv = ["--words", "w.csv", "--fixations", "f.csv"]
+    argv += ["--word-schema", '{"trial": "TRIAL"}']
+    args = cli._render_parser().parse_args(argv)
     source = cli._snippet_source_from_args(args)
     assert source.kind == cs.SOURCE_FILES
     assert source.options["word_schema"] == {"trial": "TRIAL"}
@@ -3133,3 +3421,64 @@ def test_null_side_filters_keep_the_shared_fixation_and_saccade_filters():
     assert "--compare-saccade-classes" not in command
     assert "--compare-fixation-flag" not in command
     assert "--fixation-flags-b" not in command
+
+
+@pytest.fixture
+def two_eye_fixations(tmp_path):
+    path = tmp_path / "binocular.csv"
+    path.write_text(
+        "participant_id,trial_id,x,y,duration_ms,timestamp_ms,EYE_USED\n"
+        "A,1,10,100,110,1000,LEFT\nA,1,14,100,110,1000,RIGHT\n"
+        "A,1,200,100,120,1250,LEFT\nA,1,206,100,120,1250,RIGHT\n"
+    )
+    return path
+
+
+def test_the_eye_filter_is_reproduced_by_the_code_and_the_command(
+    two_eye_fixations, tmp_path
+):
+    source = cs.SnippetSource(
+        kind=cs.SOURCE_FILES, options={"fixations": [two_eye_fixations]}
+    )
+    state = _state(participant="A", trial="1", eye="R")
+    python = cs.python_snippet(source, state)
+    assert "fixations = sps.choose_eye(fixations, 'R')" in python
+    data = _reproduced_traces(source, state, tmp_path / "right.html")
+    xs = [x for t in data if isinstance(t.get("x"), list) for x in t["x"]]
+    assert {14, 206} <= set(xs)
+    assert not {10, 200} & set(xs)
+    scope: dict = {}
+    exec(python, scope)  # noqa: S102 — the snippet under test
+    drawn = [x for t in scope["fig"].data if t.x is not None for x in t.x]
+    assert {14, 206} <= set(drawn)
+    assert not {10, 200} & set(drawn)
+
+
+def test_the_eye_filter_on_samples_alone_filters_the_samples(tmp_path):
+    """A samples-only source has no fixations to narrow; its code keeps the
+    chosen eye's samples and runs."""
+    path = tmp_path / "binocular_gaze.csv"
+    rows = [
+        f"A,1,{t},{x + (0 if eye == 'L' else 500)},100,{eye}"
+        for t, x in ((0, 10), (4, 12), (8, 14))
+        for eye in ("L", "R")
+    ]
+    path.write_text(
+        "participant_id,trial_id,timestamp_ms,x,y,eye\n" + "\n".join(rows) + "\n"
+    )
+    source = cs.SnippetSource(kind=cs.SOURCE_RAW_GAZE, options={"raw_gaze": [path]})
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
+        settings={**api.figure_options("static"), "show_raw_gaze": True},
+        participant="A",
+        trial="1",
+        eye="R",
+    )
+    python = cs.python_snippet(source, state)
+    assert "fixations = sps.choose_eye" not in python
+    assert "raw_gaze = sps.choose_eye(raw_gaze, 'R')" in python
+    scope: dict = {}
+    exec(python, scope)  # noqa: S102 — the snippet under test
+    drawn = [x for t in scope["fig"].data if t.x is not None for x in t.x]
+    assert drawn
+    assert min(drawn) >= 500

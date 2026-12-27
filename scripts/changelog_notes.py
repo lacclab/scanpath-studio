@@ -26,12 +26,16 @@ survives, with ``--details-url`` pointing at the rest.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
 
 # Stop a section at the next release header or the bottom-of-file link refs.
 _NEXT = re.compile(r"^## \[|^\[[^\]]+\]:\s", re.MULTILINE)
+
+
+_RECORD = re.compile(r"^<!-- change-counts (\{.*\}) -->$", re.MULTILINE)
 
 
 def extract(
@@ -55,7 +59,7 @@ def extract(
         return ""
     rest = changelog[header.end() :]
     end = _NEXT.search(rest)
-    notes = (rest[: end.start()] if end else rest).strip()
+    notes = _RECORD.sub("", rest[: end.start()] if end else rest).strip()
     if fmt == "slack":
         notes = re.sub(r"\*\*([^*]+)\*\*", r"*\1*", notes)  # **bold** -> *bold*
         notes = re.sub(
@@ -110,6 +114,12 @@ def counts(changelog: str, version: str) -> dict[str, int]:
     Feature highlights and Details describe changes already listed in the
     groups. Count each change once, keeping the order of the groups.
     """
+    header = re.search(
+        rf"^## \[{re.escape(version)}\][^\n]*\n", changelog, re.MULTILINE
+    )
+    if header and (record := _RECORD.match(changelog, header.end())):
+        return json.loads(record.group(1))
+    # Releases written before the machine-readable fragment counts.
     notes = extract(changelog, version, "markdown")
     split = _DETAILS.search(notes)
     if split is not None:

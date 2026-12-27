@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import truststore
 
-from scanpath_studio import datasets, progress
+from scanpath_studio import datasets, potec, progress
 
 
 class _Response(io.BytesIO):
@@ -81,11 +81,11 @@ def test_a_download_reads_what_has_arrived_and_times_out(monkeypatch, tmp_path, 
     response, opened = _Response(b"z" * 10), []
     monkeypatch.setattr(datasets.urllib.request, "urlopen", _serving(response, opened))
     if fetch == "to_file":
-        datasets._fetch_to_file(
+        datasets.fetch_to_file(
             "https://example.invalid/r", tmp_path / "r.zip", detail="IA report"
         )
     else:
-        datasets._fetch_bytes("https://example.invalid/r", detail="archive")
+        datasets.fetch_bytes("https://example.invalid/r", detail="archive")
     timeout, context = opened
     assert timeout is not None
     assert timeout == datasets._DOWNLOAD_TIMEOUT_S
@@ -103,7 +103,7 @@ def test_a_download_reports_bytes_and_lands_atomically(monkeypatch, tmp_path):
     )
     dest = tmp_path / "report.csv.zip"
     with progress.task(("t", "dl"), title="Downloading") as task:
-        datasets._fetch_to_file("https://example.invalid/r", dest, detail="IA report")
+        datasets.fetch_to_file("https://example.invalid/r", dest, detail="IA report")
     assert dest.read_bytes() == b"x" * 10
     assert sorted(tmp_path.iterdir()) == [dest]
     snap = task.snapshot()
@@ -126,7 +126,7 @@ def test_cancelling_mid_download_leaves_no_file_behind(monkeypatch, tmp_path):
     dest = tmp_path / "report.csv.zip"
     with progress.task(key, title="Downloading"):
         with pytest.raises(progress.Cancelled):
-            datasets._fetch_to_file(
+            datasets.fetch_to_file(
                 "https://example.invalid/r", dest, detail="IA report"
             )
     assert list(tmp_path.iterdir()) == []
@@ -141,7 +141,7 @@ def test_fetch_bytes_without_a_length_still_reports(monkeypatch):
     )
     with progress.task(("t", "bytes"), title="Downloading") as task:
         assert (
-            datasets._fetch_bytes("https://example.invalid/z", detail="archive")
+            datasets.fetch_bytes("https://example.invalid/z", detail="archive")
             == b"y" * 9
         )
     assert task.snapshot().done == 9 and task.snapshot().total is None
@@ -165,14 +165,12 @@ def test_a_cancelled_unpack_leaves_no_partial_corpus(monkeypatch, tmp_path):
             progress.cancel(key)
         real_report(done, total, **kwargs)
 
-    monkeypatch.setattr(
-        datasets, "_fetch_bytes", lambda url, *, detail: archive.getvalue()
-    )
-    monkeypatch.setattr(datasets, "_check_download_size", lambda *a: None)
+    monkeypatch.setattr(potec, "fetch_bytes", lambda url, *, detail: archive.getvalue())
+    monkeypatch.setattr(potec, "check_download_size", lambda *a: None)
     monkeypatch.setattr(progress, "report", report)
     with progress.task(key, title="Downloading PoTeC"):
         with pytest.raises(progress.Cancelled):
-            datasets.download_potec(tmp_path)
+            potec.download_potec(tmp_path)
     assert not (tmp_path / "eyetracking_data" / "scanpaths").exists()
     assert not list((tmp_path / "eyetracking_data").glob(".*.part"))
 
@@ -187,12 +185,10 @@ def test_an_archive_without_the_fixation_files_fails_with_a_clear_message(
     with zipfile.ZipFile(archive, "w") as z:
         z.writestr("__MACOSX/._scanpaths", "cruft")
         z.writestr("readme.txt", "no fixation files here")
-    monkeypatch.setattr(
-        datasets, "_fetch_bytes", lambda url, *, detail: archive.getvalue()
-    )
-    monkeypatch.setattr(datasets, "_check_download_size", lambda *a: None)
+    monkeypatch.setattr(potec, "fetch_bytes", lambda url, *, detail: archive.getvalue())
+    monkeypatch.setattr(potec, "check_download_size", lambda *a: None)
     with pytest.raises(ValueError, match="scanpaths"):
-        datasets.download_potec(tmp_path)
+        potec.download_potec(tmp_path)
     assert not (tmp_path / "eyetracking_data" / "scanpaths").exists()
     assert not list((tmp_path / "eyetracking_data").glob(".*.part"))
 
@@ -216,7 +212,7 @@ def test_a_download_that_ends_early_is_an_error_and_leaves_no_file(
     )
     dest = tmp_path / "report.csv.zip"
     with pytest.raises(OSError, match="stopped at 100 of 200 bytes"):
-        datasets._fetch_to_file("https://example.invalid/r", dest, detail="IA report")
+        datasets.fetch_to_file("https://example.invalid/r", dest, detail="IA report")
     assert list(tmp_path.iterdir()) == []
 
 
@@ -227,7 +223,7 @@ def test_an_archive_that_ends_early_is_an_error(monkeypatch):
         _serving(_Response(b"x" * 100, promised=200)),
     )
     with pytest.raises(OSError, match="stopped at 100 of 200 bytes"):
-        datasets._fetch_bytes("https://example.invalid/z", detail="archive")
+        datasets.fetch_bytes("https://example.invalid/z", detail="archive")
 
 
 @pytest.mark.parametrize("fetch", ["to_file", "bytes"])
@@ -244,11 +240,11 @@ def test_a_chunked_body_cut_short_is_a_connection_error(monkeypatch, tmp_path, f
     dest = tmp_path / "report.csv.zip"
     if fetch == "to_file":
         call = partial(
-            datasets._fetch_to_file, "https://example.invalid/r", dest, detail="IA"
+            datasets.fetch_to_file, "https://example.invalid/r", dest, detail="IA"
         )
     else:
         call = partial(
-            datasets._fetch_bytes, "https://example.invalid/r", detail="archive"
+            datasets.fetch_bytes, "https://example.invalid/r", detail="archive"
         )
     with pytest.raises(ConnectionError) as raised:
         call()
@@ -260,12 +256,12 @@ def test_an_archive_that_is_not_a_zip_is_a_value_error(monkeypatch, tmp_path):
     """A damaged archive raises a `ValueError` naming it, reported like the
     rest — not `zipfile.BadZipFile`, which neither ⬇ button catches."""
     monkeypatch.setattr(
-        datasets, "_fetch_bytes", lambda url, *, detail: b"<html>not a zip</html>"
+        potec, "fetch_bytes", lambda url, *, detail: b"<html>not a zip</html>"
     )
     # Past the size pin, so the unpack is what is tested.
-    monkeypatch.setattr(datasets, "_check_download_size", lambda *a: None)
+    monkeypatch.setattr(potec, "check_download_size", lambda *a: None)
     with pytest.raises(ValueError, match="PoTeC archive") as raised:
-        datasets.download_potec(tmp_path)
+        potec.download_potec(tmp_path)
     assert isinstance(raised.value.__cause__, zipfile.BadZipFile)
     assert not (tmp_path / "eyetracking_data" / "scanpaths").exists()
     assert not list((tmp_path / "eyetracking_data").glob(".*.part"))
@@ -288,6 +284,6 @@ def test_a_cleanup_that_fails_never_masks_the_original_error(monkeypatch, tmp_pa
         _serving(_Response(b"", fail=ConnectionResetError("reset by peer"))),
     )
     with pytest.raises(ConnectionResetError, match="reset by peer"):
-        datasets._fetch_to_file(
+        datasets.fetch_to_file(
             "https://example.invalid/r", tmp_path / "report.csv.zip", detail="IA"
         )

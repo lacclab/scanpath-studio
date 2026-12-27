@@ -105,6 +105,7 @@ _MIRROR_KEY = "_nav_mirrored"
 #: session state instead of taking the empty address for browser history.
 ARRIVED_KEY = "_nav_arrived"
 _SWITCHED_KEY = "_nav_switched"
+_HELP_RETURN_KEY = "_help_return_address"
 
 #: Keyed wrapper around the main-area strip just under the bar, where load-time
 #: warnings land. A warning inside a *closed* popover would be invisible, so
@@ -146,7 +147,16 @@ def _view_page(view: str) -> StreamlitPage:
     )
 
 
-def switch_to_view(view: str) -> None:
+def remember_view_address(view: str) -> None:
+    """Remember the completed view's address before a Help action clears it."""
+    params = st.query_params
+    st.session_state[_HELP_RETURN_KEY] = (
+        view,
+        {key: params.get_all(key) for key in params},
+    )
+
+
+def switch_to_view(view: str, *, returning_from_help: bool = False) -> None:
     """Navigate to ``view`` programmatically. Reruns; does not return.
 
     The router owns the selection, so writing ``main_nav`` is not enough on
@@ -159,7 +169,11 @@ def switch_to_view(view: str) -> None:
         st.session_state[_SWITCHED_KEY] = True
         # Replace the previous page's parameters explicitly. The Corpus subtab
         # binds its selection to the URL, so the default clear can be refused.
-        st.switch_page(_view_page(view), query_params={})
+        previous, params = st.session_state.pop(_HELP_RETURN_KEY, (None, {}))
+        st.switch_page(
+            _view_page(view),
+            query_params=params if returning_from_help and previous == view else {},
+        )
 
 
 def _arm_help_action(entry: str) -> None:
@@ -244,7 +258,9 @@ def render_nav() -> str:
             st.session_state.setdefault(
                 DATA_WORKSPACE_REQUEST, st.session_state[DATA_WORKSPACE_LAST]
             )
-        switch_to_view(back if back in pages else VIEW_SCANPATH)  # reruns
+        switch_to_view(
+            back if back in pages else VIEW_SCANPATH, returning_from_help=True
+        )  # reruns
     active = next(
         (view for view, page in pages.items() if page.title == selected.title),
         VIEW_SCANPATH,

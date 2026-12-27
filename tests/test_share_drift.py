@@ -129,6 +129,7 @@ def _config_roundtrip_app():
         "color_by": "duration_ms",
         "show_fixation_colorbar": True,
         "show_heatmap_colorbar": True,
+        "show_raw_gaze_colorbar": True,
         "fixation_color_range": None,
         "heatmap_range": None,
         "fixation_colorscale": "Blues",

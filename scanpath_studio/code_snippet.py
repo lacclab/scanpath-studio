@@ -50,9 +50,13 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from types import CodeType
 from typing import Any, SupportsFloat, SupportsInt, assert_never, cast, overload
+from urllib.parse import quote
 
-from .column_names import encode_field_list
+from .column_names import COMPUTED_COLUMNS, ROLE_LABELS, encode_field_list
 from .compared_readings import ComparedReading
+from .corpora import CORPORA, find_corpus
+from .corpus_spec import LoaderOption, PublicCorpus
+from .data_fields import HEADER_KEY
 from .figure_defaults import expand_palette, figure_options
 from .figure_fields import (
     BY_NAME,
@@ -78,6 +82,8 @@ from .figure_fields import (
 )
 from .figure_mode import Mode
 from .figure_style import FIXATION_DURATION_FLAGS
+from .item_annotations import ANNOTATED_COLUMNS, TAGS_COLUMN, highlighted_kinds
+from .selection import write_names
 from .view_request import Comparison, ViewRequest
 
 #: Where ``tabs._publish_snippet_state`` parks the :class:`ViewRequest` the
@@ -123,13 +129,13 @@ _API_FUNCTION = {
 # ---------------------------------------------------------------------------
 #: Source kinds. Each one knows how to write *both* halves of its loader — the
 #: Python call and the CLI flags — so a new data source is one entry in
-#: `_SOURCE_WRITERS` rather than a branch in each emitter.
+#: `SOURCE_WRITERS` rather than a branch in each emitter. A public corpus is a
+#: kind too, named by its `corpora.CORPORA` key.
 SOURCE_DEMO = "demo"
 SOURCE_EXAMPLE = "example"
 SOURCE_SYNTHETIC = "synthetic"
 SOURCE_FILES = "files"
 SOURCE_AUTHOR = "author"
-SOURCE_POTEC = "potec"
 SOURCE_ONESTOP = "onestop"
 SOURCE_MULTIPLEYE = "multipleye"
 #: A dataset recorded as raw gaze alone — no words or fixations table,
@@ -185,19 +191,15 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
     2560×1440 monitor, and the Python snippet ``api.figure_code`` writes must
     too, rather than estimate a screen from the data extents. ``None`` means
     the screen is read off the data."""
-    if kind in (SOURCE_DEMO, SOURCE_ONESTOP):
+    if kind == SOURCE_DEMO:
         # The demo is a subset of OneStop, so it shares OneStop's monitor.
-        from .datasets import ONESTOP_MONITOR
-
-        return ONESTOP_MONITOR
+        kind = SOURCE_ONESTOP
+    if (corpus := find_corpus(kind)) is not None:
+        return corpus.screen
     if kind == SOURCE_EXAMPLE:
         from .example_study import SCREEN_SIZE
 
         return SCREEN_SIZE
-    if kind == SOURCE_POTEC:
-        from .datasets import POTEC_MONITOR
-
-        return POTEC_MONITOR
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None
@@ -262,24 +264,36 @@ def kept_columns(settings: dict[str, Any]) -> list[str]:
         value = settings.get(option)
         values = value if isinstance(value, (list, tuple)) else [value]
         named += [str(v) for v in values if isinstance(v, str) and v]
-    known = _loader_columns()
+    known = _loader_columns() | set(ANNOTATED_COLUMNS.values())
     return list(dict.fromkeys(c for c in named if c not in known))
 
 
-def _with_kept_columns(source: SnippetSource, state: ViewRequest) -> SnippetSource:
+def own_columns(names: Iterable[object]) -> list[str]:
+    """Those of a stored table's column ``names`` that are the dataset's own:
+    neither a field the loader maps nor a column the app made."""
+    known = _loader_columns() | COMPUTED_COLUMNS | ROLE_LABELS.keys()
+    return [
+        name
+        for name in dict.fromkeys(map(str, names))
+        if name not in known and not name.startswith("_") and name != "screen_index"
+    ]
+
+
+def with_kept_columns(source: SnippetSource, state: ViewRequest) -> SnippetSource:
     """``source`` told to keep the columns ``state``'s figure names, when its
     loader would otherwise drop them."""
     if source.kind not in _KEEPING_SOURCES:
         return source
-    keep = kept_columns(state.settings)
-    if not keep:
+    named = kept_columns(state.settings)
+    if not named:
         return source
+    keep = list(dict.fromkeys([*source.options.get("keep_columns", ()), *named]))
     return replace(source, options={**source.options, "keep_columns": keep})
 
 
 def _keep_python(source: SnippetSource) -> list[str]:
     keep = source.options.get("keep_columns")
-    return [f"    keep_columns={_py(list(keep))},"] if keep else []
+    return [f"    keep_columns={python_literal(list(keep))},"] if keep else []
 
 
 def _keep_cli(source: SnippetSource) -> list[str]:
@@ -309,14 +323,56 @@ def _file_tables(source: SnippetSource) -> tuple[list[Any], list[Any]]:
     return source.options.get("words") or [], source.options.get("fixations") or []
 
 
+#: How a source's own files are read beside their mapping (its ``reading``
+#: option): each loader keyword and the flag that sets it.
+READING_FLAGS = {
+    "setup_file": "--setup-file",
+    "merge_character_boxes": "--merge-character-boxes",
+    "missing_codes": "--missing-code",
+    "drop_repeated_rows": "--drop-repeated-rows",
+    "encoding": "--encoding",
+    "delimiter": "--delimiter",
+    "header": "--no-header",
+    "screen_size": "--screen-size",
+}
+
+
+def _reading_arguments(source: SnippetSource, *, samples: bool = False) -> list[str]:
+    """``source``'s ``reading`` as loader arguments; those of the raw gaze's
+    loader, which merges no boxes, for ``samples``."""
+    return [
+        f"{name}={python_literal(value)}"
+        for name, value in source.options.get("reading", {}).items()
+        if not (samples and name == "merge_character_boxes")
+    ]
+
+
+def _reading_cli(source: SnippetSource) -> list[str]:
+    argv: list[str] = []
+    for name, value in source.options.get("reading", {}).items():
+        flag = READING_FLAGS[name]
+        if isinstance(value, bool):
+            argv.append(flag)
+        elif name == "missing_codes":
+            # Joined with `=`, so a negative code is not read as a flag.
+            argv += [f"{flag}={code:.17g}" for code in value]
+        elif name == "screen_size":
+            argv += [flag, "x".join(map(str, value))]
+        else:
+            argv += id_argument(flag, str(value))
+    return argv
+
+
 def _files_python(source: SnippetSource) -> list[str]:
     words, fixations = _file_tables(source)
     return [
         "words, fixations = sps.load_scanpath_data(",
-        f"    {_py(_one_or_list(words) if words else None)},",
-        f"    {_py(_one_or_list(fixations) if fixations else None)},",
+        f"    {python_literal(one_or_list(words) if words else None)},",
+        f"    {python_literal(one_or_list(fixations) if fixations else None)},",
         *_schema_python(source.options),
+        *_derive_python(source.options),
         *_keep_python(source),
+        *(f"    {argument}," for argument in _reading_arguments(source)),
         ")",
     ]
 
@@ -329,43 +385,56 @@ def _schema_python(options: Mapping[str, Any]) -> list[str]:
         schema = options.get(option)
         if schema:
             lines.append(f"    {option}={{")
-            lines += [f"        {_py(k)}: {_py(v)}," for k, v in schema.items()]
+            lines += [
+                f"        {python_literal(k)}: {python_literal(v)},"
+                for k, v in schema.items()
+            ]
             lines.append("    },")
     return lines
 
 
 def _author_python(source: SnippetSource) -> list[str]:
     path = source.options.get("path") or "scanpath.json"
-    return [f"words, fixations = sps.load_authored_scanpath({_py(str(path))})"]
-
-
-def _potec_python(source: SnippetSource) -> list[str]:
     return [
-        "words, fixations = sps.load_potec(",
-        f"    {_py(_root(source, 'data/PoTeC'))}, download=True",
+        f"words, fixations = sps.load_authored_scanpath({python_literal(str(path))})"
+    ]
+
+
+def _corpus_options(
+    corpus: PublicCorpus, source: SnippetSource
+) -> list[tuple[LoaderOption, str | list[str]]]:
+    """The loader options a public corpus' snippet states: the ones chosen, and
+    the default of each other one that has one."""
+    stated: list[tuple[LoaderOption, str | list[str]]] = []
+    for option in corpus.options:
+        if value := source.options.get(option.keyword) or option.default:
+            stated.append(
+                (option, list(map(str, value)) if option.repeatable else str(value))
+            )
+    return stated
+
+
+def _corpus_python(corpus: PublicCorpus, source: SnippetSource) -> list[str]:
+    options = _corpus_options(corpus, source)
+    arguments = [
+        python_literal(_root(source, corpus.folder)),
+        *(f"{option.keyword}={python_literal(value)}" for option, value in options),
+    ]
+    if corpus.downloads(source.options):
+        arguments.append("download=True")
+    return [
+        f"words, fixations = sps.load_{corpus.key}(",
+        *(f"    {argument}," for argument in arguments),
         ")",
     ]
 
 
-def _onestop_python(source: SnippetSource) -> list[str]:
-    lines = [
-        "words, fixations = sps.load_onestop(",
-        f"    {_py(_root(source, 'data/OneStop'))},",
-    ]
-    for name, default in (("regime", "ordinary"), ("variant", "public")):
-        value = source.options.get(name)
-        if value:
-            lines.append(f"    {name}={_py(str(value))},")
-        else:
-            lines.append(f"    {name}={_py(default)},")
-    parts = source.options.get("parts") or ["Paragraph"]
-    lines.append(f"    parts={_py([str(p) for p in parts])},")
-    # The public reports are an OSF download; the lacclab variant reads a local
-    # export and rejects `download=True`, so it is written per variant.
-    if str(source.options.get("variant") or "public") == "public":
-        lines.append("    download=True,")
-    lines.append(")")
-    return lines
+def _corpus_cli(corpus: PublicCorpus, source: SnippetSource) -> list[str]:
+    argv: list[str] = [f"--{corpus.key}", _root(source, corpus.folder)]
+    for option, value in _corpus_options(corpus, source):
+        for one in value if isinstance(value, list) else [value]:
+            argv += [f"--{corpus.key}-{option.flag}", one]
+    return argv
 
 
 #: The folder a MultiplEYE snippet loads when the dataset was uploaded, and so
@@ -376,7 +445,7 @@ MULTIPLEYE_ROOT_PLACEHOLDER = "path/to/MultiplEYE_session_set"
 def _multipleye_python(source: SnippetSource) -> list[str]:
     return [
         "words, fixations = sps.load_multipleye(",
-        f"    {_py(_root(source, MULTIPLEYE_ROOT_PLACEHOLDER))},",
+        f"    {python_literal(_root(source, MULTIPLEYE_ROOT_PLACEHOLDER))},",
         ")",
     ]
 
@@ -414,24 +483,11 @@ def _files_cli(source: SnippetSource) -> list[str]:
         argv += ["--fixations", *map(str, fixations)]
     if schema := source.options.get("fix_schema"):
         argv += ["--fix-schema", json.dumps(schema, separators=(",", ":"))]
-    return argv + _keep_cli(source)
+    return argv + _derive_cli(source.options) + _keep_cli(source) + _reading_cli(source)
 
 
 def _author_cli(source: SnippetSource) -> list[str]:
     return ["--authoring", str(source.options.get("path") or "scanpath.json")]
-
-
-def _potec_cli(source: SnippetSource) -> list[str]:
-    return ["--potec", _root(source, "data/PoTeC")]
-
-
-def _onestop_cli(source: SnippetSource) -> list[str]:
-    argv = ["--onestop", _root(source, "data/OneStop")]
-    argv += ["--onestop-regime", str(source.options.get("regime") or "ordinary")]
-    argv += ["--onestop-variant", str(source.options.get("variant") or "public")]
-    for part in source.options.get("parts") or ["Paragraph"]:
-        argv += ["--onestop-part", str(part)]
-    return argv
 
 
 def _multipleye_cli(source: SnippetSource) -> list[str]:
@@ -446,13 +502,14 @@ def _unknown_cli(source: SnippetSource) -> list[str]:
 UPLOAD_WORDS_PLACEHOLDER = "words.csv"
 UPLOAD_FIXATIONS_PLACEHOLDER = "fixations.csv"
 
-#: What an added dataset did on its way in that ``load_scanpath_data`` cannot
-#: replay — step code (``source_recipe["steps"]``) → the caveat naming it.
+#: What an added dataset did on its way in that a snippet does not replay —
+#: step code (``source_recipe["steps"]``) → the caveat naming it.
 UPLOAD_STEP_NOTES = {
     "aggregate_char_boxes": (
-        "The app merged character boxes into word boxes for this dataset. Merge "
-        "them in your Words table before running this code; the loader does not "
-        "perform that step."
+        "The app merged character boxes into word boxes for this dataset. In "
+        "Python, pass merge_character_boxes=True when loading its Words table; "
+        "on the command line, --merge-character-boxes merges only the --words "
+        "table, so merge this one's boxes before running the command."
     ),
     "trial_parts_manifest": (
         "This dataset was added with a trial-parts manifest, which splits its "
@@ -468,6 +525,7 @@ def upload_source(
     *,
     words: bool,
     fixations: bool,
+    samples_only: bool = False,
 ) -> SnippetSource:
     """The data half for a dataset added through the app (Share → Code).
 
@@ -492,17 +550,36 @@ def upload_source(
             for p, present in (
                 (UPLOAD_WORDS_PLACEHOLDER, words),
                 (UPLOAD_FIXATIONS_PLACEHOLDER, fixations),
+                (RAW_GAZE_PLACEHOLDER, samples_only),
             )
             if present
         )
-        + " with your files (or a list of files, if you added several). "
-        "The snippet includes the dataset's column mapping."
+        + " with your files (or a list of files, if you added several)."
     ]
-    notes += upload_caveats(recipe)
+    if any(schemas.values()):
+        notes.append("The snippet includes the dataset's column mapping.")
+    from .source_tables import AGGREGATE_STEP
+
+    derive = replayed_derive(recipe)
+    merge = words and AGGREGATE_STEP in (recipe.get("steps") or ())
+    notes += upload_caveats(
+        recipe,
+        derive_replayed=bool(derive),
+        merge_replayed=merge,
+        keep_replayed=True,
+    )
     options: dict[str, Any] = {
         "words": UPLOAD_WORDS_PLACEHOLDER if words else None,
         "fixations": UPLOAD_FIXATIONS_PLACEHOLDER if fixations else None,
     }
+    if derive:
+        options["derive"] = derive
+    if merge:
+        options["merge_character_boxes"] = True
+    if keep := recipe.get("keep"):
+        options["keep_columns"] = [str(c) for c in keep]
+    if samples_only:
+        options["raw_gaze"] = [RAW_GAZE_PLACEHOLDER]
     for table, option in (
         ("words", "word_schema"),
         ("fixations", "fix_schema"),
@@ -512,29 +589,78 @@ def upload_source(
         if isinstance(schema, dict) and schema:
             options[option] = _compact_schema(schema)
     return SnippetSource(
-        kind=SOURCE_UPLOAD,
+        kind=SOURCE_RAW_GAZE if samples_only else SOURCE_UPLOAD,
         label=label,
         options=options,
         note=" ".join(n.strip() for n in notes if n.strip()),
     )
 
 
-def upload_caveats(recipe: dict[str, Any] | None) -> list[str]:
-    """What adding a dataset did that loading its files with its mapping does
-    not repeat: the add's own ``steps``, columns ``derived`` from the file
-    names, and fields an edit left ``unresolved``. Said of "this dataset", for
-    A's snippet and, prefixed, for a second dataset's B."""
+def replayed_derive(recipe: dict[str, Any] | None) -> list[dict[str, object]]:
+    """The ``derive=`` rules that make the columns a dataset's mapping names
+    from its file names (``source_recipe["derive"]``, the import screen's
+    lines), as a script writes them; none when the mapping names no derived
+    column."""
+    from .derive_rules import api_rule
+
     recipe = recipe if isinstance(recipe, dict) else {}
-    steps = [str(s) for s in recipe.get("steps") or ()]
-    notes = [UPLOAD_STEP_NOTES[s] for s in steps if s in UPLOAD_STEP_NOTES]
-    if derived := [str(c) for c in recipe.get("derived") or ()]:
+    lines = recipe.get("derive") or []
+    lines = [lines] if isinstance(lines, dict) else lines
+    if not recipe.get("derived") or not isinstance(lines, list):
+        return []
+    try:
+        rules = [api_rule(line) for line in lines if isinstance(line, dict)]
+    except ValueError:
+        return []
+    return [rule for rule in rules if rule is not None]
+
+
+def upload_caveats(
+    recipe: dict[str, Any] | None,
+    *,
+    derive_replayed: bool = False,
+    merge_replayed: bool = False,
+    keep_replayed: bool = False,
+) -> list[str]:
+    """What adding a dataset did that loading its files with its mapping does
+    not repeat: the add's own ``steps`` (but the character-box merge when the
+    snippet's ``merge_character_boxes=`` does it, ``merge_replayed``), columns
+    ``derived`` from the file names unless the snippet's ``derive=`` makes
+    them (``derive_replayed``), columns its repeated rows are told by unless
+    the snippet keeps them (``keep_replayed``), and fields an edit left ``unresolved``. Said
+    of "this dataset", for A's snippet and, prefixed, for a second dataset's
+    B."""
+    from .source_tables import AGGREGATE_STEP
+
+    recipe = recipe if isinstance(recipe, dict) else {}
+    steps = [
+        str(s)
+        for s in recipe.get("steps") or ()
+        if not (merge_replayed and s == AGGREGATE_STEP)
+    ]
+    notes = [
+        UPLOAD_STEP_NOTES.get(
+            step, f"Repeat the import step `{step}` before running this code."
+        )
+        for step in steps
+    ]
+    if (keep := recipe.get("keep")) and not keep_replayed:
         notes.append(
-            "It maps "
-            + ", ".join(f"`{c}`" for c in derived)
-            + ", made from the file names when it was added. The loader can't do "
-            "that, so add "
-            + ("those columns" if len(derived) > 1 else "that column")
-            + " to your tables first."
+            f"Pass keep_columns={python_literal([str(c) for c in keep])} when loading it, so that "
+            "the same repeated rows are left out."
+        )
+    derived = [str(c) for c in recipe.get("derived") or ()]
+    if derived and not derive_replayed:
+        fields = ", ".join(f"`{c}`" for c in derived)
+        rules = recipe.get("derive") or []
+        lines = [rules] if isinstance(rules, dict) else rules
+        instructions = [
+            _derive_instruction(line) for line in lines if isinstance(line, dict)
+        ]
+        notes.append(
+            f"Before loading the tables, recreate {fields}. " + " ".join(instructions)
+            if instructions
+            else f"Before loading the tables, recreate {fields}, made from the file names or other source text."
         )
     tables = {"words": "Words", "fixations": "fixations", "raw_gaze": "raw gaze"}
     unresolved = [
@@ -551,6 +677,21 @@ def upload_caveats(recipe: dict[str, Any] | None) -> list[str]:
             + " before running it."
         )
     return notes
+
+
+def _derive_instruction(line: dict[str, Any]) -> str:
+    """The applied transformation that produced a mapped column."""
+    from .source_tables import REGEX_MODE, SPLIT_MODE
+
+    column = line.get("column", "source_file")
+    target = line.get("table") or "the original table"
+    source = "file names" if column == "source_file" else f"`{column}`"
+    if line.get("mode") == SPLIT_MODE:
+        return f"Split {source} in {target} on `{line.get('delimiter') or '_'!r}`."
+    if line.get("mode") == REGEX_MODE and line.get("pattern"):
+        lower = " and lowercase the results" if line.get("lower") else ""
+        return f"Match {source} in {target} with `{line['pattern']}`{lower}."
+    return f"Repeat the derivation from {source} in {target}."
 
 
 def multipleye_source(
@@ -599,7 +740,9 @@ def _compact_schema(schema: dict[str, Any]) -> dict[str, Any]:
     return {
         str(key): value
         for key, value in schema.items()
-        if value or str(key).startswith("measure_")
+        if value
+        or str(key).startswith("measure_")
+        or (key == HEADER_KEY and value is False)
     }
 
 
@@ -607,11 +750,47 @@ def _upload_python(source: SnippetSource) -> list[str]:
     lines = ["words, fixations = sps.load_scanpath_data("]
     for name in ("words", "fixations"):
         if source.options.get(name):
-            lines.append(f"    {name}={_py(source.options[name])},")
+            lines.append(f"    {name}={python_literal(source.options[name])},")
     lines += _schema_python(source.options)
+    lines += _derive_python(source.options)
+    if source.options.get("merge_character_boxes"):
+        lines.append("    merge_character_boxes=True,")
     lines += _keep_python(source)
     lines.append(")")
     return lines
+
+
+def _derive_python(options: Mapping[str, Any]) -> list[str]:
+    """The ``derive=`` argument that makes the columns the mapping names from
+    the file names, one rule per line."""
+    rules = options.get("derive")
+    if not rules:
+        return []
+    return [
+        "    derive=[",
+        *(f"        {python_literal(rule)}," for rule in rules),
+        "    ],",
+    ]
+
+
+def _derive_cli(
+    options: Mapping[str, Any], flag: str = "--derive", letter: str = ""
+) -> list[str]:
+    """``render --derive`` for each rule: a bare pattern or delimiter when that
+    is all the rule says, else the rule as JSON. ``flag`` and ``letter`` name
+    another dataset's twin (``--compare-derive``, ``--compare-derive-c``)."""
+    suffix = f"-{letter}" if letter else ""
+    argv: list[str] = []
+    for given in options.get("derive") or ():
+        rule = {"pattern": given} if isinstance(given, str) else given
+        # Joined with `=`, so a value starting with "-" is not read as a flag.
+        if set(rule) == {"pattern"}:
+            argv.append(f"{flag}{suffix}={rule['pattern']}")
+        elif set(rule) == {"split"}:
+            argv.append(f"{flag}-split{suffix}={rule['split']}")
+        else:
+            argv += [f"{flag}{suffix}", json.dumps(rule, separators=(",", ":"))]
+    return argv
 
 
 def _upload_cli(source: SnippetSource) -> list[str]:
@@ -625,15 +804,17 @@ def _upload_cli(source: SnippetSource) -> list[str]:
         argv += [flag, str(source.options[name])]
         if schema := source.options.get(option):
             argv += [schema_flag, json.dumps(schema, separators=(",", ":"))]
-    return argv + _keep_cli(source)
+    if source.options.get("merge_character_boxes"):
+        argv.append("--merge-character-boxes")
+    return argv + _derive_cli(source.options) + _keep_cli(source)
 
 
 def _raw_gaze_only_python(source: SnippetSource) -> list[str]:
-    return [_raw_gaze_python(source), "words, fixations = None, None"]
+    return [raw_gaze_python(source), "words, fixations = None, None"]
 
 
 def _raw_gaze_only_cli(source: SnippetSource) -> list[str]:
-    return _raw_gaze_cli(source)
+    return raw_gaze_cli(source)
 
 
 def _image_folder(source: SnippetSource) -> tuple[str, str | None] | None:
@@ -652,14 +833,14 @@ def _image_folder(source: SnippetSource) -> tuple[str, str | None] | None:
     )
 
 
-def _image_folder_python(source: SnippetSource) -> list[str]:
+def image_folder_python(source: SnippetSource) -> list[str]:
     folder = _image_folder(source)
     if folder is None:
         return []
     root, pattern = folder
-    args = ["words", "fixations", _py(root)]
+    args = ["words", "fixations", python_literal(root)]
     if pattern is not None:
-        args.append(_py(pattern))
+        args.append(python_literal(pattern))
     return [
         "words, fixations = sps.attach_stimulus_images(",
         *(f"    {arg}," for arg in args),
@@ -667,7 +848,7 @@ def _image_folder_python(source: SnippetSource) -> list[str]:
     ]
 
 
-def _image_folder_cli(source: SnippetSource) -> list[str]:
+def image_folder_cli(source: SnippetSource) -> list[str]:
     folder = _image_folder(source)
     if folder is None:
         return []
@@ -681,14 +862,16 @@ def _image_folder_cli(source: SnippetSource) -> list[str]:
 #: kind → (Python loader lines, CLI input flags). A source whose CLI writer is
 #: ``None`` has no ``render`` flags at all, and the CLI snippet says so rather
 #: than inventing one.
-_SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
+SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
     SOURCE_DEMO: (_demo_python, _demo_cli),
     SOURCE_EXAMPLE: (_example_python, _example_cli),
     SOURCE_SYNTHETIC: (_synthetic_python, None),
     SOURCE_FILES: (_files_python, _files_cli),
     SOURCE_AUTHOR: (_author_python, _author_cli),
-    SOURCE_POTEC: (_potec_python, _potec_cli),
-    SOURCE_ONESTOP: (_onestop_python, _onestop_cli),
+    **{
+        corpus.key: (partial(_corpus_python, corpus), partial(_corpus_cli, corpus))
+        for corpus in CORPORA
+    },
     SOURCE_MULTIPLEYE: (_multipleye_python, _multipleye_cli),
     SOURCE_RAW_GAZE: (_raw_gaze_only_python, _raw_gaze_only_cli),
     SOURCE_UPLOAD: (_upload_python, _upload_cli),
@@ -700,7 +883,7 @@ _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
 # The figure half
 # ---------------------------------------------------------------------------
 #: The three settings that place one stimulus image slot.
-_IMAGE_SLOT = ("background_image", "background_image_size", "background_image_origin")
+IMAGE_SLOT = ("background_image", "background_image_size", "background_image_origin")
 
 
 def _same_page(
@@ -708,7 +891,7 @@ def _same_page(
 ) -> bool:
     """Whether ``settings`` draws ``page`` — ``(path, size, origin)`` — in the
     image slot ``suffix``, unmoved and unscaled."""
-    path, size, origin = (settings.get(f"{key}{suffix}") for key in _IMAGE_SLOT)
+    path, size, origin = (settings.get(f"{key}{suffix}") for key in IMAGE_SLOT)
     if not path or page is None or size is None:
         return False
     own_path, own_size, own_origin = page
@@ -751,7 +934,7 @@ def name_own_pages(
     ]
     if not named:
         return settings
-    dropped = {f"{slot}{suffix}" for slot in _IMAGE_SLOT for suffix in named}
+    dropped = {f"{slot}{suffix}" for slot in IMAGE_SLOT for suffix in named}
     out = {key: value for key, value in settings.items() if key not in dropped}
     out["show_stimulus_image"] = True
     return out
@@ -771,7 +954,7 @@ def _with_own_pages(state: ViewRequest) -> ViewRequest:
     return state if settings is state.settings else replace(state, settings=settings)
 
 
-def _writes_image_folder(source: SnippetSource, state: ViewRequest) -> bool:
+def writes_image_folder(source: SnippetSource, state: ViewRequest) -> bool:
     """Whether the snippet loads the source's image folder: only when a
     page it names by ``show_stimulus_image`` lies in that folder. A folder the
     app matched nothing from — missing, empty, or a pattern it refused — is
@@ -843,6 +1026,7 @@ UNPUBLISHED_SETTINGS = frozenset({"connector_y"})
 #: a megabyte of base64 that would swamp the snippet and mean nothing on
 #: another machine. It becomes a placeholder path plus a caveat.
 _IMAGE_PLACEHOLDER = "stimulus.png"
+ANNOTATIONS_PLACEHOLDER = "annotations.json"
 
 
 def _is_data_uri(value: object) -> bool:
@@ -924,7 +1108,7 @@ def _figure_kwargs(
 ) -> dict[str, Any]:
     out = {}
     for key, default in defaults.items():
-        if _left_out(key, settings, mode, explicit=explicit):
+        if _left_out(key, settings, explicit=explicit):
             continue
         value = settings[key]
         if key == "fixation_flags_b" and _same_flags(
@@ -950,17 +1134,12 @@ def _figure_kwargs(
     return out
 
 
-def _left_out(
-    key: str, settings: dict[str, Any], mode: Mode, *, explicit: bool
-) -> bool:
+def _left_out(key: str, settings: dict[str, Any], *, explicit: bool) -> bool:
     """Whether the figure option ``key`` is not written at all: unset,
-    derived, styling nothing drawn, or a range nothing reads."""
+    derived, or styling nothing drawn."""
     if key not in settings or key in _DERIVED_SETTINGS:
         return True
-    if not explicit and _inert(key, settings):
-        return True  # styles nothing that is drawn
-    # Kept for Word boxes, but it pins nothing here.
-    return key == "heatmap_range" and _heatmap_self_scaled(settings, mode)
+    return not explicit and _inert(key, settings)
 
 
 def _style_side_value(
@@ -1104,6 +1283,11 @@ def _span_option_inert(key: str, settings: dict[str, Any]) -> bool:
     )
 
 
+def _nothing_picked(option: str, settings: dict[str, Any]) -> bool:
+    """Whether the figure marks no fixation or word picked by hand."""
+    return not settings.get(option)
+
+
 def _uniform_fixations(settings: dict[str, Any]) -> bool:
     """Whether the fixations are one colour, so a colour scale draws nothing."""
     from .figure_style import UNIFORM_COLOR_FIELD
@@ -1118,23 +1302,21 @@ def _uniform_fixations(settings: dict[str, Any]) -> bool:
 #: Options whose being inert depends on other settings than their layer's.
 _INERT_WHEN: dict[str, Callable[[dict[str, Any]], bool]] = {
     "saccade_class_colors": lambda settings: not _classes_coloured(settings),
+    "highlight_tags": lambda settings: settings.get("highlight_column") != TAGS_COLUMN,
     "fixation_snap_position": _snap_position_inert,
+    **{
+        f"selected_{item}_{part}": partial(_nothing_picked, f"selected_{item}s")
+        for item, parts in (
+            ("fixation", ("symbol", "color")),
+            ("word", ("style", "color")),
+        )
+        for part in parts
+    },
     **{
         key: partial(_span_option_inert, key)
         for key in ("critical_span_style", "highlight_text_color", "span_border_color")
     },
 }
-
-
-def _heatmap_self_scaled(settings: dict[str, Any], mode: Mode) -> bool:
-    """Whether the figure's heatmap ignores ``heatmap_range``: a smoothed style,
-    which scales to its own peak, outside a comparison (always word boxes)."""
-    from .figure_style import SELF_SCALED_HEATMAP_STYLES
-
-    return (
-        mode is not Mode.COMPARISON
-        and settings.get("heatmap_style") in SELF_SCALED_HEATMAP_STYLES
-    )
 
 
 #: The per-scanpath style options → which scanpath each styles.
@@ -1295,6 +1477,17 @@ def _hover_fields(flag: str) -> _Emit:
     return emit
 
 
+def _picked_items(flag: str) -> _Emit:
+    def emit(names: Iterable[str] | None) -> list[str]:
+        text = write_names(names or ())
+        if not names:
+            return []
+        # A leading minus would read as a flag of its own.
+        return [f"{flag}={text}"] if text.startswith("-") else [flag, text]
+
+    return emit
+
+
 def _highlight_column(value: object) -> list[str]:
     """``--highlight-column``. ``None`` is the real request "highlight nothing",
     which the flag spells as an empty string — not the absence of the flag,
@@ -1327,6 +1520,9 @@ def _fixation_flags(
             parts.append(f"symbol={spec['symbol']}")
         if spec.get("color"):
             parts.append(f"color={spec['color']}")
+        if category == "tagged" and spec.get("tags"):
+            tags = "|".join(quote(tag, safe=" ") for tag in spec["tags"])
+            parts.append(f"tags={tags}")
         argv += [flag, ",".join(parts)]
     return argv
 
@@ -1599,6 +1795,9 @@ _EMITTERS_BY_HAND: dict[str, Any] = {
     "label_b": _valued("--label-b"),
     "word_hover_fields": _hover_fields("--word-hover-fields"),
     "fixation_hover_fields": _hover_fields("--fixation-hover-fields"),
+    "selected_fixations": _picked_items("--selected-fixations"),
+    "selected_words": _picked_items("--selected-words"),
+    "highlight_tags": _picked_items("--highlight-tags"),
     "heatmap_metric": _heatmap_metric,
     "highlight_column": _highlight_column,
     "fixation_flags": _fixation_flags,
@@ -1722,23 +1921,29 @@ def option_flags(name: str) -> tuple[str, ...]:
 # ---------------------------------------------------------------------------
 # Emitters
 # ---------------------------------------------------------------------------
-def _py(value: object) -> str:
+def python_literal(value: object) -> str:
     """A Python literal for a settings value.
 
     ``repr`` is right for everything the settings dict holds (strings, numbers,
     bools, tuples, lists, dicts of those) — the one thing worth normalizing is a
     tuple, which reads better than a list for a fixed-arity pair."""
     if isinstance(value, tuple):
-        inner = ", ".join(_py(item) for item in value)
+        inner = ", ".join(python_literal(item) for item in value)
         return f"({inner})" if len(value) != 1 else f"({inner},)"
     if isinstance(value, list):
-        return "[" + ", ".join(_py(item) for item in value) + "]"
+        return "[" + ", ".join(python_literal(item) for item in value) + "]"
     if isinstance(value, dict):
-        return "{" + ", ".join(f"{_py(k)}: {_py(v)}" for k, v in value.items()) + "}"
+        return (
+            "{"
+            + ", ".join(
+                f"{python_literal(k)}: {python_literal(v)}" for k, v in value.items()
+            )
+            + "}"
+        )
     return repr(value)
 
 
-def _one_or_list(paths: Iterable[object]) -> str | list[str]:
+def one_or_list(paths: Iterable[object]) -> str | list[str]:
     """One path stays a string; several stay a list — both are accepted."""
     items = [str(p) for p in paths]
     return items[0] if len(items) == 1 else items
@@ -1746,7 +1951,7 @@ def _one_or_list(paths: Iterable[object]) -> str | list[str]:
 
 #: What a snippet names for a raw-gaze table it can't name — one that was
 #: uploaded into the app, like `_IMAGE_PLACEHOLDER` for an uploaded image.
-_RAW_GAZE_PLACEHOLDER = "raw_gaze.csv"
+RAW_GAZE_PLACEHOLDER = "raw_gaze.csv"
 
 
 def draws_raw_gaze(state: ViewRequest) -> bool:
@@ -1767,10 +1972,13 @@ B_RAW_GAZE_PLACEHOLDER = "B_RAW_GAZE"
 
 
 def _second_raw_gaze(state: ViewRequest) -> list[str] | None:
-    """B's raw-gaze paths when the comparison draws a second dataset's samples
-    its placeholder when they can't be named, else ``None``."""
+    """B's raw-gaze paths when the comparison draws a second dataset's samples,
+    or B has nothing else (as `_extra_sources` passes C's and D's), or its
+    placeholder when they can't be named, else ``None``."""
     other = second_dataset(state)
-    if other is None or other.files.raw_gaze is None or not draws_raw_gaze(state):
+    if other is None or other.files.raw_gaze is None:
+        return None
+    if not (other.files.samples_only or draws_raw_gaze(state)):
         return None
     return list(other.files.raw_gaze) or [B_RAW_GAZE_PLACEHOLDER]
 
@@ -1787,6 +1995,14 @@ def _finds_b_in_samples(state: ViewRequest, source: SnippetSource) -> bool:
         and not second_dataset(state)
         and (state.compare.b.found_in_samples or _raw_gaze_paths(source) is not None)
     )
+
+
+def _reads_annotations(source: SnippetSource, state: ViewRequest) -> bool:
+    """Whether the figure marks flagged or tagged items, which the snippet reads
+    from an exported file."""
+    extras = state.compare.extras if state.compare is not None else ()
+    settings = [state.settings, *(reading.style or {} for reading in extras)]
+    return source.kind != SOURCE_RAW_GAZE and any(map(highlighted_kinds, settings))
 
 
 def _loads_primary_raw_gaze(state: ViewRequest, source: SnippetSource) -> bool:
@@ -1841,29 +2057,36 @@ _BUNDLED_RAW_GAZE = {
 }
 
 
-def _raw_gaze_named(source: SnippetSource) -> bool:
+def raw_gaze_named(source: SnippetSource) -> bool:
     """A table the snippet can name: given as a path, or a built-in's own."""
     return _raw_gaze_paths(source) is not None or source.kind in _BUNDLED_RAW_GAZE
 
 
-def _raw_gaze_python(source: SnippetSource) -> str:
+def raw_gaze_python(source: SnippetSource) -> str:
     paths = _raw_gaze_paths(source)
     if paths is None and source.kind in _BUNDLED_RAW_GAZE:
         return f"raw_gaze = {_BUNDLED_RAW_GAZE[source.kind][0]}"
-    target = _py(_one_or_list(paths or [_RAW_GAZE_PLACEHOLDER]))
+    target = python_literal(one_or_list(paths or [RAW_GAZE_PLACEHOLDER]))
     schema = source.options.get("raw_gaze_schema")
-    extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
+    extra = f", raw_gaze_schema={python_literal(schema)}" if schema else ""
+    if derive := source.options.get("derive"):
+        extra += f", derive={python_literal(derive)}"
+    extra += "".join(f", {a}" for a in _reading_arguments(source, samples=True))
     return f"raw_gaze = sps.load_raw_gaze({target}{extra})"
 
 
-def _raw_gaze_cli(source: SnippetSource) -> list[str]:
+def raw_gaze_cli(source: SnippetSource) -> list[str]:
     paths = _raw_gaze_paths(source)
     if paths is None and source.kind in _BUNDLED_RAW_GAZE:
         return [_BUNDLED_RAW_GAZE[source.kind][1]]
-    argv = ["--raw-gaze", *(paths or [_RAW_GAZE_PLACEHOLDER])]
+    argv = ["--raw-gaze", *(paths or [RAW_GAZE_PLACEHOLDER])]
     schema = source.options.get("raw_gaze_schema")
     if schema:
         argv += ["--raw-gaze-schema", json.dumps(schema, separators=(",", ":"))]
+    # `--derive` and the reading flags serve every table, so the words' and
+    # fixations' flags already carry them when they are loaded too.
+    if source.kind == SOURCE_RAW_GAZE:
+        argv += _derive_cli(source.options) + _reading_cli(source)
     return argv
 
 
@@ -1932,7 +2155,10 @@ def _tables_key(reading: ComparedReading) -> tuple[object, ...]:
         files.words,
         files.fixations,
         files.samples_only,
+        files.loader,
+        json.dumps(dict(files.loader_options), sort_keys=True, default=str),
         json.dumps(dict(files.schemas), sort_keys=True, default=str),
+        json.dumps(list(files.derive), sort_keys=True, default=str),
     )
 
 
@@ -1993,10 +2219,59 @@ def _extra_datasets_python(state: ViewRequest) -> list[str]:
 
 
 def _raw_gaze_load_python(name: str, paths: list[str], reading: ComparedReading) -> str:
-    """``name = sps.load_raw_gaze(…)`` for a reading of another dataset."""
+    """``name = sps.load_raw_gaze(…)`` for a reading of another dataset, or a
+    built-in dataset's own samples."""
+    if _bundles_raw_gaze(reading):
+        return f"{name} = {_BUNDLED_RAW_GAZE[reading.files.loader][0]}"
     schema = reading.files.schemas.get("raw_gaze_schema")
-    extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
-    return f"{name} = sps.load_raw_gaze({_py(_one_or_list(paths))}{extra})"
+    extra = f", raw_gaze_schema={python_literal(schema)}" if schema else ""
+    if derive := reading.files.derive:
+        extra += f", derive={python_literal(list(derive))}"
+    if size := reading.files.screen_size:
+        extra += f", screen_size={size}"
+    return f"{name} = sps.load_raw_gaze({python_literal(one_or_list(paths))}{extra})"
+
+
+def dataset_loaders() -> dict[str, tuple[str, ...]]:
+    """The options of each loader that reads a dataset by name: the built-in
+    ones take none, a public corpus its folder and its own."""
+    return {
+        SOURCE_DEMO: (),
+        SOURCE_EXAMPLE: (),
+        SOURCE_SYNTHETIC: (),
+        **{
+            corpus.key: ("root", *(option.keyword for option in corpus.options))
+            for corpus in CORPORA
+        },
+    }
+
+
+def _bundles_raw_gaze(reading: ComparedReading) -> bool:
+    """Whether a script loads a reading's samples from its built-in dataset."""
+    return not reading.files.raw_gaze and reading.files.loader in _BUNDLED_RAW_GAZE
+
+
+def _names_its_tables(reading: ComparedReading) -> bool:
+    """Whether the recipe reads another dataset's reading from tables it can
+    name, or from samples alone, rather than from placeholders."""
+    files = reading.files
+    return bool(files.samples_only or files.words or files.fixations)
+
+
+def _loader_python(reading: ComparedReading) -> list[str]:
+    """The loader call of a built-in or public dataset, into a reading's own
+    ``words_b`` / ``fixations_b`` (``_c`` for C, …)."""
+    files, suffix = reading.files, reading.letter.lower()
+    write, _ = SOURCE_WRITERS[files.loader]
+    source = SnippetSource(files.loader, options=dict(files.loader_options))
+    call = "words, fixations = "
+    return [
+        f"words_{suffix}, fixations_{suffix} = {line.removeprefix(call)}"
+        if line.startswith(call)
+        else line
+        for line in write(source)
+        if line
+    ]
 
 
 def _dataset_tables(
@@ -2008,7 +2283,7 @@ def _dataset_tables(
     for B, ``C_WORDS`` / … for C). ``owner`` is the letter of the reading
     whose placeholders name the same tables, when an earlier one does."""
     files = reading.files
-    if files.samples_only or files.words or files.fixations:
+    if _names_its_tables(reading):
         return list(files.words), list(files.fixations)
     letter = (owner or reading.letter).upper()
     return [f"{letter}_WORDS"], [f"{letter}_FIXATIONS"]
@@ -2023,14 +2298,22 @@ def _dataset_python(reading: ComparedReading, keep: list[str]) -> list[str]:
     lines = [f"# Scanpath {reading.letter} is from {which} dataset, {reading.dataset}."]
     if reading.files.samples_only:
         lines.append(f"words_{suffix}, fixations_{suffix} = None, None")
+    elif reading.files.loader:
+        lines += _loader_python(reading)
     else:
         words, fixations = _dataset_tables(reading)
         lines += [
             f"words_{suffix}, fixations_{suffix} = sps.load_scanpath_data(",
-            f"    {_py(_one_or_list(words) if words else None)},",
-            f"    {_py(_one_or_list(fixations) if fixations else None)},",
+            f"    {python_literal(one_or_list(words) if words else None)},",
+            f"    {python_literal(one_or_list(fixations) if fixations else None)},",
             *_schema_python(reading.files.schemas),
-            *([f"    keep_columns={_py(keep)},"] if keep else []),
+            *_derive_python({"derive": reading.files.derive}),
+            *(
+                [f"    screen_size={size},"]
+                if (size := reading.files.screen_size)
+                else []
+            ),
+            *([f"    keep_columns={python_literal(keep)},"] if keep else []),
             ")",
         ]
     return lines + _setup_python(reading)
@@ -2058,7 +2341,7 @@ def _second_dataset_kwargs(reading: ComparedReading) -> list[str]:
     kwargs = [
         "words_b=words_b",
         "fixations_b=fixations_b",
-        f"dataset_b={_py(reading.dataset)}",
+        f"dataset_b={python_literal(reading.dataset)}",
     ]
     if reading.canvas:
         kwargs.append("setup_b=setup_b")
@@ -2077,6 +2360,8 @@ def _second_dataset_cli(reading: ComparedReading, *, explicit: bool) -> list[str
         argv += [flag, *paths]
         if schema := reading.files.schemas.get(option):
             argv += [schema_flag, json.dumps(schema, separators=(",", ":"))]
+    # One set of rules for every table of B's, its samples included.
+    argv += _derive_cli({"derive": reading.files.derive}, "--compare-derive")
     if explicit or reading.dataset != DEFAULT_DATASET_B:
         argv += ["--compare-dataset-name", str(reading.dataset)]
     if reading.canvas:
@@ -2105,13 +2390,13 @@ def python_snippet(
     data, picking the trial, and the builder call's readings, data, layout,
     named arguments and figure options."""
     state = _with_own_pages(state)
-    loader, _ = _SOURCE_WRITERS.get(source.kind, _SOURCE_WRITERS[SOURCE_UNKNOWN])
-    source = _with_kept_columns(source, state)
+    loader, _ = SOURCE_WRITERS.get(source.kind, SOURCE_WRITERS[SOURCE_UNKNOWN])
+    source = with_kept_columns(source, state)
     other = second_dataset(state)
     raw_gaze_b = _second_raw_gaze(state)
     lines = _python_loading_lines(source, state, loader(source), raw_gaze_b)
 
-    participant, trial = _py(state.participant), _py(state.trial)
+    participant, trial = python_literal(state.participant), python_literal(state.trial)
     if not (state.participant and state.trial):
         lines += _python_first_trial_lines(source, state)
         participant, trial = "participant", "trial"
@@ -2128,18 +2413,19 @@ def python_snippet(
             state.compare or Comparison(), named=bool(settings_file or explicit)
         )
     for name, value in state.call_arguments(explicit=explicit):
-        call.append(f"    {name}={_py(value)},")
-    call += _python_option_lines(source, state, explicit=explicit)
+        call.append(f"    {name}={python_literal(value)},")
+    call += python_option_lines(source, state, explicit=explicit)
     call.append(")")
     lines += call
 
     if output:
         extra = "".join(
-            f", {name}={_py(value)}" for name, value in (save_kwargs or {}).items()
+            f", {name}={python_literal(value)}"
+            for name, value in (save_kwargs or {}).items()
         )
-        lines += ["", f"sps.save_figure(fig, {_py(output)}{extra})"]
+        lines += ["", f"sps.save_figure(fig, {python_literal(output)}{extra})"]
     if source.note:
-        lines = [*_comment_lines(source.note), ""] + lines
+        lines = [*comment_lines(source.note), ""] + lines
     return "\n".join(lines)
 
 
@@ -2160,11 +2446,19 @@ def _python_loading_lines(
         )
     lines.append("")
     lines += loaded
-    if _writes_image_folder(source, state):
-        lines += _image_folder_python(source)
+    if writes_image_folder(source, state):
+        lines += image_folder_python(source)
     # A raw-gaze-only source loaded its samples as its data half already.
     if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
-        lines.append(_raw_gaze_python(source))
+        lines.append(raw_gaze_python(source))
+    if _reads_annotations(source, state):
+        lines.append(
+            "words, fixations = sps.add_annotations("
+            f"words, fixations, {python_literal(ANNOTATIONS_PLACEHOLDER)})"
+        )
+    lines += eye_python(
+        source, state.eye, samples=_loads_primary_raw_gaze(state, source)
+    )
     if other is not None:
         lines += _dataset_python(other, kept_columns(state.settings))
     if raw_gaze_b is not None:
@@ -2173,6 +2467,19 @@ def _python_loading_lines(
         lines.append(_raw_gaze_load_python("raw_gaze_b", raw_gaze_b, other))
     lines += _extra_datasets_python(state)
     lines.append("")
+    return lines
+
+
+def eye_python(source: SnippetSource, eye: str | None, *, samples: bool) -> list[str]:
+    """Keep only ``eye``'s rows of each loaded table that has an eye."""
+    if not eye:
+        return []
+    samples_only = source.kind == SOURCE_RAW_GAZE
+    lines = []
+    if not samples_only:
+        lines.append(f"fixations = sps.choose_eye(fixations, {python_literal(eye)})")
+    if samples_only or samples:
+        lines.append(f"raw_gaze = sps.choose_eye(raw_gaze, {python_literal(eye)})")
     return lines
 
 
@@ -2191,7 +2498,9 @@ def _python_first_trial_lines(source: SnippetSource, state: ViewRequest) -> list
     # (participant, then trial), so they are picked by position.
     for position, value in ((0, state.participant), (1, state.trial)):
         if value:
-            lines.append(f"trials = trials[trials.iloc[:, {position}] == {_py(value)}]")
+            lines.append(
+                f"trials = trials[trials.iloc[:, {position}] == {python_literal(value)}]"
+            )
     return [*lines, "participant, trial = trials.iloc[0]", ""]
 
 
@@ -2204,17 +2513,17 @@ def _python_reading_args(
     args = ["words", "fixations"]
     if settings_file:
         args += [
-            _py(settings_file),
+            python_literal(settings_file),
             f"participant={participant}",
             f"trial={trial}",
-            f"mode={_py(state.mode.value)}",
+            f"mode={python_literal(state.mode.value)}",
         ]
         if state.mode.compares:
-            args.append(f"trial_b={_py(state.second_ids)}")
+            args.append(f"trial_b={python_literal(state.second_ids)}")
         return "figure_from_settings", args
     if state.mode is Mode.COMPARISON:
         args.append(f"({participant}, {trial})")
-        args.append(_py(state.second_ids))
+        args.append(python_literal(state.second_ids))
     else:
         args.append(f"participant={participant}")
         args.append(f"trial={trial}")
@@ -2222,7 +2531,7 @@ def _python_reading_args(
         # own frames when it comes from a second dataset, which `trial_b=`
         # alone would look up in this corpus.
         if state.mode is Mode.CO_REPLAY:
-            args.append(f"trial_b={_py(state.second_ids)}")
+            args.append(f"trial_b={python_literal(state.second_ids)}")
     return _API_FUNCTION[state.mode.builder], args
 
 
@@ -2247,19 +2556,21 @@ def _python_layout_lines(compare: Comparison, *, named: bool) -> list[str]:
     two even at their defaults."""
     lines = []
     if named or compare.layout != "overlay":
-        lines.append(f"    layout={_py(compare.layout)},")
+        lines.append(f"    layout={python_literal(compare.layout)},")
     if named or compare.compare_stimulus != "both":
-        lines.append(f"    compare_stimulus={_py(compare.compare_stimulus)},")
+        lines.append(
+            f"    compare_stimulus={python_literal(compare.compare_stimulus)},"
+        )
     # Emitted only when set, `explicit` included: the default is `None`,
     # and the labels it stands for are composed by the builder from the
     # trial ids. Writing `labels=None` would be accurate but useless, and
     # writing the auto pair would freeze a derived value into the recipe.
     if compare.labels:
-        lines.append(f"    labels={_py(tuple(compare.labels))},")
+        lines.append(f"    labels={python_literal(tuple(compare.labels))},")
     return lines
 
 
-def _python_option_lines(
+def python_option_lines(
     source: SnippetSource, state: ViewRequest, *, explicit: bool
 ) -> list[str]:
     """The figure options the call passes: those that differ from the
@@ -2280,11 +2591,11 @@ def _python_option_lines(
     for name, value in kwargs.items():
         if name == "critical_span_style" and value == "None":
             value = None  # no marking is Python's None, not 'None'
-        lines.append(f"    {name}={_py(value)},")
+        lines.append(f"    {name}={python_literal(value)},")
     return lines
 
 
-def _comment_lines(note: str, width: int = 79) -> list[str]:
+def comment_lines(note: str, width: int = 79) -> list[str]:
     """``note`` as wrapped ``#`` lines, without the Markdown the app renders it
     with — in a ``.py`` file ``**`` and backticks would show literally."""
     import textwrap
@@ -2302,12 +2613,12 @@ def _extra_scanpaths_py(state: ViewRequest) -> str:
     for reading, recipe, loaded in zip(
         compare.extras, _extra_recipes(state), _extra_sources(state), strict=True
     ):
-        fields = [_py(reading.ids)]
+        fields = [python_literal(reading.ids)]
         if loaded is not None:
             fields += [
                 f"words=words_{loaded.tables}",
                 f"fixations=fixations_{loaded.tables}",
-                f"dataset={_py(reading.dataset)}",
+                f"dataset={python_literal(reading.dataset)}",
             ]
             if loaded.raw_gaze is not None:
                 fields.append(f"raw_gaze={loaded.raw_gaze}")
@@ -2321,7 +2632,7 @@ def _extra_scanpaths_py(state: ViewRequest) -> str:
             ("fixation_flags", recipe.fixation_flags),
         ):
             if value is not None:
-                fields.append(f"{name}={_py(value)}")
+                fields.append(f"{name}={python_literal(value)}")
         items.append(
             fields[0]
             if len(fields) == 1
@@ -2379,7 +2690,8 @@ def _extra_style_delta(
     state: ViewRequest, style: dict[str, Any], idx: int
 ) -> dict[str, Any] | None:
     """What ``style`` changes for the reading the recipe draws as scanpath
-    ``idx``, against its palette colours there."""
+    ``idx``, against its palette colours there, which it keeps where it names
+    none of its own."""
     if not style:
         return None
     from .figure_style import DEFAULT_PALETTE, comparison_palette_style
@@ -2395,7 +2707,7 @@ def _extra_style_delta(
     kwargs = {"default_marker_size_range": tuple(msr)} if msr else {}
     baseline = comparison_palette_style(palette, idx) if palette else None
     base = comparison_scanpath_style(idx, baseline, **kwargs)
-    drawn = comparison_scanpath_style(idx, style, **kwargs)
+    drawn = comparison_scanpath_style(idx, {**(baseline or {}), **style}, **kwargs)
     delta = {
         key: drawn[key]
         for key in drawn
@@ -2415,7 +2727,7 @@ def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
     argv: list[str] = []
     extras = compare.extras
     for reading in extras:
-        argv += _id_argument("--compare-extra", compare_value(*reading.ids))
+        argv += id_argument("--compare-extra", compare_value(*reading.ids))
     for flag, values in (
         ("--compare-extra-screen", [reading.screen for reading in extras]),
         ("--compare-extra-label", [reading.label for reading in extras]),
@@ -2424,7 +2736,7 @@ def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
         while given and not given[-1]:
             given.pop()
         for value in given:
-            argv += _id_argument(flag, value)
+            argv += id_argument(flag, value)
     for letter, recipe in zip("cd", _extra_recipes(state), strict=False):
         argv += _extra_recipe_cli(letter, recipe)
     for reading, loaded in zip(extras, _extra_sources(state), strict=True):
@@ -2453,6 +2765,7 @@ def _extra_dataset_cli(reading: ComparedReading, loaded: _ExtraSource) -> list[s
                 f"--compare-{option.replace('_', '-')}-{letter}",
                 json.dumps(schema, separators=(",", ":")),
             ]
+    argv += _derive_cli({"derive": reading.files.derive}, "--compare-derive", letter)
     if reading.dataset != f"Dataset {letter.upper()}":
         argv += [f"--compare-dataset-name-{letter}", str(reading.dataset)]
     if reading.canvas:
@@ -2479,7 +2792,7 @@ def _extra_recipe_cli(letter: str, recipe: _ExtraRecipe) -> list[str]:
     return argv
 
 
-def _id_argument(flag: str, value: str) -> list[str]:
+def id_argument(flag: str, value: str) -> list[str]:
     """Keep an ID beginning with a hyphen attached to its argparse option."""
     value = str(value)
     return [f"{flag}={value}"] if value.startswith("-") else [flag, value]
@@ -2532,8 +2845,8 @@ def cli_snippet(
     file's size.
     """
     state = _with_own_pages(state)
-    _, source_cli = _SOURCE_WRITERS.get(source.kind, _SOURCE_WRITERS[SOURCE_UNKNOWN])
-    source = _with_kept_columns(source, state)
+    _, source_cli = SOURCE_WRITERS.get(source.kind, SOURCE_WRITERS[SOURCE_UNKNOWN])
+    source = with_kept_columns(source, state)
     argv: list[str] = ["scanpath-studio", "render"]
     argv += _cli_data_args(source, state, source_cli)
     argv += _cli_reading_args(state, explicit=explicit)
@@ -2548,15 +2861,13 @@ def cli_snippet(
             explicit=explicit,
         )
     unsupported: list[str] = []
-    argv += _cli_option_args(source, state, unsupported, explicit=explicit)
+    argv += cli_option_args(source, state, unsupported, explicit=explicit)
     argv += _cli_save_args(save_kwargs or {})
     argv += ["-o", output]
     unsupported.extend(source.cli_unsupported)
     if source_cli is None:
         unsupported.append(f"the {source.label or source.kind} dataset")
-    return _wrap_command(argv, env_prefix=env_prefix), sorted(
-        dict.fromkeys(unsupported)
-    )
+    return wrap_command(argv, env_prefix=env_prefix), sorted(dict.fromkeys(unsupported))
 
 
 def _cli_data_args(
@@ -2574,8 +2885,10 @@ def _cli_data_args(
         keep = kept_columns(state.settings)
         if keep:
             argv += ["--keep-columns", *keep]
-    if _writes_image_folder(source, state):
-        argv += _image_folder_cli(source)
+    if writes_image_folder(source, state):
+        argv += image_folder_cli(source)
+    if _reads_annotations(source, state):
+        argv += ["--annotations", ANNOTATIONS_PLACEHOLDER]
     return argv
 
 
@@ -2584,23 +2897,23 @@ def _cli_reading_args(state: ViewRequest, *, explicit: bool) -> list[str]:
     illustration label, title and caption."""
     argv: list[str] = []
     if state.participant:
-        argv += _id_argument("-p", state.participant)
+        argv += id_argument("-p", state.participant)
     if state.trial:
-        argv += _id_argument("-t", state.trial)
+        argv += id_argument("-t", state.trial)
     if state.mode.compares:
         participant_b, trial_b = state.second_ids
-        argv += _id_argument("--compare-participant", participant_b)
-        argv += _id_argument("--compare-trial", trial_b)
+        argv += id_argument("--compare-participant", participant_b)
+        argv += id_argument("--compare-trial", trial_b)
     if state.screen:
-        argv += _id_argument("--screen", state.screen)
+        argv += id_argument("--screen", state.screen)
     if state.names_screen_b and state.compare is not None and state.compare.b.screen:
-        argv += _id_argument("--compare-screen", state.compare.b.screen)
+        argv += id_argument("--compare-screen", state.compare.b.screen)
     if state.mode.compares and state.compare is not None:
         argv += _extra_scanpaths_cli(state)
-    return argv + _cli_frame_args(state, explicit=explicit)
+    return argv + cli_frame_args(state, explicit=explicit)
 
 
-def _cli_frame_args(state: ViewRequest, *, explicit: bool) -> list[str]:
+def cli_frame_args(state: ViewRequest, *, explicit: bool) -> list[str]:
     """The canvas, font, illustration label, title and caption."""
     argv: list[str] = []
     if state.canvas:
@@ -2663,6 +2976,8 @@ def _cli_window_and_gaze_args(source: SnippetSource, state: ViewRequest) -> list
     rather than through `_CLI_EMITTERS`. Both builders take it, so it sits
     outside the static/animation split."""
     argv: list[str] = []
+    if state.eye:
+        argv += ["--eye", state.eye]
     if state.fix_index_range:
         lo, hi = state.fix_index_range
         argv += ["--fix-index-range", f"{int(lo)}:{int(hi)}"]
@@ -2672,7 +2987,7 @@ def _cli_window_and_gaze_args(source: SnippetSource, state: ViewRequest) -> list
         argv += ["--fix-index-range-b", value]
     # A raw-gaze-only source's input flags *are* its --raw-gaze.
     if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
-        argv += _raw_gaze_cli(source)
+        argv += raw_gaze_cli(source)
     if _raw_gaze_layer_off(source, state):
         argv.append("--no-show-raw-gaze")
     raw_gaze_b = _second_raw_gaze(state)
@@ -2709,7 +3024,7 @@ def _cli_comparison_args(
     return argv
 
 
-def _cli_option_args(
+def cli_option_args(
     source: SnippetSource,
     state: ViewRequest,
     unsupported: list[str],
@@ -2791,7 +3106,7 @@ def _cli_save_args(save_kwargs: Mapping[str, Any]) -> list[str]:
     return argv
 
 
-def _wrap_command(argv: list[str], width: int = 76, *, env_prefix: str = "") -> str:
+def wrap_command(argv: list[str], width: int = 76, *, env_prefix: str = "") -> str:
     """One shell command, wrapped with backslash continuations.
 
     Wrapped on flag boundaries (a token starting ``-`` opens a new group) so a
@@ -2852,17 +3167,27 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
     notes = []
     if source.note:
         notes.append(source.note)
-    if _loads_primary_raw_gaze(state, source) and not _raw_gaze_named(source):
+    if _loads_primary_raw_gaze(state, source) and not raw_gaze_named(source):
         notes.append(
             "The raw gaze was loaded in the app, so the snippet can't name its "
-            f"file and loads `{_RAW_GAZE_PLACEHOLDER}` instead. Point it at your "
+            f"file and loads `{RAW_GAZE_PLACEHOLDER}` instead. Point it at your "
             "own table."
         )
-    if _second_raw_gaze(state) == [B_RAW_GAZE_PLACEHOLDER]:
+    other = second_dataset(state)
+    if other is not None and _second_raw_gaze(state) == [B_RAW_GAZE_PLACEHOLDER]:
         notes.append(
-            "Scanpath B's raw gaze was loaded in the app, so the snippet can't "
+            "On the command line, scanpath B's raw gaze is loaded from "
+            f"`{B_RAW_GAZE_PLACEHOLDER}`. Point it at a table of its samples."
+            if _bundles_raw_gaze(other)
+            else "Scanpath B's raw gaze was loaded in the app, so the snippet can't "
             f"name its file and loads `{B_RAW_GAZE_PLACEHOLDER}` instead. Point "
             "it at your own table."
+        )
+    if _reads_annotations(source, state):
+        notes.append(
+            "The flags and tags are read from "
+            f"`{ANNOTATIONS_PLACEHOLDER}`. Save that file from **Data → "
+            "Annotations → Export**."
         )
     if any(
         _is_data_uri(state.settings.get(key))
@@ -2900,7 +3225,15 @@ def _second_dataset_note(state: ViewRequest) -> str:
         f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
         f"`{other.participant}` is a participant in that dataset, not this one."
     )
-    if not (other.files.samples_only or other.files.words or other.files.fixations):
+    if _names_its_tables(other):
+        pass
+    elif other.files.loader:
+        note += (
+            " The Python code calls that dataset's own loader. The command line reads it from "
+            f"`{B_WORDS_PLACEHOLDER}` / `{B_FIXATIONS_PLACEHOLDER}` "
+            "(`--compare-words` / `--compare-fixations`). Point those at its tables."
+        )
+    else:
         note += (
             f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
             f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "
@@ -2939,25 +3272,35 @@ def _extra_dataset_notes(state: ViewRequest) -> list[str]:
         )
         files = reading.files
         loads = loaded.owns(letter)
-        if loads and not (files.samples_only or files.words or files.fixations):
+        flag = loaded.flag_letter
+        if loads and files.loader and not _names_its_tables(reading):
+            note += (
+                " The Python code calls that dataset's own loader. The command line reads it from "
+                f"`{letter}_WORDS` / `{letter}_FIXATIONS` (`--compare-words-{flag}` "
+                f"/ `--compare-fixations-{flag}`). Point those at its tables."
+            )
+        elif loads and not _names_its_tables(reading):
             note += (
                 f" The snippet loads it from `{letter}_WORDS` / "
-                f"`{letter}_FIXATIONS` (`--compare-words-{loaded.flag_letter}` / "
-                f"`--compare-fixations-{loaded.flag_letter}` on the CLI). Point "
+                f"`{letter}_FIXATIONS` (`--compare-words-{flag}` / "
+                f"`--compare-fixations-{flag}` on the CLI). Point "
                 "those at its tables."
             )
         if loaded.owns_raw_gaze(letter) and loaded.raw_gaze_paths == [
             f"{letter}_RAW_GAZE"
         ]:
             note += (
-                f" Its raw gaze was loaded in the app, so the snippet loads "
+                f" On the command line, its raw gaze is loaded from "
+                f"`{letter}_RAW_GAZE`. Point it at a table of its samples."
+                if _bundles_raw_gaze(reading)
+                else f" Its raw gaze was loaded in the app, so the snippet loads "
                 f"`{letter}_RAW_GAZE` instead. Point it at your own table."
             )
         if state.mode.animates and reading.canvas is None and not files.samples_only:
             note += (
                 " A co-animation needs every scanpath on the same screen, so "
                 f"also give {letter}'s screen, as its `setup=` "
-                f"(`--compare-canvas-{loaded.flag_letter}` on the CLI). Without it, "
+                f"(`--compare-canvas-{flag}` on the CLI). Without it, "
                 f"{letter}'s screen is read from its data and may not match."
             )
         if loads and files.caveats:
@@ -2991,3 +3334,141 @@ def reproduction_code(
         cli_unsupported=tuple(unsupported),
         caveats=tuple(state_caveats(source, state)) + tuple(extra_caveats),
     )
+
+
+# ---------------------------------------------------------------------------
+# The code that opens the app
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class AppCode:
+    """The code that opens the app on a view: `api.app_link` in Python, and
+    ``scanpath-studio open``, which also starts the app.
+
+    ``cli_unsupported`` names the settings the command has no flag for at the
+    values the Python code gives them."""
+
+    python: str
+    cli: str
+    cli_unsupported: tuple[str, ...] = ()
+
+
+def app_code(
+    dataset: str, view: ViewRequest, page: Mapping[str, object] | None = None
+) -> AppCode:
+    """The code that opens the app on ``view`` of the dataset it lists as
+    ``dataset``.
+
+    ``view.settings`` holds the keywords `api.app_link` takes
+    (`view_links.state_options`), not a figure's. ``page`` holds the ones for
+    the page around the figure: ``trial_summary_fields``, and ``match``,
+    ``match_view`` and ``match_columns`` for the Comparisons subtab."""
+    named: dict[str, object] = {
+        "screen": view.screen if view.trial else None,
+        "eye": view.eye,
+        **(page or {}),
+    }
+    named = {name: value for name, value in named.items() if value is not None}
+    flags, unsupported = _app_option_args(view.settings)
+    return AppCode(
+        python=_app_code_python(dataset, view, named),
+        cli=_app_code_cli(dataset, view, named, flags),
+        cli_unsupported=unsupported,
+    )
+
+
+def _app_code_python(
+    dataset: str, view: ViewRequest, named: Mapping[str, object]
+) -> str:
+    args = [python_literal(dataset)]
+    args += [
+        f"{name}={python_literal(value)}"
+        for name, value in (("participant", view.participant), ("trial", view.trial))
+        if value
+    ]
+    if view.mode.animates:
+        args.append("animate=True")
+    args += [
+        f"{name}={python_literal(value)}"
+        for name, value in {**named, **view.settings}.items()
+    ]
+    return "\n".join(
+        [
+            "import webbrowser",
+            "",
+            "import scanpath_studio as sps",
+            "",
+            "# The app must be running on port 8501: start it with `scanpath-studio`.",
+            "url = sps.app_link(",
+            *(f"    {arg}," for arg in args),
+            ")",
+            "webbrowser.open(url)",
+        ]
+    )
+
+
+def _app_code_cli(
+    dataset: str, view: ViewRequest, named: Mapping[str, object], flags: list[str]
+) -> str:
+    # `--` keeps a name that starts with a hyphen from reading as a flag, and
+    # everything after it is positional, so the name then goes last.
+    dashed = dataset.startswith("-")
+    argv = ["scanpath-studio", "open", *([] if dashed else [dataset])]
+    if view.participant:
+        argv += id_argument("-p", view.participant)
+    if view.trial:
+        argv += id_argument("-t", view.trial)
+    if view.mode.animates:
+        argv.append("--animate")
+    for name, value in named.items():
+        if name == "trial_summary_fields":
+            # One word, so a field that starts with a hyphen is no flag.
+            argv.append("=".join(_hover_fields(field_flag(name))(value)))
+        else:
+            argv += id_argument(field_flag(name), str(value))
+    argv += flags
+    return wrap_command([*argv, "--", dataset] if dashed else argv)
+
+
+def _app_option_args(options: Mapping[str, Any]) -> tuple[list[str], tuple[str, ...]]:
+    """`open`'s flags for `api.app_link`'s figure keywords, and the keywords no
+    flag can give their value (an *Auto* box ticked again, say)."""
+    argv: list[str] = []
+    unsupported = []
+    for name, value in options.items():
+        if flags := _app_flags(name, value, options):
+            argv += flags
+        elif name != "legend_layout":  # empty, it sets nothing in Python either
+            unsupported.append(name)
+    return argv, tuple(unsupported)
+
+
+def _app_flags(name: str, value: Any, options: Mapping[str, Any]) -> list[str]:  # noqa: ANN401 — an option's value has the option's own type
+    """One keyword's flags."""
+    flag = field_flag(name)
+    flags: list[str]
+    match name:
+        case "palette":
+            from .plots import palette_slug
+
+            flags = [flag, palette_slug(value)]
+        case "fix_index_range":
+            flags = [flag, f"{value[0]}:{value[1]}"]
+        case "illustration_label":
+            flags = [flag, str(value)]
+        case "playback_speed":
+            flags = [flag, _num(value)]
+        case "autoplay" | "show_raw_gaze":
+            flags = [flag if value else f"--no-{flag[2:]}"]
+        case "fixation_flags" if not value:
+            # Naming one category switches the others off.
+            flags = [flag, "short=off"]
+        case "saccade_class_colors":
+            palette = options.get("palette")
+            stock = _palette_colors(palette).get(name) if palette else None
+            # The flag switches the colours by class on.
+            coloured = _classes_coloured(dict(options))
+            flags = _saccade_class_colors(value, stock) if coloured else []
+        case _:
+            emit: _Emit = _CLI_EMITTERS[name]
+            flags = emit(value)
+    return flags

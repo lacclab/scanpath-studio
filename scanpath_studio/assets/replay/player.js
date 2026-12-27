@@ -216,8 +216,9 @@
       var frame = frameAtTime(frameTemplate(), readings, e.ms, 'fixation-step', previewLimit, null, {run: r, index: j});
       animate(frame, leap);
       var words = r.words[j], duration = r.durations[j];
+      var recorded = Array.isArray(r.recorded) ? r.recorded[j] : r.recorded;
       var detail = (r.label ? r.label + ' · ' : '') + 'Fixation ' + (r.ids[j] || (j + 1)) +
-        ', ' + (r.recorded ? 'onset ' : 'estimated onset ') + e.ms + ' ms' +
+        ', ' + (recorded ? 'onset ' : 'estimated onset ') + e.ms + ' ms' +
         (duration == null ? '' : ', duration ' + duration + ' ms') + (words ? ', ' + words : '');
       bar.at(shown, detail);
     }
@@ -255,6 +256,66 @@
     }
     document.addEventListener('visibilitychange', onVisibility);
 
+    // Right-click on the replay opens the app's shared menu
+    // (`context_menu.MENU_JS`), when the page holding this frame has one:
+    // play or pause, restart, copy the frame, or the Playback settings.
+    function sharedMenu() {
+      try {
+        var host = window.parent;
+        if (!host || host === window || !window.frameElement) { return null; }
+        return host.__spsMenu || null;
+      } catch (e) { return null; }
+    }
+    // The rest the app does: the Animation preset tile's menu item of the
+    // same name, picked through the app's menu (`controls._animation_tile_menu`).
+    function animationTile(action) {
+      try {
+        var state = window.parent.__spsMenuTargets;
+        var source = state && state.sources.context_menu;
+        if (!source || !source.data.targets['st-key-viz_view_animation']) { return; }
+        state.nonce += 1;
+        source.send('pick', { target: 'viz_view_animation', action: action, nonce: state.nonce });
+      } catch (e) { /* not inside the app */ }
+    }
+    if (typeof gd.addEventListener === 'function') {
+      gd.addEventListener('contextmenu', function (e) {
+        var menu = sharedMenu();
+        if (!menu) { return; }
+        if (menu.justLongPressed()) { e.preventDefault(); return; }
+        e.preventDefault();
+        var box = window.frameElement.getBoundingClientRect();
+        var x = box.left + e.clientX, y = box.top + e.clientY;
+        menu.show({
+          x: x, y: y, title: 'Replay',
+          items: [
+            { action: 'toggle', label: raf === null ? 'Play' : 'Pause' },
+            { action: 'restart', label: 'Restart' },
+            { action: 'copy_image', label: 'Copy this frame as an image' },
+            '-',
+            { action: 'settings', label: 'Playback settings…' },
+            { action: 'export', label: 'Export video…' },
+          ],
+          themeFrom: window.frameElement, returnFocus: null, docs: [document],
+          onPick: function (action) {
+            if (action === 'toggle') {
+              if (raf === null) { play(); } else { stop(); }
+            } else if (action === 'restart') {
+              seek(0);
+              play();
+            } else if (action === 'copy_image') {
+              menu.copy(Plotly.toImage(gd, { format: 'png', scale: 2 })
+                .then(function (url) { return fetch(url); })
+                .then(function (r) { return r.blob(); }), x, y);
+            } else if (action === 'settings') {
+              if (!menu.openSettings('animation')) { animationTile('settings'); }
+            } else if (action === 'export') {
+              animationTile('export');
+            }
+          },
+        });
+      });
+    }
+
     // A page whose figure has its own controls hidden (`plots.replay_page`)
     // gets this toolbar above the figure instead, in the embedder's slot
     // (`{plot_id}-transport`) when it has one.
@@ -273,9 +334,32 @@
     // the replay with ▶ or Space.
     var reduceMotion = typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var from = askedFrame();
     Promise.resolve(Plotly.relayout(gd, edit)).then(function () {
+      if (from !== null) { seek(from); }
       if (meta.scanpath_autoplay && !reduceMotion) { play(); }
     });
+
+    // The app's figure menu (*Replay from this fixation*) leaves the
+    // fixation's order label on the page that holds this replay's frame, for
+    // the replay it starts to open at. Older asks, or one for a fixation this
+    // replay doesn't draw, start from the beginning.
+    function askedFrame() {
+      var host = null, ask = null;
+      try {
+        host = window.parent;
+        if (!host || host === window) { return null; }
+        ask = host.__spsReplayFrom;
+        host.__spsReplayFrom = null;
+      } catch (e) { return null; }
+      if (!ask || !(Date.now() - ask.at < 120000)) { return null; }
+      var run = readings[0];
+      if (!run || !run.ids) { return null; }
+      for (var i = 0; i < run.ids.length; i++) {
+        if (String(run.ids[i]) === String(ask.order)) { return frameAt(run.times[i]); }
+      }
+      return null;
+    }
 
     // The colour scheme of the page showing the replay. Inside the app the
     // replay is a same-origin iframe, and Streamlit sets `color-scheme` on
@@ -458,6 +542,38 @@
       // Keep keyboard navigation in the same order as the wrapped rows.
       var zoom = slot.querySelector('[data-toolbar]');
       if (zoom) slot.appendChild(zoom);
+      // Where the row is too narrow for it, the buttons drop their words for
+      // their symbols before the row wraps: a second row would push the
+      // figure down and shrink it, moving it on every switch between the
+      // replay and the still figure. Their names stay their accessible names.
+      // Only a label that starts with a symbol has one to fall back to; a
+      // worded one (the sampled preview, which also rewrites its own label)
+      // keeps its words.
+      var named = [].slice.call(slot.querySelectorAll('button[data-name]'));
+      named.forEach(function (b) {
+        var full = b.textContent, glyph = full.split(' ')[0];
+        if (glyph !== full && !/[A-Za-z]/.test(glyph)) {
+          b.setAttribute('data-full', full);
+          b.setAttribute('data-glyph', glyph);
+          if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', full);
+        }
+      });
+      var rowWidth = -1;
+      function fitRow() {
+        var cs = getComputedStyle(slot);
+        var width = slot.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (width === rowWidth) return;
+        rowWidth = width;
+        named.forEach(function (b) {
+          if (b.hasAttribute('data-full')) b.textContent = b.getAttribute('data-full');
+        });
+        if (slot.offsetHeight <= px + 1) return;
+        named.forEach(function (b) {
+          if (b.hasAttribute('data-glyph')) b.textContent = b.getAttribute('data-glyph');
+        });
+      }
+      fitRow();
+      if (window.ResizeObserver) new ResizeObserver(fitRow).observe(slot);
       function at(k, announcement) {
         var ms = exactTime === null ? times[k] : exactTime;
         var text = clockText(k, ms);

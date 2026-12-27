@@ -1,0 +1,10 @@
+# File: FixationMetrics.txt
+# Created: 4 March 2026,10:21:09
+# with: OGAMA Version: 5.1.7759
+# Contents: GazeFixations table.
+# Applies to Projekt:reading
+#
+ID	SubjectName	TrialID	TrialSequence	CountInTrial	StartTime	Length	PosX	PosY	AOI	AOI group	
+101	P01	1	0	1	0	232	412,40	300,10	w1	Words	
+102	P01	1	0	2	264	192	530,20	302,60	w2	Words	
+103	P01	1	0	3	568	216	601,00	298,30	w3	Words	

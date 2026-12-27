@@ -23,6 +23,7 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 import streamlit as st
@@ -1160,3 +1161,97 @@ class TestLatestRequestWins:
         final = frame_cache(slot, "K_B", lambda: rebuilt.append(1) or "should not run")
         assert final == "value_b"
         assert rebuilt == []
+
+
+class _CountedCorpus:
+    """A stand-in for a public corpus, counting how often it is read."""
+
+    def __init__(self) -> None:
+        self.reads = 0
+
+    def __call__(self, _source, _root: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+        self.reads += 1
+        return (
+            pd.DataFrame({"text": ["a", "b"], "x": [1.0, 2.0]}),
+            pd.DataFrame({"x": [1.0, 2.0], "duration": [200, 210]}),
+        )
+
+
+@pytest.fixture
+def counted_corpus(monkeypatch):
+    from scanpath_studio import data_source
+
+    corpus = _CountedCorpus()
+    monkeypatch.setattr(data_source.Public, "load", lambda *args: corpus(*args))
+    data_source.clear_shared_frames()
+    yield corpus
+    data_source.clear_shared_frames()
+
+
+def test_a_public_corpus_is_read_once_and_shared(counted_corpus):
+    """Clearing `st.cache_data` stands for its size budget evicting everything:
+    the corpus must survive it, or each rerun reads the files again."""
+    import streamlit as st
+
+    from scanpath_studio import data_source
+
+    source = data_source.Public("Corpus")
+    words, fixations = data_source.editable_public_frames(source, "folder")
+    st.cache_data.clear()
+    again, fixations_again = data_source.editable_public_frames(source, "folder")
+    assert counted_corpus.reads == 1
+    assert again is not words
+    assert np.shares_memory(again["x"].to_numpy(), words["x"].to_numpy())
+    data_module.adopt_source(words, fixations)
+    data_module.adopt_source(again, fixations_again)
+    assert isinstance(data_module.frame_fingerprint(words), data_module.Assigned)
+    assert data_module.frame_fingerprint(again) == data_module.frame_fingerprint(words)
+    assert data_module.frame_fingerprint(fixations) != data_module.frame_fingerprint(
+        words
+    )
+
+
+def test_a_write_to_a_public_corpus_stays_in_the_callers_frames(counted_corpus):
+    from scanpath_studio import data_source
+
+    source = data_source.Public("Corpus")
+    words, _ = data_source.editable_public_frames(source, "folder")
+    words.loc[0, "x"] = -1.0
+    words["extra"] = 1
+    fresh, _ = data_source.editable_public_frames(source, "folder")
+    assert fresh["x"].tolist() == [1.0, 2.0]
+    assert "extra" not in fresh
+
+
+def test_clearing_the_computation_cache_drops_a_public_corpus(counted_corpus):
+    from scanpath_studio import app, data_source
+
+    source = data_source.Public("Corpus")
+    data_source.editable_public_frames(source, "folder")
+    app.clear_computation_cache()
+    data_source.editable_public_frames(source, "folder")
+    assert counted_corpus.reads == 2
+
+
+def test_every_compared_dataset_stays_loaded(monkeypatch):
+    """B, C and D can each come from another dataset, all read on every rerun."""
+    from scanpath_studio import data_source, onestop
+
+    reads: list[str] = []
+
+    def load(source, _root: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+        reads.append(source.label)
+        return data_module.load_example_data()
+
+    monkeypatch.setattr(data_source.Public, "load", load)
+    monkeypatch.setattr(
+        data_source.Public,
+        "found",
+        lambda _self: (onestop.ONESTOP, onestop.ONESTOP.datasets[0]),
+    )
+    data_source.clear_shared_frames()
+    compared = [data_source.Public(name) for name in "BCD"]
+    for source in compared * 2:
+        data_source._comparison_frames(source, "folder")
+    data_source.clear_shared_frames()
+    assert reads == ["B", "C", "D"]

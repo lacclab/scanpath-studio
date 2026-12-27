@@ -164,6 +164,7 @@ def _requested_links(
         sk.URL_PRESET_PARAMS
         | sk.URL_SELECTION_PARAMS
         | sk.URL_OPTIONAL_PARAMS
+        | sk.URL_BOUND_WIDGET_KEYS
         | {sk.PARAM_UI, "v", *LINK_ALIASES.values()}
     )
     query: dict[str, str] = {}

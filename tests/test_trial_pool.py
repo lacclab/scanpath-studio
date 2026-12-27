@@ -191,7 +191,9 @@ class TestEachTrialPlots:
 
     def test_a_replay_with_a_words_only_b_replays_a_with_a_warning(self, mixed):
         with pytest.warns(UserWarning, match="only scanpath A is replayed"):
-            fig = api.animate_scanpath(*mixed, "p", "both", trial_b=("p", "words_only"))
+            fig = api.animate_scanpath(
+                *mixed, "p", "both", trial_b=("p", "words_only"), estimate_onsets=True
+            )
         assert fig.frames
 
 

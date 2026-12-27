@@ -9,28 +9,31 @@ from typing import TYPE_CHECKING, Any, cast
 import pandas as pd
 import streamlit as st
 
-from . import corpus_navigation
+from . import context_menu, corpus_navigation
 from .aggregation import (
     MEASURES,
     Measure,
     available_measures,
     corpus_overview,
+    shared_word_values,
     text_screen_options,
 )
-from .analysis_recipe import OVERVIEW_VIEW
+from .analysis_recipe import OVERVIEW_SD_VIEW, OVERVIEW_VIEW
 from .column_names import active_all
 from .computations import measure_description
 from .constants import plural
 from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
-from .data import AOI_TRIAL_ID, frame_fingerprint
+from .corpus_layout_ui import chart_layout
+from .data import frame_fingerprint
 from .figure_style import PLOTLY_CONFIG
 from .icons import ICONS
 from .multipart import SCREEN_ID
 from .rail_form import drop_stale
-from .session_keys import CORPUS_MEASURE
+from .session_keys import CORPUS_MEASURE, CORPUS_SPREAD
 from .widget_model import commit_pending_choice, live_editor_key
 
 if TYPE_CHECKING:
+    import plotly.graph_objects as go
     from streamlit.delta_generator import DeltaGenerator
 
     from .data import FrameKey
@@ -45,8 +48,22 @@ def _summary(
     words_key: FrameKey,  # noqa: ARG001 — the cache key
     measure_key: str,
     group_by: str,
+    spread: str,
 ) -> pd.DataFrame:
-    return corpus_overview(_words, MEASURES[measure_key], group_by)
+    return corpus_overview(_words, MEASURES[measure_key], group_by, spread=spread)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def _shared_flags(
+    _words: pd.DataFrame,
+    words_key: FrameKey,  # noqa: ARG001 — the cache key
+    measure_key: str,
+) -> tuple[bool, bool]:
+    """Whether all or any of this measure's values belong to shared stimuli."""
+    shared = shared_word_values(_words, MEASURES[measure_key])
+    if shared is None:
+        return False, False
+    return bool(shared.all()), bool(shared.any())
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -63,6 +80,7 @@ def _open_profile(group_by: str) -> None:
     state = st.session_state
     selection_key = f"corpus_inspect_{group_by}"
     commit_pending_choice(CORPUS_MEASURE)
+    commit_pending_choice(CORPUS_SPREAD)
     commit_pending_choice(selection_key)
     identifier = state.get(selection_key)
     measure_label = MEASURES[state[CORPUS_MEASURE]].label
@@ -100,6 +118,7 @@ def keep_first_group() -> None:
         state[f"{target}_field"] = field
         old_values, new_values = ("pgrp_g", "cmp_a") if adding else ("cmp_a", "pgrp_g")
         state[new_values] = state.get(old_values, [])
+        state[f"{new_values}_label"] = state.get(f"{old_values}_label", "")
     else:
         old, new = (
             ("pgrp_set0_", "cmp_setA_") if adding else ("cmp_setA_", "pgrp_set0_")
@@ -124,9 +143,14 @@ def _selection_details(
     if row["n_values"]:
         mean = _format_value(row["value"], measure)
         text = f"**{mean}** mean"
-        if row["lo"] < row["hi"]:
+        if "sd" in row:
+            if pd.isna(row["sd"]):
+                text += " · SD unavailable with one observation"
+            else:
+                text += f" · SD {_format_value(row['sd'], measure)}"
+        elif row["lo"] < row["hi"]:
             text += f" · {_format_value(row['lo'], measure)} to {_format_value(row['hi'], measure)}"
-        if group_by == "text" and row["n_participants"] == 1:
+        elif group_by == "text" and row["n_participants"] == 1:
             text += " · One participant, no between-reader range"
         host.markdown(text)
         counts = plural(int(row["n_readings"]), "reading")
@@ -139,14 +163,121 @@ def _selection_details(
         host.caption(f"This {group_by} has no recorded values for this measure.")
 
 
-def _chart_key(group_by: str) -> str:
+def _chart_key(group_by: str, chart: str = "corpus_overview_chart") -> str:
     # A chart click and the lookup choose the same row. Retire the chart's
     # native ID whenever its lookup moves to a different dataset or summary.
-    return f"corpus_overview_chart_{live_editor_key(f'corpus_inspect_{group_by}')}"
+    return f"{chart}_{live_editor_key(f'corpus_inspect_{group_by}')}"
+
+
+def draw_overview_chart(
+    chart: DeltaGenerator,
+    fig: go.Figure,
+    group_by: str,
+    page_ids: list[Any],
+    alt: str,
+    *,
+    pool_options: Callable[[str], list[str]] | None = None,
+    name: str = "corpus_overview_chart",
+) -> None:
+    """The overview's dot chart: a click inspects a dot, a right-click opens
+    its menu. ``name`` tells the charts of two sections apart."""
+    chart_key = _chart_key(group_by, name)
+    chart.plotly_chart(
+        fig,
+        key=chart_key,
+        width="stretch",
+        config=PLOTLY_CONFIG,
+        on_select=partial(
+            _inspect_point,
+            chart_key,
+            group_by,
+            page_ids,
+            corpus_navigation.chart_owner(),
+            name,
+        ),
+        selection_mode="points",
+        alt=alt,
+    )
+    context_menu.render(
+        chart,
+        [_overview_menu(chart_key, group_by, page_ids, pool_options)],
+        key=OVERVIEW_MENU_KEY,
+    )
+
+
+#: The right-click menu of the overview chart's dots.
+OVERVIEW_MENU_KEY = "context_menu_corpus_overview"
+
+
+def _overview_menu(
+    chart_key: str,
+    group_by: str,
+    plotted_ids: list[Any],
+    pool_options: Callable[[str], list[str]] | None = None,
+) -> context_menu.Menu:
+    """A dot's menu: inspect its text or participant, show its readings in
+    the Scanpath view, leave it out of the pool, or copy its value.
+
+    Leaving it out unpicks it in the pool's **Narrow by** filter, whose values
+    ``pool_options`` gives, so the trial filters, the recipes and the CLI
+    replaying them all carry it. It is offered while that filter lists more
+    than one value; without ``pool_options``, never. The values are read
+    now, so the menu, which session state keeps, holds a list of names and
+    not the pool's frames.
+    """
+    options = pool_options(group_by) if pool_options is not None else []
+
+    def inspect(index: int) -> None:
+        if 0 <= index < len(plotted_ids):
+            st.session_state[f"corpus_inspect_{group_by}"] = plotted_ids[index]
+
+    def readings(index: int) -> None:
+        from .trial_filters_ui import narrow_to
+        from .url_state import go_scanpath
+
+        if 0 <= index < len(plotted_ids):
+            narrow_to(group_by, str(plotted_ids[index]))
+            go_scanpath()
+
+    def omit(index: int) -> None:
+        from .trial_filters_ui import leave_out
+
+        if 0 <= index < len(plotted_ids) and not leave_out(
+            group_by, str(plotted_ids[index]), options
+        ):
+            st.toast(
+                f"Couldn't leave this {group_by} out: the trial filters don't "
+                "list it, or it is all they keep."
+            )
+
+    return context_menu.Menu(
+        chart_key,
+        f"This {group_by}",
+        [
+            context_menu.point_item("inspect", f"Inspect this {group_by}", inspect),
+            context_menu.point_item(
+                "readings", "Show its readings in Scanpath View", readings
+            ),
+            *(
+                [
+                    context_menu.point_item(
+                        "leave_out", "Leave it out of this analysis", omit
+                    )
+                ]
+                if len(options) > 1
+                else []
+            ),
+            context_menu.Item("copy", "Copy value", lambda: None, copy_point="x"),
+        ],
+    )
 
 
 def _inspect_point(
-    chart_key: str, group_by: str, plotted_ids: list[Any], owner: tuple[Any, ...]
+    chart_key: str,
+    group_by: str,
+    plotted_ids: list[Any],
+    owner: tuple[Any, ...],
+    name: str = "corpus_overview_chart",
 ) -> None:
     # A deselection can arrive after changing tabs or replacing the chart.
     chart = st.session_state.get(chart_key)
@@ -154,7 +285,7 @@ def _inspect_point(
     if (
         points
         and owner == corpus_navigation.chart_owner()
-        and chart_key == _chart_key(group_by)
+        and chart_key == _chart_key(group_by, name)
     ):
         position = points[-1]["point_index"]
         if 0 <= position < len(plotted_ids):
@@ -177,7 +308,7 @@ def _measure_choice(words: pd.DataFrame, measure_host: DeltaGenerator) -> str:
     return cast("str", choice)
 
 
-def _find_selection(lookup: DeltaGenerator, ids: list[Any], group_by: str) -> object:
+def find_selection(lookup: DeltaGenerator, ids: list[Any], group_by: str) -> object:
     """The text or participant picked in the find box, or ``None``."""
     selection_key = f"corpus_inspect_{group_by}"
     if st.session_state.get(selection_key) is not None:
@@ -194,7 +325,7 @@ def _find_selection(lookup: DeltaGenerator, ids: list[Any], group_by: str) -> ob
     )
 
 
-def _visible_page(
+def visible_page(
     measured: pd.DataFrame, field: str, selected: object
 ) -> tuple[int, pd.DataFrame]:
     """The chart's page of rows: its first rank (counted from 0) and its rows,
@@ -244,6 +375,81 @@ def _overview_detail(
         )
 
 
+def _shared_stimulus_notice(host: DeltaGenerator, label: str, group_by: str) -> None:
+    st.info(
+        "The Words table supplies one set of values per stimulus, shared across readings. "
+        "To compare readings here, supply word measurements for each participant and trial."
+    )
+    host.button(
+        label,
+        icon=ICONS["open"],
+        on_click=corpus_navigation.open_profile,
+        args=(group_by,),
+    )
+
+
+def _spread_choice(host: DeltaGenerator | None, contributors: str) -> str:
+    choice = corpus_navigation.edit_corpus_option(
+        (host if host is not None else st).selectbox,
+        "Spread",
+        key=CORPUS_SPREAD,
+        options=["Range", "SD"],
+        width=115,
+        help=f"Range shows the lowest and highest means across {contributors}. "
+        "SD shows one sample standard deviation on either side of the mean.",
+    )
+    return cast("str", choice)
+
+
+def _overview_caption(
+    measured: pd.DataFrame, words: pd.DataFrame, contributors: str
+) -> str:
+    spread = "±1 SD" if "sd" in measured else "the range"
+    explanation = (
+        f"Dots show means, with each {contributors.removesuffix('s')} counting "
+        f"equally. Lines show {spread} across {contributors}."
+    )
+    if "sd" in measured and measured["sd"].isna().any():
+        explanation += f" SD requires at least two {contributors}."
+    if SCREEN_ID in words:
+        explanation = "Each reading includes words from all screens. " + explanation
+    return explanation
+
+
+def _overview_heading(
+    plot: DeltaGenerator, measure: Measure, group_by: str, *, any_shared: bool
+) -> None:
+    weighting = "Words with a recorded value are averaged within each reading. " + (
+        "Repeated readings are averaged for each participant, then each participant contributes equally to the text mean."
+        if group_by == "text"
+        else "Each reading contributes equally to the participant mean."
+    )
+    plot.subheader(
+        f"{measure.label.partition(' — ')[0]} by {group_by}",
+        help=f"{measure_description(measure.column)}\n\n{weighting}",
+        anchor=False,
+    )
+    if any_shared:
+        plot.caption(
+            "The summary excludes shared stimulus values copied across readings."
+        )
+
+
+def _characteristics_button(host: DeltaGenerator, group_by: str) -> None:
+    """The way from the texts' reading measures to their own properties;
+    a participant has none to show."""
+    if group_by != "text":
+        return
+    host.button(
+        "Text characteristics",
+        key="corpus_open_characteristics",
+        icon=ICONS["texts"],
+        on_click=corpus_navigation.open_characteristics,
+        help="Compare the texts themselves: their number of words and the "
+        "mean of each word feature, such as word length.",
+    )
+
+
 def render_corpus_overview(
     words: pd.DataFrame,
     *,
@@ -255,41 +461,25 @@ def render_corpus_overview(
     base_font_size: int,
     font_family: str,
     colors: tuple[str, str],
+    layout_host: DeltaGenerator | None = None,
+    pool_options: Callable[[str], list[str]] | None = None,
 ) -> None:
-    shared = words[AOI_TRIAL_ID].notna() if AOI_TRIAL_ID in words else None
-    by_text = group_by == "text"
-    profile_label = "Open word profile" if by_text else "Open participant profile"
-    if shared is not None and shared.all():
-        st.info(
-            "The Words table supplies one set of values per stimulus, shared across readings. "
-            "To compare readings here, supply word measurements for each participant and trial."
-        )
-        profile_host.button(
-            profile_label,
-            icon=ICONS["open"],
-            on_click=corpus_navigation.open_profile,
-            args=(group_by,),
-        )
-        return
-    plot = st.container(key="corpus_overview_plot")
     key = _measure_choice(words, measure_host)
     measure = MEASURES[key]
+    words_key = frame_fingerprint(words)
+    all_shared, any_shared = _shared_flags(words, words_key, key)
+    by_text = group_by == "text"
+    _characteristics_button(profile_host, group_by)
+    profile_label = "Open word profile" if by_text else "Open participant profile"
+    if all_shared:
+        _shared_stimulus_notice(profile_host, profile_label, group_by)
+        return
+    plot = st.container(key="corpus_overview_plot")
     contributors = "participants" if by_text else "readings"
-    weighting = "Words with a recorded value are averaged within each reading. " + (
-        "Repeated readings are averaged for each participant, then each participant contributes equally to the text mean."
-        if by_text
-        else "Each reading contributes equally to the participant mean."
-    )
-    plot.subheader(
-        f"{measure.label.partition(' — ')[0]} by {group_by}",
-        help=f"{measure_description(measure.column)}\n\n{weighting}",
-        anchor=False,
-    )
-    if shared is not None and shared.any():
-        plot.caption(
-            "The summary excludes shared stimulus values copied across readings."
-        )
-    table = _summary(words, frame_fingerprint(words), key, group_by)
+    spread = _spread_choice(layout_host, contributors)
+    show_sd = spread == "SD"
+    _overview_heading(plot, measure, group_by, any_shared=any_shared)
+    table = _summary(words, words_key, key, group_by, spread)
     if table.empty:
         plot.info(
             f"No word rows have the IDs needed to compare {group_by}s in this selection."
@@ -298,7 +488,7 @@ def render_corpus_overview(
     field = table.columns[0]
     chart = plot.container()
     lookup = st.container(horizontal=True, vertical_alignment="center")
-    selected = _find_selection(lookup, table[field].tolist(), group_by)
+    selected = find_selection(lookup, table[field].tolist(), group_by)
     profile_host.button(
         profile_label,
         key="corpus_open_profile",
@@ -308,34 +498,48 @@ def render_corpus_overview(
     )
     _overview_detail(lookup, words, table, selected, group_by=group_by, measure=measure)
     measured = table.loc[table["value"].notna()]
+    figure = None
     if measured.empty:
         chart.info("This measure has no recorded values in the selected readings.")
     else:
-        explanation = (
-            f"Dots show means, with each {contributors.removesuffix('s')} counting "
-            f"equally. Lines show the range across {contributors}."
-        )
-        explanation = (
-            "Each reading includes words from all screens. "
-            if SCREEN_ID in words
-            else ""
-        ) + explanation
-        start, page = _visible_page(measured, field, selected)
+        explanation = _overview_caption(measured, words, contributors)
+        start, page = visible_page(measured, field, selected)
         if len(measured) > OVERVIEW_VISIBLE_ROWS:
             explanation += f" Showing ranks {start + 1:,}–{start + len(page):,} of {len(measured):,}."
         chart.caption(explanation + f" Select a dot to inspect a {group_by}.")
+        layout = chart_layout(
+            layout_host,
+            key="corpus_overview",
+            kind="overview",
+            fonts=dict(
+                canvas_width=canvas_width,
+                base_font_size=base_font_size,
+                font_family=font_family,
+            ),
+        )
         fig = make_corpus_overview_figure(
             page,
             group_col=field,
             measure_label=measure.axis_label,
             as_percent=measure.is_rate,
+            overview_spread=spread.lower(),
             colors=colors,
-            canvas_width=canvas_width,
-            base_font_size=base_font_size,
-            font_family=font_family,
+            **layout.fonts,
         )
         # On touchscreens Plotly keeps its toolbar visible above the first point.
         fig.update_layout(margin_t=32)
+        layout.apply(fig)
+        figure = layout.figure(
+            fig,
+            columns=list(table.columns),
+            colors=colors,
+            measure_label=measure.axis_label,
+            series_col=field,
+            value_col="value",
+            as_percent=measure.is_rate,
+        )
+        if show_sd:
+            figure["overview_spread"] = "sd"
         page_ids = page[field].tolist()
         if selected is not None:
             fig.update_traces(
@@ -343,21 +547,13 @@ def render_corpus_overview(
                     "diamond" if i == selected else "circle" for i in page_ids
                 ]
             )
-        chart_key = _chart_key(group_by)
-        chart.plotly_chart(
+        draw_overview_chart(
+            chart,
             fig,
-            key=chart_key,
-            width="stretch",
-            config=PLOTLY_CONFIG,
-            on_select=partial(
-                _inspect_point,
-                chart_key,
-                group_by,
-                page_ids,
-                corpus_navigation.chart_owner(),
-            ),
-            selection_mode="points",
-            alt=f"{measure.axis_label} by {group_by}. {explanation}",
+            group_by,
+            page_ids,
+            f"{measure.axis_label} by {group_by}. {explanation}",
+            pool_options=pool_options,
         )
     with st.expander(
         "Table and downloads", key="corpus_summary_table", on_change="rerun"
@@ -372,10 +568,11 @@ def render_corpus_overview(
                 name=f"overview_by_{group_by}_{key}.csv",
                 key="dl_corpus_overview",
                 recipe=dict(
-                    view=OVERVIEW_VIEW,
+                    view=OVERVIEW_SD_VIEW if show_sd else OVERVIEW_VIEW,
                     group_by=group_by,
                     measure=measure,
                     aggregation="mean",
+                    figure=figure,
                 ),
             )
 
@@ -389,7 +586,13 @@ def _show_table(
         col: st.column_config.NumberColumn(
             label + unit, format="percent" if measure.is_rate else "%.2f"
         )
-        for col, label in (("value", "Mean"), ("lo", "Minimum"), ("hi", "Maximum"))
+        for col, label in (
+            ("value", "Mean"),
+            ("lo", "Minimum"),
+            ("hi", "Maximum"),
+            ("sd", "SD"),
+        )
+        if col in table
     }
     st.dataframe(
         table,

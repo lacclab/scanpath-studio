@@ -8,10 +8,12 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import tabs
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.figure_style import (
+    COLORSCALE_NOTES,
     CUSTOM_PALETTE,
     DEFAULT_PALETTE,
     palette_settings,
 )
+from scanpath_studio.plots import _colorscale_as_drawn
 from tests.conftest import APP_SCRIPT, editor_key, editor_owners
 
 
@@ -182,7 +184,7 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
         (
             "rawgaze",
             ("global_raw_gaze_marker_size", "global_raw_gaze_opacity"),
-            ("plot_detail_raw_color",),
+            ("plot_detail_raw_color", "plot_detail_raw_bar"),
         ),
         ("boxes", ("global_word_box_color", "global_word_box_fill_color"), ()),
     ):
@@ -292,6 +294,31 @@ def test_compare_heatmap_scales_inherit_the_palette_until_a_reading_gets_its_own
     assert not app.exception
 
 
+def test_a_color_scale_that_does_not_suit_amounts_is_marked_in_the_menu():
+    app = _app("demo")
+    app.button(key="viz_view_heatmap").click().run()
+    app.selectbox(key="plot_setting_finder").set_value(
+        "Heatmap measure, colors and opacity"
+    ).run()
+
+    def picker():
+        return next(s for s in _menu(app, "heatmap").selectbox if s.label == "Colors")
+
+    def cautions():
+        return [c.value for c in _menu(app, "heatmap").caption if "warning" in c.value]
+
+    marked = [option for option in picker().options if "(" in option]
+    assert marked == ["Turbo (rainbow)", "RdBu (two-sided)", "Spectral (rainbow)"]
+    assert cautions() == []
+    picker().set_value("Turbo").run()
+    assert app.session_state["global_heatmap_colorscale"] == "Turbo"
+    assert len(cautions()) == 1
+    assert COLORSCALE_NOTES["Turbo"][1] in cautions()[0]
+    picker().set_value("Viridis").run()
+    assert cautions() == []
+    assert not app.exception
+
+
 def test_heatmap_scale_updates_the_palette_view_and_figure_in_one_rerun(monkeypatch):
     figures = []
     render_chart = tabs.render_true_scale_chart
@@ -319,8 +346,9 @@ def test_heatmap_scale_updates_the_palette_view_and_figure_in_one_rerun(monkeypa
             app.session_state[SNIPPET_STATE_KEY].settings["heatmap_colorscale"] == scale
         )
         colorbar = next(t for t in figures[-1].data if t.name == "heatmap colorbar")
+        # The bar shows the scale through the heatmap's opacity.
         assert [color for _, color in colorbar.marker.colorscale] == [
-            color for _, color in get_colorscale(scale)
+            color for _, color in _colorscale_as_drawn(scale, 0.5, "#ffffff")
         ]
         assert not app.exception
 

@@ -7,7 +7,11 @@ import os
 import pytest
 
 from scanpath_studio import app, cli, dataset_registry
-from scanpath_studio.constants import DOWNLOAD_DIR_ENV, DOWNLOAD_DIR_KEY
+from scanpath_studio.constants import (
+    DOWNLOAD_DIR_ENV,
+    DOWNLOAD_DIR_KEY,
+    ONESTOP_REGIME_CHOICES,
+)
 from tests.conftest import editor_key
 
 
@@ -110,9 +114,7 @@ def test_compare_looks_in_the_download_folder_too(monkeypatch, tmp_path):
         st.session_state.pop(key, None)
     root = data_source.Public("PoTeC — Potsdam Textbook Corpus").location()
     assert root == str(tmp_path / "PoTeC")
-    root = data_source.Public(
-        dataset_registry.ONESTOP_REGIME_CHOICES["repeated"]
-    ).location()
+    root = data_source.Public(ONESTOP_REGIME_CHOICES["repeated"]).location()
     assert root == str(tmp_path / "OneStop")
 
 
@@ -134,11 +136,11 @@ def _write(path, size: int):
 
 def _onestop_reports(root, regime: str) -> list:
     """Every report the regime's dataset reads, written into ``root``."""
-    from scanpath_studio import datasets
+    from scanpath_studio import onestop
 
     return [
-        _write(datasets.onestop_report_path(root, kind, regime, part), 10)
-        for part in datasets.onestop_regime_parts(regime)
+        _write(onestop.onestop_report_path(root, kind, regime, part), 10)
+        for part in onestop.onestop_regime_parts(regime)
         for kind in ("ia", "fixations")
     ]
 
@@ -147,19 +149,15 @@ def test_each_download_is_its_own_files_and_the_ones_it_shares(monkeypatch, tmp_
     """Two OneStop regimes read the same all-regimes reports: those are shared,
     and each owns only its Paragraph reports."""
     _fresh_folder_state(monkeypatch, tmp_path)
-    onestop = tmp_path / "OneStop"
-    _onestop_reports(onestop, "ordinary")
-    _onestop_reports(onestop, "repeated")
+    folder = tmp_path / "OneStop"
+    _onestop_reports(folder, "ordinary")
+    _onestop_reports(folder, "repeated")
     # A lab export kept beside the download is not part of any of them.
-    _write(onestop / "lacclab" / "ia_Paragraph.csv.zip", 99)
+    _write(folder / "lacclab" / "ia_Paragraph.csv.zip", 99)
 
     rows = {row.name: row for row in app.downloaded_public_datasets()}
-    ordinary = dataset_registry.picker_name_for(
-        dataset_registry.ONESTOP_REGIME_CHOICES["ordinary"]
-    )
-    repeated = dataset_registry.picker_name_for(
-        dataset_registry.ONESTOP_REGIME_CHOICES["repeated"]
-    )
+    ordinary = dataset_registry.picker_name_for(ONESTOP_REGIME_CHOICES["ordinary"])
+    repeated = dataset_registry.picker_name_for(ONESTOP_REGIME_CHOICES["repeated"])
     assert set(rows) == {ordinary, repeated}
     assert {p.name for p in rows[ordinary].own} == {
         "ia_Paragraph_ordinary.csv.zip",
@@ -167,7 +165,7 @@ def test_each_download_is_its_own_files_and_the_ones_it_shares(monkeypatch, tmp_
     }
     assert rows[ordinary].shared == rows[repeated].shared
     assert "ia_Title.csv.zip" in {p.name for p in rows[ordinary].shared}
-    assert rows[ordinary].folder == str(onestop)
+    assert rows[ordinary].folder == str(folder)
 
 
 def test_nothing_downloaded_lists_nothing(monkeypatch, tmp_path):
@@ -177,11 +175,11 @@ def test_nothing_downloaded_lists_nothing(monkeypatch, tmp_path):
 
 def test_a_server_lists_no_downloads(monkeypatch, tmp_path):
     """Where the app may not touch local folders, the files are the server's."""
-    from scanpath_studio import datasets
+    from scanpath_studio import potec
 
     _fresh_folder_state(monkeypatch, tmp_path)
     monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "0")
-    monkeypatch.setattr(datasets, "potec_present", lambda root: True)
+    monkeypatch.setattr(potec, "potec_present", lambda root: True)
     assert app.downloaded_public_datasets() == []
 
 
@@ -189,22 +187,22 @@ def test_deleting_a_download_keeps_what_others_use(monkeypatch, tmp_path):
     """Deleting one regime leaves the reports another still reads, and the
     last one takes them with it."""
     _fresh_folder_state(monkeypatch, tmp_path)
-    onestop = tmp_path / "OneStop"
-    _onestop_reports(onestop, "ordinary")
-    _onestop_reports(onestop, "repeated")
-    ordinary = dataset_registry.ONESTOP_REGIME_CHOICES["ordinary"]
-    repeated = dataset_registry.ONESTOP_REGIME_CHOICES["repeated"]
+    folder = tmp_path / "OneStop"
+    _onestop_reports(folder, "ordinary")
+    _onestop_reports(folder, "repeated")
+    ordinary = ONESTOP_REGIME_CHOICES["ordinary"]
+    repeated = ONESTOP_REGIME_CHOICES["repeated"]
 
     app._delete_download(ordinary)
     name, freed, error = app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY)
     assert (name, freed, error) == (dataset_registry.picker_name_for(ordinary), 20, "")
     assert [row.choice for row in app.downloaded_public_datasets()] == [repeated]
-    assert (onestop / "ia_Title.csv.zip").is_file()
+    assert (folder / "ia_Title.csv.zip").is_file()
 
     app._delete_download(repeated)
     app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY)
     assert app.downloaded_public_datasets() == []
-    assert not onestop.exists(), "an emptied folder goes too"
+    assert not folder.exists(), "an emptied folder goes too"
 
 
 def test_removing_files_stays_inside_the_folder(tmp_path):
@@ -223,10 +221,10 @@ def test_removing_files_stays_inside_the_folder(tmp_path):
 
 
 def test_potec_files_are_the_ones_its_download_writes(tmp_path):
-    from scanpath_studio import datasets
+    from scanpath_studio import potec
 
     root = tmp_path / "PoTeC"
     tsv = _write(root / "eyetracking_data" / "scanpaths" / "reader1.tsv", 1)
     aoi = _write(root / "stimuli" / "aoi_texts" / "b0.ias", 1)
     _write(root / "README.md", 1)
-    assert datasets.potec_files(root) == [tsv, aoi]
+    assert potec.potec_files(root) == [tsv, aoi]

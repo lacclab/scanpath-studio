@@ -247,6 +247,28 @@ def test_nested_manifest_maps_arbitrary_source_selectors():
     assert attached["screen_index"].tolist() == [1, 2]
 
 
+def test_a_screen_with_no_words_loads_and_draws_its_fixations_alone():
+    """A screen nobody made word boxes for stays in the trial: it is listed,
+    and plots and replays its fixations over no words."""
+    from scanpath_studio.multipart import ScreensWithoutWordsWarning
+
+    words, fixations = make_multipart_synthetic_data()
+    words = words[words[SCREEN_ID] != "question"]
+    with pytest.warns(ScreensWithoutWordsWarning, match="multipart_demo/question"):
+        words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+
+    parts = api.list_parts(words, fixations)
+    assert parts[SCREEN_ID].tolist() == ["intro", "question"]
+    figure = api.plot_scanpath(
+        words, fixations, "synthetic", "multipart_demo", screen="question"
+    )
+    names = [trace.name for trace in figure.data]
+    assert "Fixations" in names and "words" not in names
+    assert api.animate_scanpath(
+        words, fixations, "synthetic", "multipart_demo", screen="question"
+    ).data
+
+
 def test_a_screen_with_no_fixations_loads_and_draws_its_word_boxes_alone():
     """A screen the recording missed stays in the trial: it is listed, and it
     plots its word boxes over an empty fixation layer."""

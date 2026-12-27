@@ -60,6 +60,19 @@ class Edit:
     designs: tuple[Design, Design]
     all_trials: tuple[bool, bool]
 
+    def forget_window(self, window: str) -> None:
+        """Remove window edits, including their link and Custom copies, on a reading change."""
+        param = _WINDOW_QUERY[window]
+        for side, all_trials in zip(
+            (self.before, self.after), self.all_trials, strict=True
+        ):
+            if window != SINGLE_FIX_RANGE or not all_trials:
+                side.pop(window, None)
+                side.pop(f"?{param}", None)
+                side.pop(f"?{LINK_ALIASES.get(param, param)}", None)
+        before, after = self.designs
+        self.designs = (before.without_window(window), after.without_window(window))
+
     def _layout_label(
         self, action: str, target: dict[str, Any], *, redo: bool
     ) -> str | None:
@@ -142,6 +155,14 @@ class Edit:
             "global_background_image_opacity": "stimulus image opacity",
             "global_grow_start": "replay start size",
             "global_fade_opacity": "replay faded opacity",
+            "global_trail_fixations": "replay trail",
+            "global_trail_length": "replay trail length",
+            "global_estimate_onsets": "estimated start times",
+            "global_fixation_gap_ms": "fixation gap",
+            "global_x_range": "horizontal axis range",
+            "global_y_range": "vertical axis range",
+            "global_chart_x_range": "horizontal chart axis range",
+            "global_chart_y_range": "vertical chart axis range",
             "global_x_field": "horizontal axis",
             "global_y_field": "vertical axis",
         }.get(key) or (
@@ -181,35 +202,10 @@ class PlotHistory:
             self.settings.get("single_compare_toggle")
             != settings.get("single_compare_toggle")
         )
+        moved = self.settings is not None and self.readings != readings
         if (
             self.settings is not None
-            and self.readings != readings
-            and not comparison_changed
-        ):
-            for old, new, window in zip(
-                self.readings, readings, _WINDOW_QUERY, strict=True
-            ):
-                if old != new:
-                    # A trial-specific window cannot be replayed on a different reading.
-                    design = design.without_window(window)
-                    for stack in (self.past, self.future):
-                        for edit in stack:
-                            for side, all_trials in zip(
-                                (edit.before, edit.after), edit.all_trials, strict=True
-                            ):
-                                if window != SINGLE_FIX_RANGE or not all_trials:
-                                    side.pop(window, None)
-                                    param = _WINDOW_QUERY[window]
-                                    side.pop(f"?{param}", None)
-                                    side.pop(f"?{LINK_ALIASES.get(param, param)}", None)
-                            before, after = edit.designs
-                            edit.designs = (
-                                before.without_window(window),
-                                after.without_window(window),
-                            )
-                        stack[:] = [edit for edit in stack if edit.before or edit.after]
-        elif (
-            self.settings is not None
+            and (not moved or comparison_changed)
             and not self.restoring
             and self.settings != settings
         ):
@@ -230,6 +226,18 @@ class PlotHistory:
             self.past.append(Edit(before, after, (self.design, design), scopes))
             del self.past[:-_LIMIT]
             self.future.clear()
+        if moved:
+            # Toggling Compare can also change a reading on this run. Keep
+            # the toggle as an edit, but never take a local range with it.
+            for old, new, window in zip(
+                self.readings, readings, _WINDOW_QUERY, strict=True
+            ):
+                if old != new:
+                    design = design.without_window(window)
+                    for stack in (self.past, self.future):
+                        for edit in stack:
+                            edit.forget_window(window)
+                        stack[:] = [edit for edit in stack if edit.before or edit.after]
         self.settings, self.design, self.readings = settings, design, readings
         self.restoring = False
 

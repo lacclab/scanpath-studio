@@ -17,10 +17,19 @@ from typing import Any
 # font name or stack if you want the exact experiment font.
 FONT_FAMILY = "monospace"
 
+# Default text font of the charts that summarize data (Corpus Analysis and the
+# Comparisons convergence chart), which draw no stimulus and so have no reason
+# to take the stimulus font. "Source Sans" is the font Streamlit draws the app
+# in, so in the app a chart reads as part of the page; a file opened elsewhere
+# falls back to Source Sans 3 where it is installed, else the system sans-serif.
+# Each name is quoted: an unquoted name with a number in it (Source Sans 3) is
+# invalid CSS, and the browser then drops the whole list for its serif default.
+CHART_FONT_FAMILY = "'Source Sans', 'Source Sans 3', 'Source Sans Pro', sans-serif"
+
 # The canvas a figure falls back to when its source declares no screen and none
 # is estimated from the data: an upload before its Recording-setup step, or data
 # with no extent. It is a common 1440p monitor, the same size as OneStop's
-# (`datasets.ONESTOP_MONITOR`, where that monitor is cited); a source's own
+# (`onestop.ONESTOP_MONITOR`, where that monitor is cited); a source's own
 # screen is looked up in `dataset_setup.resolve_source_monitor`.
 DEFAULT_FIGURE_SIZE = (2560, 1440)
 
@@ -50,14 +59,31 @@ COLORSCALES = [
     "Spectral",
 ]
 
+#: The scales that don't go steadily from light to dark (or back), so a color's
+#: lightness doesn't say how large its value is: a tag for their name in the
+#: menus, and the reason shown once one is picked.
+COLORSCALE_NOTES = {
+    "Turbo": (
+        "rainbow",
+        "Low and high values are both dark, so amounts are hard to compare.",
+    ),
+    "Spectral": (
+        "rainbow",
+        "Low and high values are both dark, so amounts are hard to compare.",
+    ),
+    "RdBu": (
+        "two-sided",
+        "Made for values above and below a midpoint, not for amounts.",
+    ),
+}
+
+#: The layers with a colour bar of their own, by the start of its settings'
+#: names (``<layer>_colorbar_…``, ``show_<layer>_colorbar``).
+COLOR_BARS = ("fixation", "heatmap", "raw_gaze")
+
 # Both colour scales open in Blues: one hue, light to dark, colourblind-safe.
 DEFAULT_FIXATION_COLORSCALE = "Blues"
 DEFAULT_HEATMAP_COLORSCALE = "Blues"
-#: Heatmap styles that scale their smoothed density to each figure's own peak
-#: (`plots._add_interpolated_heatmap`), so a ``heatmap_range`` does nothing to
-#: them: the rail greys the range for these, and the code snippet omits it.
-#: Compare always draws word boxes, where the range applies again.
-SELF_SCALED_HEATMAP_STYLES = frozenset({"Smoothed"})
 
 DEFAULT_MARKER_SIZE_RANGE = (8, 24)
 # How fixation duration maps onto that size range. The three *fixed* scales map
@@ -117,11 +143,17 @@ def default_word_hover_fields(
     return [*WORD_HOVER_BASE_FIELDS, *([measure] if measure else [])]
 
 
+# Distinct mark for fixations that fall outside every word box ("out of text").
+OUT_OF_TEXT_COLOR = "#d62728"  # red
+
+
 @dataclass(frozen=True)
 class FixationFlagCategory:
     label: str
     help: str
     has_threshold: bool = False
+    #: Read from the annotations on fixations, not from the data.
+    annotated: bool = False
 
 
 FIXATION_FLAG_CATEGORIES = {
@@ -137,6 +169,23 @@ FIXATION_FLAG_CATEGORIES = {
     "blink": FixationFlagCategory(
         "Near a blink", "Fixations at or next to a blink; needs a blink column."
     ),
+    "flagged": FixationFlagCategory(
+        "Flagged", "Fixations you flagged for review.", annotated=True
+    ),
+    "tagged": FixationFlagCategory(
+        "Tagged", "Fixations with one of the chosen tags, or any tag.", annotated=True
+    ),
+}
+#: The marker each category's Highlight starts with. *Flagged* has the
+#: color of the outline the page draws round a flagged item; the blue one round
+#: a tagged item would be lost on the fixations' own blue.
+FIXATION_FLAG_LOOKS = {
+    "short": ("triangle-up-open", "#ff7f0e"),
+    "long": ("square-open", "#9467bd"),
+    "oob": ("x", OUT_OF_TEXT_COLOR),
+    "blink": ("diamond-open", "#17becf"),
+    "flagged": ("circle-open", "#D55E00"),
+    "tagged": ("triangle-down-open", "#009E73"),
 }
 FIXATION_DURATION_FLAGS = frozenset(
     k for k, category in FIXATION_FLAG_CATEGORIES.items() if category.has_threshold
@@ -154,6 +203,27 @@ FIXATION_FLAG_MARKERS = {
     "triangle-up-open": "△ Triangle",
     "triangle-down-open": "▽ Triangle (down)",
 }
+#: What the word highlight calls the annotation columns it can mark.
+ANNOTATED_WORDS = {
+    "annotation_flagged": "flagged words",
+    "annotation_tags": "tagged words",
+}
+#: How far each open shape is drawn beyond the marker it goes round, as a
+#: multiple of the marker's diameter: enough for its sides to clear the
+#: marker. A cross and a star are drawn on the marker's center instead.
+FIXATION_RING_SCALES = {
+    "circle-open": 1.0,
+    "square-open": 1.0,
+    "diamond-open": 1.1,
+    "triangle-up-open": 1.8,
+    "triangle-down-open": 1.8,
+}
+
+#: The marks of the fixations and words picked by hand.
+DEFAULT_SELECTION_COLOR = "#FFC400"
+DEFAULT_SELECTION_SYMBOL = "circle-open"
+SELECTED_WORD_STYLES = ("Shade box", "Mark text", "Mark border", "Underline")
+DEFAULT_SELECTED_WORD_STYLE = SELECTED_WORD_STYLES[0]
 
 
 WORD_BOX_COLOR = "#6c757d"
@@ -175,26 +245,30 @@ TRENDLINE_COLOR = "#dc3545"
 CURRENT_FIX_COLOR = "rgba(255, 127, 14, 0.6)"
 CURRENT_FIX_OUTLINE = "#ff7f0e"
 FIX_MARKER_OUTLINE = "#111"
-#: One flat colour per comparison scanpath, A to D: blue and red, then a green
-#: and a purple that stay apart from both and from each other.
-COMPARISON_PALETTE = ["#1f77b4", "#e45756", "#2ca02c", "#9467bd"]
+#: One flat colour per comparison scanpath, A to D: blue, red, olive and deep
+#: purple. Lightness as well as hue tells them apart, so every two stay apart
+#: with a color-vision deficiency, also at the markers' own opacity
+#: (``tests/test_viz_palette.py`` measures it, as for the palettes below).
+COMPARISON_PALETTE = ["#1f77b4", "#e45756", "#a39800", "#3f007d"]
 #: The most scanpaths one comparison draws: A, B and up to two more.
 MAX_COMPARE_SCANPATHS = 4
 #: Each comparison scanpath's letter, by index.
 COMPARE_SIDE_LETTERS = "ABCD"
-# Plotly's own qualitative colours: the series of a chart, in turn, and the
-# number of entries a scanpath's colour legend lists by name.
+# The series of a chart, in turn: Okabe & Ito's blue, orange, green and
+# vermillion, then six that stay apart from them and from each other with a
+# color-vision deficiency. Its length is also the number of entries a scanpath's
+# colour legend lists by name.
 QUALITATIVE_PALETTE = [
-    "#1f77b4",
-    "#ff7f0e",
-    "#2ca02c",
-    "#d62728",
-    "#9467bd",
-    "#8c564b",
-    "#e377c2",
-    "#7f7f7f",
-    "#bcbd22",
-    "#17becf",
+    "#0072b2",
+    "#e69f00",
+    "#009e73",
+    "#d55e00",
+    "#84106b",
+    "#947b42",
+    "#00429c",
+    "#8c1042",
+    "#cc79a7",
+    "#7b94ff",
 ]
 
 
@@ -290,7 +364,9 @@ SACCADE_CLASS_COLORS = {
     "refixation": "#CC79A7",  # reddish purple — lands back on the same word
     "return_sweep": "#E69F00",  # orange — long sweep to the next line
     "regression": "#D55E00",  # vermillion — moves backward
-    "other": "#999999",  # grey — unclassifiable (off-text endpoint)
+    # Dark grey — unclassifiable (off-text endpoint). A mid grey is what the
+    # reddish purple looks like without a green cone.
+    "other": "#595959",
 }
 # The five reading classes the palette UI lets the user recolour (``other`` is
 # fixed grey).
@@ -303,6 +379,9 @@ SACCADE_CLASS_EDITABLE = SACCADE_CLASS_ORDER[:-1]
 # classes are just folded into two buckets before the segments are built, so it
 # shares the colour pickers, the legend toggle and every surface.
 SACCADE_COLOR_MODES = ("One color", "Forward / regression", "By type")
+#: How one reading's raw gaze samples are coloured: along a scale by recorded
+#: time (sample order without a clock), or all alike.
+RAW_GAZE_COLOR_MODES = ("By time", "One color")
 #: Where the saccade lines come from: consecutive fixations, or the tracker's
 #: recorded saccade events (`constants.RECORDED_SACCADE_ENDS`).
 SACCADE_SOURCES = ("Derived", "Recorded")
@@ -362,8 +441,6 @@ DEFAULT_FIXATION_COLOR = "#0072B2"
 # Outline width (px) for hollow (outline-only) fixation markers.
 HOLLOW_OUTLINE_WIDTH = 2.0
 
-# Distinct mark for fixations that fall outside every word box ("out of text").
-OUT_OF_TEXT_COLOR = "#d62728"  # red
 
 # Plot background. Default white; some analyses prefer a neutral gray. The
 # rail's colour swatch takes any colour; one that matches no preset is stored
@@ -394,6 +471,12 @@ CANVAS_PAD_FRACTION = 0.05
 #: *Auto* is unticked, and the range a link or settings file is held to.
 DEFAULT_CROP_MARGIN_PX = 50.0
 CROP_MARGIN_BOUNDS = (0.0, 2000.0)
+#: The distance between two chart ticks, in the axis's units: an index's,
+#: a duration's in ms, a time's in s or a position's in px.
+TICK_STEP_BOUNDS = (0.001, 100_000.0)
+#: Where a chart's y-axis title goes: rotated beside the tick labels, or as
+#: one line above the plot (`axis_style`).
+Y_TITLE_POSITIONS = ("side", "above")
 #: The print width and dpi every surface accepts: Export → Current figure's
 #: boxes, a link or settings file (clamped), `render` and `save_figure` (refused
 #: outside them).
@@ -418,12 +501,23 @@ CAPTION_FONT_SIZE_BOUNDS = (6, 36)
 DEFAULT_CAPTION_COLOR = "#555555"
 #: The static figure's border round the plot area.
 DEFAULT_PLOT_FRAME_COLOR = "#000000"
+#: The figure's own text (axis titles, tick labels, legends, colour bars):
+#: the colour of Plotly's white template, which the figures start from.
+DEFAULT_FONT_COLOR = "#2a3f5f"
 #: The saccades' direction arrowheads, in px.
 DEFAULT_SACCADE_ARROW_SIZE = 12.0
 # The replay's growing fixation starts at this share of its full size, and a
 # faded one keeps this share of its opacity.
 DEFAULT_GROW_START = 0.15
 DEFAULT_FADE_OPACITY = 0.3
+#: How many fixations before the current one a replay's trail keeps, and the
+#: most it can be set to keep.
+DEFAULT_TRAIL_LENGTH = 3
+TRAIL_LENGTH_BOUNDS = (0, 100)
+#: The replay's pause (ms) between two fixations no recorded onset places, and
+#: the longest it can be set to.
+DEFAULT_FIXATION_GAP_MS = 0
+FIXATION_GAP_BOUNDS = (0, 1000)
 CURRENT_WORD_OUTLINE = "#B56C00"
 CURRENT_WORD_FILL = "rgba(255,193,38,0.32)"
 #: The replay speeds the ⚙ Playback slider offers. A link's or settings file's
@@ -522,12 +616,15 @@ PALETTES: dict[str, dict[str, Any]] = {
         "heatmap_colorscale": "Cividis",
         "saccade_color": "#cc0000",
         "saccade_class_colors": {
-            "forward": "#006600",
-            "skip": "#0033cc",
-            "refixation": "#6600cc",
-            "return_sweep": "#cc6600",
-            "regression": "#cc0000",
-            "other": "#4d4d4d",
+            # Each at least 4.5:1 on white, and light or dark as well as hued:
+            # with red-green deficiency a dark green and a dark red are one
+            # brown, a dark teal and a bright red are not.
+            "forward": "#0a5952",
+            "skip": "#1c6be4",
+            "refixation": "#801b86",
+            "return_sweep": "#4e2908",
+            "regression": "#df2a05",
+            "other": "#181818",
         },
         "word_label_color": "#000000",
         "highlight_text_color": "#cc0066",

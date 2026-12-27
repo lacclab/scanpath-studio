@@ -46,6 +46,8 @@ import pandas as pd
 import streamlit as st
 
 from scanpath_studio import (
+    context_menu,
+    corpus_characteristics,
     corpus_navigation,
     corpus_overview,
     loading,
@@ -53,6 +55,8 @@ from scanpath_studio import (
 )
 from scanpath_studio import metadata as _metadata_mod
 from scanpath_studio.aggregation import (
+    COMPUTED_FEATURES,
+    DATASET_COLUMN,
     MEASURES,
     RATE_SERIES,
     READING_TIME_ESTIMATED,
@@ -84,18 +88,20 @@ from scanpath_studio.aggregation import (
     reading_word_contributions,
     resolve_group_spec,
     saccade_vs_duration,
-    stimulus_revisions,
+    stimulus_layouts,
     text_read_counts,
     trial_summary_table,
+    two_group_cohort_profiles,
     two_group_values,
     two_group_word_profiles,
     within_reader_contrast,
     word_box_aggregate,
     word_measure_vs_feature,
     word_rate_profile,
-    word_versions,
+    word_version_options,
 )
 from scanpath_studio.analysis_recipe import (
+    OVERLAID_PROFILES_VIEW,
     REPLAYABLE_VIEWS,
     analysis_choices,
     build_analysis_recipe,
@@ -118,6 +124,7 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import corpus_style_controls
+from scanpath_studio.corpus_datasets import render_compared_datasets
 from scanpath_studio.corpus_figures import (
     break_at_gaps,
     make_corpus_overview_figure,
@@ -134,6 +141,7 @@ from scanpath_studio.corpus_figures import (
     make_word_profile_figure,
     make_word_rate_figure,
 )
+from scanpath_studio.corpus_layout_ui import chart_layout
 from scanpath_studio.data import (
     AOI_TRIAL_ID,
     TEXT_ID_MAPPED,
@@ -167,6 +175,7 @@ from scanpath_studio.figure_fields import (
 )
 from scanpath_studio.figure_fields import default as field_default
 from scanpath_studio.figure_style import (
+    CHART_FONT_FAMILY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_HEATMAP_COLORSCALE,
     DEFAULT_LINE_SPACING,
@@ -310,17 +319,17 @@ def _c_cohort_profile(
 
 
 @st.cache_data(show_spinner=False)
-def _c_stimulus_revisions(
+def _c_stimulus_layouts(
     _words: pd.DataFrame, where: _TextKey, _version: _Readings | None = None
 ) -> dict[Hashable, list[Hashable]]:
-    return stimulus_revisions(
+    return stimulus_layouts(
         _words, where.text_col, where.text_id, where.screen, _version
     )
 
 
 @st.cache_data(show_spinner=False)
-def _c_word_versions(_words: pd.DataFrame, where: _TextKey) -> list[_Readings]:
-    return word_versions(_words, where.text_col, where.text_id, where.screen)
+def _c_word_versions(_words: pd.DataFrame, where: _TextKey) -> dict[str, _Readings]:
+    return word_version_options(_words, where.text_col, where.text_id, where.screen)
 
 
 @st.cache_data(show_spinner=False)
@@ -567,7 +576,15 @@ def _c_group_means(
     else:
         masks = [group_mask(_frame, spec) for spec in _specs]
     values = reader_means if "participant_id" in _frame else measure_values
-    columns = _frame.columns.intersection(["participant_id", measure.column])
+    columns = _frame.columns.intersection(
+        [
+            "participant_id",
+            measure.column,
+            "n_fixations",
+            AOI_TRIAL_ID,
+            f"{measure.column}_source",
+        ]
+    )
     # `reader_means` is ``None`` only for a frame that names no participants.
     return tuple(
         cast("np.ndarray", values(_frame.loc[mask, columns], measure)) for mask in masks
@@ -632,6 +649,8 @@ def _pretty_col(col: str) -> str:
         return f"{_META_GRAIN_MARKS[grain]} {md.field_label(name)}"
     if isinstance(col, tuple):
         return " × ".join(_pretty_col(part) for part in col)
+    if col == DATASET_COLUMN:
+        return "Dataset"
     # A mapped role is named by its role, as on the Scanpath view; its
     # source column goes in the picker's tooltip (`field_help`).
     return active_all(st.session_state).field_label(col)
@@ -938,38 +957,20 @@ def _render_tidy_downloads(
         return
     recipe = dict(recipe)
     counts = result_counts(df, recipe.pop("counts", None))
+    compared = recipe.pop(_COMPARED_RECIPE_KEY, ())
     replayable = (context.get("section"), recipe.get("view")) in REPLAYABLE_VIEWS
     result_csv = None
+    if compared:
+        context: dict[str, Any] = {
+            **context,
+            _COMPARED_RECIPE_KEY: _compared_entries(compared, replayable=replayable),
+        }
     if replayable:
         entry = (st.session_state.get("_datasets") or {}).get(
             context.get("dataset", {}).get("source")
         )
-        inputs = (
-            stored_source_recipe(entry)
-            if entry
-            else {"schemas": st.session_state.get("_active_column_mapping") or {}}
-        )
-        # Only the mapping and file transformations travel. A local session-set path does not.
-        tables = ("words", "fixations", "raw_gaze")
-        mapping = {
-            t: inputs["schemas"][t]
-            for t in tables
-            if (inputs.get("schemas") or {}).get(t)
-        }
-        choices = (entry or {}).get("wizard_choices") or {}
-        derivations = choices.get("filename_derive") or {}
-        keep = (choices.get("keep_and_filter") or {}).get("wizard_keep_extra") or []
-        context = {
-            **context,
-            "inputs": {
-                "schemas": mapping,
-                "steps": inputs.get("steps") or [],
-                "derive": derivations.get("applied")
-                if (derivations.get("widgets") or {}).get("wizard_filename_split", True)
-                else None,
-                "keep_columns": keep,
-            },
-        }
+        mapping = st.session_state.get("_active_column_mapping") or {}
+        context = {**context, "inputs": _recipe_inputs(entry, mapping)}
         result_csv = csv
         # Record the app's headers even if the runner loads canonical tables.
         counts["headers"] = as_written(df.iloc[:0], names).columns.tolist()
@@ -1000,9 +1001,55 @@ def _render_tidy_downloads(
         else (
             "A record of the dataset name, trial filters, analysis choices and counts"
             " used for this table. Keep your data separately; the recipe contains no "
-            "data rows or figure settings."
+            "data rows."
         ),
     )
+
+
+def _compared_entries(
+    compared: Iterable[Mapping[str, Any]], *, replayable: bool
+) -> list[dict[str, Any]]:
+    """The recipe's ``compared_datasets``: each one's name and token, the
+    filters that narrowed it (``selection``, when any did), and for a table
+    the runner reproduces, how it reads that dataset's files."""
+    out: list[dict[str, Any]] = []
+    for dataset in compared:
+        entry: dict[str, Any] = {"name": dataset["name"], "source": dataset["source"]}
+        if dataset.get("selection"):
+            entry["selection"] = dataset["selection"]
+        if replayable:
+            entry["inputs"] = _recipe_inputs(dataset.get("entry"), {})
+        out.append(entry)
+    return out
+
+
+def _recipe_inputs(
+    entry: Mapping[str, Any] | None, mapping: Mapping[str, Any]
+) -> dict[str, Any]:
+    """How a recipe's runner reads a dataset's source files: the column
+    mapping and file transformations of its stored ``entry``, else
+    ``mapping`` (a built-in's). A local session-set path does not travel."""
+    inputs = stored_source_recipe(entry) if entry else {"schemas": dict(mapping or {})}
+    tables = ("words", "fixations", "raw_gaze")
+    schemas = inputs.get("schemas") or {}
+    choices = (entry or {}).get("wizard_choices") or {}
+    derivations = choices.get("filename_derive") or {}
+    keep = (choices.get("keep_and_filter") or {}).get("wizard_keep_extra") or []
+    # A dataset added from a script has no import screen's choices: its
+    # recipe's own lines are the ones it was derived with.
+    derive = inputs.get("derive") or None
+    if derivations:
+        derive = (
+            derivations.get("applied")
+            if (derivations.get("widgets") or {}).get("wizard_filename_split", True)
+            else None
+        )
+    return {
+        "schemas": {t: schemas[t] for t in tables if schemas.get(t)},
+        "steps": inputs.get("steps") or [],
+        "derive": derive,
+        "keep_columns": keep,
+    }
 
 
 def _tidy_csv(df: pd.DataFrame, names: ColumnNames) -> bytes:
@@ -1023,13 +1070,15 @@ def _recipe_json(
 
     ``recipe["groups"]`` holds ``(label, spec)`` pairs, resolved here: a
     trial-metadata cohort's spec lists every matching reading, too many to
-    serialize on every rerun.
+    serialize on every rerun. ``recipe["figure"]``, where the view drew a chart
+    a recipe redraws, is the chart (`corpus_layout_ui.ChartLayout.figure`).
     """
     from datetime import datetime
 
     from scanpath_studio import __version__
 
     recipe = dict(recipe)
+    figure = recipe.pop("figure", None)
     if recipe.get("groups"):
         recipe["groups"] = [group_definition(*pair) for pair in recipe["groups"]]
     analysis = analysis_choices(section=context.get("section"), **recipe)
@@ -1040,6 +1089,7 @@ def _recipe_json(
         build_analysis_recipe(
             app_version=__version__,
             dataset=context.get("dataset") or {},
+            compared_datasets=context.get(_COMPARED_RECIPE_KEY),
             inputs=context.get("inputs"),
             trial_filters=context.get("trial_filters") or [],
             pool=context.get("pool") or {},
@@ -1050,6 +1100,7 @@ def _recipe_json(
             table_file=name,
             counts=counts,
             exported_at=datetime.now().isoformat(timespec="seconds"),
+            figure=figure,
         ),
         indent=2,
     )
@@ -1101,7 +1152,7 @@ def _render_trials_with_open_button(
         if row is not None and 0 <= row < len(ids):
             request_trial(participant, ids[row])
 
-    shown = trials.copy()
+    shown = _with_flag_counts(trials, participant)
     shown.insert(0, "Open", _OPEN_TRIAL_LABEL)
     st.dataframe(
         shown,
@@ -1119,6 +1170,34 @@ def _render_trials_with_open_button(
             ),
         },
     )
+
+
+#: The trial table's column counting the fixations flagged for review.
+FLAGGED_COLUMN = "Flagged fixations"
+
+
+def _with_flag_counts(trials: pd.DataFrame, participant: str | None) -> pd.DataFrame:
+    """A copy of ``trials`` with how many fixations each trial has flagged for
+    review, when any of them has one. Rows are matched by their own
+    ``participant_id`` where the table has it, else by ``participant``."""
+    import scanpath_studio.annotations as ann
+
+    shown = trials.copy()
+    counts = ann.flag_counts()
+    if not counts:
+        return shown
+    readers = (
+        shown["participant_id"].astype(str)
+        if "participant_id" in shown.columns
+        else pd.Series(str(participant), index=shown.index)
+    )
+    flagged = [
+        counts.get((reader, str(trial)), 0)
+        for reader, trial in zip(readers, shown["trial_id"], strict=True)
+    ]
+    if any(flagged):
+        shown[FLAGGED_COLUMN] = flagged
+    return shown
 
 
 def _apply_min_readers(
@@ -1181,6 +1260,7 @@ def _apply_rate_min_readers(
 # (``{column: [allowed values]}``) consumed by ``aggregation.group_mask``.
 
 _GROUP_SPLIT_CANDIDATES = (
+    DATASET_COLUMN,
     "reader_group",
     "condition",
     "text_language",
@@ -1194,6 +1274,7 @@ _GROUP_SPLIT_CANDIDATES = (
     "participant_id",
 )
 _FILTER_SET_FIELDS = (
+    DATASET_COLUMN,
     "reader_group",
     "condition",
     "text_language",
@@ -1332,10 +1413,8 @@ def _group_spec(
     text ids on the *By text* filter's column. Every resolution is an ordinary
     spec entry, so it ANDs with reader-level fields and frame columns alike.
 
-    An empty selection is "no constraint" and returns ``{}``, matching the frame
-    branch — but a selection that matches *nobody* must return an impossible
-    spec rather than ``{}``, or a group that should be empty would silently
-    select every row.
+    A cleared picker adds no constraint. A selection with no matches
+    contributes an explicit empty allowed set.
     """
     if not values:
         return {}
@@ -1360,18 +1439,11 @@ def _group_spec(
     table = _metadata_mod.active(grain)
     ids = _metadata_mod.matching(table, {name: list(values)}, keys=loaded)
     if ids is None:
-        # No table (detached mid-run), so the field this group was defined on no
-        # longer exists. Fail *closed*: silently widening a cohort to everyone is
-        # the one outcome that produces a plausible, wrong comparison.
-        return {column: [_no_match(column)]}
-    return {column: sorted(ids) or [_no_match(column)]}
-
-
-def _no_match(column: str | tuple[str, ...]) -> str | tuple[str, ...]:
-    """A value no dataset can hold in ``column`` — see `_group_spec`."""
-    if isinstance(column, tuple):
-        return tuple(_NO_SUCH_PARTICIPANT for _ in column)
-    return _NO_SUCH_PARTICIPANT
+        st.warning(
+            f"The group field {md_literal(_pretty_col(col))} is unavailable. Clear its filter or reattach the metadata table."
+        )
+        return {column: []}
+    return {column: sorted(ids)}
 
 
 def _merge_spec(
@@ -1382,9 +1454,7 @@ def _merge_spec(
     Two metadata fields (or a metadata field and an explicit pick) can land on
     the same column — two reader fields on ``participant_id``, a text field and
     the *Texts* pick on the text column — so they have to intersect rather than
-    the later one overwriting the earlier. An empty intersection is the
-    impossible-id sentinel, never ``[]``: `group_mask` reads an empty value list
-    as "no constraint" and would select every row.
+    the later one overwriting the earlier. An empty intersection is still a constraint.
     """
     if column not in spec:
         spec[column] = values
@@ -1396,12 +1466,7 @@ def _merge_spec(
         return str(value)
 
     merged = {_norm(v) for v in spec[column]} & {_norm(v) for v in values}
-    spec[column] = sorted(merged) or [_no_match(column)]
-
-
-#: A reader id no dataset can hold, so `group_mask` selects nothing. Used when a
-#: metadata group matches nothing loaded — see `_group_spec`.
-_NO_SUCH_PARTICIPANT = "\x00__no_such_participant__"
+    spec[column] = sorted(merged)
 
 
 def _group_split_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> list[str]:
@@ -1425,9 +1490,23 @@ def _join_label(values: Sequence[Hashable] | None) -> str:
 
 def _group_name(col: str, values: Sequence[Hashable]) -> str:
     """A split group's name: its field and values (a bare ``True`` or ``2``
-    names nothing in a legend)."""
+    names nothing in a legend), or a dataset's own name."""
     joined = _join_label(values)
+    if col == DATASET_COLUMN:
+        return joined
     return f"{_pretty_col(col)} = {joined}" if joined else ""
+
+
+def _selected_metadata_fields(key: str) -> list[str]:
+    """Keep a detached field editable until its last constraint is cleared."""
+    prefix = f"{key}_"
+    return [
+        str(k).removeprefix(prefix)
+        for k in list(st.session_state)
+        if str(k).startswith(prefix)
+        and _meta_field(str(k).removeprefix(prefix))
+        and st.session_state[k]
+    ]
 
 
 def _render_filter_set(
@@ -1437,9 +1516,10 @@ def _render_filter_set(
     key: str,
     default_label: str,
     host: DeltaGenerator | ModuleType,
-) -> tuple[dict[Any, Any], str]:
+) -> tuple[dict[Any, Any] | None, str]:
     """One independent group's filter-set picker → ``(spec, label)``."""
     spec = {}
+    missing = []
     label = edit_model(
         host.text_input,
         "Group name",
@@ -1447,20 +1527,27 @@ def _render_filter_set(
         key=f"{key}_label",
     )
     text_col = text_column(fixations) or text_column(words)
+    fields = dict.fromkeys(_metadata_group_fields() + _selected_metadata_fields(key))
     for col, pretty in (
         ("participant_id", "Participants"),
         (text_col, "Texts"),
         *[(c, _pretty_col(c)) for c in _FILTER_SET_FIELDS],
         # The attached reader, trial and text tables' fields
         # are offered here too, translated to keys by `_group_spec`.
-        *[(c, _pretty_col(c)) for c in _metadata_group_fields()],
+        *[(c, _pretty_col(c)) for c in fields],
     ):
         if not col:
             continue
         opts = _both_frame_values(words, fixations, col)
-        if len(opts) < 2 or len(opts) > 400:
+        # A smaller trial pool can remove every selected option. Keep those
+        # chips so only the user can clear the constraint and include everyone.
+        selected = st.session_state.get(f"{key}_{col}", [])
+        if not selected and not 2 <= len(opts) <= 400:
             continue
-        drop_stale_multi(f"{key}_{col}", opts)
+        available = bool(opts)
+        if len(opts) > 400:
+            opts = []
+        opts = list(dict.fromkeys([*opts, *selected]))
         sel = edit_model(
             host.multiselect,
             pretty,
@@ -1470,9 +1557,17 @@ def _render_filter_set(
             placeholder="All",
             help=field_help(col, active_all(st.session_state)) or None,
         )
+        if sel and not available:
+            missing.append(md_literal(pretty))
+            continue
         for column, values in _group_spec(col, sel, words, fixations).items():
             _merge_spec(spec, column, values)
-    return spec, (label or default_label)
+    for field in missing:
+        st.warning(
+            f"The group field {field} is unavailable. Clear its filter for "
+            f"**{md_literal(label or default_label)}** or restore the original data."
+        )
+    return (None if missing else spec), (label or default_label)
 
 
 def _cohort_reading_keys(
@@ -1500,8 +1595,6 @@ def _cohort_reading_keys(
     if spec:
         mask = np.ones(len(readings), dtype=bool)
         for column, values in _resolve_cohort(spec, words, fixations).spec.items():
-            if not values:
-                continue
             if column == _TRIAL_KEY_COLUMNS:
                 mask &= readings.isin({tuple(map(str, v)) for v in values})
             else:  # a participant pick — the one other reading-key constraint
@@ -1595,16 +1688,17 @@ def _render_field_split(
             "**Independent filter sets** to define a group using filters."
         )
         return (None, None, "Group A", "Group B") if two_groups else (None, "Group")
-    # Detaching a metadata table removes its `meta:` options; without
-    # this Streamlit falls back to the first option silently and the cohort
-    # on screen changes with no notice (`rail_form.drop_stale`'s job).
-    drop_stale(f"{key}_field", cols)
+    # Leave a detached field selected until the user chooses a replacement.
     picked = st.session_state.get(f"{key}_field")
+    options = cols + (
+        [picked] if isinstance(picked, str) and picked not in cols else []
+    )
+    drop_stale(f"{key}_field", options)
     col = edit_model(
         host.selectbox,
         "Field",
-        options=cols,
-        vocabulary=tuple((c, _pretty_col(c)) for c in cols),
+        options=options,
+        vocabulary=tuple((c, _pretty_col(c)) for c in options),
         key=f"{key}_field",
         format_func=_pretty_col,
         help=field_help(
@@ -1613,6 +1707,12 @@ def _render_field_split(
         )
         or None,
     )
+    if col not in cols:
+        st.warning(
+            f"The group field {md_literal(_pretty_col(col))} is unavailable for these trials. "
+            f"Choose another field under **{editor}** or restore the original data."
+        )
+        return (None, None, "Group A", "Group B") if two_groups else (None, "Group")
     vals = _both_frame_values(words, fixations, col)
     if two_groups:
         drop_stale_multi(f"{key}_a", vals)
@@ -1642,8 +1742,8 @@ def _render_field_split(
         return (
             _group_spec(col, a, words, fixations),
             _group_spec(col, b, words, fixations),
-            _group_name(col, a),
-            _group_name(col, b),
+            _split_group_label(host, "Group A name", _group_name(col, a), f"{key}_a"),
+            _split_group_label(host, "Group B name", _group_name(col, b), f"{key}_b"),
         )
     drop_stale_multi(f"{key}_g", vals)
     sel = edit_model(
@@ -1657,7 +1757,34 @@ def _render_field_split(
     if not sel:
         st.info("Open **Edit group** and choose at least one value to see its results.")
         return None, "Group"
-    return _group_spec(col, sel, words, fixations), _group_name(col, sel)
+    return (
+        _group_spec(col, sel, words, fixations),
+        _split_group_label(host, "Group name", _group_name(col, sel), f"{key}_g"),
+    )
+
+
+def _split_group_label(
+    host: DeltaGenerator | ModuleType, label: str, automatic: str, key: str
+) -> str:
+    """A split group's name: the one typed, else its field and values.
+
+    Charts, tables and the recipe carry it; a legend reads *Native* where the
+    field and value would read *Reader group = L1*. A name belongs to the
+    field and values it was typed for: choosing others clears it."""
+    state = st.session_state
+    named_for = f"{key}_label_for"
+    if state.get(named_for) not in (None, automatic):
+        state.pop(f"{key}_label", None)
+    state[named_for] = automatic
+    name = edit_model(
+        host.text_input,
+        label,
+        placeholder=automatic,
+        key=f"{key}_label",
+        help="The name charts, tables and recipes give this group. Left blank, "
+        "its field and values.",
+    )
+    return str(name).strip() or automatic
 
 
 def _resolve_cohort(
@@ -1826,14 +1953,29 @@ class CorpusContext:
     group_by: str = "text"
     profile_host: Any = None
     measure_host: Any = None
+    #: Where a view puts its chart's *Chart layout* panel: the page's figure
+    #: controls row (`corpus_layout_ui.chart_layout`).
+    layout_host: Any = None
+    #: The datasets the pool stacks when Groups compares datasets, the open
+    #: one first (`corpus_datasets.ComparedPool.datasets`); empty otherwise.
+    datasets: tuple[Mapping[str, Any], ...] = ()
+    #: The values the pool's **Narrow by** filter offers for ``"participant"``
+    #: or ``"text"`` (`analysis_pool.AnalysisPool.narrow_options`), so a view
+    #: can leave one out of the pool; ``None`` where there is no pool to narrow.
+    pool_options: Callable[[str], list[str]] | None = None
 
     @property
     def fonts(self) -> dict[str, Any]:
-        """The canvas width and typography every corpus chart builder takes."""
+        """The canvas width and typography every corpus chart builder takes.
+
+        A chart is drawn in the app's font, `CHART_FONT_FAMILY`; the
+        context's own ``font_family`` field stays the stimulus font, for the
+        panels that draw the text itself.
+        """
         return {
             "canvas_width": self.canvas_width,
             "base_font_size": self.base_font_size,
-            "font_family": self.font_family,
+            "font_family": CHART_FONT_FAMILY,
         }
 
     @property
@@ -1916,12 +2058,15 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
     figure_controls = navigation.container(
         horizontal=True, vertical_alignment="bottom", width="content", gap="xsmall"
     )
-    overview = section == CorpusSection.OVERVIEW
+    # The whole-corpus summaries, without the notice about participant
+    # measurements below: the Overview has its own, and the texts' own
+    # properties involve none.
+    summary = section in (CorpusSection.OVERVIEW, CorpusSection.TEXT_CHARACTERISTICS)
     # Texts, Participants and Groups are one row of destinations, so their
     # measure picker sits in the same place, beside Figure style.
     measure_host = (
         figure_controls.container(width=245)
-        if overview or section == CorpusSection.GROUPS
+        if summary or section == CorpusSection.GROUPS
         else None
     )
     viz_settings = corpus_style_controls(
@@ -1935,10 +2080,10 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
         canvas_renderer=page.canvas_renderer,
     )
     corpus_navigation.back_to_summary(destinations, section, has_text=has_text)
-    if not overview and AOI_TRIAL_ID in words and words[AOI_TRIAL_ID].notna().any():
+    if not summary and AOI_TRIAL_ID in words and words[AOI_TRIAL_ID].notna().any():
         st.info(
-            "The Words table includes shared stimulus values. Each matching reading displays "
-            "a copy, so several participants can show the same source measurement."
+            "The Words table includes shared stimulus values. They can tint the stimulus, "
+            "but only measurements for individual readings contribute to participant summaries."
         )
     with _recipe_section(section):
         _SECTION_VIEWS[section](
@@ -1948,6 +2093,7 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
                 group_by=group_by,
                 profile_host=destinations,
                 measure_host=measure_host,
+                layout_host=figure_controls,
             )
         )
     corpus_navigation.update_bookmark(has_text=has_text, measures=measures)
@@ -1962,7 +2108,22 @@ def _render_overview(ctx: CorpusContext) -> None:
         measure_host=ctx.measure_host,
         download=_download_summary,
         colors=ctx.colors,
+        layout_host=ctx.layout_host,
+        pool_options=ctx.pool_options,
         **ctx.fonts,
+    )
+
+
+def _render_text_characteristics(ctx: CorpusContext) -> None:
+    """Texts → Text characteristics: each text's own properties."""
+    corpus_characteristics.render_text_characteristics(
+        ctx.words,
+        measure_host=ctx.measure_host,
+        layout_host=ctx.layout_host,
+        download=_download_summary,
+        fonts=ctx.fonts,
+        colors=ctx.colors,
+        pool_options=ctx.pool_options,
     )
 
 
@@ -2095,16 +2256,72 @@ def _chart(fig: go.Figure, *, measure_label: str | None = None) -> None:
     # readers and for saved figures, which the publication editor names here.
     if measure_label:
         title = f"{measure_label} · {title}"
-    st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
+    from . import publication_ui
+
+    key = publication_ui.chart_key(fig)
+    host = st.container()
+    # A chart, no screen coordinates: not one for `render_true_scale_chart`.
+    host.plotly_chart(
         fig,
         width="stretch",
         config={**PLOTLY_CONFIG},
         alt=title,
+        key=f"corpus_{key}",
     )
-    from . import publication_ui
+    context_menu.render(
+        host, [_chart_menu(fig, f"corpus_{key}", key)], key=f"context_menu_{key}"
+    )
+    context_menu.forget_instances("context_menu_chart_", keep=_CHART_MENUS_KEPT)
+    publication_ui.render(fig, title=title, kind="chart", key=key)
 
-    publication_ui.render(
-        fig, title=title, kind="chart", key=publication_ui.chart_key(fig)
+
+#: How many Corpus charts' menus session state keeps: the charts a section
+#: draws at once, with room to spare. Each chart's menu is an instance of its
+#: own, keyed by what the chart shows, so stepping through readers adds one.
+_CHART_MENUS_KEPT = 24
+
+
+def _value_axis(fig: go.Figure) -> str | None:
+    """The axis a point's value is read on, for a chart of dots, lines or bars
+    (``"x"`` for horizontal bars); ``None`` for a distribution, whose hover
+    names several statistics at once."""
+    traces = list(fig.data)
+    if not traces or any(t.type not in {"scatter", "scattergl", "bar"} for t in traces):
+        return None
+    horizontal = all(
+        t.type == "bar" and getattr(t, "orientation", None) == "h" for t in traces
+    )
+    # A dot-and-range chart lists its rows down y by position, named by y's
+    # tick labels, and puts the value on x.
+    rows_down_y = fig.layout.yaxis.ticktext is not None
+    return "x" if horizontal or rows_down_y else "y"
+
+
+def _chart_menu(fig: go.Figure, chart_key: str, workspace: str) -> context_menu.Menu:
+    """A Corpus chart's right-click menu: copy the value under the pointer,
+    the chart's data as CSV or the chart as an image, or open its export
+    workspace (``workspace``, `publication_ui.render`'s key)."""
+
+    def prepare() -> None:
+        st.session_state[f"prepare_figure_{workspace}"] = True
+
+    axis = _value_axis(fig)
+    return context_menu.Menu(
+        chart_key,
+        "This chart",
+        [
+            context_menu.Item("copy_value", "Copy value", lambda: None, copy_point=axis)
+            if axis
+            else None,
+            None,
+            context_menu.Item(
+                "copy_csv", "Copy chart data as CSV", lambda: None, copy_chart="csv"
+            ),
+            context_menu.Item(
+                "copy_image", "Copy chart as image", lambda: None, copy_chart="image"
+            ),
+            context_menu.Item("prepare", "Prepare figure for export…", prepare),
+        ],
     )
 
 
@@ -2284,29 +2501,29 @@ def _screen_picker(
 
 def _word_version_picker(
     words: pd.DataFrame, where: _TextKey, *, key: str, parents: tuple[str, ...]
-) -> tuple[int | None, tuple[tuple[Hashable, ...], ...] | None]:
+) -> tuple[int | None, _Readings | None, str | None]:
     """Pick which word version of a text's screen (``where``) the per-text
     views pool.
 
-    Returns ``(index, readings)`` of the chosen :func:`word_versions` entry, or
-    ``(None, None)`` when every reading saw the same words, where no control
+    Returns the index, readings and content ID of the chosen :func:`word_versions` entry, or
+    three blanks when every reading saw the same words, where no control
     renders. A word id is one word only among readers who saw the same words
     (an answer order drawn per reader, feedback on the reader's own answer),
     so the views pool one version at a time, the most-read one first.
     """
-    versions = _c_word_versions(words, where)
-    if len(versions) < 2:
-        return None, None
-    # A version is named by its text, screen and first reading, not by its
-    # place in the list: another screen's, or a re-ranked list's, second
-    # version is other readers.
+    by_content = _c_word_versions(words, where)
+    if len(by_content) < 2:
+        return None, None, None
+    versions = list(by_content.values())
+    content = list(by_content)
     options = [
-        json.dumps([str(where.text_id), str(where.screen), *map(str, readings[0])])
-        for readings in versions
+        json.dumps([str(where.text_id), str(where.screen), identifier])
+        for identifier in content
     ]
 
-    def label(option: str) -> str:
-        index = options.index(option)
+    indices = {option: index for index, option in enumerate(options)}
+
+    def label(index: int) -> str:
         readings = versions[index]
         people = list(dict.fromkeys(str(reading[0]) for reading in readings))
         named = ", ".join(people[:3]) + (
@@ -2314,20 +2531,26 @@ def _word_version_picker(
         )
         return f"Version {index + 1} · {len(readings)} reading(s) · {named}"
 
-    drop_stale(key, options)
+    labels = {option: label(index) for option, index in indices.items()}
+    drop_stale(key, [None, *options])
     chosen = ModelMenu(owner=partial(dataset_owner, *parents)).draw(
         st.selectbox,
         "Word version",
         options=options,
-        vocabulary=tuple((option, label(option)) for option in options),
-        format_func=label,
+        index=None,
+        placeholder="Most common version (Version 1)",
+        vocabulary=tuple(labels.items()),
+        format_func=labels.__getitem__,
         key=key,
-        help="Readers of this screen saw different words under the same word "
-        "ids, such as answers in an order drawn per reader. These views pool "
-        "the readers of one version at a time.",
+        help="Each distinct set of words on this screen is a version. A missing "
+        "word, a different spelling or a changed word ID counts. Clear this choice "
+        "to follow the most common version as you filter. Choose a version "
+        "to keep its wording in the analysis recipe.",
     )
-    index = options.index(chosen) if chosen in options else 0
-    return index, versions[index]
+    if chosen is None:
+        return 0, versions[0], None
+    index = indices[chosen]
+    return index, versions[index], content[index]
 
 
 def _participant_picker(
@@ -2438,7 +2661,8 @@ class _TextScope:
     #: The word version chosen (``word_versions``' index and its readings),
     #: or ``None`` where every reading saw the same words.
     version_index: int | None = None
-    version: tuple[tuple[Hashable, ...], ...] | None = None
+    version: _Readings | None = None
+    version_id: str | None = None
 
     @property
     def where(self) -> _TextKey:
@@ -2449,13 +2673,13 @@ class _TextScope:
 
     def recipe(self, **choices: object) -> dict[str, Any]:
         """A table's recipe: the view, the text and screen, the word version
-        (by a reading that saw it) where readers saw different words, and
+        (by content) where readers saw different words, and
         ``choices``."""
         return {
             "view": self.view,
             "text": (self.text_col, self.text_id),
             "screen": self.screen_id,
-            **({"word_version": self.version[0]} if self.version else {}),
+            **({"word_version": self.version_id} if self.version_id else {}),
             **choices,
         }
 
@@ -2687,22 +2911,29 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
             st.info(
                 "No word meets **Min participants per word**. Lower it in **Chart settings** or include more readers with **Edit filters**."
             )
-    else:
+    figure = None
+    if not supported.empty:
         measure_label = measure.value_label(normalize=m.normalize)
-        _chart(
-            make_word_profile_figure(
-                {
-                    f"Cohort ({measure.value_label(normalize=True) if m.normalize and not measure.is_rate else measure.label})": prof
-                },
-                measure_label=measure_label,
-                subject=_profile_subject(t.text_id, t.screen_id, len(prof)),
-                spread_label="95% bootstrap CI"
-                if effective_spread(spread, m.agg) == "Bootstrap CI"
-                else spread,
-                aggregate=m.agg,
-                colors=t.ctx.colors,
-                **t.ctx.fonts,
-            ),
+        layout = chart_layout(
+            t.ctx.layout_host, key="ptext3", kind="profile", fonts=t.ctx.fonts
+        )
+        series = f"Cohort ({measure.value_label(normalize=True) if m.normalize and not measure.is_rate else measure.label})"
+        fig = make_word_profile_figure(
+            {series: layout.window(prof)},
+            measure_label=measure_label,
+            subject=_profile_subject(t.text_id, t.screen_id, len(prof)),
+            spread_label="95% bootstrap CI"
+            if effective_spread(spread, m.agg) == "Bootstrap CI"
+            else spread,
+            aggregate=m.agg,
+            colors=t.ctx.colors,
+            **layout.fonts,
+        )
+        _chart(layout.apply(fig), measure_label=measure_label)
+        figure = layout.figure(
+            fig,
+            columns=list(supported.columns),
+            colors=t.ctx.colors,
             measure_label=measure_label,
         )
     choices = {**m.choices(), "spread": spread, "min_readers": min_readers}
@@ -2711,7 +2942,7 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
         supported,
         name=f"cohort_profile_{measure.key}_{t.text_id}.csv",
         key="dl_ptext3",
-        recipe=t.recipe(**choices),
+        recipe=t.recipe(**choices, figure=figure),
     )
     _render_profile_readings(t, m, prof)
     _render_profile_revisions(t, m, supported, choices)
@@ -2764,7 +2995,7 @@ def _render_profile_revisions(
     choices = analysis_choices(
         text=(t.text_col, t.text_id),
         screen=t.screen_id,
-        word_version=t.version[0] if t.version else None,
+        word_version=t.version_id,
         **choices,
     )
     snapshot = profile_snapshot(
@@ -2810,17 +3041,17 @@ def _render_text_stimulus(t: _TextScope) -> None:
         return
     ctx, measure = t.ctx, m.measure
     viz_settings = ctx.viz_settings
-    revisions = _c_stimulus_revisions(ctx.words, t.where, t.version)
+    revisions = _c_stimulus_layouts(ctx.words, t.where, t.version)
     chosen = None
     if len(revisions) > 1:
         st.warning(
-            "This text's word boxes differ across readings. Choose the version to include in the figure."
+            "This text's word boxes differ across readings. Choose the layout to include in the figure."
         )
-        # A version chosen for another text or screen names no option here.
+        # A layout chosen for another text or screen names no option here.
         drop_stale("ptext_stimulus_revision", list(revisions))
         chosen = corpus_navigation.edit_corpus_option(
             st.selectbox,
-            "Stimulus version, by representative reading",
+            "Word layout, by representative reading",
             options=list(revisions),
             index=None,
             format_func=lambda k: (
@@ -2888,6 +3119,8 @@ def _render_text_stimulus(t: _TextScope) -> None:
             scale_text_to_boxes=ctx.scale_text_to_boxes,
             fit_to_monitor=viz_settings.get("fit_to_monitor", True),
             crop_margin=viz_settings.get("crop_margin"),
+            x_range=viz_settings.get("x_range"),
+            y_range=viz_settings.get("y_range"),
             word_heatmap_col="value",
             word_heatmap_title=measure.axis_label,
         ),
@@ -2932,7 +3165,7 @@ def _render_text_feature(t: _TextScope) -> None:
         st.info(
             "No linguistic features in this dataset: the view reads "
             "`gpt2_surprisal`, `wordfreq_frequency`, `word_length` and "
-            "`universal_pos`."
+            "`universal_pos`, and counts each word's letters from its text."
         )
         return
     drop_stale("ptext5_feat", list(feats))
@@ -2940,22 +3173,48 @@ def _render_text_feature(t: _TextScope) -> None:
         st.selectbox, "Feature", options=list(feats), key="ptext5_feat"
     ) or next(iter(feats))
     feature_col, categorical = feats[feat_label]
+    if feature_col in COMPUTED_FEATURES and feature_col not in t.ctx.words.columns:
+        st.caption(
+            f"{feat_label} is counted from the words: letters in any script, "
+            "without punctuation or digits. A word with no letter, such as a "
+            "number, is left out."
+        )
     df = _c_word_feature(t.ctx.words, t.where, m.key(), feature_col, t.version)
-    _chart(
-        make_feature_scatter_figure(
-            df,
-            measure_label=m.measure.value_label(normalize=m.normalize),
+    measure_label = m.measure.value_label(normalize=m.normalize)
+    layout = chart_layout(
+        t.ctx.layout_host,
+        key="ptext5",
+        kind="feature",
+        fonts=t.ctx.fonts,
+        marks=not categorical,
+    )
+    fig = make_feature_scatter_figure(
+        df,
+        measure_label=measure_label,
+        feature_label=feat_label,
+        categorical=categorical,
+        colors=t.ctx.colors,
+        **layout.fonts,
+    )
+    _chart(layout.apply(fig))
+    figure = (
+        layout.figure(
+            fig,
+            columns=list(df.columns),
+            colors=t.ctx.colors,
+            measure_label=measure_label,
             feature_label=feat_label,
             categorical=categorical,
-            **t.ctx.fonts,
         )
+        if not df.empty
+        else None
     )
     _download_tidy(
         st,
         df,
         name=f"feature_{m.measure.key}_{feature_col}_{t.text_id}.csv",
         key="dl_ptext5",
-        recipe=t.recipe(**m.choices(), feature=feat_label),
+        recipe=t.recipe(**m.choices(), feature=feat_label, figure=figure),
     )
 
 
@@ -2992,7 +3251,7 @@ def render_per_text_tab(ctx: CorpusContext) -> None:
         if multipart
         else None
     )
-    version_index, version = _word_version_picker(
+    version_index, version, version_id = _word_version_picker(
         words,
         _TextKey(text_col, text_id, fkey, screen_id),
         key="ptext_word_version",
@@ -3012,6 +3271,7 @@ def render_per_text_tab(ctx: CorpusContext) -> None:
             options,
             version_index,
             version,
+            version_id,
         )
     )
 
@@ -3152,13 +3412,25 @@ def _render_reading_summary(r: _ReaderScope) -> None:
         ("mean_saccade_px", "Mean saccade", "{:.1f} px", ICONS["saccade_amplitude"]),
     ]
     present = [s for s in specs if s[0] in summary]
+    counts = {
+        "mean_fixation_ms": ("n_timed_fixations", "fixation duration"),
+        "mean_saccade_px": ("n_saccade_amplitudes", "saccade amplitude"),
+        "regression_rate": ("n_regression_flags", "regression flag"),
+        "skip_rate": ("n_skip", "skip flag"),
+    }
     cols = st.columns(len(present)) if present else []
     for col, (skey, label, fmt, icon) in zip(cols, present):
         value = summary.get(skey)
         pct, n_others = _percentile_among_others(cohort, pid, skey, value)
+        help_text = None
+        if skey in counts:
+            denominator, noun = counts[skey]
+            if pd.notna(summary.get(denominator)):
+                help_text = f"Based on {plural(int(summary[denominator]), noun)}."
         col.metric(
             label,
-            fmt.format(value) if value is not None else "—",
+            fmt.format(value) if pd.notna(value) else "—",
+            help=help_text,
             delta=(
                 f"{_ordinal(round(pct))} percentile of {n_others}"
                 if pct is not None
@@ -3355,6 +3627,32 @@ def render_per_reader_tab(ctx: CorpusContext) -> None:
     view.render(_ReaderScope(ctx, view.name, pid, top[1], settings))
 
 
+def _with_compared_datasets(
+    ctx: CorpusContext, editor: DeltaGenerator
+) -> CorpusContext:
+    """``ctx`` with the datasets picked in the groups ``editor`` beside the
+    open one (`corpus_datasets.render_compared_datasets`), or as it is while
+    none is."""
+    context = _RECIPE_CONTEXT.get() or {}
+    eye = (context.get("selection") or {}).get("eye")
+    # The open dataset as the recipes name it, so a replay stacks it under
+    # the name its group A was split on.
+    dataset = context.get("dataset") or {}
+    name, token = dataset.get("name"), dataset.get("source")
+    pool = render_compared_datasets(
+        editor,
+        ctx.words,
+        ctx.fixations,
+        primary=(name, token) if name and token else None,
+        eye=eye if isinstance(eye, str) else None,
+    )
+    if pool is None:
+        return ctx
+    return replace(
+        ctx, words=pool.words, fixations=pool.fixations, datasets=pool.datasets
+    )
+
+
 def render_groups_tab(ctx: CorpusContext) -> None:
     """Compare two groups or turn the comparison off to profile the first group."""
     toolbar = st.container(horizontal=True, vertical_alignment="bottom")
@@ -3377,6 +3675,16 @@ def _groups_compare_toggle(host: DeltaGenerator | None = None) -> bool:
         on_change=corpus_overview.keep_first_group,
         help="Turn off to explore the first group on its own.",
     )
+
+
+#: The key a view's recipe choices carry the compared datasets under, which
+#: `_render_tidy_downloads` moves beside the page's own dataset.
+_COMPARED_RECIPE_KEY = "compared_datasets"
+
+
+def _compared_recipe(ctx: CorpusContext) -> dict[str, Any]:
+    """The datasets a Groups recipe stacks beside the open one, when any."""
+    return {_COMPARED_RECIPE_KEY: ctx.datasets[1:]} if ctx.datasets else {}
 
 
 @dataclass(frozen=True, eq=False)
@@ -3409,6 +3717,7 @@ class _GroupScope:
                 "group_readers": self.n_readers,
                 "group_fixations": self.n_fixations,
             },
+            **_compared_recipe(self.ctx),
         }
 
 
@@ -3468,11 +3777,16 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         words, frame_fingerprint(words), text_col, text_id
     )
     screen = screens[0] if screens else None
+    where = _TextKey(text_col, text_id, frame_fingerprint(words), screen)
+    index, version, version_id = _word_version_picker(
+        words, where, key="pgrp_word_version", parents=("pgrp_text",)
+    )
     prof = _c_cohort_profile(
         words,
-        _TextKey(text_col, text_id, frame_fingerprint(words), screen),
+        where._replace(version_index=index),
         _MeasureKey(measure.key, agg, spread=spread),
         min_readers,
+        version,
     )
     if len(screens) > 1:
         st.caption(
@@ -3501,6 +3815,7 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         recipe=g.recipe(
             text=(text_col, text_id),
             screen=screen,
+            word_version=version_id,
             measure=measure,
             aggregation=agg,
             normalize=False,
@@ -3635,6 +3950,8 @@ def render_per_group_tab(
     editor = toolbar.popover("Edit group", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
     view = _view_menu(settings, _GROUP_VIEWS, key="pgrp_view")
+    ctx = _with_compared_datasets(ctx, editor)
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
     spec, label = _render_group_definition(
         words_filtered, fixations_filtered, key="pgrp", two_groups=False, host=editor
     )
@@ -3737,6 +4054,7 @@ class _GroupsScope:
             "groups": [(self.label_a, self.spec_a), (self.label_b, self.spec_b)],
             **choices,
             "counts": self.reader_counts if counts is None else counts,
+            **_compared_recipe(self.ctx),
         }
 
 
@@ -3752,7 +4070,8 @@ class _GroupsText:
     measure: Measure
     #: The readings of the word version both groups are compared on, or
     #: ``None`` where every reading saw the same words.
-    version: tuple[tuple[Hashable, ...], ...] | None = None
+    version: _Readings | None = None
+    version_id: str | None = None
 
     def choices(self) -> dict[str, Any]:
         """The text, screen, word version and measure, as a recipe records
@@ -3760,7 +4079,7 @@ class _GroupsText:
         return {
             "text": (self.text_col, self.text_id),
             "screen": self.screen_id,
-            **({"word_version": self.version[0]} if self.version else {}),
+            **({"word_version": self.version_id} if self.version_id else {}),
             "measure": self.measure,
         }
 
@@ -3799,18 +4118,55 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
     # One screen for both groups, chosen before they are split.
     screen_id = _screen_picker(words, text, key="cmp_screen", text_key="cmp_text")
     # One word version for both groups, as for the screen.
-    _index, version = _word_version_picker(
+    _index, version, version_id = _word_version_picker(
         words,
         _TextKey(text_col, text_id, frame_fingerprint(words), screen_id),
         key="cmp_word_version",
         parents=("cmp_text", "cmp_screen"),
     )
+    _note_unread_text(g, words, text_col, text_id)
     measure = _measure_picker(
         g.measure_host, words, g.ctx.fixations, key="cmp_measure", offer="per word"
     )
     if measure is None:
         return None
-    return _GroupsText(words, text_col, text_id, screen_id, measure, version)
+    return _GroupsText(
+        words, text_col, text_id, screen_id, measure, version, version_id
+    )
+
+
+def _note_unread_text(
+    g: _GroupsScope, words: pd.DataFrame, text_col: str, text_id: object
+) -> None:
+    """Say which group read none of the chosen text, which leaves a word view
+    nothing to compare: two datasets' groups, or two conditions, may share
+    few texts or none."""
+    specs = (g.use_a, g.use_b)
+
+    def _absent() -> tuple[bool, ...]:
+        # Matched on the column's distinct values, kept between reruns, not
+        # on every row's text.
+        codes, texts = distinct_key_codes(words, (text_col,))
+        rows = words.loc[texts.isin({str(text_id)})[codes]]
+        return tuple(not group_mask(rows, spec).any() for spec in specs)
+
+    key = (
+        *_group_means_key(words, (g.readings_a, g.readings_b), specs),
+        text_col,
+        str(text_id),
+    )
+    missing = frame_cache("corpus_unread_text", key, _absent)
+    # Named after the lookup: a renamed group reads its new name at once.
+    absent = [
+        md_literal(label)
+        for label, gone in zip((g.label_a, g.label_b), missing, strict=True)
+        if gone
+    ]
+    if absent:
+        st.info(
+            f"**{' and '.join(absent)}** read none of this text. Pick a text "
+            "both groups read to compare their words."
+        )
 
 
 def _two_group_measure(g: _GroupsScope) -> Measure | None:
@@ -3886,22 +4242,125 @@ def _render_difference_profile(g: _GroupsScope) -> None:
             "The groups use different word text at one or more word IDs. The CSV includes both labels for those positions."
         )
     diff = _apply_min_readers(st, diff, min_readers)
-    _chart(
-        make_difference_profile_figure(
-            diff,
-            measure_label=measure.axis_label,
-            label_a=g.label_a,
-            label_b=g.label_b,
-            colors=g.ctx.colors,
-            **g.ctx.fonts,
-        )
+    layout = chart_layout(
+        g.ctx.layout_host, key="cmp19", kind="difference", fonts=g.ctx.fonts
+    )
+    fig = make_difference_profile_figure(
+        layout.window(diff),
+        measure_label=measure.axis_label,
+        label_a=g.label_a,
+        label_b=g.label_b,
+        colors=g.ctx.colors,
+        **layout.fonts,
+    )
+    _chart(layout.apply(fig))
+    figure = layout.figure(
+        fig,
+        columns=list(diff.columns),
+        colors=g.ctx.colors,
+        measure_label=measure.axis_label,
+        group_labels=[g.label_a, g.label_b],
     )
     _download_tidy(
         st,
         diff,
         name=f"difference_{measure.key}_{w.text_id}.csv",
         key="dl_cmp19",
-        recipe=g.recipe(**w.choices(), aggregation=agg, min_readers=min_readers),
+        recipe=g.recipe(
+            **w.choices(), aggregation=agg, min_readers=min_readers, figure=figure
+        ),
+    )
+
+
+def _render_overlaid_profiles(g: _GroupsScope) -> None:
+    """Overlaid word profiles: both groups' value at each word of one text,
+    each with its spread band."""
+    w = _two_group_text(g)
+    if w is None:
+        return
+    agg = _aggregate_select(
+        g.settings,
+        key="cmp23_agg",
+        help_text="How each word's value is combined across each group's participants.",
+    )
+    spread = corpus_navigation.edit_corpus_option(
+        g.settings.selectbox,
+        "Spread",
+        options=_SPREAD_OPTIONS,
+        key="cmp23_spread",
+        help="The band drawn around each group's value at each word: SD, SEM, "
+        "IQR or a 95% bootstrap confidence interval.",
+    )
+    _spread_note(g.settings, spread, agg)
+    min_readers = _min_readers_input(
+        g.settings, key="cmp23_min", label="Min participants per group"
+    )
+    st.caption(
+        f"**{g.view}** · Each line is one group: the {agg} across its "
+        "participants at each word, with its spread band."
+    )
+    profiles = two_group_cohort_profiles(
+        w.words,
+        w.text_col,
+        w.text_id,
+        w.measure,
+        spec_a=g.use_a,
+        spec_b=g.use_b,
+        agg=agg,
+        spread=spread,
+        min_readers=min_readers,
+        label_a=g.label_a,
+        label_b=g.label_b,
+        screen_id=w.screen_id,
+        version=w.version,
+    )
+    supported = _apply_min_readers(st, profiles, min_readers)
+    supported = supported.loc[supported["enough"].eq(True)]
+    if supported.empty:
+        st.info(
+            "No word has a value in this selection. Choose another text or "
+            "measure, or lower **Min participants per group**."
+        )
+        return
+    layout = chart_layout(
+        g.ctx.layout_host, key="cmp23", kind="profile", fonts=g.ctx.fonts
+    )
+    fig = make_word_profile_figure(
+        {
+            str(label): layout.window(rows)
+            for label, rows in supported.groupby("group", sort=False)
+        },
+        measure_label=w.measure.axis_label,
+        subject=_profile_subject(
+            w.text_id, w.screen_id, int(supported["word_id"].nunique())
+        ),
+        spread_label="95% bootstrap CI"
+        if effective_spread(spread, agg) == "Bootstrap CI"
+        else spread,
+        aggregate=agg,
+        colors=g.ctx.colors,
+        **layout.fonts,
+    )
+    _chart(layout.apply(fig), measure_label=w.measure.axis_label)
+    figure = layout.figure(
+        fig,
+        columns=list(supported.columns),
+        colors=g.ctx.colors,
+        measure_label=w.measure.axis_label,
+        series_col="group",
+    )
+    _download_tidy(
+        st,
+        supported,
+        name=f"overlaid_profiles_{w.measure.key}_{w.text_id}.csv",
+        key="dl_cmp23",
+        recipe=g.recipe(
+            **w.choices(),
+            aggregation=agg,
+            spread=spread,
+            min_readers=min_readers,
+            figure=figure,
+        ),
     )
 
 
@@ -4192,6 +4651,7 @@ _GROUPS_VIEWS: tuple[CorpusView[_GroupsScope], ...] = (
     CorpusView(corpus_overview.GROUP_MEANS_VIEW, _render_group_means),
     CorpusView("Overlaid distributions", _render_overlaid_distributions),
     CorpusView("Difference word profile", _render_difference_profile),
+    CorpusView(OVERLAID_PROFILES_VIEW, _render_overlaid_profiles),
     CorpusView("Side-by-side summary bars", _render_summary_bars),
     CorpusView("Within-participant contrast", _render_within_contrast),
     CorpusView("Two-group word heatmap", _render_two_group_heatmap),
@@ -4211,6 +4671,8 @@ def render_group_comparison_tab(
     editor = toolbar.popover("Edit groups", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
     view = _view_menu(settings, _GROUPS_VIEWS, key="cmp_view")
+    ctx = _with_compared_datasets(ctx, editor)
+    words_filtered, fixations_filtered = ctx.words, ctx.fixations
     spec_a, spec_b, label_a, label_b = _render_group_definition(
         words_filtered, fixations_filtered, key="cmp", two_groups=True, host=editor
     )
@@ -4268,6 +4730,7 @@ def render_group_comparison_tab(
 #: Each Corpus Analysis section's view, drawn under its destination.
 _SECTION_VIEWS: dict[CorpusSection, Callable[[CorpusContext], None]] = {
     CorpusSection.OVERVIEW: _render_overview,
+    CorpusSection.TEXT_CHARACTERISTICS: _render_text_characteristics,
     CorpusSection.PER_TEXT: render_per_text_tab,
     CorpusSection.PER_SENTENCE: _render_per_sentence_tab,
     CorpusSection.PER_PARTICIPANT: render_per_reader_tab,

@@ -28,17 +28,15 @@ from .session_keys import (
     compare_state_keys,
     rename_legacy_keys,
 )
+from .settings_kinds import SETTINGS
+
+# Only registered settings can travel in a design. Temporary number boxes,
+# file uploaders and old mirrors can share the prefix with the actual setting.
+_GLOBAL_SETTINGS = frozenset(key for key in SETTINGS if key.startswith("global_"))
 
 
-#: Widget keys a design preset must not carry, even though they are `global_*`.
-#: `st.file_uploader` refuses to have its key assigned from session state at
-#: all, so snapshotting one and writing it back raises
-#: `StreamlitValueAssignmentNotAllowedError` and takes the whole page down —
-#: e.g. a Custom view captured with a stimulus image attached. The `_upload`
-#: suffix is the same convention `url_state.seed_column_mapping` excludes by.
 def is_global_setting(key: object) -> bool:
-    name = str(key)
-    return name.startswith("global_") and not name.endswith("_upload")
+    return str(key) in _GLOBAL_SETTINGS
 
 
 #: The fixation-index windows — one per scanpath, each a value
@@ -325,7 +323,7 @@ def read_designs(
                 notes.append(f"{clean}: not a design, skipped")
             continue
         # A design saved before a key was renamed holds the old name.
-        design, skipped = sanitize_design(rename_legacy_keys(_design_values(values)))
+        design, skipped = sanitize_design(rename_legacy_keys(values))
         designs[clean] = design
         if skipped:
             notes.append(

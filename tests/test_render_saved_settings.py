@@ -9,6 +9,7 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio.saved_view import read_view
+from tests.conftest import page_shows
 
 
 @pytest.fixture(scope="module")
@@ -447,7 +448,7 @@ def test_cli_draws_a_saved_file_and_accepts_an_override(tmp_path, capsys):
             str(output),
         ]
     )
-    assert "Reader’s trial" in output.read_text()
+    assert page_shows("Reader’s trial", output.read_text())
     assert "l37_273_2_2_2_Adv" in capsys.readouterr().err
 
 
@@ -594,9 +595,8 @@ def test_a_dataset_name_title_names_the_sample_data_as_the_app_does(
     monkeypatch.setenv("SCANPATH_STUDIO_STATE_DIR", str(tmp_path / "no-state"))
     config = _file(show_title=True, title_pattern="{dataset_name} · {participant_id}")
     config["data_source"] = "Bundled demo"
-    assert (
-        "Sample data · l37_273" in api.figure_from_settings(*sample, config).to_json()
-    )
+    figure = api.figure_from_settings(*sample, config)
+    assert "Sample data · l37_273" in figure.layout.title.text
     drawn = []
     monkeypatch.setattr(
         api, "save_figure", lambda fig, *_args, **_kwargs: drawn.append(fig)
@@ -604,7 +604,7 @@ def test_a_dataset_name_title_names_the_sample_data_as_the_app_does(
     path = tmp_path / "old.json"
     path.write_text(json.dumps(config))
     cli.render(["--settings", str(path), "-o", str(tmp_path / "old.html")])
-    assert "Sample data · l37_273" in drawn[0].to_json()
+    assert "Sample data · l37_273" in drawn[0].layout.title.text
 
 
 def test_applies_saved_preprocessing_and_discloses_the_counts(sample, monkeypatch):

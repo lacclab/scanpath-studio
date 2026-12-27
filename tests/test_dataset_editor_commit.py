@@ -850,6 +850,38 @@ def test_removing_a_wizard_upload_excludes_it_from_the_saved_dataset(grain):
     assert attached not in at.session_state
 
 
+@pytest.mark.parametrize("live", [False, True])
+def test_trial_metadata_can_be_keyed_by_participant_without_losing_leading_zeros(live):
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_metadata_upload_app, args=(live,)).run()
+    at.file_uploader[0].upload(
+        "trial.csv", b"trial_id,reader,score\nt,01,10\nt,1,20\n"
+    ).run()
+    assert not at.exception
+    picker = at.selectbox(key=editor_key(at, md.TRIAL_PARTICIPANT_KEY))
+    assert picker.value is None
+    if live:
+        assert not at.session_state[md.TRIAL_SESSION_KEY].keyed_by_participant
+    picker.select("reader").run()
+    assert not at.exception
+    if not live:
+        at.button[0].click().run()
+    assert not at.exception
+    attached = at.session_state[md.TRIAL_SESSION_KEY]
+    assert attached.keyed_by_participant
+    assert attached.names == ("score",)
+    assert attached.frame["participant_id"].tolist() == ["01", "1"]
+    assert md.matching(attached, {"score": ["10"]}, keys={("01", "t"), ("1", "t")}) == {
+        ("01", "t")
+    }
+    at.file_uploader[0].set_value(
+        [("shared.csv", b"trial_id,reader,score\nt,1,12\n", "text/csv")]
+    ).run()
+    assert not at.exception
+    assert at.selectbox(key=editor_key(at, md.TRIAL_PARTICIPANT_KEY)).value is None
+
+
 def test_replacing_a_metadata_upload_drops_the_previous_mapping():
     from scanpath_studio import metadata as md
 
@@ -1013,7 +1045,9 @@ class TestTheSavedMappingDrawsPlain:
         assert not at.exception, at.exception
         changed = [flag for flag in self._flags(at) if "· changed" in flag]
         assert len(changed) == 1, self._flags(at)
-        assert 'data-tip="currently mapped fx · changed"' in changed[0], changed
+        assert 'data-tip="currently mapped fx · changed — Values:' in changed[0], (
+            changed
+        )
 
 
 def _added_words_app() -> None:
@@ -1052,3 +1086,63 @@ def test_a_table_added_in_the_editor_is_still_a_guess_to_check():
     confirms = {str(b.key) for b in at.button if str(b.key).endswith("_confirm")}
     assert any(k.startswith("remap_Probe_words_add_") for k in confirms), confirms
     assert not any(k.startswith("remap_Probe_fixations_") for k in confirms), confirms
+
+
+def test_editing_a_stored_dataset_keeps_the_event_type_it_was_read_with():
+    """The stored frame holds only the fixations an *Event type* kept, not the
+    column: a Save that remaps it keeps the mapping, so Share → Code reads the
+    files' same rows."""
+    import pandas as pd
+
+    from scanpath_studio.data import normalize
+    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.dataset_editor import (
+        _FIX_REMAP_CANON,
+        _remap_proposed,
+        _remapped_entry,
+    )
+
+    raw = pd.DataFrame(
+        {
+            "reader": ["p1"] * 3,
+            "item": ["t1"] * 3,
+            "kind": ["Fixation", "Saccade", "Fixation"],
+            "fx": [100, None, 110],
+            "fy": [200, None, 210],
+            "dwell": [250, 30, 260],
+        }
+    )
+    schema = {
+        "participant": "reader",
+        "trial": "item",
+        "x": "fx",
+        "y": "fy",
+        "duration": "dwell",
+        "event_type": "kind",
+    }
+    with pytest.warns(UserWarning, match="not fixations"):
+        fixations = normalize(TableKind.FIXATIONS, raw, schema, keep_columns=set())
+    stored = {
+        "fixations": fixations.frame,
+        "schemas": {"fixations": schema},
+        "column_names": {"fixations": fixations.names.to_payload()},
+    }
+    pending = _remap_proposed(schema, fixations.frame.columns, _FIX_REMAP_CANON)
+    assert pending.get("event_type") is None
+    saved = _remapped_entry("Probe", stored, {"fixations": pending}, [])
+    assert saved is not None
+    assert len(saved["fixations"]) == 2
+    assert saved["schemas"]["fixations"]["event_type"] == "kind"
+    assert saved["source_recipe"]["schemas"]["fixations"]["event_type"] == "kind"
+
+
+def test_a_changed_screen_scales_positions_read_as_fractions():
+    import pandas as pd
+
+    from scanpath_studio.dataset_editor import _rescaled
+
+    frame = pd.DataFrame({"x": [640.0, 1280.0], "y": [720.0, 360.0]})
+    out = _rescaled(frame, {"screen_size": [2560, 1440]}, {"screen_size": "1920x1080"})
+    assert out["x"].tolist() == [480, 960]
+    assert out["y"].tolist() == [540, 270]
+    assert _rescaled(frame, {}, {"screen_size": "1920x1080"}) is frame

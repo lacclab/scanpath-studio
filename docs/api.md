@@ -61,6 +61,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_raw_gaze
 
+::: scanpath_studio.api.choose_eye
+
 ::: scanpath_studio.api.load_participant_metadata
 
 ::: scanpath_studio.api.load_trial_metadata
@@ -79,9 +81,9 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.datasets.download_sample_data
 
-::: scanpath_studio.datasets.load_potec
+::: scanpath_studio.potec.load_potec
 
-::: scanpath_studio.datasets.load_onestop
+::: scanpath_studio.onestop.load_onestop
 
 ## Draw a scanpath
 
@@ -97,7 +99,11 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.list_parts
 
+::: scanpath_studio.api.texts_table
+
 ::: scanpath_studio.api.run_analysis_recipe
+
+::: scanpath_studio.api.combine_datasets
 
 ## Plot
 
@@ -114,6 +120,8 @@ print(words[columns].head(3))
 ::: scanpath_studio.api.render_parent_trial
 
 ::: scanpath_studio.api.plot_corpus_figure
+
+::: scanpath_studio.api.plot_analysis_recipe
 
 ## Figure options
 
@@ -149,6 +157,8 @@ The app's :material/share: **Share** tab → **Code** shows the Python or CLI
 code that rebuilds the figure on screen. Paste it into a notebook or a terminal
 to get the same figure. `figure_code` writes the same code without the app, and
 `render --print-code` prints it for a `render` command you already have.
+**Open it in the app**, on the same tab, shows the
+[`app_link`][scanpath_studio.api.app_link] call that opens the view in the app.
 
 ```python exec="true" source="above" result="python" session="api"
 print(
@@ -162,6 +172,9 @@ print(
 ```
 
 ::: scanpath_studio.api.figure_code
+
+For the code that exports many figures at once, see
+[Export bundles](#export-bundles).
 
 ## Save
 
@@ -193,7 +206,7 @@ sps.save_publication(recipe, "figure-2.svg")
 `export_bundle` writes many trials' figures and tables into one ZIP: the
 bundle the app's :material/file_export: **Export** → **Export bundle** builds.
 An `ExportOptions` holds the panel's choices, and its `scope` the trials, as
-`AllTrials`, `OneTrial`, `OneParticipant` or `OneText`. Its `dataset_name`,
+`AllTrials`, `OneTrial`, `SomeTrials`, `OneParticipant` or `OneText`. Its `dataset_name`,
 spelled as the app's dataset list spells a public corpus, puts that corpus'
 citation in the bundle's `README.md` and `CITATION.bib`.
 
@@ -213,7 +226,27 @@ sps.export_bundle(
 )
 ```
 
+The app writes this code for you: set the figure and the bundle there, then copy
+**Code for this bundle** from the Export bundle panel. `bundle_code` writes the
+same code without the app, and `scanpath-studio export --print-code` prints it
+for an `export` command you already have.
+
+```python exec="true" source="above" result="python" session="api"
+print(
+    sps.bundle_code(
+        options=sps.ExportOptions(
+            include_fixations=True,
+            scope=sps.OneParticipant("l7_183"),
+            screens=("Paragraph",),
+        ),
+        show_heatmap=True,
+    )
+)
+```
+
 ::: scanpath_studio.api.export_bundle
+
+::: scanpath_studio.api.bundle_code
 
 ::: scanpath_studio.export.ExportOptions
     options:
@@ -222,6 +255,8 @@ sps.export_bundle(
 ::: scanpath_studio.export.AllTrials
 
 ::: scanpath_studio.export.OneTrial
+
+::: scanpath_studio.export.SomeTrials
 
 ::: scanpath_studio.export.OneParticipant
 
@@ -252,20 +287,24 @@ url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
 
 ::: scanpath_studio.api.remove_dataset
 
-A dataset's favorites, tags and notes can be read and written too, on a
-dataset you added and on a built-in or public one such as `"Sample data"`:
-`write_annotations` tags the readings a script flags, so reviewers find them in
-the app, and `read_annotations` gives back what they marked.
+A dataset's annotations can be read and written too, on a dataset you added and
+on a built-in or public one such as `"Sample data"`: favorites, tags and notes on
+its trials, and flags and tags on its fixations and words. `write_annotations`
+tags what a script finds, so reviewers find it in the app, and
+`read_annotations` gives back what they marked, one table for each of the three.
 
 ```python
 flags = pd.DataFrame({"participant_id": ["p01"], "trial_id": ["3"], "tags": "Review"})
 sps.write_annotations("Pilot 3", flags)
 sps.read_annotations("Pilot 3")
+sps.read_annotations("Pilot 3", "fixations")  # or "words"
 ```
 
 ::: scanpath_studio.api.read_annotations
 
 ::: scanpath_studio.api.write_annotations
+
+::: scanpath_studio.api.add_annotations
 
 ::: scanpath_studio.api.AnnotationsWriteResult
 

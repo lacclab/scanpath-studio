@@ -34,7 +34,7 @@ from scanpath_studio.constants import (
     EXAMPLE_CHOICE,
     SYNTHETIC_CHOICE,
 )
-from tests.conftest import APP_SCRIPT, pin_data_view, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 REPO = Path(__file__).resolve().parents[1]
 #: The package folder of this checkout, which holds the sample data.
@@ -637,6 +637,41 @@ def test_a_link_comparing_with_the_demo_waits_for_the_sample_data(
     assert not at.exception, at.exception
     assert at.session_state["single_compare_screen_id"] == "Paragraph"
     assert tuple(at.session_state["single_compare_fix_range"]) == (14, 21)
+
+
+def _compare_with_the_absent_demo() -> AppTest:
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    at.query_params.update(
+        ui="full",
+        v="2",
+        source="synthetic",
+        compare=f"{READER_B}:{TRIAL_B}",
+        cmp_source="demo",
+        cmp_screen="Questions",
+    )
+    at.run().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_a_linked_b_waiting_for_the_sample_data_keeps_its_screen(absent, built_archive):
+    at = _compare_with_the_absent_demo()
+    _unpacked(built_archive, absent)
+    for _ in range(2):
+        at.run()
+        assert not at.exception, at.exception
+        compare = at.session_state["_share_selection"]["compare"]
+        assert (compare["participant_id"], compare["trial_id"]) == (READER_B, TRIAL_B)
+        assert at.session_state["single_compare_screen_id"] == "Questions"
+
+
+def test_picking_another_dataset_for_b_drops_the_waiting_reading(absent):
+    at = _compare_with_the_absent_demo()
+    at.selectbox(key=editor_key(at, "cmp_dataset")).set_value("This dataset").run()
+    assert not at.exception, at.exception
+    assert "_pending_compare" not in at.session_state
+    assert "single_compare_screen_id" not in at.session_state
+    assert not [w for w in at.warning if "Couldn't restore" in w.value]
 
 
 def test_scanpath_b_offers_the_sample_data_download_where_it_is_picked(online):

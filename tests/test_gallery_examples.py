@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import gallery_examples as gallery  # noqa: E402
 
 import scanpath_studio as sps  # noqa: E402
+from tests.conftest import page_shows  # noqa: E402
 
 
 def test_only_the_highlight_example_marks_the_demo_answer_span():
@@ -134,7 +135,7 @@ def test_redacted_example_draws_blocks_and_no_words():
     long_words = {w for w in trial["IA_LABEL"].astype(str) if len(w) >= 8}
     assert long_words
     payload = figure.to_json()
-    assert not [word for word in long_words if word in payload]
+    assert not [word for word in long_words if page_shows(word, payload)]
 
 
 def test_annotated_example_carries_title_caption_and_both_legends():

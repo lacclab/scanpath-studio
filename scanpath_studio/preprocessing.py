@@ -17,7 +17,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from .constants import RECORDED_SACCADE_COLUMNS
-from .measures import RUN_COLUMNS, blank_untimed, materialize_runs
+from .measures import RUN_COLUMNS, blank_untimed, materialize_runs, total_fixation_ms
 from .multipart import SCREEN_ID, grouping_columns
 
 DEFAULT_PREPROCESSING = {
@@ -197,10 +197,13 @@ def merge_short_fixations(
     return out.sort_index(), merged, dropped
 
 
-def _blink_flags(fixations: pd.DataFrame) -> pd.Series:
-    for column in ("is_blink", "blink", "blink_flag"):
+def _flag(fixations: pd.DataFrame, *columns: str) -> pd.Series:
+    """The first of ``columns`` the table has, as True or False; else all False."""
+    from .data import coerce_flag
+
+    for column in columns:
         if column in fixations:
-            return fixations[column].fillna(False).astype(bool)
+            return coerce_flag(fixations[column])
     return pd.Series(False, index=fixations.index)
 
 
@@ -222,16 +225,14 @@ def preprocess_fixations(
     out = fixations.copy()
     out["excluded"] = out.get("excluded", False)
     out["excluded_reason"] = out.get("excluded_reason", "")
-    blink = _blink_flags(out)
+    blink = _flag(out, "is_blink", "blink", "blink_flag")
     out["is_blink"] = blink
     keys = grouping_columns(out)
-    if keys:
-        grouped = out.groupby(keys, sort=False)
-        out["blink_before"] = grouped["is_blink"].shift(-1).fillna(False).astype(bool)
-        out["blink_after"] = grouped["is_blink"].shift(1).fillna(False).astype(bool)
-    else:
-        out["blink_before"] = blink.shift(-1).fillna(False)
-        out["blink_after"] = blink.shift(1).fillna(False)
+    by_trial = blink.groupby([out[key] for key in keys]) if keys else blink
+    for column, step in (("blink_before", -1), ("blink_after", 1)):
+        # A table without its blink rows can name the fixations beside them.
+        recorded = _flag(out, column)
+        out[column] = recorded | by_trial.shift(step).fillna(False).astype(bool)
     if cfg["discard_blink_adjacent"]:
         mask = out["blink_before"] | out["blink_after"] | out["is_blink"]
         out.loc[mask, "excluded"] = True
@@ -397,11 +398,11 @@ def _sentence_passes(
             sentence_id
         )
     ]
-    gopast = float(pd.to_numeric(window["duration_ms"], errors="coerce").sum())
+    gopast = total_fixation_ms(window)
     selective = window[
         pd.to_numeric(window["sentence_id"], errors="coerce") >= sentence_id
     ]
-    gopast_sel = float(pd.to_numeric(selective["duration_ms"], errors="coerce").sum())
+    gopast_sel = total_fixation_ms(selective)
     return _SentencePasses(
         firstpass, first_forward, first_reread, lookback, lookfrom, gopast, gopast_sel
     )
@@ -453,14 +454,14 @@ def sentence_measures(
         ).fillna(1)
         first = fx[first_run.eq(1)]
         reread = fx.drop(first.index)
-        duration = pd.to_numeric(
-            fx.get("duration_ms", pd.Series(np.nan, index=fx.index)), errors="coerce"
-        ).sum()
+        duration = total_fixation_ms(fx)
         n_words = int(wchunk["word_id"].nunique())
         trial_mask = pd.Series(True, index=analysis_fix.index)
         for column in identity:
             trial_mask &= analysis_fix[column] == selected[column]
-        trial_sequence = analysis_fix[trial_mask].sort_values("timestamp_ms")
+        from .data import in_fixation_order
+
+        trial_sequence = in_fixation_order(analysis_fix[trial_mask])
         sentence_sequence = pd.to_numeric(
             cast("pd.Series", trial_sequence.get("sentence_id")), errors="coerce"
         )
@@ -498,52 +499,17 @@ def sentence_measures(
                 "total_dur": float(duration),
                 "rate_wpm": n_words / (duration / 60_000) if duration > 0 else np.nan,
                 "firstpass_n_fixations": len(firstpass),
-                "firstpass_dur": float(
-                    pd.to_numeric(
-                        firstpass.get(
-                            "duration_ms", pd.Series(np.nan, index=firstpass.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "firstpass_dur": total_fixation_ms(firstpass),
                 "gopast": gopast,
                 "gopast_sel": gopast_sel,
                 "firstpass_forward_n_fixations": len(first_forward),
-                "firstpass_forward_dur": float(
-                    pd.to_numeric(
-                        first_forward.get(
-                            "duration_ms", pd.Series(np.nan, index=first_forward.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "firstpass_forward_dur": total_fixation_ms(first_forward),
                 "firstpass_reread_n_fixations": len(first_reread),
-                "firstpass_reread_dur": float(
-                    pd.to_numeric(
-                        first_reread.get(
-                            "duration_ms", pd.Series(np.nan, index=first_reread.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "firstpass_reread_dur": total_fixation_ms(first_reread),
                 "lookback_n_fixations": len(lookback),
-                "lookback_dur": float(
-                    pd.to_numeric(
-                        lookback.get(
-                            "duration_ms", pd.Series(np.nan, index=lookback.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "lookback_dur": total_fixation_ms(lookback),
                 "lookfrom_n_fixations": len(lookfrom),
-                "lookfrom_dur": float(
-                    pd.to_numeric(
-                        lookfrom.get(
-                            "duration_ms", pd.Series(np.nan, index=lookfrom.index)
-                        ),
-                        errors="coerce",
-                    ).sum()
-                ),
+                "lookfrom_dur": total_fixation_ms(lookfrom),
             }
         )
     return blank_untimed(pd.DataFrame(rows), fixations, _SENTENCE_TIMES)
@@ -850,9 +816,9 @@ def _saccade_row(
     next_onset = pd.to_numeric(end["timestamp_ms"], errors="coerce")
     duration = max(next_onset - start_end, 0.0)
     peak_velocity = np.nan
-    if not (
-        start.get(TIMESTAMP_SYNTHESIZED, False) or end.get(TIMESTAMP_SYNTHESIZED, False)
-    ):
+    if start.get(TIMESTAMP_SYNTHESIZED, False) or end.get(TIMESTAMP_SYNTHESIZED, False):
+        duration = np.nan
+    else:
         peak_velocity = _peak_sample_speed(gaze, start_end, next_onset)
 
     key = tuple(identity.values())
@@ -900,7 +866,7 @@ def saccade_table(
     leaving its first fixation, each column renamed ``recorded_*`` (its start
     and end points, duration, amplitude and peak velocity), beside the values
     derived from the fixation pair."""
-    from .data import with_onset_provenance
+    from .data import in_fixation_order, with_onset_provenance
 
     if fixations.empty:
         return pd.DataFrame()
@@ -914,7 +880,9 @@ def saccade_table(
     ):
         pixels_per_degree = None
     out = []
-    analysis = fixations
+    # A frame without the flag still says which onsets are made up: resolve that
+    # on the whole reading, before any fixation is left out.
+    analysis = with_onset_provenance(fixations)
     if "excluded" in analysis:
         analysis = analysis.loc[~analysis["excluded"].fillna(False).astype(bool)]
     keys = grouping_columns(analysis)
@@ -934,10 +902,7 @@ def saccade_table(
         and {"timestamp_ms", "x", "y"} <= set(raw_gaze)
         and keys == grouping_columns(raw_gaze)
     ):
-        analysis = with_onset_provenance(fixations)
         velocities = _gaze_velocities(raw_gaze, keys, pixels_per_degree)
-    if "excluded" in analysis:
-        analysis = analysis.loc[~analysis["excluded"].fillna(False).astype(bool)]
     for identity, chunk in analysis.groupby(keys, sort=False, dropna=False):
         identity = identity if isinstance(identity, tuple) else (identity,)
         samples_by_eye = velocities.get(identity, {})
@@ -946,7 +911,7 @@ def saccade_table(
             gaze = _eye_gaze(eye, samples_by_eye, fixations_by_eye)
             records = cast(
                 "list[dict[str, Any]]",
-                events.sort_values("timestamp_ms", kind="stable").to_dict("records"),
+                in_fixation_order(events).to_dict("records"),
             )
             out.extend(
                 _saccade_row(start, end, dict(zip(keys, identity)), gaze, context)

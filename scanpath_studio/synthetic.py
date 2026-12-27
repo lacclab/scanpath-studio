@@ -90,6 +90,8 @@ def make_synthetic_fixations() -> pd.DataFrame:
     ``word_id`` is left NaN on purpose so that fixation-to-word assignment runs
     and can itself be tested / exercised.
     """
+    from .data import FIX_WORD_ID_MAPPED
+
     n = len(_FIX_ROWS)
     return pd.DataFrame(
         {
@@ -101,6 +103,7 @@ def make_synthetic_fixations() -> pd.DataFrame:
             "duration_ms": [r[2] for r in _FIX_ROWS],
             "timestamp_ms": [r[3] for r in _FIX_ROWS],
             "word_id": [np.nan] * n,
+            FIX_WORD_ID_MAPPED: False,
             "order_in_trial": list(range(1, n + 1)),
             "pass_index": [1] * n,
         }
@@ -109,7 +112,11 @@ def make_synthetic_fixations() -> pd.DataFrame:
 
 def load_synthetic_data() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Source tables for the synthetic trial, whose word assignments use geometry."""
-    return make_synthetic_words(), make_synthetic_fixations().drop(columns="word_id")
+    from .data import FIX_WORD_ID_MAPPED
+
+    return make_synthetic_words(), make_synthetic_fixations().drop(
+        columns=["word_id", FIX_WORD_ID_MAPPED]
+    )
 
 
 # Hand-traced expected values. Keyed by word_id (0..5) unless noted.

@@ -11,6 +11,8 @@ To compare two reading conditions in the sample data, use the advanced
    :material/bar_chart: **Corpus Analysis** and select **Groups**. Choose a measure.
 2. In **Edit groups**, use **Split a field** and choose `difficulty_level`. Select **Adv** for
    Group A and **Ele** for Group B. Each group needs at least one value.
+   Name each group in **Group A name** and **Group B name**; charts, tables
+   and recipes then call it by that name instead of `difficulty_level = Adv`.
    To choose participants, texts or conditions separately for each group,
    use **Independent filter sets**. A group with no filters includes all
    selected trials.
@@ -21,12 +23,19 @@ To compare two reading conditions in the sample data, use the advanced
    10 percentage points.
 4. [Download the table and recipe](index.md#keep-the-result).
 
+To compare two datasets instead, such as two studies' cohorts, add the other
+dataset under **Compare with datasets** in **Edit groups**. The groups then
+split by **Dataset**: this dataset is Group A and the added one Group B. See
+[Compare datasets](../../guides/corpus-workspace/index.md#compare-datasets).
+
 For a different comparison, open **Chart settings** and choose a **View**. To
 explore Group A on its own, turn off **Compare two groups**.
 
-The word views (**Difference word profile** and **Two-group word heatmap**) compare
-both groups on the same words. If the groups' participants saw different
-words under the same word IDs, a **Word version** menu appears, as it does in
+The word views (**Difference word profile**, **Overlaid word profiles** and
+**Two-group word heatmap**) compare both groups on the same words.
+**Overlaid word profiles** draws each group's line along the text with its
+spread band. If the word IDs or spellings differ across readings, even
+by one missing word, choose a **Word version** for both groups as in
 [Analyze one text](analyze-one-text.md).
 
 For each participant, **Group means & difference** averages the words with a

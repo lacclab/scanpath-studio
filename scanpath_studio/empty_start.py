@@ -181,13 +181,8 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             help="Add your fixations, interest areas and raw gaze tables, map "
             "their columns and set up the screen.",
         )
-        actions.button(
-            "Draw a scanpath",
-            icon=ICONS["author"],
-            key="open_recordings_draw",
-            on_click=app.enter_manual_dataset,
-            help="Write a text and place its fixations by hand.",
-        )
+        with actions:
+            app.render_draw_button("open_recordings_draw", stretch=False)
         if yours := _your_datasets():
             _render_your_datasets(st.container(), yours)
         others = st.container(

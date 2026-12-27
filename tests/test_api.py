@@ -637,7 +637,6 @@ def test_animate_scanpath_rejects_static_only_options(sample):
 
 #: The replay has no heatmap.
 _REPLAY_DRAWS_NOT = {
-    "raw_gaze_color": "#ff0000",
     "show_heatmap_colorbar": False,
     "heatmap_colorbar_length": 0.5,
     "heatmap_colorbar_orientation": "Horizontal",

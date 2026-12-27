@@ -376,6 +376,29 @@ class TestProposeWordSchemaMatching:
         assert schema["bottom"] == "BOTTOM_px"
 
 
+@pytest.mark.parametrize(
+    ("columns", "proposed"),
+    [
+        (["TRIAL_START_TIME"], None),
+        (["IP_START_TIME"], None),
+        (["TrialStart"], None),
+        (["trial_onset"], None),
+        (["NEXT_SAC_START_TIME"], None),
+        (["TRIAL_START_TIME", "PREVIOUS_SAC_START_TIME"], None),
+        (["trial_start_ms", "start_x"], None),
+        (["IP_START_TIME", "stimulus_start"], None),
+        (["TRIAL_START_TIME", "fix_start"], "fix_start"),
+        (["fix_start_trial"], "fix_start_trial"),
+        (["TRIAL_START_TIME", "CURRENT_FIX_START"], "CURRENT_FIX_START"),
+    ],
+)
+def test_the_start_of_something_else_is_not_a_fixation_start_time(columns, proposed):
+    """Every fixation of a trial shares its start, so the replay would show
+    them all at once; a saccade's start is near the fixation's end."""
+    frame = pd.DataFrame({"x": [1.0], "y": [2.0], **{c: [5] for c in columns}})
+    assert propose_fix_schema(frame)["timestamp"] == proposed
+
+
 class TestProposeFixSchemaMatching:
     """propose_fix_schema resolves EyeGenBench's harmonized column names.
 
@@ -776,13 +799,13 @@ class TestUnreadableNumbers:
         assert issues == [
             "Fixations: **Duration (ms)** is mapped to `CURRENT_FIX_DURATION`, but "
             "2 of its 3 values aren't numbers (e.g. '2OO', 'n/a?'); those "
-            "fixations are read as 0 ms long. Choose the column that holds "
+            "durations stay blank. Choose the column that holds "
             "fixation durations."
         ]
 
     def test_a_field_mapped_to_a_column_of_words_names_the_field(self):
         """Counted over every row, so unreadable + empty is what *Data checks*
-        reports as 0 ms after the load."""
+        reports as missing after the load."""
         raw = self._fixations(["10", "20", "30", "40"], ["200", "200", "200", "200"])
         raw["CURRENT_FIX_INTEREST_AREA_LABEL"] = ["Robert", "stops", ".", "1998"]
         schema = {**self.SCHEMA, "duration": "CURRENT_FIX_INTEREST_AREA_LABEL"}
@@ -790,8 +813,8 @@ class TestUnreadableNumbers:
         assert issue == (
             "Fixations: **Duration (ms)** is mapped to "
             "`CURRENT_FIX_INTEREST_AREA_LABEL`, but 2 of its 4 values aren't "
-            "numbers (e.g. 'Robert', 'stops') and 1 is empty; those fixations "
-            "are read as 0 ms long. Choose the column that holds fixation "
+            "numbers (e.g. 'Robert', 'stops') and 1 is empty; those durations "
+            "stay blank. Choose the column that holds fixation "
             "durations."
         )
         with pytest.warns(UserWarning, match="Choose the column"):
@@ -897,7 +920,7 @@ class TestUnreadableNumbers:
                     named += 1
                 else:
                     assert (name, holds) == (field.key, "")
-        assert named == 22
+        assert named == 24
 
     def test_values_that_cannot_be_right_are_said_at_import(self):
         raw = self._fixations(
@@ -913,8 +936,8 @@ class TestUnreadableNumbers:
             "kept as they are, and they distort reading-time sums and marker "
             "sizes. Check the column and its unit.",
             "Fixations: **X coordinate** (`CURRENT_FIX_X`): 1 value is infinite "
-            "and 1 is empty (e.g. inf). Those fixations are left off the plot; "
-            "an empty one is placed at its word's center if it has a word id.",
+            "and 1 is empty (e.g. inf). A word ID can supply the missing coordinate "
+            "from its word box. Fixations still missing a coordinate are left off the plot.",
             "Fixations: **Y coordinate** (`CURRENT_FIX_Y`): 1 value is too far "
             "off the screen to draw (e.g. -1e+300). Those fixations are left off "
             "the plot.",
@@ -1035,11 +1058,8 @@ class TestTextWordIds:
     @pytest.mark.parametrize(
         "dtype", ["int64", "Int64", "uint8", "int64[pyarrow]", "float32", "bool"]
     )
-    def test_any_numeric_axis_takes_a_box_centre(self, dtype):
-        """X unmapped and Y mapped to a column that cannot hold the centre
-        (whole numbers, float32): each fixation still lands on its word's
-        centre, both axes from the box, and both columns say so."""
-        # Centres float32 cannot hold exactly, on both axes.
+    def test_box_center_fills_only_the_unmapped_axis(self, dtype):
+        """Y is recorded. Only X needs the center of its word box."""
         boxes = self._words(ids=(0, 1)).assign(width=[50.2, 50.2], height=[20.2, 20.2])
         recorded = self._fixations(ids=(0, 1)).assign(fy=pd.array([1, 0], dtype=dtype))
         words = normalize(TableKind.WORDS, boxes, self.WORD_SCHEMA).frame
@@ -1050,11 +1070,13 @@ class TestTextWordIds:
             words, fixations
         )
         assert placed["x"].tolist() == pytest.approx([25.1, 125.1])
-        assert placed["y"].tolist() == pytest.approx([10.1, 10.1])
-        assert {(table, column) for table, column, _ in rewrites} >= {
-            ("fixations", "x"),
-            ("fixations", "y"),
+        assert placed["y"].tolist() == pytest.approx([1.0, 0.0])
+        assert {(table, column) for table, column, _ in rewrites} == {
+            ("fixations", "x")
         }
+        recorded = data_module.shareable_frame(placed, table="fixations")
+        assert recorded["x"].isna().all()
+        assert recorded["y"].tolist() == [1.0, 0.0]
 
     def test_an_axis_left_unfilled_keeps_its_type(self):
         """Blank X only where there is no Word ID: nothing is placed, so the
@@ -1609,9 +1631,7 @@ class TestCompositeTrialId:
         assert result["participant_id"].tolist() == ["s1_a", "s1_a", "s2_b"]
         assert result["text_id"].tolist() == ["1_x", "1_y", "2_x"]
 
-    def test_composite_participant_disambiguates_repeated_readings(self):
-        # The repeated-reading suffixing must group on the *joined* composite
-        # participant id, not crash on a list participant mapping.
+    def test_composite_participant_respects_the_selected_trial_id(self):
         words = pd.DataFrame(
             {
                 "site": ["s1", "s1"],
@@ -1628,12 +1648,16 @@ class TestCompositeTrialId:
         schema = {
             **self.WORD_SCHEMA,
             "participant": ["site", "subject"],
-            "trial": "para",  # single col → repeated-reading path runs
+            "trial": "para",
             "text_id": "para",
         }
         result = normalize(TableKind.WORDS, words, schema).frame
-        # Same participant + paragraph read twice → second gets an _r2 suffix.
-        assert result["trial_id"].tolist() == ["A", "A_r2"]
+        assert result["trial_id"].tolist() == ["A", "A"]
+        schema["trial"] = ["para", "TRIAL_INDEX"]
+        assert normalize(TableKind.WORDS, words, schema).frame.trial_id.tolist() == [
+            "A_1",
+            "A_2",
+        ]
 
     def test_onestop_composite_reproduces_unique_trial_id_partition(self):
         # OneStop's unique trial id is participant + paragraph + repeated
@@ -2226,6 +2250,30 @@ class TestVendorExportsAreAutoDetected:
         assert schema["timestamp"] == "Recording timestamp [ms]"
         assert schema["fixation_id"] == "Eye movement type index"
 
+    def test_ogama_fixation_export(self):
+        df = pd.DataFrame(
+            {
+                "ID": [101, 102],
+                "SubjectName": ["P01", "P01"],
+                "TrialID": [1, 1],
+                "CountInTrial": [1, 2],
+                "StartTime": [0, 264],
+                "Length": [232, 192],
+                "PosX": [412.4, 530.2],
+                "PosY": [300.1, 302.6],
+            }
+        )
+        schema = propose_fix_schema(df)
+        assert schema["participant"] == "SubjectName"
+        assert schema["fixation_id"] == "CountInTrial"
+        assert schema["timestamp"] == "StartTime"
+        assert schema["duration"] == "Length"
+
+    def test_a_bare_length_elsewhere_is_not_a_duration(self):
+        # A word's length, say, in a fixation table that isn't OGAMA's.
+        df = pd.DataFrame({"trial_id": [1], "x": [10.0], "y": [20.0], "Length": [5]})
+        assert propose_fix_schema(df)["duration"] is None
+
     def test_tobii_studio_legacy_export(self):
         df = pd.DataFrame(
             {
@@ -2287,6 +2335,85 @@ class TestVendorExportsAreAutoDetected:
         assert schema["y"] == "L POR Y [px]"
         assert schema["timestamp"] == "Time"
 
+    @staticmethod
+    def _eyelink_sample_report(*filled: bool) -> pd.DataFrame:
+        """A Data Viewer sample report as read, every cell text. ``filled`` says
+        which of the average, left and right gaze pairs were recorded; an
+        unrecorded pair is ``.`` (missing) throughout, and the second sample is
+        a blink, missing in every pair."""
+        return pd.DataFrame(
+            {
+                "RECORDING_SESSION_LABEL": ["p1", "p1"],
+                "TRIAL_INDEX": ["1", "1"],
+                "TIMESTAMP": ["1002", "1004"],
+                "EYE_TRACKED": ["Right", "Right"],
+                **{
+                    f"{eye}_GAZE_{axis}": ["101.5" if recorded else ".", "."]
+                    for eye, recorded in zip(
+                        ("AVERAGE", "LEFT", "RIGHT"), filled, strict=True
+                    )
+                    for axis in "XY"
+                },
+                "RESOLUTION_X": ["31.2", "31.2"],
+                "SAMPLE_MESSAGE": [".", "."],
+            }
+        )
+
+    @pytest.mark.parametrize(
+        ("filled", "expected"),
+        [
+            # Binocular, or a monocular recording with cyclopean output on.
+            ((True, True, True), "AVERAGE"),
+            # Monocular, Data Viewer's default: the average is left empty.
+            ((False, False, True), "RIGHT"),
+            ((False, True, False), "LEFT"),
+            # Binocular without the average exported.
+            ((False, True, True), "LEFT"),
+        ],
+    )
+    def test_eyelink_sample_report_maps_the_eye_that_has_gaze(self, filled, expected):
+        schema = data_module.propose_raw_gaze_schema(
+            self._eyelink_sample_report(*filled)
+        )
+        assert schema["x"] == f"{expected}_GAZE_X"
+        assert schema["y"] == f"{expected}_GAZE_Y"
+        assert schema["participant"] == "RECORDING_SESSION_LABEL"
+        assert schema["trial"] == "TRIAL_INDEX"
+        assert schema["timestamp"] == "TIMESTAMP"
+        assert schema["eye"] == "EYE_TRACKED"
+        # `label` is a word-text token, but this column is the participant.
+        assert schema["text"] is None
+
+    def test_eyelink_sample_report_opening_with_track_loss_maps_its_eye(self):
+        # Past the first cells detection looks at before reading a column whole.
+        lost = 200
+        report = pd.DataFrame(
+            {
+                "AVERAGE_GAZE_X": ["."] * (lost + 1),
+                "LEFT_GAZE_X": ["."] * (lost + 1),
+                "RIGHT_GAZE_X": ["."] * lost + ["101.5"],
+            }
+        )
+        schema = data_module.propose_raw_gaze_schema(report)
+        assert schema["x"] == "RIGHT_GAZE_X"
+
+    def test_eyelink_sample_report_header_alone_takes_the_average(self):
+        header = self._eyelink_sample_report(False, False, True).iloc[:0]
+        schema = data_module.propose_raw_gaze_schema(header)
+        assert schema["x"] == "AVERAGE_GAZE_X"
+
+    def test_eyelink_sample_report_loads_missing_samples_as_nan(self, tmp_path):
+        from scanpath_studio import api
+
+        path = tmp_path / "samples.txt"
+        self._eyelink_sample_report(False, False, True).to_csv(
+            path, sep="\t", index=False
+        )
+        gaze = api.load_raw_gaze(str(path))
+        assert gaze["RIGHT_GAZE_X"].tolist()[0] == 101.5
+        assert np.isnan(gaze["RIGHT_GAZE_X"].tolist()[1])
+        assert np.isnan(gaze["RIGHT_GAZE_Y"].tolist()[1])
+
     def test_pupil_labs_neon_fixations_export(self):
         df = pd.DataFrame(
             {
@@ -2325,6 +2452,95 @@ class TestVendorExportsAreAutoDetected:
         assert schema["duration"] == "duration"
         assert schema["timestamp"] == "start_timestamp"
 
+    def test_a_numbered_category_is_not_an_event_type(self):
+        # Codes count as events only in a column named for them: a numbered
+        # Category is as likely a condition.
+        df = pd.DataFrame({"duration": [200, 30], "x": [1, 2], "y": [1, 2]})
+        assert propose_fix_schema(df.assign(Category=[0, 1]))["event_type"] is None
+        assert (
+            propose_fix_schema(df.assign(EyeMovementType=[0, 1]))["event_type"]
+            == "EyeMovementType"
+        )
+        assert (
+            propose_fix_schema(df.assign(Category=["Fixation", "Saccade"]))[
+                "event_type"
+            ]
+            == "Category"
+        )
+
+    def test_an_edit_that_maps_event_type_reads_what_an_add_reads(self):
+        raw = pd.DataFrame(
+            {
+                "p": ["p1"] * 4,
+                "t": ["t1"] * 4,
+                "kind": ["Fixation", "Saccade", "Fixation", "Blink"],
+                "x": [1.0, 2.0, 3.0, 4.0],
+                "y": [1.0, 2.0, 3.0, 4.0],
+                "d": [200, 30, 210, 90],
+            }
+        )
+        schema = {"participant": "p", "trial": "t", "x": "x", "y": "y", "duration": "d"}
+        stored = normalize(
+            TableKind.FIXATIONS, raw, schema, keep_columns={"kind"}
+        ).frame
+        assert len(stored) == 4
+        remap = {
+            "participant": "participant_id",
+            "trial": "trial_id",
+            "x": "x",
+            "y": "y",
+            "duration": "duration_ms",
+            "event_type": "kind",
+        }
+        with pytest.warns(UserWarning, match="2 rows are not fixations"):
+            out = data_module.remap_normalized_frame(stored, remap, kind="fixations")
+        assert out.frame["duration_ms"].tolist() == [200, 210]
+
+    def test_row_counts_say_which_rows_event_type_left_out(self):
+        raw = pd.DataFrame(
+            {
+                "p": ["p1"] * 5,
+                "t": ["t1"] * 5,
+                "kind": ["Fixation", "Fixation", "Saccade", "Fixation", "Blink"],
+                "id": [1, 1, None, 2, None],
+                "x": [5.0, 5.0, None, 9.0, None],
+            }
+        )
+        schema = {
+            "participant": "p",
+            "trial": "t",
+            "event_type": "kind",
+            "fixation_id": "id",
+            "x": "x",
+        }
+        counts = data_module.input_row_counts(
+            data_module.TableKind.FIXATIONS, raw, schema, 2
+        )
+        assert (counts["not_fixations"], counts["repeated_samples"]) == (2, 1)
+
+    def test_fixation_ids_that_restart_per_screen_stay_apart(self):
+        raw = pd.DataFrame(
+            {
+                "p": ["p1"] * 2,
+                "t": ["t1"] * 2,
+                "screen": [1, 2],
+                "kind": ["Fixation"] * 2,
+                "id": [5, 5],
+                "d": [200, 200],
+            }
+        )
+        schema = {
+            "participant": "p",
+            "trial": "t",
+            "screen_id": "screen",
+            "event_type": "kind",
+            "fixation_id": "id",
+            "duration": "d",
+        }
+        events = data_module.fixation_events(raw, schema, table="Fixations")
+        assert events.keep.tolist() == [True, True]
+        assert events.notes == ()
+
     def test_gazepoint_fixation_export(self):
         df = pd.DataFrame(
             {
@@ -2340,7 +2556,12 @@ class TestVendorExportsAreAutoDetected:
             }
         )
         schema = propose_fix_schema(df)
-        assert schema["participant"] == "USER"
+        # USER holds the experiment's user-data markers, not a participant.
+        assert schema["participant"] is None
+        assert (
+            propose_fix_schema(df.rename(columns={"USER": "user_id"}))["participant"]
+            == "user_id"
+        )
         assert schema["trial"] == "MEDIA_NAME"
         assert schema["x"] == "FPOGX"
         assert schema["y"] == "FPOGY"
@@ -2474,3 +2695,372 @@ class TestCanvasGeometryFrames:
         )
         assert "y" not in word_geometry.columns
         assert fixation_geometry.empty
+
+
+class TestEyes:
+    """Recordings that name each fixation's eye."""
+
+    def _two_eyes(self):
+        return pd.DataFrame(
+            {
+                "participant_id": ["p1"] * 4 + ["p2"] * 2,
+                "trial_id": ["t1"] * 6,
+                "eye": ["L", "R", "L", "R", "R", "R"],
+                "order_in_trial": [1, 2, 3, 4, 1, 2],
+            }
+        )
+
+    def test_every_spelling_of_an_eye_reads_as_its_letter(self):
+        values = pd.Series(["Left", "RIGHT", " l ", "r", "Both", None])
+        read = data_module.read_eye(values)
+        assert read[:5].tolist() == ["L", "R", "L", "R", "Both"]
+        assert pd.isna(read[5])
+
+    def test_one_eye_is_numbered_again_per_reading(self):
+        right = data_module.choose_eye(self._two_eyes(), "R")
+        assert right["order_in_trial"].tolist() == [1, 2, 1, 2]
+        assert data_module.choose_eye(self._two_eyes(), "Both").equals(self._two_eyes())
+
+    def test_a_value_that_names_no_eye_is_refused(self):
+        with pytest.raises(ValueError, match="names no eye"):
+            data_module.choose_eye(self._two_eyes(), "X")
+
+    def test_any_spelling_of_an_eye_chooses_it(self):
+        frame = self._two_eyes()
+        for spelling in ("R", "r", "right", "RIGHT"):
+            assert data_module.choose_eye(frame, spelling)["eye"].eq("R").all()
+        for every in (None, "Both", "both"):
+            assert data_module.choose_eye(frame, every) is frame
+
+    def test_a_table_without_the_eye_is_kept_whole(self):
+        left_only = self._two_eyes().query("eye == 'L'")
+        assert data_module.choose_eye(left_only, "R") is left_only
+
+    def test_a_blank_screen_stays_unnumbered(self):
+        frame = pd.DataFrame(
+            {
+                "participant_id": ["p"] * 4,
+                "trial_id": ["t"] * 4,
+                "screen_id": ["s1", None, "s1", None],
+                "eye": ["L", "L", "R", "R"],
+                "order_in_trial": [1, 2, 3, 4],
+                "order_in_screen": [1.0, float("nan"), 2.0, float("nan")],
+            }
+        )
+        kept = data_module.choose_eye(frame, "R")
+        assert kept["order_in_trial"].tolist() == [1, 2]
+        assert kept["order_in_screen"].iloc[0] == 1
+        assert pd.isna(kept["order_in_screen"].iloc[1])
+
+    def test_only_a_reading_with_two_eyes_offers_a_choice(self):
+        assert data_module.binocular_eyes(self._two_eyes()) == ("L", "R")
+        # Each reader tracked with one eye: nothing to choose within a reading.
+        one_each = self._two_eyes().iloc[[0, 2, 4, 5]]
+        assert data_module.binocular_eyes(one_each) == ()
+
+    def test_the_load_refuses_an_eye_for_data_that_names_none(self, tmp_path):
+        import scanpath_studio as sps
+
+        path = tmp_path / "f.csv"
+        path.write_text("participant_id,trial_id,x,y,duration_ms\np,t,1,2,200\n")
+        with pytest.raises(ValueError, match="record no eye"):
+            sps.load_scanpath_data(None, path, eye="L")
+
+    def test_choose_eye_keeps_the_files_own_column_names(self, tmp_path):
+        import scanpath_studio as sps
+
+        path = tmp_path / "f.csv"
+        path.write_text(
+            "RECORDING_SESSION_LABEL,TRIAL_INDEX,CURRENT_FIX_X,CURRENT_FIX_Y,"
+            "CURRENT_FIX_DURATION,EYE_USED\n"
+            "p,1,1,2,200,LEFT\np,1,3,4,210,RIGHT\n"
+        )
+        fixations = sps.load_scanpath_data(None, path).fixations
+        right = sps.choose_eye(fixations, "R")
+        assert "CURRENT_FIX_X" in right.columns
+        assert right["CURRENT_FIX_X"].tolist() == [3]
+
+
+class TestUnnamedParticipants:
+    @staticmethod
+    def _files(trials: list[str], labels: list[str]) -> pd.DataFrame:
+        return pd.DataFrame(
+            {"trial": trials, "x": [1.0] * len(labels), "source_file": labels}
+        )
+
+    def test_files_holding_the_same_trial_are_named(self):
+        issues = data_module.unnamed_participant_issues(
+            self._files(["t1", "t1"], ["User 1_fixations", "User 2_fixations"]),
+            {"trial": "trial", "participant": None},
+            table="Fixations",
+        )
+        assert len(issues) == 1
+        assert "rows of these 2 files are read as one participant" in issues[0]
+        assert "`source_file`" in issues[0]
+
+    def test_one_reader_s_files_and_mapped_names_say_nothing(self):
+        same_trial = self._files(["t1", "t1"], ["a", "b"])
+        for frame, schema in (
+            # One file.
+            (self._files(["t1", "t2"], ["a", "a"]), {"trial": "trial"}),
+            # One file per trial: one reader's.
+            (self._files(["t1", "t2"], ["a", "b"]), {"trial": "trial"}),
+            # A participant mapped.
+            (same_trial, {"trial": "trial", "participant": "x"}),
+            # The file name mapped, alone or in a composite.
+            (same_trial, {"trial": "source_file"}),
+            (same_trial, {"trial": ["trial", "source_file"]}),
+        ):
+            assert not data_module.unnamed_participant_issues(
+                frame, schema, table="Fixations"
+            ), schema
+
+
+class TestScreenFractions:
+    """X/Y recorded as fractions of the screen are scaled to its pixels."""
+
+    @staticmethod
+    def _fixations(**columns):
+        return pd.DataFrame({"trial": ["t1", "t1"], "duration": [200, 220], **columns})
+
+    def _load(self, raw, **schema):
+        schema = {"trial": "trial", "duration": "duration", **schema}
+        return normalize(TableKind.FIXATIONS, raw, schema)
+
+    def test_gazepoint_fractions_scale_to_the_assumed_screen(self):
+        raw = self._fixations(FPOGX=[0.25, 0.5], FPOGY=[0.5, 1.0])
+        with pytest.warns(UserWarning, match=r"2560 × 1440 px screen.*assumed"):
+            loaded = self._load(raw, x="FPOGX", y="FPOGY")
+        assert loaded.frame["x"].tolist() == [640, 1280]
+        assert loaded.frame["y"].tolist() == [720, 1440]
+        assert loaded.names.scaled_from_fractions
+
+    def test_the_mapping_s_screen_size_is_used_and_not_called_assumed(self):
+        raw = self._fixations(FPOGX=[0.25, 0.5], FPOGY=[0.5, 1.0])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            frame = self._load(
+                raw, x="FPOGX", y="FPOGY", screen_size=[1920, 1080]
+            ).frame
+        messages = " ".join(str(w.message) for w in caught)
+        assert "1920 × 1080 px screen" in messages
+        assert "assumed" not in messages
+        assert frame["x"].tolist() == [480, 960]
+        assert frame["y"].tolist() == [540, 1080]
+
+    def test_a_written_out_size_reads_too(self):
+        assert data_module.declared_screen_size({"screen_size": "1600x900"}) == (
+            1600,
+            900,
+        )
+        assert data_module.declared_screen_size({"screen_size": None}) is None
+
+    @pytest.mark.parametrize("size", [[0, 900], "wide", [1600], 1600])
+    def test_an_unreadable_size_blocks_the_mapping(self, size):
+        schema = {"trial": "trial", "x": "x", "y": "y", "screen_size": size}
+        blockers = data_module.validate_fix_schema(schema)
+        assert any("screen_size" in b for b in blockers)
+
+    def test_a_size_for_word_boxes_blocks_the_mapping(self):
+        schema = {"trial": "t", "screen_size": [1920, 1080]}
+        assert any("screen_size" in b for b in data_module.validate_word_schema(schema))
+
+    def test_each_row_s_canvas_wins(self):
+        raw = self._fixations(
+            FPOGX=[0.5, 0.5], FPOGY=[0.5, 0.5], w=[1000, 1000], h=[500, 500]
+        )
+        with pytest.warns(UserWarning, match="each row's screen"):
+            frame = self._load(
+                raw, x="FPOGX", y="FPOGY", canvas_width="w", canvas_height="h"
+            ).frame
+        assert frame["x"].tolist() == [500, 500]
+        assert frame["y"].tolist() == [250, 250]
+
+    def test_pupil_core_y_counts_from_the_bottom(self):
+        raw = self._fixations(x_norm=[0.5, 0.5], y_norm=[0.25, 1.0])
+        with pytest.warns(UserWarning, match="y counted from the bottom"):
+            frame = self._load(
+                raw, x="x_norm", y="y_norm", screen_size=[1000, 1000]
+            ).frame
+        assert frame["y"].tolist() == [750, 0]
+
+    def test_an_unnamed_column_of_fractions_is_found_by_its_values(self):
+        raw = self._fixations(gx=[0.2, 0.4], gy=[0.3, 0.3])
+        with pytest.warns(UserWarning, match="fractions of the screen"):
+            frame = self._load(raw, x="gx", y="gy", screen_size=[1000, 1000]).frame
+        assert frame["x"].tolist() == pytest.approx([200, 400])
+
+    def test_pixel_positions_are_read_as_they_are(self):
+        raw = self._fixations(x=[120.5, 300.0], y=[80.0, 80.0])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            loaded = self._load(raw, x="x", y="y", screen_size=[1000, 1000])
+        assert loaded.frame["x"].tolist() == [120.5, 300.0]
+        assert not loaded.names.scaled_from_fractions
+
+    def test_editing_a_loaded_table_does_not_scale_it_again(self):
+        raw = self._fixations(FPOGX=[0.25, 0.5], FPOGY=[0.5, 1.0])
+        with pytest.warns(UserWarning):
+            stored = self._load(raw, x="FPOGX", y="FPOGY").frame
+        remapped = data_module.remap_normalized_frame(
+            stored,
+            {"trial": "trial_id", "x": "x", "y": "y", "duration": "duration_ms"},
+            kind="fixations",
+        ).frame
+        assert remapped["x"].tolist() == [640, 1280]
+
+    def test_raw_gaze_fractions_scale_too(self):
+        raw = pd.DataFrame({"trial": ["t1"] * 2, "BPOGX": [0.5, 1], "BPOGY": [0, 1]})
+        schema = {"trial": "trial", "x": "BPOGX", "y": "BPOGY", "screen_size": "100x50"}
+        with pytest.warns(UserWarning, match="Raw gaze: the positions"):
+            frame = normalize(TableKind.RAW_GAZE, raw, schema).frame
+        assert frame["x"].tolist() == [50, 100]
+        assert frame["y"].tolist() == [0, 50]
+
+    def test_the_screen_estimate_leaves_fractions_out(self):
+        fixations = self._fixations(FPOGX=[0.25, 0.5], FPOGY=[0.5, 1.0])
+        _, geometry = data_module.canvas_geometry_frames(
+            None, None, fixations, {"x": "FPOGX", "y": "FPOGY"}
+        )
+        assert geometry.empty
+
+    def test_pixels_under_a_fraction_header_are_read_as_they_are(self):
+        # A file converted to pixels before upload keeps Gazepoint's headers.
+        raw = self._fixations(FPOGX=[640.0, 1280.0], FPOGY=[720.0, 700.0])
+        frame = self._load(raw, x="FPOGX", y="FPOGY").frame
+        assert frame["x"].tolist() == [640, 1280]
+
+    def test_a_fraction_header_needs_no_value_strictly_inside(self):
+        raw = self._fixations(FPOGX=[0.0, 1.0], FPOGY=[0.0, 1.0])
+        with pytest.warns(UserWarning, match="fractions of the screen"):
+            frame = self._load(raw, x="FPOGX", y="FPOGY", screen_size="100x50").frame
+        assert frame["x"].tolist() == [0, 100]
+
+
+class TestTimeUnitIssues:
+    """Start times and durations a thousandfold apart are said at import."""
+
+    SCHEMA = {
+        "participant": "reader",
+        "trial": "trial",
+        "timestamp": "t",
+        "duration": "dur",
+    }
+
+    @staticmethod
+    def _table(trials=3, fixations=20, *, readers=1, session_clock=False):
+        """Correct milliseconds: fixations of 200 to 295 ms, 30 ms apart."""
+        rows = []
+        clock = 0.0
+        for reader in range(readers):
+            for trial in range(trials):
+                clock = clock + 60_000 if session_clock else 0.0
+                for i in range(fixations):
+                    dur = 200.0 + 5 * (i % 20)
+                    rows.append((f"r{reader}", trial, clock, dur))
+                    clock += dur + 30
+        return pd.DataFrame(rows, columns=["reader", "trial", "t", "dur"])
+
+    def _issues(self, raw, *, keep=None, **units):
+        return data_module.time_unit_issues(
+            raw, {**self.SCHEMA, **units}, table="Fixations", keep=keep
+        )
+
+    @pytest.mark.parametrize(
+        ("onset_scale", "duration_scale", "units", "named"),
+        [
+            (1e3, 1, {}, "`t` looks like microseconds"),
+            (1e6, 1, {}, "`t` looks like nanoseconds"),
+            (1e-3, 1, {}, "`t` looks like seconds"),
+            (1, 1e-3, {}, "`dur` looks like seconds"),
+            (1, 1e3, {}, "`dur` looks like microseconds"),
+            (1, 1e6, {}, "`dur` looks like nanoseconds"),
+            (1e3, 1e-3, {}, "`dur` looks like seconds"),
+            (1e6, 1, {"timestamp_unit": "us"}, "`t` looks like nanoseconds"),
+        ],
+    )
+    def test_the_column_in_the_wrong_unit_is_named(
+        self, onset_scale, duration_scale, units, named
+    ):
+        raw = self._table()
+        raw["t"] *= onset_scale
+        raw["dur"] *= duration_scale
+        (issue,) = self._issues(raw, **units)
+        assert named in issue
+
+    @pytest.mark.parametrize(
+        ("onset_scale", "duration_scale", "units"),
+        [
+            (1, 1, {}),
+            (1e3, 1, {"timestamp_unit": "us"}),
+            (1e-3, 1e-3, {"timestamp_unit": "s", "duration_unit": "s"}),
+        ],
+    )
+    def test_matching_units_say_nothing(self, onset_scale, duration_scale, units):
+        raw = self._table()
+        raw["t"] *= onset_scale
+        raw["dur"] *= duration_scale
+        assert self._issues(raw, **units) == []
+
+    @pytest.mark.parametrize("session_clock", [True, False])
+    @pytest.mark.parametrize("by", ["shuffled", "t", "dur"])
+    def test_row_order_does_not_matter(self, session_clock, by):
+        raw = self._table(trials=40, readers=5, session_clock=session_clock)
+        rows = raw.sample(frac=1, random_state=1) if by == "shuffled" else None
+        ordered = raw.sort_values(by) if rows is None else rows
+        assert self._issues(ordered) == []
+        (issue,) = self._issues(ordered.assign(t=ordered["t"] * 1e3))
+        assert "`t` looks like microseconds" in issue
+
+    def test_row_numbers_in_place_of_start_times_say_nothing(self):
+        raw = self._table()
+        raw["dur"] += 200
+        raw["t"] = raw.groupby("trial").cumcount()
+        assert self._issues(raw) == []
+        # A fixation left out leaves a hole in the numbering.
+        raw.loc[4, "dur"] = np.nan
+        assert self._issues(raw) == []
+
+    def test_one_very_long_pause_is_not_a_unit(self):
+        raw = self._table(trials=1)
+        raw.loc[10:, "t"] += 1e8
+        assert self._issues(raw) == []
+
+    def test_the_time_between_trials_does_not_count(self):
+        raw = self._table(trials=10, fixations=1, session_clock=True)
+        raw["t"] *= 10
+        assert self._issues(raw) == []
+
+    def test_the_unit_already_read_is_not_advised(self):
+        raw = self._table()
+        raw["t"] *= 1e6
+        raw["dur"] *= 25
+        (issue,) = self._issues(raw)
+        assert "looks like" not in issue
+
+    def test_one_row_per_gaze_sample_says_nothing(self):
+        raw = self._table(trials=1).loc[lambda d: d.index.repeat(300)]
+        raw["t"] = np.arange(len(raw)) * 0.5
+        assert self._issues(raw) == []
+
+    def test_infinite_and_missing_values_are_left_out(self):
+        raw = self._table()
+        raw.loc[raw.index % 3 != 0, "dur"] = np.inf
+        raw.loc[1, "t"] = np.nan
+        assert self._issues(raw) == []
+
+    def test_long_pauses_between_fixations_are_not_a_unit(self):
+        raw = self._table()
+        raw["t"] *= 200
+        assert self._issues(raw) == []
+
+    def test_too_few_fixations_say_nothing(self):
+        raw = self._table(trials=1, fixations=3)
+        raw["t"] *= 1e3
+        assert self._issues(raw) == []
+
+    def test_only_the_rows_the_load_keeps_count(self):
+        raw = self._table()
+        raw.loc[raw["trial"] > 0, "t"] *= 1e3
+        assert self._issues(raw, keep=raw["trial"] == 0) == []
+        assert self._issues(raw, keep=raw["trial"] > 0)

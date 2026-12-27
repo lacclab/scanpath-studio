@@ -148,7 +148,7 @@ def _image_app(folder: str, scenario: str) -> None:
 
     from scanpath_studio import api, tabs
     from scanpath_studio.plots import FigureSettings, _background_image_spec
-    from scanpath_studio.readings import separate_self_compare
+    from scanpath_studio.readings import comparison_frame
 
     def png(name, color):
         path = f"{folder}/{name}.png"
@@ -196,12 +196,6 @@ def _image_app(folder: str, scenario: str) -> None:
         compare_trial=b[1],
         compare_screen=b[3],
     )
-    figure_b = None
-    fig_wb, fig_fb = meta["words"], meta["fixations"]
-    if b[:2] == ("p", "t1"):  # A's own trial, renamed apart as the app does
-        fig_wb = separate_self_compare(fig_wb, "p")
-        fig_fb = separate_self_compare(fig_fb, "p")
-        figure_b = str(fig_fb["participant_id"].iloc[0])
     viz = {"show_stimulus_image": True}
     a_image = red
     if upload is not None:
@@ -216,8 +210,8 @@ def _image_app(folder: str, scenario: str) -> None:
     try:
         fig = tabs._render_comparison_figure(
             combos,
-            pd.concat([wa, fig_wb]),
-            pd.concat([fa, fig_fb]),
+            comparison_frame(wa, meta["words"]),
+            comparison_frame(fa, meta["fixations"]),
             "p",
             "t1",
             selected_text="text1",
@@ -234,7 +228,6 @@ def _image_app(folder: str, scenario: str) -> None:
             viz_settings=viz,
             layout="side_by_side",
             compare_meta=meta,
-            figure_participant_b=figure_b,
         )
     finally:
         tabs.render_true_scale_chart = original

@@ -25,10 +25,11 @@ it on first use, as one archive pinned by its size and SHA-256 (`sample_store.py
 `datasets.download_sample_data`). Users see it as **Sample data**
 (`constants.SAMPLE_DATA_NAME`); its token, `DEMO_CHOICE` (`"Bundled demo"`),
 keys annotation stores, saved sessions and `?source=demo` links. A name read
-back from a user's file goes through `constants.builtin_token`, which takes
-either, unless one of the user's own datasets is listed under it (saved before
-the name was reserved): then the name means theirs. The app's own token is
-compared exactly (`citation.corpus_for`), never through it.
+back from a user's file goes through `constants.builtin_source` (or
+`builtin_token`, which keeps a name that is no built-in's), which takes either,
+unless one of the user's own datasets is listed under it (saved before the name
+was reserved): then the name means theirs. The app's own token is compared
+exactly (`corpora.citation_key`), never through it.
 
 ## Architecture
 
@@ -65,9 +66,13 @@ scanpath_studio/
 │  ├─ dataset_overview.py Streamlit-free: what the Data page summarises (Statistics counts and spreads,
 │  │                     the screen catalogue, the Participants / Trials / Texts tables from the recordings)
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
+│  ├─ corpus_characteristics.py Texts → Text characteristics: number of words and mean word features by text
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
+│  ├─ corpus_layout_ui.py the Corpus Analysis "Chart layout" popover and the figure entry it records in a recipe
+│  ├─ corpus_datasets.py Groups' *Compare with datasets*: the other datasets stacked into the groups' pool
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
 │  │                     linked both ways to the figure by a view-only overlay component
+│  ├─ context_menu.py    the shared right-click menu (preset tiles, My presets; the figure's comes via data_panel)
 │  ├─ controls.py        the Scanpath rail
 │  ├─ trial_filters_ui.py the trial-filter panel (`render_trial_filters`, `render_narrow_by`) and the
 │  │                     summary chips; read back by every view as a `TrialFilters`
@@ -83,10 +88,12 @@ scanpath_studio/
 │  │                     and normalizing a mapped (words, fixations) pair (`normalize_pair`)
 │  ├─ fields.py          the `label | field` row primitive shared by the rail, the wizard and the subtabs
 │  ├─ wizard.py          the ➕ Add-dataset wizard (and dataset naming, rename, removal)
+│  ├─ table_options_ui.py *File format*, *Missing-value codes* and *Remove repeated rows*, for Add and Edit
 │  ├─ wizard_shell.py    the wizard's part registry (`STEPS`) and ✏️ Edit dataset's (`EDITOR_STEPS`)
 │  ├─ dataset_table.py   the pure row model behind 📂 Available datasets
 │  ├─ empty_start.py     the desktop's first visit with no dataset open: `opens_empty()` and the "Open your recordings" panel
 │  ├─ url_state.py       deep links, 🔗 Share (Link · Code · File), settings-file save/restore + migrations
+│  ├─ link_defaults.py   the settings a Share link leaves out, by version (link_defaults.json), and how a link is shortened and filled in
 │  ├─ link_names.py      released link param spellings and the session key each option's control is held under
 │  ├─ settings_kinds.py  what each saved setting is (toggle, colour, choice, bounded number…): its link encoding, link reading, clamping, stored-value checks
 │  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords, dataset slugs and reading IDs → link params
@@ -121,20 +128,40 @@ scanpath_studio/
 │  ├─ wizard_watch.py    the wizard's browser guards: the lost-connection notice and the leave prompt
 │  └─ easter_egg.py      the About heading's triple-click easter egg
 ├─ Data
+│  ├─ mapping_document.py shared column mapping records for Add, Edit and setup files
 │  ├─ data.py            schema inference, normalization, filtering, the stimulus join, fingerprints
 │  ├─ data_fields.py     `TableKind`, and each column-mapping field and reading measure described once:
 │  │                     its label, auto-detection candidates, help, what blocks a mapping without it
 │  ├─ column_names.py    the dataset's own column names behind the canonical ones
 │  ├─ source_tables.py   the copy of the files a dataset was added from, which ✏️ Edit dataset
 │  │                     reads again, and the one conversion (normalize + harmonize) Add and Edit run
+│  ├─ text_files.py      how a text table is written (encoding, separator, a row of names or not), and
+│  │                     rewriting one the readers would misread
+│  ├─ r_files.py         an R data file's tables as the readers take them: which one a read is for, and
+│  │                     the last files' tables kept so one import parses a file once
+│  ├─ rda.py             the R serialization reader behind it, in place of AGPL pyreadr
+│  ├─ table_cleaning.py  missing-value codes and repeated rows: finding them, and cleaning a table
+│  ├─ derive_rules.py    *Extract IDs from file names or columns* as code writes it: the `derive=` / `--derive`
+│  │                     rules, read into the import screen's own lines and applied the same way
+│  ├─ setup_file.py      the import screen's *Download setup file*, read for `setup_file=` /
+│  │                     `--setup-file`: mapping, derive lines, kept fields, merge, screen
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset
 │  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
+│  ├─ selection.py       naming the fixations and words picked by hand, and listing them on a link or command line
+│  ├─ selection_ui.py    Export's and Share's *Include the selection*
+│  ├─ item_annotations.py     the flag and tags on one fixation or word: matching, tables
+│  ├─ item_annotations_ui.py  the dialog that flags and tags them
+│  ├─ annotation_highlights.py  the highlights that read them, for the open dataset
 │  ├─ phrases.py, phrases_ui.py  session-local phrase underlines for matching passages
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
-│  ├─ datasets.py        public-corpus loaders: PoTeC, OneStop; the experimental MultiplEYE reader;
-│  │                     the sample data's download
+│  ├─ corpora.py         the public corpora on offer (`CORPORA`) and the lookups every surface reads:
+│  │                     names, link tokens, citations. A new corpus is one module and one line here
+│  ├─ corpus_spec.py     what a corpus says about itself (`PublicCorpus`), and how its loader is found
+│  ├─ potec.py, onestop.py  one public corpus each: its loader and its `PublicCorpus`
+│  ├─ datasets.py        checked downloads, the sample data's among them; the experimental MultiplEYE
+│  │                     reader
 │  ├─ sample_store.py    where the sample data is (the package folder, else the per-user download),
 │  │                     the archive it downloads from (URL, SHA-256) and its reproducible build
 │  ├─ eyelink.py         the experimental EyeLink EDF import: the `edf2asc` wrapper (found, never
@@ -187,9 +214,13 @@ scanpath_studio/
 │  ├─ figure_style.py    figure defaults: font, colours, scales, fixation and saccade styles, each
 │  │                     design setting's bounds, `PLOTLY_CONFIG`, the palettes, the legend layout
 │  ├─ plots.py           the Scanpath view's Plotly builders + layer split
+│  ├─ axis_style.py      a chart's axis titles (beside or above the plot), tick step, suffix and range
 │  ├─ overlay.py         checks for mismatched screens, texts and word boxes in shared plots and replays
 │  ├─ corpus_figures.py  the Corpus Analysis figures, which `api.plot_corpus_figure` draws headless
+│  ├─ corpus_style.py    Streamlit-free: `CorpusStyle`, a Corpus figure's saved layout (titles, ticks, ranges,
+│  │                     legend, mark sizes), read from a recipe and applied to a drawn figure
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
+│  ├─ bundle_snippet.py  the Python / CLI code that writes an export bundle
 │  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
 │  ├─ export_ui.py       the Current figure and Export bundle panels, scope, preview and download controls
 │  ├─ export.py          bulk export (figures + tables, per trial or combined)
@@ -208,8 +239,11 @@ scanpath_studio/
 │  ├─ export_formats.py  the table formats a bundle writes (csv / parquet / both), for panel, CLI and API
 │  ├─ export_png.py      lossless compression of the browser-drawn PNGs for bulk export
 │  ├─ export_retry.py    retries a bundle's failed figure files within the session
-│  └─ authoring.py, authoring_component.py
-│                        the manually authored scanpath ("Create manually") and its canvas
+│  ├─ authoring.py, authoring_component.py
+│  │                     the editable path in one trial and its drawing canvas
+│  ├─ authoring_panel.py the drawing editor's linked Fixations and Words tables
+│  └─ authored_trials.py, drawing_trials.py
+│                        multi-trial drafts and the editor's per-trial history and navigation
 └─ Headless & distribution
    ├─ api.py             the public Python API (`load_scanpath_data`, `plot_scanpath`, `animate_scanpath`,
    │                     `compare_scanpaths`, `save_figure`, `figure_code`, …)
@@ -221,7 +255,7 @@ scanpath_studio/
    ├─ __main__.py, streamlit_entry.py
    │                     `python -m scanpath_studio` → the CLI; the script `run` hands to `streamlit run`
    ├─ citation.py        the citation in every format (BibTeX, APA, RIS, CSL-JSON, a figure credit),
-   │                     the public corpora's own, and `corpus_for` (the dataset → its corpus)
+   │                     and what a public corpus' citation holds (each is in its module)
    ├─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place
    ├─ cite_button.py     the Cite popover under every figure, replay and bundle download
    ├─ build_info.py      which build this is (release, git checkout, desktop stamp, VCS install)
@@ -233,7 +267,7 @@ on first use elsewhere; `scripts/build_sample_data_archive.py` builds the archiv
 and smoke tests, and `desktop_update.py`, the desktop app's own *Update &
 restart*, which only the bundle ships, so the app imports it inside a `try`;
 `paper/` the scripts that make the manuscript's figures;
-`scripts/` docs, release and recording helpers, and `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`).
+`scripts/` docs, release and recording helpers, `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`), and `dundee_to_studio.py`, which turns a user's own copy of the Dundee corpus into a words table, a fixations table and a setup file (it may not be redistributed, so the app never downloads it).
 
 ### Pipeline
 
@@ -264,7 +298,7 @@ After `data.normalize`:
   `screen_fixation_id`, and per-screen canvas metadata. Scientific grouping
   uses `(participant_id, trial_id, screen_id)`; coordinate spaces are never
   connected across screens.
-- **Text Word IDs.** A Word/IA ID column that holds text and not one number
+- **Text Word IDs.** A Word/IA ID column without any numeric key
   (`w1`, `Hello_3`) is read as keys (`data.read_word_ids`): the text goes to
   `word_key` (`constants.WORD_KEY`, shown and exported under the column's own
   name), and `word_id` stays numeric for every consumer — on the words, each
@@ -272,8 +306,10 @@ After `data.normalize`:
   reading that lists the most of the text's keys, one number for every reader
   (`data._number_word_keys`); on the fixations, the number of the word with
   exactly that key in the same trial (`data.match_text_word_ids`, in
-  `harmonize_frames`). A column with any
-  number in it is read as numbers, and its other cells as blanks.
+  `harmonize_frames`). Automatic order treats a column containing any
+  numbers as numeric and leaves nonnumeric cells blank. With **Word order**
+  set to **Row order** or an explicit position column, the IDs are exact keys
+  and the numeric positions follow the selected order.
 - `data.INTERNAL_COLUMNS` (`_aoi_trial_id`, `_base_trial_id`,
   `_stimulus_words`, …) stay in the frames and the recovery cache and are
   dropped by `data.drop_internal_columns` wherever data leaves the app (export,
@@ -284,7 +320,8 @@ After `data.normalize`:
 `measures.py` computes, per (participant, trial, word): `first_fixation_ms`
 (FFD), `first_pass_gaze_duration_ms` (FPRT), `regression_path_duration_ms`
 (RPD / go-past), `total_fixation_duration_ms` (TFD), `n_fixations`,
-`skip_flag`, `regression_in_flag`, `regression_out_flag`, `first_fix_x/y`, plus
+`skip_flag` (first pass), `total_skip_flag` (never fixated),
+`regression_in_flag`, `regression_out_flag`, `first_fix_x/y`, plus
 landing position/distance, regression-in count, second-pass duration and
 single-fixation duration. Every definition follows EyeLink's `IA_*` meaning;
 pre-computed IA values on the words table win column by column over computed
@@ -295,7 +332,9 @@ ones. Fixations are enriched with `saccade_amplitude`, `progression`,
 optional Words-table fields (`data_fields.BROUGHT_MEASURES`, schema keys
 `measure_*`, auto-detected from EyeLink `IA_*` names). Without one it shows a
 notice and greys its sections. The measures the app computes itself are off by
-default — see *Experimental features*.
+default — see *Experimental features*. `total_skip_flag` is not a field of its
+own: `data.normalize` derives it from the fixation count the dataset brought,
+or else its total fixation duration (`measures.never_fixated`).
 
 ### Areas of interest (AOIs)
 
@@ -344,10 +383,11 @@ taking the first. The tables belong to a dataset: the session keys hold the
 selected dataset's, and `metadata.activate_dataset` swaps them when the
 selection changes.
 
-### Trial annotations & filtering
+### Annotations & trial filtering
 
 `annotations.py` keeps favorites / tags / notes keyed by
-`(participant_id, trial_id)` (or with `screen_id`), **one store per dataset**,
+`(participant_id, trial_id)` (or with `screen_id`), and in the same entries the
+flag and tags on single fixations and words, **one store per dataset**,
 swapped by `annotations.activate_dataset` through the same
 `dataset_store.DatasetStore` as the metadata tables. Import it as
 `import scanpath_studio.annotations as …` — `from scanpath_studio import
@@ -356,6 +396,19 @@ feature instead. Its widgets — the per-trial editor and 🗂️ Data → Annot
 (export, import review, delete) — are in `annotations_ui.py`, which reads and
 writes the store only through `annotations.py`. The Export bundle can
 carry the same `annotations.json`.
+
+`item_annotations.py` holds what the fixation and word marks are: a fixation is
+named by its `fixation_id` and eye, a word by its `word_key` or else `word_id`,
+always on its screen, since a trial's IDs may restart on each screen. A mark
+from a file that names no screen or eye is on every item it matches;
+`place_marks` puts it on the exact ones. The menu and the data panel
+(`data_panel.py`) edit them, with the dialog in `item_annotations_ui.py`.
+A figure reads them from two columns of its tables, `annotation_flagged` and
+`annotation_tags` (`item_annotations.annotated_table`), for the *Flagged* and
+*Tagged* rules and word highlights: `annotation_highlights.py` joins them in the
+app, `export.py` in a bundle, and `api.add_annotations` / `--annotations` in a
+script. They are joined only while a highlight reads them, so annotating
+rebuilds no other figure.
 
 `trial_filters_ui.render_trial_filters` (read back via `trial_filters_ui.read_trial_filters` as a
 `trial_filters.TrialFilters`) and `data.filter_trials` / `data.filter_to_keys`

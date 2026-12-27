@@ -129,6 +129,33 @@ class TestTheEditorWaitsForSave:
         assert app._stimulus_images_draft("Probe") is None
         assert not app.editor_staging_dirty()
 
+    @pytest.mark.parametrize(
+        "pattern", ["sub/{text_id}.png", "stim.png", "{trial_id}.png"]
+    )
+    def test_an_untouched_image_files_field_keeps_the_saved_pair(
+        self, monkeypatch, pattern
+    ):
+        """*Image files* joins the saved folder and pattern into one path; drawn
+        and committed with no edit, it leaves them as saved, even when the
+        path would split back differently (a subfolder, or no ``{field}``)."""
+        from unittest.mock import MagicMock
+
+        from scanpath_studio import app
+
+        state = self._session(monkeypatch)
+        monkeypatch.setattr(app.ModelMenu, "draw", lambda *_, **__: None)
+        app.set_dataset_stimulus_images("Probe", "/imgs", pattern)
+        app.hold_editor_staging("Probe")
+        folder_key, pattern_key = app._stimulus_field_keys("Probe")
+        saved = app.dataset_stimulus_images("Probe")
+        for _ in range(2):  # the first draw seeds it, the second reruns
+            app.render_stimulus_images_fields(
+                MagicMock(), folder_key, pattern_key, saved=saved
+            )
+        app.commit_stimulus_path(folder_key, pattern_key)
+        assert (state[folder_key], state[pattern_key]) == ("/imgs", pattern)
+        assert not app.editor_staging_dirty()
+
     def test_clearing_the_folder_forgets_it(self, monkeypatch):
         from scanpath_studio import app
 
@@ -383,18 +410,17 @@ class TestThePart:
     def test_the_add_screen_asks_for_the_folder_on_a_local_install(
         self, monkeypatch, tmp_path
     ):
-        from scanpath_studio import wizard
+        from scanpath_studio import app, wizard
 
         at = self._wizard(monkeypatch, "1")
         parts = self._parts(at)
         assert len(parts) == 4 and "Stimulus images" in parts[3]
         assert '<span class="sps-wiz-part-n">4</span>' in parts[3]
         (tmp_path / "t1.png").write_bytes(b"")
-        at.text_input(key=editor_key(at, wizard.WIZARD_IMAGES_FOLDER_KEY)).input(
-            str(tmp_path)
-        )
-        at.text_input(key=editor_key(at, wizard.WIZARD_IMAGES_PATTERN_KEY)).input(
-            "{trial_id}.png"
+        # One *Image files* field: the folder, then the file-name pattern.
+        path_key = app.stimulus_path_key(wizard.WIZARD_IMAGES_FOLDER_KEY)
+        at.text_input(key=editor_key(at, path_key)).input(
+            f"{tmp_path}/{{trial_id}}.png"
         )
         at.run(timeout=120)
         assert not at.exception, at.exception
@@ -421,7 +447,8 @@ def test_the_editor_saves_the_folder_with_its_dataset(tmp_path):
     from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
     from tests.conftest import APP_SCRIPT, pin_data_view
 
-    folder_key, pattern_key = app._stimulus_field_keys(DEMO_CHOICE)
+    folder_key, _ = app._stimulus_field_keys(DEMO_CHOICE)
+    path_key = app.stimulus_path_key(folder_key)
 
     def run(at):
         pin_data_view(at)
@@ -435,14 +462,15 @@ def test_the_editor_saves_the_folder_with_its_dataset(tmp_path):
     at = AppTest.from_file(APP_SCRIPT)
     at.session_state["data_source_choice"] = DEMO_CHOICE
     run(at)
-    assert folder_key not in field_keys(at)  # the editor is closed
+    assert path_key not in field_keys(at)  # the editor is closed
 
     at.button(key="data_edit_current").click()
     run(at)
-    assert {folder_key, pattern_key} <= field_keys(at)
+    assert path_key in field_keys(at)
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    folder = at.text_input(key=editor_key(at, folder_key)).input(str(tmp_path))
+    # A folder alone looks for the default pattern.
+    folder = at.text_input(key=editor_key(at, path_key)).input(str(tmp_path))
     save = at.button(key="builtin_mapping_save").click()
     # A single click can blur the field and request Save before its own callback.
     pin_data_view(at)
@@ -461,7 +489,8 @@ def test_the_editor_saves_the_folder_with_its_dataset(tmp_path):
     at.button(key=f"dataset_row_edit_{app._dataset_row_slug(SYNTHETIC_CHOICE)}").click()
     run(at)
     other_folder, _ = app._stimulus_field_keys(SYNTHETIC_CHOICE)
-    assert at.text_input(key=editor_key(at, other_folder)).value == ""
+    other_path = app.stimulus_path_key(other_folder)
+    assert at.text_input(key=editor_key(at, other_path)).value == ""
 
 
 def test_compares_b_draws_its_own_datasets_images(session, tmp_path):

@@ -18,7 +18,7 @@ Choose **Texts** to compare passages or **Participants** to compare readers.
 The chart opens with a reading measure from your Words table. Use **Reading
 measure** to change it.
 
-| Destination | Dot | Line |
+| Destination | Dot | Line with **Spread** set to **Range** (default) |
 | --- | --- | --- |
 | **Texts** | Mean across participants who read the text | Lowest to highest participant mean |
 | **Participants** | Mean across that participant’s readings | Lowest to highest reading mean |
@@ -27,16 +27,41 @@ Each reading contributes the mean of its finite word values across all its
 screens. When a participant reads a text more than once, their reading means
 are averaged before they contribute to the text mean.
 
+Each mean uses only finite observations. A recorded zero counts. A skipped
+word has no first fixation, but its recorded total fixation time of zero
+counts. A missing fixation duration does not contribute to the mean, and a
+total that needs that duration stays blank.
+
+Choose **SD** under **Spread** to draw the mean ± one sample standard
+deviation. For **Texts**, the SD is across participant means. For
+**Participants**, it is across reading means. With only one contributing
+mean, the dot appears alone and the CSV leaves `sd` blank.
+
 The chart starts with the 12 highest means. Select a dot to see the exact mean,
-range and number of observations. Use **Find a text** or **Find a participant**
+range or SD, and number of observations. Use **Find a text** or **Find a participant**
 to inspect any ID, including one outside the first 12. **Table and downloads**
 includes every group with the required IDs, even those with no recorded values.
 Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
 
 Text summaries use the Text ID mapped in the Words table. Without one,
 **Participants** opens first and **Texts** lets you inspect a single reading.
-The summary excludes shared stimulus values copied across readers. A saved
-dataset without this mapping information uses its stored text IDs.
+A saved dataset without this mapping information uses its stored text IDs.
+Shared word boxes can carry a value for the stimulus. It can tint the word
+but contributes no participant measurements. A measure calculated separately
+for each reading still counts.
+
+## Compare the texts themselves
+
+Beside **Texts**, choose **Text characteristics** to compare the texts in your
+selection by their own properties instead of how they were read. **Text
+characteristic** picks the number of words, or the mean of a word feature in
+your data over each text's words, such as word length or word frequency. Words
+without a value are left out of the mean. For texts with several screens,
+**Screen** keeps one of them, such as the passage without its question.
+
+**Table and downloads** holds every characteristic of every text, and a recipe
+that redraws the chart. **Back to reading measures** returns to the comparison
+of reading measures.
 
 ## Choose a view
 
@@ -67,8 +92,18 @@ When several readers give identical values, the band has zero width.
 **Readings behind a word** shows the source measurements and the value each
 participant contributes after combining repeated readings. A blank or infinite
 measurement contributes no value. The profile leaves a gap at a word below
-the participant threshold. When two readings of a text differ in their wording
-or layout, **Measure on the stimulus** lets you choose which version to tint.
+the participant threshold.
+
+Each distinct set of word IDs and spellings on a screen counts as a
+separate **Word version**, including a reading that omits a word. For
+example, if one reader’s Words table lists two words and another’s lists
+the same two plus a third, the profiles keep those readings separate.
+A missing reading measure alone does not change the version.
+
+Corpus Analysis starts with the version that has the most readings in
+the current selection. Choose a version to keep its exact set of words
+in the saved recipe. **Measure on the stimulus** lets you choose among
+different layouts of the same words.
 
 ## Include reading measures in your Words table { #supply-reading-measures }
 
@@ -88,6 +123,32 @@ first group on its own, turn off **Compare two groups**.
 For skip and regression rates, **Group means & difference** shows each mean
 as a percentage and their difference in percentage points. A word-by-word
 comparison across readings needs a shared Text ID in the Words table.
+
+### Compare datasets
+
+To compare readers from two studies, such as a native and a non-native
+cohort recorded separately, open **Edit groups** and add the other datasets
+under **Compare with datasets**. They join this dataset's pool in Groups
+only, and the groups split by the new **Dataset** field: Group A is this
+dataset, Group B the one you added. Every Groups view then compares them,
+and **Independent filter sets** can narrow either group to some of its
+participants, texts or conditions.
+
+Each added dataset has its own **Filter** section under the picker: its
+participants, its texts, and its trial fields (a numeric one as a range).
+They narrow that dataset's readings before it joins the pool, and the
+caption says how many readings they keep. This dataset's own filters are
+the page's **Edit filters**, as everywhere else. A recipe records each
+dataset's filters and applies them again when it replays.
+
+Only the reading measures every compared dataset carries are offered. Each
+reader stays separate: another dataset's participants read
+*dataset · participant*, even when two studies reuse the same IDs. The word
+views compare the datasets on a text that both of them read, under the same
+Text ID. A dataset can be compared once its files are on this computer, so a
+public dataset or the sample data has to be downloaded first. A share link
+doesn't carry the compared datasets, just as it doesn't carry the groups. To
+reproduce a table of two datasets, download its recipe (see below).
 
 For a repeated-measures design, **Within-participant contrast** shows each
 participant's mean in A and B and the difference A − B. The summary averages
@@ -110,12 +171,16 @@ normalization, spread, reader threshold, trial filters and software version.
 **Compare profile revisions** saves a separate snapshot with individual reader
 IDs and measurements. After correcting a source file, open an earlier
 snapshot there to see which readings or word values changed.
+Each finite observation, including a repeated row, contributes to the
+reader’s value for that word. Each reader contributes once to the profile.
 
 ### Rerun an overview or word profile { #rerun-a-cohort-or-group-difference-profile }
 
-Save the recipe alongside the CSV from a text or participant summary, a **Cohort profile**,
-or **Groups → Difference word profile**. For a difference profile, the recipe
-records each group’s constraints and which group was subtracted.
+Save the recipe alongside the CSV from a text or participant summary, **Text characteristics**, a **Cohort profile**,
+**Measure vs feature**, or **Groups → Difference word profile** or **Overlaid word profiles**. For two
+groups, the recipe records each group’s name and constraints, and for a
+difference which group was subtracted. Add `--figure profile.pdf` to draw the
+chart as Corpus Analysis drew it, with its **Chart layout**.
 New recipes save the column mappings, filename-derived columns and character-box
 merges used at import. Supply the original files to reproduce the CSV.
 
@@ -124,7 +189,9 @@ scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixatio
 ```
 
 For the sample data, use `--sample` in place of the table paths, and for the
-example study `--example`. If you
+example study `--example`. A profile of two datasets needs the other one too:
+`--compare-words` and `--compare-fixations`, or `--compare-sample` or
+`--compare-example`. Its recipe records that dataset's name and column mapping. If you
 filtered by participant, trial or text metadata, supply the original table with
 `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star
 or tag filter, supply the dataset’s exported annotations with `--annotations`.
@@ -133,7 +200,11 @@ the command reports the mismatch before writing the output. A recipe
 without a checksum skips this check. Supply its original mappings if needed, and download a
 fresh recipe when one of its filter labels is ambiguous. In Python, pass
 the decoded recipe or its path and the normalized frames to
-[`run_analysis_recipe`][scanpath_studio.api.run_analysis_recipe].
+[`run_analysis_recipe`][scanpath_studio.api.run_analysis_recipe] (with
+`compared_datasets=` for the other datasets), and the
+recipe and its table to
+[`plot_analysis_recipe`][scanpath_studio.api.plot_analysis_recipe] for the
+figure.
 
 ## Plot a summary in code
 
@@ -144,6 +215,9 @@ as your data does, so rename it to `word_id` if needed.
 For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with
 `as_percent=True` in Python, or `--kind overview --percent` with the CLI.
 Set `series_col` or `--series-col` to the CSV’s text or participant ID column.
+For a summary with an `sd` column, set `overview_spread="sd"` in Python or
+add `--overview-spread sd` on the command line. For one value per text, such as
+its number of words, set it to `none`.
 For a trend over trial order, see [Across the experiment](../../gallery/across-experiment.md).
 
 ??? example "Python and CLI: word profile"

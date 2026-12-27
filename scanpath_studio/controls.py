@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import html
 import math
 from collections.abc import (
@@ -31,9 +32,11 @@ from streamlit.errors import StreamlitAPIException
 
 from . import chart_axes as charts
 from . import column_names as cn
-from . import dialogs, presets, rail_settings
+from . import context_menu, dialogs, presets, rail_settings
 from .alignment import OPTIONS as ALIGN_OPTIONS
 from .alignment import method_label as align_method_label
+from .annotation_highlights import annotated_with, readable_rules, word_highlight_drawn
+from .annotations import known_item_tags
 from .constants import (
     DEMO_CHOICE,
     RAW_GAZE_LINK_FOR_KEY,
@@ -46,12 +49,15 @@ from .constants import (
 )
 from .crash_report import guarded
 from .data import (
-    display_mask,
     frame_fingerprint,
-    user_columns,
 )
 from .data_panel import select_aois
-from .data_source import current_dataset_name
+from .data_source import (
+    ImageTarget,
+    current_dataset_name,
+    image_target,
+    uploaded_stimulus,
+)
 from .documents import DocumentError
 from .export import (
     DEFAULT_CAPTION_PATTERN,
@@ -69,17 +75,21 @@ from .figure_fields import bounds as field_bounds
 from .figure_fields import default as field_default
 from .figure_mode import Mode
 from .figure_style import (
+    ANNOTATED_WORDS,
     BACKGROUND_PRESETS,
     BG_CHOICES,
     BG_CUSTOM_CHOICE,
     CAPTION_FONT_SIZE_BOUNDS,
+    COLOR_BARS,
     COLORBAR_LENGTH_BOUNDS,
     COLORBAR_THICKNESS_BOUNDS,
+    COLORSCALE_NOTES,
     COLORSCALES,
     COMPARE_FIXATION_OPACITY,
     COMPARE_SIDE_LETTERS,
     CROP_MARGIN_BOUNDS,
     CUSTOM_PALETTE,
+    DEFAULT_BACKGROUND_COLOR,
     DEFAULT_CAPTION_COLOR,
     DEFAULT_CAPTION_FONT_SIZE,
     DEFAULT_COLORBAR_LENGTH,
@@ -89,16 +99,19 @@ from .figure_style import (
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_FIXATION_COLORSCALE,
+    DEFAULT_FIXATION_GAP_MS,
     DEFAULT_FIXATION_HOVER_FIELDS,
     DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
     DEFAULT_FIXATION_SYMBOL,
+    DEFAULT_FONT_COLOR,
     DEFAULT_GRID_FONT_SIZE,
     DEFAULT_GROW_START,
     DEFAULT_HEATMAP_COLORSCALE,
     DEFAULT_HEATMAP_OPACITY,
     DEFAULT_HEATMAP_SIGMA_PX,
+    DEFAULT_LINE_SPACING,
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_MARKER_SIZE_SCALE,
@@ -109,13 +122,16 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_FLAG_CATEGORIES,
+    FIXATION_FLAG_LOOKS,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
     FIXATION_FLAG_THRESHOLD_BOUNDS,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
+    FONT_FAMILY,
     GRID_FONT_SIZE_BOUNDS,
     HEATMAP_OPACITY_BOUNDS,
     HEATMAP_SIGMA_BOUNDS,
@@ -129,8 +145,8 @@ from .figure_style import (
     MAX_COMPARE_SCANPATHS,
     NO_SACCADE_TYPES,
     ORDER_FONT_SIZE_BOUNDS,
-    OUT_OF_TEXT_COLOR,
     PALETTES,
+    RAW_GAZE_COLOR_MODES,
     SACCADE_ARROW_SIZE_BOUNDS,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
@@ -141,23 +157,34 @@ from .figure_style import (
     SACCADE_DASH_OPTIONS,
     SACCADE_DIRECTION_CLASSES,
     SACCADE_WIDTH_BOUNDS,
-    SELF_SCALED_HEATMAP_STYLES,
+    SELECTED_WORD_STYLES,
     SNAP_POSITION_BOUNDS,
     STIMULUS_IMAGE_OFFSET_BOUNDS,
+    TICK_STEP_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
+    WORD_LABEL_COLOR,
+    Y_TITLE_POSITIONS,
     compare_palette_color,
     default_word_hover_fields,
     palette_tile_key,
 )
 from .icons import ICONS, icons_to_html, md_literal, spoken
+from .item_annotations import (
+    ANNOTATED_COLUMNS,
+    FLAGGED_COLUMN,
+    TAGS_COLUMN,
+    WORDS,
+    own_columns,
+)
 from .measures import has_durations
 from .phrases_ui import render_phrase
 from .plot_navigation import detail_section, render_setting_finder
+from .plots import highlighted_words
 from .rail_form import (
     POPOVER_LABEL_W,
     RANGE_W,
@@ -173,7 +200,7 @@ from .rail_form import (
     split_row,
     using_form,
 )
-from .rail_settings import resolved_background_color
+from .rail_settings import SELECTION_STYLES, resolved_background_color
 from .session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_COUNT,
@@ -181,12 +208,15 @@ from .session_keys import (
     COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
+    FIXATION_FLAG_TAGS,
     GLOBAL_FIXATION_OPACITY,
     GLOBAL_ORDER_FONT_COLOR,
     GLOBAL_ORDER_FONT_SIZE,
     GLOBAL_ORDER_LABEL_POSITION,
     GLOBAL_SACCADE_OPACITY,
+    HIGHLIGHT_TAGS,
     LEGEND_PARAMS,
+    PARAM_LINK_DEFAULTS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_FIX_RANGE,
@@ -202,14 +232,18 @@ from .ui_mode import (
     current_mode,
     render_more_popover,
     simple_only,
+    switch_to_full,
 )
 from .view_request import LINK_ALIASES
-from .viz_history import Design, PlotHistory
+from .viz_history import Design, Edit, PlotHistory
 from .widget_model import (
     ModelMenu,
     begin_widget_render,
     edit_model,
     retire_model_editor,
+    shadow_key_missing,
+    shadow_stem,
+    shadow_widget_key,
 )
 
 if TYPE_CHECKING:
@@ -238,33 +272,6 @@ if TYPE_CHECKING:
 # key when the value changes without it — the boxes after a drag, the slider
 # after a typed value — since Streamlit ignores a new ``value=`` under a key
 # it already holds.
-
-
-def _shadow_stem(widget_key: str) -> str:
-    """The name a `shadow_widget_key` key was made from (``_{name}__w{n}``),
-    or ``widget_key`` itself when it is not one."""
-    name, sep, generation = widget_key.rpartition("__w")
-    if sep and name.startswith("_") and generation.isdigit():
-        return name[1:]
-    return widget_key
-
-
-def shadow_key_missing(*keys: str) -> bool:
-    """True when a number box's shadow key is not in session state.
-
-    An ``on_change`` callback runs *before* the script that would (re)create the
-    widget, and Streamlit drops a widget's key at the end of any run in which it
-    did not render. Several of these boxes are conditional — the heatmap
-    colour-range pair only renders when the current trial/metric has data — so a
-    change queued while a slow rerun was still in flight can reach a callback
-    whose own key no longer exists, where reading it would raise ``KeyError``
-    mid-rerun.
-
-    A missing shadow key means there is no user edit left to apply: the canonical
-    key still holds the last committed value, and the box re-seeds from it the
-    next time it renders. So the callback becomes a no-op rather than a crash.
-    """
-    return any(k not in st.session_state for k in keys)
 
 
 _INT_NUMBER_FORMATS = frozenset({"%d", "%u", "%i"})
@@ -335,7 +342,7 @@ def numeric_slider(
         # neither is seeded through session state (see `shadow_widget_key`).
         # The box is a shadow of its own, so it moves to a fresh key showing
         # the new value after a drag.
-        num_key = shadow_widget_key(f"{_shadow_stem(key)}__num", value, seed=False)
+        num_key = shadow_widget_key(f"{shadow_stem(key)}__num", value, seed=False)
 
         def _from(widget_key: str) -> Callable[[], None]:
             def call() -> None:
@@ -435,7 +442,7 @@ def _range_slider(
     if value is not None:
         # Each box a shadow of its own endpoint, so a drag moves it to a fresh
         # key showing the new one.
-        stem = _shadow_stem(key)
+        stem = shadow_stem(key)
         lo_key = shadow_widget_key(f"{stem}__num_lo", value[0], seed=False)
         hi_key = shadow_widget_key(f"{stem}__num_hi", value[1], seed=False)
         defaults = {
@@ -520,12 +527,15 @@ _UPLOAD_IMAGE_MIME = {
 }
 
 
-def _uploaded_image_data_uri(uploaded: UploadedFile | None) -> str | None:
+def _uploaded_image_data_uri(
+    uploaded: UploadedFile | None, target: ImageTarget | None
+) -> str | None:
     """Base64 ``data:`` URI for a Streamlit ``UploadedFile`` image, or ``None``.
 
     Cached in session state keyed by the file's id so a multi-MB screenshot is
     encoded once, not on every rerun."""
     if uploaded is None:
+        st.session_state.pop("_stimulus_image_upload_cache", None)
         return None
     import base64
 
@@ -538,6 +548,7 @@ def _uploaded_image_data_uri(uploaded: UploadedFile | None) -> str | None:
     st.session_state["_stimulus_image_upload_cache"] = {
         "id": uploaded.file_id,
         "uri": uri,
+        "target": target,
     }
     return uri
 
@@ -634,6 +645,18 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_y_field": "y",
     "global_reverse_x_axis": False,
     "global_reverse_y_axis": False,
+    # A chart axis's title (blank: the field's name) and ticks; a tick step
+    # is None while Auto, and a range is absent until one is chosen.
+    "global_show_x_axis_title": True,
+    "global_show_y_axis_title": True,
+    "global_x_axis_title": "",
+    "global_y_axis_title": "",
+    "global_y_axis_title_position": "side",
+    "global_x_tick_suffix": "",
+    "global_y_tick_suffix": "",
+    "global_x_tick_step": None,
+    "global_y_tick_step": None,
+    "global_font_color": DEFAULT_FONT_COLOR,
     "global_show_words": False,
     "global_show_word_labels": True,
     "global_redact_text": False,
@@ -713,6 +736,13 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_fade_fixations": False,
     "global_grow_start": DEFAULT_GROW_START,
     "global_fade_opacity": DEFAULT_FADE_OPACITY,
+    # Only the last few fixations before the current one stay drawn.
+    "global_trail_fixations": False,
+    "global_trail_length": DEFAULT_TRAIL_LENGTH,
+    # Whether a replay may estimate missing start times, and the pause it then
+    # leaves between fixations no recorded one places.
+    "global_estimate_onsets": False,
+    "global_fixation_gap_ms": DEFAULT_FIXATION_GAP_MS,
     # The animation frame grid. Step = smoothness; max frames = the ceiling that
     # keeps a long reading's GIF/MP4 bounded (it coarsens the step, and the popover
     # says so).
@@ -746,6 +776,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_heatmap_sigma_px": DEFAULT_HEATMAP_SIGMA_PX,
     "global_show_raw_gaze": False,
     # Raw gaze's own style.
+    "global_raw_gaze_color_mode": "By time",
     "global_raw_gaze_color": "#888888",
     "global_raw_gaze_marker_size": 4.0,
     "global_raw_gaze_opacity": 0.6,
@@ -776,6 +807,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_heatmap_norm": "Linear",
     "global_show_fixation_colorbar": True,
     "global_show_heatmap_colorbar": True,
+    "global_show_raw_gaze_colorbar": True,
     # Frame the view to the whole presentation monitor (scanpath sits at its true
     # on-screen position) rather than cropping to the data extent. Default on.
     "global_fit_to_monitor": True,
@@ -796,25 +828,23 @@ _VIZ_WIDGET_DEFAULTS = {
     # Session State API" warning when a restore pre-sets them.
     "global_critical_span_style": "None",
     "global_span_border_color": "#000000",
+    # The marks of the fixations and words picked by hand.
+    **{f"global_{name}": field_default(name) for name in SELECTION_STYLES},
     # Fixation classification (viz-only). SHORT / LONG / OUTSIDE-THE-TEXT / BLINK
     # each get a mode (Off | Highlight | Hide); Highlight overlays a marker in
     # the chosen symbol+colour, Hide hides them from the plot only (reading
     # measures and export tables are untouched). Short/long thresholds in ms
     # follow eyekit's discard_short (~80) / discard_long (~800).
-    "global_fixclass_short_mode": "Off",
+    **{
+        f"global_fixclass_{category}_{part}": value
+        for category, (symbol, color) in FIXATION_FLAG_LOOKS.items()
+        for part, value in (("mode", "Off"), ("symbol", symbol), ("color", color))
+    },
     "global_fixclass_short_threshold_ms": 80,
-    "global_fixclass_short_symbol": "triangle-up-open",
-    "global_fixclass_short_color": "#ff7f0e",
-    "global_fixclass_long_mode": "Off",
     "global_fixclass_long_threshold_ms": 800,
-    "global_fixclass_long_symbol": "square-open",
-    "global_fixclass_long_color": "#9467bd",
-    "global_fixclass_oob_mode": "Off",
-    "global_fixclass_oob_symbol": "x",
-    "global_fixclass_oob_color": OUT_OF_TEXT_COLOR,
-    "global_fixclass_blink_mode": "Off",
-    "global_fixclass_blink_symbol": "diamond-open",
-    "global_fixclass_blink_color": "#17becf",
+    # The tags *Tagged* fixations and words are marked by; none is any tag.
+    FIXATION_FLAG_TAGS: [],
+    HIGHLIGHT_TAGS: [],
     # Single-trial fixation-index window (start, end over `order_in_trial`)
     # for the main scanpath plot. `None` = full trial; the real bounds depend on
     # the selected trial's fixation count, so `_render_fix_range_slider`
@@ -831,10 +861,10 @@ _VIZ_WIDGET_DEFAULTS = {
     # Reading measure shown in the word hover tooltip. "Off" (None) hides
     # the measure line; any canonical measure column name shows it.
     "global_word_hover_measure": DEFAULT_WORD_HOVER_MEASURE,
-    # Colour-bar styling, one set per bar (fixations, heatmap).
+    # Colour-bar styling, one set per bar.
     **{
         f"global_{bar}_colorbar_{name}": default
-        for bar in ("fixation", "heatmap")
+        for bar in COLOR_BARS
         for name, default in (
             ("orientation", "Vertical"),
             ("tickangle", 0),
@@ -873,10 +903,22 @@ _VIZ_WIDGET_DEFAULTS = {
 }
 
 
+#: Why a rule on annotated fixations can't be chosen.
+_NO_ANNOTATED = {
+    "flagged": "Flag a fixation first: right-click it in the figure.",
+    "tagged": "Tag a fixation first: right-click it in the figure.",
+}
+_FOREIGN_ANNOTATIONS = (
+    "This scanpath is from another dataset, whose annotations are not read here."
+)
+
+
 def _available_fixation_rules(
-    fixations: pd.DataFrame | None, *, has_words: bool
+    fixations: pd.DataFrame | None, *, has_words: bool, foreign: bool = False
 ) -> set[str]:
-    """Flag rules whose source fields are available for this reading."""
+    """Flag rules whose source fields are available for this reading, and those
+    on the dataset's annotated fixations. ``foreign`` is a compared reading
+    from another dataset, whose annotations are not read."""
     if fixations is not None and fixations.empty:
         return set()
     unavailable = set()
@@ -894,6 +936,7 @@ def _available_fixation_rules(
             unavailable.update(("short", "long"))
     if not has_words:
         unavailable.add("oob")
+    unavailable |= ANNOTATED_COLUMNS.keys() - readable_rules(fixations, foreign=foreign)
     return set(FIXATION_FLAG_CATEGORIES) - unavailable
 
 
@@ -905,8 +948,13 @@ def _render_fixation_cleaning(
     comparing: bool = False,
     show_markers: bool = True,
     secondary_available: set[str] | None = None,
+    selection_gate: str | None = None,
+    foreign: bool = False,
 ) -> None:
-    """Show the four fixation rules, with marker styling shared by A and B."""
+    """Show the fixation rules and the fixations picked by hand, with
+    marker styling shared by A and B. ``selection_gate`` is why this view marks
+    no picked fixation, if it doesn't. ``foreign`` is a compared reading from
+    another dataset."""
     ss = st.session_state
     # Separating the marker styles leaves enough room to show each rule and
     # its threshold even in the narrower comparison tabs.
@@ -921,15 +969,31 @@ def _render_fixation_cleaning(
         "saccade lines and static heatmaps still use the fixation.",
         muted=True,
     )
-    row_label(
-        head[2], "Cutoff (ms)", "Shorter than or longer than this duration.", muted=True
-    )
+    if prefix == "global":
+        row_label(
+            head[2],
+            "Cutoff (ms) or tags",
+            "Shorter than or longer than this duration, or tagged with one of these "
+            "tags. No tag chosen is any tag.",
+            muted=True,
+        )
+    else:
+        row_label(
+            head[2],
+            "Cutoff (ms)",
+            "Shorter than or longer than this duration.",
+            muted=True,
+        )
+    unmarked = ANNOTATED_COLUMNS.keys() - available
     layer_disabled, _ = current_form().grey(disabled, None)
     for category, spec in FIXATION_FLAG_CATEGORIES.items():
         label = spec.label
         rule_disabled = layer_disabled or category not in available
         cols = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
-        row_label(cols[0], label, spec.help)
+        reason = None
+        if category in unmarked:
+            reason = _FOREIGN_ANNOTATIONS if foreign else _NO_ANNOTATED[category]
+        row_label(cols[0], label, gated_help(spec.help, reason))
         mode = edit_model(
             cols[1].selectbox,
             f"{label} fixations",
@@ -950,13 +1014,17 @@ def _render_fixation_cleaning(
                 disabled=rule_disabled or mode == "Off",
                 label_visibility="collapsed",
             )
+        elif category == "tagged" and prefix == "global":
+            _tag_picker(
+                cols[2], FIXATION_FLAG_TAGS, disabled=rule_disabled or mode == "Off"
+            )
 
     if prefix != "global":
         if any(
             ss.get(f"{prefix}_fixclass_{cat}_mode") == "Highlight"
             for cat in FIXATION_FLAG_CATEGORIES
         ):
-            st.caption("Reading A’s highlight markers apply to every reading.")
+            st.caption("Reading A’s highlight markers and tags apply to every reading.")
         return
 
     with detail_section("Highlight markers", key="plot_detail_highlight_markers"):
@@ -1002,6 +1070,52 @@ def _render_fixation_cleaning(
                 disabled=not active,
                 label_visibility="collapsed",
             )
+        cols = st.columns(rule_widths, gap=LABEL_GAP, vertical_alignment="center")
+        row_label(
+            cols[0],
+            "Selected",
+            gated_help(
+                "The fixations you pick in the figure or the data panel.",
+                selection_gate,
+            ),
+        )
+        edit_model(
+            cols[1].selectbox,
+            "Selected marker",
+            options=list(FIXATION_FLAG_MARKERS),
+            format_func=FIXATION_FLAG_MARKERS.__getitem__,
+            key="global_selected_fixation_symbol",
+            disabled=selection_gate is not None,
+            label_visibility="collapsed",
+        )
+        edit_model(
+            cols[2].color_picker,
+            "Selected color",
+            key="global_selected_fixation_color",
+            disabled=selection_gate is not None,
+            label_visibility="collapsed",
+        )
+
+
+def _tag_picker(host: DeltaGenerator, key: str, *, disabled: bool) -> None:
+    """Which tags a *Tagged* highlight marks: none chosen is any tag."""
+    chosen = st.session_state.get(key) or []
+    edit_model(
+        host.multiselect,
+        "Tags to mark" if key == FIXATION_FLAG_TAGS else "Word tags to mark",
+        options=sorted({*known_item_tags(), *chosen}),
+        key=key,
+        placeholder="Any tag",
+        disabled=disabled,
+        label_visibility="collapsed",
+    )
+
+
+def _selection_gate(facts: _RailFacts) -> str | None:
+    """Why the figure on screen marks no item picked by hand, if it doesn't."""
+    if facts.mode is Mode.STATIC:
+        return None
+    return "Selected items are marked on a single still figure."
 
 
 def _fixation_filter_badge(prefix: str = "global") -> str:
@@ -1079,10 +1193,15 @@ _DESIGN_EDIT_KEY = "_design_preset_editing"
 #: The 💾 dialog's two ways of saving, and the radio that picks between them.
 _SAVE_MODE_NEW = "new"
 _SAVE_MODE_REPLACE = "replace"
+#: The longest name a saved design keeps.
+_DESIGN_NAME_CHARS = 60
 _DESIGN_SAVE_MODE_KEY = "design_save_mode"
 #: `[name | ✏️ | 🗑️]` — the shared column split, so the rename field lands
 #: exactly where the name it replaces was.
 _DESIGN_ROW_W = (0.62, 0.19, 0.19)
+_DESIGN_ROW_PREFIX = "design_row_"
+#: A saved preset's row: its name, then its ⋯ menu.
+_DESIGN_ITEM_W = (0.78, 0.22)
 #: A selection of `design:<name>`, kept in the same slot as the built-ins so
 #: `_active_quick_view`'s drift detection applies to saved designs too —
 #: touch any control and the highlight drops, exactly as for a built-in.
@@ -1114,7 +1233,7 @@ def save_design_preset(name: str) -> str | None:
     to current settings* means; the caller is what distinguishes saving a new
     design from updating one, because only it knows which the user asked for.
     """
-    clean = " ".join(str(name).split())[:60]
+    clean = " ".join(str(name).split())[:_DESIGN_NAME_CHARS]
     if not clean:
         return None
     presets = dict(design_presets())
@@ -1135,7 +1254,7 @@ def save_design_preset(name: str) -> str | None:
 
 def rename_design_preset(old: str, new: str) -> str | None:
     """Rename a saved design in place, keeping its position in the list."""
-    clean = " ".join(str(new).split())[:60]
+    clean = " ".join(str(new).split())[:_DESIGN_NAME_CHARS]
     presets = design_presets()
     if not clean or old not in presets or clean == old:
         return None
@@ -1237,6 +1356,57 @@ def _render_design_file_row(
         )
 
 
+def _design_more_menu(
+    host: DeltaGenerator, name: str, saved: dict[str, dict[str, Any]]
+) -> None:
+    """A saved preset's ⋯: what its right-click menu offers, and *Export this
+    preset*, which downloads it as a designs file of its own."""
+    digest = design_row_key(name).removeprefix(_DESIGN_ROW_PREFIX)
+    # Material icons rather than emoji: emoji render at whatever size and
+    # baseline the platform font decides, which sits them high and unaligned
+    # in their buttons. The label names the icon for screen readers; the
+    # ``iconpop_`` key has `styles.py` clip it off screen.
+    with (
+        host.popover(
+            f"More for preset {name}",
+            icon=ICONS["more"],
+            key=f"iconpop_design_more_{digest}",
+            width="stretch",
+            help="Apply, update, rename, duplicate, export or delete this preset.",
+        ),
+        st.container(key=f"design_more_rows_{digest}"),
+    ):
+        for item in context_menu.tidy(_design_items(name)):
+            if item is None:
+                st.divider()
+                continue
+            if item.action == "delete":
+                # Export sits with the other keep-it actions, above Delete.
+                st.download_button(
+                    "Export this preset",
+                    data=partial(presets.designs_to_json, {name: saved.get(name, {})}),
+                    file_name=f"{_file_stem(name)}.json",
+                    mime="application/json",
+                    key=f"design_more_export_{digest}",
+                    type="tertiary",
+                    width="stretch",
+                    on_click="ignore",
+                )
+            st.button(
+                item.label,
+                key=f"design_more_{item.action}_{digest}",
+                type="tertiary",
+                width="stretch",
+                on_click=cast("Callable[[], None]", item.run),
+            )
+
+
+def _file_stem(name: str) -> str:
+    """A preset's name as a file name: letters, digits, ``-`` and ``_``."""
+    stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in name).strip("_")
+    return f"scanpath_studio_preset_{stem or 'preset'}"
+
+
 def _toggle_design_editor(name: str) -> None:
     """✏️ opens the inline editor for one design, and closes any other."""
     current = st.session_state.get(_DESIGN_EDIT_KEY)
@@ -1258,7 +1428,12 @@ def _forget_raw_gaze_default(ss: MutableMapping[Any, Any]) -> None:
     ss.pop(RAW_GAZE_LINK_FOR_KEY, None)
 
 
-_PLOT_LINK_PARAMS = URL_PRESET_PARAMS | set(LEGEND_PARAMS) | set(LINK_ALIASES.values())
+_PLOT_LINK_PARAMS = (
+    URL_PRESET_PARAMS
+    | set(LEGEND_PARAMS)
+    | set(LINK_ALIASES.values())
+    | {PARAM_LINK_DEFAULTS}
+)
 
 
 def _drop_linked_view_params() -> None:
@@ -1370,45 +1545,21 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
         for name in saved:
             # One bordered container per design, so a design reads as one object
             # rather than as three buttons that happen to be adjacent.
-            row = st.container(border=True, key=f"design_row_{name}")
+            row = st.container(border=True, key=design_row_key(name))
             if st.session_state.get(_DESIGN_EDIT_KEY) == name:
                 _render_design_rename(row, name)
                 continue
-            cells = row.columns(_DESIGN_ROW_W, vertical_alignment="center")
+            cells = row.columns(_DESIGN_ITEM_W, vertical_alignment="center")
             cells[0].button(
                 name,
                 key=f"design_apply_{name}",
                 type="primary" if active == name else "tertiary",
                 width="stretch",
-                help=f"Apply “{name}”.",
+                help=f"Apply “{name}”. Right-click, or ⋯, for more.",
                 on_click=_apply_view_preset,
                 args=(name,),
             )
-            # Material icons rather than emoji: emoji render at whatever size and
-            # baseline the platform font decides, which sits them high and unaligned
-            # in their buttons. `spoken` names each icon for screen readers.
-            cells[1].button(
-                spoken(f"Rename preset {name}"),
-                icon=ICONS["edit"],
-                wrap=True,
-                key=f"design_edit_{name}",
-                type="tertiary",
-                width="stretch",
-                help="Rename this preset.",
-                on_click=_toggle_design_editor,
-                args=(name,),
-            )
-            cells[2].button(
-                spoken(f"Delete preset {name}"),
-                icon=ICONS["delete"],
-                wrap=True,
-                key=f"design_delete_{name}",
-                type="tertiary",
-                width="stretch",
-                help="Delete this preset.",
-                on_click=_ask_delete_design,
-                args=(name,),
-            )
+            _design_more_menu(cells[1], name, saved)
         _render_design_file_row(st, saved)
     shell.button(
         spoken("Save the plot settings as a preset"),
@@ -1421,6 +1572,8 @@ def _render_saved_designs(host: DeltaGenerator) -> None:
     match dialogs.armed():
         case dialogs.SavePreset():
             _design_save_dialog()
+        case dialogs.CustomPreset():
+            _custom_preset_dialog()
         case dialogs.DeletePreset(name=name) if name in saved:
             _design_delete_dialog(name)
 
@@ -1429,6 +1582,14 @@ def _ask_save_design() -> None:
     """💾 arms the name-it dialog; it opens beside the button."""
     dialogs.arm(dialogs.SavePreset())
     st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_NEW
+
+
+def _ask_replace_design(name: str) -> None:
+    """Open the save dialog set to replace ``name``, with its warning that the
+    old settings can't be recovered."""
+    dialogs.arm(dialogs.SavePreset())
+    st.session_state[_DESIGN_SAVE_MODE_KEY] = _SAVE_MODE_REPLACE
+    st.session_state[_DESIGN_REPLACE_TARGET_KEY] = name
 
 
 def _ask_delete_design(name: str) -> None:
@@ -1571,6 +1732,63 @@ def _design_save_dialog() -> None:
             st.rerun(scope="app")
 
 
+@st.dialog("Custom preset", on_dismiss=dialogs.close)
+@guarded()
+def _custom_preset_dialog() -> None:
+    """🛠️ Custom, clicked with no figure of its own to bring back: what it
+    holds, and the way to the settings that make one.
+
+    Its buttons act on their return value and rerun the app, for the same
+    reason as `_reset_viz_confirmation_dialog`: a dialog body is a fragment.
+    """
+    full = current_mode() == ADVANCED
+    lit = st.session_state.get(_QUICK_VIEW_SELECTION_KEY) == _CUSTOM_VIEW
+    where = "under **Customize**" if full else "in **Full** mode"
+    if lit:
+        st.markdown(
+            "This figure is your **Custom** preset, the settings you changed "
+            f"yourself. Change it further {where}. It stays as you leave it, "
+            "and this tile brings it back after you try another preset."
+        )
+    else:
+        st.markdown(
+            "**Custom** holds a figure you set up yourself. Change any plot "
+            f"setting {where} and this tile lights up. After you try another "
+            "preset, this tile brings your settings back."
+        )
+    if lit and full:
+        st.caption("To keep it for later sessions, save it as a preset.")
+    row = st.container(horizontal=True, gap="small")
+    if row.button(
+        "Show the settings" if full else "Switch to Full",
+        key="custom_preset_show",
+        icon=ICONS["plot_controls"],
+        type="primary",
+    ):
+        show_plot_settings()
+        dialogs.close()
+        st.rerun(scope="app")
+    if (
+        lit
+        and full
+        and row.button("Save as a preset", key="custom_preset_save", icon=ICONS["save"])
+    ):
+        _ask_save_design()
+        st.rerun(scope="app")
+    if row.button("Close", key="custom_preset_close"):
+        dialogs.close()
+        st.rerun(scope="app")
+
+
+def show_plot_settings() -> None:
+    """Open the rail's Customize section, in Full, and scroll the rail to it."""
+    if current_mode() != ADVANCED:
+        switch_to_full()
+    if "customize" in folded_sections():
+        _set_rail_section("customize", fold=False)
+    st.session_state[_SHOW_CUSTOMIZE_KEY] = True
+
+
 def _render_design_rename(row: DeltaGenerator, name: str) -> None:
     """✏️ turns the card *itself* into the rename field.
 
@@ -1703,6 +1921,10 @@ _VIEW_MODE_KEYS = frozenset(
         "global_fade_fixations",
         "global_grow_start",
         "global_fade_opacity",
+        "global_trail_fixations",
+        "global_trail_length",
+        "global_estimate_onsets",
+        "global_fixation_gap_ms",
         "global_anim_quality",
         "global_anim_grid_step_ms",
         "global_anim_max_frames",
@@ -1801,6 +2023,43 @@ def forget_design_selection(state: MutableMapping[Any, Any]) -> None:
         state.pop(key, None)
 
 
+#: The figure's text and background defaults: constants, unlike the canvas
+#: size and the screen `app.seed_canvas_state` resolves from the dataset.
+FIGURE_TEXT_DEFAULTS: dict[str, Any] = {
+    "global_scale_text_to_boxes": True,
+    "global_line_spacing": float(DEFAULT_LINE_SPACING),
+    "global_font_family": FONT_FAMILY,
+    "global_text_color": WORD_LABEL_COLOR,
+    "global_bg_choice": BG_CHOICES[0],
+    # No widget owns this key (the swatch is a shadow of it), so it is
+    # pinned here: without this a custom background is lost the first time
+    # the user opens Corpus Analysis and the choice falls back to a preset.
+    "global_bg_custom": DEFAULT_BACKGROUND_COLOR,
+}
+
+
+def fresh_settings(palette: str | None = None) -> dict[str, object]:
+    """What a session that has changed nothing holds for the figure settings, as
+    ``{session key: value}``: the rail's defaults under ``palette``'s colours, and
+    what the app itself chose for this dataset."""
+    fresh: dict[str, object] = {
+        **_VIZ_WIDGET_DEFAULTS,
+        **FIGURE_TEXT_DEFAULTS,
+        "single_playback_speed": 1.0,
+        "global_word_hover_fields": default_word_hover_fields(),
+        "global_fixation_hover_fields": list(DEFAULT_FIXATION_HOVER_FIELDS),
+    }
+    if palette in PALETTES:
+        fresh.update(presets.palette_state(palette))
+        fresh["global_palette"] = DEFAULT_PALETTE
+    if seeded := st.session_state.get(_HIGHLIGHT_SEEDED_KEY):
+        fresh["global_highlight_column"] = seeded
+    # A dataset of gaze samples alone opens with them shown.
+    if isinstance(st.session_state.get(RAW_GAZE_SNAP_RESTORE_KEY), dict):
+        fresh[_RAW_GAZE_LAYER] = True
+    return fresh
+
+
 def _initial_plot_design(current: dict[str, Any]) -> str:
     """Recognize the same stock figure on first visit, Share link or file restore."""
     ss = st.session_state
@@ -1849,7 +2108,11 @@ def _retake_baseline_on_dataset_switch() -> None:
     new dataset (the seeds have run by now).
     """
     ss = st.session_state
-    dataset = (ss.get("data_source_choice"), ss.get("public_dataset_choice"))
+    from .data_source import current_dataset_token
+
+    # The stored source choice is the concrete public corpus. A stale
+    # public picker cannot move a design to another dataset.
+    dataset = (current_dataset_token(ss), None)
     if ss.get(_QUICK_VIEW_DATASET, dataset) != dataset and isinstance(
         ss.get(_QUICK_VIEW_APPLIED_STATE), dict
     ):
@@ -1935,12 +2198,12 @@ _VIEW_TILES = {
         "Gaze over time",
         "gaze_over_time",
         "Plot horizontal fixation position against seconds since the first fixation. "
-        "Each horizontal bar spans one fixation’s duration.",
+        "The line stays flat for each fixation’s duration, then jumps to the next.",
     ),
     _CUSTOM_VIEW: (
         "Custom",
         "preset_custom",
-        "Return to your last custom figure, or start one from the current settings.",
+        "Return to the figure you set up yourself, or see where to set one up.",
     ),
 }
 
@@ -1986,12 +2249,7 @@ def on_animation_change() -> None:
     ss = st.session_state
     if not ss[SINGLE_ANIMATE]:
         leave_animation()
-    elif not (
-        ss.get("global_show_fixations", True)
-        or ss.get("global_show_saccades", True)
-        or ss.get("global_show_raw_gaze")
-        or _word_replay_on()
-    ):
+    elif not (replay_draws_events() or ss.get("global_show_raw_gaze")):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True
 
@@ -2018,14 +2276,49 @@ def _choose_animation(design: str | None) -> None:
     on_animation_change()
 
 
+def start_animation() -> None:
+    """Replay the figure on screen, as the Animation tile does; a replay
+    already on stays on."""
+    if not st.session_state.get(SINGLE_ANIMATE):
+        _choose_animation(static_plot_view())
+
+
 def _choose_plot_view(name: str, current: str | None) -> None:
-    """A static view ends the replay. Custom brings back its own palette too."""
+    """A static view ends the replay. Custom brings back its own palette too,
+    and opens its dialog when it has no other figure to bring back."""
+    if name == _CUSTOM_VIEW and not _custom_figure_differs(current):
+        # Leaving the replay of the lit Custom figure is a change of its own.
+        replaying_custom = bool(st.session_state.get(SINGLE_ANIMATE)) and (
+            current == _CUSTOM_VIEW
+        )
+        leave_animation()
+        if not replaying_custom:
+            dialogs.arm(dialogs.CustomPreset())
+        return
     leave_animation()
     if name != current:
         keep = tuple(key for key in st.session_state if _is_view_mode_key(key))
         if name != _CUSTOM_VIEW:
             keep += (*_palette_keys(), "_palette_picked")
         _apply_view_preset(name, keep=keep, built_in=True)
+
+
+def _custom_figure_differs(current: str | None) -> bool:
+    """Whether 🛠️ Custom holds a hand-set figure other than ``current``'s.
+
+    Lit, or with no edits kept (none made yet, or the ones kept are what is
+    already drawn), it has nothing to bring back, so a click explains instead."""
+    snapshot = st.session_state.get(_QUICK_VIEW_CUSTOM_STATE)
+    return (
+        current != _CUSTOM_VIEW
+        and isinstance(snapshot, dict)
+        and _design_drifted(snapshot, _capture_quick_view_state())
+    )
+
+
+#: Set by the Custom dialog's *Show the settings*: the next run scrolls the
+#: rail to Customize.
+_SHOW_CUSTOMIZE_KEY = "_rail_show_customize"
 
 
 #: The 🔵 Raw gaze layer's switch, which `app.seed_raw_gaze_default` seeds.
@@ -2065,15 +2358,7 @@ def _draw_view_grid(
     for index, (name, (label, icon, help_text)) in enumerate(_VIEW_TILES.items(), 1):
         if index % 2 == 0:
             row = grid.columns(2, gap="small", wrap=False)
-        reason = None
-        if name == "illustration" and comparing:
-            reason = f"Turn off Compare trials to use {label}."
-        elif name == "gaze_over_time" and not has_time:
-            reason = (
-                "Both readings need recorded fixation onsets to compare gaze over time."
-                if comparing
-                else "This reading needs recorded fixation onsets to plot gaze over time."
-            )
+        reason = _tile_unavailable(name, label, comparing=comparing, has_time=has_time)
         row[index % 2].button(
             label,
             key=f"viz_view_{name}",
@@ -2081,10 +2366,182 @@ def _draw_view_grid(
             type="primary" if current == name else "secondary",
             width="stretch",
             disabled=reason is not None,
-            help=reason or help_text,
+            help=reason or f"{help_text} Right-click for more.",
             on_click=_choose_plot_view,
             args=(name, design),
         )
+    context_menu.render(
+        grid,
+        [
+            _animation_tile_menu(),
+            *(
+                _tile_menu(name, label, design, comparing=comparing, has_time=has_time)
+                for name, (label, _icon, _help) in _VIEW_TILES.items()
+            ),
+            *(_design_menu(name) for name in design_presets()),
+        ],
+    )
+
+
+def _tile_unavailable(
+    name: str, label: str, *, comparing: bool, has_time: bool
+) -> str | None:
+    """Why the ``name`` preset tile can't be used now, or ``None``."""
+    if name == "illustration" and comparing:
+        return f"Turn off Compare trials to use {label}."
+    if name == "gaze_over_time" and not has_time:
+        return (
+            "Both readings need recorded fixation onsets to compare gaze over time."
+            if comparing
+            else "This reading needs recorded fixation onsets to plot gaze over time."
+        )
+    return None
+
+
+def _save_tile_as_design(name: str, current: str | None) -> None:
+    """Apply the ``name`` tile, then ask for a name to save it under."""
+    if name not in (current, _CUSTOM_VIEW):
+        _choose_plot_view(name, current)
+    if current_mode() != ADVANCED:
+        switch_to_full()
+    _ask_save_design()
+
+
+def _tile_menu(
+    name: str, label: str, current: str | None, *, comparing: bool, has_time: bool
+) -> context_menu.Menu:
+    """The right-click menu of one preset tile."""
+    usable = (
+        _tile_unavailable(name, label, comparing=comparing, has_time=has_time) is None
+    )
+    items: list[context_menu.Item | None] = []
+    if usable and name != current:
+        items.append(
+            context_menu.Item(
+                "apply", f"Apply {label}", partial(_choose_plot_view, name, current)
+            )
+        )
+    # Custom is saved only while it is the figure on screen: applying it
+    # first would ask about its settings rather than show them.
+    if usable and (name != _CUSTOM_VIEW or name == current):
+        items.append(
+            context_menu.Item(
+                "save",
+                "Save as my preset…",
+                partial(_save_tile_as_design, name, current),
+            )
+        )
+    if name == _CUSTOM_VIEW:
+        items.append(
+            context_menu.Item("settings", "Show the settings", show_plot_settings)
+        )
+        # Offered whenever a hand-set figure is kept: comparing it with the
+        # figure on screen takes a snapshot of every setting, too dear for
+        # every run.
+        if current != _CUSTOM_VIEW and isinstance(
+            st.session_state.get(_QUICK_VIEW_CUSTOM_STATE), dict
+        ):
+            items.append(None)
+            items.append(
+                context_menu.Item(
+                    "forget", "Forget my custom figure", forget_custom_figure
+                )
+            )
+    return context_menu.Menu(f"viz_view_{name}", f"{label} preset", items)
+
+
+def _animation_tile_menu() -> context_menu.Menu:
+    """The Animation tile's right-click menu: its Playback settings (speed,
+    trail), and the replay's video export."""
+    return context_menu.Menu(
+        "viz_view_animation",
+        "Animation",
+        [
+            context_menu.settings_item("settings", "Playback settings…", "animation"),
+            context_menu.Item("export", "Export video…", _export_video),
+        ],
+    )
+
+
+def _export_video() -> None:
+    """Start the replay and open Export, where its video is saved."""
+    from .constants import SUBTAB_EXPORT
+
+    start_animation()
+    context_menu.open_subtab(SUBTAB_EXPORT)
+
+
+def forget_custom_figure() -> None:
+    """Drop the hand-set figure 🛠️ Custom would bring back; the figure on
+    screen stays as it is."""
+    st.session_state.pop(_QUICK_VIEW_CUSTOM_STATE, None)
+
+
+def duplicate_design_preset(name: str) -> str | None:
+    """Save a copy of the ``name`` design as "<name> copy" (or "copy 2", …),
+    right after it in the list. Returns the copy's name."""
+    saved = design_presets()
+    if name not in saved:
+        return None
+
+    def named(suffix: str) -> str:
+        # Within the 60 characters a saved or renamed name keeps.
+        return name[: _DESIGN_NAME_CHARS - len(suffix)].rstrip() + suffix
+
+    copy, n = named(" copy"), 2
+    while copy in saved:
+        copy = named(f" copy {n}")
+        n += 1
+    out: dict[str, dict[str, Any]] = {}
+    for key, value in saved.items():
+        out[key] = value
+        if key == name:
+            out[copy] = deepcopy(value)
+    st.session_state[DESIGN_PRESETS_KEY] = out
+    return copy
+
+
+def design_row_key(name: str) -> str:
+    """The widget key of the *My presets* row of the design ``name``.
+
+    The browser finds a row by its ``st-key-`` class, which keeps only ASCII
+    letters, digits, ``_`` and ``-``, so the name itself can't be the key: "My
+    preset" and "My-preset", or two Hebrew names, would share a class and a
+    right click could act on the other one. A position can't be either: a pick
+    made while a delete or duplicate shifts the rows would land on a neighbour.
+    A digest of the name is a valid class, differs per name, and a stale pick
+    finds no menu instead of the wrong one.
+    """
+    digest = hashlib.sha256(name.encode()).hexdigest()[:16]
+    return f"{_DESIGN_ROW_PREFIX}{digest}"
+
+
+def _design_items(name: str) -> list[context_menu.Item | None]:
+    """What a saved design's right-click menu and its ⋯ offer, ``None`` a
+    divider."""
+    return [
+        # The preset on screen has nothing to apply.
+        None
+        if selected_design_name() == name
+        else context_menu.Item("apply", "Apply", partial(_apply_view_preset, name)),
+        context_menu.Item(
+            "update",
+            "Update with current settings…",
+            partial(_ask_replace_design, name),
+        ),
+        None,
+        context_menu.Item("rename", "Rename…", partial(_toggle_design_editor, name)),
+        context_menu.Item(
+            "duplicate", "Duplicate", partial(duplicate_design_preset, name)
+        ),
+        None,
+        context_menu.Item("delete", "Delete…", partial(_ask_delete_design, name)),
+    ]
+
+
+def _design_menu(name: str) -> context_menu.Menu:
+    """The right-click menu of the saved design ``name`` in *My presets*."""
+    return context_menu.Menu(design_row_key(name), name, _design_items(name))
 
 
 #: The rail's foldable sections, top to bottom.
@@ -2149,6 +2606,19 @@ def render_rail_fold_cookie(host: DeltaGenerator | ModuleType) -> None:
 
     with box:
         embed_html_iframe(rail_fold_cookie_script(folded_sections()), height=0)
+
+
+def _scroll_rail_to_customize(host: DeltaGenerator | ModuleType) -> None:
+    """Bring the rail's Customize section into view, once, after the Custom
+    dialog's *Show the settings*. The container is drawn every run, so the
+    script's coming and going moves nothing else in the rail."""
+    box = host.container(key="rail_scroll")
+    if not st.session_state.pop(_SHOW_CUSTOMIZE_KEY, False):
+        return
+    from scanpath_studio.html_embed import embed_html_iframe, scroll_to_section_script
+
+    with box:
+        embed_html_iframe(scroll_to_section_script("rail_customize_section"), height=0)
 
 
 def rail_fold_cookie_script(folded: Collection[str]) -> str:
@@ -2245,6 +2715,7 @@ def _render_view_controls(
         design == _CUSTOM_VIEW or design not in _VIEW_TILES
     )
     render_rail_fold_cookie(host)
+    _scroll_rail_to_customize(host)
     view_body = rail_section(
         host,
         "view",
@@ -2429,7 +2900,7 @@ def color_field_options(trial_fixations: pd.DataFrame) -> list[str]:
     # such as condition. Identity, geometry and raw word text stay out.
     fields += [
         col
-        for col in user_columns(trial_fixations)
+        for col in own_columns(trial_fixations)
         if col not in fields
         and col not in _COLOR_BY_EXCLUDED
         and (
@@ -2478,7 +2949,7 @@ def hover_field_options(
             "saccade_amplitude",
         ]
     )
-    available = user_columns(frame)
+    available = own_columns(frame)
     if words and {"x", "y", "height"} <= set(frame.columns):
         available.append("line_idx")  # geometry-derived in plots._word_label_hover
     result: list[str] = []
@@ -2525,12 +2996,17 @@ def _axis_clock_available(
 
 
 def numeric_field_options(
-    trial_fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None = None
+    trial_fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None = None,
+    words: pd.DataFrame | None = None,
 ) -> list[str]:
-    """Chart axes available across the fixations and recorded samples."""
+    """Chart axes available across the fixations and recorded samples.
+
+    ``words`` are the words the samples can be placed on, for the word-number
+    axis of samples recorded without fixations."""
     fields: list[str] = [
         col
-        for col in user_columns(trial_fixations)
+        for col in own_columns(trial_fixations)
         if col != charts.ELAPSED and pd.api.types.is_numeric_dtype(trial_fixations[col])
     ]
     if _axis_clock_available(trial_fixations, frame_fingerprint(trial_fixations)):
@@ -2547,6 +3023,10 @@ def numeric_field_options(
         # (`chart_axes.with_sample_index`), so the sample number is always an axis.
         if charts.SAMPLE_INDEX not in fields:
             fields.append(charts.SAMPLE_INDEX)
+        if charts.WORD_NUMBER not in fields and charts.placeable_on_words(
+            raw_gaze, words
+        ):
+            fields.append(charts.WORD_NUMBER)
     return fields
 
 
@@ -2564,12 +3044,17 @@ def highlight_column_options(words: pd.DataFrame | None) -> list[str]:
     """Boolean word columns offered in the 'Highlight words by' selector.
 
     The OneStop answer/distractor spans lead, followed by any other boolean
-    column in the words frame. Empty when there's nothing to highlight."""
+    column in the words frame, then the flagged and the tagged words while the
+    dataset has any. Empty when there's nothing to highlight."""
     if words is None or words.empty:
         return []
     cols = [c for c in _PREFERRED_HIGHLIGHT_FIELDS if c in words.columns]
-    for col in user_columns(words):
+    for col in own_columns(words):
         if col not in cols and pd.api.types.is_bool_dtype(words[col]):
+            cols.append(col)
+    annotated = annotated_with(WORDS)
+    for col, kind in ((FLAGGED_COLUMN, "flagged"), (TAGS_COLUMN, "tagged")):
+        if kind in annotated or col in words.columns:
             cols.append(col)
     return cols
 
@@ -2685,7 +3170,7 @@ def forget_color_range(state_key: str) -> None:
 
 
 def pin_word_heatmap_range(bounds: tuple[float, float]) -> None:
-    """Use the current word-box legend limits on subsequent readings. The rail's
+    """Use the current color bar's limits on subsequent readings. The rail's
     range and *Auto* are shadows of the setting, so they follow it."""
     st.session_state["global_heatmap_range"] = bounds
 
@@ -2814,6 +3299,49 @@ def _heatmap_bounds_for_rail(
     )
 
 
+def _smoothed_bounds_for_rail(
+    fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    samples: pd.DataFrame | None,
+    *,
+    counts: bool,
+) -> tuple[float, float] | None:
+    """0 to the peak of the Smoothed heatmap of one trial's ``fixations``,
+    ``words`` and shown raw gaze ``samples`` at the rail's blur, or ``None``
+    when it draws none."""
+    if fixations.empty:
+        return None
+    peak = _smoothed_peak_cached(
+        fixations,
+        words,
+        samples,
+        metric="counts" if counts else "duration_ms",
+        sigma_px=rail_settings.heatmap_sigma_px(st.session_state),
+        cache_key=tuple(
+            None if frame is None else frame_fingerprint(frame)
+            for frame in (fixations, words, samples)
+        ),
+    )
+    return None if peak is None else (0.0, peak)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _smoothed_peak_cached(
+    _fixations: pd.DataFrame,
+    _words: pd.DataFrame | None,
+    _samples: pd.DataFrame | None,
+    *,
+    metric: str,
+    sigma_px: float | None,
+    cache_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+) -> float | None:
+    from scanpath_studio.plots import smoothed_heatmap_peak
+
+    return smoothed_heatmap_peak(
+        _fixations, _words, _samples, metric=metric, sigma_px=sigma_px
+    )
+
+
 def _cheap_heatmap_bounds(
     fixations: pd.DataFrame | None, *, counts: bool = False
 ) -> tuple[float, float] | None:
@@ -2864,8 +3392,14 @@ def _render_color_range(
     slider_format: str = "%d",
     number_format: str = "%d",
     step: float = 1.0,
+    auto_text: str | None = None,
+    distinct_ends: bool = False,
 ) -> None:
     """*Auto* checkbox + the ``[lo, hi]``-bounded range slider, in ``host``.
+
+    ``auto_text`` says what *Auto* does, on the row's tooltip; a colour
+    range's by default. ``distinct_ends`` ignores an edit that brings the two
+    ends together, which an axis range can't draw.
 
     ``slider_format`` labels the handles, e.g. ``"%d ms"`` for a range in ms;
     the number boxes beside it keep a bare number.
@@ -2908,7 +3442,9 @@ def _render_color_range(
 
     def _commit_view(view: object) -> None:
         if isinstance(view, (tuple, list)) and len(view) == 2:
-            ss[state_key] = (float(min(view)), float(max(view)))
+            lo, hi = float(min(view)), float(max(view))
+            if not (distinct_ends and lo == hi):
+                ss[state_key] = (lo, hi)
 
     def _toggle_auto() -> None:
         if shadow_key_missing(auto_key):
@@ -2918,7 +3454,7 @@ def _render_color_range(
         else:
             _commit_view(shown)
 
-    auto_text = (
+    auto_text = auto_text or (
         "Auto (default): the range fits each trial's values; in Compare, A and "
         "B share one range. Off: the same range applies to every trial. Dragging "
         "the range turns Auto off."
@@ -2951,6 +3487,18 @@ def _render_color_range(
         number_bounds=(None, None),
         value=shown,
     )
+
+
+def _colorscale_label(name: str) -> str:
+    """``Turbo (rainbow)``: a scale's name, tagged when it doesn't suit amounts."""
+    note = COLORSCALE_NOTES.get(name)
+    return f"{name} ({note[0]})" if note else name
+
+
+def _colorscale_caution(host: DeltaGenerator, name: str | None) -> None:
+    """Under a scale's menu: why the picked one doesn't suit amounts, if so."""
+    if name in COLORSCALE_NOTES:
+        host.caption(f":material/warning: {COLORSCALE_NOTES[name][1]}")
 
 
 def _colorscale_picker(
@@ -2986,6 +3534,7 @@ def _colorscale_picker(
         COLORSCALES,
         key=pick_key,
         index=COLORSCALES.index(displayed),
+        format_func=_colorscale_label,
         on_change=apply_scale,
         disabled=disabled,
         help=help_text,
@@ -3000,6 +3549,7 @@ def _colorscale_picker(
             'style="height:0.35rem;border-radius:2px;border:1px solid #80808066;'
             f'background:linear-gradient(to right,{stops})"></div>'
         )
+        _colorscale_caution(host, shown)
 
 
 #: The help on the duration-scale rows — shared with nothing else, but long
@@ -3500,8 +4050,9 @@ def _render_compare_saccade_styles() -> None:
 
 
 def _render_heatmap_blur_row(
-    fixations: pd.DataFrame | None,
+    fixations: pd.DataFrame,
     words: pd.DataFrame | None,
+    samples: pd.DataFrame | None,
     *,
     disabled: bool,
     reason: str | None,
@@ -3509,16 +4060,17 @@ def _render_heatmap_blur_row(
     """``Blur | ☑ Auto | σ px``: the Smoothed heatmap's Gaussian σ.
 
     The box always shows the σ in use: on Auto, the one the figure computes
-    from this trial (`plots.interpolated_sigma_px`, greyed); off, the fixed
-    one, ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's
-    value is never written over the user's own."""
-    from scanpath_studio.plots import compute_axis_ranges, interpolated_sigma_px
+    from this trial's ``fixations``, ``words`` and shown raw gaze ``samples``
+    (`plots.interpolated_sigma_px`, greyed); off, the fixed one,
+    ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's value is
+    never written over the user's own."""
+    from scanpath_studio.plots import heatmap_data_extent, interpolated_sigma_px
 
     auto, rest = current_form().check(
         "Blur",
         gated_help(
             "Smoothed only: the Gaussian blur's σ, in px. Auto: 2% of the "
-            "larger span of fixations and word boxes, at least 8 px.",
+            "larger span of fixations, word boxes and shown raw gaze, at least 8 px.",
             reason,
         ),
         label="Auto",
@@ -3528,26 +4080,12 @@ def _render_heatmap_blur_row(
     )
     view_key = "_heatmap_sigma_view"
     if auto:
-        trial_words = (
-            _trial_rows(words, fixations)
-            if words is not None and fixations is not None
-            else None
-        )
-        *_, x_min, x_max, y_min, y_max = compute_axis_ranges(
-            1,
-            1,
-            (fixations, "x", "y"),
-            word_frames=[] if trial_words is None else [trial_words],
-        )
-        # The ranges are all known or all None.
-        shown = (
-            interpolated_sigma_px(x_max - x_min, y_max - y_min)
-            if x_min is not None
-            and x_max is not None
-            and y_min is not None
-            and y_max is not None
-            else DEFAULT_HEATMAP_SIGMA_PX
-        )
+        extent = heatmap_data_extent(fixations, words, samples)
+        if extent is None:
+            shown = DEFAULT_HEATMAP_SIGMA_PX
+        else:
+            x_min, x_max, y_min, y_max = extent
+            shown = interpolated_sigma_px(x_max - x_min, y_max - y_min)
     else:
         shown = st.session_state.get(
             "global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX
@@ -3576,10 +4114,9 @@ def _render_heatmap_blur_row(
 
 def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> None:
     """One colour scale's bar: ``Color bar | ☑ Show | orientation``, then the
-    tick labels' angle and size — for ``bar`` ``"fixation"`` or ``"heatmap"``.
+    tick labels' angle and size — for ``bar``, one of the `COLOR_BARS`.
 
-    Each bar has its own keys, so the fixations' and the heatmap's can be styled
-    apart. ``disabled`` greys all four (the scale itself is idle) without
+    Each bar has its own keys, so they can be styled apart. ``disabled`` greys all four (the scale itself is idle) without
     touching a stored value."""
     form = current_form()
     shown, rest = form.check(
@@ -4098,6 +4635,7 @@ def render_compare_filters(
     status: DeltaGenerator | None = None,
     words: pd.DataFrame | None = None,
     slot: int = 1,
+    foreign: bool = False,
 ) -> None:
     """One later scanpath's tab of the Filters & highlights section: B's
     (``slot`` 1), C's (2) or D's (3).
@@ -4109,6 +4647,7 @@ def render_compare_filters(
     value rides the reading's own keys (``cmp{slot}_*`` —
     ``session_keys.compare_filter_state_keys`` — and its window,
     ``single_compare_fix_range`` for B), so the readings are filtered apart.
+    ``foreign`` is a reading from another dataset.
     """
     if host is None:
         return
@@ -4118,7 +4657,7 @@ def render_compare_filters(
     ss = st.session_state
     axes = ss.get("global_x_field", "x"), ss.get("global_y_field", "y")
     chart = not mode.animates and axes != ("x", "y")
-    drawable = not chart or charts.drawable_fixations(axes, compare_fixations)
+    drawable = not chart or charts.drawable_fixations(axes, compare_fixations, words)
     markers = bool(ss.get("global_show_fixations", True)) and drawable
     lines = ss.get("global_show_saccades", True) and drawable
     window_active = (
@@ -4154,7 +4693,9 @@ def render_compare_filters(
                 available=_available_fixation_rules(
                     compare_fixations,
                     has_words=words is None or charts.has_word_boxes(words),
+                    foreign=foreign,
                 ),
+                foreign=foreign,
                 show_markers=markers,
                 disabled=not (markers or ((mode.animates or chart) and lines)),
             )
@@ -4420,7 +4961,7 @@ def _seed_viz_state(
     # One flat colour by default — see `color_field_options`.
     seed_default("global_color_by", UNIFORM_COLOR_FIELD)
 
-    numeric_fields = numeric_field_options(trial_fixations, raw_gaze)
+    numeric_fields = numeric_field_options(trial_fixations, raw_gaze, words)
     if numeric_fields:
         ss = st.session_state
         axes = (ss.get("global_x_field"), ss.get("global_y_field"))
@@ -4560,15 +5101,7 @@ def _legends_drawn(
         != "relative",
         "highlight": not chart_axes
         and bool(ss.get("global_highlight_column"))
-        and bool(ss.get("global_show_stimulus", True))
-        and (
-            (
-                ss.get("global_critical_span_style", "None")
-                in ("Mark text", "Underline")
-                and bool(ss.get("global_show_word_labels", True))
-            )
-            or (ss.get("global_critical_span_style") == "Mark border")
-        ),
+        and word_highlight_drawn(ss),
     }
     return [kind for kind in LEGEND_KINDS if kinds[kind]]
 
@@ -4587,44 +5120,6 @@ _LEGEND_ROW_HELP = {
 #: colour the figure is drawn on (a preset's, or the custom one), so picking a
 #: colour in it simply applies it; only that pick writes the two wire keys.
 _BG_SWATCH_KEY = "rail_bg_swatch"
-
-
-def shadow_widget_key(name: str, value: object, *, seed: bool = True) -> str:
-    """The key a shadow widget showing ``value`` is drawn under.
-
-    A shadow shows a value derived from wire keys it does not own, and writes
-    them only from its own ``on_change``. Inside a popover a browser
-    that once showed the widget keeps sending back the value it last showed, so
-    a shadow re-seeded under one fixed key could take that stale value for a
-    pick and write it back over a change made elsewhere (a link, a settings
-    file, a design, another dataset). So, like the fixation window's slider,
-    the widget moves to a fresh key whenever ``value`` changed without it: a
-    widget the browser has never seen has nothing old to send back. Returns
-    the key to draw under; its value is already ``value``.
-
-    ``seed=False`` leaves the fresh key out of session state, and the caller
-    passes ``value`` as the widget's own ``value=`` / ``index=``. Prefer it: a
-    widget made inside a *closed* popover never receives a value set through
-    session state, so the browser mounts it at its built-in default — a colour
-    picker's ``#000000`` — and sends that back on the next rerun as if picked
-    (the background turning black on a dataset switch). A widget's own default
-    is in the element itself, so it mounts right whenever it is opened."""
-    ss = st.session_state
-    gen_key = f"_{name}_gen"
-    generation = int(ss.get(gen_key) or 0)
-    widget_key = f"_{name}__w{generation}"
-    # Streamlit removes the widget when its menu closes. Keep its last shown
-    # value so reopening an unchanged menu can reuse its browser identity.
-    last_values = ss.setdefault("_shadow_display_values", {})
-    if not generation or ss.get(widget_key, last_values.get(name)) != value:
-        ss.pop(widget_key, None)
-        generation += 1
-        ss[gen_key] = generation
-        widget_key = f"_{name}__w{generation}"
-    last_values[name] = value
-    if seed and widget_key not in ss:
-        ss[widget_key] = value
-    return widget_key
 
 
 def _hover_fields_picker(
@@ -4803,8 +5298,12 @@ def corpus_style_controls(
             st.selectbox,
             "Heatmap color scale",
             options=COLORSCALES,
+            format_func=_colorscale_label,
             key="global_heatmap_colorscale",
             help="Used by word matrices and stimulus heatmaps.",
+        )
+        _colorscale_caution(
+            style_panel, st.session_state.get("global_heatmap_colorscale")
         )
         if canvas_renderer is not None:
             canvas_renderer(style_panel)
@@ -4873,6 +5372,51 @@ def _details_drawn(menu: PopoverContainer, section: ExpanderContainer) -> bool:
     return bool(menu.open or section.open)
 
 
+#: Each layer row of the rail: its settings menu's slug, its name, and the
+#: ``global_show_*`` switch it carries, top to bottom.
+RAIL_LAYERS = (
+    ("fix", "Fixations", "global_show_fixations"),
+    ("sac", "Saccades", "global_show_saccades"),
+    ("stim", "Stimulus", "global_show_stimulus"),
+    ("boxes", "Word boxes", "global_show_words"),
+    ("heatmap", "Heatmap", "global_show_heatmap"),
+    ("rawgaze", "Raw gaze", "global_show_raw_gaze"),
+)
+#: Whether each layer switch (by key) is greyed on this run, for the menus
+#: that switch layers from elsewhere (the figure's, the layer rows').
+LAYER_GATES_KEY = "_rail_layer_gates"
+#: The right-click menus of the layer rows.
+LAYER_MENU_KEY = "context_menu_layers"
+
+
+def layer_live(visibility_key: str) -> bool:
+    """Whether the rail lets the ``visibility_key`` layer be switched now."""
+    gates = st.session_state.get(LAYER_GATES_KEY) or {}
+    return visibility_key in gates and not gates[visibility_key]
+
+
+def show_only_layer(visibility_key: str) -> None:
+    """Switch on the ``visibility_key`` layer and every other live one off."""
+    state = st.session_state
+    for _slug, _label, key in RAIL_LAYERS:
+        if key == visibility_key or layer_live(key):
+            state[key] = key == visibility_key
+
+
+def _layer_menu(slug: str, label: str, visibility_key: str) -> context_menu.Menu:
+    """The right-click menu of one layer row."""
+    items: list[context_menu.Item | None] = [
+        context_menu.settings_item("settings", f"{label} settings…", slug)
+    ]
+    if layer_live(visibility_key):
+        items.append(
+            context_menu.Item(
+                "only", f"Show only {label}", partial(show_only_layer, visibility_key)
+            )
+        )
+    return context_menu.Menu(f"plot_layer_{slug}", label, items)
+
+
 def _layer_row(
     host: DeltaGenerator,
     label: str,
@@ -4886,6 +5430,8 @@ def _layer_row(
     on_change: Callable[[], None] | None = None,
 ) -> tuple[bool, PopoverContainer]:
     """Open a layer's settings by name, or change visibility with its switch."""
+    gates = st.session_state.setdefault(LAYER_GATES_KEY, {})
+    gates[visibility_key] = disabled
     row = host.container(
         horizontal=True,
         wrap=False,
@@ -4974,9 +5520,10 @@ _PLOT_HISTORY = "_plot_edit_history"
 
 
 def _plot_history_owner(session: MutableMapping[Any, Any]) -> str:
+    from .data_source import current_dataset_token
     from .dataset_identity import dataset_share_id
 
-    token = cast("str", session.get("data_source_choice", ""))
+    token = current_dataset_token(session) or ""
     return dataset_share_id(session, token) or token
 
 
@@ -5085,10 +5632,38 @@ def _restore_history_design(design: Design) -> None:
             ss.pop(key, None)
 
 
+HISTORY_MENU_KEY = "context_menu_history"
+#: How many steps back (or forward) the Undo and Redo menus list.
+_HISTORY_MENU_STEPS = 10
+
+
+def _jump_plot_history(steps: int, *, redo: bool) -> None:
+    """Undo (or redo) ``steps`` plot changes at once."""
+    for _ in range(steps):
+        _step_plot_history(redo=redo)
+
+
+def _history_menu(action: str, stack: Sequence[Edit]) -> context_menu.Menu:
+    """The Undo or Redo button's right-click menu: its last steps, newest
+    first, each going back (or forward) to just before that change."""
+    redo = action == "Redo"
+    shown = list(reversed(stack))[:_HISTORY_MENU_STEPS]
+    items: list[context_menu.Item | None] = [
+        context_menu.Item(
+            f"{action.lower()}_{count}",
+            edit.action_label(redo=redo) + (f" · {count} steps" if count > 1 else ""),
+            partial(_jump_plot_history, count, redo=redo),
+        )
+        for count, edit in enumerate(shown, start=1)
+    ]
+    return context_menu.Menu(f"viz_{action.lower()}", f"{action} history", items)
+
+
 def render_viz_reset(host: DeltaGenerator) -> None:
     """Undo, redo, or reset the plot from the foot of the rail."""
     history = _record_plot_edit()
     row = host.container(horizontal=True, gap="xsmall", key="plot_history_actions")
+    menus: list[context_menu.Menu] = []
     for action, stack in (("Undo", history.past), ("Redo", history.future)):
         label = stack[-1].action_label(redo=action == "Redo") if stack else action
         row.button(
@@ -5101,6 +5676,9 @@ def render_viz_reset(host: DeltaGenerator) -> None:
             on_click=_step_plot_history,
             kwargs={"redo": action == "Redo"},
         )
+        if len(stack) > 1:
+            menus.append(_history_menu(action, stack))
+    context_menu.render(host, menus, key=HISTORY_MENU_KEY)
     row.button(
         f"{ICONS['reset']} Reset",
         key="reset_viz_settings_btn",
@@ -5520,6 +6098,7 @@ class _RailFacts:
     secondary: Mapping[str, Any]
     b_fix: pd.DataFrame | None
     b_samples: pd.DataFrame | None
+    b_words: pd.DataFrame | None
     #: A or B has fixations; A, or B in Compare, has raw gaze on the trial
     #: shown; the reading has a stimulus image.
     has_fixations: bool
@@ -5556,6 +6135,11 @@ class _RailFacts:
             if self.fix_range_fixations is not None
             else self.trial_fixations
         )
+
+    @property
+    def reading_words(self) -> pd.DataFrame | None:
+        """The words of A's reading, or the words of every trial shown."""
+        return self.trial_words if self.trial_words is not None else self.words
 
     @property
     def has_markers(self) -> bool:
@@ -5647,12 +6231,27 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
         and facts.has_raw_gaze
         and not (
             charts.drawable_raw_samples(
-                facts.fields, facts.trial_samples, facts.primary_fix
+                facts.fields,
+                facts.trial_samples,
+                facts.primary_fix,
+                facts.reading_words,
             )
-            or charts.drawable_raw_samples(facts.fields, facts.b_samples, facts.b_fix)
+            or charts.drawable_raw_samples(
+                facts.fields, facts.b_samples, facts.b_fix, facts.b_words
+            )
         )
     )
     return _RawGazeGate(bool(raw_disabled), raw_reason, bool(raw_axis_off))
+
+
+def replay_draws_events() -> bool:
+    """Whether a replay would draw anything timed by the fixations."""
+    ss = st.session_state
+    return bool(
+        ss.get("global_show_fixations", True)
+        or ss.get("global_show_saccades", True)
+        or _word_replay_on()
+    )
 
 
 def _word_replay_on() -> bool:
@@ -5792,6 +6391,11 @@ def _draw_layer_rows(
             else f"{ICONS['warning']} No raw gaze samples to show.",
             raw.reason,
         ),
+    )
+    context_menu.render(
+        layers,
+        [_layer_menu(*layer) for layer in RAIL_LAYERS],
+        key=LAYER_MENU_KEY,
     )
     return _LayerRows(
         _Layer(show_fix, fix_grp),
@@ -6351,10 +6955,13 @@ def _draw_fixation_filters(
             comparing=facts.mode.compares,
             show_markers=show_markers,
             secondary_available=_available_fixation_rules(
-                facts.b_fix, has_words=facts.b_has_words
+                facts.b_fix,
+                has_words=facts.b_has_words,
+                foreign=bool(facts.secondary.get("dataset")),
             )
             if rows.fix.shown and facts.secondary_markers
             else None,
+            selection_gate=_selection_gate(facts),
         )
 
 
@@ -6788,7 +7395,11 @@ def _draw_word_highlight_rows(
     if facts.highlight_options:
         highlight_labels = cn.active(st.session_state, "words").option_labels(
             facts.highlight_options
-        )
+        ) | {
+            column: name.capitalize()
+            for column, name in ANNOTATED_WORDS.items()
+            if column in facts.highlight_options
+        }
         # Nothing is seeded outside the demo, and an unseeded
         # selectbox would otherwise pick its first option itself.
         unseeded: dict[str, Any] = (
@@ -6806,6 +7417,12 @@ def _draw_word_highlight_rows(
             placeholder="Choose a column",
             **unseeded,
         )
+        if st.session_state.get("global_highlight_column") == TAGS_COLUMN:
+            _tag_picker(
+                form.sub("Tags", "Mark the words with one of these tags, or any tag."),
+                HIGHLIGHT_TAGS,
+                disabled=span_off_disabled,
+            )
     style_help = (
         "**Mark text** colors the span's words (needs **Text** on). "
         "**Mark border** outlines the span. **Underline** draws a line beneath each marked word in its text color (needs **Text** on)."
@@ -6843,17 +7460,43 @@ def _draw_word_highlight_rows(
             disabled=span_off_disabled or not show_labels,
             label_visibility="collapsed",
         )
+    _draw_selected_word_rows(form, facts)
     _draw_phrase_rows(facts.trial_words, span_on=span_on)
+
+
+def _draw_selected_word_rows(form: Form, facts: _RailFacts) -> None:
+    """How the words picked by hand are marked."""
+    gate = _selection_gate(facts)
+    disabled, _ = form.grey(gate is not None or not facts.primary_words, None)
+    style_col, color_col = form.row(
+        "Selected",
+        gated_help("The words you pick in the figure or the data panel.", gate),
+        split=(0.75, 0.25),
+    )
+    edit_model(
+        style_col.selectbox,
+        "Selected word style",
+        options=list(SELECTED_WORD_STYLES),
+        key="global_selected_word_style",
+        disabled=disabled,
+        label_visibility="collapsed",
+    )
+    edit_model(
+        color_col.color_picker,
+        "Selected word color",
+        key="global_selected_word_color",
+        disabled=disabled,
+        label_visibility="collapsed",
+    )
 
 
 def _draw_phrase_rows(words: pd.DataFrame | None, *, span_on: bool) -> None:
     """Use the same per-word mask as the plot, scoped to the visible passage."""
     if words is not None and not words.empty:
         column = st.session_state.get("global_highlight_column")
-        if span_on and column in words:
-            rows = (
-                display_mask(words[column]).to_numpy(dtype=bool).nonzero()[0].tolist()
-            )
+        marked = highlighted_words(words, column, st.session_state.get(HIGHLIGHT_TAGS))
+        if span_on and marked is not None:
+            rows = marked.to_numpy(dtype=bool).nonzero()[0].tolist()
             st.button(
                 "Select highlighted AOIs",
                 on_click=select_aois,
@@ -6864,10 +7507,22 @@ def _draw_phrase_rows(words: pd.DataFrame | None, *, span_on: bool) -> None:
         render_phrase(words, select_aois, in_rail=True)
 
 
+def _replace_uploaded_image(target: ImageTarget | None) -> None:
+    """A file and navigation can arrive together. Use the uploader's original target."""
+    _uploaded_image_data_uri(
+        st.session_state.get("global_stimulus_image_upload"), target
+    )
+
+
 def _draw_stimulus_image_rows(form: Form, facts: _RailFacts, layer: _Layer) -> None:
     """Stimulus image: the Image switch, the upload, and the image's placement."""
     uploaded_img = st.session_state.get("global_stimulus_image_upload")
-    upload_uri = _uploaded_image_data_uri(uploaded_img)
+    target = (
+        image_target() if uploaded_img is not None or _menu_drawn(layer.menu) else None
+    )
+    _uploaded_image_data_uri(uploaded_img, target)
+    replacement = uploaded_stimulus()
+    upload_uri = replacement[1] if replacement and replacement[0] == target else None
     st.session_state["_stimulus_image_upload_uri"] = upload_uri
     can_show_image = facts.has_stimulus_image or upload_uri is not None
     toggle_slot = st.container()
@@ -6890,17 +7545,28 @@ def _draw_stimulus_image_rows(form: Form, facts: _RailFacts, layer: _Layer) -> N
     if _menu_drawn(layer.menu) or uploaded_img is not None:
         form.sub(
             "File",
-            "Upload a screenshot of the reading screen. It replaces "
-            "the dataset's image and is stretched to fill the monitor; use "
-            "Offset and Scale to align it. Not included in Share links.",
+            "Upload a screenshot for this reader, trial and screen. It replaces "
+            "the dataset's image here and in the export bundle. Use Offset and "
+            "Scale to align it. Share links leave the file out.",
         ).file_uploader(
             "Upload a stimulus image",
             type=["png", "jpg", "jpeg", "gif", "webp"],
             key="global_stimulus_image_upload",
+            on_change=_replace_uploaded_image,
+            args=(target,),
             disabled=facts.chart_axes or not layer.shown,
             max_upload_size=upload_limit_mb(),
             label_visibility="collapsed",
         )
+    if _menu_drawn(layer.menu):
+        if uploaded_img is not None and upload_uri is None:
+            st.caption(
+                "The uploaded file belongs to another reading or screen. Choose a file here to replace that upload."
+            )
+        elif not can_show_image and st.session_state.get("global_show_stimulus_image"):
+            st.caption(
+                "No readable stimulus image for this screen. Upload a screenshot or check the dataset’s image folder."
+            )
     # The placement rows need an image to place: with none loaded they
     # could never come alive, so they wait for one rather than sit greyed.
     # Loaded but switched off, they grey.
@@ -7081,8 +7747,8 @@ def _draw_heatmap_measure_rows(
     has_positions = charts.drawable_fixations(("x", "y"), facts.primary_fix)
     style_text = gated_help(
         "Word boxes: color each word box by its fixations. Smoothed: "
-        "the fixations blurred with a Gaussian (see Blur), scaled to the "
-        "figure's peak. Compare always uses word boxes.",
+        "each fixation spread out with a Gaussian (see Blur). Compare always "
+        "uses word boxes.",
         "Comparison heatmaps use split word boxes."
         if facts.mode.compares
         else gate.reason,
@@ -7140,13 +7806,19 @@ def _draw_heatmap_opacity_row(
     )
 
 
+def _drawn_samples(facts: _RailFacts) -> pd.DataFrame | None:
+    """The raw gaze the static figure draws, while its layer is on."""
+    return facts.trial_samples if st.session_state.get("global_show_raw_gaze") else None
+
+
 def _draw_heatmap_scale_rows(
     form: Form, facts: _RailFacts, gate: _HeatmapGate, picks: _HeatmapPicks
 ) -> None:
     """Smoothing and scale: the blur, and linear or log scaling."""
     _render_heatmap_blur_row(
-        facts.trial_fixations,
-        facts.words,
+        facts.primary_fix,
+        facts.trial_words,
+        _drawn_samples(facts),
         disabled=gate.disabled
         or facts.mode.compares
         or not picks.has_positions
@@ -7156,8 +7828,8 @@ def _draw_heatmap_scale_rows(
         else gate.reason,
     )
     norm_text = gated_help(
-        "Linear: color follows the value. Log: color follows log(1 + "
-        "value), so a few high values don't wash out the rest.",
+        "Linear: color follows the value. Log: color follows its logarithm, so a "
+        "few high values don't wash out the rest.",
         gate.reason,
     )
     norm_disabled, norm_help = form.grey(gate.disabled, norm_text)
@@ -7184,34 +7856,45 @@ def _draw_heatmap_range_rows(
     *,
     shown: bool,
 ) -> None:
-    """The heatmap's colour range, bounded by what a word box maps. ``shown``:
-    the Heatmap layer is on."""
-    # Bounded by what a word box maps — its summed dwell —
-    # not by the longest single fixation, which refixations exceed.
-    # The dwell groupby runs only while the heatmap is shown; switched off,
-    # the greyed range is drawn from the single-fixation span instead.
+    """The heatmap's colour range, bounded by what a word box maps, or by the
+    Smoothed heatmap's peak. ``shown``: the Heatmap layer is on."""
+    # A word box maps its summed dwell, which refixations take past the longest
+    # single fixation, and neighbouring fixations add up in a Smoothed heatmap.
+    # Both are worked out only while the heatmap is shown; switched off, the
+    # greyed range is drawn from the single-fixation span instead.
     counts = picks.metric == "counts" or picks.untimed
-    heat_bounds = (
-        _heatmap_bounds_for_rail(facts.trial_fixations, facts.words, counts=counts)
-        if shown
-        else _cheap_heatmap_bounds(facts.trial_fixations, counts=counts)
+    smoothed = (
+        picks.style == "Smoothed" and picks.has_positions and not facts.mode.compares
     )
+    if not shown:
+        heat_bounds = _cheap_heatmap_bounds(facts.trial_fixations, counts=counts)
+    elif smoothed:
+        # Its own trial's, as the figure draws it: the pool's readings would
+        # add up to one heatmap.
+        heat_bounds = _smoothed_bounds_for_rail(
+            facts.primary_fix, facts.trial_words, _drawn_samples(facts), counts=counts
+        )
+    else:
+        heat_bounds = _heatmap_bounds_for_rail(
+            facts.trial_fixations, facts.words, counts=counts
+        )
     if heat_bounds is not None:
         # The scale starts at 0 (an empty word), as the figure's auto does.
         hmin = 0.0
         hmax = float(math.ceil(heat_bounds[1]))
         hmax_eff = hmax if hmax > hmin else hmin + 1.0
-        range_text = ("Fixations per word" if counts else "Word dwell time (ms)") + (
-            " at the two ends of the color scale. Auto runs from 0 to the "
-            "trial's highest value. You can type values beyond the slider's "
+        measure = "Fixations per word" if counts else "Word dwell time (ms)"
+        if smoothed:
+            measure = (
+                "Smoothed fixation count" if counts else "Smoothed dwell time (ms)"
+            )
+        range_text = (
+            f"{measure} at the two ends of the color scale. Auto runs from 0 to "
+            "the trial's highest value. You can type values beyond the slider's "
             "range."
         )
-        # The smoothed styles scale their density to their own
-        # peak, so a range does nothing there — greyed, and kept for Word
-        # boxes. Compare always draws word boxes, so it applies again.
-        self_scaled = (
-            not facts.mode.compares and picks.style in SELF_SCALED_HEATMAP_STYLES
-        )
+        # A smoothed count is a sum of parts of fixations, often a small one.
+        parts = smoothed and counts
         # Auto (per trial, like the API) until a range is chosen.
         _render_color_range(
             form.sub("Range", range_text),
@@ -7219,16 +7902,12 @@ def _draw_heatmap_range_rows(
             "global_heatmap_range",
             hmin,
             hmax_eff,
-            disabled=gate.disabled or self_scaled,
-            reason=gate.reason
-            or (
-                f"{ICONS['warning']} **{picks.style}** is scaled to each "
-                "figure's peak, so the range has no effect."
-                if self_scaled
-                else ""
-            ),
+            disabled=gate.disabled,
+            reason=gate.reason,
             help=range_text,
-            slider_format="%d" if counts else "%d ms",
+            slider_format="%.1f" if parts else "%d" if counts else "%d ms",
+            number_format="%.1f" if parts else "%d",
+            step=0.1 if parts else 1.0,
         )
 
     elif (
@@ -7255,11 +7934,12 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
         popover_rows("rawgaze") as form,
     ):
         primary = st.container()
-        sample_color = (
-            detail_section("Sample color", key="plot_detail_raw_color")
-            if not facts.mode.compares
-            else None
-        )
+        sample_color = gaze_bar = None
+        if not facts.mode.compares:
+            sample_color = detail_section("Sample color", key="plot_detail_raw_color")
+            gaze_bar = detail_section(
+                "Color bar", key="plot_detail_raw_bar", track=True
+            )
         if _menu_drawn(layer.menu):
             with primary:
                 size_help = "Diameter of each raw-gaze sample dot, in px."
@@ -7299,6 +7979,35 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
                 )
 
                 _draw_raw_gaze_color_rows(form, facts, gate, sample_color)
+            if gaze_bar is not None and _details_drawn(layer.menu, gaze_bar):
+                with gaze_bar:
+                    _draw_raw_gaze_bar_rows(facts, gate)
+
+
+def _raw_gaze_on_scale(facts: _RailFacts) -> bool:
+    """Whether the samples run along a colour scale: *By time*, on samples with
+    a clock or an order to run along."""
+    if st.session_state.get("global_raw_gaze_color_mode") == "One color":
+        return False
+    return facts.trial_samples is None or not {
+        "timestamp_ms",
+        "sample_index",
+    }.isdisjoint(facts.trial_samples)
+
+
+def _draw_raw_gaze_bar_rows(facts: _RailFacts, gate: _RawGazeGate) -> None:
+    """The samples' colour bar, greyed where it would show no scale, or one
+    that an axis shows already."""
+    fields = ("x", "y") if facts.mode.animates else facts.fields
+    if gate.disabled:
+        reason = gate.reason
+    elif not _raw_gaze_on_scale(facts):
+        reason = "Samples in one color have no color scale. Set Color to By time."
+    elif charts.ordered_axis(fields):
+        reason = "An axis of the plot already shows the samples' time or order."
+    else:
+        reason = ""
+    _render_colorbar_rows("raw_gaze", disabled=bool(reason), reason=reason or None)
 
 
 def _draw_raw_gaze_color_rows(
@@ -7321,28 +8030,45 @@ def _draw_raw_gaze_color_rows(
                         ("x", "y") if facts.mode.animates else facts.fields,
                         (facts.trial_samples, facts.b_samples)[idx],
                         (facts.primary_fix, facts.b_fix)[idx],
+                        (facts.reading_words, facts.b_words)[idx],
                     )
                 ),
             )
     else:
         with sample_color:
-            st.caption(
-                "A single reading colors samples by recorded time or, when it has no timestamps, by sample order."
-            )
-            color_text = gated_help(
-                "The flat color for samples that have neither timestamps nor sample order.",
+            mode_text = gated_help(
+                "By time: samples run along a color scale by recorded time, or by "
+                "sample order when they have no timestamps. One color: every "
+                "sample alike.",
                 gate.reason,
             )
-            color_disabled, color_help = form.grey(gate.disabled, color_text)
+            mode_disabled, mode_help = form.grey(gate.disabled, mode_text)
+            mode_col, swatch_col = split_row(form.sub("Color", mode_text), 0.6, 0.4)
             edit_model(
-                form.row("Fallback color", color_text)[0].color_picker,
+                mode_col.selectbox,
+                "Raw gaze color",
+                options=RAW_GAZE_COLOR_MODES,
+                key="global_raw_gaze_color_mode",
+                disabled=mode_disabled,
+                help=mode_help,
+                label_visibility="collapsed",
+            )
+            # Samples with neither a clock nor an order have no scale to run
+            # along, so they are drawn in this color in either mode.
+            on_scale = _raw_gaze_on_scale(facts)
+            color_disabled, color_help = form.grey(
+                gate.disabled,
+                gated_help(
+                    "The color of every sample in One color, and of samples with "
+                    "neither timestamps nor a sample order.",
+                    gate.reason,
+                ),
+            )
+            edit_model(
+                swatch_col.color_picker,
                 "Color",
                 key="global_raw_gaze_color",
-                disabled=color_disabled
-                or facts.trial_samples is None
-                or bool(
-                    {"timestamp_ms", "sample_index"}.intersection(facts.trial_samples)
-                ),
+                disabled=color_disabled or on_scale,
                 help=color_help,
                 label_visibility="collapsed",
             )
@@ -7431,7 +8157,8 @@ def _draw_screen_menu(
     with menu, popover_rows("screen"):
         if facts.chart_axes:
             st.caption(
-                "To crop the screen or draw a border, choose **Screen X and Y** under **Axes**."
+                "To crop the screen, set an axis range or draw a border, choose "
+                "**Screen X and Y** under **Axes**."
             )
         # The box reads "crop", the wire key "fit to monitor" — its inverse. The
         # box is a shadow re-seeded from the key every run, so links, configs and
@@ -7456,6 +8183,7 @@ def _draw_screen_menu(
                 chart_reason,
             ),
         )
+        _draw_axis_limit_rows(facts, chart_reason)
         frame_shown = edit_model(
             st.checkbox,
             "Show plot border",
@@ -7496,6 +8224,62 @@ def _draw_screen_menu(
     return screen_rows
 
 
+def _draw_axis_limit_rows(facts: _RailFacts, chart_reason: str) -> None:
+    """*Axis range*: each screen axis's own limits, or Auto (the full
+    screen or the crop to the data). The title has a line of its own, so each
+    axis's row has the popover's width for its range and its two ends."""
+    form = current_form()
+    ss = st.session_state
+    auto_text = (
+        "Auto (default): the axis follows Crop to data, showing the whole "
+        "screen or the data with its margin. Off: the axis shows exactly this "
+        "range, in screen pixels, on every trial. Dragging the range or typing "
+        "an end turns Auto off."
+    )
+    form.heading(
+        "Axis range (px)",
+        gated_help(
+            "Set the part of the screen each axis shows yourself, instead of "
+            "following Crop to data.",
+            chart_reason if facts.chart_axes else None,
+        ),
+    )
+    for axis, extent, help_text in (
+        (
+            "x",
+            ss.get("global_canvas_width"),
+            "The part of the screen to show, left to right, in pixels.",
+        ),
+        (
+            "y",
+            ss.get("global_canvas_height"),
+            "The part of the screen to show, top to bottom, in pixels.",
+        ),
+    ):
+        # The slider spans the screen; the boxes take any end, past it too.
+        size = (
+            float(extent)
+            if isinstance(extent, (int, float))
+            and not isinstance(extent, bool)
+            and extent > 0
+            else 1000.0
+        )
+        caption, field = split_row(st.container(), 0.6, 9.4)
+        row_label(caption, axis.upper(), form.grey(False, help_text)[1], muted=True)
+        _render_color_range(
+            field,
+            f"{axis.upper()} axis range",
+            f"global_{axis}_range",
+            0.0,
+            size,
+            disabled=facts.chart_axes,
+            reason=chart_reason,
+            help=help_text,
+            auto_text=auto_text,
+            distinct_ends=True,
+        )
+
+
 def _axis_presets(
     facts: _RailFacts,
 ) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str]], bool]:
@@ -7517,8 +8301,13 @@ def _axis_presets(
             ("y", "Vertical gaze position"),
             ("pupil_area", "Pupil area"),
             ("pupil_diameter", "Pupil diameter"),
+            (charts.WORD_NUMBER, "Word number"),
         ):
-            if field in samples:
+            if (
+                charts.placeable_on_words(samples, facts.reading_words)
+                if field == charts.WORD_NUMBER
+                else field in samples
+            ):
                 sample_presets[f"{label} {along}"] = (clock, field)
     presets.update(sample_presets)
     return presets, sample_presets, has_sample_time
@@ -7535,7 +8324,7 @@ def _reading_fields(facts: _RailFacts, *, has_sample_time: bool) -> set[str]:
     }
     if facts.mode.compares and facts.b_fix is not None:
         reading_fields.intersection_update(
-            numeric_field_options(facts.b_fix, facts.b_samples)
+            numeric_field_options(facts.b_fix, facts.b_samples, facts.b_words)
         )
         if facts.secondary.get("dataset"):
             reading_fields.intersection_update(charts.COMPARISON_FIELDS)
@@ -7603,6 +8392,49 @@ def _draw_axes_tab(axes: DeltaGenerator, facts: _RailFacts, *, raw_shown: bool) 
             axis_gate=(axis_disabled, axis_help),
             preset=current,
         )
+        if note := _placed_on_words_note(facts, raw_shown=raw_shown):
+            st.caption(note)
+    _draw_axis_text_popover(
+        _plot_menu(
+            axes, "Titles and ticks", icon=ICONS["labels"], slug="axis_text", lazy=True
+        ),
+        facts,
+    )
+
+
+def _placed_on_words_note(facts: _RailFacts, *, raw_shown: bool) -> str:
+    """What a word-number axis puts on words by position rather than by the
+    data's own answer; ``""`` when that is nothing."""
+    if not facts.chart_axes or charts.WORD_NUMBER not in facts.fields:
+        return ""
+    fixations = st.session_state.get("global_show_fixations", True) and any(
+        drawn and rows is not None and charts.fixations_need_words(rows, words)
+        for drawn, rows, words in (
+            (facts.primary_markers, facts.primary_fix, facts.reading_words),
+            (facts.secondary_markers, facts.b_fix, facts.b_words),
+        )
+    )
+    samples = raw_shown and any(
+        charts.raw_axes_available(facts.fields, rows, words)
+        for rows, words in (
+            (facts.trial_samples, facts.reading_words),
+            (facts.b_samples, facts.b_words),
+        )
+    )
+    placed = [
+        name
+        for name, shown in (
+            ("fixation without a Word ID", fixations),
+            ("gaze sample", samples),
+        )
+        if shown
+    ]
+    if not placed:
+        return ""
+    return (
+        f"Each {' and each '.join(placed)} is on the word whose box it falls in. "
+        "Those outside every word box are not drawn."
+    )
 
 
 def _draw_axis_field_rows(
@@ -7671,6 +8503,139 @@ def _draw_axis_field_rows(
         )
 
 
+def _chart_extent(facts: _RailFacts, field: str) -> tuple[float, float]:
+    """The span of ``field`` over the reading's fixations, or its samples for
+    a sample field, for a chart axis's range slider; ``(0, 1)`` when nothing
+    has it."""
+    on_fixations = not facts.trial_fixations.empty and (
+        field == charts.ELAPSED or field in facts.trial_fixations
+    )
+    fixations, samples = charts.comparison_coordinates(
+        facts.trial_fixations,
+        None if on_fixations else facts.trial_samples,
+        (field, field),
+        facts.reading_words,
+    )
+    frame = fixations if on_fixations else samples
+    if frame is None or field not in frame:
+        return (0.0, 1.0)
+    values = pd.to_numeric(frame[field], errors="coerce").to_numpy(dtype=float)
+    values = values[np.isfinite(values)]
+    if not len(values):
+        return (0.0, 1.0)
+    lo, hi = float(math.floor(values.min())), float(math.ceil(values.max()))
+    return (lo, hi if hi > lo else lo + 1.0)
+
+
+def _draw_axis_text_popover(menu: PopoverContainer, facts: _RailFacts) -> None:
+    """The *Titles and ticks* menu: each chart axis's title, where the
+    vertical one goes, its tick step and suffix, and its range. Greyed for
+    the screen view and the replay, which have no chart axes."""
+    if not _menu_drawn(menu):
+        return
+    disabled = facts.mode.animates or not facts.chart_axes
+    reason = (
+        "Animation uses screen coordinates. Choose a static view to edit the axes."
+        if facts.mode.animates
+        else "The screen view has no axis titles or ticks. Choose a chart under "
+        "**Axis layout** to set them."
+    )
+    axis_labels = rail_column_names().option_labels(facts.numeric_fields, roles=True)
+    axis_labels[charts.ELAPSED] = charts.ELAPSED_LABEL
+    form = current_form()
+    ss = st.session_state
+    with menu, popover_rows("axis_text"):
+        editor = ModelMenu("plot_menu_axis_text")
+        editor.draw(
+            st.color_picker,
+            "Axis and legend text color",
+            key="global_font_color",
+            help="The figure's own text: a chart's axis titles and tick labels, "
+            "legends and color bars. The reading text and the coordinate "
+            "grid keep their own colors.",
+        )
+        if disabled:
+            st.caption(reason)
+        for axis, direction, field in (
+            ("x", "Horizontal", facts.fields[0]),
+            ("y", "Vertical", facts.fields[1]),
+        ):
+            form.heading(f"{direction} axis")
+            shown = editor.draw(
+                st.checkbox,
+                f"Show {direction.lower()} axis title",
+                key=f"global_show_{axis}_axis_title",
+                disabled=disabled,
+            )
+            editor.draw(
+                st.text_input,
+                f"{direction} axis title",
+                key=f"global_{axis}_axis_title",
+                placeholder=axis_labels.get(field, field),
+                disabled=disabled or not shown,
+                help="Blank: the field's name.",
+            )
+            if axis == "y":
+                editor.draw(
+                    st.selectbox,
+                    "Vertical title position",
+                    options=list(Y_TITLE_POSITIONS),
+                    format_func={
+                        "side": "Beside the axis",
+                        "above": "Above the plot",
+                    }.get,
+                    key="global_y_axis_title_position",
+                    disabled=disabled or not shown,
+                    help="Above the plot: one line, left-aligned over the tick "
+                    "labels, for a title longer than a short chart is tall.",
+                )
+            step_col, suffix_col = split_row(st.container(), 0.5, 0.5)
+            editor.draw(
+                step_col.number_input,
+                "Tick step",
+                min_value=TICK_STEP_BOUNDS[0],
+                max_value=TICK_STEP_BOUNDS[1],
+                format="%g",
+                placeholder="Auto",
+                key=f"global_{axis}_tick_step",
+                disabled=disabled,
+                help="The distance between two ticks, in the axis's units. "
+                "Blank: chosen for you.",
+            )
+            editor.draw(
+                suffix_col.text_input,
+                "Tick suffix",
+                key=f"global_{axis}_tick_suffix",
+                placeholder="e.g. ' s'",
+                disabled=disabled,
+                help="Text after each tick label, such as a unit.",
+            )
+            lo, hi = _chart_extent(facts, field) if not disabled else (0.0, 1.0)
+            pair = rail_settings.explicit_pair(ss.get(f"global_chart_{axis}_range"))
+            whole = hi - lo > 10 and (
+                pair is None or all(float(end).is_integer() for end in pair)
+            )
+            caption, row = split_row(st.container(), 1.2, 8.8)
+            row_label(caption, "Range", muted=True)
+            _render_color_range(
+                row,
+                f"{direction} axis range",
+                f"global_chart_{axis}_range",
+                lo,
+                hi,
+                disabled=disabled,
+                reason=reason,
+                help="The part of the axis to show, in its units.",
+                auto_text="Auto (default): the axis fits what is drawn on each "
+                "trial. Off: it shows exactly this range on every trial. "
+                "Dragging the range or typing an end turns Auto off.",
+                distinct_ends=True,
+                step=1.0 if whole else 0.01,
+                slider_format="%d" if whole else "%.2f",
+                number_format="%d" if whole else "%.2f",
+            )
+
+
 def _rail_facts(
     *,
     mode: Mode,
@@ -7710,12 +8675,14 @@ def _rail_facts(
     b_has_words = charts.has_word_boxes(b_words)
     primary_markers = has_fixations and (
         (not chart_axes and mode.animates)
-        or charts.drawable_fixations(fields, primary_fix)
+        or charts.drawable_fixations(
+            fields, primary_fix, trial_words if trial_words is not None else words
+        )
     )
     secondary_markers = (
         b_fix is not None
         and not b_fix.empty
-        and (not chart_axes or charts.drawable_fixations(fields, b_fix))
+        and (not chart_axes or charts.drawable_fixations(fields, b_fix, b_words))
     )
     has_fixations = has_fixations or (b_fix is not None and not b_fix.empty)
     # A trial with no fixations (raw gaze only, or words only) has nothing for
@@ -7765,6 +8732,7 @@ def _rail_facts(
         secondary=secondary,
         b_fix=b_fix,
         b_samples=b_samples,
+        b_words=b_words,
         has_fixations=has_fixations,
         has_raw_gaze=has_raw_gaze,
         has_stimulus_image=has_stimulus_image,
@@ -7847,7 +8815,11 @@ def render_plot_controls(
     """
     # Seed every widget's default before any widget renders (see `seed_default`).
     begin_widget_render(
-        "plot_menu_grid", "plot_menu_labels", "plot_menu_legends", "plot_menu_hover"
+        "plot_menu_grid",
+        "plot_menu_axis_text",
+        "plot_menu_labels",
+        "plot_menu_legends",
+        "plot_menu_hover",
     )
     color_fields, numeric_fields, highlight_options = _seed_viz_state(
         trial_fixations, words, raw_gaze

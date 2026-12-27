@@ -8,6 +8,10 @@ paths:
   - "scanpath_studio/dataset_store.py"
   - "scanpath_studio/measures.py"
   - "scanpath_studio/datasets.py"
+  - "scanpath_studio/corpora.py"
+  - "scanpath_studio/corpus_spec.py"
+  - "scanpath_studio/potec.py"
+  - "scanpath_studio/onestop.py"
   - "scanpath_studio/sample_store.py"
   - "scanpath_studio/eyelink.py"
   - "scanpath_studio/annotations.py"
@@ -65,9 +69,9 @@ paths:
   (`harmonize_frames` → `UnplacedFixationsError`).
 - **pandas joins NaN to NaN** in `merge` and `Series.map(dict)`: drop missing
   keys before any lookup keyed on a word id.
-- **Repeated readings** get `_r2` on `trial_id` (ranked on `TRIAL_INDEX`) unless
-  the Trial ID maps to several columns, which builds a composite id
-  (`data.compose_id`). Any mapping beats a literal `unique_trial_id` column.
+- **Trial ID** follows the selected columns in all three tables. Use
+  multiple columns when needed to identify a trial within a reader.
+  Only an explicitly stored legacy base ID can identify a legacy alias.
 - **A built-in dataset's recording setup is an override, never an edit of the
   corpus** (`constants.DATASET_SETUP_OVERRIDES_KEY`); a share link elides it
   against the source's screen.

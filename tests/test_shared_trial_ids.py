@@ -14,7 +14,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.readings import reading_key
+from scanpath_studio.readings import reading_key, split_reading_key
 from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
 from tests.conftest import APP_SCRIPT, editor_key
 
@@ -210,3 +210,16 @@ def test_switching_a_keeps_bs_participant_when_the_displayed_labels_swap():
     at._run(WidgetStates(widgets=[stale]))
     assert not at.exception
     assert at.session_state[COMPARE_IDENTITY_STATE_KEY] == ("p2", "t1")
+
+
+def test_a_separator_in_either_field_round_trips_without_a_collision():
+    ids = [
+        ("P\x1fT", "data"),
+        ("P", "T\x1fdata"),
+        ("P\x1ee", "T\x1es"),
+        ("(all)", "T_r2"),
+    ]
+    keys = [reading_key(*pair) for pair in ids]
+    assert len(set(keys)) == len(ids)
+    assert [split_reading_key(key) for key in keys] == ids
+    assert split_reading_key("T_r2") == (None, "T_r2")

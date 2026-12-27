@@ -217,6 +217,105 @@ class TestTheBlur:
         assert plots.interpolated_sigma_px(2000, 500) == 40.0
 
 
+class TestTheScale:
+    """A smoothed value is in ms (or fixations): each fixation counts in full
+    where it is and less around it."""
+
+    def _drawn(self, words, fixations, **options):
+        """The heatmap, and its colour bar."""
+        fig = plots.make_scanpath_figure(
+            words,
+            fixations,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=16,
+            show_heatmap=True,
+            heatmap_style="Smoothed",
+            **options,
+        )
+        heatmap = next(t for t in fig.data if isinstance(t, go.Heatmap))
+        bar = next(t for t in fig.data if t.name == "Fixation heatmap colorbar")
+        assert (heatmap.zmin, heatmap.zmax) == (bar.marker.cmin, bar.marker.cmax)
+        return heatmap, bar.marker.colorbar
+
+    def _heatmap(self, words, fixations, **options):
+        return self._drawn(words, fixations, **options)[0]
+
+    @pytest.mark.parametrize("sigma_px", [None, 5.0, 40.0])
+    @pytest.mark.parametrize(("metric", "peak"), [("duration_ms", 200), ("counts", 1)])
+    @pytest.mark.parametrize("words", [_NO_WORDS, _single_line_words()])
+    def test_a_lone_fixation_peaks_at_its_own_value(
+        self, words, metric, peak, sigma_px
+    ):
+        trace, bar = self._drawn(
+            words,
+            _fixations([400], [110]),
+            heatmap_metric=metric,
+            heatmap_sigma_px=sigma_px,
+        )
+        assert np.nanmax(trace.z) == pytest.approx(peak)
+        assert (trace.zmin, trace.zmax) == (0, pytest.approx(peak))
+        unit = "ms" if metric == "duration_ms" else "fixations"
+        assert f"0–{peak} {unit} · this trial" in bar.title.text
+
+    def test_a_fixed_range_gives_two_readings_one_scale(self):
+        (once, once_bar), (twice, twice_bar) = (
+            self._drawn(
+                _single_line_words(),
+                _fixations([150] * n, [110] * n),
+                heatmap_metric="duration_ms",
+                heatmap_range=(0.0, 1000.0),
+            )
+            for n in (1, 2)
+        )
+        for trace, bar in ((once, once_bar), (twice, twice_bar)):
+            assert (trace.zmin, trace.zmax) == (0, 1000)
+            assert "0–1000 ms · fixed range" in bar.title.text
+        assert np.nanmax(twice.z) == pytest.approx(2 * np.nanmax(once.z))
+        # The same value is drawn, or left transparent, in both.
+        assert np.nanmin(once.z) >= 20 and np.nanmin(twice.z) >= 20
+
+    def test_the_log_scale_keeps_the_limits_in_ms(self):
+        trace, bar = self._drawn(
+            _single_line_words(),
+            _fixations([150], [110]),
+            heatmap_range=(0.0, 1000.0),
+            heatmap_norm="Log",
+        )
+        assert bar.ticktext[0] == "0"
+        assert bar.ticktext[-1] == "1000"
+        assert bar.tickvals[-1] == pytest.approx(trace.zmax)
+
+    @pytest.mark.parametrize("norm", ["Linear", "Log"])
+    @pytest.mark.parametrize("bounds", [(0.0, 0.0), (-10.0, 0.0), (-20.0, -10.0)])
+    def test_a_range_that_ends_at_zero_or_below_still_draws(self, norm, bounds):
+        """Both ends of the range can be dragged to 0. The text stays clear of
+        color away from the fixations."""
+        trace = self._heatmap(
+            _single_line_words(),
+            _fixations([150], [110]),
+            heatmap_range=bounds,
+            heatmap_norm=norm,
+        )
+        assert trace.zmin <= trace.zmax
+        assert np.isnan(trace.z).any() and not np.isnan(trace.z).all()
+
+    @pytest.mark.parametrize("metric", ["duration_ms", "count"])
+    def test_a_fixations_rim_is_faint_on_the_log_scale(self, metric):
+        """Darker than on the linear scale, but far lighter than the middle."""
+        linear, log = (
+            self._heatmap(
+                _single_line_words(),
+                _fixations([150], [110]),
+                heatmap_metric=metric,
+                heatmap_norm=norm,
+            )
+            for norm in ("Linear", "Log")
+        )
+        rims = [np.nanmin(trace.z) / trace.zmax for trace in (linear, log)]
+        assert rims[0] < rims[1] < 0.15
+
+
 def test_a_link_names_one_of_the_two_heatmap_styles():
     from scanpath_studio.settings_kinds import read_text
 

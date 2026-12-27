@@ -37,6 +37,7 @@ import threading
 from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import closing
 from itertools import chain
+from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, cast
 
@@ -49,6 +50,8 @@ from .file_citation import mp4_metadata_args, stamp
 
 if TYPE_CHECKING:
     from types import ModuleType
+
+    from kaleido import PageGenerator
 
 # The interactive formats live elsewhere; these are the rasterized clip formats.
 VIDEO_FORMATS: tuple[str, ...] = ("gif", "mp4")
@@ -190,6 +193,20 @@ def warm_calc_fig(fig: go.Figure, opts: dict[str, Any]) -> bytes:
     if isinstance(result, BaseException):
         raise result
     return cast("bytes", result)
+
+
+_NO_LIGATURES_JS = Path(__file__).parent / "assets" / "kaleido_page" / "no_ligatures.js"
+
+
+def figure_page() -> PageGenerator:
+    """Kaleido's page for full-size figures with searchable SVG and PDF text."""
+    from kaleido import PageGenerator
+
+    page = PageGenerator(others=[_NO_LIGATURES_JS.as_uri()])
+    # Kaleido sizes the paper to the SVG but asks Chrome for 0.1-inch print
+    # margins. The smaller printable area clips the bottom and right edges.
+    page.header += "<style>@page { margin: 0; }</style>"
+    return page
 
 
 def chromium_browser_path() -> str | None:

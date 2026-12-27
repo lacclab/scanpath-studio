@@ -25,6 +25,7 @@ from __future__ import annotations
 import shutil
 import sys
 from collections import Counter
+from importlib import import_module
 from pathlib import Path
 
 import pandas as pd
@@ -40,7 +41,9 @@ from scanpath_studio import (
     corpus_tab,
     data,
     dataset_editor,
-    datasets,
+    dataset_overview,
+    dialogs,
+    item_annotations,
     measures,
     persistence,
     plots,
@@ -61,14 +64,23 @@ from scanpath_studio.constants import (
     VIEW_DATA,
     VIEW_SCANPATH,
 )
+from scanpath_studio.corpora import CORPORA
+from scanpath_studio.corpus_datasets import _filter_key
+from scanpath_studio.item_annotations import Item
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_SOURCE_STATE_KEY,
     CORPUS_SUBTAB,
 )
 from scanpath_studio.trial_filters_ui import metadata_filter_key
+from scanpath_studio.url_state import SHARE_CODE, SNIPPET_APP
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
+#: Each public corpus' check that its files are here.
+PRESENCE_CHECKS = [
+    (import_module(f"scanpath_studio.{corpus.key}"), f"{corpus.key}_present")
+    for corpus in CORPORA
+]
 #: The data work a rerun must not redo outside a cache.
 DATA_WORK = [
     (data, "normalize"),
@@ -77,6 +89,8 @@ DATA_WORK = [
     # Words one reads cells, not only the header.
     (data, "propose_word_schema"),
     (data, "propose_fix_schema"),
+    # The Raw gaze one passes over an empty X/Y candidate column.
+    (data, "propose_raw_gaze_schema"),
     (data, "filter_to_keys"),
     (data, "trial_keys"),
     (measures, "compute_per_word_measures"),
@@ -84,6 +98,8 @@ DATA_WORK = [
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
     (aggregation, "text_screen_options"),
+    (dataset_overview, "stimuli_table"),
+    (dataset_overview, "text_screens"),
     # The summary tables, each a pass over the pool.
     (aggregation, "summary_inputs"),
     (aggregation, "trial_summary_table"),
@@ -93,6 +109,10 @@ DATA_WORK = [
     (aggregation, "saccade_vs_duration"),
     (aggregation, "progressive_regressive_counts"),
     (aggregation, "landing_positions"),
+    # The annotated fixations' and words' rows of the dataset's tables.
+    (item_annotations, "readings_of_words"),
+    (item_annotations, "place_marks"),
+    (item_annotations, "item_table"),
     # The Comparisons subtab's options and matches, each a pass over the pool.
     (comparisons_tab, "_generation_column_options"),
     (comparisons_tab, "_collect_generations"),
@@ -102,8 +122,7 @@ DATA_WORK = [
     # Whether each public corpus' files are here: the picker and the Dataset
     # library ask after every corpus, and on a network share each check is
     # many round trips.
-    (datasets, "potec_present"),
-    (datasets, "onestop_present"),
+    *PRESENCE_CHECKS,
 ]
 #: The figure builders: a plot setting may redraw, nothing else may.
 FIGURE_WORK = [
@@ -129,6 +148,27 @@ _STAR = {"star": True, "tags": [], "note": ""}
 
 def _demo_reading(row: int = 0) -> tuple[str, str]:
     return tuple(map(str, api.list_trials(_WORDS, _FIXATIONS).iloc[row, :2]))
+
+
+_ANNOTATED_SCREEN = (*_demo_reading(), "Paragraph")
+#: A static figure whose reading has an annotated fixation and word.
+_ANNOTATED = {
+    "single_animate": False,
+    "trial_annotations": {
+        _ANNOTATED_SCREEN: {
+            **_STAR,
+            "fixations": [
+                {"fixation_id": "3", "eye": "R", "flagged": True, "tags": []}
+            ],
+            "words": [{"word_id": "4", "flagged": False, "tags": ["Rare"]}],
+        },
+        # On no item of the demo, so it is looked up once and stays as it is.
+        _demo_reading(): {
+            **_STAR,
+            "fixations": [{"fixation_id": "9999", "flagged": True, "tags": []}],
+        },
+    },
+}
 
 
 def _trial_halves():
@@ -157,6 +197,18 @@ VIEWS = {
         f"scanpath · {name}": (VIEW_SCANPATH, {"single_subtab": _subtab(name)})
         for name in ("Stimulus & context", "Comparisons", "Export", "Share")
     },
+    "scanpath · Export · Code for this bundle": (
+        VIEW_SCANPATH,
+        {"single_subtab": _subtab("Export"), "bulk_export_code": True},
+    ),
+    "scanpath · Share · Code · Open it in the app": (
+        VIEW_SCANPATH,
+        {
+            "single_subtab": _subtab("Share"),
+            "share_section": SHARE_CODE,
+            "snippet_purpose": SNIPPET_APP,
+        },
+    ),
     "scanpath · filtered": (
         VIEW_SCANPATH,
         {"trial_annotations": {_READING: _STAR}},
@@ -168,6 +220,7 @@ VIEWS = {
         {md.TRIAL_SESSION_KEY: _trial_halves()},
         {metadata_filter_key("half", grain="trial"): ["x"]},
     ),
+    "scanpath · summary hidden": (VIEW_SCANPATH, {"single_show_chips": False}),
     "scanpath · fixations panel": (VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
     "scanpath · AOIs panel": (VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
     "scanpath · panel closed, last AOIs": (
@@ -175,6 +228,24 @@ VIEWS = {
         {"_data_panel_last_table": "AOIs"},
     ),
     "replay": (VIEW_SCANPATH, {"single_animate": True}),
+    "replay · trail": (
+        VIEW_SCANPATH,
+        {"single_animate": True, "global_trail_fixations": True},
+    ),
+    "scanpath · axis range": (
+        VIEW_SCANPATH,
+        {"global_x_range": (100.0, 900.0), "global_y_range": (50.0, 600.0)},
+    ),
+    # Its menu open, so the rail works out the peak its range ends at.
+    "scanpath · smoothed heatmap": (
+        VIEW_SCANPATH,
+        {
+            "global_show_heatmap": True,
+            "global_heatmap_style": "Smoothed",
+            "plot_menu_heatmap": True,
+            "plot_detail_heat_scale": True,
+        },
+    ),
     "compare": (VIEW_SCANPATH, {"single_compare_toggle": True}),
     "compare · raw gaze": (
         VIEW_SCANPATH,
@@ -198,6 +269,16 @@ VIEWS = {
         },
         {"cmpfilter_favorites": True},
     ),
+    # C's own filters narrow its pool as B's do (`tabs._extra_narrowed`).
+    "compare · C filtered": (
+        VIEW_SCANPATH,
+        {
+            "single_compare_toggle": True,
+            COMPARE_EXTRA_COUNT: 1,
+            "trial_annotations": {_READING: _STAR, _demo_reading(1): _STAR},
+        },
+        {"cmp2filter_favorites": True},
+    ),
     # B's samples are narrowed with its pool (`tabs._narrow_secondary`).
     "compare · B filtered · raw gaze": (
         VIEW_SCANPATH,
@@ -210,8 +291,19 @@ VIEWS = {
     ),
     **{
         f"corpus · {name}": (VIEW_CORPUS, {CORPUS_SUBTAB: name})
-        for name in ("Overview", "Per text", "Per participant", "Groups")
+        for name in (
+            "Overview",
+            "Text characteristics",
+            "Per text",
+            "Per participant",
+            "Groups",
+        )
     },
+    "corpus · Text characteristics · one screen": (
+        VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Text characteristics"},
+        {"corpus_characteristic_screen": "Paragraph"},
+    ),
     "corpus · Overview · selected text": (
         VIEW_CORPUS,
         {CORPUS_SUBTAB: "Overview"},
@@ -257,15 +349,85 @@ VIEWS = {
         f"data · {name}": (VIEW_DATA, {DATA_INSPECTION_KEY: name})
         for name in ("Overview", "Tables", "Data checks", "Annotations")
     },
+    # Annotated fixations and words, which the static figure outlines.
+    **{
+        f"scanpath · annotated, {name}": (VIEW_SCANPATH, {**_ANNOTATED, **state})
+        for name, state in {
+            "panel closed": {},
+            "fixations panel": {"single_data_panel": "Fixations"},
+            "word dialog": {
+                dialogs.OPEN_DIALOG_KEY: dialogs.AnnotateItems(
+                    "words", _ANNOTATED_SCREEN, (Item("4"),), "Word"
+                )
+            },
+        }.items()
+    },
+    **{
+        f"data · Annotations · {part}": (
+            VIEW_DATA,
+            {
+                **_ANNOTATED,
+                DATA_INSPECTION_KEY: "Annotations",
+                "dataset_annotations_part": part,
+            },
+        )
+        for part in ("fixations", "words")
+    },
     # The example study: its own samples, its design's groups, and as B.
     "example · scanpath · raw gaze": (
         VIEW_SCANPATH,
         {"data_source_choice": EXAMPLE_CHOICE, "global_show_raw_gaze": True},
     ),
+    # Fixations and samples by word number, which the word boxes give them.
+    **{
+        f"example · {name} · by word number": (
+            VIEW_SCANPATH,
+            {
+                "data_source_choice": EXAMPLE_CHOICE,
+                "single_animate": False,
+                "global_x_field": "timestamp_ms",
+                "global_y_field": "word_id",
+                "global_show_raw_gaze": True,
+                **state,
+            },
+        )
+        for name, state in {
+            "scanpath": {},
+            "compare": {"single_compare_toggle": True},
+            "Comparisons": {"single_subtab": _subtab("Comparisons")},
+        }.items()
+    },
     "example · corpus · Groups": (
         VIEW_CORPUS,
         {"data_source_choice": EXAMPLE_CHOICE, CORPUS_SUBTAB: "Groups"},
     ),
+    # Groups with the example study stacked beside the sample data.
+    **{
+        f"corpus · datasets · {name}": (
+            VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Groups"},
+            {
+                "corpus_compared_datasets": [EXAMPLE_CHOICE],
+                "cmp_mode": "Split a field",
+                "cmp_field": "dataset",
+                "cmp_a": ["Sample data"],
+                "cmp_b": ["Example study"],
+                **then,
+            },
+        )
+        for name, then in (
+            ("Group means", {}),
+            ("Difference word profile", {"cmp_view": "Difference word profile"}),
+            ("one group", {"groups_compare": False}),
+            (
+                "filtered",
+                {
+                    _filter_key(EXAMPLE_CHOICE, "condition"): ["Reading"],
+                    _filter_key(EXAMPLE_CHOICE, "trial_index"): (1, 3),
+                },
+            ),
+        )
+    },
     "compare · raw gaze · B the example": (
         VIEW_SCANPATH,
         {
@@ -546,7 +708,7 @@ def test_no_dataset_open_reads_nothing_and_a_rerun_does_no_work(
     monkeypatch.setenv(OPEN_EMPTY_ENV, "1")
     at = _drawn(view, {})
     assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
-    presence = {"potec_present", "onestop_present", "sample_data_present"}
+    presence = {"sample_data_present", *(name for _, name in PRESENCE_CHECKS)}
     loaded = {
         name: n
         for name, n in work.items()
@@ -572,7 +734,7 @@ def test_a_rerun_of_the_dataset_library_does_no_work(work):
     pin_data_view(at, section=DATA_LIBRARY)
     at.run()
     assert not at.exception, at.exception
-    checks = ("potec_present", "onestop_present", "sample_data_present")
+    checks = {"sample_data_present", *(name for _, name in PRESENCE_CHECKS)}
     assert all(work[name] for name in checks), "nothing was checked"
     work.reset()
     # AppTest does not echo the selected tab, so the library is asked for again.
@@ -623,6 +785,7 @@ REDRAWN = [
     "scanpath · trial metadata filter",
     "compare · B filtered",
     "compare · B filtered · raw gaze",
+    "compare · C filtered",
 ]
 
 
@@ -645,6 +808,57 @@ def test_a_plot_setting_only_redraws_the_figure(view, work):
     # The redraw is what puts a builder's own tables on the scale.
     assert work.keys() & {name for _module, name in FIGURE_WORK}, "nothing redrew"
     work.check_drawn_sizes()
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("panel", ["Fixations", "AOIs"])
+def test_picking_and_styling_items_draws_no_new_figure(panel, work):
+    """The marks on screen are the browser's own; only Export draws them in."""
+    from scanpath_studio.data_panel import TABLE_KEYS
+
+    at = _drawn(VIEW_SCANPATH, {"single_data_panel": panel})
+    for changed in (
+        {TABLE_KEYS[panel]: {"selection": {"rows": [1, 2], "columns": []}}},
+        {"global_selected_fixation_color": "#123456"},
+        {"global_selected_word_style": "Underline"},
+    ):
+        work.reset()
+        for key, value in changed.items():
+            at.session_state[key] = value
+        at.run()
+        assert not at.exception, at.exception
+        redone = {name: n for name, n in work.items() if name != "drawing"}
+        assert not redone, f"{changed} redid: {redone}"
+
+
+@pytest.mark.timeout(300)
+def test_highlighting_flagged_fixations_draws_only_on_a_change(work):
+    """The columns that a highlight reads are joined on every rerun, and give
+    the same figure until an annotation changes."""
+    from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
+
+    at = _drawn(VIEW_SCANPATH, {"global_fixclass_flagged_mode": "Highlight"})
+    shown = at.session_state["_share_selection"]
+    reading = (shown["participant_id"], shown["trial_id"])
+
+    def flag(*ids: str) -> None:
+        marks = [
+            {"fixation_id": i, "eye": None, "flagged": True, "tags": []} for i in ids
+        ]
+        entry = {"star": False, "tags": [], "note": "", "fixations": marks}
+        at.session_state[ANNOTATIONS_STATE_KEY] = {reading: entry}
+        # An entry written to session state takes a second run to settle.
+        at.run()
+        at.run()
+        assert not at.exception, at.exception
+
+    flag("3")
+    work.reset()
+    at.run()
+    redone = {name: n for name, n in work.items() if name != "drawing"}
+    assert not redone, f"an unchanged rerun redid: {redone}"
+    flag("3", "5")
+    assert work["make_scanpath_figure"] == 1
 
 
 def _hashed_and_grouped(monkeypatch) -> dict[str, list[int]]:
@@ -849,6 +1063,34 @@ def test_the_one_group_frames_are_let_go_when_two_groups_are_compared():
     assert corpus_tab._ONE_GROUP_SLOT not in at.session_state[_FRAME_CACHE_KEY]
 
 
+def test_the_compared_datasets_are_let_go_once_none_is_picked():
+    """The stacked pool and the other datasets' tables are kept between
+    reruns while a dataset is compared, and dropped once none is."""
+    from scanpath_studio.data import _FRAME_CACHE_KEY
+
+    page, state, then = VIEWS["corpus · datasets · Group means"]
+    at = _drawn(page, state, then)
+    slots = (
+        "corpus_compared_pool",
+        "corpus_compared_source",
+        "corpus_compared_filter_options",
+    )
+
+    def held():
+        return {
+            slot
+            for name in at.session_state[_FRAME_CACHE_KEY]
+            for slot in slots
+            if isinstance(name, str) and name.startswith(slot)
+        }
+
+    assert held() == set(slots)
+    at.session_state["corpus_compared_datasets"] = []
+    at.run()
+    assert not at.exception, at.exception
+    assert not held()
+
+
 def test_a_group_of_every_row_is_the_pool_itself():
     words = _WORDS.head(5)
     assert corpus_tab._group_rows(words, {}) is words
@@ -856,3 +1098,81 @@ def test_a_group_of_every_row_is_the_pool_itself():
     picked = corpus_tab._group_rows(_WORDS, some)
     assert picked is not _WORDS
     assert len(picked) < len(_WORDS)
+
+
+def test_a_rerun_with_a_raw_gaze_upload_detects_its_columns_once():
+    """The optional Raw gaze uploader's mapping is detected once per upload:
+    detection reads a sample report's gaze cells, and the uploader is drawn on
+    every rerun."""
+    from streamlit.testing.v1 import AppTest
+
+    def script():
+        import io
+        from unittest import mock
+
+        import streamlit as st
+        from streamlit.delta_generator import DeltaGenerator
+
+        from scanpath_studio import app
+
+        body = (
+            b"RECORDING_SESSION_LABEL,TRIAL_INDEX,TIMESTAMP,AVERAGE_GAZE_X,"
+            b"AVERAGE_GAZE_Y,RIGHT_GAZE_X,RIGHT_GAZE_Y\n"
+            b"p1,1,0,.,.,10.0,5.0\np1,1,2,.,.,11.0,5.0\n"
+        )
+
+        class Upload(io.BytesIO):
+            name = "samples.csv"
+            file_id = "samples.csv"
+            size = len(body)
+
+        real = app.propose_raw_gaze_schema
+
+        def counted(frame):
+            st.session_state["proposals"] = st.session_state.get("proposals", 0) + 1
+            return real(frame)
+
+        with (
+            mock.patch.object(
+                DeltaGenerator, "file_uploader", lambda *a, **k: Upload(body)
+            ),
+            mock.patch.object(app, "propose_raw_gaze_schema", counted),
+        ):
+            gaze = app.load_raw_gaze_data(
+                "custom", host=st.container(), notices=st.container()
+            )
+        st.write(f"rows={len(gaze)}")
+
+    at = AppTest.from_function(script).run(timeout=60)
+    assert not at.exception, at.exception
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+    assert "rows=2" in [m.value for m in at.markdown]
+    assert at.session_state["proposals"] == 1
+
+
+@pytest.mark.timeout(300)
+def test_a_rerun_with_one_eye_chosen_does_no_work(tmp_path, monkeypatch, work):
+    """The chosen eye's fixations are worked out once and named by where they
+    came from, so a rerun neither narrows nor hashes the dataset again."""
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path / "cache"))
+    monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")
+    words, fixations = (
+        frame[frame["part"].eq("Paragraph")].drop(columns=["part", "screen_index"])
+        for frame in data.read_sample_tables()
+    )
+    eye = next(c for c in ("EYE_TRACKED", "EYE_USED") if c in fixations.columns)
+    binocular = pd.concat(
+        [fixations.assign(**{eye: "LEFT"}), fixations.assign(**{eye: "RIGHT"})],
+        ignore_index=True,
+    )
+    api.add_dataset("Both eyes", words, binocular)
+    at = _drawn(VIEW_SCANPATH, {}, {"single_eye": "L"})
+    assert at.session_state["data_source_choice"] == "Both eyes"
+    work.reset()
+    sizes = _hashed_and_grouped(monkeypatch)
+    at.run()
+    assert not at.exception, at.exception
+    redone = {name: n for name, n in work.items() if name != "drawing"}
+    assert not redone, f"a rerun with nothing changed redid: {redone}"
+    _assert_nothing_large(sizes)

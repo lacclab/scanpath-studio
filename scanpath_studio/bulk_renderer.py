@@ -13,7 +13,7 @@ from anyio.from_thread import start_blocking_portal
 from kaleido import Kaleido
 from plotly.graph_objects import Figure
 
-from .animation_export import RendererStoppedError
+from .animation_export import RendererStoppedError, figure_page
 from .export_png import MAX_RGBA_PIXELS
 
 if TYPE_CHECKING:
@@ -51,7 +51,7 @@ class _BulkBrowser(Kaleido):
     """A single tab owned by one export, drawing one figure at a time."""
 
     def __init__(self, path: str) -> None:
-        super().__init__(path=path)
+        super().__init__(path=path, page_generator=figure_page())
         self._tab = None
         self._draws = 0
         self._pixels = 0

@@ -8,6 +8,9 @@ so the equal-aspect plot region — and the true-to-scale text — keeps its siz
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pandas as pd
 import plotly.graph_objects as go
 import pytest
 from hypothesis import example, given, settings
@@ -738,7 +741,9 @@ class TestTheHighlightNote:
     def _fig():
         fig = _figure()
         fig.update_layout(margin=dict(l=0, r=0, t=0, b=0))
-        plots._add_highlight_key(fig, "is_in_aspan", "#d55e00")
+        plots._add_highlight_key(
+            fig, SimpleNamespace(highlight_column="is_in_aspan"), "#d55e00"
+        )
         return fig
 
     @staticmethod
@@ -1106,3 +1111,30 @@ def test_a_side_legend_keeps_room_for_its_row_as_the_figure_grows():
     apply_legend_layout(fig, layout)
     row_w, _h = plots._legend_extent(["forward", "regression"], 12.0, horizontal=True)
     assert fig.layout.margin.l >= row_w
+
+
+def test_limits_above_everything_drawn_keep_the_legend_on_the_figure():
+    """Typed limits can leave every fixation below the plot: the legend then
+    stays on the plot's edge instead of following them off the figure."""
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "order_in_trial": [1, 2],
+            "duration_ms": 200,
+            "x": [10.0, 20.0],
+            "y": [20.0, 150.0],
+        }
+    )
+    fig = plots.make_readings_overlay_figure(
+        pd.DataFrame(),
+        [("p", fixations)],
+        canvas_width=400,
+        canvas_height=200,
+        base_font_size=14,
+        x_field="order_in_trial",
+        y_field="y",
+        chart_y_range=(-3, 3),
+    )
+    assert plots._content_top_inset(fig) == 0
+    assert fig.layout.legend.y >= 1

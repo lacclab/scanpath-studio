@@ -187,7 +187,7 @@ textarea {
 #sheet {
   line-height: 0;
   width: 100%;
-  user-select: none;
+  -webkit-user-select: none; user-select: none;
 }
 #sheet > svg {
   width: 100%;

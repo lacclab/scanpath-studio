@@ -30,7 +30,7 @@ ICONS: dict[str, str] = {
     "view_scanpath": ":material/route:",
     "view_corpus": ":material/bar_chart:",
     "view_data": ":material/database:",
-    "data_tables": ":material/table_view:",
+    "data_tables": ":material/table:",
     "help": ":material/help:",
     "tutorials": ":material/explore:",
     "faq": ":material/quiz:",
@@ -80,6 +80,7 @@ ICONS: dict[str, str] = {
     "chips": ":material/label:",
     "panels": ":material/tab:",
     "data_panel_open": ":material/left_panel_open:",
+    "selection_style": ":material/format_paint:",
     "data_panel_close": ":material/left_panel_close:",
     # The chevron Streamlit draws on every popover button, for prose that names
     # an icon-only button by its appearance.

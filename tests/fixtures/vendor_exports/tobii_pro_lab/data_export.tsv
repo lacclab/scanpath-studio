@@ -1,0 +1,20 @@
+﻿Recording timestamp	Participant name	Recording name	Gaze point X	Gaze point Y	Pupil diameter left	Pupil diameter right	Presented Stimulus name	Eye movement type	Gaze event duration	Eye movement type index	Fixation point X	Fixation point Y	
+1000	P01	Recording1			3,58	3,73	passage_01.png	EyesNotFound	51	1			
+1017	P01	Recording1			3,58	3,73	passage_01.png	EyesNotFound	51	1			
+1034	P01	Recording1			3,58	3,73	passage_01.png	EyesNotFound	51	1			
+1051	P01	Recording1	410	299	3,58	3,73	passage_01.png	Fixation	68	1	412	300	
+1068	P01	Recording1	411	299	3,58	3,73	passage_01.png	Fixation	68	1	412	300	
+1085	P01	Recording1	412	299	3,58	3,73	passage_01.png	Fixation	68	1	412	300	
+1102	P01	Recording1	413	299	3,58	3,73	passage_01.png	Fixation	68	1	412	300	
+1119	P01	Recording1	470	301	3,58	3,73	passage_01.png	Saccade	34	1			
+1136	P01	Recording1	471	301	3,58	3,73	passage_01.png	Saccade	34	1			
+1153	P01	Recording1	528	301	3,58	3,73	passage_01.png	Fixation	85	2	530	302	
+1170	P01	Recording1	529	301	3,58	3,73	passage_01.png	Fixation	85	2	530	302	
+1187	P01	Recording1	530	301	3,58	3,73	passage_01.png	Fixation	85	2	530	302	
+1204	P01	Recording1	531	301	3,58	3,73	passage_01.png	Fixation	85	2	530	302	
+1221	P01	Recording1	532	301	3,58	3,73	passage_01.png	Fixation	85	2	530	302	
+1238	P01	Recording1	560	303	3,58	3,73	passage_01.png	Unclassified	17	1			
+1255	P01	Recording1	600	297	3,58	3,73	passage_01.png	Fixation	68	3	601	298	
+1272	P01	Recording1	601	297	3,58	3,73	passage_01.png	Fixation	68	3	601	298	
+1289	P01	Recording1	602	297	3,58	3,73	passage_01.png	Fixation	68	3	601	298	
+1306	P01	Recording1	603	297	3,58	3,73	passage_01.png	Fixation	68	3	601	298	

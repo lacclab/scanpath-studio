@@ -24,7 +24,13 @@ from .export import (
     write_inventory,
 )
 from .export_archive import open_bundle
-from .export_status import ExportStage, ExportStatus, StatusCallback, emit_status
+from .export_status import (
+    ExportStage,
+    ExportStatus,
+    FigureArtifact,
+    StatusCallback,
+    emit_status,
+)
 from .progress import report
 
 if TYPE_CHECKING:
@@ -50,7 +56,7 @@ def _unit_key(row: Row) -> UnitKey:
 
 def _figure_row(row: Row) -> bool:
     artifact = row["artifact"]
-    return artifact in ("figure", "layers") or artifact.startswith("layer:")
+    return artifact == "layers" or FigureArtifact.from_inventory(artifact) is not None
 
 
 def _failed_figure(row: Row) -> bool:
@@ -62,33 +68,38 @@ class UnitRetry:
     undiscovered."""
 
     def __init__(self, rows: Iterable[Row]) -> None:
-        self.rows = {(r["artifact"], r["format"]): r for r in rows}
-        self.paths = {
-            (artifact.replace("layer:", "layers/", 1), fmt): row["path"]
-            for (artifact, fmt), row in self.rows.items()
-            if row["path"]
-        }
-        self.layer_failures = [
-            (artifact, fmt, row["path"])
-            for (artifact, fmt), row in self.rows.items()
-            if artifact != "figure" and row["status"] == "failed"
-        ]
+        self.rows: dict[tuple[FigureArtifact, str], Row] = {}
+        self.paths: dict[tuple[str, str], str] = {}
+        self.layer_failures: list[tuple[str, str, str]] = []
+        self.needs_split = False
+        for row in rows:
+            artifact, fmt, path = row["artifact"], row["format"], row["path"]
+            output = FigureArtifact.from_inventory(artifact)
+            if output is not None:
+                self.rows[output, fmt] = row
+                if path:
+                    self.paths[output.path_key, fmt] = path
+            if row["status"] == "failed" and artifact != "figure":
+                self.layer_failures.append((artifact, fmt, path))
+                self.needs_split |= artifact == "layers"
 
     @property
     def layer_names(self) -> set[str] | None:
-        if ("layers", "") in self.rows:
+        if self.needs_split:
             return None
         return {
-            artifact.removeprefix("layer:") for artifact, _, _ in self.layer_failures
+            output.layer
+            for (output, _), row in self.rows.items()
+            if output.layer is not None and row["status"] == "failed"
         }
 
-    def wants(self, artifact: str, fmt: str) -> bool:
+    def wants(self, artifact: FigureArtifact, fmt: str) -> bool:
         row = self.rows.get((artifact, fmt))
         if row is not None:
             return row["status"] == "failed"
         # An earlier split failed before finding every layer. Older inventories
         # can also have successful named layers beside that failure.
-        return artifact.startswith("layer:") and ("layers", "") in self.rows
+        return artifact.layer is not None and self.needs_split
 
 
 @dataclass(frozen=True)
@@ -101,9 +112,12 @@ class RetryPlan:
 
     def needs_kaleido(self) -> bool:
         return any(
-            row["status"] == "failed" and row["format"] != "html"
+            unit.needs_split
+            or any(
+                row["status"] == "failed" and fmt != "html"
+                for (_, fmt), row in unit.rows.items()
+            )
             for unit in self.units.values()
-            for row in unit.rows.values()
         )
 
     def select_units(self, units: pd.DataFrame) -> pd.DataFrame:

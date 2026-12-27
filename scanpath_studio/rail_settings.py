@@ -28,6 +28,7 @@ from .figure_style import (
     BACKGROUND_PRESETS,
     BG_CHOICES,
     BG_CUSTOM_CHOICE,
+    COLOR_BARS,
     CUSTOM_PALETTE,
     DEFAULT_BACKGROUND_COLOR,
     DEFAULT_CAPTION_COLOR,
@@ -39,10 +40,12 @@ from .figure_style import (
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_FIXATION_COLORSCALE,
+    DEFAULT_FIXATION_GAP_MS,
     DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
     DEFAULT_FIXATION_SYMBOL,
+    DEFAULT_FONT_COLOR,
     DEFAULT_GRID_FONT_SIZE,
     DEFAULT_GROW_START,
     DEFAULT_HEATMAP_COLORSCALE,
@@ -55,10 +58,11 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
+    FIXATION_FLAG_LOOKS,
     LEGEND_ARRANGEMENT_LABELS,
     LEGEND_KINDS,
-    OUT_OF_TEXT_COLOR,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
@@ -69,6 +73,7 @@ from .figure_style import (
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
     WORD_LABEL_COLOR,
+    Y_TITLE_POSITIONS,
     canonical_legend_position,
 )
 from .plots import FigureSettings
@@ -77,7 +82,9 @@ from .session_keys import (
     DESIGN_FLOAT_PARAMS,
     DESIGN_INT_PARAMS,
     DESIGN_TOGGLE_PARAMS,
+    FIXATION_FLAG_TAGS,
     GLOBAL_FIXATION_OPACITY,
+    HIGHLIGHT_TAGS,
 )
 
 #: The rail's design choices that set a figure field of the same name,
@@ -95,6 +102,28 @@ DESIGN_CHOICE_FIELDS = tuple(
 )
 
 
+#: How the fixations and words picked by hand are marked.
+SELECTION_STYLES = (
+    "selected_fixation_symbol",
+    "selected_fixation_color",
+    "selected_word_style",
+    "selected_word_color",
+)
+
+#: A chart axis's title, ticks and limits, as the figure options name them.
+CHART_AXIS_FIELDS = (
+    "x_axis_title",
+    "x_tick_step",
+    "x_tick_suffix",
+    "chart_x_range",
+    "y_axis_title",
+    "y_axis_title_position",
+    "y_tick_step",
+    "y_tick_suffix",
+    "chart_y_range",
+)
+
+
 #: Figure fields the rail's settings hold under the field's own name and
 #: spelling: each is read as it is, or the builders' default when absent.
 VIZ_FIELDS = (
@@ -109,6 +138,7 @@ VIZ_FIELDS = (
     "crop_margin",
     "show_coordinate_grid",
     "coordinate_grid_spacing",
+    "raw_gaze_color_mode",
     "raw_gaze_color",
     "raw_gaze_marker_size",
     "raw_gaze_opacity",
@@ -126,10 +156,14 @@ VIZ_FIELDS = (
     *COLORBAR_DEFAULTS,
     "fixation_color_range",
     "heatmap_range",
+    "x_range",
+    "y_range",
+    *CHART_AXIS_FIELDS,
     "fixation_colorscale",
     "heatmap_colorscale",
     "critical_span_style",
     "highlight_column",
+    "highlight_tags",
     "saccade_color",
     "saccade_width",
     "saccade_opacity",
@@ -153,7 +187,9 @@ VIZ_FIELDS = (
     "color_by_line",
     "fixation_flags",
     "span_border_color",
+    *SELECTION_STYLES,
     "background_color",
+    "font_color",
     "word_hover_measure",
     "word_hover_fields",
     "fixation_hover_fields",
@@ -225,40 +261,25 @@ def snippet_settings_at_api_defaults(settings: dict[str, Any]) -> dict[str, Any]
 
 def fixation_flags(ss: Mapping[Any, Any], prefix: str = "global") -> dict[str, Any]:
     """Build the ``fixation_flags`` dict the figure builder consumes from the
-    ``global_fixclass_*`` session keys. One entry per category; ``oob`` and
-    ``blink`` have no threshold.
+    ``global_fixclass_*`` session keys. One entry per category; only ``short``
+    and ``long`` have a threshold, and only ``tagged`` has tags.
 
     ``prefix="cmp1"`` is scanpath B's set — its own modes and thresholds,
-    A's markers and colours (see ``_render_fixation_cleaning``) — and
+    A's markers, colours and tags (see ``_render_fixation_cleaning``) — and
     ``"cmp2"`` / ``"cmp3"`` C's and D's."""
-    return {
-        "short": {
-            "mode": ss.get(f"{prefix}_fixclass_short_mode", "Off"),
-            "threshold_ms": float(
-                ss.get(f"{prefix}_fixclass_short_threshold_ms") or 80
-            ),
-            "symbol": ss.get("global_fixclass_short_symbol") or "triangle-up-open",
-            "color": ss.get("global_fixclass_short_color") or "#ff7f0e",
-        },
-        "long": {
-            "mode": ss.get(f"{prefix}_fixclass_long_mode", "Off"),
-            "threshold_ms": float(
-                ss.get(f"{prefix}_fixclass_long_threshold_ms") or 800
-            ),
-            "symbol": ss.get("global_fixclass_long_symbol") or "square-open",
-            "color": ss.get("global_fixclass_long_color") or "#9467bd",
-        },
-        "oob": {
-            "mode": ss.get(f"{prefix}_fixclass_oob_mode", "Off"),
-            "symbol": ss.get("global_fixclass_oob_symbol") or "x",
-            "color": ss.get("global_fixclass_oob_color") or OUT_OF_TEXT_COLOR,
-        },
-        "blink": {
-            "mode": ss.get(f"{prefix}_fixclass_blink_mode", "Off"),
-            "symbol": ss.get("global_fixclass_blink_symbol") or "diamond-open",
-            "color": ss.get("global_fixclass_blink_color") or "#17becf",
-        },
-    }
+    flags: dict[str, Any] = {}
+    for category, (symbol, color) in FIXATION_FLAG_LOOKS.items():
+        flags[category] = {
+            "mode": ss.get(f"{prefix}_fixclass_{category}_mode", "Off"),
+            "symbol": ss.get(f"global_fixclass_{category}_symbol") or symbol,
+            "color": ss.get(f"global_fixclass_{category}_color") or color,
+        }
+    for category, threshold in (("short", 80), ("long", 800)):
+        flags[category]["threshold_ms"] = float(
+            ss.get(f"{prefix}_fixclass_{category}_threshold_ms") or threshold
+        )
+    flags["tagged"]["tags"] = list(ss.get(FIXATION_FLAG_TAGS) or [])
+    return flags
 
 
 def ordered_saccade_classes(ss: Mapping[Any, Any], key: str) -> list[str]:
@@ -266,6 +287,56 @@ def ordered_saccade_classes(ss: Mapping[Any, Any], key: str) -> list[str]:
     a cleared one reads as every class, i.e. no filter."""
     chosen = set(ss.get(key) or SACCADE_CLASS_ORDER)
     return [cls_name for cls_name in SACCADE_CLASS_ORDER if cls_name in chosen]
+
+
+def heatmap_sigma_px(ss: Mapping[Any, Any]) -> float | None:
+    """The Smoothed heatmap's blur σ in px; ``None`` on *Auto*."""
+    if ss.get("global_heatmap_sigma_auto", True):
+        return None
+    return float(ss.get("global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX))
+
+
+def axis_limits(ss: Mapping[str, Any]) -> dict[str, tuple[float, float] | None]:
+    """The screen view's ``x_range`` / ``y_range``: each axis's stored limits,
+    or ``None`` while it is Auto. A pair with no width is no limit. Kept on
+    chart axes, as the crop is: the builders draw a chart from its own
+    values, and the limits come back with the screen axes."""
+    limits: dict[str, tuple[float, float] | None] = {}
+    for name in ("x_range", "y_range"):
+        pair = explicit_pair(ss.get(f"global_{name}"))
+        limits[name] = pair if pair is not None and pair[0] < pair[1] else None
+    return limits
+
+
+def chart_axis_text(ss: Mapping[str, Any]) -> dict[str, Any]:
+    """A chart axis's title, ticks and limits from the rail's keys.
+
+    A title is ``""`` while its switch is off, else the text typed, or
+    ``None`` (the field's name) while the box is blank or only spaces. A blank step is
+    Plotly's own, and a range with no width is no range."""
+    text: dict[str, Any] = {}
+    for axis in ("x", "y"):
+        typed = str(ss.get(f"global_{axis}_axis_title") or "").strip()
+        shown = bool(ss.get(f"global_show_{axis}_axis_title", True))
+        step = ss.get(f"global_{axis}_tick_step")
+        pair = explicit_pair(ss.get(f"global_chart_{axis}_range"))
+        text |= {
+            f"{axis}_axis_title": (typed or None) if shown else "",
+            f"{axis}_tick_step": float(step)
+            if isinstance(step, (int, float))
+            and not isinstance(step, bool)
+            and step > 0
+            else None,
+            f"{axis}_tick_suffix": str(ss.get(f"global_{axis}_tick_suffix") or ""),
+            f"chart_{axis}_range": pair
+            if pair is not None and pair[0] < pair[1]
+            else None,
+        }
+    position = ss.get("global_y_axis_title_position")
+    text["y_axis_title_position"] = (
+        position if position in Y_TITLE_POSITIONS else "side"
+    )
+    return text
 
 
 def explicit_pair(val: object) -> tuple[Any, ...] | None:
@@ -424,10 +495,9 @@ def resolve_settings(
         # falls back instead of propagating None into the figure builders.
         heatmap_style=ss.get("global_heatmap_style") or "Word boxes",
         heatmap_norm=ss.get("global_heatmap_norm") or "Linear",
-        heatmap_sigma_px=None
-        if ss.get("global_heatmap_sigma_auto", True)
-        else float(ss.get("global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX)),
+        heatmap_sigma_px=heatmap_sigma_px(ss),
         # Raw gaze's own style.
+        raw_gaze_color_mode=ss.get("global_raw_gaze_color_mode") or "By time",
         raw_gaze_color=ss.get("global_raw_gaze_color") or "#888888",
         raw_gaze_marker_size=float(ss.get("global_raw_gaze_marker_size", 4.0)),
         raw_gaze_opacity=float(ss.get("global_raw_gaze_opacity", 0.6)),
@@ -465,7 +535,7 @@ def resolve_settings(
         },
         **{
             f"show_{bar}_colorbar": bool(ss.get(f"global_show_{bar}_colorbar"))
-            for bar in ("fixation", "heatmap")
+            for bar in COLOR_BARS
         },
         fit_to_monitor=bool(ss.get("global_fit_to_monitor")),
         # A margin only while cropping; `None` is the automatic one.
@@ -485,12 +555,15 @@ def resolve_settings(
         ),
         fixation_color_range=fixation_color_range,
         heatmap_range=heatmap_range,
+        **axis_limits(ss),
+        **chart_axis_text(ss),
         fixation_colorscale=ss.get("global_fixation_colorscale")
         or DEFAULT_FIXATION_COLORSCALE,
         heatmap_colorscale=ss.get("global_heatmap_colorscale")
         or DEFAULT_HEATMAP_COLORSCALE,
         critical_span_style=critical_span_style,
         highlight_column=highlight_column,
+        highlight_tags=list(ss.get(HIGHLIGHT_TAGS) or []) or None,
         saccade_color=ss.get("global_saccade_color", SACCADE_COLOR),
         saccade_style=ss.get("global_saccade_style") or "Solid",
         saccade_width=float(ss.get("global_saccade_width") or DEFAULT_SACCADE_WIDTH),
@@ -528,6 +601,10 @@ def resolve_settings(
         anim_fade_fixations=bool(ss.get("global_fade_fixations")),
         anim_grow_start=float(ss.get("global_grow_start", DEFAULT_GROW_START)),
         anim_fade_opacity=float(ss.get("global_fade_opacity", DEFAULT_FADE_OPACITY)),
+        trail_fixations=bool(ss.get("global_trail_fixations")),
+        trail_length=int(ss.get("global_trail_length", DEFAULT_TRAIL_LENGTH)),
+        estimate_onsets=bool(ss.get("global_estimate_onsets")),
+        fixation_gap_ms=int(ss.get("global_fixation_gap_ms", DEFAULT_FIXATION_GAP_MS)),
         # The animation frame grid (smoothness vs. frame count).
         anim_grid_step_ms=float(ss.get("global_anim_grid_step_ms", 100) or 100),
         anim_max_frames=int(ss.get("global_anim_max_frames", 360) or 360),
@@ -546,6 +623,7 @@ def resolve_settings(
         # for the picker to come back on the right entry and for export captions.
         highlight_text_color=ss.get("global_highlight_text_color"),
         text_color=ss.get("global_text_color", WORD_LABEL_COLOR),
+        font_color=ss.get("global_font_color") or DEFAULT_FONT_COLOR,
         redact_text=bool(ss.get("global_redact_text")),
         color_by_line=color_by == "line",
         # Fixation classification + compare-overlay legend.
@@ -553,8 +631,12 @@ def resolve_settings(
         show_compare_legend=bool(ss.get("global_show_legend")),
         span_border_color=ss.get("global_span_border_color", "#000000"),
         **{
+            name: ss.get(f"global_{name}") or field_default(name)
+            for name in SELECTION_STYLES
+        },
+        **{
             key: value
-            for bar in ("fixation", "heatmap")
+            for bar in COLOR_BARS
             for key, value in (
                 (
                     f"{bar}_colorbar_orientation",

@@ -91,6 +91,7 @@ def test_export_bundle_writes_what_bulk_export_builds(tmp_path):
     )
     expected, progress = export.bulk_export(request, _HTML_AND_FIXATIONS)
     assert not progress.errors
+    assert isinstance(expected, bytes)
     assert _members(path.read_bytes()) == _members(expected)
     # The reader's twelve paragraphs: a figure, a settings file and a table each.
     assert sum(name.endswith("figure.html") for name in _members(expected)) == 12
@@ -261,6 +262,7 @@ def test_the_settings_file_states_the_setup_the_request_carries():
     options = replace(_HTML_AND_FIXATIONS, scope=sps.AllTrials())
     for setup, expected in ((snapshot, snapshot.to_dict()), (None, None)):
         data, _ = export.bulk_export(replace(request, setup=setup), options)
+        assert isinstance(data, bytes)
         config = next(
             json.loads(_read(data, name))
             for name in _members(data)
@@ -602,7 +604,7 @@ def test_each_input_fixation_is_exported_once(tmp_path, combine, multipart, seco
 
 
 @pytest.mark.parametrize("combine", [True, False])
-def test_repeated_readings_keep_their_own_fixations(tmp_path, combine):
+def test_composite_trial_ids_keep_their_fixations_after_reload(tmp_path, combine):
     raw = pd.DataFrame(
         dict(
             reader_id=7,
@@ -613,7 +615,11 @@ def test_repeated_readings_keep_their_own_fixations(tmp_path, combine):
             fixation_duration=200,
         )
     )
-    words, fixations = api.load_scanpath_data(None, raw, names="canonical")
+    schema = api.propose_schema(raw, "fixations")
+    schema["trial"] = ["text_id", "TRIAL_INDEX"]
+    words, fixations = api.load_scanpath_data(
+        None, raw, fix_schema=schema, names="canonical"
+    )
     options = sps.ExportOptions(
         include_png=False,
         include_svg=False,
@@ -630,7 +636,9 @@ def test_repeated_readings_keep_their_own_fixations(tmp_path, combine):
         ]
         actual = pd.concat([pd.read_csv(bundle.open(n)) for n in names])
     assert len(names) == (1 if combine else 2)
-    assert actual.groupby("trial_id").x.apply(sorted).to_dict() == {
-        "t1": [110, 140],
-        "t1_r2": [100, 120],
-    }
+    _, reloaded = api.load_scanpath_data(None, actual, names="canonical")
+    for table in (fixations, actual, reloaded):
+        assert table.groupby("trial_id").x.apply(sorted).to_dict() == {
+            "t1_1": [110, 140],
+            "t1_3": [100, 120],
+        }

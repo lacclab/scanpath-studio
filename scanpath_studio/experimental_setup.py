@@ -299,6 +299,25 @@ class SetupSnapshot:
             return None
 
     @property
+    def measured_px_per_degree(self) -> float | None:
+        """Conversion for analysis, only when all three inputs are measured.
+
+        The setup preview can still show an estimate via ``px_per_degree``.
+        A screen inferred from gaze points or a default viewing distance
+        cannot establish the visual angle of a recorded saccade.
+        """
+        if not all(
+            origin is Provenance.MEASURED
+            for origin in (
+                self.screen_provenance,
+                self.geometry_provenance,
+                self.viewing_distance_provenance,
+            )
+        ):
+            return None
+        return self.px_per_degree
+
+    @property
     def canvas(self) -> tuple[int, int]:
         """``(width, height)`` — the shape the figure builders take."""
         return (int(self.canvas_width), int(self.canvas_height))
@@ -363,6 +382,13 @@ class SetupSnapshot:
                     prov[group] = parsed
 
         scale = payload.get("scale_text_to_boxes")
+        screen_width = _positive_number(payload, "canvas_width", None, int)
+        if (
+            screen_width is None
+            and isinstance(raw_prov, Mapping)
+            and raw_prov.get("screen") == Provenance.MEASURED
+        ):
+            prov["screen"] = Provenance.ASSUMED
         width = _positive_number(payload, "monitor_width_mm", None, float)
         distance = _positive_number(payload, "viewing_distance_mm", None, float)
         if (
@@ -377,9 +403,7 @@ class SetupSnapshot:
                 Provenance.ASSUMED if payload else base.viewing_distance_provenance
             )
         return cls(
-            canvas_width=_positive_number(
-                payload, "canvas_width", base.canvas_width, int
-            ),
+            canvas_width=screen_width or base.canvas_width,
             canvas_height=_positive_number(
                 payload, "canvas_height", base.canvas_height, int
             ),

@@ -14,10 +14,16 @@ import numpy as np
 import pandas as pd
 
 from .constants import HEBREW_SAMPLE_CHOICE, MANUAL_SAMPLE_CHOICE
-from .documents import DocumentFormat, decode, envelope
+from .documents import Document, DocumentFormat, decode, envelope, loads
 
 AUTHORING_SCHEMA = 2
+DEFAULT_DURATION_MS = 220
 AUTHORED_ATTR = "scanpath_studio.authored"
+DEFAULT_READING = {
+    "participant_id": "author",
+    "trial_id": "authored-1",
+    "text_id": "authored-text",
+}
 SAMPLE_TEXT = "The cat sat\non the mat."
 DEFAULT_LAYOUT = {
     "canvas_width": 1200,
@@ -76,9 +82,7 @@ def layout_text(
                 x, y, line = margin, y + line_height, line + 1
             rows.append(
                 {
-                    "participant_id": "author",
-                    "trial_id": "authored-1",
-                    "text_id": "authored-text",
+                    **DEFAULT_READING,
                     "word_id": float(word_index),
                     "text": token,
                     "line_idx": float(line),
@@ -155,7 +159,7 @@ def default_events(words: pd.DataFrame) -> pd.DataFrame:
             "word_id": words["word_id"].astype(int).reset_index(drop=True),
             "x": (words["x"] + words["width"] / 2).reset_index(drop=True),
             "y": (words["y"] + words["height"] / 2).reset_index(drop=True),
-            "duration_ms": 220,
+            "duration_ms": DEFAULT_DURATION_MS,
         },
         columns=EVENT_COLUMNS,
     )
@@ -177,7 +181,10 @@ def sample_draft(
             (4, 428, 142),
         ]
         events = pd.DataFrame(
-            [(i, i, word, x, y, 220) for i, (word, x, y) in enumerate(landings, 1)],
+            [
+                (i, i, word, x, y, DEFAULT_DURATION_MS)
+                for i, (word, x, y) in enumerate(landings, 1)
+            ],
             columns=EVENT_COLUMNS,
         )
         return text, layout, events
@@ -357,7 +364,7 @@ def event_records_frame(records: object) -> pd.DataFrame:
 
     ``records`` comes from a link or a file, so its shape is checked before
     pandas sees it: a list of objects, each naming at least one event column,
-    with plain number/text/null values. Anything else raises ``ValueError``
+    with numbers, numeric strings or blanks. Anything else raises ``ValueError``
     with a reason, rather than a ``TypeError`` from deep inside pandas.
     """
     if not isinstance(records, list):
@@ -377,16 +384,25 @@ def event_records_frame(records: object) -> pd.DataFrame:
         )
         if bad:
             raise ValueError(
-                f"Authored fixation {number}: {', '.join(bad)} must be a number, "
-                "text or empty."
+                f"Authored fixation {number} needs a number or a blank "
+                f"in {', '.join(bad)}."
             )
-    frame, _ = reconcile_event_table(pd.DataFrame(records).reset_index(drop=True))
+    # IDs written as strings must also accept newly assigned integers when
+    # another row omits its ID. The editor needs numeric columns throughout.
+    frame = pd.DataFrame(records, columns=EVENT_COLUMNS)
+    for key in EVENT_COLUMNS:
+        try:
+            frame[key] = pd.to_numeric(frame[key])
+        except (ValueError, OverflowError) as exc:
+            raise ValueError(
+                f"Authored fixations need numbers or blanks in {key}."
+            ) from exc
+    frame, _ = reconcile_event_table(frame)
     return frame
 
 
-def event_problems(words: pd.DataFrame, events: pd.DataFrame | None) -> list[str]:
-    """Return actionable structural problems without silently renumbering rows."""
-    frame = normalize_event_table(events)
+def _structural_problems(frame: pd.DataFrame) -> list[str]:
+    """Problems that make stable id/order reconciliation ambiguous."""
     problems: list[str] = []
     ids = [_positive_int(value) for value in frame["fixation_id"]]
     orders = [_positive_int(value) for value in frame["order_in_trial"]]
@@ -406,6 +422,13 @@ def event_problems(words: pd.DataFrame, events: pd.DataFrame | None) -> list[str
             + ", ".join(str(value) for value in duplicate_orders)
             + "."
         )
+    return problems
+
+
+def event_problems(words: pd.DataFrame, events: pd.DataFrame | None) -> list[str]:
+    """Report structural conflicts and rows with no usable position."""
+    frame = normalize_event_table(events)
+    problems = _structural_problems(frame)
     unusable = unusable_event_rows(words, frame)
     if unusable:
         listed = ", ".join(str(number) for number in unusable[:10])
@@ -414,15 +437,6 @@ def event_problems(words: pd.DataFrame, events: pd.DataFrame | None) -> list[str
             f"No X/Y and no valid target word, so not drawn: row {listed}{suffix}."
         )
     return problems
-
-
-def _structural_problems(events: pd.DataFrame) -> list[str]:
-    """Problems that make stable id/order reconciliation ambiguous."""
-    return [
-        problem
-        for problem in event_problems(pd.DataFrame(), events)
-        if problem.startswith(("Fixation id", "Order"))
-    ]
 
 
 def reconcile_event_table(
@@ -443,16 +457,19 @@ def _add_fixation(frame: pd.DataFrame, event: Mapping[str, Any]) -> int:
     x, y = _number(event.get("x")), _number(event.get("y"))
     if x is None or y is None:
         raise ValueError("A new fixation needs finite X and Y coordinates.")
+    duration = _number(event.get("duration_ms", DEFAULT_DURATION_MS))
+    if duration is None or duration <= 0:
+        raise ValueError("A new fixation needs a positive duration.")
     existing_ids = [_positive_int(value) or 0 for value in frame["fixation_id"]]
     existing_orders = [_positive_int(value) or 0 for value in frame["order_in_trial"]]
     fixation_id = max(existing_ids, default=0) + 1
     frame.loc[len(frame)] = {
         "fixation_id": fixation_id,
         "order_in_trial": max(existing_orders, default=0) + 1,
-        "word_id": event_target_word(event),
+        "word_id": event_target_word(event) or np.nan,
         "x": x,
         "y": y,
-        "duration_ms": 220,
+        "duration_ms": duration,
     }
     return fixation_id
 
@@ -485,7 +502,9 @@ def _edit_fixation(
     )
     for field in allowed:
         if field in event:
-            if field in {"x", "y", "duration_ms"}:
+            # Draft files can store numbers as strings. A numeric edit from
+            # the canvas needs a column that also accepts a cleared target.
+            if field in {"x", "y", "duration_ms", "word_id"}:
                 frame[field] = pd.to_numeric(frame[field], errors="coerce").astype(
                     float
                 )
@@ -533,6 +552,40 @@ def _target_keys(words: pd.DataFrame) -> dict[int, str]:
         int(word_id): _word_key(text)
         for word_id, text in zip(words["word_id"], words["text"], strict=True)
     }
+
+
+def follow_target_words(
+    old_words: pd.DataFrame,
+    new_words: pd.DataFrame,
+    events: pd.DataFrame,
+    stale: Mapping[int, tuple[int, str]],
+) -> pd.DataFrame:
+    """Follow unique words through insertions. Leave ambiguous targets for review.
+
+    Previously flagged rows still refer to an earlier draft. Never retarget
+    them by looking up a different word that inherited the same position.
+    """
+    from collections import Counter
+
+    before, after = _target_keys(old_words), _target_keys(new_words)
+    old_counts, new_counts = Counter(before.values()), Counter(after.values())
+    unique = {
+        key: number
+        for number, key in after.items()
+        if key and old_counts[key] == new_counts[key] == 1
+    }
+    moves = {
+        number: unique[key]
+        for number, key in before.items()
+        if key in unique and unique[key] != number
+    }
+    moved = events["word_id"].map(moves)
+    changed = moved.notna() & ~events["fixation_id"].isin(stale)
+    if not changed.any():
+        return events
+    result = events.copy()
+    result.loc[changed, "word_id"] = moved[changed].astype(int)
+    return result
 
 
 def stale_target_words(
@@ -614,6 +667,8 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
         "fixation_id",
         "word_id",
         "order_in_trial",
+        "path_source",
+        "timing_source",
     ]
     if events is None or events.empty:
         return pd.DataFrame(columns=columns)
@@ -640,21 +695,30 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
             and word_id is not None
             and word_id in centers.index
         ):
-            x = float(cast("float", centers.loc[word_id, "x"]))
-            y = float(cast("float", centers.loc[word_id, "y"]))
+            if x is None:
+                x = float(cast("float", centers.loc[word_id, "x"]))
+            if y is None:
+                y = float(cast("float", centers.loc[word_id, "y"]))
         if x is None or y is None:
             continue
         duration = _number(event.get("duration_ms"))
-        duration = duration if duration is not None and duration > 0 else 220.0
+        timing_source = (
+            "authored" if duration is not None and duration > 0 else "default"
+        )
+        duration = (
+            duration
+            if duration is not None and duration > 0
+            else float(DEFAULT_DURATION_MS)
+        )
         order = _positive_int(event.get("order_in_trial"))
         fixation_id = _positive_int(event.get("fixation_id"))
         # reconcile_event_table numbered every event that lacked either.
         assert order is not None and fixation_id is not None
         rows.append(
             {
-                "participant_id": "author",
-                "trial_id": "authored-1",
-                "text_id": "authored-text",
+                **DEFAULT_READING,
+                "path_source": "authored",
+                "timing_source": timing_source,
                 "x": x,
                 "y": y,
                 "duration_ms": duration,
@@ -693,11 +757,18 @@ def authoring_json(
     layout: Mapping[str, int] | None = None,
 ) -> str:
     """Serialize a schema-2 source document for portable save/restore."""
+    body = drawing_body(text, events, layout=layout)
+    return json.dumps(envelope(AUTHORING_FILE, body), indent=2)
+
+
+def drawing_body(
+    text: str, events: pd.DataFrame, *, layout: Mapping[str, int] | None
+) -> Document:
+    """One editable drawing, shared by single-trial and dataset drafts."""
     layout_value = {**DEFAULT_LAYOUT, **dict(layout or {})}
     if not layout_value.get("right_to_left"):
         layout_value.pop("right_to_left", None)
-    body = {"text": text, "layout": layout_value, "fixations": _json_records(events)}
-    return json.dumps(envelope(AUTHORING_FILE, body), indent=2)
+    return {"text": text, "layout": layout_value, "fixations": _json_records(events)}
 
 
 #: What the user is told about a file that is not a draft. A draft from a newer
@@ -713,12 +784,21 @@ AUTHORING_FILE = DocumentFormat(
 
 
 def parse_authoring_document(payload: str) -> AuthoringDocument:
-    """Restore a draft file, of any schema this version reads."""
+    """Restore one drawing from a single-trial draft file."""
+    return parse_drawing_body(read_draft(payload, AUTHORING_FILE))
+
+
+def read_draft(payload: str, fmt: DocumentFormat) -> Document:
+    """Read a bounded JSON document and migrate it to the caller's format."""
     try:
-        value = json.loads(payload)
-    except ValueError:
+        value = loads(payload)
+    except (ValueError, RecursionError):
         raise ValueError(_NOT_AUTHORING) from None
-    value = decode(AUTHORING_FILE, value)
+    return decode(fmt, value)
+
+
+def parse_drawing_body(value: Mapping[str, object]) -> AuthoringDocument:
+    """Validate one drawing, including its layout and fixation table."""
     text = value.get("text")
     if not isinstance(text, str):
         raise ValueError(_NOT_AUTHORING)
@@ -736,6 +816,6 @@ def parse_authoring_document(payload: str) -> AuthoringDocument:
         normalized_layout = {
             key: int({**DEFAULT_LAYOUT, **layout}[key]) for key in DEFAULT_LAYOUT
         }
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("Authoring layout values must be whole numbers.") from exc
     return AuthoringDocument(text, frame, normalized_layout)

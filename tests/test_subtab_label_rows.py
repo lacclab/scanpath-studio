@@ -14,6 +14,8 @@ drawn through the shared code, are rendered by the sibling file.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
@@ -223,7 +225,28 @@ def test_share_widget_has_one_refresh_and_copy_action(monkeypatch):
     monkeypatch.setattr(url_state, "embed_html_iframe", capture)
     url_state._render_share_link_widget("source=demo")
 
-    assert rendered["html"].count("<button") == 1
+    assert rendered["html"].count('id="sps-share-action"') == 1
     assert rendered["html"].count("Copy link") == 1
+    # The only other button shows the whole link; it copies nothing.
+    assert rendered["html"].count("<button") == 2
+    assert 'id="sps-share-expand"' in rendered["html"]
     assert rendered["height"] == 76
     assert rendered["focusable"], "the Copy button must be reachable by Tab"
+
+
+def test_the_share_link_frame_can_grow_and_shrink_back(monkeypatch):
+    """Show full link grows the frame, so its container must not keep the
+    embedded height (the open box would cover the note below), and the closed
+    frame needs that height from the stylesheet instead."""
+    from scanpath_studio import styles, url_state
+
+    frames = []
+    monkeypatch.setattr(
+        url_state, "embed_html_iframe", lambda html, **kwargs: frames.append(kwargs)
+    )
+    url_state._render_share_link_widget("source=demo")
+
+    source = Path(styles.__file__).read_text(encoding="utf-8")
+    frame = f'iframe[title="{frames[0]["alt"]}"]'
+    assert f"has(> {frame}) {{\n        height: auto !important;" in source
+    assert f"{frame} {{height: {frames[0]['height']}px;}}" in source

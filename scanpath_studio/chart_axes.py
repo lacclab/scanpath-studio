@@ -7,26 +7,39 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
+from . import lazy_streamlit
 from .constants import SAMPLE_INDEX
-from .data import assign_derived, synthesized_onset_mask
+from .data import (
+    PER_TRIAL_CACHE_ENTRIES,
+    assign_derived,
+    frame_fingerprint,
+    synthesized_onset_mask,
+)
 from .figure_style import DRAWABLE_PX_LIMIT
+from .measures import assign_fixations_to_words, needs_word_assignment
+from .multipart import grouping_columns
 
 # This axis is computed on a complete reading, before selecting a screen or window.
 ELAPSED = "@elapsed_seconds"
 ELAPSED_LABEL = "Time since first trial fixation (s)"
 GAZE_OVER_TIME = (ELAPSED, "x")
+#: The number of the word a fixation or a gaze sample is on.
+WORD_NUMBER = "word_id"
 AXIS_LAYOUTS = {
     "Screen X and Y": ("x", "y"),
     "Horizontal position over time": GAZE_OVER_TIME,
     "Vertical position over time": (ELAPSED, "y"),
+    "Word number over time": (ELAPSED, WORD_NUMBER),
     "Horizontal position by fixation index": ("order_in_trial", "x"),
     "Vertical position by fixation index": ("order_in_trial", "y"),
     "Duration by fixation index": ("order_in_trial", "duration_ms"),
     "Elapsed time by fixation index": ("order_in_trial", ELAPSED),
-    "Fixation index by word number": ("word_id", "order_in_trial"),
+    "Fixation index by word number": (WORD_NUMBER, "order_in_trial"),
 }
 POSITION_FIELDS = ("x", "y")
 CLOCK_FIELDS = ("timestamp_ms", ELAPSED)
+#: The fields a sample is recorded with. `WORD_NUMBER` is an axis for samples too,
+#: worked out from the word boxes (`with_sample_words`).
 SAMPLE_FIELDS = (
     *POSITION_FIELDS,
     "timestamp_ms",
@@ -52,6 +65,22 @@ COMPARISON_FIELDS = frozenset(
 
 _ORIGIN = "_sps_first_recorded_onset_ms"
 SCREEN_START = "_sps_screen_start_ms"
+
+
+def event_keys(order: pd.Series) -> list[str]:
+    """A point's identity within a reading, independent of its table position.
+
+    The normalizer gives each fixation its own number. For caller-supplied
+    numbers that repeat, count occurrences in reading order before hiding
+    points. Coordinates can change under alignment, so are not identifiers.
+    """
+    counts: dict[str, int] = {}
+    keys = []
+    for value in pd.to_numeric(order, errors="coerce"):
+        label = str(int(value)) if pd.notna(value) and np.isfinite(value) else ""
+        counts[label] = counts.get(label, 0) + 1
+        keys.append(f"{label}:{counts[label]}")
+    return keys
 
 
 def recorded_onsets(fixations: pd.DataFrame) -> pd.Series:
@@ -124,12 +153,87 @@ def with_sample_index(samples: pd.DataFrame | None) -> pd.DataFrame | None:
     return samples.assign(**{SAMPLE_INDEX: number})
 
 
+def placeable_on_words(rows: pd.DataFrame, words: pd.DataFrame | None) -> bool:
+    """Whether ``words`` has boxes on the screen that ``rows`` have positions on."""
+    keys = grouping_columns(rows)
+    return (
+        words is not None
+        and bool(keys)
+        and all(field in rows for field in POSITION_FIELDS)
+        and keys == grouping_columns(words)
+        and has_word_boxes(words)
+    )
+
+
+def fixations_need_words(fixations: pd.DataFrame, words: pd.DataFrame | None) -> bool:
+    """Whether `with_fixation_words` puts any of ``fixations`` on a word."""
+    return (
+        not fixations.empty
+        and bool(needs_word_assignment(fixations).any())
+        and placeable_on_words(fixations, words)
+    )
+
+
+@lazy_streamlit.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
+def _fixation_words(
+    _fixations: pd.DataFrame,
+    _words: pd.DataFrame,
+    cache_key: tuple[object, object],  # noqa: ARG001 — the cache key
+) -> np.ndarray:
+    """The word number of each row of `with_fixation_words`. ``cache_key`` is
+    both frames' `data.frame_fingerprint`."""
+    placed = assign_fixations_to_words(_fixations, _words)[WORD_NUMBER]
+    return pd.to_numeric(placed, errors="coerce").to_numpy(dtype=float)
+
+
+def with_fixation_words(
+    fixations: pd.DataFrame, words: pd.DataFrame | None
+) -> pd.DataFrame:
+    """One reading's fixations with the word each is on, for a chart axis.
+
+    A word the data gives is used as it is, a blank included. A fixation the
+    data gives no word is on the word whose box it falls in, as the reading
+    measures place it (`measures.assign_fixations_to_words`), and outside every
+    box it has none. ``fixations`` themselves when none needs a word."""
+    if words is None or not fixations_need_words(fixations, words):
+        return fixations
+    key = (frame_fingerprint(fixations), frame_fingerprint(words))
+    return fixations.assign(**{WORD_NUMBER: _fixation_words(fixations, words, key)})
+
+
+def with_sample_words(
+    samples: pd.DataFrame, words: pd.DataFrame | None
+) -> pd.DataFrame:
+    """One reading's gaze samples with the word each is on, for a chart axis.
+
+    That is always the word whose box the sample falls in, by the rule that
+    places a fixation; outside every box a sample has none and is never moved
+    to a nearby word. A Word ID the samples were recorded with is not read
+    here: the load matches only the fixations' IDs to the words' numbers, so
+    a sample's can count from another start or name words by text. Without
+    word boxes there is no word number, and the column is left out."""
+    if samples.empty or not placeable_on_words(samples, words):
+        return samples.drop(columns=WORD_NUMBER, errors="ignore")
+    return assign_fixations_to_words(
+        samples, cast("pd.DataFrame", words), overwrite=True
+    )
+
+
 def comparison_coordinates(
-    fixations: pd.DataFrame, samples: pd.DataFrame | None, fields: tuple[str, str]
+    fixations: pd.DataFrame,
+    samples: pd.DataFrame | None,
+    fields: tuple[str, str],
+    words: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
-    """Materialize a reading's recorded clock before combining its rows with another."""
+    """Materialize what the chart's axes compute from one reading: its recorded
+    clock, before its rows are combined with another's, and with the reading's
+    own ``words`` the word each row is on."""
     if SAMPLE_INDEX in fields:
         samples = with_sample_index(samples)
+    if WORD_NUMBER in fields and words is not None:
+        fixations = with_fixation_words(fixations, words)
+        if samples is not None:
+            samples = with_sample_words(samples, words)
     if not any(field in CLOCK_FIELDS for field in fields):
         return fixations, samples
     if ELAPSED in fields and ELAPSED in fixations:
@@ -144,6 +248,11 @@ def comparison_coordinates(
     if ELAPSED in fields and samples is not None and "timestamp_ms" in samples:
         samples = samples.assign(**{ELAPSED: (samples["timestamp_ms"] - origin) / 1000})
     return fixations, samples
+
+
+def ordered_axis(fields: tuple[str, str]) -> bool:
+    """Whether an axis is the samples' own time or order."""
+    return any(field in (*CLOCK_FIELDS, SAMPLE_INDEX) for field in fields)
 
 
 def has_word_boxes(words: pd.DataFrame | None) -> bool:
@@ -165,10 +274,19 @@ def has_word_boxes(words: pd.DataFrame | None) -> bool:
     )
 
 
-def drawable_fixations(fields: tuple[str, str], fixations: pd.DataFrame | None) -> bool:
-    """Can this reading place a fixation on both selected axes?"""
+def drawable_fixations(
+    fields: tuple[str, str],
+    fixations: pd.DataFrame | None,
+    words: pd.DataFrame | None = None,
+) -> bool:
+    """Can this reading place a fixation on both selected axes?
+
+    ``words`` are the reading's, for fixations on a word-number axis that the
+    data gives no word."""
     if fixations is None or fixations.empty:
         return False
+    if WORD_NUMBER in fields and words is not None:
+        fixations = with_fixation_words(fixations, words)
     axes = []
     for field in fields:
         if field in CLOCK_FIELDS and ELAPSED not in fixations:
@@ -198,13 +316,45 @@ def in_screen_pixels(fields: tuple[str, str]) -> bool:
     return any(field in POSITION_FIELDS for field in fields)
 
 
-def raw_axes_available(fields: tuple[str, str], raw: pd.DataFrame | None) -> bool:
+def raw_axes_available(
+    fields: tuple[str, str],
+    raw: pd.DataFrame | None,
+    words: pd.DataFrame | None = None,
+) -> bool:
+    """Whether the samples have both fields, or what they are computed from.
+
+    A word number is computed from the reading's ``words``; leave them out for
+    samples that `with_sample_words` has placed."""
     if raw is None or raw.empty:
         return False
-    allowed = {*SAMPLE_FIELDS, ELAPSED}
-    return all(
-        field in allowed and ("timestamp_ms" if field == ELAPSED else field) in raw
-        for field in fields
+
+    def available(field: str) -> bool:
+        if field == ELAPSED:
+            return "timestamp_ms" in raw
+        if field == WORD_NUMBER:
+            return field in raw if words is None else placeable_on_words(raw, words)
+        return field in SAMPLE_FIELDS and field in raw
+
+    return all(map(available, fields))
+
+
+#: How many samples `_sample_on_a_word` places first: a recording of reading
+#: nearly always has one on a word among them.
+_FIRST_SAMPLES = 2000
+
+
+@lazy_streamlit.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
+def _sample_on_a_word(
+    _raw: pd.DataFrame,
+    _words: pd.DataFrame,
+    fields: tuple[str, str],
+    cache_key: tuple[object, object],  # noqa: ARG001 — the cache key
+) -> bool:
+    """`drawable_raw_samples` on a word-number axis, whose no has to place
+    every sample. ``cache_key`` is both frames' `data.frame_fingerprint`."""
+    return any(
+        drawable_raw_samples(fields, with_sample_words(part, _words))
+        for part in (_raw.iloc[:_FIRST_SAMPLES], _raw.iloc[_FIRST_SAMPLES:])
     )
 
 
@@ -212,15 +362,21 @@ def drawable_raw_samples(
     fields: tuple[str, str],
     raw: pd.DataFrame | None,
     fixations: pd.DataFrame | None = None,
+    words: pd.DataFrame | None = None,
 ) -> bool:
-    """Whether the figure can place at least one sample on these axes."""
-    if raw is None or not raw_axes_available(fields, raw):
+    """Whether the figure can place at least one sample on these axes.
+
+    ``words`` as in `raw_axes_available`."""
+    if raw is None or not raw_axes_available(fields, raw, words):
         return False
     if ELAPSED in fields and (
         fixations is None or not np.isfinite(origin_ms(fixations))
     ):
         return False
     x, y = ("timestamp_ms" if field == ELAPSED else field for field in fields)
+    if WORD_NUMBER in fields and words is not None:
+        key = (frame_fingerprint(raw), frame_fingerprint(words))
+        return _sample_on_a_word(raw, words, (x, y), key)
     x_limit, y_limit = (
         DRAWABLE_PX_LIMIT if field in POSITION_FIELDS else np.inf for field in fields
     )

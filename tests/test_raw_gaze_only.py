@@ -42,6 +42,7 @@ from scanpath_studio.data import (
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.illustration import illustration_reasons
+from scanpath_studio.link_defaults import expand
 from scanpath_studio.readings import reading_key
 from scanpath_studio.trial_picker import combo_source
 from tests.conftest import APP_SCRIPT, editor_key
@@ -454,7 +455,10 @@ class TestApi:
             timestamp_ms=[105, 100, 105, 110], x=[2, 1, 3, 4], y=20
         )
         fig = sps.animate_scanpath(raw_gaze=gaze, anim_grid_step_ms=5)
-        assert [t.name for t in fig.data] == ["Raw gaze"]
+        # The samples, then the time color bar on a trace no frame touches.
+        assert [t.name for t in fig.data] == ["Raw gaze", "Raw gaze colorbar"]
+        assert [t.marker.showscale for t in fig.data] == [False, True]
+        assert {i for frame in fig.frames for i in frame.traces} == {0}
         assert not fig.data[0].showlegend
         assert list(fig.data[0].x) == [1]
         assert [list(frame.data[0].x) for frame in fig.frames] == [[1], [3], [4]]
@@ -1123,7 +1127,7 @@ class TestScanpathView:
         params = dict(parse_qsl(query))
         pid, tid = _key(raw_gaze)
         assert params["trial_id"] == tid
-        assert params["show_raw_gaze"] == "0"
+        assert expand(params)["show_raw_gaze"] == "0"
 
         recipient = AppTest.from_file(APP_SCRIPT, default_timeout=180)
         for name, value in params.items():

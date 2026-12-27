@@ -136,7 +136,7 @@ def test_release_writes_the_section_above_the_last_release_and_clears_the_fragme
 
     assert changelog_fragments.release("1.1.0", "2026-02-02", changelog, fragments) == 1
     assert changelog.read_text() == (
-        "# Changelog\n\nPreamble.\n\n## [1.1.0] - 2026-02-02\n\n"
+        '# Changelog\n\nPreamble.\n\n## [1.1.0] - 2026-02-02\n<!-- change-counts {"Fixed": 1} -->\n\n'
         f"### Fixed\n- A fix ({_link(1)})\n\n## [1.0.0] - 2026-01-01\n"
     )
     assert [p.name for p in fragments.iterdir()] == ["README.md"]

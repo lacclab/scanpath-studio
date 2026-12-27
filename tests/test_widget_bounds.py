@@ -79,6 +79,7 @@ _NOT_DRAWN_HERE: dict[str, str] = {
     "cmp3_box_line_opacity": _SHADOW,
     "global_heatmap_sigma_px": _SHADOW,
     "export_figure_dpi": _PRINT,
+    "multi_n_cols": "the Comparisons subtab's Columns, drawn only on that subtab",
     "export_figure_width": _PRINT,
     "global_canvas_height": _SETUP,
     "global_canvas_width": _SETUP,

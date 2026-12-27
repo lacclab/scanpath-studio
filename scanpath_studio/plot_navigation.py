@@ -64,10 +64,21 @@ _DESTINATIONS = {
     "Heatmap color bar": ("Layers", "plot_menu_heatmap", "plot_detail_heat_bar"),
     "Raw gaze sample size and opacity": ("Layers", "plot_menu_rawgaze", None),
     "Raw gaze sample colors": ("Layers", "plot_menu_rawgaze", "plot_detail_raw_color"),
+    "Raw gaze color bar": ("Layers", "plot_menu_rawgaze", "plot_detail_raw_bar"),
     "Filter fixations and saccades by range, duration or class": (
         "Layers",
         "plot_menu_filter",
         None,
+    ),
+    "Marker for the selected fixations": (
+        "Layers",
+        "plot_menu_filter",
+        "plot_detail_highlight_markers",
+    ),
+    "Mark for the selected words": (
+        "Layers",
+        "plot_menu_stim",
+        "plot_detail_stim_highlight",
     ),
     "Marker shapes and colors for highlighted fixations": (
         "Layers",
@@ -85,6 +96,11 @@ _DESTINATIONS = {
         "Axes",
         None,
         "plot_detail_axis_fields",
+    ),
+    "Chart axis titles, tick step and suffix, range, and axis and legend text color": (
+        "Axes",
+        "plot_menu_axis_text",
+        None,
     ),
     "Coordinate grid spacing and labels": (
         "Axes",
@@ -162,7 +178,14 @@ def _open_setting() -> None:
     choice = ss.get("plot_setting_finder")
     if choice is None:
         return
-    tab, menu, detail = _DESTINATIONS[choice]
+    open_destination(*_DESTINATIONS[choice])
+    ss["plot_setting_finder"] = None
+
+
+def open_destination(tab: str | None, menu: str | None, detail: str | None) -> None:
+    """Open the settings menu ``menu`` on its ``tab``, with its section
+    ``detail`` unfolded, and close the others."""
+    ss = st.session_state
     ss["_plot_finder_used"] = True
     for _, key, _ in _DESTINATIONS.values():
         if key and ss.get(key):
@@ -175,7 +198,6 @@ def _open_setting() -> None:
         ss[detail] = True
         if detail == "plot_detail_highlight_markers":
             ss["plot_filter_readings"] = "Reading A"
-    ss["plot_setting_finder"] = None
 
 
 def render_setting_finder(host: DeltaGenerator) -> None:

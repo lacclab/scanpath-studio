@@ -18,7 +18,7 @@ import json
 import math
 import os
 import re
-from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -35,13 +35,13 @@ from . import (
     dialogs,
     loading,
     progress,
+    table_options_ui,
     uploads,
     wizard_shell,
 )
 from .build_info import build_info
 from .column_names import (
     ColumnNames,
-    is_multipleye_entry,
     stored_source_recipe,
 )
 from .constants import (
@@ -77,6 +77,7 @@ from .data import (
     dropped_columns,
     empty_fixations_frame,
     empty_words_frame,
+    fixation_word_mapping,
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
@@ -88,27 +89,34 @@ from .data import (
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
+    screen_fraction_issues,
+    screen_fractions,
     source_file_regex_collisions,
     stamp_source,
     text_word_id_issues,
     trial_id_series,
     trial_keys,
     trial_mapping_columns,
+    unnamed_participant_issues,
     word_ids_set_aside,
     words_with_several_boxes,
 )
 from .data_fields import (
+    ALTERNATIVES,
+    MISSING_CODES_KEY,
     PARTICIPANT_CANDIDATES,
-    TEXT_ID_CANDIDATES,
-    TRIAL_CANDIDATES,
+    SCREEN_SIZE_KEY,
+    UNIT_KEYS,
     TableKind,
     TableName,
+    unit_key,
 )
 from .dataset_identity import (
     dataset_share_id,
     forget_dataset_identity,
     unique_name,
 )
+from .derive_rules import DERIVED_ID_FIELDS, derived_id_fields
 from .documents import envelope
 from .experimental_setup import (
     FONT_CHOICES,
@@ -127,36 +135,39 @@ from .experimental_setup import (
     font_other_text,
     font_size_px,
 )
-from .fields import row_label, switch, tooltip
+from .fields import row_label, switch, title_parts, tooltip
 from .figure_style import DEFAULT_FIGURE_SIZE, DEFAULT_LINE_SPACING, FONT_FAMILY
 from .html_embed import embed_html_iframe
 from .icons import ICONS, md_literal, spoken
+from .mapping_document import MappingDocument
 from .mapping_ui import (
     ADD_ATTEMPTED_KEY,
-    BOX_FORMAT_EDGES,
-    BOX_FORMAT_ORIGIN,
     FIX_FIELD_SPECS,
-    GRID_LABEL_W,
+    NONE_OPTION,
     RAW_GAZE_FIELD_SPECS,
     TOUCHED_FIELDS_KEY,
     UNMAPPED_PLACEHOLDER,
     WORD_FIELD_SPECS,
     claim_mapping,
     column_mapping_ui,
+    field_head,
     forget_mapping_for_other_table,
+    mapping_choices,
     mapping_editor,
+    mapping_sources,
     mark_cells,
     mark_field_touched,
+    more_fields_title,
     multi_field_flag,
+    render_mapping_copy,
+    time_unit_picker,
     upload_file_ids,
     value_preview_tip,
 )
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .multipart import (
-    Part,
-    screens_without_fixations,
-    screens_without_fixations_notice,
+    screen_gap_warnings,
 )
 from .persistence import is_loopback_url, persistence_enabled
 from .settings_document import SETTINGS_FILE
@@ -179,6 +190,7 @@ from .source_tables import (
     stored_entry,
 )
 from .styles import mapping_menu_css
+from .text_files import format_settings
 from .tour import (
     WIZARD_HELP_KEY,
     render_spotlight_wizard_guide,
@@ -187,7 +199,6 @@ from .tour import (
 from .url_state import seed_column_mapping
 from .widget_model import (
     ModelMenu,
-    commit_deferred_edits,
     dataset_owner,
     discard_editor_value,
     edit_model,
@@ -238,7 +249,7 @@ class _TableSpec:
 
     #: ``col_map_<slug>`` names the table's widgets; `MAP_LINES` its lines.
     slug: str
-    #: Its name in *Derive columns from text* (saved setups name a line's
+    #: Its name in *Extract IDs* (saved setups name a line's
     #: table by it) and in the messages above ✅ Add dataset.
     title: str
     #: The row's own name, beside its uploader.
@@ -262,6 +273,10 @@ class _TableSpec:
     @property
     def prefix(self) -> str:
         return f"col_map_{self.slug}"
+
+    @property
+    def kind(self) -> TableKind:
+        return next(kind for kind, spec in _TABLES.items() if spec is self)
 
 
 #: The three tables, in the store's order (words, fixations, raw gaze).
@@ -318,7 +333,7 @@ _TABLES = {
         propose=propose_raw_gaze_schema,
     ),
 }
-#: The order the add screen draws them in, and *Derive columns from text*
+#: The order the add screen draws them in, and *Extract IDs*
 #: offers them in.
 _SCREEN_ORDER = (TableKind.FIXATIONS, TableKind.WORDS, TableKind.RAW_GAZE)
 _KIND_BY_TITLE = {_TABLES[kind].title: kind for kind in _SCREEN_ORDER}
@@ -342,7 +357,7 @@ class TableDraft:
     present: bool
     proposal: _Proposal
     schema: _Schema
-    #: The *Derive columns from text* lines that made columns of ``raw``.
+    #: The *Extract IDs* lines that made columns of ``raw``.
     derive: tuple[DeriveLine, ...] = ()
 
     @property
@@ -426,11 +441,18 @@ class _TableRows:
     block: DeltaGenerator
     #: ``{field: cell}`` over the table's mapping lines (`MAP_LINES`).
     cells: dict[str, DeltaGenerator]
+    #: Its *More fields* fold: `MORE_FIELD_LINES`, time units, missing-value
+    #: codes.
+    more: DeltaGenerator
     #: Its "Extra fields to keep" picker.
     keep: DeltaGenerator
+    #: What its rows hold that needs cleaning (`table_options_ui.check_rows`).
+    checks: DeltaGenerator
     #: The Words table's two reading-measure lines, and its character-box line.
     measures: tuple[list[DeltaGenerator], ...] = ()
     extra: DeltaGenerator | None = None
+    #: The fields of `MORE_FIELD_LINES` drawn on its lines, not in ``more``.
+    shown: frozenset[str] = frozenset()
 
 
 #: The dataset the wizard's `col_map_*` mapping describes. The 🗂️ Data
@@ -620,7 +642,7 @@ def _finalize_wizard_dataset() -> None:
     prescriptions are opposite and both correct; what decides is only whether
     the button sits in a dialog/fragment or on an ordinary page beside an
     uploader."""
-    commit_deferred_edits(WIZARD_IMAGES_FOLDER_KEY, WIZARD_IMAGES_PATTERN_KEY)
+    app.commit_stimulus_path(WIZARD_IMAGES_FOLDER_KEY, WIZARD_IMAGES_PATTERN_KEY)
     payload = st.session_state.pop("_wizard_finalize_payload", None)
     if payload is None:
         return
@@ -937,6 +959,7 @@ def _map_section(
         columns_per_row=per_row,
         stack_labels=stacked,
         dataset=WIZARD_MAPPING_DATASET,
+        unit_picker=False,
     )
 
 
@@ -948,10 +971,7 @@ def _default_trial_columns(
 
     A *trial* is one reading of one passage, so the default composes the
     participant with the finest passage identifier present (paragraph preferred
-    over a coarser text id), plus a repeated-reading column when the data has one
-    — otherwise the two readings of the same paragraph would collapse into one
-    trial (OneStop's own ``unique_trial_id`` is participant + paragraph +
-    repeated reading). When that composite can't be built, prefer a single
+    over a coarser text id). When that composite can't be built, prefer a single
     precomputed unique trial id over a redundant composite (e.g. don't pair
     ``unique_trial_id`` with the paragraph id it already encodes)."""
     cols_frame = pd.DataFrame(columns=list(present_cols))
@@ -964,7 +984,6 @@ def _default_trial_columns(
     # Finest passage grain first: a paragraph is one trial; a text/article may
     # span several paragraphs.
     passage = paragraph or text
-    repeated = pick_column(cols_frame, ["repeated_reading_trial", "reread"])
     trial = proposed.get("trial")
     trial_present = bool(trial) and trial in set(present_cols)
     # A precomputed unique trial id that isn't just the passage we'd otherwise
@@ -972,7 +991,7 @@ def _default_trial_columns(
     if trial_present and trial not in (paragraph, text):
         return [trial]
     if participant and passage:
-        return [c for c in (participant, passage, repeated) if c]
+        return [participant, passage]
     if paragraph and text:
         return [paragraph, text]
     if trial_present:
@@ -1068,7 +1087,7 @@ def case_only_hint(
     """The note above ✅ Add dataset when the two tables' Trial IDs (else their
     Text IDs) differ only in upper and lower case (`case_only_matches`).
 
-    ``lowercase_offered`` is whether *Derive columns from text* has a regex
+    ``lowercase_offered`` is whether *Extract IDs* has a regex
     line applied, whose **Lowercase** is then the fix to name."""
     for field, label in (("trial", "Trial ID"), ("text_id", "Text ID")):
         fixation_ids = _id_values(fixations.raw, fixations.schema.get(field))
@@ -1079,11 +1098,11 @@ def case_only_hint(
         if not count or example is None:
             continue
         fix = (
-            "Turn on **Lowercase** on each *Derive columns from text* line that "
+            "Turn on **Lowercase** on each *Extract IDs from file names or columns* line that "
             "makes them, then click **Apply**."
             if lowercase_offered
             else "Make both tables spell them the same way, for example with "
-            "*Derive columns from text* and its **Lowercase**."
+            "*Extract IDs from file names or columns* and its **Lowercase**."
         )
         verb = "matches" if count == 1 else "match"
         return (
@@ -1185,17 +1204,20 @@ def _readers_do_not_line_up(words: pd.DataFrame, fixations: pd.DataFrame) -> boo
     return frame_cache("wizard_readers_line_up", key, check)
 
 
-def _screens_without_fixations(
-    words: pd.DataFrame, fixations: pd.DataFrame
-) -> list[Part]:
-    """`multipart.screens_without_fixations` for the normalized pair, read once
-    per pair — the load's own warning fires only on a cache miss, and reaches
-    only the terminal."""
-    key = (frame_fingerprint(words), frame_fingerprint(fixations))
+def _screen_gap_notices(
+    words: pd.DataFrame, fixations: pd.DataFrame, *, words_noted: bool
+) -> list[str]:
+    """`multipart.screen_gap_warnings` for the normalized pair, read once per
+    pair — the load's own warning fires only on a cache miss, and reaches only
+    the terminal."""
+    key = (frame_fingerprint(words), frame_fingerprint(fixations), words_noted)
     return frame_cache(
-        "wizard_screens_without_fixations",
+        "wizard_screen_gaps",
         key,
-        lambda: screens_without_fixations(words, fixations),
+        lambda: [
+            str(said)
+            for said in screen_gap_warnings(words, fixations, words_noted=words_noted)
+        ],
     )
 
 
@@ -1214,6 +1236,75 @@ def _text_word_id_issues(words: pd.DataFrame, fixations: pd.DataFrame) -> list[s
         key,
         lambda: text_word_id_issues(words, fixations, set_aside=set_aside),
     )
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_unnamed_participant_issues(
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+    table: str,
+) -> list[str]:
+    return unnamed_participant_issues(_raw, _schema, table=table)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_screen_fraction_issues(
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+    table: str,
+) -> list[str]:
+    return screen_fraction_issues(_raw, _schema, table=table)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_screen_fractions(
+    _raw: pd.DataFrame,
+    x: object,
+    y: object,
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+) -> bool:
+    return screen_fractions(_raw, {"x": x, "y": y}) is not None
+
+
+def _scale_fractions_to_setup(draft: WizardDraft, setup: SetupSnapshot) -> list[str]:
+    """Give each Fixations or Raw gaze table whose positions are fractions of
+    the screen the *Recording setup* screen to scale them to, so they land on
+    the canvas the figures are drawn on. Returns a *Recording setup* blocker
+    when word boxes in pixels need that screen to be the real one."""
+    fractional = False
+    for d in (draft.fixations, draft.raw_gaze):
+        if d.present and _c_screen_fractions(
+            d.raw, d.schema.get("x"), d.schema.get("y"), frame_fingerprint(d.raw)
+        ):
+            fractional = True
+            d.schema[SCREEN_SIZE_KEY] = (
+                f"{int(setup.canvas_width)}x{int(setup.canvas_height)}"
+            )
+        else:
+            d.schema.pop(SCREEN_SIZE_KEY, None)
+    boxes = draft.words.present and ALTERNATIVES[TableKind.WORDS].met_by(
+        draft.words.schema
+    )
+    # Fixations that name each row's screen are scaled to it instead.
+    own_canvas = all(
+        draft.fixations.schema.get(key) for key in ("canvas_width", "canvas_height")
+    )
+    if (
+        fractional
+        and boxes
+        and not own_canvas
+        and setup.screen_provenance is not Provenance.MEASURED
+    ):
+        return [
+            f"{SETUP_GROUP_LABELS['screen']} (the gaze positions are fractions "
+            "of the screen and the word boxes are pixels, so give the "
+            f"resolution: {_SCREEN_KNOW})"
+        ]
+    return []
 
 
 @st.cache_data(show_spinner=False)
@@ -1256,7 +1347,9 @@ FIX_GEOMETRY_FIELDS = ("x", "y")
 def geometry_key(
     schema: dict[str, Any] | None, fields: tuple[Any, ...]
 ) -> tuple[Any, ...]:
-    return _schema_key({k: (schema or {}).get(k) for k in fields} if schema else None)
+    # A missing-value code taken for a position would stretch the screen.
+    read = (*fields, MISSING_CODES_KEY)
+    return _schema_key({k: schema.get(k) for k in read} if schema else None)
 
 
 @st.cache_data(show_spinner=False)
@@ -1356,10 +1449,7 @@ def _render_identity_field(
         # at its head, so repeating it on all three fields would say the same
         # thing three times. The title shares its line with the ✨ flag, as a
         # select's does, so an auto-detected id can be seen and confirmed.
-        label_col, flag_col = cell.container().columns(
-            GRID_LABEL_W, gap=None, vertical_alignment="center"
-        )
-        row_label(label_col, label, f"{help_text} ({table_label} table)")
+        flag_col = field_head(cell, key, label, f"{help_text} ({table_label} table)")
         # A keyed wrapper so an empty *required* picker can be tinted the red
         # every other required field turns after a failed add. These
         # multiselects are the wizard's own — they do not go through
@@ -1858,17 +1948,18 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     new columns; a no-op while the toggle is off.
     """
     toggle_col, controls_col = body.columns(
-        [0.26, 0.74], gap="small", vertical_alignment="center"
+        [0.34, 0.66], gap="small", vertical_alignment="center"
     )
     editor = ModelMenu(owner=dataset_owner)
     enabled = switch(
         toggle_col,
         "toggle",
-        "Derive columns from text",
+        "Extract IDs from file names or columns",
         key="wizard_filename_split",
         editor=editor,
         help=(
-            "Extract IDs from filenames or another text column. Choose a table "
+            "Pull IDs, such as a participant or a text, out of the file names "
+            "or another text column. Choose a table "
             "and column, then split the values using a delimiter or a regular "
             "expression with named groups. Click Apply to create the columns, "
             "then select them in the mappings below. "
@@ -1935,16 +2026,6 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     return draft
 
 
-#: The identity fields a derived column can fill, in the order they claim one.
-#: A column named like a stimulus fits both the Trial ID and the Text ID
-#: (`data_fields.TRIAL_CANDIDATES` and `TEXT_ID_CANDIDATES`), and the Trial ID
-#: takes it: an empty Text ID already reads as the Trial ID.
-_DERIVED_ID_FIELDS = (
-    ("trial", TRIAL_CANDIDATES),
-    ("participant", PARTICIPANT_CANDIDATES),
-    ("text_id", TEXT_ID_CANDIDATES),
-)
-
 #: ``{col_map key: column}``: the identity fields the applied derivation's own
 #: columns are detected as, by the same candidate names as a file's columns.
 #: `_render_identity_field` reads it as the field's detected value, so a picker
@@ -1954,7 +2035,7 @@ _DERIVED_ID_PROPOSALS_KEY = "_wizard_derived_id_proposals"
 
 
 def _regex_derive_applied() -> bool:
-    """Whether *Derive columns from text* is on with a regex line applied —
+    """Whether *Extract IDs* is on with a regex line applied —
     the lines that carry a **Lowercase** switch."""
     if not st.session_state.get("wizard_filename_split"):
         return False
@@ -1976,13 +2057,7 @@ def _derived_id_proposals(
     """
     proposals: dict[str, dict[str, str]] = {}
     for table, columns in derived_by_table.items():
-        header = pd.DataFrame(columns=list(dict.fromkeys(columns)))
-        fields: dict[str, str] = {}
-        for field, candidates in _DERIVED_ID_FIELDS:
-            column = pick_column(header, candidates)
-            if column is not None and column not in fields.values():
-                fields[field] = column
-        if fields:
+        if fields := derived_id_fields(map(str, columns)):
             proposals[_TABLES[_KIND_BY_TITLE[table]].prefix] = fields
     return proposals
 
@@ -2011,7 +2086,7 @@ def _map_derived_ids(proposals: dict[str, dict[str, str]]) -> None:
     for prefix, fields in proposals.items():
         in_use = {
             mapped
-            for field, _candidates in _DERIVED_ID_FIELDS
+            for field, _candidates in DERIVED_ID_FIELDS
             for mapped in trial_mapping_columns(
                 st.session_state.get(f"{prefix}_{field}") or []
             )
@@ -2065,8 +2140,9 @@ def _wizard_trial_step(
     _render_identity_field(
         "trial",
         "Trial ID *",
-        "The column that tells one participant's trials apart (e.g. TRIAL_INDEX), "
-        "or several columns joined with `_`. Unique within a participant.",
+        "Choose the columns that identify one trial for a participant, in the "
+        "same order across tables. For example, choose TRIAL_INDEX or session "
+        "and trial number. Studio joins columns with `_`. Unique within a participant.",
         core=core,
         rows=rows,
         default_cols=default_trial,
@@ -2088,7 +2164,9 @@ def _wizard_trial_step(
     for draft in core:
         values = _trial_id_values(draft.raw, draft.schema)
         if values is not None:
-            rows[draft.kind].cells["trial"].caption(plural(len(values), "Trial ID"))
+            rows[draft.kind].cells["trial"].caption(
+                f"{plural(len(values), 'trial')} found"
+            )
             present[_TRIAL_COUNT_NAMES[draft.kind]] = values
     # Only a real problem gets a box, and it renders with the other blockers:
     # directly above **Add dataset**.
@@ -2149,7 +2227,7 @@ def _wizard_participant_text_step(
         if n is not None:
             # Under the picker that produced it, as small text
             # rather than a banner.
-            rows[draft.kind].cells[field_key].caption(plural(n, noun))
+            rows[draft.kind].cells[field_key].caption(f"{plural(n, noun)} found")
 
 
 def _clean_multiselect_state(key: str, valid: Iterable[Any]) -> None:
@@ -2218,7 +2296,11 @@ def _keep_options(
         # leftover measures: the ones the app uses are mapped on the *Reading
         # measures* lines above, and pre-keeping the rest (last-run dwell,
         # trial dwell/count, …) would only widen every table by default.
-        if d["category"] in ("meta", "linguistic") and src not in mapped:
+        # The eye is pre-kept too: without it, a recording of both eyes would
+        # read as one scanpath, with nothing to choose an eye by.
+        if (
+            d["category"] in ("meta", "linguistic") or d["dest"] == "eye"
+        ) and src not in mapped:
             default.append(src)
         if d["category"] == "meta":
             meta_dest_by_source[src] = d["dest"]
@@ -2339,25 +2421,8 @@ def _mapping_keys_from_schemas(schemas: dict[str, Any]) -> dict[str, Any]:
         schema, prefix = (schemas or {}).get(kind.value), spec.prefix
         if not isinstance(schema, dict):
             continue
-        for field, value in schema.items():
-            # The identity pickers are multiselects: Trial ID everywhere, and
-            # Participant / Text ID on the Fixations and Words table rows.
-            if field == "trial" or (
-                kind is not TableKind.RAW_GAZE and field in ("participant", "text_id")
-            ):
-                value = (
-                    []
-                    if not value
-                    else [value]
-                    if isinstance(value, str)
-                    else list(value)
-                )
+        for field, value in mapping_choices(kind, schema, wizard=True).items():
             keys[f"{prefix}_{field}"] = value
-        if kind is TableKind.WORDS:
-            if schema.get("left") or schema.get("right"):
-                keys[f"{prefix}_box_format"] = BOX_FORMAT_EDGES
-            elif schema.get("width") or schema.get("height"):
-                keys[f"{prefix}_box_format"] = BOX_FORMAT_ORIGIN
     return keys
 
 
@@ -2371,17 +2436,16 @@ def _dataset_setup_config(name: str) -> dict[str, Any] | None:
     choices = entry.get(WIZARD_CHOICES_FIELD)
     choices = choices if isinstance(choices, dict) else {}
     setup = entry.get("setup")
+    recipe = stored_source_recipe(entry)
     return {
         "data_source": dataset_registry.dataset_display_name(name),
         # An older stored upload with no `source_recipe` gets one rebuilt
         # from its stored mapping (`column_names.stored_source_recipe`).
-        "column_mapping": _mapping_keys_from_schemas(
-            stored_source_recipe(entry).get("schemas") or {}
-        ),
+        "column_mapping": _mapping_keys_from_schemas(recipe.get("schemas") or {}),
         "experimental_setup": setup if isinstance(setup, dict) else None,
         "filename_derive": choices.get("filename_derive"),
         "keep_and_filter": choices.get("keep_and_filter"),
-        "steps": list(stored_source_recipe(entry).get("steps") or []),
+        "steps": list(recipe.get("steps") or []),
     }
 
 
@@ -2451,20 +2515,23 @@ def _clean_setup_config(config: dict[str, Any]) -> dict[str, Any]:
 def _setup_config_writes(config: dict[str, Any]) -> set[Any]:
     """Every session key :func:`_apply_setup_config` may write for ``config`` —
     what Undo has to be able to put back."""
-    keys = {
-        "_wizard_restored_setup",
-        "_wizard_setup_restored_applied",
-        "_wizard_setup_recall",
-        _FILENAME_DERIVE_APPLIED_KEY,
-        *_SETUP_RESTORE_WRITES,
-    }
-    for key in config.get("column_mapping") or {}:  # cleaned: a dict
-        if (
-            isinstance(key, str)
-            and key.startswith("col_map_")
-            and not key.endswith("_upload")
-        ):
-            keys.add(key)
+    keys: set[Any] = set()
+    if "experimental_setup" in config:
+        keys.update(
+            {
+                "_wizard_restored_setup",
+                "_wizard_setup_restored_applied",
+                "_wizard_setup_recall",
+                *_SETUP_RESTORE_WRITES,
+            }
+        )
+    if "filename_derive" in config:
+        keys.add(_FILENAME_DERIVE_APPLIED_KEY)
+    keys.update(
+        MappingDocument.read(config.get("column_mapping") or {}).keys_for_setup(
+            clear=True
+        )
+    )
     widgets = (config.get("filename_derive") or {}).get("widgets")
     if isinstance(widgets, dict):
         keys.update(widgets)
@@ -2559,6 +2626,7 @@ def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> No
     seed_column_mapping(
         config.get("column_mapping"),
         overwrite=True,
+        for_add=True,
         dataset=WIZARD_MAPPING_DATASET,
     )
     # Filename/column-derive settings + keep/filter-field choices. Both
@@ -2573,11 +2641,16 @@ def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> No
         st.session_state["wizard_aggregate_char_boxes"] = (
             "aggregate_char_boxes" in config["steps"]
         )
+    setup_source = (st.session_state.get("_wizard_restored_meta") or {}).get(
+        "setup_source"
+    )
     if isinstance(config.get("experimental_setup"), dict):
         _apply_experimental_setup_section(config)
+        setup_source = config.get("data_source") or source
     st.session_state["_wizard_restored_meta"] = {
         "column_mapping": config.get("column_mapping") or {},
         "data_source": config.get("data_source") or source,
+        "setup_source": setup_source,
         "exported_at": config.get("exported_at"),
         "kind": kind,
         "applied": _applied_summary(config),
@@ -2611,11 +2684,13 @@ def _start_from_changed() -> None:
         _undo_setup_restore()
 
 
-def _copy_dataset_setup() -> None:
-    """*Copy its setup*: the chosen dataset's setup onto this screen."""
+def _copy_dataset_setup(*, mapping_only: bool = False) -> None:
+    """Copy the chosen dataset's mapping or its entire setup onto this screen."""
     name = st.session_state.get(_COPY_FROM_KEY)
     config = _dataset_setup_config(name) if name else None
     if name and config is not None:
+        if mapping_only:
+            config = {"column_mapping": config["column_mapping"]}
         _apply_setup_config(
             config, source=dataset_registry.dataset_display_name(name), kind="dataset"
         )
@@ -2673,11 +2748,7 @@ def _wizard_restore_config(host: DeltaGenerator) -> None:
 def _render_start_from(host: DeltaGenerator) -> None:
     """Part 2's first line: start from an empty form, or from a setup that
     exists."""
-    added = [
-        name
-        for name, entry in (st.session_state.get("_datasets") or {}).items()
-        if not is_multipleye_entry(entry)
-    ]
+    added = mapping_sources()
     options = [_START_SCRATCH, *([_START_DATASET] if added else []), _START_FILE]
     if st.session_state.get(_START_FROM_KEY) not in options:
         st.session_state[_START_FROM_KEY] = _START_SCRATCH
@@ -2689,10 +2760,8 @@ def _render_start_from(host: DeltaGenerator) -> None:
     )
     tip = tooltip(
         "Start from",
-        "Fill this screen in from a dataset you added before (its column "
-        "mapping, kept fields and recording setup) or from a file saved with "
-        "Download setup file. You can still edit everything, and Undo puts the "
-        "screen back.",
+        "Copy a dataset's column mapping or its full setup, or load a saved "
+        "setup file. You can edit the result or choose Undo.",
     )
     row.markdown(
         f'<span class="sps-fhelp" data-tip="{tip}" aria-label="{tip}">'
@@ -2709,15 +2778,11 @@ def _render_start_from(host: DeltaGenerator) -> None:
         on_change=_start_from_changed,
     )
     if choice == _START_DATASET:
-        if st.session_state.get(_COPY_FROM_KEY) not in added:
-            st.session_state[_COPY_FROM_KEY] = added[0]
-        row.selectbox(
-            "Dataset to copy from",
+        render_mapping_copy(
+            row,
             added,
-            format_func=dataset_registry.dataset_display_name,
-            key=_COPY_FROM_KEY,
-            label_visibility="collapsed",
-            width=260,
+            prefix="wizard",
+            on_copy=partial(_copy_dataset_setup, mapping_only=True),
         )
         row.button(
             "Copy its setup",
@@ -2746,7 +2811,7 @@ def _render_restored_config_caption(host: DeltaGenerator) -> None:
     exported = meta.get("exported_at")
     bits = []
     if source:
-        bits.append(f"from **{source}**")
+        bits.append(f"from **{md_literal(source)}**")
     if exported:
         try:
             from datetime import datetime
@@ -2825,18 +2890,8 @@ def _keep_and_filter_section() -> dict[str, Any] | None:
 
 
 def _collect_column_mapping() -> dict[str, Any]:
-    """The column-mapping selections from session_state, for a setup file.
-
-    The upload boxes share the ``col_map_*`` prefix (``state_prefix="col_map_fix"``
-    etc.), so their ``file_uploader`` widgets land in this sweep too. Their value
-    is an ``UploadedFile`` (or list of them), which isn't JSON serializable and
-    isn't part of the column mapping — so the ``_upload`` widget keys are
-    excluded."""
-    return {
-        k: st.session_state[k]
-        for k in sorted(st.session_state.keys())
-        if isinstance(k, str) and k.startswith("col_map_") and not k.endswith("_upload")
-    }
+    """The Add draft as setup fields, without headers, uploads or confirmation buttons."""
+    return MappingDocument.read(st.session_state).keys_for_setup()
 
 
 def _wizard_setup_config() -> dict[str, Any]:
@@ -4714,11 +4769,10 @@ MAP_LINES = {
         ("trial", "participant", "text_id", "screen_id"),
         ("x", "y", "word_id"),
         ("timestamp", "duration", "fixation_id"),
-        ("landing_letter", "landing_offset"),
     ),
     "words": (
         ("trial", "participant", "text_id", "screen_id"),
-        ("word_id", "text", "line"),
+        ("word_id", "text", "line", "word_order"),
         ("box",),
     ),
     "raw_gaze": (
@@ -4729,6 +4783,55 @@ MAP_LINES = {
         ("screen_index", "canvas_width", "canvas_height"),
     ),
 }
+
+#: Fields few datasets need, by table, and the `MAP_LINES` line each joins when
+#: it is in use: the event column of a table that holds more than fixations,
+#: and the letter or offset a fixation placed by Word ID landed on. Otherwise
+#: they wait under the table's *More fields*, with its time units.
+MORE_FIELD_LINES: dict[str, dict[str, int]] = {
+    "fix": {"event_type": 2, "landing_letter": 3, "landing_offset": 3},
+}
+
+
+def map_lines(slug: str, shown: Collection[str]) -> tuple[tuple[str, ...], ...]:
+    """``MAP_LINES[slug]`` with the `MORE_FIELD_LINES` fields in ``shown``
+    added to the lines they belong on."""
+    lines = [list(line) for line in MAP_LINES[slug]]
+    for key, index in MORE_FIELD_LINES.get(slug, {}).items():
+        if key in shown:
+            lines.extend([] for _ in range(index + 1 - len(lines)))
+            lines[index].append(key)
+    return tuple(tuple(line) for line in lines if line)
+
+
+def more_fields_shown(
+    slug: str, prefix: str, proposal: Mapping[str, Any]
+) -> frozenset[str]:
+    """The `MORE_FIELD_LINES` fields to draw on the table's own lines: those
+    detection (or a saved mapping) filled, and those a restored setup holds.
+
+    A field the person picked under *More fields* stays there, so it does not
+    jump out from under the pointer once picked.
+    """
+    touched = st.session_state.get(TOUCHED_FIELDS_KEY, ())
+    shown = set()
+    for key in MORE_FIELD_LINES.get(slug, {}):
+        state_key = f"{prefix}_{key}"
+        held = st.session_state.get(state_key)
+        if proposal.get(key) or (
+            held not in (None, "", NONE_OPTION) and state_key not in touched
+        ):
+            shown.add(key)
+    return frozenset(shown)
+
+
+def more_fields_label(slug: str, shown: Collection[str], *, units: bool) -> str:
+    """The *More fields* fold's title: what is under it."""
+    folded = [key for key in MORE_FIELD_LINES.get(slug, {}) if key not in shown]
+    return more_fields_title(
+        folded, time_fields=(2 if slug == "fix" else 1) * units, missing_codes=True
+    )
+
 
 #: The AOI block's reading measures, seven to a line under the same
 #: name column (thirteen fields on one line would leave each select a
@@ -4757,10 +4860,13 @@ def _map_cells(
     """
     cells = dict(zip(lines[0], first_row[1:]))
     for keys in lines[1:]:
+        # Top-aligned, like line 1: every title line is one height
+        # (`mapping_ui.field_head`), so the selects line up and a caption under
+        # one hangs below it instead of pushing its neighbours' selects down.
         row = block.columns(
             META_ROW_W if keys == ("box",) else MAP_ROW_W,
             gap="small",
-            vertical_alignment="bottom",
+            vertical_alignment="top",
         )
         cells.update(zip(keys, row[1:]))
     return cells
@@ -4971,7 +5077,8 @@ def _upload_box(
     # row-name column is too tight for "Fixations table(s)", which would
     # ellipsise. The accessible name and the uploader's own tooltip still carry
     # the full label and help.
-    row_label(host, spec.label, help_text, emphasis=True)
+    name, subtitle = title_parts(spec.label)
+    row_label(host, name, help_text, emphasis=True, subtitle=subtitle)
     frame = uploads.read_uploaded_frame(
         uploader_label=spec.upload_label,
         upload_help=help_text,
@@ -4984,6 +5091,8 @@ def _upload_box(
         messages=notes_host,
     )
     if frame.empty:
+        if active:
+            _file_format(host, notes_host, spec, frame)
         return frame
     # The upload parses only the columns the mapping needs, so the frame's own
     # width is the *plan*, not the file's. Count the header, which is what the
@@ -5026,10 +5135,44 @@ def _upload_box(
     # say which, and where the rest go. Drawn beside the row (`notes_host`),
     # not in this narrow column.
     for note in uploads.upload_zip_notes(
-        st.session_state.get(f"{spec.prefix}_upload"), spec.read_kind
+        st.session_state.get(f"{spec.prefix}_upload"),
+        spec.read_kind,
+        uploads.upload_text_format(spec.prefix),
     ):
         notes_host.caption(f"{ICONS['info']} {note}")
+    if active:
+        _file_format(host, notes_host, spec, frame)
     return frame
+
+
+def _file_format(
+    host: DeltaGenerator,
+    notes_host: DeltaGenerator,
+    spec: _TableSpec,
+    frame: pd.DataFrame,
+) -> None:
+    """The *File format* menu under a table's upload, drawn too when the files
+    could not be read, since a setting there may be why, and what beside the
+    row suggests changing it."""
+    files = _uploads(spec.kind)
+    if not files or not all(files):
+        return
+    try:
+        form = uploads.upload_text_format(spec.prefix)
+    except ValueError:  # a setup file's setting; the read said so
+        form = None
+    table_options_ui.file_format_menu(
+        host.container(key=f"wiz_upload_format_{spec.prefix}"),
+        spec.prefix,
+        files,
+        kind=spec.read_kind,
+        form=None if uploads.large_upload_waits(files, spec.prefix) else form,
+    )
+    if form is not None and len(frame.columns):
+        columns = uploads.uploaded_header(spec.prefix) or list(frame.columns)
+        table_options_ui.file_format_hints(
+            notes_host, spec.prefix, files, columns=columns, form=form
+        )
 
 
 def _render_table_rows(
@@ -5044,7 +5187,7 @@ def _render_table_rows(
     adjacent, not batched by kind) before the next table's begin; screen order
     is creation order, so they stay there whatever fills them first.
 
-    All three uploads are read here, before *Derive columns from text*
+    All three uploads are read here, before *Extract IDs*
     (reserved at the top of ``s2``) fills in, so its Table picker can offer
     each table that holds a file. Fixations and Words go in ``s2``; Raw gaze's
     block follows it in ``sections_host``, the container ``s2`` sits in.
@@ -5069,7 +5212,7 @@ def _render_table_rows(
         # Which export goes in this row.
         note = _row_note(block, spec)
         # Line 1: the identity line every table opens with (`MAP_LINES`).
-        first_row = block.columns(MAP_ROW_W, gap="small", vertical_alignment="center")
+        first_row = block.columns(MAP_ROW_W, gap="small", vertical_alignment="top")
         raw = _upload_box(
             first_row[0].container(key=f"wiz_map_upload_{spec.prefix}"),
             spec,
@@ -5081,19 +5224,31 @@ def _render_table_rows(
         )
         if raw.empty:
             continue
-        cells = _map_cells(block, first_row, MAP_LINES[spec.slug])
+        shown = more_fields_shown(
+            spec.slug, spec.prefix, _proposed(tables[kind]).proposal
+        )
+        cells = _map_cells(block, first_row, map_lines(spec.slug, shown))
         measures, extra = (), None
         if kind is TableKind.WORDS:
             # The two measure lines and the character-box line, reserved here
             # so they sit under the box row, whatever fills first.
             measures = tuple(
-                block.columns(MEASURE_ROW_W, gap="small", vertical_alignment="bottom")
+                block.columns(MEASURE_ROW_W, gap="small", vertical_alignment="top")
                 for _ in MEASURE_ROWS
             )
             extra = block.container()
-        # Last, the table's "Extra fields to keep" picker.
+        more = _more_fields_fold(block, spec, shown, active=active)
+        # Then the table's "Extra fields to keep" picker, and what cleaning
+        # finds in the columns it reads.
         rows[kind] = _TableRows(
-            block, cells, keep=block.container(), measures=measures, extra=extra
+            block,
+            cells,
+            more=more,
+            keep=block.container(),
+            checks=block.container(),
+            measures=measures,
+            extra=extra,
+            shown=shown,
         )
     draft = WizardDraft(
         words=tables[TableKind.WORDS],
@@ -5101,6 +5256,73 @@ def _render_table_rows(
         raw_gaze=tables[TableKind.RAW_GAZE],
     )
     return draft, rows
+
+
+def _time_fields(spec: _TableSpec) -> list[tuple[str, str]]:
+    """``(field, label)`` of each of the table's time fields, in the order its
+    lines draw them."""
+    units = UNIT_KEYS[TableKind(spec.read_kind or spec.slug)]
+    order = [key for line in MAP_LINES[spec.slug] for key in line]
+    timed = [
+        (str(field["key"]), str(field["label"]))
+        for field in spec.field_specs
+        if unit_key(str(field["key"])) in units
+    ]
+    return sorted(
+        timed, key=lambda item: order.index(item[0]) if item[0] in order else len(order)
+    )
+
+
+def _more_fields_fold(
+    block: DeltaGenerator,
+    spec: _TableSpec,
+    shown: Collection[str],
+    *,
+    active: bool,
+) -> DeltaGenerator:
+    """The table's *More fields* fold, under its lines and level with its
+    pickers. A plain container in the collapsed review panel, which is an
+    expander already."""
+    units = bool(_time_fields(spec))
+    _, body = block.columns(
+        [MAP_ROW_W[0], 1 - MAP_ROW_W[0]], gap="small", vertical_alignment="top"
+    )
+    label = more_fields_label(spec.slug, shown, units=units)
+    return body.expander(label) if active else body.container()
+
+
+def _map_more_fields(table: TableDraft, rows: _TableRows) -> None:
+    """Fill the table's *More fields*: the `MORE_FIELD_LINES` fields not on its
+    lines, the unit of each time field it maps, then its missing-value codes."""
+    spec = table.spec
+    hidden = [
+        key for key in MORE_FIELD_LINES.get(spec.slug, {}) if key not in rows.shown
+    ]
+    timed = [
+        (key, label)
+        for key, label in _time_fields(spec)
+        if isinstance(table.schema.get(key), str)
+    ]
+    slots = len(hidden) + len(timed) + 1
+    if not timed and _time_fields(spec):
+        rows.more.caption("Map a time column to set its unit here.")
+    cells = [
+        cell
+        for _ in range(-(-slots // 4))
+        for cell in rows.more.columns(4, gap="small", vertical_alignment="top")
+    ]
+    for cell, key in zip(cells, hidden):
+        table.map_fields(cell, [key])
+    for cell, (key, label) in zip(cells[len(hidden) :], timed):
+        time_unit_picker(
+            cell,
+            prefix=spec.prefix,
+            field_key=key,
+            field_label=label.split(" (")[0],
+            column=str(table.schema[key]),
+            proposed=table.proposal,
+        )
+    table_options_ui.missing_codes_field(cells[slots - 1], spec.prefix)
 
 
 def _render_metadata_uploads(meta_host: DeltaGenerator, *, active: bool) -> None:
@@ -5199,8 +5421,9 @@ _OWN_FIELDS = {
         "duration",
         "landing_letter",
         "landing_offset",
+        "event_type",
     ),
-    TableKind.WORDS: ("word_id", "text", "line", "box"),
+    TableKind.WORDS: ("word_id", "text", "line", "word_order", "box"),
 }
 
 
@@ -5240,7 +5463,9 @@ def _map_core_tables(
         counts_host.warning(disjoint_trials)
     for table in core:
         for key in _OWN_FIELDS[table.kind]:
-            table.map_fields(rows[table.kind].cells[key], [key])
+            if key in rows[table.kind].cells:
+                table.map_fields(rows[table.kind].cells[key], [key])
+        _map_more_fields(table, rows[table.kind])
     if draft.words.present:
         _map_word_extras(draft.words, rows[TableKind.WORDS])
 
@@ -5380,6 +5605,7 @@ def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None
                         files if spec.multi else files[0],
                         multi=spec.multi,
                         kind=spec.read_kind,
+                        form=uploads.upload_text_format(spec.prefix),
                     ),
                 )
             ),
@@ -5638,7 +5864,7 @@ class _MappedTables(NamedTuple):
 
 
 def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTables:
-    """The per-table upload and mapping rows, with *Derive columns from text*
+    """The per-table upload and mapping rows, with *Extract IDs*
     above them."""
     # === Data tables & column mapping: per-table upload + mapping rows ================
 
@@ -5657,7 +5883,7 @@ def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTa
     # No heading: the part title above already says what this is.
     s2 = sections_host.container()
 
-    # "Derive columns from text" is the first thing in this part — reserved
+    # *Extract IDs* is the first thing in this part — reserved
     # here (screen order is creation order) and filled in further down, once
     # the uploads below it have actually run and there is something to derive
     # from.
@@ -5673,7 +5899,7 @@ def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTa
     # raw-gaze-only path needs), so there is nothing to special-case.
     #
     # Fixations and Words are proposed from the files as uploaded: the columns
-    # *Derive columns from text* makes reach their identity fields through
+    # *Extract IDs* makes reach their identity fields through
     # `_derived_id_proposals`.
     draft = draft.with_table(_proposed(draft.words))
     draft = draft.with_table(_proposed(draft.fixations))
@@ -5690,7 +5916,7 @@ def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTa
     # puts it first regardless of fill order.
     if not draft.nothing_uploaded:
         # The same nudge the top of the part shows before anything is
-        # uploaded, repeated here above "Derive columns from text" — once one
+        # uploaded, repeated here above *Extract IDs* — once one
         # table is in, this is the next thing on
         # screen, and a reader who uploaded only one of the three tables
         # still benefits from the reminder that each is optional on its own
@@ -5711,6 +5937,7 @@ def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTa
         # Its lines (`MAP_LINES`), with no Duration: raw gaze has no such concept.
         for key, cell in rows[TableKind.RAW_GAZE].cells.items():
             draft.raw_gaze.map_fields(cell, [key])
+        _map_more_fields(draft.raw_gaze, rows[TableKind.RAW_GAZE])
     return _MappedTables(draft, rows, uploaded_columns, meta_host)
 
 
@@ -5736,6 +5963,30 @@ def _render_keep_pickers(
     # order-preserving.
     st.session_state["wizard_filter_fields"] = list(dict.fromkeys(filter_fields))
     return kept
+
+
+def _clean_tables(
+    draft: WizardDraft,
+    rows: dict[TableKind, _TableRows],
+    kept: dict[TableKind, set[Any]],
+) -> WizardDraft:
+    """Say under each table what looks like a missing-value code and which rows
+    repeat, record its settings in its mapping, and return the tables cleaned
+    under them, for the checks further down. The conversion takes the tables as
+    uploaded and cleans them itself."""
+    for d in draft:
+        if d.present:
+            d.schema.update(format_settings(uploads.upload_text_format(d.spec.prefix)))
+            cleaned = table_options_ui.check_rows(
+                _row_body(rows[d.kind].checks),
+                d.spec.prefix,
+                d.kind,
+                d.raw,
+                d.schema,
+                keep=_table_keep(d, kept),
+            )
+            draft = draft.with_table(replace(d, raw=cleaned))
+    return draft
 
 
 class _MappingProblems(NamedTuple):
@@ -5779,9 +6030,10 @@ def _render_setup_part(part: _Parts, draft: WizardDraft) -> SetupSnapshot:
     if restored_setup is not None:
         _apply_restored_setup(restored_setup)
         meta = st.session_state.get("_wizard_restored_meta") or {}
+        source = meta.get("setup_source", meta.get("data_source"))
         s_setup.caption(
             f"{ICONS['success']} Filled in from "
-            + (f"**{meta['data_source']}**" if meta.get("data_source") else "the setup")
+            + (f"**{md_literal(source)}**" if source else "the setup")
             + ". Check it below."
         )
 
@@ -5885,12 +6137,14 @@ def _wizard_sources(
     draft: WizardDraft,
     rows: dict[TableKind, _TableRows],
     *,
+    uploaded: WizardDraft,
     kept: dict[TableKind, set[Any]],
     uploaded_columns: dict[str, set[str]],
     raw_gaze_problems: list[str],
 ) -> _Sources:
-    """Record the complete mapping and assemble the tables to convert, with
-    the Words table's character boxes merged when that is on."""
+    """Record the complete mapping and assemble the tables to convert, from
+    ``uploaded``; the draft returned, which the notes below read, is ``draft``
+    with the Words table's character boxes merged when that is on."""
     # Record the mapping so the Data Inspection tab shows it once the wizard is
     # collapsed (active=False) and the tabs render with this upload.
     wizard_schemas = {
@@ -5915,7 +6169,7 @@ def _wizard_sources(
         )
         wizard_schemas["raw_gaze"] = None
     sources = _source_tables(
-        draft, wizard_schemas, kept, uploaded_columns, aggregated=aggregated
+        uploaded, wizard_schemas, kept, uploaded_columns, aggregated=aggregated
     )
     if aggregated:
         characters, word_key = draft.words.raw, _schema_key(draft.words.schema)
@@ -5954,7 +6208,8 @@ def _conversion_failed(
 
 
 def _render_normalization_notes(s6: DeltaGenerator, draft: WizardDraft) -> None:
-    """What normalization left out of the Words and Fixations tables."""
+    """What normalization left out of the Words and Fixations tables, and
+    files read as one participant."""
     # A complete mapping can still meet rows it cannot
     # use — a numeric column that did not parse (a decimal-comma export, a
     # text column picked as a coordinate), a row with no trial id. The load
@@ -5963,12 +6218,39 @@ def _render_normalization_notes(s6: DeltaGenerator, draft: WizardDraft) -> None:
     for d in (draft.words, draft.fixations):
         if not d.present:
             continue
+        schema = (
+            fixation_word_mapping(d.schema, draft.words.schema)
+            if d is draft.fixations
+            else d.schema
+        )
         for line in _c_normalization_issues(
             d.raw,
-            d.schema,
+            schema,
             frame_fingerprint(d.raw),
-            _schema_key(d.schema),
+            _schema_key(schema),
             d.spec.title,
+        ):
+            s6.warning(f"{ICONS['warning']} {line}")
+    # Several files read as one participant, for the two tables of readings.
+    for d in (draft.fixations, draft.raw_gaze):
+        if d.present:
+            for line in _c_unnamed_participant_issues(
+                d.raw,
+                d.schema,
+                frame_fingerprint(d.raw),
+                _schema_key(d.schema),
+                d.spec.title,
+            ):
+                s6.warning(f"{ICONS['warning']} {line}")
+    # The fixations' own say so among their normalization notes above.
+    gaze = draft.raw_gaze
+    if gaze.present and SCREEN_SIZE_KEY in gaze.schema:
+        for line in _c_screen_fraction_issues(
+            gaze.raw,
+            gaze.schema,
+            frame_fingerprint(gaze.raw),
+            _schema_key(gaze.schema),
+            gaze.spec.title,
         ):
             s6.warning(f"{ICONS['warning']} {line}")
 
@@ -5983,16 +6265,20 @@ def _render_pair_notes(
     # the terminal.
     for line in _text_word_id_issues(words_norm, fixations_norm):
         s6.warning(f"{ICONS['warning']} {line}")
-    # A screen with word boxes but no fixations loads (a gap in the
-    # recording), so it is said here rather than blocking ✅ Add dataset.
-    if missing := _screens_without_fixations(words_norm, fixations_norm):
-        s6.warning(f"{ICONS['warning']} {screens_without_fixations_notice(missing)}")
+    join = st.session_state.get(uploads.STIMULUS_JOIN_KEY)
+    # A screen only one table has loads as it is, so it is said here rather
+    # than blocking ✅ Add dataset.
+    for line in _screen_gap_notices(
+        words_norm,
+        fixations_norm,
+        words_noted=join is not None and bool(join.unmatched),
+    ):
+        s6.warning(f"{ICONS['warning']} {line}")
 
     # A Words table with no Participant ID is shared by the readings
     # of its texts, so say which key attached it — the trial ID or the Text
     # ID — and how many readings got boxes. A join that reaches none never
     # gets here: `normalize_pair` raised, and the error above blocks the add.
-    join = st.session_state.get(uploads.STIMULUS_JOIN_KEY)
     if join is not None:
         # Anything worth acting on — readings without boxes, Text IDs that
         # disagree with their boxes' — is a warning, never the green caption.
@@ -6145,6 +6431,8 @@ def render_data_setup(*, active: bool) -> UploadResult:
         s1, active=active
     )
     kept = _render_keep_pickers(draft, rows)
+    uploaded_draft = draft
+    draft = _clean_tables(draft, rows, kept)
     mapping = _mapping_problems(draft)
     problems = mapping.problems
 
@@ -6170,9 +6458,10 @@ def render_data_setup(*, active: bool) -> UploadResult:
     # The foot trails every part, not just the upload/mapping one.
     s6 = body.container()
 
-    setup_blockers = [
+    setup_blockers: list[str] = [
         SETUP_GROUP_LABELS[g] for g, p in setup_snapshot.provenance.items() if p is None
     ]
+    setup_blockers += _scale_fractions_to_setup(draft, setup_snapshot)
     # `nothing_uploaded` is its own term (not folded into `problems`/
     # `setup_blockers`): a restored setup config can answer every group with
     # nothing uploaded, which must still block — there is nothing to add.
@@ -6211,6 +6500,7 @@ def render_data_setup(*, active: bool) -> UploadResult:
     prepared = _wizard_sources(
         draft,
         rows,
+        uploaded=uploaded_draft,
         kept=kept,
         uploaded_columns=uploaded_columns,
         raw_gaze_problems=mapping.raw_gaze_problems,

@@ -117,8 +117,8 @@ class ReadingFiles:
     written to a settings file."""
 
     #: The table paths it was read from, when there are any to name
-    #: (``render --print-code`` has them; the app's uploads and corpora do
-    #: not, so a recipe writes placeholders).
+    #: (``render --print-code`` has them; the app's datasets do not, so a
+    #: recipe writes placeholders where no ``loader`` reads them).
     words: tuple[str, ...] = ()
     fixations: tuple[str, ...] = ()
     #: Its raw gaze: ``None`` when it has none; the paths it was read from, or
@@ -128,12 +128,23 @@ class ReadingFiles:
     #: ``fix_schema`` / ``raw_gaze_schema`` (in its own files' column names).
     #: Empty when its columns were auto-detected.
     schemas: Mapping[str, dict[str, object]] = field(default_factory=dict, hash=False)
+    #: The ``derive=`` rules that make the columns ``schemas`` names from its
+    #: file names, as a script writes them; applied to every table it loads.
+    derive: tuple[str | Mapping[str, object], ...] = field(default=(), hash=False)
     #: What adding its dataset did that loading its files with ``schemas``
     #: does not repeat (`upload_caveats`), said of "this dataset".
     caveats: tuple[str, ...] = ()
+    #: How a script loads a built-in or public dataset, which has a loader of
+    #: its own: the ``kind`` and ``options`` of its `code_snippet.SnippetSource`.
+    #: Empty for any other, and unused by ``render``, which reads B, C and D
+    #: from tables alone.
+    loader: str = ""
+    loader_options: Mapping[str, object] = field(default_factory=dict, hash=False)
     #: It supplies only sample rows, so a recipe can omit word and fixation
     #: files.
     samples_only: bool = False
+    #: The screen its positions were scaled to, when they are fractions of it.
+    screen_size: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)

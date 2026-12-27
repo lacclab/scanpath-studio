@@ -218,7 +218,7 @@ def test_a_flag_outside_the_fields_bounds_is_refused_quoting_what_was_typed(caps
         ("coordinate_grid_font_size", (6, 36)),
         *(
             (f"{bar}_colorbar_{name}", limits)
-            for bar in ("heatmap", "fixation")
+            for bar in ("heatmap", "fixation", "raw_gaze")
             for name, limits in (
                 ("tickangle", (-90, 90)),
                 ("thickness", (4, 40)),

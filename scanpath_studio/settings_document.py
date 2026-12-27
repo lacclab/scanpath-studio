@@ -31,7 +31,10 @@ def _fields(names: str, **aliases: str) -> dict[str, str]:
 # name identifies just one value, including the fixed values kept behind Auto.
 _SECTIONS = {
     "axes": _fields(
-        "x_field y_field coordinate_grid_auto coordinate_grid_spacing crop_margin_auto",
+        "x_field y_field coordinate_grid_auto coordinate_grid_spacing crop_margin_auto "
+        "x_range y_range x_axis_title show_x_axis_title x_tick_step x_tick_suffix "
+        "chart_x_range y_axis_title show_y_axis_title y_axis_title_position "
+        "y_tick_step y_tick_suffix chart_y_range",
         reverse_x="reverse_x_axis",
         reverse_y="reverse_y_axis",
         coordinate_grid="show_coordinate_grid",
@@ -58,7 +61,8 @@ _SECTIONS = {
         reasons="illustration_reasons",
     ),
     "animation": _fields(
-        "playback_speed gaze_history gaze_trail_ms gaze_hold gaze_fade highlight_current_word",
+        "playback_speed gaze_history gaze_trail_ms gaze_hold gaze_fade highlight_current_word "
+        "trail_fixations trail_length estimate_onsets fixation_gap_ms",
         grid_step_ms="anim_grid_step_ms",
         max_frames="anim_max_frames",
     ),
@@ -81,13 +85,14 @@ _SECTIONS = {
         "order_font_size order_font_color order_label_position base_font_size"
     ),
     "text": _fields(
-        "scale_text_to_boxes line_spacing font_family text_color redact_text "
+        "scale_text_to_boxes line_spacing font_family text_color font_color redact_text "
         "word_hover_fields fixation_hover_fields word_hover_measure"
     ),
     "labels": _fields("show_title show_caption title_pattern caption_pattern"),
     "highlighting": _fields(
-        "critical_span_style highlight_column fixation_flags highlight_text_color "
-        "background_color span_border_color"
+        "critical_span_style highlight_column highlight_tags fixation_flags highlight_text_color "
+        "background_color span_border_color selected_fixation_symbol "
+        "selected_fixation_color selected_word_style selected_word_color"
     ),
     "design": {
         name: LINK_ALIASES.get(name, name)
@@ -108,6 +113,7 @@ _SECTIONS = {
     ),
     "raw_gaze": _fields(
         "",
+        color_mode="raw_gaze_color_mode",
         color="raw_gaze_color",
         marker_size="raw_gaze_marker_size",
         opacity="raw_gaze_opacity",

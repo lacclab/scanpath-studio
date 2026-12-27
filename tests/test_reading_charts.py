@@ -252,10 +252,12 @@ def test_legacy_counter_stays_estimated_on_a_replay_window_and_later_screen():
         timestamp_ms=[0, 1, 2], duration_ms=[100, 200, 300], order_in_trial=[1, 2, 3]
     )
     assert "timestamp_ms" not in data.shareable_frame(fix)
-    window = api.animate_scanpath(words, fix, fix_index_range=(2, 3))
+    window = api.animate_scanpath(
+        words, fix, fix_index_range=(2, 3), estimate_onsets=True
+    )
     assert window.layout.meta["scanpath_frame_times_ms"][-1] == 500
     fix = fix.assign(screen_id=["first", "next", "next"], screen_index=[1, 2, 2])
-    later = api.animate_scanpath(None, fix, screen="next")
+    later = api.animate_scanpath(None, fix, screen="next", estimate_onsets=True)
     assert later.layout.meta["scanpath_frame_times_ms"][-1] == 500
     assert data.TIMESTAMP_SYNTHESIZED not in fix
 
@@ -523,9 +525,8 @@ def test_time_view_replay_and_custom_restore():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.session_state["plot_menu_fix"] = True
     at.run()
-    at.button(key="viz_view_custom").click().run()
-    assert at.button(key="viz_view_custom").proto.type == "primary"
     at.checkbox(key=editor_key(at, "global_show_order")).check().run()
+    assert at.button(key="viz_view_custom").proto.type == "primary"
     initial_palette = at.session_state["global_palette"]
     at.button(key="viz_view_gaze_over_time").click().run()
     assert tuple(at.session_state["global_marker_size_range"]) == (4, 4)

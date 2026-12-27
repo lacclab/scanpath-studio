@@ -7,9 +7,12 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import streamlit as st
 
 from scanpath_studio import data_panel
+from scanpath_studio.item_annotations import Item, make_mark
 from scanpath_studio.session_keys import SINGLE_DATA_PANEL
+from tests.conftest import find_keyed, keys_around
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -139,6 +142,8 @@ def test_a_figure_click_selects_its_row_and_scrolls_to_it(monkeypatch):
     data_panel._on_pick()
     assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
     assert state[data_panel._SCROLL_KEY] is True
+    # The next run tells the browser which pick it knows of.
+    assert state[data_panel._PICK_NONCE_KEY] == 1
     # A malformed report changes nothing.
     for pick in (
         {"table": "Saccades", "row": 1},
@@ -193,6 +198,30 @@ def test_the_toggle_closes_and_reopens_the_last_table():
     assert at.session_state[SINGLE_DATA_PANEL] == data_panel.PANEL_AOIS
 
 
+@pytest.mark.timeout(240)
+def test_the_button_and_the_figure_keep_their_places_as_the_panel_opens():
+    """The panel's button stays in the corner, and the figure stays in its
+    column, so opening the panel moves neither in the page's tree."""
+
+    def plot_path(at):
+        _node, around = find_keyed(at, "tour_grp_plot")
+        return [(block.type, getattr(block, "key", None)) for block in around]
+
+    at = _run_with_panel("off")
+    button = keys_around(at, "data_panel_toggle")
+    figure = plot_path(at)
+    assert "figure_tools" in button
+    at.button(key="data_panel_toggle").click().run()
+    assert not at.exception
+    assert at.session_state[SINGLE_DATA_PANEL] == data_panel.PANEL_FIXATIONS
+    assert keys_around(at, "data_panel_toggle") == button
+    assert plot_path(at) == figure
+    # The summary's ✏️ ends the trial row, right above the table.
+    cells = keys_around(at, "iconpop_chip_fields")
+    assert "tour_grp_trial_picker" in cells
+    assert any(k.startswith("railbtn_single") for k in cells)
+
+
 def test_onsets_are_rounded_not_truncated():
     fix = _fixations().assign(timestamp_ms=[1300.06, 1000.0, 1600.0])
     table = data_panel.fixation_table(fix, _words())
@@ -226,3 +255,37 @@ def test_frames_that_cannot_be_matched_up_leave_the_word_blank(fixation_ids, wor
     table = data_panel.fixation_table(fix, _words().assign(**word_ids))
     assert len(table) == 3
     assert table["Word"].isna().all()
+
+
+def test_a_fixations_flag_and_tags_are_columns_after_its_number():
+    fixations = _fixations().assign(fixation_id=[20.0, 10.0, 30.0])
+    plain = data_panel.fixation_table(fixations, _words())
+    assert "Flagged" not in plain.columns
+    marks = [make_mark("fixations", Item("20"), flagged=True, tags=["Blink"])]
+    table = data_panel.fixation_table(fixations, _words(), marks=marks)
+    assert list(table.columns[:3]) == ["#", "Flagged", "Tags"]
+    # Reading order: fixation 10 first, then 20.
+    assert list(table["Flagged"]) == [False, True, False]
+    assert list(table["Tags"]) == [[], ["Blink"], []]
+
+
+def test_each_fixation_names_its_word_as_an_aoi_row():
+    # Reading order: order 1 is on word 1, order 2 on word 2, order 3 on none.
+    words = _words().iloc[[1, 0, 2]].reset_index(drop=True)
+    assert data_panel._fixation_words(words, _fixations()) == [1, 0, -1]
+
+
+def test_a_copied_word_s_measures_come_only_when_asked(monkeypatch):
+    state: dict = {}
+    monkeypatch.setattr(st, "session_state", state)
+    assert data_panel._word_copy(_words(), _fixations()) is None
+    state[data_panel._WORD_COPY_KEY] = (1, 7)
+    reading = {"participant_id": "p", "trial_id": "t", "text_id": "x"}
+    answer = data_panel._word_copy(
+        _words().assign(**reading), _fixations().assign(**reading)
+    )
+    assert answer is not None and answer["nonce"] == 7
+    header, values, _ = str(answer["text"]).split("\n")
+    row = dict(zip(header.split("\t"), values.split("\t"), strict=True))
+    assert row["word"] == "cat" and row["n_fixations"] == "1"
+    assert data_panel._WORD_COPY_KEY not in state

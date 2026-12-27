@@ -123,6 +123,24 @@ class TestChecks:
         assert found["raw_gaze_position"].severity == "warning"
         assert found["raw_gaze_position"].breakdown == {"infinite": 1, "missing": 1}
 
+    def test_fixations_recorded_without_positions_are_a_note(self):
+        """A corpus recorded by word (no pixels, no Words table) has no
+        position to miss; one fixation missing among many, or a Words table
+        whose boxes none of them reach, is still a warning."""
+        positionless = _fixations().assign(x=np.nan, y=np.nan)
+        found = _by_check(check_data_health(None, positionless))
+        assert found["fixation_position"].severity == "note"
+        assert found["fixation_position"].rows == len(positionless)
+        no_words = _words().iloc[:0]
+        found = _by_check(check_data_health(no_words, positionless))
+        assert found["fixation_position"].severity == "note"
+        found = _by_check(check_data_health(_words(), positionless))
+        assert found["fixation_position"].severity == "warning"
+        one_gap = _fixations().assign(x=[10.0, 20.0, 30.0, 40.0, 50.0], y=5.0)
+        one_gap.loc[0, "x"] = np.nan
+        found = _by_check(check_data_health(None, one_gap))["fixation_position"]
+        assert (found.severity, found.breakdown) == ("warning", {"missing": 1})
+
     def test_nothing_is_changed_or_dropped(self):
         words, fixations, raw = _words(), _fixations(), _raw_gaze()
         check_data_health(words, fixations, raw)
@@ -202,7 +220,7 @@ class TestChecks:
         assert found.rows == 3
 
     def test_a_blank_last_duration_is_still_flagged(self):
-        """A blank duration loads as 0 ms but was never measured, so it is
+        """A blank duration is missing and is
         flagged even on the reading's last fixation."""
         raw = pd.DataFrame(
             {
@@ -216,7 +234,8 @@ class TestChecks:
         )
         fixations = api.load_scanpath_data(fixations=raw, names="canonical").fixations
         found = _by_check(check_data_health(None, fixations))["fixation_duration"]
-        assert found.breakdown == {"zero": 1}
+        assert found.breakdown == {"missing": 1}
+        assert pd.isna(fixations["duration_ms"].iloc[-1])
 
     def test_a_reading_order_is_no_clock(self):
         """Without mapped onsets the app numbers fixations 0, 1, 2, …; that is

@@ -1,0 +1,126 @@
+{
+  "kind": "scanpath-studio/analysis-recipe",
+  "version": 1,
+  "app": {
+    "name": "Scanpath Studio",
+    "version": "0.53.0+gce9bfb4"
+  },
+  "dataset": {
+    "name": "Figure 1 texts",
+    "source": "Figure 1 texts"
+  },
+  "trial_filters": [],
+  "pool": {},
+  "analysis": {
+    "section": "Groups",
+    "view": "Overlaid word profiles",
+    "text": {
+      "field": "text_id",
+      "id": "Text 3"
+    },
+    "screen": "passage",
+    "measure": {
+      "key": "tfd",
+      "label": "Total fixation duration — TFD"
+    },
+    "aggregation": "mean",
+    "spread": "SD",
+    "min_readers": 1,
+    "groups": [
+      {
+        "label": "Native",
+        "constraints": [
+          {
+            "field": "reader_group",
+            "values": [
+              "Native"
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Non-native",
+        "constraints": [
+          {
+            "field": "reader_group",
+            "values": [
+              "Non-native"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "result": {
+    "file": "overlaid_profiles_tfd_Text 3.csv",
+    "rows": 96,
+    "group_a_readers": 3,
+    "group_b_readers": 3,
+    "headers": [
+      "group",
+      "word_id",
+      "value",
+      "lo",
+      "hi",
+      "n",
+      "enough",
+      "word_text"
+    ],
+    "sha256": "6ef50ceceb912dfdf15551bb8d03b1d49a7ea51eda4e7ff08422f0706e3e6154"
+  },
+  "excludes": {
+    "figure_settings": "The figure entry holds this chart's style. The Scanpath View's palette, canvas and fonts are in the settings file (Scanpath → Share → Settings file), which has no trial filters.",
+    "data": "The recipe has no table rows or annotation notes. It names the dataset, which must be loaded to repeat the analysis."
+  },
+  "inputs": {
+    "schemas": {},
+    "steps": [],
+    "derive": null,
+    "keep_columns": []
+  },
+  "selection": {},
+  "figure": {
+    "kind": "profile",
+    "measure_label": "Total fixation duration — TFD (ms)",
+    "series_col": "group",
+    "colors": [
+      "#55a868",
+      "#dd8452"
+    ],
+    "canvas_width": 1000,
+    "base_font_size": 60,
+    "font_family": "Carlito, Calibri, DejaVu Sans",
+    "height": 560,
+    "chart_title": "",
+    "x_axis_title": "Word position in text",
+    "y_axis_title": "Reading time (ms)",
+    "y_axis_title_position": "above",
+    "x_tick_count": 5,
+    "y_tick_count": 3,
+    "x_range": [
+      1.0,
+      25.0
+    ],
+    "y_range": [
+      0.0,
+      750.0
+    ],
+    "legend": {
+      "position": "top-right-outside",
+      "arrangement": "stacked",
+      "size": null
+    },
+    "legend_names_colored": true,
+    "font_color": "#111111",
+    "columns": [
+      "group",
+      "word_id",
+      "value",
+      "lo",
+      "hi",
+      "n",
+      "enough",
+      "word_text"
+    ]
+  }
+}

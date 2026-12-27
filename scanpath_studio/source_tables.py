@@ -45,6 +45,7 @@ from .data import (
     empty_fixations_frame,
     empty_words_frame,
     extract_columns_from_source_file,
+    fixation_word_mapping,
     frame_fingerprint,
     harmonize_pair,
     hashable_key,
@@ -60,6 +61,8 @@ from .data import (
     trial_mapping_columns,
 )
 from .data_fields import TableKind, TableName, column_fields
+from .r_files import R_SUFFIXES
+from .text_files import AUTOMATIC, TextFormat, text_format
 
 if TYPE_CHECKING:
     from _typeshed import WriteableBuffer
@@ -75,15 +78,22 @@ Schemas = Mapping[str, Schema | None]
 #: The ``source_recipe`` step :attr:`KeptUpload.aggregate_char_boxes` names.
 AGGREGATE_STEP = "aggregate_char_boxes"
 
-#: *Derive columns from text*'s two ways of making columns, as its lines name them.
+#: *Extract IDs*'s two ways of making columns, as its lines name them.
 SPLIT_MODE = "Split on a delimiter"
 REGEX_MODE = "Extract with a regex"
 
 _PAIR = (TableKind.WORDS, TableKind.FIXATIONS)
 
+#: Each table's title on the import screen, which a recorded derive line names.
+TABLE_TITLES = {
+    TableKind.WORDS: "Words table",
+    TableKind.FIXATIONS: "Fixations",
+    TableKind.RAW_GAZE: "Raw gaze",
+}
+
 
 class DeriveLine(NamedTuple):
-    """One applied line of *Derive columns from text*: the columns it made from
+    """One applied line of *Extract IDs*: the columns it made from
     ``column``'s text, split on ``delimiter`` or extracted by ``pattern``."""
 
     mode: str
@@ -124,6 +134,18 @@ def derive_line(
     )
     return derived, [
         c for c in re.compile(line.pattern).groupindex if c in derived.columns
+    ]
+
+
+def recorded_lines(
+    lines: Mapping[TableKind, Sequence[DeriveLine]],
+) -> list[dict[str, object]]:
+    """``lines`` as a dataset's ``source_recipe["derive"]`` records them, the
+    import screen's form: one line per table it read, which names it."""
+    return [
+        {**line._asdict(), "table": TABLE_TITLES[kind]}
+        for kind, table_lines in lines.items()
+        for line in table_lines
     ]
 
 
@@ -209,7 +231,7 @@ class KeptTable:
     #: The columns kept beyond the mapping (with those normalization reads by
     #: name); ``None`` keeps every recognized optional field and nothing else.
     keep: frozenset[str] | None = None
-    #: The applied *Derive columns from text* lines that read this table.
+    #: The applied *Extract IDs* lines that read this table.
     derive: tuple[DeriveLine, ...] = ()
     #: The columns the add read as text, its ids and its word text, whatever
     #: the mapping: read as text again, so the mapping saved untouched reads
@@ -426,7 +448,7 @@ class _NamedBytes(io.BytesIO):
 #: The kept files a head read decompresses whole: those a reader seeks about
 #: in. The head is still made of their first rows alone; a version-1 Feather
 #: file, which has no record batches, is read whole first.
-_READ_WHOLE = (".parquet", ".feather", ".xlsx", ".zip")
+_READ_WHOLE = (".parquet", ".feather", ".xlsx", ".zip", *R_SUFFIXES)
 
 
 class _Unpacking(io.RawIOBase):
@@ -477,15 +499,19 @@ class _Unpacking(io.RawIOBase):
 
 
 def file_columns(
-    files: Iterable[KeptFile], read_kind: TableName | None
+    files: Iterable[KeptFile],
+    read_kind: TableName | None,
+    form: TextFormat = AUTOMATIC,
 ) -> tuple[str, ...]:
     """Every column the files' headers name, in first-seen order
-    (:attr:`KeptTable.columns`)."""
+    (:attr:`KeptTable.columns`), their text written as ``form`` says."""
     return tuple(
         dict.fromkeys(
             str(column)
             for file in files
-            for column in read_table_columns(_NamedBytes(file), kind=read_kind)
+            for column in read_table_columns(
+                _NamedBytes(file), kind=read_kind, text_format=form
+            )
         )
     )
 
@@ -578,6 +604,7 @@ def read_kept_table(
     # for the file a head streams, which `_Unpacking` reads from as it parses.
     del packed
     nrows = HEAD_ROWS if head else None
+    form = text_format(schema)
 
     def plan_for(header: Sequence[str]) -> ReadPlan:
         return table.read_plan(kind, header, schema)
@@ -589,14 +616,19 @@ def read_kept_table(
             plan_for=plan_for,
             kind=table.read_kind,
             nrows=nrows,
+            text_format=form,
         )
         if head and SOURCE_FILE_COLUMN not in frame:
             frame[SOURCE_FILE_COLUMN] = source_labels(names)[0]
     else:
         (file,) = files
-        header = read_table_columns(file, kind=table.read_kind)
+        header = read_table_columns(file, kind=table.read_kind, text_format=form)
         frame = read_table(
-            file, plan=plan_for(header), kind=table.read_kind, nrows=nrows
+            file,
+            plan=plan_for(header),
+            kind=table.read_kind,
+            nrows=nrows,
+            text_format=form,
         )
     if head:
         planned = table.read_plan(kind, table.columns, schema).columns or table.columns
@@ -620,6 +652,7 @@ def plan_key(table: KeptTable, kind: TableKind, schema: Schema) -> Hashable:
         tuple(sorted((k, tuple(v)) for k, v in plan.na_values.items())),
         plan.verbatim,
         plan.identity,
+        text_format(schema),
     )
 
 
@@ -632,7 +665,13 @@ def read_kept(
     (``read``, :func:`read_kept_table` or a cached form of it)."""
     return SourceTables(
         {
-            kind: read(table, kind, schema)
+            kind: read(
+                table,
+                kind,
+                fixation_word_mapping(schema, schemas.get(TableKind.WORDS))
+                if kind is TableKind.FIXATIONS
+                else schema,
+            )
             for kind, table in kept.tables.items()
             if (schema := schemas.get(kind))
         },
@@ -712,6 +751,8 @@ def _normalized(
     frame = table.frame
     if kind is TableKind.WORDS and sources.aggregate_char_boxes:
         frame = aggregate_char_boxes(frame, schema)
+    if kind is TableKind.FIXATIONS:
+        schema = fixation_word_mapping(schema, schemas.get(TableKind.WORDS))
     return normalize(kind, frame, schema, keep_columns=table.keep_columns(schema))
 
 
@@ -751,7 +792,7 @@ def stored_entry(
             str(kind): _dropped(kind, sources, kept, schemas.get(kind))
             for kind in TableKind
         },
-        "source_recipe": source_recipe(sources, schemas),
+        "source_recipe": source_recipe(sources, schemas, kept),
     }
     if kept is not None:
         entry[KEPT_UPLOAD_KEY] = kept
@@ -782,11 +823,13 @@ def _dropped(
     return dropped_columns(header, keep=table.keep_columns(schema))
 
 
-def source_recipe(sources: SourceTables, schemas: Schemas) -> dict[str, object]:
+def source_recipe(
+    sources: SourceTables, schemas: Schemas, kept: KeptUpload | None = None
+) -> dict[str, object]:
     """A dataset's ``source_recipe``, read by Share → Code
     (`code_snippet.upload_source`): each table's mapping, in the files' own
-    column names; the steps the loader cannot replay; and the mapped columns
-    made from the files' text."""
+    column names; the steps the loader cannot replay; the mapped columns made
+    from the files' text, and the lines of the copy ``kept`` that made them."""
     derived = {
         str(column)
         for kind, table in sources.tables.items()
@@ -796,8 +839,36 @@ def source_recipe(sources: SourceTables, schemas: Schemas) -> dict[str, object]:
         for column in trial_mapping_columns(value)
         if str(column) in table.derived
     }
+    lines = {
+        kind: table.derive
+        for kind, table in (kept.tables.items() if kept is not None else ())
+        if table.derive
+    }
+    keep = kept_for_copies(
+        schemas, {kind: table.keep or () for kind, table in sources.tables.items()}
+    )
     return {
         "schemas": {str(kind): dict(s) if s else None for kind, s in schemas.items()},
         "steps": [AGGREGATE_STEP] if sources.aggregate_char_boxes else [],
         "derived": sorted(derived),
+        **({"derive": recorded_lines(lines)} if lines else {}),
+        **({"keep": keep} if keep else {}),
     }
+
+
+def kept_for_copies(
+    schemas: Schemas, keep: Mapping[TableKind, Iterable[object]]
+) -> list[str]:
+    """The columns each table's ``keep`` names that a script must keep too, to remove the repeated rows
+    the dataset did: two rows that differ in one of them are not copies."""
+    from .table_cleaning import drops_repeated_rows
+
+    if not any(drops_repeated_rows(schema) for schema in schemas.values()):
+        return []
+    return sorted(
+        {
+            str(column)
+            for kind, columns in keep.items()
+            for column in set(columns) - schema_source_columns(schemas.get(kind) or {})
+        }
+    )

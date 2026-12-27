@@ -12,13 +12,13 @@ inputs rather than from the figure's JSON.
 
 from __future__ import annotations
 
-import json
 import re
 
 import pandas as pd
 import pytest
 
 from scanpath_studio import plots, tabs
+from tests.conftest import page_shows
 
 
 def _words() -> pd.DataFrame:
@@ -102,15 +102,6 @@ def _render(speed: float = 1.0, *, autoplay: bool = True, figure=None, **viz):
     return view
 
 
-def _shows(text: str, html: str) -> bool:
-    """``text`` is in the page, raw or as Plotly's JSON escapes it.
-
-    Plotly writes non-ASCII as ``\\u00d7`` unless ``orjson`` is installed,
-    and nothing in ``[test]`` installs it.
-    """
-    return text in html or json.dumps(text)[1:-1] in html
-
-
 class TestARerunShowsTheCachedView:
     def test_a_rerun_neither_rebuilds_nor_reloads_the_replay(self, page):
         _render()
@@ -155,8 +146,8 @@ class TestARerunShowsTheCachedView:
         _render()
         _render(**change)
         assert page["embeds"][1] != page["embeds"][0]
-        assert _shows(shows, page["embeds"][1])
-        assert not _shows(shows, page["embeds"][0])
+        assert page_shows(shows, page["embeds"][1])
+        assert not page_shows(shows, page["embeds"][0])
 
 
 class TestTheSaccadeOpacityRebuildsNoFrame:

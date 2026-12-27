@@ -34,6 +34,7 @@ from typing import (
     cast,
     overload,
 )
+from urllib.parse import unquote
 
 import pandas as pd
 
@@ -44,14 +45,12 @@ from .code_snippet import (
     SOURCE_DEMO,
     SOURCE_EXAMPLE,
     SOURCE_MULTIPLEYE,
-    SOURCE_ONESTOP,
-    SOURCE_POTEC,
     SnippetSource,
     field_flag,
     option_flags,
     source_canvas,
 )
-from .compared_readings import ComparedReading, ReadingFiles
+from .compared_readings import ComparedReading, ReadingFiles, parse_compare_value
 from .constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXAMPLE_NAME,
@@ -61,7 +60,10 @@ from .constants import (
     multipleye_format_enabled,
     parse_switch,
 )
-from .export_formats import TABLE_FORMATS
+from .corpora import CORPORA
+from .corpus_spec import NamedReadings, PublicCorpus
+from .data_fields import column_fields
+from .export_formats import FORMAT_FIELDS, TABLE_FIELDS, TABLE_FORMATS
 from .figure_defaults import expand_palette, figure_options, resolve_palette
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figure_fields import (
@@ -109,6 +111,8 @@ from .figure_style import (
     palette_settings,
 )
 from .multipart import DatasetCanvas
+from .selection import read_names
+from .session_keys import SELECTION_STATE_KEYS
 from .settings_kinds import HEX_COLOR
 
 if TYPE_CHECKING:
@@ -125,6 +129,7 @@ if TYPE_CHECKING:
     from .eyelink import StudyReport
     from .metadata import JoinReport
     from .saved_view import SavedView
+    from .setup_file import ImportSetup
     from .view_request import Comparison
 
 
@@ -339,7 +344,7 @@ def option_description(name: str, default: object) -> str:
     return helps[flag]
 
 
-def _json_hover_fields(value: str) -> list[str]:
+def _json_field_list(value: str) -> list[str]:
     try:
         return _cn.json_field_list(value)
     except ValueError as exc:
@@ -409,6 +414,7 @@ _SWITCH_OFF = {
     "show_raw_gaze": ("--no-raw-gaze",),
     "show_fixation_colorbar": ("--no-fixation-colorbar",),
     "show_heatmap_colorbar": ("--no-heatmap-colorbar",),
+    "show_raw_gaze_colorbar": ("--no-raw-gaze-colorbar",),
     "show_plot_frame": ("--no-plot-frame",),
     "fit_to_monitor": ("--crop-to-data", "--no-full-monitor"),
     "show_color_legend": ("--no-color-legend",),
@@ -515,9 +521,15 @@ _COMPARE_SCHEMA_FLAGS = {
 }
 
 
-def _add_schema_flags(group: argparse._ActionsContainer) -> None:
-    """``--word-schema`` / ``--fix-schema`` / ``--keep-columns`` on ``render``
-    and ``analyze`` — the loader's own options."""
+def _add_schema_flags(
+    group: argparse._ActionsContainer,
+    *,
+    screen_size: bool = True,
+    setup_file: bool = True,
+) -> None:
+    """``--word-schema`` / ``--fix-schema`` / ``--keep-columns`` (and
+    ``--screen-size``, which ``add`` spells ``--canvas``) on ``render`` and
+    ``analyze`` — the loader's own options."""
     for flag, table in (("--word-schema", "--words"), ("--fix-schema", "--fixations")):
         group.add_argument(
             flag,
@@ -540,6 +552,307 @@ def _add_schema_flags(group: argparse._ActionsContainer) -> None:
         "kept fixation column can be used by --color-by, an axis or a hover. "
         "Same as keep_columns= in api.load_scanpath_data.",
     )
+    group.add_argument(
+        "--derive",
+        action="append",
+        type=_derive_flag,
+        metavar="REGEX",
+        default=None,
+        help="Make columns from each file's name before the columns are mapped, "
+        "for IDs that are only in the file names: a regex whose named groups "
+        "become columns, e.g. '(?P<participant>[^_]+)_fixations', read from "
+        "the file names of the fixations and raw gaze you load (not the "
+        "--compare-* ones), skipping a table it matches none of; or a JSON "
+        "rule such as "
+        '\'{"table": "words", "pattern": "...", "lower": true}\' (keys: '
+        "pattern or split, table, column, lower; only a rule naming the words "
+        "table reads its file names). Repeat it to apply several, "
+        "in order. A derived column named like an ID (participant, trial, "
+        "stimulus, text_id) fills that ID when the mapping leaves it empty. "
+        "Same as derive= in api.load_scanpath_data and the app's Derive "
+        "columns from text.",
+    )
+    group.add_argument(
+        "--derive-split",
+        dest="derive",
+        action="append",
+        type=_derive_split_flag,
+        metavar="DELIMITER",
+        help="Split each file's name on DELIMITER into columns source_file_1, "
+        "source_file_2, … that the mapping can name. Applied in order with "
+        "--derive. Same as derive={'split': DELIMITER}.",
+    )
+    if screen_size:
+        group.add_argument(
+            "--screen-size",
+            metavar="WxH",
+            help="The screen in px, e.g. 1920x1080, that gaze positions recorded "
+            "as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' "
+            "normalized positions) are scaled to, unless the column mapping "
+            "gives a screen_size. Default: --canvas where the command has it, "
+            "else 2560x1440. Pixel positions are read as they are. Same as "
+            "screen_size= in api.load_scanpath_data.",
+        )
+    if setup_file:
+        _add_file_format_flags(group)
+        _add_setup_file_flags(group)
+
+
+def _add_file_format_flags(group: argparse._ActionsContainer) -> None:
+    """How your own files are written and cleaned before their columns are
+    read. Not on ``recipe``, whose mappings hold their own, and not for the
+    ``--compare-*`` tables, whose mappings take the same settings."""
+    group.add_argument(
+        "--missing-code",
+        dest="missing_codes",
+        action="append",
+        type=float,
+        metavar="NUMBER",
+        default=None,
+        help="A number your tables write for a missing value, e.g. -99: every "
+        "cell of a number column holding it is read as missing. Repeat it for "
+        "several. Word text and participant, trial, text and screen IDs are "
+        'left alone. For one table only, put "missing_codes": [-99] in its '
+        "--word-schema, --fix-schema or --raw-gaze-schema. Same as "
+        "missing_codes= in api.load_scanpath_data and the app's Missing-value "
+        "codes.",
+    )
+    group.add_argument(
+        "--drop-repeated-rows",
+        action="store_true",
+        default=False,
+        help="Leave out each row that repeats an earlier one of its table in "
+        "every column loaded. Fixations need a Timestamp or Fixation ID column "
+        "to tell a copy from an alike fixation. For scanpath B's "
+        "tables, --compare-word-schema and --compare-fix-schema take these "
+        'settings, e.g. {"drop_repeated_rows": true}. '
+        "Same as drop_repeated_rows=True "
+        "in api.load_scanpath_data and the app's Remove repeated rows.",
+    )
+    group.add_argument(
+        "--encoding",
+        metavar="NAME",
+        default=None,
+        help="The encoding of your text files, when they are not UTF-8, e.g. "
+        "cp1255 (Hebrew) or cp1251 (Cyrillic). Without it such a file is read "
+        "as Western European. Same as encoding= in api.load_scanpath_data.",
+    )
+    group.add_argument(
+        "--delimiter",
+        metavar="CHARACTER",
+        default=None,
+        help="What separates the columns of your text files, when it is not "
+        "found: a character, or one of comma, tab, semicolon, pipe and space "
+        "(any run of spaces). Same as delimiter= in api.load_scanpath_data.",
+    )
+    group.add_argument(
+        "--no-header",
+        action="store_true",
+        default=False,
+        help="The first row of your text files holds data, not column names. "
+        "The columns are named column_1, column_2, …, for --word-schema and "
+        "--fix-schema to map. Same as header=False in api.load_scanpath_data.",
+    )
+
+
+def _file_format_options(args: argparse.Namespace) -> dict[str, Any]:
+    """`_add_file_format_flags`'s flags as the loaders' keywords."""
+    return {
+        "missing_codes": args.missing_codes,
+        "drop_repeated_rows": args.drop_repeated_rows,
+        "encoding": args.encoding,
+        "delimiter": args.delimiter,
+        "header": not args.no_header,
+    }
+
+
+def _screen_size(args: argparse.Namespace) -> tuple[int, int] | None:
+    """The screen ``--screen-size`` gives, else ``--canvas``: what positions
+    recorded as fractions of the screen are scaled to."""
+    for dest, flag in (("screen_size", "--screen-size"), ("canvas", "--canvas")):
+        if size := _parse_canvas(getattr(args, dest, None), flag):
+            return int(size[0]), int(size[1])
+    return None
+
+
+def _compare_screen_size(args: argparse.Namespace) -> tuple[int, int] | None:
+    """The second dataset's screen: ``--compare-canvas``, else
+    :func:`_screen_size`'s."""
+    size = _parse_canvas(getattr(args, "compare_canvas", None), "--compare-canvas")
+    return (int(size[0]), int(size[1])) if size else _screen_size(args)
+
+
+def _add_setup_file_flags(group: argparse._ActionsContainer) -> None:
+    """``--merge-character-boxes`` and ``--setup-file``: what an import did
+    beyond its mapping. Not on ``recipe``, which holds its own."""
+    group.add_argument(
+        "--merge-character-boxes",
+        action="store_true",
+        default=False,
+        help="Merge a --words table of one box per character (Chinese, "
+        "Japanese) into one box per word: the boxes of each word ID become the "
+        "box around them. Same as merge_character_boxes=True in "
+        "api.load_scanpath_data and the app's Merge character boxes into word "
+        "boxes.",
+    )
+    group.add_argument(
+        "--setup-file",
+        metavar="PATH",
+        type=_setup_file_flag,
+        default=None,
+        help="A setup saved with the import screen's Download setup file: load "
+        "your --words, --fixations and --raw-gaze (not the --compare-* ones) "
+        "as that import did, with its column mapping (where --word-schema, "
+        "--fix-schema or --raw-gaze-schema is not given; fields it leaves out "
+        "are auto-detected), its Extract IDs from file names or columns lines (before "
+        "--derive), its kept fields (with --keep-columns), its character-box "
+        "merge and, where --canvas is not given, its screen. Same as "
+        "setup_file= in api.load_scanpath_data.",
+    )
+
+
+def _setup_file_flag(value: str) -> ImportSetup:
+    """``--setup-file``: the setup it names, read once."""
+    from .setup_file import read_setup_file
+
+    try:
+        return read_setup_file(value)
+    except (ValueError, OSError) as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+#: The loader flags that read your own files, by their `args` destination.
+_OWN_FILE_FLAGS = (
+    ("derive", "--derive"),
+    ("setup_file", "--setup-file"),
+    ("merge_character_boxes", "--merge-character-boxes"),
+    ("missing_codes", "--missing-code"),
+    ("drop_repeated_rows", "--drop-repeated-rows"),
+    ("encoding", "--encoding"),
+    ("delimiter", "--delimiter"),
+    ("no_header", "--no-header"),
+)
+
+
+def _own_file_flag(args: argparse.Namespace) -> str | None:
+    """The first loader flag given that reads your own files, or ``None``."""
+    return next(
+        (flag for dest, flag in _OWN_FILE_FLAGS if getattr(args, dest, None)), None
+    )
+
+
+def _refuse_builtin_derive(args: argparse.Namespace, builtin: str | None) -> None:
+    """Refuse a flag that reads your own files beside a bundled dataset, and
+    ``--merge-character-boxes`` without ``--words``: either would change
+    nothing, silently. ``--derive`` and ``--setup-file`` still serve your own
+    ``--raw-gaze``."""
+    flag = _own_file_flag(args)
+    if flag is None:
+        return
+    bundled = getattr(args, "sample", False) or getattr(args, "example", False)
+    if bundled and (not args.raw_gaze or flag == "--merge-character-boxes"):
+        raise SystemExit(f"{builtin} has no files of your own for {flag} to read.")
+    if args.merge_character_boxes and not args.words:
+        raise SystemExit(
+            "--merge-character-boxes merges the boxes of the --words table; "
+            "pass --words too."
+        )
+
+
+def _setup_canvas(args: argparse.Namespace) -> tuple[int, int] | None:
+    """The screen ``--setup-file``'s recording setup states, for ``--canvas``
+    with your own ``--words`` or ``--fixations``: a bundled dataset keeps its
+    own screen."""
+    if not (args.words or args.fixations):
+        return None
+    recording = args.setup_file.recording if args.setup_file else None
+    if recording is None:
+        return None
+    return (int(recording.canvas_width), int(recording.canvas_height))
+
+
+def _derive_flag(value: str) -> str | dict[str, object]:
+    """One ``--derive``: a bare regex, or a JSON rule."""
+    from .derive_rules import parse_derive
+
+    rule: object = value
+    if value.lstrip().startswith("{"):
+        try:
+            rule = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise argparse.ArgumentTypeError(f"not a JSON rule: {exc}") from exc
+    try:
+        parse_derive(rule)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return cast("str | dict[str, object]", rule)
+
+
+def _derive_split_flag(value: str) -> dict[str, object]:
+    """One ``--derive-split``: the rule splitting the file names on it."""
+    if not value:
+        raise argparse.ArgumentTypeError("give a delimiter, such as _")
+    return {"split": value}
+
+
+def _add_eye_flag(group: argparse._ActionsContainer) -> None:
+    """``--eye``: one eye of a recording whose rows name their eye."""
+    group.add_argument(
+        "--eye",
+        metavar="EYE",
+        default=None,
+        help="Keep the fixations and samples of one eye, L or R, of a recording "
+        "that names each row's eye (a binocular EDF, SMI BeGaze's Eye L/R, an "
+        "EYE_USED column); its fixations are numbered again 1, 2, … per "
+        "reading. Both keeps every eye, as leaving it out does; left and right "
+        "read as L and R. Same as eye= in "
+        "api.load_scanpath_data and api.load_raw_gaze, and the app's Eye filter.",
+    )
+
+
+def _chosen_eye(args: argparse.Namespace, *frames: pd.DataFrame | None) -> str | None:
+    """``--eye`` as ``L`` / ``R``, or ``None`` when it keeps every eye; an eye
+    that no table records ends the run."""
+    from .data import eyes_in
+
+    eye = _named_eye(cast("str | None", getattr(args, "eye", None)))
+    if eye is not None and not any(eye in eyes_in(frame) for frame in frames):
+        raise SystemExit(
+            f"--eye {args.eye}: the data records no such eye (its rows name "
+            f"{', '.join(sorted({e for f in frames for e in eyes_in(f)})) or 'none'}). "
+            "Leave --eye out to keep every row."
+        )
+    return eye
+
+
+def _named_eye(eye: str | None) -> str | None:
+    """``--eye`` as ``L`` / ``R``, or ``None`` for every eye (``data.eye_named``)."""
+    from .data import eye_named
+
+    try:
+        return eye_named(eye)
+    except ValueError as exc:
+        raise SystemExit(f"--eye: {exc}") from None
+
+
+def _of_eye(frame: pd.DataFrame, eye: str) -> pd.DataFrame:
+    """``frame``'s rows of ``eye``, or all of them when it records no such
+    eye (one table can hold an eye the other lacks)."""
+    from .data import choose_eye
+
+    return choose_eye(frame, eye)
+
+
+def _eye_tables(
+    args: argparse.Namespace,
+    fixations: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
+    """The fixations and samples of ``--eye`` (:func:`_of_eye`)."""
+    if eye := _chosen_eye(args, fixations, raw_gaze):
+        fixations = None if fixations is None else _of_eye(fixations, eye)
+        raw_gaze = None if raw_gaze is None else _of_eye(raw_gaze, eye)
+    return fixations, raw_gaze
 
 
 def _trial_parts_manifest(path: str | None) -> dict[str, Any] | None:
@@ -588,13 +901,14 @@ def _parse_schema_arg(value: str | None, flag: str) -> dict[str, Any] | None:
     def is_column(item: object) -> bool:
         return item is None or isinstance(item, str)
 
+    # A unit or the screen size is checked with the rest of the mapping.
     if not isinstance(mapping, dict) or not all(
         isinstance(key, str)
         and (
             is_column(column)
             or (isinstance(column, list) and all(isinstance(c, str) for c in column))
         )
-        for key, column in mapping.items()
+        for key, column in column_fields(mapping).items()
     ):
         raise SystemExit(
             f"{flag} expects a JSON object from each field to a column name (a "
@@ -913,10 +1227,10 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
         "--words",
         metavar="PATH",
         nargs="+",
-        help="The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX or XLS, "
-        "or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, "
-        "Tobii, SMI, Pupil Labs and snake_case names. Several paths, or a "
-        "quoted glob, are stacked into one table.",
+        help="The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX, XLS "
+        "or R data (.rda, .RData, .rds), or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, "
+        "Tobii, SMI, Pupil Labs, popEye and snake_case names. Several paths, or "
+        "a quoted glob, are stacked into one table.",
     )
     src.add_argument(
         "--fixations",
@@ -948,60 +1262,36 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
         "trial, in order. Use it with --words / --fixations when the tables "
         "have no screen column.",
     )
+    src.add_argument(
+        "--annotations",
+        metavar="FILE",
+        default=None,
+        help="The dataset's flags and tags, as exported from the app's Data → "
+        "Annotations (JSON, or a CSV of fixations or words), for "
+        "--fixation-flags flagged=…, tagged=… and --highlight-column "
+        "annotation_flagged or annotation_tags to read. Scanpaths from another "
+        "dataset get none. Same as api.add_annotations.",
+    )
     _add_schema_flags(src)
-    src.add_argument(
-        "--potec",
-        metavar="DIR",
-        help="Load the PoTeC corpus (DiLi-Lab/PoTeC) from DIR, downloading "
-        "the files it needs (~45 MB) on first use. It has 75 participants, "
-        "with IDs between 0 and 105 (--list-trials shows them). A trial is one "
-        "participant reading one text, named <participant>_<text> (e.g. 0_b0). "
-        "The texts are b0–b5 and p0–p5.",
-    )
-    src.add_argument(
-        "--onestop",
-        metavar="DIR",
-        help="Load the OneStop corpus from DIR. The public variant downloads the "
-        "reports for the chosen regime and parts from OSF on first use, tens "
-        "to hundreds of MB each. The lacclab variant reads a local export. "
-        "Choose with --onestop-regime, --onestop-part and --onestop-variant.",
-    )
-    src.add_argument(
-        "--onestop-regime",
-        metavar="REGIME",
-        choices=[
-            "ordinary",
-            "information_seeking",
-            "repeated",
-            "information_seeking_repeated",
-        ],
-        default="ordinary",
-        help="OneStop reading regime for --onestop (default: ordinary).",
-    )
-    src.add_argument(
-        "--onestop-part",
-        metavar="PART",
-        action="append",
-        choices=[
-            "Title",
-            "Question_Preview",
-            "Paragraph",
-            "Questions",
-            "Answers",
-            "QA",
-            "Feedback",
-        ],
-        help="OneStop trial part for --onestop. Repeatable (default: "
-        "Paragraph). With several, each part is a separate trial.",
-    )
-    src.add_argument(
-        "--onestop-variant",
-        metavar="VARIANT",
-        choices=["public", "lacclab"],
-        default="public",
-        help="OneStop source for --onestop: public, downloaded from OSF, or "
-        "lacclab, a local lab-processed export with no download.",
-    )
+    _add_eye_flag(src)
+    for corpus in CORPORA:
+        _add_corpus_flags(src, corpus)
+
+
+def _add_corpus_flags(src: argparse._ArgumentGroup, corpus: PublicCorpus) -> None:
+    """A public corpus' ``--<key> DIR`` and its loader's options."""
+    src.add_argument(f"--{corpus.key}", metavar="DIR", help=corpus.cli_help)
+    for option in corpus.options:
+        kind: dict[str, Any] = (
+            {"action": "append"} if option.repeatable else {"default": option.default}
+        )
+        src.add_argument(
+            f"--{corpus.key}-{option.flag}",
+            metavar=option.flag.upper(),
+            choices=option.choices or None,
+            help=option.help,
+            **kind,
+        )
 
 
 def _add_experimental_input_flags(src: argparse._ArgumentGroup) -> None:
@@ -1161,7 +1451,7 @@ def _add_layer_flags(viz: argparse._ArgumentGroup) -> None:
             f"{flag}-json",
             dest=f"{table}_hover_fields",
             metavar="JSON",
-            type=_json_hover_fields,
+            type=_json_field_list,
             help=f"Ordered JSON array of {table} column names. Use this for names "
             "containing commas, or pass '[]' to leave the tooltip empty.",
         )
@@ -1222,10 +1512,26 @@ def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
         dest="highlight_column",
         metavar="COLUMN",
         help="Boolean Words table column that marks the words to highlight "
-        "(e.g. is_in_aspan, OneStop's answer span; default: none). "
+        "(e.g. is_in_aspan, OneStop's answer span, or total_skip_flag, the "
+        "words never fixated; default: none). "
         "--critical-span-style sets how they are drawn.",
     )
+    viz.add_argument(
+        "--highlight-tags",
+        dest="highlight_tags",
+        metavar="LIST",
+        type=read_names,
+        help=FIELDS_BY_NAME["highlight_tags"].help,
+    )
     _add_field_flag(viz, "critical_span_style")
+    for name in SELECTION_STATE_KEYS:
+        viz.add_argument(
+            field_flag(name),
+            dest=name,
+            metavar="LIST",
+            type=read_names,
+            help=FIELDS_BY_NAME[name].help,
+        )
     viz.add_argument(
         "--fixation-flag",
         "--fixation-flags",
@@ -1234,9 +1540,11 @@ def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
         metavar="SPEC",
         help="Highlight or hide one kind of fixation, like the app's Filters & "
         "highlights. Repeatable. SPEC is "
-        "CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is "
-        "short, long, oob (outside every word box) or blink. MODE is off, "
-        "highlight or hide. threshold_ms applies to short and long only. hide "
+        "CATEGORY=MODE[,threshold_ms=N][,tags=A|B][,symbol=S][,color=#RRGGBB]. "
+        "CATEGORY is short, long, oob (outside every word box), blink, or, with "
+        "--annotations, flagged or tagged. MODE is off, highlight or hide. "
+        "threshold_ms applies to short and long only, and tags, which keeps to "
+        "the fixations with one of them, to tagged only. hide "
         "removes the fixations from the figure only; measures and exports keep "
         "them. E.g. --fixation-flag short=hide,threshold_ms=80.",
     )
@@ -1376,7 +1684,8 @@ def _add_screen_flags(viz: argparse._ArgumentGroup) -> None:
         "--canvas",
         metavar="WxH",
         help="Screen size in px, e.g. 2560x1440 (default: the dataset's own "
-        "screen size for --sample, --example, --potec, --onestop and --authoring, "
+        "screen size for --sample, --example, --authoring and the public "
+        "datasets, "
         + (
             "the session set's own monitor for --multipleye, "
             if multipleye_format_enabled()
@@ -1454,7 +1763,12 @@ def _add_design_flags(viz: argparse._ArgumentGroup) -> None:
         "redact_text",
         "highlight_text_color",
         "span_border_color",
+        "selected_fixation_symbol",
+        "selected_fixation_color",
+        "selected_word_style",
+        "selected_word_color",
         "background_color",
+        "font_color",
     )
     _add_field_flag(viz, "show_plot_frame")
     _add_field_flags(
@@ -1470,8 +1784,21 @@ def _add_design_flags(viz: argparse._ArgumentGroup) -> None:
     )
     _add_field_flag(viz, "reverse_x_axis")
     _add_field_flag(viz, "reverse_y_axis")
+    _add_field_flags(
+        viz,
+        "x_axis_title",
+        "y_axis_title",
+        "y_axis_title_position",
+        "x_tick_step",
+        "y_tick_step",
+        "x_tick_suffix",
+        "y_tick_suffix",
+        "chart_x_range",
+        "chart_y_range",
+    )
     _add_field_flag(viz, "fit_to_monitor")
     _add_field_flag(viz, "crop_margin")
+    _add_field_flags(viz, "x_range", "y_range")
     _add_field_flag(viz, "show_fixation_colorbar")
     _add_field_flags(
         viz,
@@ -1536,10 +1863,20 @@ def _add_raw_gaze_flags(viz: argparse._ArgumentGroup) -> None:
         "word_box_line_opacity",
         "word_box_fill_color",
         "word_box_fill_opacity",
+        "raw_gaze_color_mode",
         "raw_gaze_color",
         "raw_gaze_marker_size",
         "raw_gaze_opacity",
         "show_raw_gaze_legend",
+    )
+    _add_field_flag(viz, "show_raw_gaze_colorbar")
+    _add_field_flags(
+        viz,
+        "raw_gaze_colorbar_orientation",
+        "raw_gaze_colorbar_tickangle",
+        "raw_gaze_colorbar_tickfont_size",
+        "raw_gaze_colorbar_thickness",
+        "raw_gaze_colorbar_length",
     )
 
 
@@ -1669,6 +2006,10 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "fade_fixations",
         "grow_start",
         "fade_opacity",
+        "trail_fixations",
+        "trail_length",
+        "estimate_onsets",
+        "fixation_gap_ms",
         "anim_grid_step_ms",
         "anim_max_frames",
     )
@@ -1944,6 +2285,7 @@ def _add_compare_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
             help=f"Column mapping for the {table} table, replacing auto-detection. "
             f"Same form as {mirrors}.",
         )
+    _add_compare_derive_flags(cmp_group)
     cmp_group.add_argument(
         "--compare-dataset-name",
         metavar="NAME",
@@ -1965,6 +2307,37 @@ def _add_compare_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
     # figure would read them.
 
 
+def _add_compare_derive_flags(
+    cmp_group: argparse._ArgumentGroup, letter: str = ""
+) -> None:
+    """``--compare-derive`` and ``--compare-derive-split``: ``--derive`` for
+    the second dataset's tables (``letter`` ``"c"`` / ``"d"``: C's or D's own)."""
+    suffix = f"-{letter}" if letter else ""
+    dest = f"compare_derive{'_' + letter if letter else ''}"
+    which = (
+        f"scanpath {letter.upper()}'s own dataset" if letter else "the second dataset"
+    )
+    cmp_group.add_argument(
+        f"--compare-derive{suffix}",
+        dest=dest,
+        action="append",
+        type=_derive_flag,
+        metavar="REGEX",
+        default=None,
+        help=f"Like --derive, for {which}: made from the file names of its "
+        f"--compare-*{suffix} tables before their columns are mapped. Repeat it "
+        "to apply several, in order.",
+    )
+    cmp_group.add_argument(
+        f"--compare-derive-split{suffix}",
+        dest=dest,
+        action="append",
+        type=_derive_split_flag,
+        metavar="DELIMITER",
+        help=f"Like --derive-split, for {which}.",
+    )
+
+
 #: The flags that load scanpath C's own dataset (``-d`` for D), each the
 #: counterpart of B's flag without the letter.
 _EXTRA_DATASET_OPTIONS = (
@@ -1974,6 +2347,7 @@ _EXTRA_DATASET_OPTIONS = (
     "compare_word_schema",
     "compare_fix_schema",
     "compare_raw_gaze_schema",
+    "compare_derive",
     "compare_dataset_name",
     "compare_canvas",
 )
@@ -1998,6 +2372,7 @@ def _add_extra_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
                 metavar="JSON",
                 help=f"Like --compare-{table}-schema, for scanpath {which}'s tables.",
             )
+        _add_compare_derive_flags(cmp_group, letter)
         cmp_group.add_argument(
             f"--compare-dataset-name-{letter}",
             metavar="NAME",
@@ -2232,7 +2607,6 @@ def _comparison_extras(args: argparse.Namespace) -> tuple[ComparedReading, ...]:
         )
     if not _check_extra_flags(args, values, screens):
         return ()
-    from .compared_readings import parse_compare_value
 
     extras: list[ComparedReading] = []
     for position, value in enumerate(values):
@@ -2387,7 +2761,14 @@ def _with_extra_dataset(
         schemas[option] = mapping
     name = getattr(args, f"compare_dataset_name_{letter}", None)
     canvas = getattr(args, f"compare_canvas_{letter}", None)
+    derive = tuple(getattr(args, f"compare_derive_{letter}", None) or ())
     if not (words or fixations or samples):
+        if derive:
+            raise SystemExit(
+                f"--compare-derive-{letter} reads the file names of scanpath "
+                f"{reading.letter}'s own tables; pass --compare-words-{letter} / "
+                f"--compare-fixations-{letter} / --compare-raw-gaze-{letter} too."
+            )
         if (name or canvas) and not reading.dataset:
             raise SystemExit(
                 f"--compare-dataset-name-{letter} and --compare-canvas-{letter} "
@@ -2396,16 +2777,19 @@ def _with_extra_dataset(
                 f"--compare-fixations-{letter}."
             )
         return reading
+    screen = _parse_canvas(canvas, f"--compare-canvas-{letter}") or reading.canvas
     return replace(
         reading,
         dataset=name or reading.dataset or f"Dataset {reading.letter}",
-        canvas=_parse_canvas(canvas, f"--compare-canvas-{letter}") or reading.canvas,
+        canvas=screen,
         files=ReadingFiles(
             words=words,
             fixations=fixations,
             raw_gaze=samples or None,
             schemas=schemas,
+            derive=derive,
             samples_only=bool(samples and not (words or fixations)),
+            screen_size=screen or _screen_size(args),
         ),
     )
 
@@ -2448,12 +2832,16 @@ def _with_own_tables(
                 word_schema=files.schemas.get("word_schema"),
                 fix_schema=files.schemas.get("fix_schema"),
                 keep_columns=args.keep_columns,
+                derive=list(files.derive) or None,
+                screen_size=reading.canvas or _screen_size(args),
                 names="canonical",
             )
         samples = (
             api.load_raw_gaze(
                 list(files.raw_gaze),
                 raw_gaze_schema=files.schemas.get("raw_gaze_schema"),
+                derive=list(files.derive) or None,
+                screen_size=reading.canvas or _screen_size(args),
                 names="canonical",
             )
             if files.raw_gaze
@@ -2546,6 +2934,8 @@ def _compare_second_dataset(
                     word_schema=schemas.get("word_schema"),
                     fix_schema=schemas.get("fix_schema"),
                     keep_columns=args.keep_columns,
+                    derive=args.compare_derive,
+                    screen_size=_compare_screen_size(args),
                     names="canonical",
                 ),
             ),
@@ -2654,6 +3044,8 @@ def _load_compare_samples(
                 api.load_raw_gaze(
                     args.compare_raw_gaze,
                     raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
+                    derive=args.compare_derive,
+                    screen_size=_compare_screen_size(args),
                     names="canonical",
                 ),
             )
@@ -2955,6 +3347,8 @@ def _parse_fixation_flags(specs: list[str]) -> dict[str, Any]:
                 entry["symbol"] = raw
             elif name == "color" and HEX_COLOR.fullmatch(raw):
                 entry["color"] = raw
+            elif name == "tags" and category == "tagged" and raw:
+                entry["tags"] = [unquote(tag) for tag in raw.split("|")]
             else:
                 raise SystemExit(
                     f"--fixation-flag: unknown or invalid option {option!r} for "
@@ -2962,6 +3356,8 @@ def _parse_fixation_flags(specs: list[str]) -> dict[str, Any]:
                     + (
                         "threshold_ms=N, "
                         if FIXATION_FLAG_CATEGORIES[category].has_threshold
+                        else "tags=A|B, "
+                        if category == "tagged"
                         else ""
                     )
                     + f"symbol=<{'|'.join(FIXATION_FLAG_MARKERS)}>, color=#RRGGBB."
@@ -3007,9 +3403,22 @@ def _snippet_data_source(args: argparse.Namespace) -> SnippetSource:
         return cs.SnippetSource(
             kind=cs.SOURCE_RAW_GAZE,
             label="raw gaze",
-            options={"raw_gaze": list(args.raw_gaze)},
+            options={
+                "raw_gaze": list(args.raw_gaze),
+                **({"derive": list(derive)} if (derive := args.derive) else {}),
+                "reading": _files_reading(args),
+            },
         )
     return cs.SnippetSource(kind=cs.SOURCE_DEMO, label=SAMPLE_DATA_NAME)
+
+
+def _corpus_flags(args: argparse.Namespace, corpus: PublicCorpus) -> dict[str, Any]:
+    """The loader options ``corpus``' flags give, by the loader's keyword."""
+    given = {
+        option.keyword: getattr(args, f"{corpus.key}_{option.flag}".replace("-", "_"))
+        for option in corpus.options
+    }
+    return {keyword: value for keyword, value in given.items() if value}
 
 
 def _corpus_snippet_source(args: argparse.Namespace) -> SnippetSource | None:
@@ -3021,21 +3430,13 @@ def _corpus_snippet_source(args: argparse.Namespace) -> SnippetSource | None:
         return cs.SnippetSource(
             kind=cs.SOURCE_AUTHOR, label="authored", options={"path": args.authoring}
         )
-    if args.potec:
-        return cs.SnippetSource(
-            kind=cs.SOURCE_POTEC, label="PoTeC", options={"root": args.potec}
-        )
-    if args.onestop:
-        return cs.SnippetSource(
-            kind=cs.SOURCE_ONESTOP,
-            label="OneStop",
-            options={
-                "root": args.onestop,
-                "regime": args.onestop_regime,
-                "variant": args.onestop_variant,
-                "parts": list(args.onestop_part or ["Paragraph"]),
-            },
-        )
+    for corpus in CORPORA:
+        if root := getattr(args, corpus.key):
+            return cs.SnippetSource(
+                kind=corpus.key,
+                label=corpus.short,
+                options={"root": root, **_corpus_flags(args, corpus)},
+            )
     if getattr(args, "eyelink_study", None):
         raise SystemExit(
             "--print-code does not cover --eyelink-study: its tables are read "
@@ -3067,7 +3468,29 @@ def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
         schema = _parse_schema_arg(getattr(args, option, None), flag)
         if schema:
             options[option] = schema
+    if derive := getattr(args, "derive", None):
+        options["derive"] = list(derive)
+    if args.keep_columns:
+        options["keep_columns"] = list(args.keep_columns)
+    options["reading"] = _files_reading(args)
     return cs.SnippetSource(kind=cs.SOURCE_FILES, label="files", options=options)
+
+
+def _files_reading(args: argparse.Namespace) -> dict[str, object]:
+    """How ``--print-code``'s code reads your own files, as the loaders'
+    keywords: what this invocation asked for, the defaults aside."""
+    reading = {
+        "setup_file": args.setup_file and args.setup_file.path,
+        "merge_character_boxes": args.merge_character_boxes,
+        **_file_format_options(args),
+        "screen_size": _screen_size(args),
+    }
+    # ``header`` is on unless its flag turns it off.
+    return {
+        name: value
+        for name, value in reading.items()
+        if (value is False if name == "header" else value)
+    }
 
 
 def _print_reproduction_code(
@@ -3107,6 +3530,7 @@ def _print_reproduction_code(
         title=args.title or "",
         caption=args.caption or "",
         illustration_label=str(args.illustration_label or "auto").lower(),
+        eye=_named_eye(args.eye),
         drift_correction=args.drift_correction,
         drift_connectors=bool(args.drift_connectors),
         # A builder *parameter* rather than a figure keyword, like the drift
@@ -3216,8 +3640,10 @@ def _snippet_b_files(args: argparse.Namespace) -> ReadingFiles:
         samples_only=bool(
             args.compare_raw_gaze and not (args.compare_words or args.compare_fixations)
         ),
-        # The mappings this run read B's tables with.
+        # The mappings and derive rules this run read B's tables with.
         schemas=_compare_schemas(args),
+        derive=tuple(args.compare_derive or ()),
+        screen_size=_compare_screen_size(args),
     )
 
 
@@ -3281,7 +3707,9 @@ def _snippet_source_with_inputs(args: argparse.Namespace) -> SnippetSource:
     return source
 
 
-def _print_code_blocks(flavor: str, code: ReproductionCode) -> None:
+def _print_code_blocks(
+    flavor: str, code: ReproductionCode, command: str = "render"
+) -> None:
     """Print the ``--print-code`` flavor's blocks, and the snippet's caveats."""
     blocks = []
     if flavor in ("python", "both"):
@@ -3289,7 +3717,7 @@ def _print_code_blocks(flavor: str, code: ReproductionCode) -> None:
     if flavor in ("cli", "both"):
         cli = code.cli
         if code.cli_unsupported:
-            cli += "\n# No `render` flag for: " + ", ".join(code.cli_unsupported)
+            cli += f"\n# No `{command}` flag for: " + ", ".join(code.cli_unsupported)
         blocks.append(cli)
     # stdout, not stderr: this is the requested output, and it has to survive a
     # `> recipe.py` redirect while the progress lines stay on the terminal.
@@ -3477,7 +3905,7 @@ def _add_layer_overrides(args: argparse.Namespace, overrides: dict[str, Any]) ->
         # The grid switch alone requests automatic spacing, including when
         # overriding a file saved with a manual interval.
         overrides["coordinate_grid_spacing"] = args.coordinate_grid_spacing
-    for key in ("word_hover_fields", "fixation_hover_fields"):
+    for key in ("word_hover_fields", "fixation_hover_fields", *SELECTION_STATE_KEYS):
         if (fields := getattr(args, key)) is not None:
             overrides[key] = fields
     # The palette rides along as an override; `expand_palette` turns it into
@@ -3525,6 +3953,8 @@ def _add_filter_overrides(args: argparse.Namespace, overrides: dict[str, Any]) -
     # the truthiness test the other options use, so it is compared against None.
     if args.highlight_column is not None:
         overrides["highlight_column"] = args.highlight_column or None
+    if args.highlight_tags is not None:
+        overrides["highlight_tags"] = args.highlight_tags
     if args.fixation_flags:
         overrides["fixation_flags"] = _parse_fixation_flags(args.fixation_flags)
     if args.legend_layout:
@@ -3689,8 +4119,7 @@ def _saved_builtin_defaults(
         args.fixations,
         args.raw_gaze,
         args.authoring,
-        args.potec,
-        args.onestop,
+        *_corpus_folders(args),
         args.multipleye,
         args.eyelink_study,
         args.sample,
@@ -3752,46 +4181,37 @@ def _render_authoring(args: argparse.Namespace) -> _RenderTables:
     return words, fixations, {}, api._recorded_screen(words, fixations)
 
 
-def _render_potec(args: argparse.Namespace) -> _RenderTables:
-    from .data import split_composite_id
-    from .datasets import load_potec
+def _named_readings(args: argparse.Namespace) -> NamedReadings:
+    """The readings the run draws from its main input: A's, and the compared
+    ones (B, C, D) that have no tables of their own. Participants are left out
+    without ``-p``, and trials without ``-t``: A's could then be any."""
+    own_b = args.compare_words or args.compare_fixations or args.compare_raw_gaze
+    others = [args.compare_ids] if args.compare_ids and not own_b else []
+    others += [reading.ids for reading in args.compare_extras if not reading.dataset]
 
+    def named(first: str | None, rest: Iterable[str]) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(map(str, (first, *rest)))) if first else ()
+
+    return NamedReadings(
+        participants=named(args.participant, (pid for pid, _ in others)),
+        trials=named(args.trial, (trial for _, trial in others)),
+    )
+
+
+def _render_corpus(args: argparse.Namespace, *, corpus: PublicCorpus) -> _RenderTables:
+    options = _corpus_flags(args, corpus)
+    narrowed = corpus.narrow(_named_readings(args)) if corpus.narrow else {}
     try:
-        data = load_potec(
-            args.potec,
-            names="canonical",
-            # Narrow the 900-file load when the trial is known — its
-            # text is the part after the reader (`0_b0` → `b0`); reader
-            # ids always need the full reader list for --list-trials so
-            # only narrow with an explicit -p.
-            readers=[args.participant] if args.participant else None,
-            texts=[split_composite_id(args.trial)[-1]] if args.trial else None,
-            download=True,
-        )
-    except (ValueError, FileNotFoundError, OSError) as exc:
-        raise SystemExit(str(exc))
-    words, fixations = data
-    return words, fixations, dict(data.column_names), source_canvas(SOURCE_POTEC)
-
-
-def _render_onestop(args: argparse.Namespace) -> _RenderTables:
-    from .datasets import load_onestop
-
-    try:
-        data = load_onestop(
-            args.onestop,
-            regime=args.onestop_regime,
-            parts=args.onestop_part,  # None → Paragraph default
-            variant=args.onestop_variant,
-            # The lacclab variant is local (no download); the public one
-            # fetches the chosen regime + parts from OSF on first use.
-            download=args.onestop_variant == "public",
+        data = corpus.load(
+            getattr(args, corpus.key),
+            **{**narrowed, **options},
+            download=corpus.downloads(options),
             names="canonical",
         )
     except (ValueError, FileNotFoundError, OSError) as exc:
-        raise SystemExit(str(exc))
+        raise SystemExit(str(exc)) from exc
     words, fixations = data
-    return words, fixations, dict(data.column_names), source_canvas(SOURCE_ONESTOP)
+    return words, fixations, dict(data.column_names), corpus.screen
 
 
 def _render_multipleye(args: argparse.Namespace) -> _RenderTables:
@@ -3852,6 +4272,11 @@ def _render_own_tables(
             image_pattern=args.image_pattern,
             trial_parts_manifest=manifest,
             keep_columns=args.keep_columns,
+            derive=args.derive,
+            screen_size=_screen_size(args),
+            merge_character_boxes=args.merge_character_boxes,
+            setup_file=args.setup_file,
+            **_file_format_options(args),
             names="canonical",
         )
     except (ValueError, OSError) as exc:
@@ -3866,8 +4291,10 @@ _RENDER_SOURCES = (
     ("sample", _render_sample),
     ("example", _render_example),
     ("authoring", _render_authoring),
-    ("potec", _render_potec),
-    ("onestop", _render_onestop),
+    *(
+        (corpus.key, functools.partial(_render_corpus, corpus=corpus))
+        for corpus in CORPORA
+    ),
     ("multipleye", _render_multipleye),
     ("eyelink_study", _render_eyelink),
 )
@@ -3994,9 +4421,14 @@ def _check_render_flags(
     _check_compare_only_flags(args, run.mode)
     run.chosen_screens = _render_screen_choice(args, run.mode)
     _check_render_labels(run)
-    run.canvas = _parse_canvas(args.canvas)
+    run.canvas = _parse_canvas(args.canvas) or _setup_canvas(args)
     _check_render_drawing(args, run.mode, run.output)
     return word_schema, fix_schema, raw_gaze_schema
+
+
+def _corpus_folders(args: argparse.Namespace) -> list[str | None]:
+    """What each public corpus' flag was given, in `CORPORA`'s order."""
+    return [getattr(args, corpus.key) for corpus in CORPORA]
 
 
 def _check_render_input_choice(args: argparse.Namespace) -> None:
@@ -4006,8 +4438,7 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
         args.sample,
         args.example,
         bool(args.authoring),
-        bool(args.potec),
-        bool(args.onestop),
+        *map(bool, _corpus_folders(args)),
         bool(args.multipleye),
         bool(args.eyelink_study),
     ]
@@ -4022,8 +4453,7 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
             "--sample",
             "--example",
             "--authoring PATH",
-            "--potec DIR",
-            "--onestop DIR",
+            *(f"--{corpus.key} DIR" for corpus in CORPORA),
             *(["--multipleye DIR"] if multipleye_format_enabled() else []),
             *(["--eyelink-study DIR"] if eyelink_import_enabled() else []),
         ]
@@ -4042,6 +4472,17 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
     if args.fix_schema is not None and not args.fixations:
         raise SystemExit(
             "--fix-schema maps the --fixations table; pass --fixations too."
+        )
+    flag = _own_file_flag(args)
+    if flag and not (args.words or args.fixations or args.raw_gaze):
+        raise SystemExit(
+            f"{flag} reads your own tables; pass --words, --fixations or "
+            "--raw-gaze too."
+        )
+    if args.merge_character_boxes and not args.words:
+        raise SystemExit(
+            "--merge-character-boxes merges the boxes of the --words table; "
+            "pass --words too."
         )
 
 
@@ -4090,6 +4531,14 @@ def _check_compare_tables(args: argparse.Namespace, mode: Mode) -> None:
     if args.raw_gaze_schema is not None and not args.raw_gaze:
         raise SystemExit(
             "--raw-gaze-schema maps the --raw-gaze table; pass --raw-gaze too."
+        )
+    if args.compare_derive and not (
+        args.compare_words or args.compare_fixations or args.compare_raw_gaze
+    ):
+        raise SystemExit(
+            "--compare-derive reads the file names of the second dataset's "
+            "tables; pass --compare-words / --compare-fixations / "
+            "--compare-raw-gaze too."
         )
     for option, table, table_flag in (
         ("word_schema", args.compare_words, "--compare-words"),
@@ -4153,6 +4602,12 @@ def _render_screen_choice(
             "A comparison cannot be combined with --all-screens or --screens: it "
             "is a single figure of two trials. Render one screen at a time with "
             "--screen SCREEN_ID."
+        )
+    if args.all_screens and (args.selected_fixations or args.selected_words):
+        raise SystemExit(
+            "--selected-fixations and --selected-words name the items of one "
+            "screen. Render that screen with --screen SCREEN_ID instead of "
+            "--all-screens or --screens."
         )
     return chosen_screens
 
@@ -4285,6 +4740,14 @@ def _load_render_input(
         if (found := _cn.frame_names(raw_gaze)) is not None:
             column_names[found[0]] = found[1]
         raw_gaze = _cn.to_canonical_frame(raw_gaze)
+    if eye := _chosen_eye(args, fixations, raw_gaze):
+        fixations = _of_eye(fixations, eye)
+        raw_gaze = None if raw_gaze is None else _of_eye(raw_gaze, eye)
+    if args.annotations:
+        try:
+            words, fixations = api.add_annotations(words, fixations, args.annotations)
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"--annotations: {exc}") from exc
     run.words, run.fixations, run.raw_gaze = words, fixations, raw_gaze
     run.column_names = column_names
 
@@ -4648,6 +5111,15 @@ def _saved_screen_options(run: _RenderRun, screen: str | None) -> dict[str, Any]
         and key not in saved_view.settings
         and not args.stimulus_image
     }
+    changes.update(
+        {
+            name: None
+            for name in SELECTION_STATE_KEYS
+            if name in saved_view.settings
+            and name not in resolved.settings
+            and getattr(args, name) is None
+        }
+    )
     if args.canvas is None and resolved.canvas:
         changes["canvas_size"] = resolved.canvas
     if args.title == saved_view.title:
@@ -4665,12 +5137,13 @@ def _render_replay(
 
     args = run.args
     animation_options = _replay_options(run, overrides, common)
-    if args.all_screens:
-        figures = _render_screens(run, animation_options)
-        return next(iter(figures.values())), figures
     from .experimental_setup import IncomparableScreensError
+    from .plots import MissingOnsetsError
 
     try:
+        if args.all_screens:
+            figures = _render_screens(run, animation_options)
+            return next(iter(figures.values())), figures
         fig = api.animate_scanpath(
             run.words,
             run.fixations,
@@ -4689,6 +5162,12 @@ def _render_replay(
             "needs one screen too. Drop --animate and pass "
             "--compare-layout side-by-side (or stacked) to compare "
             "them in separate panels." + _inferred_screen_hint(args, run.canvas)
+        ) from None
+    except MissingOnsetsError as exc:
+        raise SystemExit(
+            f"{exc.reason} Pass --estimate-onsets to replay them at start times "
+            "estimated from the durations and the recorded start times, or drop "
+            "--animate."
         ) from None
     return fig, None
 
@@ -5025,6 +5504,7 @@ def _analyze_parser() -> argparse.ArgumentParser:
         help="Screen pixels per degree of visual angle; adds degree-valued "
         "amplitudes to the saccade table.",
     )
+    _add_eye_flag(parser)
     _add_schema_flags(parser)
     return parser
 
@@ -5037,6 +5517,7 @@ def analyze(argv: list[str]) -> None:
 
     from . import api
 
+    _refuse_builtin_derive(args, None)
     manifest = _trial_parts_manifest(args.trial_parts_manifest)
     try:
         words, fixations = api.load_scanpath_data(
@@ -5046,6 +5527,12 @@ def analyze(argv: list[str]) -> None:
             fix_schema=fix_schema,
             trial_parts_manifest=manifest,
             keep_columns=args.keep_columns,
+            eye=args.eye,
+            derive=args.derive,
+            screen_size=_screen_size(args),
+            merge_character_boxes=args.merge_character_boxes,
+            setup_file=args.setup_file,
+            **_file_format_options(args),
         )
     except (ValueError, OSError) as exc:
         raise SystemExit(_load_error_message(exc)) from exc
@@ -5104,6 +5591,7 @@ def analyze(argv: list[str]) -> None:
         "merge_distance_chars": args.merge_distance_chars,
         "discard_blink_adjacent": args.discard_blink_adjacent,
         "pixels_per_degree": args.pixels_per_degree,
+        "eye": _named_eye(args.eye),
     }
     (destination / "run_config.json").write_text(
         json.dumps(config, indent=2), encoding="utf-8"
@@ -5124,11 +5612,106 @@ def analyze(argv: list[str]) -> None:
         )
 
 
+def _texts_parser() -> argparse.ArgumentParser:
+    """Options for writing the Texts table."""
+    parser = _ShortErrorParser(
+        prog="scanpath-studio texts",
+        description="Write the Data Management Texts table as CSV: one row per "
+        "text, with its readers, its words, the mean of each word feature over "
+        "them (word length in letters, counted from the words, and any feature "
+        "the words bring) and the text itself.",
+    )
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--sample", action="store_true", help="Use the sample data.")
+    source.add_argument("--example", action="store_true", help="Use the example study.")
+    source.add_argument("--words", nargs="+", help="Words table(s), as for render.")
+    parser.add_argument(
+        "--fixations", nargs="+", help="Fixations table(s), as for render."
+    )
+    parser.add_argument(
+        "--raw-gaze",
+        metavar="PATH",
+        nargs="+",
+        help="Raw gaze table(s), as for render: the texts and readers only "
+        "they name get a row too, as in the app.",
+    )
+    parser.add_argument(
+        "--trial-parts-manifest",
+        help="JSON manifest assigning source rows to ordered screens.",
+    )
+    parser.add_argument(
+        "--screen",
+        metavar="SCREEN",
+        help="Count and average one screen of each text, such as its passage "
+        "(e.g. passage), as the table's Screen picker does.",
+    )
+    parser.add_argument(
+        "-o", "--output", help="Where to write the CSV (default: print it)."
+    )
+    _add_eye_flag(parser)
+    _add_schema_flags(parser)
+    return parser
+
+
+def texts(argv: list[str]) -> None:
+    """Write the Texts table (`api.texts_table`)."""
+    args = _texts_parser().parse_args(argv)
+    from . import api
+
+    builtin = "--sample" if args.sample else "--example" if args.example else None
+    _refuse_builtin_derive(args, builtin)
+    if builtin and args.fixations:
+        raise SystemExit(f"{builtin} uses the bundled tables. Pass --words instead.")
+    if args.words and not args.fixations:
+        raise SystemExit("--words needs --fixations too.")
+    try:
+        if args.sample:
+            words, fixations = api.load_sample_data()
+        elif args.example:
+            words, fixations = api.load_example_data()
+        else:
+            words, fixations = api.load_scanpath_data(
+                args.words,
+                args.fixations,
+                word_schema=_parse_schema_arg(args.word_schema, "--word-schema"),
+                fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
+                trial_parts_manifest=_trial_parts_manifest(args.trial_parts_manifest),
+                keep_columns=args.keep_columns,
+                eye=args.eye,
+                derive=args.derive,
+                screen_size=_screen_size(args),
+                merge_character_boxes=args.merge_character_boxes,
+                setup_file=args.setup_file,
+                **_file_format_options(args),
+            )
+        raw_gaze = (
+            api.load_raw_gaze(
+                args.raw_gaze,
+                derive=args.derive,
+                screen_size=_screen_size(args),
+                setup_file=args.setup_file,
+                **_file_format_options(args),
+            )
+            if args.raw_gaze
+            else None
+        )
+        table = api.texts_table(words, fixations, raw_gaze=raw_gaze, screen=args.screen)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(_load_error_message(exc)) from exc
+    if args.output:
+        table.to_csv(args.output, index=False, lineterminator="\n")
+        print(f"Wrote {len(table)} texts to {args.output}", file=sys.stderr)
+    else:
+        table.to_csv(sys.stdout, index=False, lineterminator="\n")
+
+
 def _recipe_parser() -> argparse.ArgumentParser:
     """Options for reproducing a downloaded Corpus Analysis table."""
     parser = _ShortErrorParser(
         prog="scanpath-studio recipe",
-        description="Rerun a corpus overview, cohort profile or two-group difference profile on its source tables.",
+        description="Rerun a corpus overview, text characteristics, cohort "
+        "profile, measure vs feature "
+        "table or two-group word profile on its source tables.",
     )
     parser.add_argument(
         "recipe",
@@ -5148,7 +5731,7 @@ def _recipe_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--trial-parts-manifest", help="Multipart trial manifest used at import."
     )
-    _add_schema_flags(parser)
+    _add_schema_flags(parser, setup_file=False)
     for grain in ("participant", "trial", "text"):
         parser.add_argument(
             f"--{grain}-metadata",
@@ -5160,7 +5743,52 @@ def _recipe_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-o", "--output", required=True, help="Where to write the reproduced CSV."
     )
+    parser.add_argument(
+        "--figure",
+        metavar="PATH",
+        help="Also draw the recipe's figure from the reproduced CSV, as Corpus "
+        "Analysis drew it: .html, .png, .svg or .pdf.",
+    )
+    _add_recipe_compare_flags(parser)
     return parser
+
+
+def _add_recipe_compare_flags(parser: argparse.ArgumentParser) -> None:
+    """The other dataset of a recipe whose groups compared two datasets
+    (Groups → Compare with datasets)."""
+    other = parser.add_argument_group(
+        "compared dataset",
+        "For a recipe whose groups came from two datasets: the other one, read "
+        "with the column mapping the recipe records for it and the same "
+        "--screen-size. One other dataset; for more, use "
+        "api.run_analysis_recipe(compared_datasets=…).",
+    )
+    source = other.add_mutually_exclusive_group()
+    source.add_argument(
+        "--compare-sample", action="store_true", help="It is the sample data."
+    )
+    source.add_argument(
+        "--compare-example", action="store_true", help="It is the example study."
+    )
+    source.add_argument(
+        "--compare-words", nargs="+", metavar="FILE", help="Its Words table(s)."
+    )
+    other.add_argument(
+        "--compare-fixations",
+        nargs="+",
+        metavar="FILE",
+        help="Its Fixations table(s), with --compare-words.",
+    )
+    for flag, table in (
+        ("--compare-word-schema", "--compare-words"),
+        ("--compare-fix-schema", "--compare-fixations"),
+    ):
+        other.add_argument(
+            flag,
+            metavar="JSON",
+            help=f"Column mapping for the {table} table, replacing the one the "
+            "recipe records (a JSON object or the path of a JSON file).",
+        )
 
 
 def _input_tables(args: argparse.Namespace) -> tuple[Any, Any, Any]:
@@ -5237,6 +5865,7 @@ def recipe(argv: list[str]) -> None:
             args.fix_schema,
             args.trial_parts_manifest,
             args.keep_columns,
+            _own_file_flag(args),
         )
     ):
         raise SystemExit(
@@ -5259,6 +5888,8 @@ def recipe(argv: list[str]) -> None:
             fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
             keep_columns=args.keep_columns,
             trial_parts_manifest=manifest,
+            derive=args.derive,
+            screen_size=_screen_size(args),
         )
         result = api.run_analysis_recipe(
             saved,
@@ -5268,10 +5899,80 @@ def recipe(argv: list[str]) -> None:
             trial_metadata=args.trial_metadata,
             text_metadata=args.text_metadata,
             annotations=args.annotations,
+            compared_datasets=_recipe_compared_dataset(saved, args),
         )
         result.to_csv(args.output, index=False, lineterminator="\n")
-    except (ValueError, OSError) as exc:
+        if args.figure:
+            fig = api.plot_analysis_recipe(saved, result)
+            print(f"Wrote {api.save_figure(fig, args.figure)}")
+    except (ValueError, OSError, RuntimeError) as exc:
         raise SystemExit(str(exc)) from exc
+
+
+def _recipe_compared_dataset(
+    saved: dict[str, Any], args: argparse.Namespace
+) -> dict[str, Any] | None:
+    """The other dataset a recipe's groups were drawn from, read from the
+    ``--compare-*`` flags, or ``None`` for a recipe that compares none."""
+    from .analysis_recipe import compared_dataset_names, load_recipe_sources
+
+    given = args.compare_sample or args.compare_example or args.compare_words
+    if not given:
+        for flag in ("compare_fixations", "compare_word_schema", "compare_fix_schema"):
+            if getattr(args, flag):
+                raise SystemExit(
+                    f"--{flag.replace('_', '-')} needs --compare-words, "
+                    "--compare-sample or --compare-example."
+                )
+    if (args.compare_sample or args.compare_example) and (
+        args.compare_fixations or args.compare_word_schema or args.compare_fix_schema
+    ):
+        raise SystemExit(
+            "--compare-sample and --compare-example use the bundled tables and "
+            "their mappings. Pass --compare-words to use your own."
+        )
+    try:
+        names = compared_dataset_names(saved)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    if not names:
+        if given:
+            raise SystemExit(
+                "This recipe compares no other dataset. Leave out the --compare-* flags."
+            )
+        return None
+    if len(names) > 1:
+        raise SystemExit(
+            f"This recipe compares {len(names)} other datasets, and the --compare-* "
+            "flags give one. Use api.run_analysis_recipe(compared_datasets=…) instead."
+        )
+    if not given:
+        raise SystemExit(
+            f"This recipe compares the dataset {names[0]!r} too. Give its tables "
+            "with --compare-words and --compare-fixations, or --compare-sample "
+            "or --compare-example."
+        )
+    entry = next(iter(saved.get("compared_datasets") or []), {})
+    words, fixations, _raw = _input_tables(
+        argparse.Namespace(
+            sample=args.compare_sample,
+            example=args.compare_example,
+            words=args.compare_words,
+            fixations=args.compare_fixations,
+            raw_gaze=None,
+        )
+    )
+    tables, _samples = load_recipe_sources(
+        {"inputs": entry.get("inputs") or {}},
+        words,
+        fixations,
+        word_schema=_parse_schema_arg(
+            args.compare_word_schema, "--compare-word-schema"
+        ),
+        fix_schema=_parse_schema_arg(args.compare_fix_schema, "--compare-fix-schema"),
+        screen_size=_screen_size(args),
+    )
+    return {names[0]: tuple(tables)}
 
 
 def _corpus_parser() -> argparse.ArgumentParser:
@@ -5279,7 +5980,9 @@ def _corpus_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio corpus",
         description="Render a styled corpus figure from a tidy CSV you already "
-        "have (api.plot_corpus_figure).",
+        "have (api.plot_corpus_figure). With --recipe, redraw the figure a "
+        "Corpus Analysis recipe was saved beside from its CSV "
+        "(api.plot_analysis_recipe); any other flag given changes that figure.",
     )
     parser.add_argument(
         "--input",
@@ -5288,13 +5991,27 @@ def _corpus_parser() -> argparse.ArgumentParser:
         help="The CSV. profile reads word_id and the value column, plus "
         "optional lo and hi; distribution reads the value column; difference "
         "reads word_id and diff. Overview reads the group column (--series-col), "
-        "the mean (--value-col), lo and hi.",
+        "the mean (--value-col) and either lo and hi or sd (neither with "
+        "--overview-spread none). feature reads the "
+        "feature column and the value column, plus optional word_text.",
+    )
+    parser.add_argument(
+        "--recipe",
+        metavar="RECIPE.json",
+        help="The analysis recipe downloaded beside the CSV: draw its figure, "
+        "with its kind, colors, fonts and chart layout.",
     )
     parser.add_argument(
         "--kind",
-        choices=["overview", "profile", "distribution", "difference"],
-        required=True,
-        help="A corpus overview, per-word profile, distribution or difference profile.",
+        choices=["overview", "profile", "distribution", "difference", "feature"],
+        help="A corpus overview, per-word profile, distribution, difference "
+        "profile or measure vs feature chart. Required without --recipe.",
+    )
+    parser.add_argument(
+        "--overview-spread",
+        choices=["range", "sd", "none"],
+        help="Draw the observed range (lo and hi), mean ± one standard deviation "
+        "(sd), or the values alone (none), such as each text's number of words.",
     )
     parser.add_argument(
         "-o",
@@ -5305,22 +6022,20 @@ def _corpus_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--measure-label",
-        default="Value",
         help="Axis and legend label for the value (default: Value).",
     )
     parser.add_argument(
         "--series-col",
-        default="series",
         help="Group ID for an overview, or column naming the overlaid series (default: series).",
     )
     parser.add_argument(
         "--value-col",
-        default="value",
         help="The value column (default: value).",
     )
     parser.add_argument(
         "--percent",
         action="store_true",
+        default=None,
         help="Show overview values and bounds stored as proportions (0–1) as percentages.",
     )
     parser.add_argument(
@@ -5329,43 +6044,262 @@ def _corpus_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--secondary-color",
-        default="#e45756",
         help="Second series color (default: #e45756).",
     )
+    parser.add_argument(
+        "--group-labels",
+        nargs=2,
+        metavar=("A", "B"),
+        help="A difference's two groups, as its color bar names them.",
+    )
+    parser.add_argument(
+        "--feature-label",
+        help="A feature chart's feature, as its x axis names it (default: Feature).",
+    )
+    parser.add_argument(
+        "--categorical",
+        action="store_true",
+        default=None,
+        help="Draw a feature chart's feature as categories, a box per category.",
+    )
+    _add_corpus_style_flags(parser)
     return parser
 
 
-def corpus(argv: list[str]) -> None:
-    """Render a styled corpus figure from a tidy CSV."""
-    args = _corpus_parser().parse_args(argv)
-    from . import api
+def _add_corpus_style_flags(parser: argparse.ArgumentParser) -> None:
+    """The figure's size, fonts and Chart layout flags: each named after its
+    ``plot_corpus_figure`` keyword, but ``--width`` (``canvas_width``) and
+    ``--font-size`` (``base_font_size``)."""
+    style = parser.add_argument_group(
+        "chart layout", "Corpus Analysis's Chart layout. Left out, the figure's own."
+    )
+    style.add_argument(
+        "--width",
+        type=int,
+        dest="canvas_width",
+        metavar="PX",
+        help="Figure width in px (default: 1000).",
+    )
+    style.add_argument("--height", type=int, metavar="PX", help="Figure height in px.")
+    style.add_argument(
+        "--font-size",
+        type=int,
+        dest="base_font_size",
+        metavar="PX",
+        help="Base font size in px (default: 14).",
+    )
+    style.add_argument(
+        "--font-family",
+        help=(
+            "Font family, as CSS names it (default: the app's font, Source Sans, "
+            "where installed, else sans-serif)."
+        ),
+    )
+    style.add_argument(
+        "--font-color",
+        metavar="#RRGGBB",
+        help="Color of every title, tick label and legend.",
+    )
+    style.add_argument(
+        "--chart-title", metavar="TEXT", help="Title above the chart; '' hides it."
+    )
+    for axis in ("x", "y"):
+        style.add_argument(
+            f"--{axis}-axis-title",
+            metavar="TEXT",
+            help=f"The {axis} axis's title; '' hides it.",
+        )
+        style.add_argument(
+            f"--{axis}-tick-count",
+            type=int,
+            metavar="N",
+            help=f"At most N {axis} ticks.",
+        )
+        style.add_argument(
+            f"--{axis}-tick-step",
+            type=float,
+            metavar="STEP",
+            help=f"Distance between {axis} ticks, in the axis's units.",
+        )
+        style.add_argument(
+            f"--{axis}-tick-suffix",
+            metavar="TEXT",
+            help=f"Text after each {axis} tick label, such as ' ms'.",
+        )
+    style.add_argument(
+        "--y-axis-title-position",
+        choices=["side", "above"],
+        help="side: rotated beside the axis (default); above: one line above the plot.",
+    )
+    style.add_argument(
+        "--x-range",
+        nargs=2,
+        type=float,
+        metavar=("LOW", "HIGH"),
+        help="On a profile or a difference, the first and last word drawn; "
+        "otherwise the x axis's limits.",
+    )
+    style.add_argument(
+        "--y-range",
+        nargs=2,
+        type=float,
+        metavar=("LOW", "HIGH"),
+        help="The y axis's limits.",
+    )
+    style.add_argument(
+        "--legend",
+        metavar="SPEC",
+        help="Where the legend goes, as render --legend spells it: a position "
+        "(top-right-inside, bottom-center-outside, …), then an arrangement "
+        "(stacked, side-by-side) and a text size in px, e.g. "
+        "top-right-inside,stacked,14.",
+    )
+    style.add_argument(
+        "--legend-names-colored",
+        action="store_true",
+        default=None,
+        help="Draw the legend as each series' name in its own color, with no sample line.",
+    )
+    style.add_argument(
+        "--marker-size", type=float, metavar="PX", help="Size of each dot."
+    )
+    style.add_argument(
+        "--marker-opacity",
+        type=float,
+        metavar="0-1",
+        help="Opacity of the dots, above 0 and at most 1.",
+    )
+    style.add_argument(
+        "--trend-line-width",
+        type=float,
+        metavar="PX",
+        help="Width of a feature chart's trend line.",
+    )
+    style.add_argument(
+        "--axis-lines",
+        action="store_true",
+        default=None,
+        help="Draw both axes as lines, with their ticks outside.",
+    )
+    style.add_argument(
+        "--error-bar-thickness",
+        type=float,
+        metavar="PX",
+        help="Width of an overview's error bars.",
+    )
+    style.add_argument(
+        "--error-bar-width",
+        type=float,
+        metavar="PX",
+        help="Width of the caps on an overview's error bars.",
+    )
 
-    # Each of these would otherwise end in a traceback — a missing or
-    # unparseable --input, a table without the columns --kind reads, an output
-    # extension save_figure doesn't write.
+
+#: The `corpus` flags that are `plot_corpus_figure` keywords of the same name.
+_CORPUS_KEYWORDS = (
+    "kind",
+    "overview_spread",
+    "measure_label",
+    "series_col",
+    "value_col",
+    "canvas_width",
+    "base_font_size",
+    "font_family",
+    "group_labels",
+    "feature_label",
+    "categorical",
+    "height",
+    "chart_title",
+    "x_axis_title",
+    "y_axis_title",
+    "y_axis_title_position",
+    "x_tick_count",
+    "y_tick_count",
+    "x_tick_step",
+    "y_tick_step",
+    "x_tick_suffix",
+    "y_tick_suffix",
+    "x_range",
+    "y_range",
+    "legend",
+    "legend_names_colored",
+    "font_color",
+    "marker_size",
+    "marker_opacity",
+    "trend_line_width",
+    "error_bar_thickness",
+    "error_bar_width",
+    "axis_lines",
+)
+
+
+def _corpus_keywords(args: argparse.Namespace) -> dict[str, Any]:
+    """The ``plot_corpus_figure`` keywords the flags given set."""
+    kwargs: dict[str, Any] = {
+        name: getattr(args, name)
+        for name in _CORPUS_KEYWORDS
+        if getattr(args, name) is not None
+    }
+    if args.percent is not None:
+        kwargs["as_percent"] = args.percent
+    # A recipe's figure keeps its colors; `corpus` changes the ones flagged.
+    if not args.recipe:
+        kind = kwargs.get("kind")
+        kwargs["colors"] = (
+            args.primary_color
+            or (DEFAULT_FIXATION_COLOR if kind == "overview" else "#1f77b4"),
+            args.secondary_color or "#e45756",
+        )
+    return kwargs
+
+
+def _flagged_colors(args: argparse.Namespace, saved: object) -> list[str] | None:
+    """A recipe's series colors with ``--primary-color`` /
+    ``--secondary-color`` in place of its first and second."""
+    colors = [str(c) for c in saved] if isinstance(saved, list) else []
+    for index, flag in enumerate((args.primary_color, args.secondary_color)):
+        if flag:
+            colors[index : index + 1] = [flag]
+    return colors or None
+
+
+def _corpus_table(path: str, kind: str, series_col: str) -> pd.DataFrame:
+    """The `corpus` command's CSV, an overview's group IDs read as text."""
     try:
-        if args.kind == "overview":
+        if kind == "overview":
             from .data import ReadPlan, read_table
 
-            data = read_table(args.input, plan=ReadPlan(identity=(args.series_col,)))
-        else:
-            data = pd.read_csv(args.input)
+            return read_table(path, plan=ReadPlan(identity=(series_col,)))
+        return pd.read_csv(path)
     except (OSError, ValueError) as exc:
-        raise SystemExit(f"--input: could not read {args.input!r}: {exc}") from exc
+        raise SystemExit(f"--input: could not read {path!r}: {exc}") from exc
+
+
+def corpus(argv: list[str]) -> None:
+    """Render a styled corpus figure from a tidy CSV, or a recipe's figure."""
+    parser = _corpus_parser()
+    args = parser.parse_args(argv)
+    if not (args.kind or args.recipe):
+        parser.error("--kind is required without --recipe.")
+    from . import api
+
+    kwargs = _corpus_keywords(args)
+    # Each of these would otherwise end in a traceback — a missing or
+    # unparseable --input or --recipe, a table without the columns its kind
+    # reads, an output extension save_figure doesn't write.
     try:
-        fig = api.plot_corpus_figure(
-            data,
-            kind=args.kind,
-            measure_label=args.measure_label,
-            series_col=args.series_col,
-            value_col=args.value_col,
-            as_percent=args.percent,
-            colors=(
-                args.primary_color
-                or (DEFAULT_FIXATION_COLOR if args.kind == "overview" else "#1f77b4"),
-                args.secondary_color,
-            ),
-        )
+        if args.recipe:
+            from .analysis_recipe import read_recipe_table, recipe_figure
+
+            saved = json.loads(Path(args.recipe).read_bytes())
+            table, figure = recipe_figure(saved, read_recipe_table(saved, args.input))
+            # The flags given change the recipe's figure.
+            for name, value in figure.items():
+                kwargs.setdefault(name, value)
+            kwargs["colors"] = _flagged_colors(args, figure.get("colors"))
+        else:
+            table = _corpus_table(args.input, args.kind, args.series_col or "series")
+        fig = api.plot_corpus_figure(table, **kwargs)
         out = api.save_figure(fig, args.output)
     except (ValueError, RuntimeError, OSError) as exc:
         raise SystemExit(str(exc)) from exc
@@ -5438,7 +6372,7 @@ def _add_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Add it to the list without opening the app on it next time.",
     )
-    _add_schema_flags(parser)
+    _add_schema_flags(parser, screen_size=False)
     return parser
 
 
@@ -5457,6 +6391,7 @@ def add(argv: list[str]) -> None:
     fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
     raw_gaze_schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
     canvas = _parse_canvas(args.canvas)
+    _refuse_builtin_derive(args, None)
 
     from . import api
 
@@ -5477,6 +6412,10 @@ def add(argv: list[str]) -> None:
             raw_gaze_schema=raw_gaze_schema,
             trial_parts_manifest=_trial_parts_manifest(args.trial_parts_manifest),
             keep_columns=args.keep_columns,
+            derive=args.derive,
+            merge_character_boxes=args.merge_character_boxes,
+            setup_file=args.setup_file,
+            **_file_format_options(args),
             canvas_size=canvas,
             description=args.description,
             select=not args.no_select,
@@ -5772,6 +6711,30 @@ def _open_parser() -> argparse.ArgumentParser:
         "(grid, the default) or every match on one figure (overlay).",
     )
     parser.add_argument(
+        "--match-columns",
+        type=int,
+        metavar="N",
+        help="Panels per row in the Comparisons grid for --match, 1 to 4.",
+    )
+    summary = parser.add_mutually_exclusive_group()
+    summary.add_argument(
+        "--trial-summary-fields",
+        metavar="FIELDS",
+        type=_cn.split_field_list,
+        help="The fields the trial summary above the plot shows, in order, "
+        "comma-separated, by the app's field names: canonical columns such as "
+        "participant_id, other columns as the dataset names them, and summary "
+        "fields such as @fixation_count.",
+    )
+    summary.add_argument(
+        "--trial-summary-fields-json",
+        dest="trial_summary_fields",
+        metavar="JSON",
+        type=_json_field_list,
+        help="Ordered JSON array of the trial summary's fields. Use this for "
+        "names containing commas, or pass '[]' to hide the summary.",
+    )
+    parser.add_argument(
         "--port",
         type=int,
         default=8501,
@@ -5783,6 +6746,7 @@ def _open_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print the link and exit, without opening or starting anything.",
     )
+    _add_eye_flag(parser)
     render = _render_parser()
     (viz,) = (
         g for g in render._action_groups if (g.title or "").startswith("visualization")
@@ -5796,7 +6760,10 @@ def _open_parser() -> argparse.ArgumentParser:
             figure._add_action(action)
     taken = {flag for action in parser._actions for flag in action.option_strings}
     parser.set_defaults(
+        # `None` is a flag not given, which leaves the app its own value.
         autoplay=None,
+        illustration_label=None,
+        playback_speed=None,
         _render_only=sorted(
             flag
             for action in render._actions
@@ -5858,6 +6825,9 @@ def open_link(argv: list[str]) -> None:
             animate=args.animate,
             match=args.match,
             match_view=args.match_view,
+            match_columns=args.match_columns,
+            trial_summary_fields=args.trial_summary_fields,
+            eye=args.eye,
             **options,
         )
     except (TypeError, ValueError) as exc:
@@ -5922,20 +6892,20 @@ def _open_link_options(
     options.update(_animation_only(args))
     if args.fix_index_range:
         options["fix_index_range"] = _parse_fix_index_range(args.fix_index_range)
-    if args.illustration_label != "auto":
-        options["illustration_label"] = args.illustration_label
-    if args.playback_speed != 1.0:
-        options["playback_speed"] = args.playback_speed
-    if args.autoplay is not None:
-        options["autoplay"] = args.autoplay
+    for name in ("illustration_label", "playback_speed", "autoplay"):
+        if (value := getattr(args, name)) is not None:
+            options[name] = value
     return options
 
 
 def _warn_unsaved_dataset(name: str) -> None:
-    """Say so when no dataset saved on this computer is called ``name``: the
-    app would open on a missing one."""
-    from . import api
+    """Say so when no dataset saved on this computer is called ``name`` and the
+    app has none itself: it would open on a missing one."""
+    from . import api, persistence
+    from .view_links import builtin_source_params
 
+    if builtin_source_params(name.strip(), persistence.stored_dataset_aliases()):
+        return
     wanted = name.strip().casefold()
     try:
         saved = {str(row["name"]).casefold() for row in api.cache_status()["datasets"]}
@@ -5977,8 +6947,11 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "fade_fixations",
         "fade_opacity",
         "fix_index_range",
+        "estimate_onsets",
+        "fixation_gap_ms",
         "gaze_history",
         "gaze_trail_ms",
+        *SELECTION_STATE_KEYS,
         "gaze_hold",
         "gaze_fade",
         "frame_cap",
@@ -5996,6 +6969,8 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "stimulus_image_origin",
         "stimulus_image_size",
         "title",
+        "trail_fixations",
+        "trail_length",
         "width",
         "width_in",
         "width_mm",
@@ -6009,27 +6984,16 @@ _EXPORT_RENAMED_FLAGS = {
     "--scale": "--png-scale",
     "--width-in": "--width-mm",
 }
-#: ``--formats``' words, as `ExportOptions` fields.
-_EXPORT_FORMATS = {
-    "png": "include_png",
-    "tiff": "include_tiff",
-    "svg": "include_svg",
-    "pdf": "include_pdf",
-    "html": "include_html",
-}
 
 
 def _export_tables() -> dict[str, str]:
     """``--tables``' words, as `ExportOptions` fields: the app's computed
     measures only while they are enabled."""
-    tables = {
-        "fixations": "include_fixations",
-        "raw-gaze": "include_raw_gaze",
-        "word-measures": "include_measures",
+    return {
+        word: field
+        for word, field in TABLE_FIELDS.items()
+        if word != "computed-measures" or _computed_measures_on()
     }
-    if _computed_measures_on():
-        tables["computed-measures"] = "include_analysis_family"
-    return tables
 
 
 def _export_parser() -> argparse.ArgumentParser:
@@ -6062,7 +7026,7 @@ def _export_parser() -> argparse.ArgumentParser:
     _export_metadata_flags(src)
     render = _render_parser()
     by_dest = {action.dest: action for action in render._actions}
-    for dest in ("image_root", "image_pattern"):
+    for dest in ("image_root", "image_pattern", "eye"):
         src._add_action(by_dest[dest])
     (viz,) = (
         g for g in render._action_groups if (g.title or "").startswith("visualization")
@@ -6085,6 +7049,10 @@ def _export_parser() -> argparse.ArgumentParser:
             for action in viz._group_actions
             if action.dest in _EXPORT_SKIPPED_FLAGS
         },
+        # render's other inputs, which `_snippet_source_with_inputs` reads.
+        **dict.fromkeys(
+            ("authoring", "multipleye", "settings", *(c.key for c in CORPORA))
+        ),
         _render_only=sorted(
             flag
             for action in render._actions
@@ -6145,8 +7113,10 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--annotations",
         metavar="FILE",
-        help="An annotations.json (or CSV) of favorites, tags and notes to write "
-        "into the bundle, for the exported trials.",
+        help="An annotations.json (or CSV) to write into the bundle, for the "
+        "exported trials. The fixations and word-measures tables then say which "
+        "of their rows are flagged and tagged, and the figures can highlight "
+        "them (--fixation-flags flagged=…, --highlight-column annotation_tags).",
     )
     scope = parser.add_argument_group(
         "trials (every trial by default; the app's Trials to include)"
@@ -6156,6 +7126,14 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
         "-t", "--trial", help="Only this trial of the participant -p names."
     )
     scope.add_argument("--text", help="Only the readings of this text.")
+    scope.add_argument(
+        "--trials",
+        action="extend",
+        nargs="+",
+        metavar="PARTICIPANT:TRIAL",
+        help="Only these trials, each its participant and trial IDs with a colon "
+        "between them (a colon inside the participant ID is written '\\:').",
+    )
     scope.add_argument(
         "--screens",
         metavar="LIST",
@@ -6216,6 +7194,20 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
         help="Embed the plotting library in each HTML figure, so it opens "
         "offline (about 4.8 MB more each).",
     )
+    code = parser.add_argument_group("code")
+    code.add_argument(
+        "--print-code",
+        choices=["python", "cli", "both"],
+        metavar="FLAVOR",
+        help="Print the Python or CLI code that writes this bundle (python, cli "
+        "or both), then write it as usual.",
+    )
+    code.add_argument(
+        "--print-code-explicit",
+        action="store_true",
+        help="With --print-code: write every option, including the ones at their "
+        "defaults.",
+    )
 
 
 def _bounded(
@@ -6270,14 +7262,25 @@ def _export_metadata_flags(group: argparse._ArgumentGroup) -> None:
 
 def _export_options(args: argparse.Namespace) -> ExportOptions:
     """The bundle `export`'s flags ask for."""
-    from .export import AllTrials, ExportOptions, OneParticipant, OneText, OneTrial
+    from .export import (
+        AllTrials,
+        ExportOptions,
+        OneParticipant,
+        OneText,
+        OneTrial,
+        SomeTrials,
+    )
 
     if args.trial and not args.participant:
         raise SystemExit("-t/--trial names a trial of one participant: pass -p too.")
     if args.text and args.participant:
         raise SystemExit("--text and -p/--participant pick trials two ways: pass one.")
+    if args.trials and (args.text or args.participant):
+        raise SystemExit("--trials picks the trials alone: leave out -p and --text.")
     scope = (
-        OneText(args.text)
+        SomeTrials(_listed_trials(args.trials))
+        if args.trials
+        else OneText(args.text)
         if args.text
         else OneTrial(args.participant, args.trial)
         if args.trial
@@ -6286,7 +7289,7 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         else AllTrials()
     )
     return ExportOptions(
-        **_export_choices(args.formats, _EXPORT_FORMATS, "--formats"),
+        **_export_choices(args.formats, FORMAT_FIELDS, "--formats"),
         **_export_choices(args.tables or "", _export_tables(), "--tables"),
         include_annotations=args.annotations is not None,
         include_plot_config=args.include_plot_config,
@@ -6316,6 +7319,17 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         print_width_mm=args.print_width_mm,
         print_dpi=args.print_dpi,
     )
+
+
+def _listed_trials(values: list[str]) -> tuple[tuple[str, str], ...]:
+    """``--trials``' ``PARTICIPANT:TRIAL`` values as id pairs."""
+    pairs = []
+    for value in values:
+        pair = parse_compare_value(value)
+        if pair is None:
+            raise SystemExit(f"--trials expects PARTICIPANT:TRIAL, got {value!r}.")
+        pairs.append(pair)
+    return tuple(pairs)
 
 
 def _export_choices(value: str, fields: Mapping[str, str], flag: str) -> dict[str, Any]:
@@ -6394,7 +7408,14 @@ def _load_raw_gaze_input(
             return api.load_sample_raw_gaze()
         if args.example_raw_gaze:
             return api.load_example_raw_gaze()
-        return api.load_raw_gaze(args.raw_gaze, raw_gaze_schema=schema)
+        return api.load_raw_gaze(
+            args.raw_gaze,
+            raw_gaze_schema=schema,
+            derive=args.derive,
+            screen_size=_screen_size(args),
+            setup_file=args.setup_file,
+            **_file_format_options(args),
+        )
     except (ValueError, OSError) as exc:
         raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
 
@@ -6416,6 +7437,7 @@ def _export_frames(
     for dest, source, source_flag, flag in _BUNDLED_GAZE_FLAGS:
         if getattr(args, dest) and not getattr(args, source):
             raise SystemExit(f"{flag} needs {source_flag}.")
+    _refuse_builtin_derive(args, "--sample" if args.sample else "--example")
     words = fixations = None
     try:
         if args.sample:
@@ -6431,6 +7453,11 @@ def _export_frames(
                 image_root=args.image_root,
                 image_pattern=args.image_pattern,
                 keep_columns=args.keep_columns,
+                derive=args.derive,
+                screen_size=_screen_size(args),
+                merge_character_boxes=args.merge_character_boxes,
+                setup_file=args.setup_file,
+                **_file_format_options(args),
             )
         if args.image_root and builtin:
             words, fixations = api.attach_stimulus_images(
@@ -6438,10 +7465,11 @@ def _export_frames(
             )
     except (ValueError, OSError) as exc:
         raise SystemExit(_load_error_message(exc)) from exc
-    if not _any_raw_gaze(args):
-        return words, fixations, None
-    schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
-    return words, fixations, _load_raw_gaze_input(args, schema)
+    raw_gaze = None
+    if _any_raw_gaze(args):
+        schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
+        raw_gaze = _load_raw_gaze_input(args, schema)
+    return (words, *_eye_tables(args, fixations, raw_gaze))
 
 
 def _export_metadata(
@@ -6520,6 +7548,23 @@ def export(argv: list[str]) -> None:
 
     from . import api
 
+    if args.print_code:
+        described = options
+        if raw_gaze is None and options.include_raw_gaze:
+            # The table asked for has nothing to list. A bundle of it alone
+            # still names it, as `export_bundle` refuses to write nothing.
+            without = replace(options, include_raw_gaze=False)
+            if without.writes_anything():
+                described = without
+        shows_samples = raw_gaze is not None and (
+            not args.illustration or api.illustration_shows_raw_gaze(fixations)
+        )
+        _print_bundle_code(
+            args,
+            described,
+            loads_samples=raw_gaze is not None,
+            shows_samples=shows_samples,
+        )
     with warnings.catch_warnings():
         # Failed figures end the command with an error, once the bundle that
         # lists them is written.
@@ -6531,7 +7576,7 @@ def export(argv: list[str]) -> None:
                 args.output,
                 options=options,
                 raw_gaze=raw_gaze,
-                canvas_size=_parse_canvas(args.canvas),
+                canvas_size=_parse_canvas(args.canvas) or _setup_canvas(args),
                 base_font_size=args.font_size or 16,
                 font_family=args.font_family,
                 metadata=metadata,
@@ -6545,11 +7590,67 @@ def export(argv: list[str]) -> None:
     print(f"Wrote {path}", file=sys.stderr)
 
 
+def _print_bundle_code(
+    args: argparse.Namespace,
+    options: ExportOptions,
+    *,
+    loads_samples: bool,
+    shows_samples: bool,
+) -> None:
+    """Print the code that writes the bundle this invocation writes, from the
+    options and the figure settings it hands to `api.export_bundle`.
+
+    ``loads_samples`` says whether it read a raw-gaze table, and
+    ``shows_samples`` whether the figures draw it when no flag says so."""
+    from . import bundle_snippet
+    from . import code_snippet as cs
+    from .metadata import Grain
+
+    settings = {
+        **figure_options("static"),
+        "show_raw_gaze": shows_samples,
+        **expand_palette(_figure_overrides(args)),
+    }
+    state = cs.ViewRequest(
+        settings=settings,
+        canvas=_parse_canvas(args.canvas) or _setup_canvas(args),
+        base_font_size=args.font_size or 16,
+        font_family=args.font_family or "",
+        font_named=args.font_family is not None,
+        eye=_named_eye(args.eye),
+        illustration_label=str(args.illustration_label or "auto").lower(),
+    )
+    files = bundle_snippet.BundleFiles(
+        metadata={
+            grain: bundle_snippet.MetadataFile(
+                tuple(paths),
+                participant_column=args.trial_metadata_reader_column
+                if grain is Grain.TRIAL
+                else None,
+            )
+            for grain in Grain
+            if (paths := getattr(args, f"{grain}_metadata"))
+        },
+        annotations=args.annotations,
+        samples=loads_samples,
+    )
+    code = bundle_snippet.bundle_code(
+        _snippet_source_with_inputs(args),
+        state,
+        options,
+        files,
+        explicit=args.print_code_explicit,
+        output=args.output,
+    )
+    _print_code_blocks(args.print_code, code, command="export")
+
+
 def _annotations_parser() -> argparse.ArgumentParser:
     """The `annotations` parser (see `_analyze_parser`)."""
     parser = _ShortErrorParser(
         prog="scanpath-studio annotations",
-        description="Read or write the favorites, tags and notes saved on a "
+        description="Read or write the favorites, tags, notes and flagged "
+        "fixations and words saved on a "
         "dataset, one you added or a built-in or public one such as 'Sample "
         "data', without opening the app. Same as "
         "api.read_annotations and api.write_annotations.",
@@ -6561,8 +7662,9 @@ def _annotations_parser() -> argparse.ArgumentParser:
         prog="scanpath-studio annotations export",
         help="write a dataset's annotations to a file",
         description="Write a dataset's annotations to a file: .json is the "
-        "file the app's Data Management → Annotations → Export saves, .csv a "
-        "table with one row per annotated reading (tags separated by ';').",
+        "file the app's Data Management → Annotations → Export saves, with "
+        "every annotation; .csv the table --table names, with one row per "
+        "annotated trial, fixation or word (tags separated by ';').",
     )
     export.add_argument(
         "name", help="The name the dataset list shows (case does not matter)."
@@ -6575,15 +7677,23 @@ def _annotations_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="The file to write, .json or .csv.",
     )
+    export.add_argument(
+        "--table",
+        choices=("trials", "fixations", "words"),
+        help="What a .csv lists: the annotated trials (the default), or the "
+        "flagged and tagged fixations or words. A .json always holds all three.",
+    )
     import_ = commands.add_parser(
         "import",
         prog="scanpath-studio annotations import",
         help="save annotations from a file on a dataset",
         description="Save annotations from a file on a dataset: the app's "
         "exported .json, or a .csv with participant_id, trial_id, optional "
-        "screen_id, and any of favorite, tags (separated by ';') and note. "
-        "Tags are added to a reading's own, and a favorite or note given "
-        "replaces its own. Readings the dataset does not have are listed and "
+        "screen_id, and any of favorite, tags (separated by ';') and note. A "
+        ".csv with a fixation_id column (and optional eye), or else a word_id "
+        "one, annotates those fixations or words, with flagged and tags. Tags are "
+        "added to the ones already there, and a favorite, note or flag given "
+        "replaces its own. What the dataset does not have is listed and "
         "left out. An app already open shows them once its tab is reloaded.",
     )
     import_.add_argument(
@@ -6594,7 +7704,8 @@ def _annotations_parser() -> argparse.ArgumentParser:
         "--replace",
         action="store_true",
         help="Make the dataset's annotations exactly the file's, instead of "
-        "adding the file's to them. Refused when none of the file's readings "
+        "adding the file's to them; a .csv replaces only its own kind (trials, "
+        "fixations or words). Refused when nothing the file names "
         "is in the dataset, so a file made for another dataset deletes nothing.",
     )
     return parser
@@ -6610,6 +7721,57 @@ def _annotations_action_parser(action: str) -> argparse.ArgumentParser:
     return cast("argparse.ArgumentParser", commands.choices[action])
 
 
+def _write_annotations_file(
+    name: str, path: Path, table: str | None
+) -> tuple[str, str]:
+    """Write ``name``'s annotations to ``path``: ``(what was written, the
+    dataset's shown name)``."""
+    import scanpath_studio.annotations as annotations_mod
+
+    from . import api, persistence
+
+    shown, store, multipart = persistence.stored_annotations(name)
+    if path.suffix.lower() == ".json":
+        if table is not None:
+            raise ValueError("--table is for a .csv file; a .json holds every table.")
+        text = annotations_mod.serialize(store, dataset=shown)
+        count, noun = len(store), "reading"
+    else:
+        table = table or annotations_mod.TRIALS
+        frame = (
+            annotations_mod.store_to_frame(store, screens=multipart)
+            if table == annotations_mod.TRIALS
+            else api.read_annotations(name, table)
+        )
+        text = annotations_mod.frame_csv(frame)
+        count = len(frame)
+        noun = "reading" if table == annotations_mod.TRIALS else table.removesuffix("s")
+    path.write_text(text, encoding="utf-8")
+    return f"{count} annotated {noun}{'' if count == 1 else 's'}", shown
+
+
+def _print_left_out(items: pd.DataFrame) -> None:
+    """List the fixations and words a file annotates that the dataset lacks."""
+    if items.empty:
+        return
+    one = len(items) == 1
+    print(
+        f"{len(items)} fixation{'' if one else 's'} or word{'' if one else 's'} "
+        f"{'is' if one else 'are'} not in the dataset and "
+        f"{'was' if one else 'were'} left out:"
+    )
+    for row in items.head(10).itertuples(index=False):
+        screen = f" / screen {row.screen_id}" if isinstance(row.screen_id, str) else ""
+        what = (
+            f"fixation {row.fixation_id}"
+            if isinstance(row.fixation_id, str)
+            else f"word {row.word_id}"
+        )
+        print(f"  {row.participant_id} / {row.trial_id}{screen} / {what}")
+    if len(items) > 10:
+        print(f"  … and {len(items) - 10} more")
+
+
 def annotations(argv: list[str]) -> None:
     """Export or import a saved dataset's annotations (`api.read_annotations`,
     `api.write_annotations`)."""
@@ -6623,27 +7785,11 @@ def annotations(argv: list[str]) -> None:
             raise SystemExit(
                 f"Can't write {args.output.name!r}: name a .json or .csv file."
             )
-        import scanpath_studio.annotations as annotations_mod
-
-        from . import persistence
-
         try:
-            shown, store, multipart = persistence.stored_annotations(args.name)
-            if suffix == ".json":
-                text = annotations_mod.serialize(store, dataset=shown)
-            else:
-                table = annotations_mod.store_to_frame(store, screens=multipart)
-                table["tags"] = table["tags"].map(
-                    lambda tags: f"{annotations_mod.TAG_SEPARATOR} ".join(
-                        cast("list[str]", tags)
-                    )
-                )
-                text = table.to_csv(index=False, lineterminator="\n")
-            args.output.write_text(text, encoding="utf-8")
+            written, shown = _write_annotations_file(args.name, args.output, args.table)
         except (LookupError, ValueError, OSError) as exc:
             raise SystemExit(str(exc)) from exc
-        noun = "annotated reading" if len(store) == 1 else "annotated readings"
-        print(f"Wrote {len(store)} {noun} of {shown!r} to {args.output}.")
+        print(f"Wrote {written} of {shown!r} to {args.output}.")
         return
 
     try:
@@ -6671,6 +7817,7 @@ def annotations(argv: list[str]) -> None:
             print(f"  {row.participant_id} / {row.trial_id}{screen}")
         if len(result.unknown) > len(shown_rows):
             print(f"  … and {len(result.unknown) - len(shown_rows)} more")
+    _print_left_out(result.unknown_items)
     print("If the app is already open, reload its browser tab to see them.")
 
 
@@ -6838,7 +7985,8 @@ def version(argv: list[str]) -> None:
 
 def _cite_parser() -> argparse.ArgumentParser:
     """The `cite` parser (see `_analyze_parser`)."""
-    from .citation import CORPORA, FORMATS
+    from .citation import FORMATS
+    from .corpora import CITATIONS
 
     parser = _ShortErrorParser(
         prog="scanpath-studio cite",
@@ -6855,7 +8003,7 @@ def _cite_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--corpus",
-        choices=tuple(CORPORA),
+        choices=tuple(CITATIONS),
         help="Add this public corpus's citation after the software's.",
     )
     return parser
@@ -6933,6 +8081,39 @@ def _check_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _row_count_lines(name: str, row: dict[str, Any]) -> list[str]:
+    """How many rows of table ``name`` were read, usable and left out, and why."""
+    lines: list[str] = []
+    label = name.replace("_", " ").capitalize()
+    lines.append(
+        f"{label}: {row['read']:,} rows read, {row['eligible']:,} eligible, "
+        f"{row['checked']:,} checked."
+    )
+    if not row["read"]:
+        lines.append("  The table contained a header and no data rows.")
+    if row["blank"]:
+        lines.append(f"  Empty rows: {row['blank']:,}.")
+    if row["missing_identity"]:
+        columns = ", ".join(row["missing_id_columns"])
+        lines.append(
+            f"  Rows left out for a missing ID in {columns}: {row['missing_identity']:,}."
+        )
+    if row.get("not_fixations"):
+        lines.append(
+            f"  Rows left out as not fixations by Event type: {row['not_fixations']:,}."
+        )
+    if row.get("repeated_samples"):
+        lines.append(
+            "  Rows left out as further gaze samples of one fixation: "
+            f"{row['repeated_samples']:,}."
+        )
+    if row.get("repeated_rows"):
+        lines.append(
+            f"  Rows left out as copies of an earlier row: {row['repeated_rows']:,}."
+        )
+    return lines
+
+
 def _health_report(
     findings: Sequence[HealthFinding], counts: dict[str, dict[str, Any]]
 ) -> str:
@@ -6947,20 +8128,7 @@ def _health_report(
     else:
         lines = [f"Data checks: every check passed ({checked})."]
     for name, row in counts.items():
-        label = name.replace("_", " ").capitalize()
-        lines.append(
-            f"{label}: {row['read']:,} rows read, {row['eligible']:,} eligible, "
-            f"{row['checked']:,} checked."
-        )
-        if not row["read"]:
-            lines.append("  The table contained a header and no data rows.")
-        if row["blank"]:
-            lines.append(f"  Empty rows: {row['blank']:,}.")
-        if row["missing_identity"]:
-            columns = ", ".join(row["missing_id_columns"])
-            lines.append(
-                f"  Rows left out for a missing ID in {columns}: {row['missing_identity']:,}."
-            )
+        lines += _row_count_lines(name, row)
     for f in findings:
         trials = f" in {_count(f.trials, 'trial')}" if f.trials else ""
         label = "note" if f.severity == "note" else "warning"
@@ -6990,6 +8158,7 @@ def check(argv: list[str]) -> None:
     builtin = "--sample" if args.sample else "--example" if args.example else None
     if builtin and (args.words or args.fixations or args.raw_gaze):
         raise SystemExit(f"Pass {builtin} or your own tables, not both.")
+    _refuse_builtin_derive(args, builtin)
     if not (builtin or args.words or args.fixations or args.raw_gaze):
         raise SystemExit(
             "Nothing to check: pass --words and/or --fixations (and/or "
@@ -7013,7 +8182,13 @@ def check(argv: list[str]) -> None:
     if args.raw_gaze:
         try:
             raw_gaze = api.load_raw_gaze(
-                args.raw_gaze, raw_gaze_schema=raw_gaze_schema, _row_counts=counts
+                args.raw_gaze,
+                raw_gaze_schema=raw_gaze_schema,
+                derive=args.derive,
+                screen_size=_screen_size(args),
+                setup_file=args.setup_file,
+                **_file_format_options(args),
+                _row_counts=counts,
             )
         except (ValueError, OSError) as exc:
             raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
@@ -7058,6 +8233,11 @@ def _checked_tables(
                 fix_schema=fix_schema,
                 trial_parts_manifest=manifest,
                 keep_columns=args.keep_columns,
+                derive=args.derive,
+                screen_size=_screen_size(args),
+                merge_character_boxes=args.merge_character_boxes,
+                setup_file=args.setup_file,
+                **_file_format_options(args),
                 _row_counts=counts,
             )
         except (ValueError, OSError) as exc:
@@ -7217,6 +8397,13 @@ _COMMANDS: tuple[_Command, ...] = (
   scanpath-studio draft --example PARTICIPANT TRIAL
                                    write an Example study reading as a drawing
                                    draft, for `render --authoring` or the app""",
+    ),
+    _Command(
+        name="texts",
+        run=lambda argv: texts(argv),
+        usage="""\
+  scanpath-studio texts …          write the Texts table: words and mean word
+                                   features per text (--screen: one screen)""",
     ),
     _Command(
         name="corpus",

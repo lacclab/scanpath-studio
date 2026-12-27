@@ -36,6 +36,8 @@ from scanpath_studio.figure_mode import Mode
 if TYPE_CHECKING:
     import plotly.graph_objects as go
 
+    from scanpath_studio.data_fields import Field
+
 ROOT = Path(__file__).resolve().parent.parent
 REPO_URL = "https://github.com/lacclab/scanpath-studio"
 
@@ -128,6 +130,180 @@ def public_datasets_table() -> str:
 
 
 # ---------------------------------------------------------------------------
+# Recognized column names
+# ---------------------------------------------------------------------------
+
+#: What each fixation column the import offers under *Extra fields to keep*
+#: holds, by the name the app reads it under (`data.FIX_OPTIONAL_FIELDS`).
+_EXTRA_FIXATION_FIELDS = {
+    "pass_index": "Reading pass",
+    "saccade_type": "Saccade type",
+    "saccade_amplitude": "Saccade amplitude (px)",
+    "next_saccade_amplitude_deg": "Outgoing saccade: amplitude (°)",
+    "prev_saccade_amplitude_deg": "Incoming saccade: amplitude (°)",
+    "next_saccade_start_x": "Outgoing saccade: start X (px)",
+    "next_saccade_start_y": "Outgoing saccade: start Y (px)",
+    "next_saccade_end_x": "Outgoing saccade: end X (px)",
+    "next_saccade_end_y": "Outgoing saccade: end Y (px)",
+    "next_saccade_duration_ms": "Outgoing saccade: duration (ms)",
+    "next_saccade_peak_velocity_deg_s": "Outgoing saccade: peak velocity (°/s)",
+    "eye": "Tracked eye",
+    "is_blink": "Blink (true/false)",
+    "blink_before": "Blink right before the fixation (true/false)",
+    "blink_after": "Blink right after the fixation (true/false)",
+}
+
+
+def _code_list(names: Iterable[str]) -> str:
+    return ", ".join(f"`{name}`" for name in names)
+
+
+def _shared_field_keys() -> list[str]:
+    """The fields all three tables detect from the same column names."""
+    from scanpath_studio.data_fields import FIELD, FIELDS, TableKind
+
+    return [
+        field.key
+        for field in FIELDS[TableKind.RAW_GAZE]
+        if all(
+            (table, field.key) in FIELD
+            and FIELD[table, field.key].candidates == field.candidates
+            and not FIELD[table, field.key].word_key
+            for table in TableKind
+        )
+    ]
+
+
+def _form_position(field: Field) -> int:
+    """Where the import screen lists ``field``; last when it is not on it."""
+    from scanpath_studio.data_fields import ALTERNATIVES, BOX_ROW, FORM_ORDER
+
+    order = FORM_ORDER[field.table]
+    if field.key in order:
+        return order.index(field.key)
+    either = ALTERNATIVES.get(field.table)
+    if either and any(field.key in keys for keys in either.groups.values()):
+        return order.index(BOX_ROW)
+    return len(order)
+
+
+def _detected_names(field: Field) -> str:
+    """Every column name auto-detection takes for ``field``, in its order."""
+    from scanpath_studio.constants import WORD_KEY
+    from scanpath_studio.data import _EXACT_ONLY_CANDIDATES
+
+    names = _code_list(((WORD_KEY,) if field.word_key else ()) + field.candidates)
+    exact = _EXACT_ONLY_CANDIDATES.get(field.table, {}).get(field.key)
+    if exact is not None:
+        names += f", `{exact.name}`"
+        if exact.beside:
+            names += f" (beside {_code_list(exact.beside)})"
+    return names or "None: choose the column yourself"
+
+
+def _where_mapped(field: Field, *, shared: bool) -> str:
+    """A note for a field the import screen has no row for, else nothing."""
+    from scanpath_studio.data_fields import FIELD, Place, TableKind
+
+    if field.place is Place.RESOLVED:
+        return "<br>*Filled in automatically, not on the import screen*"
+    if field.place is Place.OFF:
+        return "<br>*In Python and on the command line only*"
+    if shared and any(FIELD[t, field.key].place is Place.OFF for t in TableKind):
+        return (
+            "<br>*On the import screen for Raw gaze only; for the other tables, "
+            "in Python and on the command line*"
+        )
+    return ""
+
+
+def _field_row(field: Field, *, shared: bool = False) -> str:
+    from scanpath_studio.data_fields import ALTERNATIVES, MEASURES, Place
+
+    if field.place is Place.MEASURE:
+        label = MEASURES[field.key.removeprefix("measure_")].name
+    else:
+        label = field.label or field.key.replace("_", " ").capitalize()
+    either = ALTERNATIVES.get(field.table)
+    if field.required:
+        needed = "Yes"
+    elif either and any(field.key in keys for keys in either.groups.values()):
+        needed = "One set"
+    else:
+        needed = "No"
+    names = _detected_names(field) + _where_mapped(field, shared=shared)
+    return f"| {_cell(label)}<br>`{field.key}` | {needed} | {names} |"
+
+
+def _metadata_rows() -> list[str]:
+    from scanpath_studio.metadata import ID_CANDIDATES
+
+    return [
+        f"| {grain.plural.capitalize()} table: {grain.capitalize()} ID "
+        f"| Yes | {_code_list(names)} |"
+        for grain, names in ID_CANDIDATES.items()
+    ]
+
+
+def _extra_fixation_rows() -> list[str]:
+    """The optional fixation columns, the name that wins first: normalization
+    lets a later registry entry overwrite an earlier one."""
+    from scanpath_studio.data import FIX_OPTIONAL_FIELDS
+
+    sources: dict[str, list[str]] = {}
+    for source, name, _kind, category in FIX_OPTIONAL_FIELDS:
+        if category == "fixation":
+            sources.setdefault(name, []).append(source)
+    return [
+        f"| {_EXTRA_FIXATION_FIELDS[name]} | No | {_code_list(reversed(columns))} |"
+        for name, columns in sources.items()
+    ]
+
+
+def column_names_table(group: str) -> str:
+    """The columns the import recognizes, one row per field.
+
+    ``group`` is a table (``"fixations"``, ``"words"`` or ``"raw_gaze"``: the
+    fields only it has), ``"shared"`` (the fields every table has),
+    ``"metadata"``, ``"measures"`` or ``"extra_fixations"``. Read from what
+    auto-detection itself tries (`data_fields.FIELDS`), so a name it learns is
+    listed here; a new extra fixation column without a description fails the
+    build.
+    """
+    from scanpath_studio.data_fields import FIELD, FIELDS, Place, TableKind
+
+    shared = _shared_field_keys()
+    if group == "metadata":
+        rows = _metadata_rows()
+    elif group == "extra_fixations":
+        rows = _extra_fixation_rows()
+    else:
+        if group == "shared":
+            fields = [FIELD[TableKind.RAW_GAZE, key] for key in shared]
+        elif group == "measures":
+            fields = [f for f in FIELDS[TableKind.WORDS] if f.place is Place.MEASURE]
+        else:
+            fields = [
+                f
+                for f in FIELDS[TableKind(group)]
+                if f.key not in shared and f.place is not Place.MEASURE
+            ]
+            fields.sort(key=_form_position)
+        rows = [_field_row(field, shared=group == "shared") for field in fields]
+    return "\n".join(
+        [
+            '<div class="sps-reference-table sps-option-table sps-column-table" markdown>',
+            "",
+            "| Field | Required | Recognized column names |",
+            "| --- | --- | --- |",
+            *rows,
+            "",
+            "</div>",
+        ]
+    )
+
+
+# ---------------------------------------------------------------------------
 # Changelog
 # ---------------------------------------------------------------------------
 
@@ -196,6 +372,7 @@ def _parsers() -> dict:
         "corpus": cli._corpus_parser,
         "recipe": cli._recipe_parser,
         "draft": cli._draft_parser,
+        "texts": cli._texts_parser,
         "check": cli._check_parser,
         "add": cli._add_parser,
         "remove": cli._remove_parser,
@@ -406,10 +583,15 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "line_spacing",
         "scale_text_to_boxes",
         "text_color",
+        "font_color",
         "highlight_column",
+        "highlight_tags",
         "highlight_text_color",
         "critical_span_style",
         "span_border_color",
+        "selected_words",
+        "selected_word_style",
+        "selected_word_color",
         "show_stimulus_image",
         "background_image",
         "background_image_size",
@@ -443,16 +625,31 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
     ),
     "Raw gaze": (
         "show_raw_gaze",
+        "raw_gaze_color_mode",
         "raw_gaze_color",
         "raw_gaze_marker_size",
         "raw_gaze_opacity",
         "show_raw_gaze_legend",
+        "show_raw_gaze_colorbar",
+        "raw_gaze_colorbar_orientation",
+        "raw_gaze_colorbar_length",
+        "raw_gaze_colorbar_thickness",
+        "raw_gaze_colorbar_tickangle",
+        "raw_gaze_colorbar_tickfont_size",
     ),
-    "Filters & highlights": ("fixation_flags", "saccade_classes"),
+    "Filters & highlights": (
+        "fixation_flags",
+        "selected_fixations",
+        "selected_fixation_symbol",
+        "selected_fixation_color",
+        "saccade_classes",
+    ),
     "Screen & framing": (
         "background_color",
         "fit_to_monitor",
         "crop_margin",
+        "x_range",
+        "y_range",
         "show_plot_frame",
         "plot_frame_color",
     ),
@@ -464,6 +661,15 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "y_field",
         "reverse_x_axis",
         "reverse_y_axis",
+        "x_axis_title",
+        "x_tick_step",
+        "x_tick_suffix",
+        "chart_x_range",
+        "y_axis_title",
+        "y_axis_title_position",
+        "y_tick_step",
+        "y_tick_suffix",
+        "chart_y_range",
     ),
     "Title & labels": (
         "illustration_text",
@@ -497,6 +703,10 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "fade_fixations",
         "grow_start",
         "fade_opacity",
+        "trail_fixations",
+        "trail_length",
+        "estimate_onsets",
+        "fixation_gap_ms",
     ),
     "Compare": (
         "label_a",

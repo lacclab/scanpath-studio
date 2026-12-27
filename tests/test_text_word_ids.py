@@ -660,3 +660,193 @@ class TestTheCommandLine:
         said = str(raised.value)
         assert "the Word IDs are text (e.g. 'w1')" in said
         assert "--fix-schema" in said
+
+
+def test_explicit_word_order_preserves_numeric_ids_for_matching_and_round_trips():
+    words, fixations = _load(
+        _words((10, 30, 20)).assign(position=[1, 2, 3]),
+        _fixations([10, 30, 20]),
+        word_schema={**WORD_SCHEMA, "word_order": "position"},
+    )
+    assert (
+        words[WORD_KEY].tolist() == fixations[WORD_KEY].tolist() == ["10", "30", "20"]
+    )
+    assert words["word_id"].tolist() == fixations["word_id"].tolist() == [1, 2, 3]
+    assert not measures.enrich_fixations(fixations)["is_regression"].any()
+    reopened = api.load_scanpath_data(
+        data_module.shareable_frame(words, table="words"),
+        data_module.shareable_frame(fixations, table="fixations"),
+        names="canonical",
+    )
+    assert reopened.words["word_order"].tolist() == [1, 2, 3]
+    assert reopened.fixations["word_id"].tolist() == [1, 2, 3]
+    assert reopened.fixations[WORD_KEY].tolist() == ["10", "30", "20"]
+
+
+@pytest.mark.parametrize("positions", [[1, 1, 3], [1, 2, None], [1, 2, 2.5]])
+def test_an_ambiguous_word_order_is_reported(positions):
+    with pytest.raises(ValueError, match="Word order"):
+        _load(
+            _words().assign(position=positions),
+            _fixations(["big_2"]),
+            word_schema={**WORD_SCHEMA, "word_order": "position"},
+        )
+
+
+def test_row_order_keeps_mixed_keys_and_handles_a_numeric_subset():
+    words = _words(["01", "1", "w3"])
+    schema = {**WORD_SCHEMA, "word_order": "@rows"}
+    mapped, fixations = _quiet_load(words, _fixations(["1", "01"]), word_schema=schema)
+    assert mapped[WORD_KEY].tolist() == ["01", "1", "w3"]
+    assert fixations["word_id"].tolist() == [2, 1]
+    assert fixations[WORD_KEY].tolist() == ["1", "01"]
+    assert mapped["word_order"].tolist() == [1, 2, 3]
+
+
+def test_row_order_handles_mixed_fixation_keys_and_reopens():
+    w, f = _quiet_load(
+        _words(["w1", "2", "w3"]),
+        _fixations(["2", "w1", "w3"]),
+        word_schema={**WORD_SCHEMA, "word_order": "@rows"},
+    )
+    assert w[WORD_KEY].tolist() == ["w1", "2", "w3"]
+    assert f[WORD_KEY].tolist() == ["2", "w1", "w3"]
+    assert f["word_id"].tolist() == [2, 1, 3]
+    again = api.load_scanpath_data(
+        data_module.shareable_frame(w, table="words"),
+        data_module.shareable_frame(f, table="fixations"),
+        names="canonical",
+    )
+    assert again.fixations["word_id"].tolist() == [2, 1, 3]
+
+
+def test_a_position_column_alone_does_not_change_automatic_order():
+    words = _words([10, 30, 20]).assign(word_order=[1, 2, 3])
+    assert data_module.propose_word_schema(words).get("word_order") is None
+    _, automatic = _quiet_load(words, _fixations([10, 30, 20]))
+    assert automatic["word_id"].tolist() == [10, 30, 20]
+    _, manual = _quiet_load(
+        words,
+        _fixations([10, 30, 20]),
+        word_schema={**WORD_SCHEMA, "word_order": "@rows"},
+    )
+    assert manual["word_id"].tolist() == [1, 2, 3]
+
+
+def test_explicit_row_order_is_local_to_the_reading_and_screen():
+    rows = []
+    gaze = []
+    for reader, page, ids in [
+        ("A", "one", [10, 20, 30]),
+        ("B", "one", [30, 20, 10]),
+        ("B", "two", [20, 30, 10]),
+    ]:
+        rows.append(_words(ids, reader=reader).assign(page=page))
+        gaze.append(_fixations(ids, reader=reader).assign(page=page))
+    words, fixations = _quiet_load(
+        pd.concat(rows),
+        pd.concat(gaze),
+        word_schema={**WORD_SCHEMA, "screen_id": "page", "word_order": "@rows"},
+        fix_schema={**FIX_SCHEMA, "screen_id": "page"},
+    )
+    assert words["word_order"].tolist() == [1, 2, 3] * 3
+    assert fixations["word_id"].tolist() == [1, 2, 3] * 3
+    assert not measures.enrich_fixations(fixations.reset_index(drop=True))[
+        "is_regression"
+    ].any()
+
+
+@pytest.mark.parametrize(
+    ("choice", "positions"), [("@rows", [1, 2, 3]), ("pos", [3, 1, 2])]
+)
+def test_edit_and_share_keep_manual_word_order(choice, positions):
+    from scanpath_studio.column_names import source_schema
+
+    schema = {**WORD_SCHEMA, "word_order": choice}
+    loaded = _quiet_load(
+        _words([10, 30, 20]).assign(pos=[3, 1, 2]),
+        _fixations([10, 30, 20]),
+        word_schema=schema,
+    )
+    words, fixations = loaded
+    word_map = dataset_editor._remap_proposed(
+        schema, words.columns, dataset_editor._WORD_REMAP_CANON
+    )
+    fix_map = dataset_editor._remap_proposed(
+        FIX_SCHEMA, fixations.columns, dataset_editor._FIX_REMAP_CANON
+    )
+    original, unresolved = source_schema(word_map, loaded.column_names["words"])
+    assert original["word_order"] == choice
+    assert "word_order" not in unresolved
+    remapped = data_module.remap_normalized_frame(words, word_map, kind="words").frame
+    events = data_module.remap_normalized_frame(
+        fixations, fix_map, kind="fixations"
+    ).frame
+    again, events = harmonize_frames(remapped, events)
+    assert again["word_id"].tolist() == events["word_id"].tolist() == positions
+    assert again[WORD_KEY].tolist() == events[WORD_KEY].tolist() == ["10", "30", "20"]
+
+
+@pytest.mark.parametrize("order", ["@rows", "position"])
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_manual_order_matches_literal_ids_before_file_type_inference(
+    tmp_path, order, extension
+):
+    paths = [tmp_path / f"{table}.{extension}" for table in ("words", "fixations")]
+    frames = [
+        _words(["01", "1", "03"]).assign(position=[1, 2, 3]),
+        _fixations(["1", "01"]),
+    ]
+    for path, frame in zip(paths, frames, strict=True):
+        if extension == "csv":
+            frame.to_csv(path, index=False)
+        else:
+            frame.to_excel(path, index=False)
+    words, fixations = _quiet_load(
+        *paths, word_schema={**WORD_SCHEMA, "word_order": order}
+    )
+    assert words[WORD_KEY].tolist() == ["01", "1", "03"]
+    assert fixations[WORD_KEY].tolist() == ["1", "01"]
+    assert fixations["word_id"].tolist() == [2, 1]
+
+
+def test_editing_automatic_order_rereads_literal_word_ids_in_both_tables(tmp_path):
+    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, convert_pair, read_kept
+
+    words, fixations = tmp_path / "words.csv", tmp_path / "fixations.csv"
+    _words(["01", "1"]).to_csv(words, index=False)
+    _fixations(["1", "01"]).to_csv(fixations, index=False)
+    kept = api._kept_files(
+        {
+            TableKind.WORDS: (words, WORD_SCHEMA),
+            TableKind.FIXATIONS: (fixations, FIX_SCHEMA),
+        },
+        None,
+        None,
+    )[KEPT_UPLOAD_KEY]
+    edited = {
+        TableKind.WORDS: {**WORD_SCHEMA, "word_order": "@rows"},
+        TableKind.FIXATIONS: FIX_SCHEMA,
+    }
+    pair = convert_pair(read_kept(kept, edited), edited)
+    assert pair.fixations["word_id"].tolist() == [2, 1]
+
+
+def test_upload_rereads_the_chosen_word_ids_when_switching_to_row_order(monkeypatch):
+    import io
+
+    import streamlit as st
+
+    from scanpath_studio import uploads
+
+    state = {"col_map_words_word_id": "ia", "col_map_fixations_word_id": "fix_ia"}
+    monkeypatch.setattr(st, "session_state", state)
+    for kind, frame, field in (
+        ("words", _words(["01", "1"]), "ia"),
+        ("fixations", _fixations(["01", "1"]), "fix_ia"),
+    ):
+        file = io.BytesIO(frame.to_csv(index=False).encode())
+        file.name = f"{kind}.csv"
+        state["col_map_words_word_order"] = "@rows"
+        result = uploads._read_upload(file, f"col_map_{kind}", multi=False, kind=kind)
+        assert result[field].tolist() == ["01", "1"]

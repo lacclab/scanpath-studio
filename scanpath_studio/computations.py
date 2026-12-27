@@ -150,7 +150,7 @@ REGISTER: tuple[Computation, ...] = (
         summary="Map an arbitrary fixation report onto the canonical columns.",
         formula=(
             "As `norm.words`, over the fixation candidate lists. `order_in_trial` "
-            "is assigned by sorting each trial on `timestamp_ms`; `fixation_id` is "
+            "uses recorded onsets for complete clocks and file order for incomplete ones. `fixation_id` is "
             "synthesized per trial when the export carries none."
         ),
         code="scanpath_studio/data.py:normalize",
@@ -159,8 +159,8 @@ REGISTER: tuple[Computation, ...] = (
         missing=(
             "Rows with no coordinates survive when a word/AoI id is mapped. With "
             "no Duration mapped every `duration_ms` is missing (not 0), and every "
-            "time measure of that reading with it; a blank cell in a mapped "
-            "Duration reads as 0 ms and is flagged."
+            "time measure of that reading with it. A blank duration stays missing. "
+            "A recorded zero keeps its value."
         ),
         tiers="C, D",
         status=STATUS_PARTIAL,
@@ -237,8 +237,8 @@ REGISTER: tuple[Computation, ...] = (
             "Words with no participant column are copied once per reading "
             "(participant × trial [× screen]) in the fixations, stamped with "
             "that reading's ids. Per reading, the boxes are those of the first "
-            "words trial found by its trial ID, then its trial ID before a "
-            "repeat's _r2 suffix, then its Text ID (only a Text ID the fixations "
+            "words trial found by its trial ID, then an explicitly stored legacy "
+            "base ID, then its Text ID (only a Text ID the fixations "
             "map, and never one the words give to more than one trial). A "
             "trial-ID match always stands; mapped Text IDs that disagree with "
             "it are warned about."
@@ -246,9 +246,9 @@ REGISTER: tuple[Computation, ...] = (
         code="scanpath_studio/data.py:broadcast_stimulus_words",
         missing=(
             "No fixations for a text ⇒ its words are not broadcast. Some "
-            "readings unmatched ⇒ StimulusJoinWarning with the counts; none "
-            "matched, or any multipart screen unmatched ⇒ StimulusJoinError, "
-            "never an empty table."
+            "readings (or screens of a multipart trial) unmatched ⇒ "
+            "StimulusJoinWarning with the counts; none matched ⇒ "
+            "StimulusJoinError, never an empty table."
         ),
         tiers="C",
         status=STATUS_PARTIAL,
@@ -321,7 +321,7 @@ REGISTER: tuple[Computation, ...] = (
         category=CATEGORY_NORMALIZATION,
         summary="Read a Word ID column of text (w1, Hello_3) as keys, and number them.",
         formula=(
-            "A Word ID column with filled cells and not one number is text: "
+            "If any filled Word ID is nonnumeric, the column uses text keys. "
             "each cell, stripped, is kept in `word_key`. Words: `word_id` = 1, "
             "2, … per text (`text_id`, else the trial; and screen), one number "
             "for every reader: the keys of the reading that lists the most of "
@@ -334,8 +334,8 @@ REGISTER: tuple[Computation, ...] = (
         output="word_id, word_key",
         grouping="Words: (text_id[, screen_id]); fixations: (participant_id, trial_id[, screen_id])",
         precedence=(
-            "Only for a column with no number in it: a column with any number is "
-            "read as numbers, its other cells as blanks."
+            "Numeric columns keep their numbers. In a mixed column, every ID "
+            "keeps its spelling, including numeric-looking IDs."
         ),
         missing=(
             "A blank cell or `.` is no key, so no number. A fixation key its "
@@ -407,6 +407,34 @@ REGISTER: tuple[Computation, ...] = (
         status=STATUS_PARTIAL,
         consumers=(_UI, _API, _CLI, _EXPORT, _CORPUS),
         tests=("tests/test_measures.py", "tests/test_synthetic.py"),
+    ),
+    Computation(
+        id="assign.sample_to_word",
+        name="Gaze sample to word assignment",
+        category=CATEGORY_ASSIGNMENT,
+        summary="Which word a raw gaze sample is on, for a chart by word number.",
+        formula=(
+            "The word whose box the sample falls in, by the rule of "
+            "`assign.fixation_to_word`: half-open boxes exactly as the "
+            "experiment defined them, and no snapping to a nearby word."
+        ),
+        code="scanpath_studio/chart_axes.py:with_sample_words",
+        output="word_id",
+        grouping="(participant_id, trial_id[, screen_id]) — never across screens",
+        missing=(
+            "A sample outside every box, or without a position, has no word and "
+            "is not drawn."
+        ),
+        precedence=(
+            "Always from the word boxes: a mapped `word_id` is not read, since "
+            "only the fixations' ids are matched to the words' numbers. The "
+            "result is drawn and never written to the samples' table or an "
+            "export of it."
+        ),
+        tiers="A",
+        status=STATUS_PARTIAL,
+        consumers=(_UI, _API, _CLI, _EXPORT),
+        tests=("tests/test_word_number_axis.py",),
     ),
     Computation(
         id="assign.in_text",
@@ -638,6 +666,33 @@ REGISTER: tuple[Computation, ...] = (
         tests=("tests/test_measures.py", "tests/test_synthetic.py"),
     ),
     Computation(
+        id="measure.total_skip",
+        name="Total skip flag / total skip rate",
+        category=CATEGORY_MEASURE,
+        summary="A word counts as skipped only if the reader never fixates it, on any pass.",
+        formula=(
+            "`total_skip_flag = (n_fixations == 0)`; where the fixation count is "
+            "missing, `total_fixation_duration_ms == 0`. A word first reached by "
+            "a regression has `skip_flag = True` and `total_skip_flag = False`."
+        ),
+        code="scanpath_studio/measures.py:never_fixated",
+        output="total_skip_flag",
+        unit="rate when aggregated (0–1)",
+        missing=(
+            "Neither a fixation count nor a total fixation duration for the "
+            "word ⇒ missing; a Words table with neither column has no "
+            "`total_skip_flag`."
+        ),
+        precedence=(
+            "Always follows the dataset's own fixation count or total fixation "
+            "duration when it has one."
+        ),
+        tiers="A",
+        status=STATUS_VERIFIED,
+        consumers=(_UI, _API, _CLI),
+        tests=("tests/test_measures.py", "tests/test_reading_measures.py"),
+    ),
+    Computation(
         id="measure.regressions",
         name="Regression in/out flags",
         category=CATEGORY_MEASURE,
@@ -813,15 +868,18 @@ REGISTER: tuple[Computation, ...] = (
         id="fix.rebased_onsets",
         name="Rebased fixation onsets",
         category=CATEGORY_MEASURE,
-        summary="Trial-relative onset times for animation and time series.",
+        summary="Trial-relative onset times. Only a replay uses an estimated one.",
         formula=(
-            "Cumulative onsets rebased so the trial starts at 0, from "
-            "`timestamp_ms` where present, else by accumulating durations."
+            "Onsets rebased so the trial starts at 0, from `timestamp_ms` where "
+            "present. A missing onset between two recorded ones is placed by the "
+            "durations, with the time left over shared equally between the "
+            "pauses. Any other missing onset follows the previous fixation's end, "
+            "after the replay's *Fixation gap* (0 ms by default)."
         ),
-        code="scanpath_studio/measures.py:rebased_fixation_onsets",
+        code="scanpath_studio/measures.py:reading_clock",
         output="Onset array",
         unit="ms",
-        missing="A backwards clock restarts the accumulation.",
+        missing="Recorded onsets that run backwards beside missing ones ⇒ all estimated.",
         tiers="A, C",
         status=STATUS_PARTIAL,
         consumers=(_UI, _API, _CLI),
@@ -875,9 +933,12 @@ REGISTER: tuple[Computation, ...] = (
         name="Blink-adjacent exclusion",
         category=CATEGORY_PREPROCESSING,
         summary="Drop fixations immediately before/after a blink.",
-        formula="Exclude the fixations neighbouring any row flagged `is_blink`.",
+        formula=(
+            "Exclude the rows flagged `is_blink`, the fixations beside them, and "
+            "those the table itself flags `blink_before` or `blink_after`."
+        ),
         code="scanpath_studio/preprocessing.py:preprocess_fixations",
-        missing="No blink column ⇒ the option has no effect.",
+        missing="None of these columns ⇒ the option has no effect.",
         tiers="C",
         status=STATUS_PARTIAL,
         consumers=(_UI_PREPROCESSING, _API, _CLI, _EXPORT),
@@ -1023,18 +1084,19 @@ REGISTER: tuple[Computation, ...] = (
     # ------------------------------------------------------------------
     Computation(
         id="agg.corpus_overview",
-        name="Mean and observed range by text or participant",
+        name="Mean and range or standard deviation by text or participant",
         category=CATEGORY_AGGREGATION,
         summary="Compares a recorded word measure across the filtered corpus.",
         formula=(
-            "Average the word values within each reading. For a participant, show the mean, "
-            "minimum and maximum of those reading means. For a text, first average each "
-            "participant’s readings of that text, then summarize the participant means."
+            "Average the word values within each reading. For a participant, summarize "
+            "those reading means. For a text, first average each participant’s readings "
+            "of that text, then summarize the participant means. Show the mean with "
+            "either the observed minimum and maximum or ±1 sample standard deviation (n − 1)."
         ),
         code="scanpath_studio/aggregation.py:corpus_overview",
         unit="same as the measure",
         grouping="Readings use participant and trial IDs across their screens. Text comparisons use a mapped Text ID.",
-        missing="Only finite, reading-specific values contribute. Shared stimulus copies are excluded. A group with no values keeps its counts and has a blank mean.",
+        missing="Only finite, reading-specific values contribute. Shared stimulus copies are excluded. A group with no values keeps its counts and has a blank mean. SD is blank with fewer than two contributing means.",
         tiers="A, C",
         status=STATUS_VERIFIED,
         consumers=(_CORPUS, _API, _CLI),
@@ -1537,7 +1599,7 @@ REGISTER: tuple[Computation, ...] = (
         ),
         code="scanpath_studio/plots.py:compute_marker_sizes",
         unit="px (marker diameter)",
-        missing="A missing duration is treated as 0 ms: the smallest marker.",
+        missing="A missing duration uses the midpoint of the marker size range.",
         precedence=(
             "One scale for single-trial figures, both comparison sides, replays "
             "and bulk exports, so a duration draws at one size in all of them; "

@@ -41,8 +41,9 @@ def test_a_batch_reuses_pages_and_isolates_large_or_failed_draws(monkeypatch):
 
     tab = SimpleNamespace(reload=reload, js_logger=SimpleNamespace(reset=lambda: None))
 
-    def init(browser, *, path):
+    def init(browser, *, path, page_generator):
         assert path == "/test/browser"
+        assert any("no_ligatures.js" in str(s) for s in page_generator._scripts)
         browser.tabs_ready = asyncio.Queue()
         browser.subprocess = SimpleNamespace(poll=lambda: None)
 

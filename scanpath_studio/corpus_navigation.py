@@ -10,27 +10,47 @@ import streamlit as st
 
 from .aggregation import MEASURES, Measure
 from .constants import sentence_analysis_enabled
+from .dataset_overview import N_WORDS
 from .menu import ARRIVED_KEY
-from .session_keys import CORPUS_GROUP_BY, CORPUS_MEASURE, CORPUS_SUBTAB, CorpusSection
+from .session_keys import (
+    CORPUS_CHARACTERISTIC,
+    CORPUS_GROUP_BY,
+    CORPUS_MEASURE,
+    CORPUS_SPREAD,
+    CORPUS_SUBTAB,
+    CorpusSection,
+)
 from .widget_model import ModelMenu, commit_pending_choice, dataset_owner
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
 
 DESTINATION_KEY = "corpus_destination"
-_KEYS = (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE)
+_KEYS = (
+    CORPUS_SUBTAB,
+    CORPUS_GROUP_BY,
+    CORPUS_MEASURE,
+    CORPUS_SPREAD,
+    CORPUS_CHARACTERISTIC,
+)
 _LAST_ROUTE = "_corpus_navigation_route"
 _PROFILE = {
     "text": CorpusSection.PER_TEXT,
     "participant": CorpusSection.PER_PARTICIPANT,
 }
 _DESTINATIONS = {
+    CorpusSection.TEXT_CHARACTERISTICS: "Texts",
     CorpusSection.PER_TEXT: "Texts",
     CorpusSection.PER_PARTICIPANT: "Participants",
     CorpusSection.GROUPS: "Groups",
     CorpusSection.PER_SENTENCE: "Sentences",
 }
-_MEASURES_BY_LABEL = {measure.label: measure for measure in MEASURES.values()}
+
+
+def _measure_by_label(label: object) -> Measure | None:
+    """Read a visible label from a detail control or an older bookmark."""
+    matches = [measure for measure in MEASURES.values() if measure.label == label]
+    return matches[0] if len(matches) == 1 else None
 
 
 def destinations() -> list[str]:
@@ -46,6 +66,14 @@ def open_profile(group_by: str) -> None:
     st.session_state[CORPUS_GROUP_BY] = group_by.capitalize()
 
 
+def open_characteristics() -> None:
+    """Open the texts' own properties, beside their reading measures."""
+    commit_pending_choice(CORPUS_MEASURE)
+    commit_pending_choice(CORPUS_SPREAD)
+    st.session_state[CORPUS_SUBTAB] = CorpusSection.TEXT_CHARACTERISTICS
+    st.session_state[CORPUS_GROUP_BY] = "Text"
+
+
 def _open_summary(group_by: str) -> None:
     st.session_state[CORPUS_SUBTAB] = CorpusSection.OVERVIEW
     st.session_state[CORPUS_GROUP_BY] = group_by
@@ -57,15 +85,18 @@ def _choose_destination(*, has_text: bool) -> None:
     section = state.get(CORPUS_SUBTAB)
     detail_key = _detail_measure_key(section)
     commit_pending_choice(detail_key or CORPUS_MEASURE)
+    if section == CorpusSection.OVERVIEW:
+        commit_pending_choice(CORPUS_SPREAD)
+    if section == CorpusSection.TEXT_CHARACTERISTICS:
+        commit_pending_choice(CORPUS_CHARACTERISTIC)
     if destination == "Groups":
         if section in (
             CorpusSection.OVERVIEW,
+            CorpusSection.TEXT_CHARACTERISTICS,
             CorpusSection.PER_TEXT,
             CorpusSection.PER_PARTICIPANT,
         ):
-            measure = (
-                _MEASURES_BY_LABEL.get(state.get(detail_key)) if detail_key else None
-            )
+            measure = _measure_by_label(state.get(detail_key)) if detail_key else None
             measure = measure or MEASURES.get(state.get(CORPUS_MEASURE))
             if measure is not None:
                 state["cmp_measure"] = state["pgrp_measure"] = measure.label
@@ -149,7 +180,7 @@ def request_route() -> None:
 
 def _routed_group(section: CorpusSection, group: str | None, *, has_text: bool) -> str:
     """The unit a section summarizes by: its own, else the one asked for."""
-    if section == CorpusSection.PER_TEXT:
+    if section in (CorpusSection.PER_TEXT, CorpusSection.TEXT_CHARACTERISTICS):
         return "Text"
     if (
         section == CorpusSection.PER_PARTICIPANT
@@ -183,16 +214,18 @@ def render_chooser(
     # `update_bookmark` writes it back to the URL.
     returned = state.get(ARRIVED_KEY, False) and not any(query)
     if state.pop("_corpus_route_requested", False) or returned:
-        section, group, measure = local
+        section, group, measure, spread, characteristic = local
         restoring = False
     elif last_address is None:
-        section, group, measure = (q or s for q, s in zip(query, local, strict=True))
+        section, group, measure, spread, characteristic = (
+            q or s for q, s in zip(query, local, strict=True)
+        )
     elif restoring:
         # Browser history changed the address; a tutorial or widget callback
         # that changed the local route for this run takes precedence.
-        section, group, measure = query
+        section, group, measure, spread, characteristic = query
     else:
-        section, group, measure = local
+        section, group, measure, spread, characteristic = local
 
     options = destinations()
     section = (
@@ -200,9 +233,12 @@ def render_chooser(
         if _DESTINATIONS.get(section) in options
         else CorpusSection.OVERVIEW
     )
+    if section == CorpusSection.TEXT_CHARACTERISTICS and not has_text:
+        # A link or a change of dataset: there are no texts to compare.
+        section = CorpusSection.OVERVIEW
     group = _routed_group(section, group, has_text=has_text)
 
-    selected = _MEASURES_BY_LABEL.get(measure) or MEASURES.get(measure, measures[0])
+    selected = MEASURES.get(measure) or _measure_by_label(measure) or measures[0]
     detail_key = _detail_measure_key(section)
     if detail_key and (restoring or (last_address is None and query[2])):
         state[detail_key] = selected.label
@@ -211,7 +247,11 @@ def render_chooser(
     if selected not in measures:
         remembered = MEASURES.get(state.get(CORPUS_MEASURE))
         selected = remembered if remembered in measures else measures[0]
-    for key, value in zip(_KEYS, (section, group, selected.key), strict=True):
+    spread = "SD" if spread == "SD" else "Range"
+    # The section's own picker drops one these words don't have.
+    characteristic = characteristic or N_WORDS
+    route = (section, group, selected.key, spread, characteristic)
+    for key, value in zip(_KEYS, route, strict=True):
         if state.get(key) != value:
             state[key] = value
 
@@ -236,11 +276,11 @@ def render_chooser(
 def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
     """Publish the measure selected after the view checks its available options."""
     state = st.session_state
-    section, group, summary_key = (state[k] for k in _KEYS)
+    section, group, summary_key, spread, characteristic = (state[k] for k in _KEYS)
     selected = MEASURES[summary_key]
     detail_key = _detail_measure_key(section)
     if detail_key:
-        selected = _MEASURES_BY_LABEL.get(state.get(detail_key), selected)
+        selected = _measure_by_label(state.get(detail_key)) or selected
         if selected in measures:
             state[CORPUS_MEASURE] = selected.key
     address = (
@@ -248,7 +288,11 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
         group
         if section == CorpusSection.OVERVIEW and group == "Participant" and has_text
         else None,
-        selected.label if selected != measures[0] else None,
+        selected.key if selected != measures[0] else None,
+        spread if section == CorpusSection.OVERVIEW and spread == "SD" else None,
+        characteristic
+        if section == CorpusSection.TEXT_CHARACTERISTICS and characteristic != N_WORDS
+        else None,
     )
     if address != tuple(st.query_params.get(k) or None for k in _KEYS):
         # An empty list removes a key from the encoded URL. Unrelated and
@@ -260,6 +304,14 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
 
 
 def back_to_summary(host: DeltaGenerator, section: str, *, has_text: bool) -> None:
+    if section == CorpusSection.TEXT_CHARACTERISTICS:
+        host.button(
+            "Back to reading measures",
+            key="corpus_back_to_summary",
+            on_click=_open_summary,
+            args=("Text",),
+        )
+        return
     if section == CorpusSection.PER_PARTICIPANT or (
         section == CorpusSection.PER_TEXT and has_text
     ):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pandas as pd
 import pytest
 
 import scanpath_studio.annotations as annotations_mod
@@ -186,30 +187,28 @@ def test_records_in_keeps_this_datasets_trials_and_their_screens():
     assert {r.get("screen_id") for r in records} == {None, "s2"}
 
 
-def test_merge_records_adds_matches_replaces_and_skips_the_rest():
+def test_an_import_keeps_this_datasets_trials_and_skips_the_rest():
     store = _store_of_two_datasets()
-    applied, skipped = annotations_mod.merge_records(
-        store,
-        [
-            {"participant_id": "p1", "trial_id": "t1", "note": "Newer."},
-            {"participant_id": "p1", "trial_id": "t2", "star": True},
-            {"participant_id": "elsewhere", "trial_id": "t1", "star": True},
-        ],
-        {("p1", "t1"), ("p1", "t2")},
+    units, skipped = annotations_mod.dataset_units(
+        records_to_store(
+            [
+                {"participant_id": "p1", "trial_id": "t1", "note": "Newer."},
+                {"participant_id": "p1", "trial_id": "t2", "star": True},
+                {"participant_id": "elsewhere", "trial_id": "t1", "star": True},
+            ]
+        ),
+        frozenset({("p1", "t1"), ("p1", "t2")}),
     )
-    assert (applied, skipped) == (2, 1)
+    assert (len(units), skipped) == (2, 1)
+    annotations_mod.write_units(store, units)
     assert store[("p1", "t1")] == {"star": False, "tags": [], "note": "Newer."}
     assert store[("p1", "t2")]["star"] is True
     assert ("elsewhere", "t1") not in store
 
 
-def test_drop_records_removes_exactly_the_named_entries():
+def test_writing_a_unit_as_none_removes_exactly_it():
     store = _store_of_two_datasets()
-    removed = annotations_mod.drop_records(
-        store,
-        [{"participant_id": "p1", "trial_id": "t1", "screen_id": "s2"}],
-    )
-    assert removed == 1
+    annotations_mod.write_units(store, {annotations_mod.Unit(("p1", "t1", "s2")): None})
     assert set(store) == {("p1", "t1"), ("p9", "t9")}
 
 
@@ -505,7 +504,6 @@ class TestCachePayload:
     def _restored_with_upload() -> dict:
         """A cache with an unassigned star restored beside upload ``U``, whose
         trials do not include it — so it is the demo's (or a corpus')."""
-        import pandas as pd
 
         session: dict = {
             "_datasets": {
@@ -557,7 +555,6 @@ class TestCachePayload:
     def test_an_unassigned_entry_goes_to_the_uploads_whose_trials_have_it(self):
         """Unassigned entries go by trial membership: to every upload that has
         the trial, and only the unclaimed rest to the first dataset opened."""
-        import pandas as pd
 
         def upload(*pairs, trial_column="trial_id"):
             return {
@@ -653,7 +650,7 @@ class TestAnnotationsFile:
     def test_the_file_names_its_dataset_and_imports_without_it(self):
         store = {("p1", "t1"): dict(STAR)}
         text = serialize(store, dataset="Pilot")
-        assert json.loads(text)["schema"] == annotations_mod.SCHEMA_VERSION == 3
+        assert json.loads(text)["schema"] == annotations_mod.SCHEMA_VERSION == 5
         assert annotations_mod.file_dataset(text) == "Pilot"
         assert deserialize(text) == store
 
@@ -667,11 +664,10 @@ class TestAnnotationsFile:
             }
         )
         assert annotations_mod.file_dataset(old) is None
-        store: dict = {}
-        applied, skipped = annotations_mod.merge_records(
-            store, store_to_records(deserialize(old)), {("p1", "t1")}
+        units, skipped = annotations_mod.dataset_units(
+            deserialize(old), frozenset({("p1", "t1")})
         )
-        assert (applied, skipped) == (1, 0)
+        assert (len(units), skipped) == (1, 0)
         assert annotations_mod.file_dataset("not json") is None
 
     @pytest.mark.parametrize(
@@ -813,7 +809,7 @@ def test_importing_a_malformed_file_reports_it_and_keeps_the_store(payload):
     at.run()
     assert not at.exception, at.exception
     note = at.session_state["_dataset_annotations_note"]
-    assert note.startswith("error:That file is not an annotations JSON file")
+    assert note.startswith("error:That file is not an annotations file")
     assert at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY] == {
         ("p", "t"): {"star": True, "tags": ["keep"], "note": ""}
     }

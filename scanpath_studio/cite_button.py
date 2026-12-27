@@ -3,7 +3,7 @@
 One popover with what a reader of the file needs to credit it: a sentence for a
 figure caption, the APA reference, the BibTeX entry, and ``.bib`` / ``.ris``
 files for a citation manager. When the trials come from a public corpus
-(`citation.corpus_for` on the session's dataset), the corpus is cited alongside.
+(`corpora.citation_key` on the session's dataset), the corpus is cited alongside.
 
 Nothing in it reruns the app: the entries are code blocks with Streamlit's own
 copy button, and the two downloads pass ``on_click="ignore"``.
@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from . import dataset_credit
-from .citation import CORPORA
+from .corpora import CITATIONS
 from .icons import ICONS
 
 if TYPE_CHECKING:
@@ -39,7 +39,7 @@ def render_cite_button(
         width="content",
     ):
         names = [
-            CORPORA[ref["corpus"]].name
+            CITATIONS[ref["corpus"]].name
             if ref.get("corpus")
             else (ref["fields"].get("title") or ref["name"])
             for ref in refs

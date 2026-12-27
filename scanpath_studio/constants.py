@@ -260,10 +260,31 @@ UPLOAD_MAX_SIZE_MB = 5000
 UPLOAD_LIMIT_ENV = "SCANPATH_MAX_UPLOAD_MB"
 
 
+#: Column added when concatenating several files (multi-file upload, glob, or a
+#: multi-member zip): the source file's stem. Lets datasets that key metadata in
+#: the *filename* (one file per participant and/or per text, e.g. PoTeC's
+#: `reader0_b0_scanpath.tsv`) recover it after concatenation — map it as (part
+#: of) the Trial/Participant ID.
+SOURCE_FILE_COLUMN = "source_file"
+
 #: The file types every table upload box accepts (``zip`` wraps any of the
 #: others; ``txt`` is a tab-separated report; ``xls`` is a legacy workbook or
-#: EyeLink Data Viewer's text-in-an-``.xls`` export).
-UPLOAD_FILE_TYPES = ("csv", "tsv", "txt", "parquet", "feather", "zip", "xlsx", "xls")
+#: EyeLink Data Viewer's text-in-an-``.xls`` export; ``rda``, ``rdata`` and
+#: ``rds`` are R data files).
+UPLOAD_FILE_TYPES = (
+    "csv",
+    "tsv",
+    "txt",
+    "dat",
+    "parquet",
+    "feather",
+    "zip",
+    "xlsx",
+    "xls",
+    "rda",
+    "rdata",
+    "rds",
+)
 
 
 def configured_upload_limit_mb() -> int | None:
@@ -446,9 +467,7 @@ ONESTOP_FONT_PX = 19 / (1234 / 2048)
 # Public OneStop (OSF download-on-demand) — distinct from the env-var
 # ONESTOP_CHOICE server bundle. Each reading regime is its own dataset in the
 # flat data-source picker, holding every part of that regime; these are their
-# registry labels. Named constants (not inline strings) so the deep-link /
-# Share contract in url_state.py and data_source.py can reference them
-# without importing app.py's PUBLIC_DATASET_REGISTRY.
+# stored names, which `onestop.ONESTOP` builds its datasets from.
 ONESTOP_PUBLIC_DEFAULT_DIR = "data/OneStop"
 ONESTOP_REGIME_LABELS = {
     "ordinary": "Ordinary reading",
@@ -469,20 +488,9 @@ ONESTOP_REGIME_SOURCE_TOKENS = {
     regime: f"onestop_{regime}" for regime in ONESTOP_REGIME_LABELS
 }
 
-#: Stable short names shared by the public corpus registry and script links.
-PUBLIC_CORPUS_NAMES = {
-    POTEC_CHOICE: "PoTeC",
-    **{
-        ONESTOP_REGIME_CHOICES[regime]: f"OneStop · {label}"
-        for regime, label in ONESTOP_REGIME_LABELS.items()
-    },
-}
-
-#: Every built-in data-source label, which no added dataset may take: the
-#: fixed sources and every public corpus. ``app.reserved_source_names`` reads
-#: the same set from the live registry; this copy is for callers that must not
-#: import the app (`api.add_dataset`), and a test holds the two equal.
-RESERVED_SOURCE_NAMES = frozenset(
+#: The data-source labels that are not public corpora's, which no added dataset
+#: may take (`corpora.RESERVED_SOURCE_NAMES` adds those).
+FIXED_SOURCE_NAMES = frozenset(
     {
         UPLOAD_CHOICE,
         AUTHOR_CHOICE,
@@ -491,9 +499,7 @@ RESERVED_SOURCE_NAMES = frozenset(
         SYNTHETIC_CHOICE,
         PUBLIC_DATASETS_CHOICE,
         NO_DATASET_CHOICE,
-        POTEC_CHOICE,
         ONESTOP_CHOICE,
-        *ONESTOP_REGIME_CHOICES.values(),
     }
 )
 
@@ -501,9 +507,15 @@ RESERVED_SOURCE_NAMES = frozenset(
 _Name = TypeVar("_Name")
 
 
-def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
+def is_listed(name: str, names: Iterable[str]) -> bool:
+    """Whether ``name``, in any case, is one of the dataset ``names``."""
+    wanted = name.strip().casefold()
+    return any(wanted == str(listed).strip().casefold() for listed in names)
+
+
+def builtin_source(name: object, own: Callable[[], Iterable[str]]) -> str | None:
     """The token of the built-in source a dataset name read from a file names,
-    else ``name`` itself.
+    else ``None``.
 
     A file a user saved names its dataset as the app showed it when it was
     saved: the settings file's ``data_source``, an export bundle's dataset
@@ -511,16 +523,16 @@ def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
     (`BUILTIN_SHOWN_NAMES`); either, in any case, is read as the source.
 
     ``own`` returns the names the user's own datasets are listed under. One of
-    them may hold a shown name, saved before the name was reserved, and then
-    a file naming it means that dataset, as an annotation file naming a saved
-    dataset means it (`persistence._annotation_dataset`): ``name`` is
-    returned as it is. ``own`` is called only for a name a built-in source
-    goes by, so a name that is no built-in's never reads the saved work. A
-    name the app itself holds (``data_source_choice``) is already a token and
-    is compared as it is, never through this.
+    them may hold a token or a shown name, saved before the name was reserved,
+    and then a file naming it means that dataset, as an annotation file naming
+    a saved dataset means it (`persistence._annotation_dataset`). ``own`` is
+    called only for a name a built-in source goes by, so a name that is no
+    built-in's never reads the saved work. A name the app itself holds
+    (``data_source_choice``) is already a token and is compared as it is,
+    never through this.
     """
     if not isinstance(name, str):
-        return name
+        return None
     wanted = name.strip().casefold()
     token = next(
         (
@@ -530,14 +542,18 @@ def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
         ),
         None,
     )
-    if token is None or any(wanted == str(mine).strip().casefold() for mine in own()):
-        return name
+    if token is None or is_listed(name, own()):
+        return None
     return token
 
 
-def onestop_regime_for_choice(choice: str | None) -> str | None:
-    """The regime a OneStop dataset label names, else ``None``."""
-    return next((r for r, c in ONESTOP_REGIME_CHOICES.items() if c == choice), None)
+def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
+    """`builtin_source`, or ``name`` itself when it names none.
+
+    A dataset of the user's own can be named exactly as a token, so whether
+    the result *is* a built-in source is asked of `builtin_source`.
+    """
+    return builtin_source(name, own) or name
 
 
 VIEW_SCANPATH = "Scanpath Visualization"
@@ -725,10 +741,16 @@ SELECTOR_ROW_TRIO = [
 #: nominal, like the actions track's.
 SELECTOR_SCREEN_TRACK = 1.0
 
+#: Marks the Scanpath View's data panel column while the panel is closed, so
+#: the stylesheet hides it and the figure takes the whole row. (An empty
+#: container would leave no element to find.)
+DATA_PANEL_CLOSED_CLASS = "sps-panel-closed"
+
 #: The screen track's minimum width, in rem: the screen navigator
-#: (`SELECTOR_SCREEN_PICKER_REM`), then the row's ⇅ 🔎 ◫ ✏️ (~14rem, measured
-#: 223px) and the 1rem gap before them. Below it the "Screen" label wraps and
-#: the dropdown shows a character or two.
+#: (`SELECTOR_SCREEN_PICKER_REM`), then the row's ⇅ 🔎 ✏️ (~9.5rem, measured
+#: 154px) and the gaps around them, with room to spare so the dropdown shows a
+#: whole value ("3/6 · Paragraph"). Below it the "Screen" label wraps and the
+#: dropdown shows a character or two.
 SELECTOR_SCREEN_FLOOR_REM = 28.75
 
 #: The screen navigator's own width inside that track, in rem: an ~8rem
@@ -749,7 +771,7 @@ SELECTOR_STEPS_FLOOR_REM = 5.2
 #: The least the trial scrubber is squeezed to before a selector row wraps.
 SELECTOR_SCRUB_MIN_REM = 7.5
 #: How wide a selector row must be to stay on one line: every floor of its
-#: widest shape (dataset · trial · scrubber · ◀ ▶ · screen + ⇅ 🔎 ◫ ✏️) plus
+#: widest shape (dataset · trial · scrubber · ◀ ▶ · screen + ⇅ 🔎 ✏️) plus
 #: the 1rem gaps between its five columns. Wider, the row keeps one line and
 #: compresses (the scrubber gives first); narrower, it wraps, the screen and
 #: action cluster moving to a line of their own rather than running past the
@@ -797,3 +819,11 @@ SUBTAB_LINE_ASSIGNMENT = f"{ICONS['line_assignment']} Line assignment"
 SUBTAB_EXPORT = f"{ICONS['export']} Export"
 SUBTAB_SHARE = f"{ICONS['share']} Share"
 SUBTAB_MORE = f"{ICONS['add']} More"
+
+
+#: The eye choice that keeps every eye of a recording that names each
+#: fixation's eye (`data.choose_eye`).
+BOTH_EYES = "Both"
+#: What the Eye filter offers: every eye, or one of the two as the data names
+#: them once read (`data.read_eye`).
+EYE_CHOICES = (BOTH_EYES, "L", "R")

@@ -6,8 +6,9 @@ import re
 from collections.abc import Mapping, MutableMapping
 from typing import TYPE_CHECKING, Any, cast
 
-from .citation import CORPORA, bibtex_text, cite, corpus_for
+from .citation import bibtex_text, cite
 from .constants import DATASET_ALIASES_KEY
+from .corpora import CITATIONS, citation_key
 from .session_keys import DATA_SOURCE_CHOICE, SINGLE_COMPARE_TOGGLE
 
 if TYPE_CHECKING:
@@ -93,7 +94,9 @@ def references(state: Mapping[Any, Any]) -> list[dict[str, Any]]:
     for side, token in (("A", first), ("B", second)):
         if not token or (side == "B" and second == first):
             continue
-        corpus = corpus_for(token)
+        # A dataset the user added is theirs, even one named as a built-in's token.
+        added = token in (state.get("_datasets") or {})
+        corpus = None if added else citation_key(token)
         own = clean_credit((state.get(STORE_KEY) or {}).get(token))
         if not corpus and not own:
             continue
@@ -111,8 +114,8 @@ def _bib_value(value: str) -> str:
 
 
 def reference_text(ref: dict[str, Any], format: str) -> str:
-    if ref.get("corpus") in CORPORA:
-        return cast("str", getattr(CORPORA[ref["corpus"]], format)())
+    if ref.get("corpus") in CITATIONS:
+        return cast("str", getattr(CITATIONS[ref["corpus"]], format)())
     fields = clean_credit(ref.get("fields"))
     title = fields.get("title") or cast("str", ref["name"])
     authors = (fields.get("authors") or "").splitlines()

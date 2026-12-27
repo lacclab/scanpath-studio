@@ -51,17 +51,22 @@ GLOBAL_FIXATION_SNAP_TO_LINE = "global_fixation_snap_to_line"
 GLOBAL_GROW_START = "global_grow_start"
 GLOBAL_FADE_OPACITY = "global_fade_opacity"
 # Raw gaze's own style.
+GLOBAL_RAW_GAZE_COLOR_MODE = "global_raw_gaze_color_mode"
 GLOBAL_RAW_GAZE_COLOR = "global_raw_gaze_color"
 GLOBAL_RAW_GAZE_MARKER_SIZE = "global_raw_gaze_marker_size"
 GLOBAL_RAW_GAZE_OPACITY = "global_raw_gaze_opacity"
 GLOBAL_SHOW_RAW_GAZE_LEGEND = "global_show_raw_gaze_legend"
-# Each colour scale's bar — the fixations' and the heatmap's — has its own
-# switch and style.
+# Each colour scale's bar — the fixations', the heatmap's and the raw gaze's —
+# has its own switch and style.
 GLOBAL_SHOW_FIXATION_COLORBAR = "global_show_fixation_colorbar"
 GLOBAL_SHOW_HEATMAP_COLORBAR = "global_show_heatmap_colorbar"
+GLOBAL_SHOW_RAW_GAZE_COLORBAR = "global_show_raw_gaze_colorbar"
 GLOBAL_PREPROC_MERGE_DISTANCE_CHARS = "global_preproc_merge_distance_chars"
 GLOBAL_ORDER_FONT_COLOR = "global_order_font_color"
 GLOBAL_WORD_HOVER_MEASURE = "global_word_hover_measure"
+#: The tags the *Tagged* fixation rule and *Tagged words* mark; none is any tag.
+FIXATION_FLAG_TAGS = "global_fixclass_tagged_tags"
+HIGHLIGHT_TAGS = "global_highlight_tags"
 GLOBAL_WORD_HOVER_FIELDS = "global_word_hover_fields"
 GLOBAL_FIXATION_HOVER_FIELDS = "global_fixation_hover_fields"
 GLOBAL_ORDER_FONT_SIZE = "global_order_font_size"
@@ -95,6 +100,9 @@ GLOBAL_FIXATION_COLORBAR_TICKFONT_SIZE = "global_fixation_colorbar_tickfont_size
 GLOBAL_HEATMAP_COLORBAR_ORIENTATION = "global_heatmap_colorbar_orientation"
 GLOBAL_HEATMAP_COLORBAR_TICKANGLE = "global_heatmap_colorbar_tickangle"
 GLOBAL_HEATMAP_COLORBAR_TICKFONT_SIZE = "global_heatmap_colorbar_tickfont_size"
+GLOBAL_RAW_GAZE_COLORBAR_ORIENTATION = "global_raw_gaze_colorbar_orientation"
+GLOBAL_RAW_GAZE_COLORBAR_TICKANGLE = "global_raw_gaze_colorbar_tickangle"
+GLOBAL_RAW_GAZE_COLORBAR_TICKFONT_SIZE = "global_raw_gaze_colorbar_tickfont_size"
 # The finer design choices. Each one's link param is its key without
 # `global_` (`DESIGN_*_PARAMS`), and the settings file keeps them by the same
 # names in its `design` section.
@@ -115,6 +123,9 @@ GLOBAL_FIXATION_COLORBAR_LENGTH = "global_fixation_colorbar_length"
 GLOBAL_HEATMAP_COLORBAR_THICKNESS = "global_heatmap_colorbar_thickness"
 GLOBAL_HEATMAP_COLORBAR_LENGTH_AUTO = "global_heatmap_colorbar_length_auto"
 GLOBAL_HEATMAP_COLORBAR_LENGTH = "global_heatmap_colorbar_length"
+GLOBAL_RAW_GAZE_COLORBAR_THICKNESS = "global_raw_gaze_colorbar_thickness"
+GLOBAL_RAW_GAZE_COLORBAR_LENGTH_AUTO = "global_raw_gaze_colorbar_length_auto"
+GLOBAL_RAW_GAZE_COLORBAR_LENGTH = "global_raw_gaze_colorbar_length"
 DESIGN_TOGGLE_PARAMS: Mapping[str, str] = MappingProxyType(
     {
         "heatmap_opacity_auto": GLOBAL_HEATMAP_OPACITY_AUTO,
@@ -122,6 +133,7 @@ DESIGN_TOGGLE_PARAMS: Mapping[str, str] = MappingProxyType(
         "show_credit": GLOBAL_SHOW_CREDIT,
         "fixation_colorbar_length_auto": GLOBAL_FIXATION_COLORBAR_LENGTH_AUTO,
         "heatmap_colorbar_length_auto": GLOBAL_HEATMAP_COLORBAR_LENGTH_AUTO,
+        "raw_gaze_colorbar_length_auto": GLOBAL_RAW_GAZE_COLORBAR_LENGTH_AUTO,
     }
 )
 DESIGN_COLOR_PARAMS: Mapping[str, str] = MappingProxyType(
@@ -138,6 +150,7 @@ DESIGN_INT_PARAMS: Mapping[str, str] = MappingProxyType(
         "coordinate_grid_font_size": GLOBAL_COORDINATE_GRID_FONT_SIZE,
         "fixation_colorbar_thickness": GLOBAL_FIXATION_COLORBAR_THICKNESS,
         "heatmap_colorbar_thickness": GLOBAL_HEATMAP_COLORBAR_THICKNESS,
+        "raw_gaze_colorbar_thickness": GLOBAL_RAW_GAZE_COLORBAR_THICKNESS,
     }
 )
 DESIGN_FLOAT_PARAMS: Mapping[str, str] = MappingProxyType(
@@ -149,6 +162,7 @@ DESIGN_FLOAT_PARAMS: Mapping[str, str] = MappingProxyType(
         "anim_fade_opacity": GLOBAL_FADE_OPACITY,
         "fixation_colorbar_length": GLOBAL_FIXATION_COLORBAR_LENGTH,
         "heatmap_colorbar_length": GLOBAL_HEATMAP_COLORBAR_LENGTH,
+        "raw_gaze_colorbar_length": GLOBAL_RAW_GAZE_COLORBAR_LENGTH,
     }
 )
 
@@ -179,6 +193,14 @@ SINGLE_SHOW_CHIPS = "single_show_chips"
 #: The data panel beside the plot: "Off", or the table it shows ("Fixations",
 #: "AOIs"). View chrome, like the chips; on the link as ``data_panel=``.
 SINGLE_DATA_PANEL = "single_data_panel"
+#: The fields the trial summary above the plot shows, in order: the ✏️
+#: menu's *Shown* list (`trial_filters_ui.render_trial_chip_picker`).
+TRIAL_SUMMARY_FIELDS = "trial_chip_fields"
+#: The fields the open dataset starts with, to tell a chosen list from it.
+TRIAL_SUMMARY_SEEDED = "_trial_summary_seeded"
+#: Panels per row in the Comparisons grid, and the link param that sets it.
+MULTI_N_COLS = "multi_n_cols"
+MATCH_COLUMNS_PARAM = "match_columns"
 #: The Comparisons subtab's view: its matches in a grid of panels, or overlaid
 #: with the selected trial on one figure.
 MULTI_VIEW = "multi_view"
@@ -191,6 +213,22 @@ MATCH_VIEW_LINK_VALUES = {"grid": MULTI_VIEW_GRID, "overlay": MULTI_VIEW_OVERLAY
 SINGLE_PLAYBACK_SPEED = "single_playback_speed"
 #: The fixation-index window, on the link as `?fix_range=lo,hi`.
 SINGLE_FIX_RANGE = "single_fix_range"
+#: The fixations and the words picked in the figure or the data panel, by name
+#: (`selection`). An option's name → its key.
+SINGLE_SELECTED_FIXATIONS = "single_selected_fixations"
+SINGLE_SELECTED_WORDS = "single_selected_words"
+SELECTION_STATE_KEYS: Mapping[str, str] = MappingProxyType(
+    {
+        "selected_fixations": SINGLE_SELECTED_FIXATIONS,
+        "selected_words": SINGLE_SELECTED_WORDS,
+    }
+)
+#: Whether exports, the share link, the code and the settings file carry the
+#: picked items (Export's and Share's *Include the selection*; on when unset).
+EXPORT_SELECTION = "export_selection"
+#: The reading the picked items belong to; another one clears them, and with
+#: none recorded the next reading drawn keeps them.
+SELECTION_READING = "_data_panel_scope"
 #: Turned on by a `?compare=` deep link, exactly as `?tab=animation` turns on
 #: `single_animate`.
 SINGLE_COMPARE_TOGGLE = "single_compare_toggle"
@@ -234,6 +272,8 @@ CMP_B_FIXCLASS_LONG_MODE = "cmp1_fixclass_long_mode"
 CMP_B_FIXCLASS_LONG_THRESHOLD_MS = "cmp1_fixclass_long_threshold_ms"
 CMP_B_FIXCLASS_OOB_MODE = "cmp1_fixclass_oob_mode"
 CMP_B_FIXCLASS_BLINK_MODE = "cmp1_fixclass_blink_mode"
+CMP_B_FIXCLASS_FLAGGED_MODE = "cmp1_fixclass_flagged_mode"
+CMP_B_FIXCLASS_TAGGED_MODE = "cmp1_fixclass_tagged_mode"
 CMP_B_SACCADE_CLASSES = "cmp1_saccade_classes"
 #: B's fixation-index window — A's slider, for the second scanpath.
 SINGLE_COMPARE_FIX_RANGE = "single_compare_fix_range"
@@ -249,6 +289,8 @@ COMPARE_B_FILTER_STATE_KEYS = frozenset(
         CMP_B_FIXCLASS_LONG_THRESHOLD_MS,
         CMP_B_FIXCLASS_OOB_MODE,
         CMP_B_FIXCLASS_BLINK_MODE,
+        CMP_B_FIXCLASS_FLAGGED_MODE,
+        CMP_B_FIXCLASS_TAGGED_MODE,
         CMP_B_SACCADE_CLASSES,
     }
 )
@@ -296,6 +338,9 @@ PARAM_TAB = "tab"
 # preference, so it is read from a link but never written by Share.
 PARAM_UI = "ui"
 PARAM_PREPARE = "prepare"
+# Which version of the default settings a Share link leaves out
+# (`link_defaults`).
+PARAM_LINK_DEFAULTS = "defaults"
 # Opens the Comparisons subtab on this *Match field*: a column as the dataset
 # names it, or `same_text` / `same_participant`
 # (`comparisons_tab.match_from_link`). Where to look, not a figure setting, so
@@ -325,13 +370,26 @@ PARAM_DATASET = "dataset"
 PARAM_DATASET_DIGEST = "dataset_digest"
 PARAM_DATASET_ID = "dataset_id"
 
-# Corpus bookmarks store the section, summary unit and displayed measure label.
+# Corpus bookmarks store the section, summary unit, measure key, spread and
+# text characteristic.
 # `corpus_navigation` reads and writes them together when the visible
 # destination or its nested profile changes. The session measure holds its key.
 CORPUS_SUBTAB = "corpus_subtab"
 CORPUS_GROUP_BY = "corpus_group_by"
 CORPUS_MEASURE = "corpus_measure"
-URL_BOUND_WIDGET_KEYS = frozenset({CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE})
+CORPUS_SPREAD = "corpus_spread"
+#: The characteristic Texts → Text characteristics charts, by its key
+#: (`dataset_overview.text_characteristics`).
+CORPUS_CHARACTERISTIC = "corpus_characteristic"
+URL_BOUND_WIDGET_KEYS = frozenset(
+    {
+        CORPUS_SUBTAB,
+        CORPUS_GROUP_BY,
+        CORPUS_MEASURE,
+        CORPUS_SPREAD,
+        CORPUS_CHARACTERISTIC,
+    }
+)
 
 
 class CorpusSection(StrEnum):
@@ -342,6 +400,7 @@ class CorpusSection(StrEnum):
     """
 
     OVERVIEW = "Overview"
+    TEXT_CHARACTERISTICS = "Text characteristics"
     PER_TEXT = "Per text"
     PER_SENTENCE = "Per sentence"
     PER_PARTICIPANT = "Per participant"
@@ -422,6 +481,9 @@ COMPARE_IDENTITY_STATE_KEY = "_compare_selected_identity"
 #: (`SHARE_INT_RANGE_PARAMS`) and `URL_OPTIONAL_PARAMS`, which is what says
 #: a link may legitimately not carry it.
 FIX_RANGE_PARAM = "fix_range"
+#: The **Eye** filter: every eye (``Both``), or ``L`` / ``R`` of a recording
+#: that names each fixation's eye. On the wire as ``eye``.
+SINGLE_EYE = "single_eye"
 #: *Keep this range across trials*: the fixation window applies to every
 #: trial, clamped to each one's length.
 SINGLE_FIX_RANGE_ALL_TRIALS = "single_fix_range_all_trials"
@@ -443,6 +505,9 @@ AUTO_REPLAY_FIXATIONS = "_auto_replay_fixations"
 #: The picker's own key holds a *label* built at render time, so a link can't
 #: seed it directly — the same problem `PENDING_TRIAL_KEY` solves for A.
 PENDING_COMPARE_STATE_KEY = "_pending_compare"
+#: ``{part of a link: what the link said there}`` for the parts a link hands
+#: over once per session (`url_state._link_handed_over`).
+LINK_HANDED_OVER_STATE_KEY = "_link_handed_over"
 #: A link's ``match=``, read once: ``{"value": …}`` until the Comparisons subtab
 #: checks it against the dataset's *Match* options, which marks it ``done`` (and
 #: ``rejected`` when it names none of them).
@@ -468,6 +533,13 @@ def compare_extra_key(slot: int, part: str) -> str:
     *Compare with* name), its ``trial`` (``url_state.compare_value``) or its
     ``screen_id`` (its screen navigator's)."""
     return f"single_compare{slot}_{part}"
+
+
+def compare_extra_filter_prefix(slot: int) -> str:
+    """Scanpath ``slot``'s (C's or D's) trial-filter namespace, as ``cmp`` is
+    B's (`trial_filters_ui.FILTER_PREFIXES`): ``cmp2`` or ``cmp3``. Its
+    filter widgets are ``cmp2filter_*``; nothing of it is wire format."""
+    return f"cmp{slot}"
 
 
 #: Every session key Compare's slots after B keep: a link and a settings file
@@ -534,6 +606,7 @@ SHARE_PARAMS: Mapping[str, str] = MappingProxyType(
         **SHARE_VALUE_PARAMS,
         "word_hover_fields_json": GLOBAL_WORD_HOVER_FIELDS,
         "fixation_hover_fields_json": GLOBAL_FIXATION_HOVER_FIELDS,
+        "trial_summary_fields_json": TRIAL_SUMMARY_FIELDS,
         **SHARE_INT_PARAMS,
         **SHARE_FLOAT_PARAMS,
         **SHARE_INT_RANGE_PARAMS,
@@ -645,10 +718,14 @@ LEGEND_PARAMS: Mapping[str, str] = MappingProxyType(
 URL_OPTIONAL_PARAMS = frozenset(
     {
         PARAM_PREPARE,
+        PARAM_LINK_DEFAULTS,
         PARAM_MATCH,
         PARAM_MATCH_VIEW,
         "word_hover_fields_json",
         "fixation_hover_fields_json",
+        "trial_summary_fields_json",
+        # Beside a `match=` only (`url_state._build_share_query`).
+        MATCH_COLUMNS_PARAM,
         *LEGEND_PARAMS,
         SETUP_PROVENANCE_PARAM,
         COMPARE_PARAM,
@@ -702,6 +779,8 @@ URL_SEEDED_STATE_KEYS = frozenset(
         # its candidate labels exist. Pinned because a deep link writes it, so a
         # rename here silently breaks `?compare=`.
         PENDING_COMPARE_STATE_KEY,
+        # Which of the link's one-time parts this session has taken.
+        LINK_HANDED_OVER_STATE_KEY,
         DEEPLINK_PARTICIPANT,
         # The one-shot "leave these alone" handoff to the source snap.
         LINK_SETUP_STATE_KEY,
@@ -738,6 +817,7 @@ PLOT_CONFIG_OTHER_STATE_KEYS = frozenset(
         "single_fix_range_user_set",
         "single_compare_fix_range_user_set",
         "single_fix_range_all_trials",
+        *SELECTION_STATE_KEYS.values(),
         SINGLE_TRIAL_ID,
         SINGLE_TRIAL_CHOSEN,
         # The compare view's own two settings, restored from the
@@ -807,6 +887,19 @@ NOT_IN_SETTINGS_FILE: Mapping[str, str] = MappingProxyType(
         SINGLE_DATA_PANEL: (
             "The data panel beside the plot is view chrome, not part of the "
             "figure the file restores; the recovery cache keeps it."
+        ),
+        TRIAL_SUMMARY_FIELDS: (
+            "The trial summary's fields name the dataset's own columns, and the "
+            "summary is view chrome above the plot; the recovery cache keeps them."
+        ),
+        MULTI_N_COLS: (
+            "The Comparisons grid's columns lay out the page, not the figure the "
+            "file restores; the recovery cache keeps them."
+        ),
+        SINGLE_EYE: (
+            "Which eye the data is read from is a choice about the data, like "
+            "the trial filters, which the file does not hold either: a file "
+            "styles any data. Links and the recovery cache keep it."
         ),
         "global_word_hover_measure": (
             "Superseded by global_word_hover_fields, which the file carries: the "

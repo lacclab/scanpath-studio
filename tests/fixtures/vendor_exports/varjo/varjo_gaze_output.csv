@@ -1,0 +1,5 @@
+raw_timestamp,relative_to_unix_epoch_timestamp,relative_to_video_first_frame_timestamp,focus_distance,frame_number,stability,status,gaze_forward_x,gaze_forward_y,gaze_forward_z,gaze_origin_x,gaze_origin_y,gaze_origin_z,gaze_projected_to_left_view_x,gaze_projected_to_left_view_y,left_pupil_size,right_pupil_size
+1000021724189897,1729850305000,0,0.75,0,0.98,1,-0.001,0.012,0.999,0,0,0,0.49,0.51,2.1,2.2
+1000021729189897,1729850305005,5,0.75,1,0.98,1,-0.011,0.012,0.999,0,0,0,0.49,0.51,2.1,2.2
+1000021734189897,1729850305010,10,0.75,2,0.98,1,-0.021,0.012,0.999,0,0,0,0.49,0.51,2.1,2.2
+1000021739189897,1729850305015,15,0.75,3,0.98,1,-0.031,0.012,0.999,0,0,0,0.49,0.51,2.1,2.2

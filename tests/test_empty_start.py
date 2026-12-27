@@ -145,7 +145,8 @@ def _shows_the_scanpath_page_without_a_scanpath(at: AppTest) -> None:
     assert trial.disabled and not trial.options
     assert at.button(key="single_no_dataset_prev_trial").disabled
     assert at.button(key="single_no_dataset_next_trial").disabled
-    # The row's ⇅ 🔎 ◫ ✏️ and Essentials' ＋ More, each in its usual cell.
+    # The row's ⇅ 🔎 ✏️ and Essentials' ＋ More, each in its usual cell, and
+    # the ◫ over the figure's corner.
     popovers = {p.key: p for p in at.get("popover")}
     for key, cell in (
         ("iconpop_sort_trial_single_no_dataset", "railbtn_single_sort"),
@@ -156,7 +157,7 @@ def _shows_the_scanpath_page_without_a_scanpath(at: AppTest) -> None:
         assert popovers[key].proto.popover.disabled, key
         assert cell in keys_around(at, key), key
     assert at.button(key="no_dataset_data_panel_toggle").disabled
-    assert "railbtn_single_filter" in keys_around(at, "no_dataset_data_panel_toggle")
+    assert "figure_tools" in keys_around(at, "no_dataset_data_panel_toggle")
     # The mode's subtabs under the frame, the open one saying what it needs.
     simple = at.session_state[ui_mode.UI_MODE] == ui_mode.SIMPLE
     labels = subtab_labels_for(
@@ -344,10 +345,13 @@ class TestThePanelsWaysOut:
         assert "cancel_authoring" in _keys(at)
         # A draft stays in the session: it closes, it does not cancel.
         assert at.button(key="cancel_authoring").label == "✕ Close"
+        next(b for b in at.button if b.label == "Try a sentence").click()
+        _run(at)
         at.button(key="cancel_authoring").click()
         _run(at)
         assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
         assert _shows_panel(at)
+        assert at.button(key="open_recordings_draw").label == "Resume drawing"
 
     def test_example_study_opens_it(self, forced):
         at = _fresh()

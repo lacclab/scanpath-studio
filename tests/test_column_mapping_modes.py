@@ -280,10 +280,15 @@ CHECKS = {
     "fixations_grid": lambda at, _: any(
         "Column mapping — Fixations" in md.value for md in at.markdown
     ),
-    "fixations_units": lambda at, _: "0.1 → 100 ms, 0.2 → 200 ms" in _captions(at),
+    # A full form names a time column's unit under it only when it is not
+    # milliseconds; the unit select itself sits under *More fields*.
+    "fixations_units": lambda at, _: (
+        "In seconds, detected: 0.1 → 100 ms" in _captions(at)
+    ),
     "fixations_declared_unit": lambda at, mapping: (
         mapping["duration_unit"] == "s"
-        and "100 → 100,000 ms, 200 → 200,000 ms" in _captions(at)
+        and "In seconds, set under More fields: 100 → 100,000 ms" in _captions(at)
+        and at.selectbox(key=editor_key(at, "col_map_fix_duration_unit")).value == "s"
     ),
     "words_grid_edges": lambda at, mapping: (
         at.radio[0].disabled is False

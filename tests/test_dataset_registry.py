@@ -21,6 +21,7 @@ import streamlit as st
 
 from scanpath_studio import dataset_registry as registry
 from scanpath_studio.constants import BUILTIN_SHOWN_NAMES
+from scanpath_studio.corpora import LINK_TOKENS
 
 GOLDEN = Path(__file__).parent / "fixtures" / "dataset_registry.json"
 
@@ -68,7 +69,7 @@ def _snapshot() -> dict[str, object]:
         "datasets": datasets,
         "registry": entries,
         "catalogue": catalogue,
-        "regime_tokens": registry.ONESTOP_REGIME_TOKEN_CHOICES,
+        "link_tokens": dict(LINK_TOKENS),
     }
 
 

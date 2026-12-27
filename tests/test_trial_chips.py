@@ -143,7 +143,7 @@ def test_the_replay_names_a_span_without_onsets_for_what_it_is():
     assert summary["recorded_clock"] is False
     assert summary["reading_span_ms"] == pytest.approx(1000.0)
     text = tabs._replay_span_text({"": summary})
-    assert text.startswith("Fixation time 1.0 s")
+    assert text.startswith("Estimated time 1.0 s")
     assert "Trial" not in text and "back to back" in text
 
     clocked = unclocked.assign(timestamp_ms=[0.0, 300.0, 600.0, 900.0, 1200.0]).drop(
@@ -154,9 +154,9 @@ def test_the_replay_names_a_span_without_onsets_for_what_it_is():
     assert tabs._replay_span_text({"": recorded}) == "Trial 1.4 s"
     # A co-animation of one of each names each side's span.
     mixed = tabs._replay_span_text({"A": recorded, "B": summary})
-    assert mixed == "**A** trial 1.4 s · **B** fixation time 1.0 s"
+    assert mixed == "**A** trial 1.4 s · **B** estimated time 1.0 s"
     assert tabs._replay_span_text({"A": summary, "B": summary}).startswith(
-        "Fixation time **A** 1.0 s · **B** 1.0 s"
+        "Estimated time **A** 1.0 s · **B** 1.0 s"
     )
 
     words = pd.DataFrame(
@@ -172,8 +172,8 @@ def test_the_replay_names_a_span_without_onsets_for_what_it_is():
         }
     )
     common = dict(canvas_width=800, canvas_height=600, base_font_size=12)
-    fig = make_scanpath_animation(words, unclocked, **common)
-    assert fig.layout.sliders[0].currentvalue.prefix == "Fixation time "
+    fig = make_scanpath_animation(words, unclocked, estimate_onsets=True, **common)
+    assert fig.layout.sliders[0].currentvalue.prefix == "Estimated time "
     fig = make_scanpath_animation(words, clocked, **common)
     assert fig.layout.sliders[0].currentvalue.prefix == "Trial time "
 
@@ -194,7 +194,8 @@ def test_every_summary_field_is_still_pickable():
 
 def test_a_summary_field_renders_as_a_column_not_a_popover(monkeypatch):
     """The chip table gives a computed field a column exactly as it does a data
-    column, and returns nothing for a popover to show."""
+    column, and returns the chips it drew (for their right-click menus), not
+    rows for a popover to show."""
     import pandas as pd
 
     from scanpath_studio import tabs
@@ -219,7 +220,7 @@ def test_a_summary_field_renders_as_a_column_not_a_popover(monkeypatch):
         ["@reading_time_s", "@fixation_count"],
     )
 
-    assert result is None
+    assert [entry.col for entry in result] == ["@reading_time_s", "@fixation_count"]
     table = " ".join(written)
     assert ">Total fixation time (s)</th>" in table and ">12.3</td>" in table
     assert ">Number of fixations</th>" in table and ">154</td>" in table
@@ -318,3 +319,35 @@ def test_hiding_the_chips_keeps_their_fields():
     assert list(at.session_state["trial_chip_fields"]) == fields
     at.toggle(key=editor_key(at, "single_show_chips")).set_value(True).run()
     assert table_drawn()
+
+
+@pytest.mark.timeout(400)
+@pytest.mark.parametrize(
+    ("param", "value", "shown"),
+    [
+        (
+            "trial_summary_fields",
+            "participant_id,@fixation_count",
+            ["participant_id", "@fixation_count"],
+        ),
+        ("trial_summary_fields_json", "[]", []),
+    ],
+)
+def test_a_link_picks_the_trial_summary_and_share_keeps_it(param, value, shown):
+    """The ✏️ menu's *Shown* fields travel in the link, in their order; a
+    figure made for a paper can hide the summary the app shows by default."""
+    from urllib.parse import parse_qs
+
+    from scanpath_studio import tabs
+    from scanpath_studio.session_keys import TRIAL_SUMMARY_FIELDS
+    from tests.conftest import APP_SCRIPT, SUBTAB_KEY
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=240)
+    at.query_params[param] = value
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state[TRIAL_SUMMARY_FIELDS] == shown
+    at.session_state[SUBTAB_KEY] = tabs.SUBTAB_SHARE
+    at.run()
+    query, _caveats = at.session_state["_share_query_current"]
+    assert parse_qs(query, keep_blank_values=True).get(param) == [value]

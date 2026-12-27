@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from benchmarks import computation_benchmark as bench
+from scanpath_studio.animation_export import chrome_available
 from scripts import verify_change
 
 
@@ -85,6 +86,18 @@ def test_verifier_keeps_an_earlier_render_when_this_command_only_lists(tmp_path)
     assert old.read_bytes() == b"last good figure"
 
 
+def test_verifier_passes_corpus_bookmarks_to_the_app(monkeypatch, tmp_path):
+    def check_app(query, ui, options):
+        assert query == {"corpus_group_by": "Participant", "corpus_spread": "SD"}
+        assert not options
+        return [("Corpus Analysis", True, ui)]
+
+    monkeypatch.setattr(verify_change, "_check_app", check_app)
+    args = ["--query", "corpus_group_by=Participant", "--query", "corpus_spread=SD"]
+    args.extend(["--skip-cli", "--skip-api", "--out-dir", str(tmp_path)])
+    assert verify_change.main(args) == 0
+
+
 def test_verifier_rejects_an_unknown_link_option_without_booting_the_app(
     tmp_path, capsys
 ):
@@ -129,6 +142,36 @@ def test_paper_validation_uses_geometry_even_with_mapped_fixation_ids(
     paper_stats.validate(words, fix.assign(word_id=0), reference, raw, "geometry")
     out = capsys.readouterr().out
     assert "n=0 words" not in out and "r=nan" not in out
+
+
+@pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")
+def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
+    tmp_path, monkeypatch
+):
+    from paper import paper_positions
+
+    drawn = {}
+    draw, read_report = paper_positions.draw, paper_positions.read_report
+
+    def draw_once(trials, out):
+        if not drawn:
+            drawn.update(draw(trials, out))
+        return drawn
+
+    monkeypatch.setattr(paper_positions, "draw", draw_once)
+    distance, edge = paper_positions.validate(tmp_path, trials=1)
+    assert 0 < len(distance) and 0 < len(edge)
+    assert distance.max() < 0.02 and edge.max() < 0.02
+
+    def shifted(name, order):
+        report = read_report(name, order)
+        columns = [c for c in ("CURRENT_FIX_X", "IA_TOP") if c in report]
+        return report.assign(**{c: report[c] + 3 for c in columns})
+
+    monkeypatch.setattr(paper_positions, "read_report", shifted)
+    distance, edge = paper_positions.validate(tmp_path, trials=1)
+    assert distance == pytest.approx(3, abs=0.02)
+    assert edge == pytest.approx(3, abs=0.02)
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

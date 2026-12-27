@@ -28,6 +28,7 @@ single zip archive with a clean folder structure:
 
 from __future__ import annotations
 
+import functools
 import io
 import json
 import re
@@ -52,7 +53,8 @@ from .aggregation import (
     derived_tables,
     reader_summary_table,
 )
-from .citation import CORPORA, CREDIT_LINE, cite, corpus_for, software_apa
+from .annotations import records_in, records_to_store, serialize
+from .citation import CREDIT_LINE, cite, software_apa
 from .column_names import (
     ColumnNames,
     across_tables,
@@ -62,7 +64,8 @@ from .column_names import (
     table_figure_labels,
     written_columns,
 )
-from .constants import CITATION, builtin_token
+from .constants import CITATION, builtin_token, is_listed
+from .corpora import CITATIONS, citation_key
 from .data import (
     brought_reading_measures,
     compute_word_metrics,
@@ -78,7 +81,7 @@ from .export_formats import (
     table_files,
 )
 from .export_png import MAX_RGBA_PIXELS, compact_png
-from .export_status import ExportStage, StatusCallback, emit_status
+from .export_status import ExportStage, FigureArtifact, StatusCallback, emit_status
 from .figure_fields import accepted
 from .figure_style import (
     DEFAULT_CAPTION_COLOR,
@@ -93,6 +96,16 @@ from .figure_style import (
 from .file_citation import stamp as stamp_citation
 from .file_citation import stamp_html
 from .illustration import illustration_reasons, resolve_label_reasons
+from .item_annotations import (
+    FIXATIONS,
+    FLAGGED_COLUMN,
+    KINDS,
+    TAGS_COLUMN,
+    WORDS,
+    annotated_table,
+    highlighted_kinds,
+    with_annotation_columns,
+)
 from .metadata import Grain
 from .multipart import (
     SCREEN_ID,
@@ -111,9 +124,11 @@ from .plots import (
     reading_stimulus_image,
     split_scanpath_layers,
     stimulus_image_settings,
+    stimulus_page_key,
 )
 from .progress import report as report_progress
 from .readings import extract_trial
+from .session_keys import SELECTION_STATE_KEYS
 
 if TYPE_CHECKING:
     from os import PathLike
@@ -146,7 +161,7 @@ PRINT_UNITS = {"mm": 1.0, "in": 25.4}
 #: The resolution a print width is drawn at when none is named.
 DEFAULT_PRINT_DPI = 300
 #: What the app's Export → Current figure PNG is drawn at without a print width
-#: (`tabs._PNG_EXPORT_SCALE`): three pixels per figure pixel.
+#: (`tabs.PNG_EXPORT_SCALE`): three pixels per figure pixel.
 SCREEN_PNG_SCALE = 3
 
 
@@ -283,8 +298,41 @@ class OneText:
     text: str | None
 
 
+@dataclass(frozen=True)
+class SomeTrials:
+    """The trials listed, whoever read them.
+
+    Attributes:
+        trials: ``(participant, trial)`` id pairs.
+    """
+
+    trials: tuple[tuple[str, str], ...]
+
+    def __post_init__(self) -> None:
+        pairs = tuple(
+            (str(participant), str(trial)) for participant, trial in self.trials
+        )
+        object.__setattr__(self, "trials", pairs)
+
+    def missing_from(self, combos: pd.DataFrame) -> list[tuple[str, str]]:
+        """The listed pairs that are no trial of ``combos``."""
+        present = set(trial_pairs(combos))
+        return [pair for pair in self.trials if pair not in present]
+
+
 #: Which trials of the given frames a bundle covers.
-Scope = AllTrials | OneTrial | OneParticipant | OneText
+Scope = AllTrials | OneTrial | OneParticipant | OneText | SomeTrials
+
+
+def trial_pairs(combos: pd.DataFrame) -> list[tuple[str, str]]:
+    """The ``(participant, trial)`` ids of ``combos`` as text, row by row."""
+    return list(
+        zip(
+            combos["participant_id"].astype(str),
+            combos["trial_id"].astype(str),
+            strict=True,
+        )
+    )
 
 
 def scoped_trials(combos: pd.DataFrame, scope: Scope) -> pd.DataFrame:
@@ -302,6 +350,10 @@ def scoped_trials(combos: pd.DataFrame, scope: Scope) -> pd.DataFrame:
             if text_col is None:
                 return combos.iloc[0:0]
             required = {text_col: text}
+        case SomeTrials(trials=trials):
+            listed = set(trials)
+            picked = [pair in listed for pair in trial_pairs(combos)]
+            return combos[pd.Series(picked, index=combos.index, dtype=bool)]
         case _:
             assert_never(scope)
     for column, value in required.items():
@@ -330,8 +382,11 @@ class ExportOptions:
             Edge.
         include_plot_config: Each figure's settings file, ``plot_config.json``,
             which reopens the figure in the app.
-        include_annotations: The exported trials' favorites, tags and notes as
-            one ``annotations.json``, the file 🗂️ Data → Annotations imports.
+        include_annotations: The exported trials' annotations, and those on
+            their fixations and words, as one ``annotations.json``, the file
+            🗂️ Data → Annotations imports. The fixations and word tables then
+            say what is annotated on each row (``annotation_flagged``,
+            ``annotation_tags``).
             Off by default, since notes can be personal.
         include_fixations: Each trial's fixations table.
         include_raw_gaze: Each trial's raw gaze samples, as recorded.
@@ -372,8 +427,9 @@ class ExportOptions:
         scope: The trials the bundle covers:
             [`AllTrials`][scanpath_studio.export.AllTrials],
             [`OneTrial`][scanpath_studio.export.OneTrial],
-            [`OneParticipant`][scanpath_studio.export.OneParticipant] or
-            [`OneText`][scanpath_studio.export.OneText].
+            [`OneParticipant`][scanpath_studio.export.OneParticipant],
+            [`OneText`][scanpath_studio.export.OneText] or
+            [`SomeTrials`][scanpath_studio.export.SomeTrials].
         screens: Which screens of a multipart trial go in, by screen id, one
             id across trials (OneStop's ``"Paragraph"``). ``None`` for every
             screen; a trial showing none of them is left out.
@@ -482,6 +538,15 @@ class ExportOptions:
         formats, or the per-layer breakdown)."""
         return bool(self.figure_formats()) or self.separable_layers
 
+    def writes_anything(self) -> bool:
+        """Whether the bundle holds any file of the data at all."""
+        return (
+            self.needs_figure()
+            or self.include_plot_config
+            or self.include_annotations
+            or self.any_table()
+        )
+
     def needs_kaleido(self) -> bool:
         """Whether any figure render goes through Kaleido/Chrome (combined raster
         formats, or per-layer non-HTML formats)."""
@@ -501,6 +566,7 @@ class ExportProgress:
     figures_failed: int = 0
     trials_skipped: int = 0
     retryable_figures: int = 0
+    missing_stimulus_images: int = 0
 
 
 @dataclass(frozen=True)
@@ -813,11 +879,12 @@ def pattern_fields(
 
 
 def _reading_time_s(fixations: pd.DataFrame | None) -> float | str:
-    """The reading's summed fixation time in seconds for a file name, or ""
-    when its fixations have no durations (never a made-up 0.0)."""
-    if fixations is None or "duration_ms" not in fixations.columns:
+    """A complete fixation total for file names, or an empty field."""
+    from .measures import total_fixation_ms
+
+    if fixations is None or fixations.empty:
         return 0.0
-    total = pd.to_numeric(fixations["duration_ms"], errors="coerce").sum(min_count=1)
+    total = total_fixation_ms(fixations)
     return "" if pd.isna(total) else round(float(total) / 1000.0, 1)
 
 
@@ -1337,7 +1404,12 @@ def _write_figure_file(zf: zipfile.ZipFile, path: str, data: bytes, fmt: str) ->
 @contextmanager
 def _figure_renderer(native_readings: int) -> Generator[_Renderer]:
     """Draw and cite native images. Multi-reading exports can reuse the plotting page."""
-    from .animation_export import KALEIDO_LOCK, chromium_browser_path, warm_calc_fig
+    from .animation_export import (
+        KALEIDO_LOCK,
+        chromium_browser_path,
+        figure_page,
+        warm_calc_fig,
+    )
 
     with KALEIDO_LOCK if native_readings else nullcontext(), ExitStack() as stack:
         calc = None
@@ -1353,27 +1425,29 @@ def _figure_renderer(native_readings: int) -> Generator[_Renderer]:
                 with suppress(Exception):
                     import kaleido
 
-                    kaleido.start_sync_server(path=path, silence_warnings=True)
+                    kaleido.start_sync_server(
+                        path=path, silence_warnings=True, page_generator=figure_page()
+                    )
                     calc = warm_calc_fig
                     server = kaleido
 
         def render(
             fig: go.Figure, fmt: str, width: int, height: int, scale: float
         ) -> bytes:
+            opts = {
+                "format": fmt,
+                "width": int(width),
+                "height": int(height),
+                "scale": scale,
+            }
             try:
                 if calc is not None:
-                    data = calc(
-                        fig,
-                        {
-                            "format": fmt,
-                            "width": int(width),
-                            "height": int(height),
-                            "scale": scale,
-                        },
-                    )
+                    data = calc(fig, opts)
                 else:
-                    data = fig.to_image(
-                        format=fmt, width=int(width), height=int(height), scale=scale
+                    import kaleido
+
+                    data = kaleido.calc_fig_sync(
+                        fig, opts=opts, kopts={"page_generator": figure_page()}
                     )
             except Exception as exc:
                 if "kaleido_scopes" in str(exc):
@@ -1716,7 +1790,7 @@ def _plan_unit(
             {
                 **settings,
                 "show_raw_gaze": bool(settings.get("show_raw_gaze"))
-                and chart_axes.drawable_raw_samples(axes, raw_gaze, fixations),
+                and chart_axes.drawable_raw_samples(axes, raw_gaze, fixations, words),
             },
             combo_row=row,
             dataset_name=options.dataset_name,
@@ -2247,34 +2321,38 @@ def describe_plan(plan: ExportPlan, *, total_trials: int | None = None) -> str:
 
 
 def _bundle_corpus(settings: Mapping[str, Any], dataset_name: str) -> str | None:
-    """The public corpus a bundle's trials come from (`citation.corpus_for`).
+    """The public corpus a bundle's trials come from (`corpora.citation_key`).
 
-    The app's export names its dataset by its token, ``data_source``. A
+    The app's export names its dataset by its token, ``data_source``, and says
+    when it is one the user added (``data_source_own``). A
     script's names it only by ``ExportOptions.dataset_name``, as the app lists
     it, so a built-in source's shown name counts too, unless a dataset saved
     on this computer is listed under that name: then it is the user's own.
     """
     source = settings.get("data_source")
     if source:
-        return corpus_for(source)
+        return None if settings.get("data_source_own") else citation_key(source)
     if not dataset_name:
         return None
     from .persistence import stored_dataset_names
 
-    return corpus_for(builtin_token(dataset_name, stored_dataset_names))
+    own = functools.cache(stored_dataset_names)
+    corpus = citation_key(builtin_token(dataset_name, own))
+    # The saved work is read only for a name that would cite a corpus.
+    return None if corpus is None or is_listed(dataset_name, own()) else corpus
 
 
 def _cite_lines(corpus: str | None) -> list[str]:
     """The README's *Cite* section: the software, and the corpus the trials
-    come from when it is a public one (`citation.corpus_for`)."""
+    come from when it is a public one (`corpora.citation_key`)."""
     lines = [
         "If you use these files in a publication, please cite Scanpath Studio"
-        + (f" and {CORPORA[corpus].name}:" if corpus else ":"),
+        + (f" and {CITATIONS[corpus].name}:" if corpus else ":"),
         "",
         f"- {software_apa()}",
     ]
     if corpus:
-        lines.append(f"- {CORPORA[corpus].apa()}")
+        lines.append(f"- {CITATIONS[corpus].apa()}")
     lines += ["", "`CITATION.bib` has the same as BibTeX."]
     return lines
 
@@ -2300,6 +2378,8 @@ def _scope_lines(
             chosen = f"one participant ({participant})"
         case OneText(text=text):
             chosen = f"one text ({text})"
+        case SomeTrials():
+            chosen = "the trials picked for it"
         case AllTrials(ignore_filters=True):
             chosen = "the whole dataset, ignoring the trial filters"
         case AllTrials():
@@ -2349,7 +2429,8 @@ class ExportRequest:
     when ``options.include_annotations`` is set, in
     ``annotations.current_records()``'s shape; only those on the exported
     trials go in, and a screen selection keeps each selected screen's notes and
-    its parent trial's note. ``annotation_dataset`` is the dataset they were
+    its parent trial's note. The figures mark flagged and tagged items by them
+    either way. ``annotation_dataset`` is the dataset they were
     made on, which the file names.
 
     ``stimulus_image_resolver(words, fixations)`` finds a reading's stimulus
@@ -2444,6 +2525,14 @@ class _BundlePreview:
             )
             if (names := self.maps.get(table)) and names.entries and frame is not None
         }
+        self.annotations_kept = (
+            _annotations_in_scope(
+                self.units, options.screens, request.annotation_records
+            )
+            if options.include_annotations
+            else []
+        )
+        self.annotated_kinds = _annotated_kinds(self.annotations_kept)
 
     def add(
         self,
@@ -2499,8 +2588,11 @@ class _BundlePreview:
         if text_metadata is not None and not text_metadata.empty:
             self.texts.update(_unit_text_ids(row, *frames))
         headers = {}
-        for artifact, frame in _plain_tables(self.options, *frames).items():
+        for artifact, plain in _plain_tables(self.options, *frames).items():
             table = _ARTIFACT_TABLE[artifact]
+            frame = plain
+            if table in self.annotated_kinds:
+                frame = plain.assign(**{FLAGGED_COLUMN: False, TAGS_COLUMN: ""})
             if table == "words" and "text" in frame.columns:
                 self.includes_word_text = True
             headers[artifact] = as_written(
@@ -2534,14 +2626,7 @@ class _BundlePreview:
                 self.wrote_table = True
 
     def add_notes(self) -> None:
-        notes = (
-            _annotations_in_scope(
-                self.units, self.options.screens, self.request.annotation_records
-            )
-            if self.options.include_annotations
-            else []
-        )
-        if notes:
+        if notes := self.annotations_kept:
             self.add("annotations.json", _plural(len(notes), "annotation record"))
         if self.wrote_table and (
             "csv" in self.options.table_formats()
@@ -2583,6 +2668,11 @@ def _picked_metadata(
     }
 
 
+def _annotated_kinds(records: Iterable[Mapping[str, Any]]) -> set[str]:
+    """The kinds of item (fixations, words) that ``records`` annotate."""
+    return {kind for record in records for kind in KINDS if kind in record}
+
+
 def _annotations_in_scope(
     units: pd.DataFrame,
     screens: tuple[str, ...] | None,
@@ -2590,8 +2680,6 @@ def _annotations_in_scope(
 ) -> list[dict[str, Any]]:
     annotations_kept: list[dict[str, Any]] = []
     if annotation_records and not units.empty:
-        from .annotations import records_in, records_to_store
-
         trials = zip(units["participant_id"], units["trial_id"], strict=True)
         annotations_kept = records_in(
             records_to_store(list(annotation_records)), trials
@@ -2686,6 +2774,8 @@ class _ReadmeFacts:
     units: pd.DataFrame
     cite_lines: list[str]
     has_annotations: bool
+    #: The figures mark annotations that no file of the bundle holds.
+    marks_unwritten: bool
     #: Each written table's columns, as `columns.json` lists them.
     written: dict[str, list[dict[str, Any]]]
     maps: dict[str, ColumnNames]
@@ -2742,10 +2832,20 @@ def _bundle_readme_lines(facts: _ReadmeFacts) -> list[str]:
         ),
         *(
             [
-                "- `annotations.json` holds the favorites, tags and notes on "
-                "these trials; import it on the app's Data Management page → Annotations."
+                "- `annotations.json` holds the annotations on these trials, "
+                "fixations and words; import it on the app's Data Management page → "
+                "Annotations. When fixations or words are annotated, their tables have "
+                f"`{FLAGGED_COLUMN}` and `{TAGS_COLUMN}` columns."
             ]
             if facts.has_annotations
+            else []
+        ),
+        *(
+            [
+                "- The figures highlight or hide fixations and words by the "
+                "annotations made on them, which this bundle leaves out."
+            ]
+            if facts.marks_unwritten
             else []
         ),
         "",
@@ -2879,13 +2979,15 @@ class _BundleWriter:
             self.units = retry.select_units(self.units)
         # The annotations, cut to the exported trials once: the README says the
         # file is there exactly when the writer below writes it.
-        self.annotations_kept = (
-            _annotations_in_scope(
-                self.units, options.screens, request.annotation_records
-            )
-            if options.include_annotations
-            else []
+        in_scope = _annotations_in_scope(
+            self.units, options.screens, request.annotation_records
         )
+        self.annotations_kept = in_scope if options.include_annotations else []
+        self.annotation_store = records_to_store(in_scope)
+        #: The tables whose annotations the figures read.
+        self.highlighted_kinds = highlighted_kinds(request.settings)
+        #: The tables that gain annotation columns in every trial's file.
+        self.annotated_kinds = _annotated_kinds(self.annotations_kept)
         self.whole = self.prepare_columns()
         self.progress = ExportProgress(total_trials=len(self.units))
         self.started = perf_counter()
@@ -3041,6 +3143,17 @@ class _BundleWriter:
                 units=self.units,
                 cite_lines=_bundle_cite_lines(refs, corpus),
                 has_annotations=bool(self.annotations_kept),
+                marks_unwritten=bool(
+                    self.highlighted_kinds
+                    & {
+                        kind
+                        for entry in self.annotation_store.values()
+                        for kind in KINDS
+                        if entry.get(kind)
+                    }
+                    and not self.annotations_kept
+                    and self.options.needs_figure()
+                ),
                 written=self.written,
                 maps=self.maps,
                 measures_wanted=self.measures_wanted,
@@ -3191,36 +3304,52 @@ class _BundleWriter:
             )
             unit_width = int(unit_canvas[0] if unit_canvas else request.canvas_width)
             unit_height = int(unit_canvas[1] if unit_canvas else request.canvas_height)
-            unit_settings = self.reading_settings(frames, unit_width, unit_height)
+            unit_settings = self.reading_settings(
+                combo, frames, unit_width, unit_height
+            )
             yield _ExportReading(
                 combo, layout, frames, unit_width, unit_height, unit_settings
             )
 
     def reading_settings(
-        self, frames: _Frames, unit_width: int, unit_height: int
+        self,
+        combo: Mapping[str, Any],
+        frames: _Frames,
+        unit_width: int,
+        unit_height: int,
     ) -> dict[str, Any]:
         request = self.request
         settings, x_field, y_field = request.settings, request.x_field, request.y_field
         trial_words, trial_fix, _ = frames
         unit_settings = dict(settings)
+        # The items picked by hand belong to one reading.
+        picked_on = unit_settings.pop("picked_items_reading", None)
+        if picked_on is None or tuple(picked_on) != stimulus_page_key(combo):
+            for name in SELECTION_STATE_KEYS:
+                unit_settings.pop(name, None)
         if "show_stimulus_image" in settings and (
             request.stimulus_image_resolver is not None
             or not settings.get("background_image")
         ):
             resolver = request.stimulus_image_resolver or reading_stimulus_image
-            page = (
-                resolver(trial_words, trial_fix)
-                if settings.get("show_stimulus_image")
-                and not settings.get("stimulus_image_upload_uri")
-                else None
-            )
+            target = unit_settings.pop("stimulus_image_upload_target", None)
+            if target is not None and tuple(target) != stimulus_page_key(combo):
+                unit_settings.pop("stimulus_image_upload_uri", None)
+            page = None
+            if settings.get("show_stimulus_image") and not unit_settings.get(
+                "stimulus_image_upload_uri"
+            ):
+                page = resolver(trial_words, trial_fix)
+                if (
+                    page is None
+                    and self.options.needs_figure()
+                    and chart_axes.in_screen_pixels((x_field, y_field))
+                ):
+                    self.progress.missing_stimulus_images += 1
             unit_settings.update(
-                stimulus_image_settings(
-                    settings,
-                    (unit_width, unit_height),
-                    page,
-                )
+                stimulus_image_settings(unit_settings, (unit_width, unit_height), page)
             )
+            unit_settings.pop("stimulus_image_upload_uri", None)
             # The resolver has already allowed or refused this page.
             # Never retry an app-refused server path in the builder.
             unit_settings["show_stimulus_image"] = False
@@ -3252,6 +3381,9 @@ class _BundleWriter:
         fig_fix, connector_y = _drift_corrected_for_figure(
             trial_fix, trial_words, settings
         )
+        corrected = fig_fix is not trial_fix
+        fig_words = self.figure_table(WORDS, trial_words)
+        fig_fix = self.figure_table(FIXATIONS, fig_fix)
         render_values = {
             name: unit_settings[name]
             for name in accepted("static")
@@ -3271,20 +3403,26 @@ class _BundleWriter:
             # on-screen static path forces it (tabs.py's drift-
             # correction overrides) — else the batch differs in
             # colouring.
-            color_by_line=bool(settings.get("color_by_line", False))
-            or fig_fix is not trial_fix,
+            color_by_line=bool(settings.get("color_by_line", False)) or corrected,
             color_categories=self.color_categories,
             column_labels=self.column_labels,
         )
         # The trial's own samples, as the live figure
         # gets them (the layer self-gates on `show_raw_gaze`).
         fig = make_scanpath_figure(
-            trial_words,
+            fig_words,
             fig_fix,
             settings=render_settings,
             raw_gaze=trial_raw_gaze if not trial_raw_gaze.empty else None,
         )
         return fig, render_settings
+
+    def figure_table(self, kind: str, frame: pd.DataFrame) -> pd.DataFrame:
+        """A reading's words or fixations as its figure reads them: with their
+        flags and tags while a highlight marks those."""
+        if kind not in self.highlighted_kinds:
+            return frame
+        return annotated_table(kind, frame, self.annotation_store)
 
     def write_table(
         self, path: str, artifact: str, frame: pd.DataFrame, fmt: TableFileFormat
@@ -3355,10 +3493,8 @@ class _BundleWriter:
         # The exported trials' annotations, in the Data → Annotations file
         # format, so the bundle's notes can be imported back into the app.
         if self.annotations_kept:
-            from .annotations import records_to_store, serialize
-
             data = serialize(
-                records_to_store(self.annotations_kept),
+                self.annotation_store,
                 dataset=self.request.annotation_dataset,
             ).encode("utf-8")
             path = self.members.own("annotations.json")
@@ -3534,7 +3670,9 @@ class _ReadingWriter:
             fmt
             for fmt in self.options.figure_formats()
             if not combo.get(_UNASSIGNED)
-            and (self.retry_unit is None or self.retry_unit.wants("figure", fmt))
+            and (
+                self.retry_unit is None or self.retry_unit.wants(FigureArtifact(), fmt)
+            )
         ]
         layer_formats = (
             self.options.layer_formats()
@@ -3575,7 +3713,7 @@ class _ReadingWriter:
         out_w = int(fig.layout.width or self.reading.width)
         out_h = int(fig.layout.height or self.reading.height)
         for fmt in figure_formats:
-            self.write_image(fig, "figure", fmt, (out_w, out_h))
+            self.write_image(fig, FigureArtifact(), fmt, (out_w, out_h))
         if layer_formats:
             self.write_layers(fig, layer_formats, (out_w, out_h))
 
@@ -3593,7 +3731,7 @@ class _ReadingWriter:
             self.record_layer_set_failure(exc)
             return
         for layer_name, layer_fig in layers.items():
-            artifact = f"layer:{layer_name}"
+            artifact = FigureArtifact(layer_name)
             for fmt in layer_formats:
                 if self.retry_unit is not None and not self.retry_unit.wants(
                     artifact, fmt
@@ -3602,11 +3740,11 @@ class _ReadingWriter:
                 self.write_image(layer_fig, artifact, fmt, size)
 
     def write_image(
-        self, fig: go.Figure, artifact: str, fmt: str, size: tuple[int, int]
+        self, fig: go.Figure, output: FigureArtifact, fmt: str, size: tuple[int, int]
     ) -> None:
         # Layers reserve their path even on failure, so it stays available for retry.
-        layer = artifact.removeprefix("layer:")
-        path = self._path(f"layers/{layer}", fmt) if artifact != "figure" else None
+        artifact = output.inventory_name
+        path = self._path(output.path_key, fmt) if output.layer is not None else None
         out_w, out_h = size
         try:
             if fmt == "html":
@@ -3728,6 +3866,19 @@ class _ReadingWriter:
         }
         return family
 
+    def with_annotations(self, artifact: str, frame: pd.DataFrame) -> pd.DataFrame:
+        """A fixations or word table with the flag and tags on each row, while
+        the bundle's annotations have any of that kind."""
+        kind = _ARTIFACT_TABLE.get(artifact)
+        if kind not in self.bundle.annotated_kinds:
+            return frame
+        return with_annotation_columns(
+            kind,
+            frame,
+            self.bundle.annotation_store,
+            (self.unit_ids["participant_id"], self.unit_ids["trial_id"]),
+        )
+
     def write_tables(self) -> None:
         trial_words, trial_fix, _ = self.reading.frames
         family = self.analysis_tables()
@@ -3741,6 +3892,10 @@ class _ReadingWriter:
                 for name, frame in family.items()
                 if frame is not None and not frame.empty
             },
+        }
+        tables = {
+            artifact: self.with_annotations(artifact, frame)
+            for artifact, frame in tables.items()
         }
         if self.options.combine_trials:
             for artifact, table in tables.items():

@@ -43,13 +43,23 @@ _NOT_GLOBAL = {
     "show_chips": "single_show_chips",
     # So is the data panel beside it: closed, or the table it shows.
     "data_panel": "single_data_panel",
+    # And the fields the trial summary shows, in their order.
+    "trial_summary_fields": "trial_chip_fields",
+    # Panels per row in the Comparisons grid, read beside a `match=`.
+    "match_columns": "multi_n_cols",
     # A window belongs to its reading, so the recovery cache leaves it out.
     "fix_index_range": "single_fix_range",
     "fix_index_range_b": "single_compare_fix_range",
     "fix_index_range_c": "single_compare2_fix_range",
     "fix_index_range_d": "single_compare3_fix_range",
+    # So do the fixations and words picked in it.
+    "selected_fixations": "single_selected_fixations",
+    "selected_words": "single_selected_words",
     # It goes with the window, which a stock view keeps.
     "fix_range_all_trials": "single_fix_range_all_trials",
+    # Which eye the data is read from: the data's, not a design's, so a stock
+    # view and Reset keep it.
+    "eye": "single_eye",
     # The print size is not part of a design (`presets.is_design_key`).
     "export_dpi": "export_figure_dpi",
     "export_width": "export_figure_width",

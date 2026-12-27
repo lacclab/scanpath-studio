@@ -47,7 +47,8 @@ class HealthFinding:
     examples: tuple[dict[str, Any], ...] = ()
     consequence: str = ""
     #: ``"warning"``, or ``"note"`` for what is ordinary in such data (raw-gaze
-    #: samples whose only gap is a missing position: blinks, track loss).
+    #: samples whose only gap is a missing position: blinks, track loss; a
+    #: fixations table recorded by word, with no position on any row).
     severity: str = "warning"
 
     def to_record(self) -> dict[str, Any]:
@@ -102,7 +103,12 @@ def _number(frame: pd.DataFrame, column: str) -> pd.Series:
 def _duration_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
     duration = _number(frame, "duration_ms")
     zero = (duration == 0) & ~_cut_at_recording_end(frame, duration)
-    return {"negative": duration < 0, "zero": zero}
+    masks = {"negative": duration < 0, "zero": zero}
+    if DURATION_MISSING in frame:
+        missing = frame[DURATION_MISSING].fillna(False).astype(bool)
+        masks["zero"] &= ~missing
+        masks["missing"] = missing
+    return masks
 
 
 def _cut_at_recording_end(frame: pd.DataFrame, duration: pd.Series) -> pd.Series:
@@ -113,7 +119,7 @@ def _cut_at_recording_end(frame: pd.DataFrame, duration: pd.Series) -> pd.Series
     by its onset: no fixation of the same reading (and screen) ends after it,
     and some fixation there lasts longer than 0 ms. On a screen whose every
     duration is 0 ms the durations themselves are in doubt, so nothing there is
-    recognised; nor is a fixation whose duration was blank (loaded as 0 ms),
+    recognised; nor is a fixation whose duration was blank,
     nor anything without measured onsets or reading keys.
     """
     keys = [c for c in ("participant_id", "trial_id", SCREEN_ID) if c in frame]
@@ -433,7 +439,7 @@ def check_data_health(
             len(frame.loc[union, trial_keys].drop_duplicates()) if trial_keys else 0
         )
         breakdown = {k: int(m.sum()) for k, m in masks.items() if m.any()}
-        ordinary = check.table == "raw_gaze" and set(breakdown) == {"missing"}
+        ordinary = _ordinary_gap(check.key, breakdown, len(frame), words)
         findings.append(
             HealthFinding(
                 check=check.key,
@@ -450,6 +456,24 @@ def check_data_health(
             )
         )
     return findings
+
+
+def _ordinary_gap(
+    check: str, breakdown: dict[str, int], total: int, words: pd.DataFrame | None
+) -> bool:
+    """Whether a position finding is ordinary for such data, not a fault.
+
+    Raw-gaze samples whose only gap is a missing position are blinks and track
+    loss. A fixations table where no row has a position and no Words table
+    gives one was recorded by word, not by pixel: the corpus has no positions,
+    and the reading charts draw it without them.
+    """
+    if set(breakdown) != {"missing"}:
+        return False
+    if check == "raw_gaze_position":
+        return True
+    no_boxes = words is None or words.empty
+    return check == "fixation_position" and no_boxes and breakdown["missing"] == total
 
 
 def findings_frame(findings: list[HealthFinding]) -> pd.DataFrame:

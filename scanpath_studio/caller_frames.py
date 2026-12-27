@@ -12,6 +12,7 @@ there is none. The API, the CLI and the settings-file reader share them.
 from __future__ import annotations
 
 import difflib
+import warnings
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TypedDict, Unpack
@@ -25,6 +26,7 @@ from .column_names import ColumnNames
 from .data_fields import TableName
 from .keyword_check import check_keywords
 from .multipart import SCREEN_ID, part_catalog, screen_rows
+from .text_files import AUTOMATIC, TextFormat
 
 TableLike = pd.DataFrame | str | Path
 TablesLike = TableLike | list["TableLike"]
@@ -36,8 +38,12 @@ def as_dataframe(
     *,
     plan_for: Callable[[Sequence[str]], _data.ReadPlan] | None = None,
     kind: TableName | None = None,
+    text_format: TextFormat = AUTOMATIC,
 ) -> pd.DataFrame:
-    """Read paths, archives or normalized caller frames for the API and recipes."""
+    """Read paths, archives or normalized caller frames for the API and recipes.
+
+    What a read noticed about its files (rows it skipped, an encoding it had to
+    guess) is a ``UserWarning``; the import screen shows the same lines."""
     if isinstance(table, pd.DataFrame):
         # A frame this API returned under the dataset's own names goes back to
         # the internal names it was normalized under, so loading it again
@@ -51,7 +57,12 @@ def as_dataframe(
                 f"{label} table not found: {item} (looked in {Path.cwd()})"
             )
     # A zip holding both EyeLink reports gives each table its own.
-    return _data.read_tables(items, plan_for=plan_for, kind=kind)
+    frame = _data.read_tables(
+        items, plan_for=plan_for, kind=kind, text_format=text_format
+    )
+    for note in _data.pop_read_notes(frame):
+        warnings.warn(f"{label}: {note}", UserWarning, stacklevel=3)
+    return frame
 
 
 def column_preview(frame: pd.DataFrame, limit: int = 40) -> str:
@@ -68,7 +79,11 @@ _NORMALIZED_ID_COLUMNS = ("participant_id", "trial_id")
 
 
 def named_in(
-    frame: pd.DataFrame | None, label: str, *, optional: bool = False
+    frame: pd.DataFrame | None,
+    label: str,
+    *,
+    optional: bool = False,
+    column_names: dict[str, Any] | None = None,
 ) -> tuple[pd.DataFrame, ColumnNames | None]:
     """``(canonical frame, its map)`` for a frame handed to the API.
 
@@ -77,6 +92,9 @@ def named_in(
     map is returned for the call's options, figure text and output frames. A
     canonical frame passes as it is, with no map. ``optional`` takes ``None``
     as the empty table."""
+    layout = (column_names or {}).get(label)
+    if isinstance(layout, ColumnNames) and isinstance(frame, pd.DataFrame):
+        frame = layout.restore_layout(frame)
     found = _cn.frame_names(frame)
     frame = _cn.to_canonical_frame(frame)
     frame = (
@@ -103,16 +121,11 @@ def call_names(
     gaze's), or ``None`` when every frame was canonical. ``given`` is a
     ``column_names=`` argument (``ScanpathData.column_names``), which names
     canonical frames and wins over what the frames carry."""
-    if given:
-        return _cn.across_tables(
-            {
-                table: names
-                if isinstance(names, ColumnNames)
-                else ColumnNames.from_payload(names)
-                for table, names in given.items()
-            }
-        )
     present = {table: names for table, names in maps.items() if names is not None}
+    for table, names in (given or {}).items():
+        present[table] = (
+            names if isinstance(names, ColumnNames) else ColumnNames.from_payload(names)
+        )
     return _cn.across_tables(present) if present else None
 
 
@@ -139,8 +152,9 @@ def require_normalized(frame: object, label: str) -> pd.DataFrame:
             "Pass the frames returned by load_scanpath_data(...) (raw tables have "
             "to go through it first). A frame it returned under the dataset's own "
             "names loses that map when merged or concatenated with another table "
-            "(pandas drops DataFrame.attrs there): pass the result through "
-            "load_scanpath_data(...) again, or load with names='canonical'."
+            "(pandas drops DataFrame.attrs there). For plots, pass "
+            "column_names=data.column_names from the original load. Otherwise "
+            "load with names='canonical'."
         )
     return frame
 

@@ -12,6 +12,32 @@ from enum import StrEnum
 EXPORTER_VERSION = "exp6-v4"
 
 
+@dataclass(frozen=True)
+class FigureArtifact:
+    """A figure or named layer, with its two released bundle spellings.
+
+    A split that fails before it discovers any names is a separate inventory
+    record ("layers"), not an output file.
+    """
+
+    layer: str | None = None
+
+    @classmethod
+    def from_inventory(cls, value: str) -> FigureArtifact | None:
+        if value == "figure":
+            return cls()
+        kind, _, name = value.partition(":")
+        return cls(name) if kind == "layer" and name else None
+
+    @property
+    def inventory_name(self) -> str:
+        return "figure" if self.layer is None else f"layer:{self.layer}"
+
+    @property
+    def path_key(self) -> str:
+        return "figure" if self.layer is None else f"layers/{self.layer}"
+
+
 class ExportStage(StrEnum):
     PREPARING = "preparing"
     STARTING_RENDERER = "starting_renderer"

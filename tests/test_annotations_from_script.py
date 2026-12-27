@@ -122,6 +122,16 @@ def test_merging_joins_tags_and_a_given_favorite_or_note_wins(pilot):
     ]
 
 
+def test_the_table_read_back_can_be_written_as_records(pilot):
+    p, t = pilot[0]
+    given = [{"participant_id": p, "trial_id": t, "favorite": True, "tags": ["A"]}]
+    sps.write_annotations("Pilot", given)
+    first = sps.read_annotations("Pilot")
+    assert first["favorite"].tolist() == [True]
+    sps.write_annotations("Pilot", first.to_dict("records"), mode="replace")
+    pd.testing.assert_frame_equal(sps.read_annotations("Pilot"), first)
+
+
 def test_replace_makes_the_annotations_exactly_the_ones_given(pilot):
     (p, t), (p2, t2) = pilot[0], pilot[1]
     sps.write_annotations("Pilot", [{"participant_id": p, "trial_id": t, "star": True}])
@@ -285,6 +295,19 @@ def test_a_name_no_dataset_has_is_not_found(pilot):
         sps.read_annotations("Upload tables")
 
 
+@pytest.mark.parametrize(
+    ("given", "favorite"),
+    [
+        ({"star": True}, True),
+        ({"favorite": None, "star": True}, True),
+        ({"favorite": False, "star": True}, False),
+    ],
+)
+def test_a_records_favorite_wins_unless_it_is_blank(given, favorite):
+    record = {"participant_id": "p", "trial_id": "t", **given}
+    assert ann.record_entries([record])["p", "t"]["star"] is favorite
+
+
 class TestBuiltinDatasets:
     """The built-in and public datasets' annotations, filed in the cache under
     the key the app's dataset list uses."""
@@ -324,6 +347,12 @@ class TestBuiltinDatasets:
             {"screen_id": None, "tags": ["Trial"]},
             {"screen_id": "Title", "tags": ["Title"]},
         ]
+        # The blank screen of a record is blank, however pandas writes it.
+        records = frame.to_dict("records")
+        assert sps.write_annotations(
+            "Sample data", records, mode="replace"
+        ).unknown.empty
+        pd.testing.assert_frame_equal(sps.read_annotations("Sample data"), frame)
 
     def test_a_public_corpus_is_written_without_loading_it(self, cache_dir):
         # The list shows a public corpus by its short name.

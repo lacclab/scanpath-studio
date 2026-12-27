@@ -25,7 +25,7 @@ def selected_interval(order: pd.Index, rows: list[int]) -> tuple[int, int] | Non
     positions = order.get_indexer(pd.Index(rows)).tolist()
     if not positions or -1 in positions:
         return None
-    start, end = min(positions), max(positions)
+    start, end = int(min(positions)), int(max(positions))
     return (start, end) if end - start + 1 == len(set(rows)) else None
 
 

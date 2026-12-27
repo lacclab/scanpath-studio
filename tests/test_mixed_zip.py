@@ -74,6 +74,14 @@ def test_table_kind_of_eyelink_reports():
     assert table_kind_of_columns(["a", "b"]) is None
 
 
+def test_a_word_table_with_a_dur_column_is_still_one():
+    box = ["trial_id", "word_id", "word", "left", "top", "width", "height"]
+    for name in ("dur", "Dur", "DUR"):
+        assert table_kind_of_columns([*box, name]) == "words"
+    popeye = ["uniform_id", "trialid", "fixid", "start", "dur", "xs", "ys"]
+    assert table_kind_of_columns(popeye) == "fixations"
+
+
 def test_each_row_reads_only_its_kind():
     fixations = read_table(_mixed_zip(), kind="fixations")
     words = read_table(_mixed_zip(), kind="words")

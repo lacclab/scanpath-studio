@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import itertools
 from collections import Counter
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterable
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -18,8 +18,9 @@ import pandas as pd
 from pandas.api.typing import DataFrameGroupBy
 
 from . import metadata
+from .constants import WORD_KEY
 from .data import (
-    PLACEHOLDER_PARTICIPANTS,
+    participant_placeholders,
     shareable_frame,
     text_ids,
     trial_keys,
@@ -265,6 +266,7 @@ _PASSAGE_COLUMNS = (
     SCREEN_INDEX,
     "screen_kind",
     "word_id",
+    WORD_KEY,
     "line_idx",
     "x",
     "y",
@@ -272,8 +274,86 @@ _PASSAGE_COLUMNS = (
 )
 
 
+def text_feature_columns(words: pd.DataFrame) -> dict[str, str]:
+    """The Texts table's mean columns and the word feature each averages:
+    every numeric linguistic feature ``words`` brings or the app computes
+    from it (`aggregation.available_features`), such as word length."""
+    from .aggregation import available_features
+
+    return {
+        f"Mean {_lower_first(label)}": column
+        for label, (column, categorical) in available_features(words).items()
+        if not categorical
+    }
+
+
+#: The number of words' key among the text characteristics; every other key is
+#: the word feature a mean averages.
+N_WORDS = "n_words"
+
+
+def characteristic_columns(words: pd.DataFrame) -> dict[str, str]:
+    """The text characteristics ``words`` give, by key, with the column
+    `text_characteristics` holds each in: the number of words, then the mean
+    of each numeric word feature (:func:`text_feature_columns`)."""
+    means = {column: label for label, column in text_feature_columns(words).items()}
+    return {N_WORDS: "# Words", **means}
+
+
+def characteristic_label(column: str) -> str:
+    """How a chart names a `characteristic_columns` column."""
+    return "Number of words" if column == "# Words" else column
+
+
+def text_characteristics(
+    words: pd.DataFrame, *, screen: str | None = None
+) -> pd.DataFrame:
+    """One row per text in ``words``: its number of words and the mean of each
+    word feature over them, as :func:`stimuli_table` counts and averages them,
+    without the text itself. ``screen`` keeps one screen of each text.
+
+    A text is what the reading measures beside it are grouped by
+    (`data.text_column`). Rows without a mapped text ID, whose ``text_id`` is
+    their trial's, name no text and are left out."""
+    from .data import TEXT_ID_COLUMNS, TEXT_ID_MAPPED, text_column
+
+    columns = characteristic_columns(words).values()
+    field = text_column(words)
+    if field is None:
+        return pd.DataFrame(columns=["Text ID", *columns])
+    if TEXT_ID_MAPPED in words:
+        words = words.loc[words[TEXT_ID_MAPPED].fillna(False).astype(bool)]
+    others = words.columns.intersection([c for c in TEXT_ID_COLUMNS if c != field])
+    words = words.drop(columns=others).rename(columns={field: "text_id"})
+    table = stimuli_table(words, screen=screen)
+    return table[["Text ID", *(c for c in columns if c in table.columns)]]
+
+
+def _lower_first(label: str) -> str:
+    """``label`` as the middle of a sentence: a leading acronym such as
+    GPT-2 keeps its capitals."""
+    first = label.split(" ", 1)[0]
+    return label if first[:2].isupper() else label[:1].lower() + label[1:]
+
+
+def text_screens(words: pd.DataFrame) -> list[str]:
+    """The screens the texts' words are on, in reading order (the earliest
+    ``screen_index`` of each); none for a dataset without screens."""
+    if SCREEN_ID not in words.columns:
+        return []
+    screens = words[SCREEN_ID].dropna().astype(str)
+    if SCREEN_INDEX not in words.columns:
+        return list(dict.fromkeys(screens))
+    order = pd.to_numeric(words.loc[screens.index, SCREEN_INDEX], errors="coerce")
+    first = order.groupby(screens).min()
+    return list(first.sort_values(kind="stable", na_position="last").index)
+
+
 def stimuli_table(
-    words: pd.DataFrame, *, reading_texts: pd.DataFrame | None = None
+    words: pd.DataFrame,
+    *,
+    reading_texts: pd.DataFrame | None = None,
+    screen: str | None = None,
 ) -> pd.DataFrame:
     """One row per Text ID, with the stimulus text reconstructed from its words.
 
@@ -294,22 +374,34 @@ def stimuli_table(
     *# Screens* column beside.
 
     A word whose id is blank is a word of its own, never merged with another
-    blank one (:func:`_blank_id_ranks`); such words follow the numbered words
+    blank one (:func:`aggregation.mark_word_positions`); such words follow the numbered words
     of their line, in the order of their place on the screen.
 
     Readers need not all have seen the same words (:func:`_reader_versions`):
     a screen — or a single-screen text — that two readers saw differently is
     shown once per version, the most-seen first, each marked ``seen by`` its
     readers, and the *Differs by reader* column names those screens. *# Words*
-    counts the text as most of its readers saw it.
+    counts the text as most of its readers saw it, and each *Mean …* column
+    (:func:`text_feature_columns`) averages a word feature over those words,
+    leaving out words without a value.
+
+    ``screen`` keeps one screen of each text, such as its passage without
+    the question after it: *# Words*, the means and the text are that
+    screen's, and a text without it has no row. A screen none of the words
+    are on is refused.
     """
     empty = pd.DataFrame(columns=["Text ID", "# Words", "Text"])
     if words.empty or "text_id" not in words.columns or "text" not in words.columns:
         return empty
+    words = _one_screen(words, screen)
+    if words.empty:
+        return empty
+    means = text_feature_columns(words)
+    words = _with_features(words, means.values())
 
     multipart = SCREEN_ID in words.columns
     reading = [c for c in ("participant_id", "trial_id") if c in words.columns]
-    sub = _passage_words(words, reading, reading_texts)
+    sub = _passage_words(words, reading, reading_texts, extra=list(means.values()))
     if sub.empty:
         return empty
     if multipart:
@@ -355,24 +447,85 @@ def stimuli_table(
         rows.append(row)
 
     result = pd.DataFrame(rows)
-    ordered = ["Text ID"]
-    if has_unique:
-        ordered.append("Unique Text ID")
-    if multipart:
-        ordered.append("# Screens")
-    ordered.append("# Words")
-    if result[STIMULUS_VERSIONS_COLUMN].ne("").any():
-        ordered.append(STIMULUS_VERSIONS_COLUMN)
-    ordered.append("Text")
+    if means:
+        result = result.merge(
+            _feature_means(sub, means), on="Text ID", how="left", validate="1:1"
+        )
+    ordered = [
+        "Text ID",
+        *(["Unique Text ID"] if has_unique else []),
+        *(["# Screens"] if multipart and screen is None else []),
+        "# Words",
+        *means,
+        *(
+            [STIMULUS_VERSIONS_COLUMN]
+            if result[STIMULUS_VERSIONS_COLUMN].ne("").any()
+            else []
+        ),
+        "Text",
+    ]
     return result[[c for c in ordered if c in result.columns]]
 
 
+def _one_screen(words: pd.DataFrame, screen: str | None) -> pd.DataFrame:
+    """``words`` on ``screen`` only; all of them when ``screen`` is None."""
+    if screen is None:
+        return words
+    if SCREEN_ID not in words.columns:
+        raise ValueError("screen= picks a screen, but the words have no screens.")
+    if screen not in (screens := text_screens(words)):
+        raise ValueError(
+            f"No screen {screen!r} in the words; their screens are "
+            + ", ".join(screens)
+            + "."
+        )
+    return words[words[SCREEN_ID].astype("string").eq(screen).fillna(False)]
+
+
+def _with_features(words: pd.DataFrame, columns: Iterable[str]) -> pd.DataFrame:
+    """``words`` with each feature column, computed where the app computes it
+    (`aggregation.with_feature`)."""
+    from .aggregation import with_feature
+
+    for column in columns:
+        words = with_feature(words, column)
+    return words
+
+
+def _feature_means(sub: pd.DataFrame, means: dict[str, str]) -> pd.DataFrame:
+    """Each text's mean of every feature in ``means``, over its words as most
+    of its readers saw them (each unit's version 0) — the words *# Words*
+    counts."""
+    shown = sub[sub["_version"].eq(0) & sub["_word"].notna()]
+    values = pd.DataFrame(
+        {
+            # A log frequency of an unseen word can be infinite: no value.
+            label: pd.to_numeric(shown[column], errors="coerce").replace(
+                [np.inf, -np.inf], np.nan
+            )
+            for label, column in means.items()
+        },
+        index=shown.index,
+    )
+    return (
+        values.groupby(shown["text_id"], sort=False)
+        .mean()
+        .rename_axis("Text ID")
+        .reset_index()
+    )
+
+
 def _passage_words(
-    words: pd.DataFrame, reading: list[str], reading_texts: pd.DataFrame | None
+    words: pd.DataFrame,
+    reading: list[str],
+    reading_texts: pd.DataFrame | None,
+    *,
+    extra: list[str] | None = None,
 ) -> pd.DataFrame:
     """The word rows a passage is built from, each under the text it belongs
-    to; rows of no text are dropped."""
+    to, with the ``extra`` columns beside; rows of no text are dropped."""
     cols = [c for c in _PASSAGE_COLUMNS if c in words.columns]
+    cols += [c for c in extra or () if c in words.columns and c not in cols]
     if reading_texts is None:
         sub = words[[*reading, *cols]].copy()
     else:
@@ -414,10 +567,9 @@ def _distinct_words(
     the passage shows it (``_word``), its version (``_version``) and who saw
     that version (``_seen_by``, blank when every reader saw the same words).
     Adds its working columns to ``sub`` itself before taking the distinct rows."""
-    # The word as the passage shows it: a blank cell shows nothing.
-    sub["_word"] = sub["text"].astype("string").replace({"": pd.NA, "nan": pd.NA})
-    if "word_id" in sub.columns:
-        sub["_blank_rank"] = _blank_id_ranks(sub, [*word_key, *reading])
+    from .aggregation import mark_word_positions, word_position_columns
+
+    mark_word_positions(sub, [*word_key, *reading])
     seen_by = None
     if "word_id" in sub.columns and reading:
         sub["_version"], seen_by = _reader_versions(sub, word_key, reading)
@@ -429,12 +581,18 @@ def _distinct_words(
         # their rank, so each stays a word of its own.
         shown_first = np.argsort(sub["_word"].isna().to_numpy(), kind="stable")
         sub = sub.iloc[shown_first].drop_duplicates(
-            subset=[*word_key, "_version", "word_id", "_blank_rank"]
+            subset=[*word_key, "_version", *word_position_columns(sub)]
         )
     else:
+        # A word's place and spelling tell it apart; a value carried beside
+        # it, such as a feature that differs by reader, does not.
         sub = sub.drop_duplicates(
             subset=[
-                c for c in sub.columns if c not in (SCREEN_INDEX, "x", "y", *reading)
+                c
+                for c in sub.columns
+                if c in _PASSAGE_COLUMNS
+                and c not in (SCREEN_INDEX, "x", "y", *reading)
+                or c.startswith("_")
             ]
         )
     if seen_by is not None and not seen_by.empty:
@@ -522,40 +680,6 @@ def _passage_row(
     return row
 
 
-def _blank_id_ranks(sub: pd.DataFrame, reading: list[str]) -> np.ndarray:
-    """Each shown word's place among its reading's words that have no id.
-
-    A blank word id stays blank: it names no word, so two words without one
-    are two words, not one listed twice. Each shown word (``_word``) whose id
-    is missing gets its rank within its ``reading`` (the unit and reading
-    columns) by line, then top to bottom, left to right, then word, 0, 1, …;
-    every other row gets -1. ``y`` comes before ``x`` because ``line_idx`` is
-    often one value for every row of an IA export. Without positions the word
-    itself decides, so the order never depends on the order of the rows. The
-    rank tells such words apart where a word id would; a row listed twice
-    (same place, same word) keeps one rank, as a word id listed twice is one
-    word.
-    """
-    rank = np.full(len(sub), -1, dtype=int)
-    blank = (sub["word_id"].isna() & sub["_word"].notna()).to_numpy()
-    if not blank.any():
-        return rank
-    rows = sub.loc[blank, reading].copy()
-    order = [c for c in ("line_idx", "y", "x") if c in sub.columns]
-    for column in order:
-        rows[f"_by_{column}"] = pd.to_numeric(sub.loc[blank, column], errors="coerce")
-    rows["_by_word"] = sub.loc[blank, "_word"]
-    rows["_row"] = np.flatnonzero(blank)
-    by = [*(f"_by_{c}" for c in order), "_by_word"]
-    rows = rows.sort_values(by, kind="stable", na_position="last")
-    new = (~rows.duplicated(subset=[*reading, *by])).astype(int)
-    ranks = (
-        new.groupby([rows[c] for c in reading], sort=False, dropna=False).cumsum() - 1
-    )
-    rank[rows["_row"].to_numpy()] = ranks.to_numpy()
-    return rank
-
-
 def _reader_versions(
     sub: pd.DataFrame, unit: list[str], reading: list[str]
 ) -> tuple[np.ndarray, pd.DataFrame]:
@@ -574,32 +698,17 @@ def _reader_versions(
     words-only table's placeholder is blank). A participant who read the unit
     more than once and saw more than one version is named with the trial of each.
     """
+    from .aggregation import word_set_keys
+
     reading_id = (
         sub.groupby([*unit, *reading], sort=False, dropna=False).ngroup().to_numpy()
     )
-    word_hash = pd.util.hash_pandas_object(
-        sub[["word_id", "_blank_rank", "_word"]], index=False
-    ).to_numpy()
-    # Each reading's first shown word per word id (and rank, for a blank id);
-    # the uint64 sum wraps, so it names the set whatever the row order.
-    shown = np.flatnonzero(sub["_word"].notna().to_numpy())
-    repeated = pd.DataFrame(
-        {
-            "r": reading_id[shown],
-            "w": sub["word_id"].to_numpy()[shown],
-            "b": sub["_blank_rank"].to_numpy()[shown],
-        }
-    ).duplicated()
-    once = np.zeros(len(sub), dtype="uint64")
-    once[shown[~repeated.to_numpy()]] = 1
-    signature = (
-        pd.Series(word_hash * once).groupby(reading_id).transform("sum").to_numpy()
-    )
+
     # One row per reading from here on; ngroup numbers them 0, 1, ….
     first = np.flatnonzero(~pd.Series(reading_id).duplicated().to_numpy())
     readings = sub.iloc[first][unit].reset_index(drop=True)
     readings["_reading"] = reading_id[first]
-    readings["_signature"] = signature[first]
+    readings["_signature"] = word_set_keys(sub, reading_id)
     n_versions = readings.groupby(unit, dropna=False)["_signature"].transform("nunique")
     differs = (n_versions > 1).to_numpy()
     version = np.zeros(len(first), dtype=int)
@@ -657,8 +766,9 @@ def dataset_statistics(
     # A dataset that names no participants has only the loader's placeholder
     # reader: its participant count is unknown (None), and trials per
     # participant would describe no actual reader.
+    placeholders = participant_placeholders(*frames.values())
     per_reader = pd.Series(
-        Counter(pid for pid, _ in trials if pid not in PLACEHOLDER_PARTICIPANTS),
+        Counter(pid for pid, _ in trials if pid not in placeholders),
         dtype=int,
     )
     spread = []

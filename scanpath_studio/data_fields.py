@@ -108,6 +108,11 @@ class Field:
     #: A table Scanpath Studio wrote keeps this field's text values in
     #: ``word_key``, which auto-detection tries on its own first.
     word_key: bool = False
+    #: Auto-detection passes over a candidate whose column holds no value when
+    #: a later candidate's does. A sample report writes a column per eye and a
+    #: binocular average whatever was recorded, and leaves the ones it could
+    #: not fill empty.
+    skip_empty: bool = False
 
 
 @dataclass(frozen=True)
@@ -173,6 +178,10 @@ class Measure:
     def axis_label(self) -> str:
         return f"{self.label} ({self.unit})" if self.unit else self.label
 
+
+#: Whether a word was never fixated, in any pass. ``skip_flag`` is narrower: it
+#: also marks a word first reached by a regression.
+TOTAL_SKIP = "total_skip_flag"
 
 #: Every measure, keyed by its picker key — insertion order is the picker
 #: order, and TFD is the default.
@@ -262,6 +271,18 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
                 short="Skip",
                 name="Skipped in first pass (0/1)",
                 candidates=("IA_SKIP", "skip_flag", "skipped"),
+            ),
+            # Never a field of its own on the mapping form: it follows from the
+            # fixation count (`measures.never_fixated`).
+            Measure(
+                "total_skip",
+                "Total skip rate",
+                TableKind.WORDS,
+                TOTAL_SKIP,
+                "",
+                is_rate=True,
+                short="Total skip",
+                name="Never fixated (0/1)",
             ),
             Measure(
                 "reg_in",
@@ -406,9 +427,12 @@ PARTICIPANT_CANDIDATES = (
     "participant_name",  # Tobii Pro Lab `Participant name` / Tobii Studio `ParticipantName`
     "recording_session_label",
     "reader_id",
-    "USER",  # Gazepoint
+    "user_id",
     "recording_name",  # Tobii Pro Lab — one recording per participant session
     "recording_id",  # Pupil Labs Neon
+    "subject_name",  # OGAMA
+    "uniform_id",  # MECO's popEye reports: a reader's id across labs
+    "subid",  # popEye
 )
 TRIAL_CANDIDATES = (
     "unique_trial_id",
@@ -424,6 +448,9 @@ TRIAL_CANDIDATES = (
     "presented_stimulus_name",  # Tobii Pro Lab
     "media_name",  # Tobii Studio `MediaName` / Gazepoint `MEDIA_NAME`
     "stimulus",  # SMI BeGaze
+    # A Pupil Cloud section is the part of a recording an enrichment covers,
+    # between its start and end events: the export's only trial-shaped key.
+    "section_id",
 )
 SCREEN_ID_CANDIDATES = ("screen_id", "part_id", "page_id", "screen", "page", "part")
 SCREEN_INDEX_CANDIDATES = (
@@ -461,6 +488,7 @@ FIX_WORD_ID_CANDIDATES = (
     "word_index",
     "word_idx",  # MultiplEYE word index (resets per page)
     "char_idx",  # MultiplEYE character index
+    "ianum",  # popEye
 )
 
 _TRIAL_HELP = (
@@ -575,7 +603,7 @@ _WORD_FIELDS = (
     # `screen_index` is not on the form, and the form does not carry it from the
     # proposal into the schema it returns. The *column* is still load-bearing:
     # `multipart.normalize_screen_identity` derives it from first appearance,
-    # and the public corpora in `datasets.py` stamp it straight onto the frames
+    # and the public corpora's loaders stamp it straight onto the frames
     # — neither goes through a mapping.
     Field(
         TableKind.WORDS,
@@ -603,11 +631,20 @@ _WORD_FIELDS = (
         ("word_id", "IA_ID", "ia_index", "word_index", "aoi", "word_idx", "char_idx"),
         Value.NUMBERED,
         "ID of each word (interest area): a number, or text such as w1. Fixations "
-        "are matched to words by it. A numeric ID sets the word order within a "
-        "trial; with text IDs, the table's row order does.",
+        "are matched by ID. Unless you map Word order, numeric IDs set the "
+        "order and text IDs follow the table's row order.",
         required="Word ID",
         holds="each word's ID",
         word_key=True,
+    ),
+    Field(
+        TableKind.WORDS,
+        "word_order",
+        "Word order",
+        ("word_order",),
+        Value.COUNT,
+        "Leave automatic to use numeric IDs when present. Choose Row order or a column of distinct whole numbers per screen to preserve mixed IDs as labels and set their positions separately.",
+        holds="each word's position in the passage",
     ),
     Field(
         TableKind.WORDS,
@@ -689,8 +726,7 @@ _WORD_FIELDS = (
 # (MCSpx)`; SMI BeGaze: `Position X [px]` / `Fixation Position X`; Pupil Labs
 # Neon: `fixation x [px]`. Gazepoint's FPOGX and Pupil Core's `norm_pos_x` are
 # screen *fractions* (0–1), not pixels — matched so the column is found, and
-# reported as fractions by `data.screen_fraction_issues`, which is as far as the
-# load can go without knowing the screen size.
+# scaled to the screen by `data.screen_fractions` at load.
 _FIX_FIELDS = (
     *_shared(TableKind.FIXATIONS),
     # Off the form, as in the Words table.
@@ -753,6 +789,8 @@ _FIX_FIELDS = (
             "fix_index",  # EyeGenBench's own harmonized column name
             "eye_movement_type_index",  # Tobii Pro Lab
             "FPOGID",  # Gazepoint
+            "count_in_trial",  # OGAMA
+            "fixid",  # popEye
         ),
         Value.NUMBERED,
         "Sequential fixation number within a trial. Defaults to row order.",
@@ -774,6 +812,8 @@ _FIX_FIELDS = (
             "start_timestamp",  # Pupil Labs Core `start_timestamp` / Neon `start timestamp [ns]`
             "recording_timestamp",  # Tobii Pro Lab `Recording timestamp [ms]` / Studio `RecordingTimestamp`
             "FPOGS",  # Gazepoint — seconds
+            "start_time",  # OGAMA `StartTime`
+            "start",  # popEye
         ),
         Value.TIME,
         "Fixation start time (ms), on one clock for the whole trial. Orders "
@@ -794,6 +834,7 @@ _FIX_FIELDS = (
             "eye_movement_event_duration",  # Tobii Pro Lab (current name)
             "gaze_event_duration",  # Tobii Pro Lab (older) / Tobii Studio `GazeEventDuration`
             "FPOGD",  # Gazepoint — seconds, not ms (`time_unit_ms` converts)
+            "dur",  # popEye
         ),
         Value.TIME,
         "Fixation length in milliseconds; sets marker size and the dwell-time heatmap."
@@ -815,6 +856,7 @@ _FIX_FIELDS = (
             "position_x",
             "fixation_position_x",
             "norm_pos_x",
+            "xs",  # popEye: as recorded (`xn` is after its drift correction)
         ),
         Value.PIXELS,
         "Horizontal fixation position in pixels. If your data has word IDs but no"
@@ -835,6 +877,7 @@ _FIX_FIELDS = (
             "position_y",
             "fixation_position_y",
             "norm_pos_y",
+            "ys",  # popEye
         ),
         Value.PIXELS,
         "Vertical fixation position in pixels. If your data has word IDs but no "
@@ -875,13 +918,36 @@ _FIX_FIELDS = (
         "the word box's left edge the fixation landed, in pixels.",
         holds="horizontal offsets within word boxes in pixels",
     ),
+    # Exports of gaze samples or of every eye event put saccades, blinks and
+    # samples in the same table as fixations. This field is on the form, and
+    # the import says what it left out, so a wrong pick is seen and undone.
+    Field(
+        TableKind.FIXATIONS,
+        "event_type",
+        "Event type",
+        (
+            "eye_movement_type",  # Tobii Pro Lab
+            "category",  # SMI BeGaze event statistics
+            "eyemovementtype",  # GazePlotter's segmented-duration CSV
+        ),
+        Value.TEXT,
+        "Optional, for a table that holds more than fixations: the column that "
+        "names each row's event. Only rows whose value is Fixation (or 0) are "
+        "read; with a Fixation ID mapped as well, the rows of one fixation (one "
+        "per gaze sample, with the same ID, duration and position) are read as "
+        "one fixation.",
+        holds="event names such as Fixation and Saccade",
+    ),
     # There is deliberately no noise-flag field: it would silently drop fixations
     # with no UI to undo it.
 )
 
 # Tobii Pro Lab `Gaze point X [DACS px]`, Tobii Studio `GazePointX`, Pupil Labs
-# Neon `gaze x [px]`, SMI raw IDF `L POR X [px]` (left eye first; the right eye
-# is the fallback when only it was recorded).
+# Neon `gaze x [px]`, SMI raw IDF `L POR X [px]`, EyeLink Data Viewer's sample
+# report `AVERAGE_GAZE_X` / `LEFT_GAZE_X` / `RIGHT_GAZE_X`. The binocular
+# average comes first, then the left eye, then the right; an empty column is
+# skipped (`Field.skip_empty`), so a monocular report, whose average and
+# unrecorded eye are all missing, maps the eye it recorded.
 _RAW_GAZE_FIELDS = (
     *_shared(TableKind.RAW_GAZE),
     Field(
@@ -911,8 +977,8 @@ _RAW_GAZE_FIELDS = (
         "Word ID",
         FIX_WORD_ID_CANDIDATES,
         Value.NUMBERED,
-        "Which word/AOI each gaze sample landed on, if your export has it. The app "
-        "does not assign gaze samples to words.",
+        "Which word/AOI each gaze sample landed on, if your export has it. A "
+        "chart by word number uses the word box each sample falls in instead.",
     ),
     Field(
         TableKind.RAW_GAZE,
@@ -925,19 +991,45 @@ _RAW_GAZE_FIELDS = (
         TableKind.RAW_GAZE,
         "x",
         "X coordinate",
-        ("x", "FPOGX", "gaze_x", "gaze_point_x", "l_por_x", "r_por_x"),
+        (
+            "x",
+            "FPOGX",
+            "gaze_x",
+            "gaze_point_x",
+            "average_gaze_x",
+            "l_por_x",
+            "left_gaze_x",
+            "r_por_x",
+            "right_gaze_x",
+        ),
         Value.PIXELS,
-        "Gaze pixel X at this timepoint.",
+        "Gaze pixel X at this timepoint. With a column for each eye and one for "
+        "their average, the average is proposed when it holds values, else the "
+        "eye that was recorded.",
         required="X",
+        skip_empty=True,
     ),
     Field(
         TableKind.RAW_GAZE,
         "y",
         "Y coordinate",
-        ("y", "FPOGY", "gaze_y", "gaze_point_y", "l_por_y", "r_por_y"),
+        (
+            "y",
+            "FPOGY",
+            "gaze_y",
+            "gaze_point_y",
+            "average_gaze_y",
+            "l_por_y",
+            "left_gaze_y",
+            "r_por_y",
+            "right_gaze_y",
+        ),
         Value.PIXELS,
-        "Gaze pixel Y at this timepoint.",
+        "Gaze pixel Y at this timepoint. With a column for each eye and one for "
+        "their average, the average is proposed when it holds values, else the "
+        "eye that was recorded.",
         required="Y",
+        skip_empty=True,
     ),
     Field(
         TableKind.RAW_GAZE,
@@ -1031,10 +1123,46 @@ UNIT_KEYS: Mapping[TableKind, frozenset[str]] = MappingProxyType(
 #: Every unit key of every table: mapping entries that name a unit, not a column.
 ALL_UNIT_KEYS = frozenset(key for keys in UNIT_KEYS.values() for key in keys)
 
+#: The mapping entry giving the screen, ``[width, height]`` in px, that X/Y
+#: positions recorded as fractions of the screen are scaled to. Stored with
+#: the mapping beside the columns, like a unit, so a saved dataset, a settings
+#: file and ``api.load_scanpath_data`` all read the positions alike.
+SCREEN_SIZE_KEY = "screen_size"
+#: The tables whose X/Y may be screen fractions: gaze positions, not boxes.
+SCREEN_SIZE_TABLES = frozenset({TableKind.FIXATIONS, TableKind.RAW_GAZE})
+#: The mapping entry listing the numbers a table writes for a missing value
+#: (``[-99]``), and the one that removes rows repeating an earlier one. How a
+#: table is cleaned before it is read (`table_cleaning`), stored with its
+#: mapping like a unit.
+MISSING_CODES_KEY = "missing_codes"
+DROP_REPEATED_KEY = "drop_repeated_rows"
+#: The mapping entries stating how a table's text file is written, where the
+#: file alone does not say (`text_files`): its encoding, its separator, and
+#: whether its first row holds the column names.
+ENCODING_KEY = "encoding"
+DELIMITER_KEY = "delimiter"
+HEADER_KEY = "first_row_names"
+TEXT_FORMAT_KEYS = (ENCODING_KEY, DELIMITER_KEY, HEADER_KEY)
+#: The settings every table's mapping can hold.
+TABLE_SETTING_KEYS = frozenset(
+    {MISSING_CODES_KEY, DROP_REPEATED_KEY, *TEXT_FORMAT_KEYS}
+)
+#: Mapping entries that set how columns are read rather than name a column.
+SETTING_KEYS = ALL_UNIT_KEYS | {SCREEN_SIZE_KEY} | TABLE_SETTING_KEYS
+
+
+# An explicit choice in the Words mapping, independent of the file's headers.
+ROW_WORD_ORDER = "@rows"
+
 
 def column_fields(schema: Mapping[str, Any]) -> dict[str, Any]:
-    """``schema`` without its declared units: the entries that name columns."""
-    return {k: v for k, v in schema.items() if k not in ALL_UNIT_KEYS}
+    """``schema`` without its settings (:data:`SETTING_KEYS`): the entries
+    that name columns."""
+    return {
+        k: v
+        for k, v in schema.items()
+        if k not in SETTING_KEYS and not (k == "word_order" and v == ROW_WORD_ORDER)
+    }
 
 
 #: The requirement a table meets with any one complete group of fields.
@@ -1070,6 +1198,7 @@ FORM_ORDER: Mapping[TableKind, tuple[str, ...]] = MappingProxyType(
             "trial",
             "screen_id",
             "word_id",
+            "word_order",
             "text",
             "text_id",
             "line",
@@ -1089,6 +1218,7 @@ FORM_ORDER: Mapping[TableKind, tuple[str, ...]] = MappingProxyType(
             "timestamp",
             "fixation_id",
             "screen_fixation_id",
+            "event_type",
             "text_id",
             "word_id",
             "landing_letter",

@@ -74,6 +74,7 @@
     "# Participants",
     "# Screens",
     "# Words",
+    "Mean word length (letters)",
     "Text"
    ],
    "data": [
@@ -82,6 +83,7 @@
      6,
      2,
      67,
+     3.9701492537,
      "[passage] The last ferry leaves the harbour at eleven. Most passengers sleep on the long wooden benches, but a few stand at the rail and watch the lights of the town grow small. By midnight the sea is dark and calm, and only the slow beat of the engine can be heard. [question] When does the last ferry leave the harbour? At eleven At midnight At dawn At noon"
     ],
     [
@@ -89,6 +91,7 @@
      6,
      2,
      67,
+     4.2537313433,
      "[passage] A small bakery in the old quarter keeps three beehives on its flat roof. The bees visit the parks and window boxes nearby, and in late summer the baker collects enough honey to sweeten a whole year of bread. Regular customers claim they can taste the lime trees. [question] Where does the bakery keep its beehives? On its roof In a park In the cellar Beside the river"
     ],
     [
@@ -96,6 +99,7 @@
      6,
      2,
      62,
+     4.5483870968,
      "[passage] When the old surveyor retired, he gave his hand-drawn maps to the village library. Children now borrow them to find forgotten paths through the woods. One map marks a spring that nobody could locate, until a dry summer revealed a ring of stones beside the stream. [question] Who drew the maps that the library lends? A surveyor A librarian The children A farmer"
     ],
     [
@@ -103,6 +107,7 @@
      6,
      2,
      43,
+     4.1860465116,
      "[passage] בכל בוקר יוצא הדייג הזקן אל הים לפני הזריחה. הוא בודק את הרשתות, שותה קפה שחור ומחכה לרוח. רק השחפים מלווים אותו מעל המים. כשהשמש עולה, הסירה כבר רחוקה מהחוף, והעיר עדיין ישנה. [question] מתי יוצא הדייג אל הים? לפני הזריחה בצהריים בערב בחצות"
     ]
    ],
@@ -110,6 +115,7 @@
     "# Participants": "int64",
     "# Screens": "int64",
     "# Words": "int64",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -1032,6 +1038,7 @@
     "Text ID",
     "# Screens",
     "# Words",
+    "Mean word length (letters)",
     "Text"
    ],
    "data": [
@@ -1039,30 +1046,35 @@
      "bees",
      2,
      67,
+     4.2537313433,
      "[passage] A small bakery in the old quarter keeps three beehives on its flat roof. The bees visit the parks and window boxes nearby, and in late summer the baker collects enough honey to sweeten a whole year of bread. Regular customers claim they can taste the lime trees. [question] Where does the bakery keep its beehives? On its roof In a park In the cellar Beside the river"
     ],
     [
      "ferry",
      2,
      67,
+     3.9701492537,
      "[passage] The last ferry leaves the harbour at eleven. Most passengers sleep on the long wooden benches, but a few stand at the rail and watch the lights of the town grow small. By midnight the sea is dark and calm, and only the slow beat of the engine can be heard. [question] When does the last ferry leave the harbour? At eleven At midnight At dawn At noon"
     ],
     [
      "fisherman",
      2,
      43,
+     4.1860465116,
      "[passage] בכל בוקר יוצא הדייג הזקן אל הים לפני הזריחה. הוא בודק את הרשתות, שותה קפה שחור ומחכה לרוח. רק השחפים מלווים אותו מעל המים. כשהשמש עולה, הסירה כבר רחוקה מהחוף, והעיר עדיין ישנה. [question] מתי יוצא הדייג אל הים? לפני הזריחה בצהריים בערב בחצות"
     ],
     [
      "maps",
      2,
      62,
+     4.5483870968,
      "[passage] When the old surveyor retired, he gave his hand-drawn maps to the village library. Children now borrow them to find forgotten paths through the woods. One map marks a spring that nobody could locate, until a dry summer revealed a ring of stones beside the stream. [question] Who drew the maps that the library lends? A surveyor A librarian The children A farmer"
     ]
    ],
    "dtypes": {
     "# Screens": "int64",
     "# Words": "int64",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -1100,6 +1112,7 @@
     "# Participants",
     "# Screens",
     "# Words",
+    "Mean word length (letters)",
     "Text"
    ],
    "data": [
@@ -1108,6 +1121,7 @@
      1,
      1,
      3,
+     4.3333333333,
      "Read this first"
     ],
     [
@@ -1115,6 +1129,7 @@
      1,
      1,
      2,
+     4.5,
      "Answer now"
     ]
    ],
@@ -1122,6 +1137,7 @@
     "# Participants": "int64",
     "# Screens": "int64",
     "# Words": "int64",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -1290,6 +1306,7 @@
     "Text ID",
     "# Screens",
     "# Words",
+    "Mean word length (letters)",
     "Text"
    ],
    "data": [
@@ -1297,18 +1314,21 @@
      "intro",
      1,
      3,
+     4.3333333333,
      "Read this first"
     ],
     [
      "question",
      1,
      2,
+     4.5,
      "Answer now"
     ]
    ],
    "dtypes": {
     "# Screens": "int64",
     "# Words": "int64",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -1354,6 +1374,7 @@
     "Text ID",
     "# Participants",
     "# Words",
+    "Mean word length (letters)",
     "Differs by reader",
     "Text"
    ],
@@ -1362,6 +1383,7 @@
      "a",
      3,
      3,
+     3.0,
      "2 versions",
      "[seen by p1 (t1), p2] The cat sat [seen by p1 (t2), p3] The dog sat down"
     ]
@@ -1370,6 +1392,7 @@
     "# Participants": "int64",
     "# Words": "int64",
     "Differs by reader": "str",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -1510,6 +1533,7 @@
    "columns": [
     "Text ID",
     "# Words",
+    "Mean word length (letters)",
     "Differs by reader",
     "Text"
    ],
@@ -1517,6 +1541,7 @@
     [
      "a",
      3,
+     3.0,
      "2 versions",
      "[seen by p1 (t1), p2] The cat sat [seen by p1 (t2), p3] The dog sat down"
     ]
@@ -1524,6 +1549,7 @@
    "dtypes": {
     "# Words": "int64",
     "Differs by reader": "str",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -1564,6 +1590,7 @@
     "# Participants",
     "# Screens",
     "# Words",
+    "Mean word length (letters)",
     "Differs by reader",
     "Text"
    ],
@@ -1573,6 +1600,7 @@
      2,
      2,
      4,
+     4.25,
      "s2 (2 versions)",
      "[s1 · passage] Hello world [s2 · question · seen by p1] Pick yes [s2 · question · seen by p2] Pick no"
     ]
@@ -1582,6 +1610,7 @@
     "# Screens": "int64",
     "# Words": "int64",
     "Differs by reader": "str",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -1694,6 +1723,7 @@
     "Unique Text ID",
     "# Screens",
     "# Words",
+    "Mean word length (letters)",
     "Differs by reader",
     "Text"
    ],
@@ -1703,6 +1733,7 @@
      "a-1",
      2,
      4,
+     4.25,
      "s2 (2 versions)",
      "[s1 · passage] Hello world [s2 · question · seen by p1] Pick yes [s2 · question · seen by p2] Pick no"
     ]
@@ -1711,6 +1742,7 @@
     "# Screens": "int64",
     "# Words": "int64",
     "Differs by reader": "str",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str",
     "Unique Text ID": "str"
@@ -1745,6 +1777,7 @@
     "Text ID",
     "# Participants",
     "# Words",
+    "Mean word length (letters)",
     "Text"
    ],
    "data": [
@@ -1752,12 +1785,14 @@
      "synthetic_2line_demo",
      1,
      6,
+     2.8333333333,
      "The cat sat on the mat"
     ]
    ],
    "dtypes": {
     "# Participants": "int64",
     "# Words": "int64",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -1877,17 +1912,20 @@
    "columns": [
     "Text ID",
     "# Words",
+    "Mean word length (letters)",
     "Text"
    ],
    "data": [
     [
      "synthetic_2line_demo",
      6,
+     2.8333333333,
      "The cat sat on the mat"
     ]
    ],
    "dtypes": {
     "# Words": "int64",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -1927,6 +1965,7 @@
     "Text ID",
     "# Participants",
     "# Words",
+    "Mean word length (letters)",
     "Text"
    ],
    "data": [
@@ -1934,12 +1973,14 @@
      "a",
      2,
      3,
+     3.6666666667,
      "One two three"
     ]
    ],
    "dtypes": {
     "# Participants": "int64",
     "# Words": "int64",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }
@@ -2062,17 +2103,20 @@
    "columns": [
     "Text ID",
     "# Words",
+    "Mean word length (letters)",
     "Text"
    ],
    "data": [
     [
      "a",
      3,
+     3.6666666667,
      "One two three"
     ]
    ],
    "dtypes": {
     "# Words": "int64",
+    "Mean word length (letters)": "float64",
     "Text": "str",
     "Text ID": "str"
    }

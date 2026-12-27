@@ -692,6 +692,8 @@ def test_build_studio_config_includes_provenance_and_round_trips():
         "trial_id": "t1",
         "fixation_window": None,
         "window_all_trials": False,
+        "selected_fixations": None,
+        "selected_words": None,
     }
     assert cfg["settings"]["color_by"] == "line"
     assert cfg["settings"]["heatmap_norm"] == "Log"

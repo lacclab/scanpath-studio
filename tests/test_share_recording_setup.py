@@ -76,6 +76,8 @@ STYLES_SENT = {
     "cmp1_fixclass_long_threshold_ms": 900,
     "cmp1_fixclass_oob_mode": "Hide",
     "cmp1_fixclass_blink_mode": "Highlight",
+    "cmp1_fixclass_flagged_mode": "Hide",
+    "cmp1_fixclass_tagged_mode": "Highlight",
     "cmp1_saccade_classes": ["forward", "regression"],
     # C's and D's styles, beside the `compare2` / `compare3` naming them.
     "cmp2_fix_color": "#118800",
@@ -117,6 +119,8 @@ STYLES_SENT = {
             (f"{side}_fixclass_long_threshold_ms", 700),
             (f"{side}_fixclass_oob_mode", "Highlight"),
             (f"{side}_fixclass_blink_mode", "Hide"),
+            (f"{side}_fixclass_flagged_mode", "Highlight"),
+            (f"{side}_fixclass_tagged_mode", "Hide"),
             (f"{side}_saccade_classes", ["regression"]),
         )
     },

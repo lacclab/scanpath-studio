@@ -35,6 +35,7 @@ from scanpath_studio.constants import (
     UPLOAD_CHOICE,
 )
 from scanpath_studio.data import FrameKey, compute_canvas_size, frame_fingerprint
+from scanpath_studio.data_source import current_dataset_token
 from scanpath_studio.dataset_registry import public_dataset_registry
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from scanpath_studio.figure_style import DEFAULT_FIGURE_SIZE
@@ -108,13 +109,26 @@ def manual_sample_canvas(source: str) -> tuple[int, int]:
     return canvas_size(words, layout)
 
 
+def declared_screen_provenance(data_choice: str | None) -> Provenance:
+    """How well a source's declared screen is known: ``MEASURED`` for a
+    recorded monitor, ``ASSUMED`` for a public corpus whose registry entry
+    gives only a canvas its data fits (``monitor_assumed``)."""
+    label = (
+        st.session_state.get("public_dataset_choice", "")
+        if data_choice == PUBLIC_DATASETS_CHOICE
+        else data_choice
+    )
+    spec = public_dataset_registry().get(label or "") or {}
+    return Provenance.ASSUMED if spec.get("monitor_assumed") else Provenance.MEASURED
+
+
 def _declared_monitor(data_choice: str | None) -> tuple[int, int] | None:
     """The presentation monitor a built-in or public source declares, or
     ``None`` when it declares none."""
     # OneStop local export + bundled demo share the same experimental setup,
-    # cited once at `datasets.ONESTOP_MONITOR`.
+    # cited once at `onestop.ONESTOP_MONITOR`.
     if data_choice in (ONESTOP_CHOICE, DEMO_CHOICE):
-        from .datasets import ONESTOP_MONITOR
+        from .onestop import ONESTOP_MONITOR
 
         return ONESTOP_MONITOR[0], ONESTOP_MONITOR[1]
     if data_choice == EXAMPLE_CHOICE:
@@ -299,15 +313,14 @@ def apply_dataset_values(
     """Write ``values`` (``global_*`` setup keys) onto the figure as dataset
     ``token``'s own, remembering what they replaced so leaving it puts that
     back (`restore_setup_override_stash`)."""
-    if st.session_state.get(SETUP_OVERRIDE_FOR_KEY) != token:
-        # The first override of a run of them keeps the pre-override state.
-        st.session_state.setdefault(
-            SETUP_OVERRIDE_RESTORE_KEY,
-            {key: None if key in skip else st.session_state.get(key) for key in values},
-        )
+    # An edit can fill in previously skipped measurements. Save each original
+    # value the first time the correction covers that particular setting.
+    originals = dict(st.session_state.get(SETUP_OVERRIDE_RESTORE_KEY) or {})
     for key, value in values.items():
+        originals.setdefault(key, None if key in skip else st.session_state.get(key))
         if key not in skip:
             st.session_state[key] = value
+    st.session_state[SETUP_OVERRIDE_RESTORE_KEY] = originals
     st.session_state[SETUP_OVERRIDE_FOR_KEY] = token
 
 
@@ -360,19 +373,24 @@ WIZARD_SETUP_BEFORE_KEY = "_wizard_setup_before"
 
 def remember_setup_before_wizard() -> None:
     """Note the figure's setup keys as ➕ Add dataset opens."""
-    st.session_state[WIZARD_SETUP_BEFORE_KEY] = {
-        key: st.session_state.get(key) for key in SETUP_OVERRIDE_SESSION_KEYS
-    }
+    if WIZARD_SETUP_BEFORE_KEY not in st.session_state:
+        st.session_state[WIZARD_SETUP_BEFORE_KEY] = {
+            key: st.session_state[key]
+            for key in SETUP_OVERRIDE_SESSION_KEYS
+            if key in st.session_state
+        }
 
 
 def restore_setup_before_wizard() -> None:
     """Put back the setup keys the add screen found (`remember_setup_before_wizard`)."""
     before = st.session_state.pop(WIZARD_SETUP_BEFORE_KEY, None)
-    for key, value in (before or {}).items():
-        if value is None:
-            st.session_state.pop(key, None)
+    if before is None:
+        return
+    for key in SETUP_OVERRIDE_SESSION_KEYS:
+        if key in before:
+            st.session_state[key] = before[key]
         else:
-            st.session_state[key] = value
+            st.session_state.pop(key, None)
 
 
 def save_dataset_setup_override(token: str, payload: dict[str, Any] | None) -> None:
@@ -414,9 +432,10 @@ def _declared_setup_snapshot(choice: str | None) -> SetupSnapshot | None:
     snapshot = capture_setup_snapshot(
         {
             # The corpus declares its presentation monitor, so the screen is
-            # measured. The physical size / viewing distance are *not* — no
-            # registry entry records them, so they stay honestly "assumed".
-            "screen": Provenance.MEASURED,
+            # measured (or assumed, where it declares only a canvas). The
+            # physical size / viewing distance are *not* — no registry entry
+            # records them, so they stay honestly "assumed".
+            "screen": declared_screen_provenance(choice),
             "geometry": Provenance.ASSUMED,
             "text": Provenance.MEASURED,
         }
@@ -488,7 +507,9 @@ def source_setup_snapshot(
         canvas_width=int(width),
         canvas_height=int(height),
         screen_provenance=(
-            Provenance.MEASURED if authoritative else Provenance.ESTIMATED
+            declared_screen_provenance(data_choice)
+            if authoritative
+            else Provenance.ESTIMATED
         ),
         geometry_provenance=Provenance.ASSUMED,
         text_provenance=Provenance.ASSUMED,
@@ -511,11 +532,7 @@ def active_setup_snapshot(
     which source they are describing — `url_state._build_share_query` is handed one —
     should pass it rather than re-reading session state.
     """
-    choice = (
-        data_choice
-        if data_choice is not None
-        else st.session_state.get("data_source_choice")
-    )
+    choice = data_choice if data_choice is not None else current_dataset_token()
     stored = (st.session_state.get("_datasets") or {}).get(choice)
     if isinstance(stored, dict) and isinstance(stored.get("setup"), dict):
         return SetupSnapshot.from_dict(stored["setup"], fallback=SetupSnapshot())
@@ -523,6 +540,9 @@ def active_setup_snapshot(
         return override
     if (declared := _declared_setup_snapshot(choice)) is not None:
         return declared
+    # An unfinished import owns its own setup, even with another dataset open.
+    if choice not in (None, UPLOAD_CHOICE):
+        return None
     payload = st.session_state.get("_wizard_setup_snapshot")
     if isinstance(payload, dict):
         return SetupSnapshot.from_dict(payload, fallback=SetupSnapshot())

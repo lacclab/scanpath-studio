@@ -111,10 +111,10 @@ def test_shared_renderer_receives_the_discovered_browser_path(monkeypatch):
     with export._figure_renderer(True) as render:
         assert render(_figure(), "png", 640, 480, 1) == b"rendered"
 
-    assert calls[0] == (
-        "start",
-        {"path": expected, "silence_warnings": True},
-    )
+    start, options = calls[0]
+    page = options.pop("page_generator")
+    assert (start, options) == ("start", {"path": expected, "silence_warnings": True})
+    assert any("no_ligatures.js" in str(script) for script in page._scripts)
     assert calls[-1][0] == "stop"
 
 

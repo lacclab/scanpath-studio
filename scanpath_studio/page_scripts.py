@@ -64,6 +64,7 @@ def always_on() -> tuple[PageScript, ...]:
         load("force_ltr_locale"),
         load("tooltip_owner"),
         load("iframe_click_closes_popover"),
+        load("popover_stays_closed"),
         load("a11y_names"),
         load("field_tip_placement"),
         load("trial_loading", cfg=loading.trial_loading_config()),

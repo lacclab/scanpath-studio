@@ -24,6 +24,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -368,7 +369,7 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
 
 
 def test_a_second_table_link_keeps_its_scroll_position(browser):
-    from scanpath_studio.app import _scroll_to_section_script
+    from scanpath_studio.html_embed import scroll_to_section_script
 
     with browser.new_context(viewport={"width": 390, "height": 844}) as context:
         page = context.new_page()
@@ -381,7 +382,7 @@ def test_a_second_table_link_keeps_its_scroll_position(browser):
             "<iframe hidden></iframe>"
         )
         frame = page.frames[1]
-        frame.set_content(_scroll_to_section_script("data_table_words"))
+        frame.set_content(scroll_to_section_script("data_table_words"))
         sync_api.expect(page.get_by_role("heading", name="Words")).to_be_in_viewport()
         page.get_by_role("link", name="Texts").click()
         page.clock.run_for(1500)
@@ -695,6 +696,177 @@ def test_grid_box_layout_and_undo(app_url, browser):
         sync_api.expect(detail).to_be_visible()
         sync_api.expect(number).to_be_hidden()
         assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def _ends_a_run(message: bytes | str) -> bool:
+    """Whether the server's message is the end of a script run."""
+    from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
+
+    return (
+        isinstance(message, bytes)
+        and ForwardMsg.FromString(message).WhichOneof("type") == "script_finished"
+    )
+
+
+class _HeldLine:
+    """A page's connection to the server, whose replies can be held back."""
+
+    def __init__(self, page) -> None:
+        self.page = page
+        self.held: list[bytes | str] = []
+        self.holding = False
+        self.socket = None
+        page.route_web_socket("**/_stcore/stream", self._relay)
+
+    def _relay(self, socket) -> None:
+        self.socket = socket
+        socket.connect_to_server().on_message(
+            lambda message: (
+                self.held.append(message) if self.holding else socket.send(message)
+            )
+        )
+
+    def wait_for_answer(self, runs: int = 1) -> None:
+        """Wait until the held replies include the end of ``runs`` script runs."""
+        for _ in range(300):
+            if sum(map(_ends_a_run, self.held)) >= runs:
+                return
+            self.page.wait_for_timeout(100)
+        pytest.fail("the server never answered")
+
+    def release(self) -> None:
+        """Let the replies through in order, and the page show each run before
+        the next one's. A reply that arrives meanwhile joins the end."""
+        while self.held:
+            message = self.held.pop(0)
+            self.socket.send(message)
+            if _ends_a_run(message):
+                self.page.wait_for_timeout(1000)
+        self.holding = False
+
+
+@pytest.fixture
+def held_line(app_url, browser):
+    page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    line = _HeldLine(page)
+    page.goto(f"{app_url}/?ui=full&source=demo")
+    _settle(page)
+    _dismiss_sample_invitation(page)
+    yield line
+    page.context.close()
+
+
+def test_a_menu_closed_before_the_server_answers_stays_closed(held_line):
+    """The reply to a menu's opening says "open", and here it arrives after the
+    menu was closed again: with Escape, a click outside and its own button."""
+    page = held_line.page
+    menu = page.locator(".st-key-plot_menu_fix button").first
+    body = page.locator('[data-testid="stPopoverBody"]')
+    for close in (
+        lambda: page.keyboard.press("Escape"),
+        lambda: page.locator('[data-testid="stMain"]').click(
+            position={"x": 5, "y": 300}
+        ),
+        menu.click,
+    ):
+        held_line.holding = True
+        menu.click()
+        body.wait_for()
+        held_line.wait_for_answer()
+        close()
+        body.wait_for(state="detached")
+        page.evaluate(
+            """() => {
+                window.menuSeen = false;
+                const look = () => {
+                    window.menuSeen ||= !!document.querySelector(
+                        '[data-testid="stPopoverBody"]');
+                    window.menuWatch = requestAnimationFrame(look);
+                };
+                look();
+            }"""
+        )
+        held_line.release()
+        _settle(page)
+        seen = page.evaluate(
+            "() => { cancelAnimationFrame(window.menuWatch); return menuSeen; }"
+        )
+        assert not seen
+        assert menu.get_attribute("aria-expanded") == "false"
+
+
+@pytest.mark.parametrize("drag_out", [False, True])
+def test_a_menu_opened_again_before_the_server_answers_stays_open(held_line, drag_out):
+    """The late replies say open, closed and open: the reader's last word. A
+    press inside the menu let go outside it does not close it."""
+    page = held_line.page
+    menu = page.locator(".st-key-plot_menu_fix button").first
+    held_line.holding = True
+    for runs, act in enumerate(
+        (menu.click, lambda: page.keyboard.press("Escape"), menu.click), start=1
+    ):
+        act()
+        held_line.wait_for_answer(runs)
+    if drag_out:
+        box = page.locator('[data-testid="stPopoverBody"]').bounding_box()
+        page.mouse.move(box["x"] + 8, box["y"] + 8)
+        page.mouse.down()
+        page.mouse.move(box["x"] - 60, box["y"] + 8)
+        page.mouse.up()
+    held_line.release()
+    _settle(page)
+    assert menu.get_attribute("aria-expanded") == "true"
+
+
+def test_a_menu_opened_after_another_stays_open(held_line):
+    """The late reply for the first menu neither closes the second one nor
+    brings the first one back."""
+    page = held_line.page
+    first = page.locator(".st-key-plot_menu_fix button").first
+    second = page.locator(".st-key-plot_menu_sac button").first
+    held_line.holding = True
+    first.click()
+    held_line.wait_for_answer()
+    second.click()
+    sync_api.expect(first).to_have_attribute("aria-expanded", "false")
+    held_line.release()
+    _settle(page)
+    assert first.get_attribute("aria-expanded") == "false"
+    assert second.get_attribute("aria-expanded") == "true"
+
+
+def test_a_menu_with_a_tooltip_opens_again_after_it_was_closed(simple_page):
+    """Such a menu is drawn with two copies of its button."""
+    page = simple_page
+    more = page.locator(".st-key-iconpop_more_picker button:visible").first
+    body = page.locator('[data-testid="stPopoverBody"]')
+    for open_menu in (more.click, lambda: more.press("Enter"), more.click):
+        open_menu()
+        body.wait_for()
+        _settle(page)
+        assert body.is_visible()
+        page.keyboard.press("Escape")
+        body.wait_for(state="detached")
+
+
+def test_the_finder_reopens_a_menu_it_closed(app_url, browser):
+    """Keeping a closed menu shut does not hold back the setting finder."""
+    page = _open(browser, f"{app_url}/?ui=full&source=demo")
+    try:
+        finder = page.get_by_role("combobox", name="Find a plot setting")
+        for typed, setting, menu in (
+            ("saccade color", "Saccade color, width and direction arrows", "sac"),
+            ("word box", "Word box outline, fill and opacity", "boxes"),
+            ("saccade color", "Saccade color, width and direction arrows", "sac"),
+        ):
+            finder.fill(typed)
+            page.get_by_role("option", name=setting).click()
+            _settle(page)
+            opened = page.locator(f".st-key-plot_menu_{menu} button").first
+            assert opened.get_attribute("aria-expanded") == "true"
+            assert page.locator('[data-testid="stPopoverBody"]:visible').count() == 1
     finally:
         page.context.close()
 
@@ -1830,14 +2002,15 @@ def test_upload_blocker_focuses_its_field_and_a_time_shows_its_conversions(
         field.fill("reading")
         page.get_by_role("option", name="reading", exact=True).click()
         blocker.wait_for(state="detached")
-        # A time column in seconds reads in milliseconds, shown as it maps.
+        # A time column in seconds says so under the field, with a value read
+        # in milliseconds, as it maps.
         duration = page.locator(
             ".st-key-col_map_fix_duration_cell input:not([type=hidden])"
         )
         duration.click()
         duration.fill("looking")
         page.get_by_role("option", name="looking [s]", exact=True).click()
-        page.get_by_text("0.12 → 120 ms, 0.245 → 245 ms", exact=False).wait_for()
+        page.get_by_text("In seconds, detected: 0.12 → 120 ms", exact=False).wait_for()
     finally:
         page.context.close()
 
@@ -1951,8 +2124,8 @@ def test_prepare_figure_picks_a_file_format_in_one_press(app_url, browser):
 
 
 def test_the_draw_canvas_says_what_comes_first(app_url, browser):
-    """Before there is a passage the canvas asks for one, and the clicking
-    hint waits for words to click on. Zoom is a row of buttons."""
+    """A blank page supports free drawing. Words and fixations each change
+    the guidance, and an empty path returns to Draw mode."""
     page = _open(browser, f"{app_url}/?ui=full")
     try:
         page.locator(".st-key-add_dataset_menu button").first.click()
@@ -1960,15 +2133,23 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
             "button", name="Draw a scanpath", exact=True
         ).click()
         _settle(page)
-        empty = page.get_by_text(
-            "Type or paste a passage above, or start from an example study reading."
-        )
+        empty = page.get_by_text("Click anywhere to place your first fixation")
         empty.wait_for()
-        assert not page.get_by_text("Click each landing point", exact=False).count()
+        canvas = page.locator(".authoring-canvas")
+        canvas.click(position={"x": 100, "y": 100})
+        page.get_by_text("1 fixation · 220 ms").wait_for()
+        assert not empty.is_visible()
+        page.get_by_role("button", name="Select & move").click()
+        page.get_by_role("button", name="Delete selected").click()
+        empty.wait_for()
+        # The app redraws the text field once it hears of the deletion.
+        _settle(page)
+        draw = page.get_by_role("button", name="Draw", exact=True)
+        assert draw.get_attribute("aria-pressed") == "true"
         page.get_by_label("Stimulus text").fill("The quick brown fox.")
         page.get_by_label("Stimulus text").press("Control+Enter")
         _settle(page)
-        page.get_by_text("Click each landing point", exact=False).wait_for()
+        page.get_by_text("Click a word to place your first fixation").wait_for()
         assert not empty.is_visible()
         zoom = page.get_by_role("group", name="Zoom")
         zoom.get_by_role("button", name="150%").click()
@@ -1984,6 +2165,8 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
         page.locator(".authoring-canvas .word-box").nth(2).click()
         _settle(page)
         page.locator(".authoring-canvas .fixation").first.wait_for()
+        target = page.get_by_role("combobox", name="Target word", exact=True)
+        assert target.input_value() == "3"
         page.get_by_label("Stimulus text").fill("")
         page.get_by_label("Stimulus text").press("Control+Enter")
         _settle(page)
@@ -1992,6 +2175,443 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
         assert not page.errors
     finally:
         page.context.close()
+
+
+def test_drawing_and_reassigning_a_fixation(app_url, browser):
+    """Place a visit by keyboard, edit its timing and change its target
+    independently of its position."""
+    page = _open(browser, f"{app_url}/?source=author")
+    try:
+        page.get_by_role("button", name="Try a sentence").click()
+        words = page.locator(".authoring-canvas .word-box")
+        words.first.press("ArrowRight")
+        sync_api.expect(words.nth(1)).to_be_focused()
+        page.keyboard.press("Enter")
+        marker = page.locator(".authoring-canvas .fixation.selected")
+        marker.wait_for()
+        sync_api.expect(words.nth(1)).to_be_focused()
+        x = marker.get_attribute("cx")
+        target = page.get_by_role("combobox", name="Target word", exact=True)
+        assert target.input_value() == "2"
+        target.select_option("1")
+        first_word = page.locator(".authoring-canvas .word-label").first.text_content()
+        sync_api.expect(marker).to_have_accessible_name(
+            f"1. {first_word} · 220 ms (ID 1)"
+        )
+        assert marker.get_attribute("cx") == x
+        duration = page.get_by_label("Duration (ms)", exact=True)
+        duration.fill("400")
+        duration.press("Tab")
+        page.get_by_text("1 fixation · 400 ms").wait_for()
+        page.get_by_role("button", name="Clear fixations").click()
+        page.get_by_text("0 fixations", exact=True).wait_for()
+        page.get_by_role("button", name="Undo", exact=True).click()
+        page.get_by_text("1 fixation · 400 ms").wait_for()
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+@pytest.fixture
+def drawing_page(app_url, browser):
+    """Start directly in Draw, with the second of two fixations selected."""
+    page = _open(browser, f"{app_url}/?source=author")
+    try:
+        page.get_by_role("button", name="Try a sentence").click()
+        canvas = page.locator(".authoring-canvas")
+        for index in range(2):
+            canvas.locator(".word-box").nth(index).click()
+            canvas.locator(f'.selected[data-fixation-id="{index + 1}"]').wait_for()
+        yield page
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_draw_canvas_fixation_menu_preserves_selection_until_a_pick(drawing_page):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    first = canvas.locator('.fixation[data-fixation-id="1"]')
+    menu = page.get_by_role("menu", name="Fixation 1 · 220 ms", exact=True)
+    for mode in ("Draw", "Select & move"):
+        page.get_by_role("button", name=mode, exact=True).click()
+        first.click(button="right")
+        menu.wait_for()
+        canvas.click(position={"x": 20, "y": 20})
+        menu.wait_for(state="hidden")
+        _settle(page)
+        assert canvas.locator(".fixation").count() == 2
+        assert canvas.locator(".selected").get_attribute("data-fixation-id") == "2"
+
+    first.press("Shift+F10")
+    menu.wait_for()
+    page.keyboard.press("Escape")
+    sync_api.expect(first).to_be_focused()
+    first.click(button="right")
+    menu.get_by_role("menuitem", name="Delete fixation", exact=True).click()
+    first.wait_for(state="detached")
+    page.get_by_role("button", name="Undo", exact=True).click()
+    first.wait_for()
+
+
+def test_draw_canvas_word_and_empty_space_menus(drawing_page):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    marker = canvas.locator('.fixation[data-fixation-id="2"]')
+    position = marker.get_attribute("cx"), marker.get_attribute("cy")
+    word = canvas.locator(".word-label").nth(2).text_content()
+    canvas.locator(".word-box").nth(2).click(button="right")
+    menu = page.get_by_role("menu", name=f"Word “{word}”", exact=True)
+    menu.get_by_role("menuitem", name="Set as target of fixation 2").click()
+    target = page.get_by_role("combobox", name="Target word", exact=True)
+    sync_api.expect(target).to_have_value("3")
+    assert (marker.get_attribute("cx"), marker.get_attribute("cy")) == position
+    assert canvas.locator(".assigned").get_attribute("data-word-id") == "3"
+
+    page.get_by_role("button", name="Select & move").click()
+    canvas.click(button="right", position={"x": 20, "y": 20})
+    menu = page.get_by_role("menu", name="Drawing area", exact=True)
+    menu.get_by_role("menuitem", name="Add fixation here").click()
+    canvas.locator('.selected[data-fixation-id="3"]').wait_for()
+    assert target.input_value() == ""
+
+
+def _marker_center(marker):
+    box = marker.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+@pytest.mark.parametrize("with_words", [False, True], ids=["blank", "word"])
+def test_draw_canvas_hold_and_drag_places_one_fixation_at_press(
+    app_url, browser, with_words
+):
+    page = _open(browser, f"{app_url}/?source=author")
+    try:
+        canvas = page.locator(".authoring-canvas")
+        words = canvas.locator(".word-box")
+        if with_words:
+            page.get_by_role("button", name="Try a sentence").click()
+            words.nth(2).wait_for()
+            x, y = _marker_center(words.first)
+            end_x, _ = _marker_center(words.nth(2))
+        else:
+            assert page.get_by_label("Stimulus text").input_value() == ""
+            box = canvas.bounding_box()
+            x, y = box["x"] + 140, box["y"] + 100
+            end_x = x + 60
+        x, y = round(x), round(y)
+        box = canvas.bounding_box()
+        pressed = x - box["x"], y - box["y"]
+        page.mouse.move(x, y)
+        page.mouse.down()
+        # Small hand movements during the hold should neither cancel nor move it.
+        page.mouse.move(x + 5, y)
+        preview = page.locator(".duration-popover strong")
+        sync_api.expect(preview).to_have_text("220 ms")
+        page.mouse.move(end_x, y, steps=6)
+        sync_api.expect(preview).not_to_have_text("220 ms")
+        adjusted = preview.inner_text().removesuffix(" ms")
+        assert float(adjusted) > 220
+        page.mouse.up()
+
+        sync_api.expect(page.locator(".duration")).to_have_value(adjusted)
+        marker = canvas.locator(".fixation")
+        sync_api.expect(marker).to_have_count(1)
+        box = canvas.bounding_box()
+        cx, cy = _marker_center(marker)
+        assert (cx - box["x"], cy - box["y"]) == pytest.approx(pressed, abs=1)
+        assert page.locator(".target").input_value() == ("1" if with_words else "")
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_draw_canvas_hold_on_existing_fixation_tolerates_drift(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=author")
+    try:
+        canvas = page.locator(".authoring-canvas")
+        canvas.click(position={"x": 160, "y": 100})
+        marker = canvas.locator('.fixation[data-fixation-id="1"]')
+        x, y = _marker_center(marker)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        # A little vertical drift before a horizontal drag should neither
+        # cancel the hold nor turn it into a vertical duration adjustment.
+        page.mouse.move(x, y + 5)
+        page.locator(".duration-popover").wait_for()
+        page.mouse.move(x + 50, y + 5, steps=25)
+        sync_api.expect(page.locator(".duration-popover strong")).to_have_text("320 ms")
+        page.mouse.up()
+        sync_api.expect(marker).to_have_accessible_name(
+            "1. No target word · 320 ms (ID 1)"
+        )
+        sync_api.expect(canvas.locator(".fixation")).to_have_count(1)
+        assert _marker_center(marker) == pytest.approx((x, y), abs=1)
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def _hold_by_touch(page, marker):
+    # Playwright's tap releases immediately. Send the press and release separately.
+    x, y = _marker_center(marker)
+    touch = page.context.new_cdp_session(page)
+    touch.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    touch.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
+    )
+    page.locator(".duration-popover").wait_for()
+    return touch
+
+
+def test_draw_canvas_touch_times_a_new_fixation_then_taps_again(drawing_page):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    x, y = _marker_center(canvas)
+    touch = _hold_by_touch(page, canvas)
+    touch.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchMove", "touchPoints": [{"x": x, "y": y + 50}]},
+    )
+    sync_api.expect(page.locator(".duration-popover strong")).to_have_text("120 ms")
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    sync_api.expect(page.locator(".duration")).to_have_value("120")
+    sync_api.expect(canvas.locator(".fixation")).to_have_count(3)
+    assert page.locator(".target").input_value() == ""
+    assert not page.get_by_role("menu").is_visible()
+    # A listener left over from the drag would swallow this ordinary tap.
+    touch.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchStart", "touchPoints": [{"x": x + 80, "y": y}]},
+    )
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    sync_api.expect(canvas.locator(".fixation")).to_have_count(4)
+    sync_api.expect(page.locator(".duration")).to_have_value("220")
+
+
+def test_draw_canvas_holding_a_marker_opens_its_menu_above_the_word(drawing_page):
+    page = drawing_page
+    page.get_by_role("button", name="Select & move").click()
+    first = page.locator('.fixation[data-fixation-id="1"]')
+    touch = _hold_by_touch(page, first)
+    menu = page.get_by_role("menu", name="Fixation 1 · 220 ms", exact=True)
+    assert not menu.is_visible()
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    menu.wait_for()
+    page.keyboard.press("Escape")
+    sync_api.expect(first).to_be_focused()
+    assert page.locator(".visits").input_value() == "2"
+
+
+@pytest.mark.parametrize("device", ["mouse", "touch", "touch-draw"])
+def test_draw_canvas_hold_and_drag_changes_only_duration(drawing_page, device):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    first = canvas.locator('.fixation[data-fixation-id="1"]')
+    position = first.get_attribute("cx"), first.get_attribute("cy")
+    indicator = page.locator(".duration-popover")
+    if device == "mouse":
+        # In Draw mode a hold on a marker must not add another visit.
+        x, y = _marker_center(first)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        indicator.wait_for()
+        sync_api.expect(indicator).to_contain_text("220 ms")
+        page.mouse.move(x + 60, y, steps=6)
+        sync_api.expect(indicator).not_to_contain_text("220 ms")
+        page.mouse.up()
+    else:
+        if device == "touch":
+            page.get_by_role("button", name="Select & move").click()
+        x, y = _marker_center(first)
+        touch = _hold_by_touch(page, first)
+        touch.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchMove", "touchPoints": [{"x": x, "y": y + 40}]},
+        )
+        touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    sync_api.expect(page.locator(".visits")).to_have_value("1")
+    duration = float(page.locator(".duration").input_value())
+    if device == "mouse":
+        assert duration > 220
+    else:
+        assert 0 < duration < 220
+    assert not indicator.is_visible()
+    assert not page.get_by_role("menu").is_visible()
+    assert canvas.locator(".fixation").count() == 2
+    assert page.locator(".target").input_value() == "1"
+    assert (first.get_attribute("cx"), first.get_attribute("cy")) == position
+    # One Undo must reverse the whole drag, including every intermediate step.
+    page.get_by_role("button", name="Undo", exact=True).click()
+    sync_api.expect(first).to_have_accessible_name(re.compile(r"220 ms \(ID 1\)"))
+    assert canvas.locator(".fixation").count() == 2
+
+
+def test_draw_canvas_escape_cancels_a_hold_and_immediate_drag_moves(drawing_page):
+    page = drawing_page
+    page.get_by_role("button", name="Select & move").click()
+    first = page.locator('.fixation[data-fixation-id="1"]')
+    x, y = _marker_center(first)
+    original_y = first.get_attribute("cy")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    indicator = page.locator(".duration-popover")
+    indicator.wait_for()
+    page.mouse.move(x + 60, y)
+    page.keyboard.press("Escape")
+    sync_api.expect(indicator).to_be_hidden()
+    page.mouse.up()
+    assert page.locator(".visits").input_value() == "2"
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + 48)
+    page.mouse.up()
+    sync_api.expect(page.locator(".visits")).to_have_value("1")
+    assert float(first.get_attribute("cy")) > float(original_y)
+    assert page.locator(".duration").input_value() == "220"
+    assert page.locator(".target").input_value() == "1"
+
+
+@pytest.mark.parametrize("delay_ms", [0, 150])
+def test_draw_canvas_download_immediately_after_a_duration_drag(drawing_page, delay_ms):
+    import json
+
+    page = drawing_page
+    second = page.locator('.fixation[data-fixation-id="2"]')
+    # Raw clicks at the button's place: a locator's click would wait until the
+    # button is ready, which a person does not.
+    button = page.get_by_role("button", name="Download draft (JSON)")
+    button.scroll_into_view_if_needed()
+    _next_frame(page)
+    target = _marker_center(button)
+    x, y = _marker_center(second)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.locator(".duration-popover").wait_for()
+    page.mouse.move(x - 50, y)
+    sync_api.expect(page.locator(".duration")).to_have_value("120")
+    page.mouse.up()
+    with page.expect_download() as download:
+        page.wait_for_timeout(delay_ms)
+        page.mouse.click(*target)
+    events = json.loads(download.value.path().read_text())["fixations"]
+    assert [e["duration_ms"] for e in events] == [220, 120]
+
+
+def test_draw_canvas_download_press_can_span_the_redraw(drawing_page):
+    """The button that took the press is the one still there on release."""
+    import json
+
+    page = drawing_page
+    button = page.get_by_role("button", name="Download draft (JSON)")
+    button.scroll_into_view_if_needed()
+    _next_frame(page)
+    target = _marker_center(button)
+    drawn = page.locator('[class*="st-key-author_draft_r"]')
+    before = drawn.get_attribute("class")
+    assert before is not None
+    x, y = _marker_center(page.locator('.fixation[data-fixation-id="2"]'))
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.locator(".duration-popover").wait_for()
+    page.mouse.move(x - 50, y)
+    page.mouse.up()
+    page.mouse.move(*target)
+    page.mouse.down()
+    sync_api.expect(drawn).not_to_have_class(before)
+    with page.expect_download() as download:
+        page.mouse.up()
+    events = json.loads(download.value.path().read_text())["fixations"]
+    assert [e["duration_ms"] for e in events] == [220, 120]
+
+
+def test_draw_canvas_quick_swipe_in_draw_pans_from_a_marker(drawing_page):
+    page = drawing_page
+    page.get_by_role("button", name="200%", exact=True).click()
+    second = page.locator('.fixation[data-fixation-id="2"]')
+    x, y = _marker_center(second)
+    touch = page.context.new_cdp_session(page)
+    touch.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+    for kind, delta in [("touchStart", 0), ("touchMove", 65), ("touchMove", 100)]:
+        touch.send(
+            "Input.dispatchTouchEvent",
+            {"type": kind, "touchPoints": [{"x": x - delta, "y": y}]},
+        )
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    view = page.get_by_role("region", name="Drawing area")
+    page.wait_for_function("el => el.scrollLeft > 0", arg=view.element_handle())
+    assert page.locator(".authoring-canvas .fixation").count() == 2
+    assert page.locator(".duration").input_value() == "220"
+
+
+def test_draw_tables_inspect_before_assigning_and_link_back_to_the_marker(drawing_page):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    selected = canvas.locator(".fixation.selected")
+    target = page.get_by_role("combobox", name="Target word", exact=True)
+    fixations = page.get_by_role("tab", name="Fixations", exact=True)
+    fixations.click()
+    grid = page.locator(".st-key-author_fixations_table")
+    grid.wait_for()
+    # The grid draws its cells on a canvas. Click the first target word,
+    # one row below the header, away from the selection checkbox.
+    grid.click(position={"x": 120, "y": 52})
+    sync_api.expect(selected).to_have_attribute("data-fixation-id", "1")
+    position = selected.get_attribute("cx"), selected.get_attribute("cy")
+    word = canvas.locator(".word-box").nth(1)
+    word.press("Enter")
+    assign = page.get_by_role("button", name="Assign to fixation 1", exact=True)
+    assign.wait_for()
+    sync_api.expect(canvas.locator(".fixation.inspected")).to_have_count(1)
+    assert selected.get_attribute("data-fixation-id") == "1"
+    assert target.input_value() == "1"
+    assign.click()
+    sync_api.expect(target).to_have_value("2")
+    assert (selected.get_attribute("cx"), selected.get_attribute("cy")) == position
+    word.press("Enter")
+    sync_api.expect(canvas.locator(".fixation.inspected")).to_have_count(2)
+    page.get_by_role("tabpanel", name="Words").get_by_role(
+        "button", name="2", exact=True
+    ).click()
+    sync_api.expect(selected).to_have_attribute("data-fixation-id", "2")
+    sync_api.expect(fixations).to_have_attribute("aria-selected", "true")
+
+
+def test_draw_canvas_loading_a_reading_starts_in_select_mode(drawing_page):
+    page = drawing_page
+    page.get_by_text("Start from an Example study reading", exact=True).click()
+    page.get_by_role("button", name="Use this reading").click()
+    edit = page.get_by_role("button", name="Select & move")
+    sync_api.expect(edit).to_have_attribute("aria-pressed", "true")
+    canvas = page.locator(".authoring-canvas")
+    count = canvas.locator(".fixation").count()
+    assert count > 2
+    # A late fixation should bring its row into view in the adjacent table.
+    canvas.locator(".fixation").last.press("Enter")
+    grid = page.locator(".st-key-author_fixations_table .dvn-scroller")
+    grid.wait_for()
+    page.wait_for_function(
+        "grid => grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 35",
+        arg=grid.element_handle(),
+    )
+    first = canvas.locator(".fixation").first
+    first_id = first.get_attribute("data-fixation-id")
+    first.click()
+    sync_api.expect(canvas.locator(".selected")).to_have_attribute(
+        "data-fixation-id", first_id
+    )
+    page.wait_for_function("grid => grid.scrollTop === 0", arg=grid.element_handle())
+    assert canvas.locator(".fixation").count() == count
+    layers = page.get_by_role("button", name="Layers", exact=True)
+    layers.click()
+    page.get_by_role("menuitemcheckbox", name="Saccades").click()
+    assert not canvas.locator(".path").is_visible()
+    layers.click()
+    sync_api.expect(layers).to_have_attribute("aria-expanded", "true")
+    layers.click()
+    sync_api.expect(layers).to_have_attribute("aria-expanded", "false")
 
 
 def test_a_subtab_switch_keeps_the_tab_bar_in_place(app_url, browser):
@@ -2153,6 +2773,9 @@ def test_fixation_click_selects_the_matching_table_row(app_url, browser):
         page.locator(".st-key-data_panel_grid").wait_for()
         for index in (6, 2):
             frame = _plot_frame(page, "single")
+            # The table's link looks for a newly drawn figure on a timer, and
+            # draws its layer once it listens there: a click before is lost.
+            frame.locator("g.sps-data-link").wait_for(state="attached", timeout=30000)
             uid = frame.evaluate(
                 """document.getElementById('truescale-single')._fullData.find(t => t.name === 'Fixations').uid"""
             )
@@ -2164,3 +2787,317 @@ def test_fixation_click_selects_the_matching_table_row(app_url, browser):
         assert page.errors == []
     finally:
         page.context.close()
+
+
+@pytest.mark.parametrize(
+    ("symbol", "style", "redact"),
+    [
+        ("circle-open", "Shade box", False),
+        ("star", "Underline", False),
+        ("square-open", "Mark border", False),
+        ("triangle-up-open", "Mark text", False),
+        ("x", "Mark text", True),
+    ],
+)
+def test_the_browser_saves_the_marks_the_builder_draws(
+    app_url, browser, symbol, style, redact
+):
+    """The figure the browser saves or copies has the marks of the one the
+    Python side writes, for each kind of mark."""
+    from scanpath_studio import api
+    from scanpath_studio.synthetic import load_synthetic_data
+
+    picked = {
+        "selected_fixations": ["2", "7"],
+        "selected_words": ["2", "4"],
+        "selected_fixation_symbol": symbol,
+        "selected_word_style": style,
+    }
+    drawn = api.plot_scanpath(*load_synthetic_data(), **picked, redact_text=redact)
+    traces = [t for t in drawn.data if t.name == "Selected"]
+    labels = next(
+        t for t in drawn.data if (t.meta or {}).get("scanpath_role") == "word"
+    )
+    link = "&".join(
+        f"{name}={value if isinstance(value, str) else ','.join(value)}"
+        for name, value in picked.items()
+    )
+    link += f"&redact_text={int(redact)}"
+    page = _open(browser, f"{app_url}/?ui=full&source=synthetic&animate=0&{link}")
+    try:
+        frame = _plot_frame(page, "single")
+        frame.locator("g.sps-data-link > *").first.wait_for(
+            state="attached", timeout=30000
+        )
+        saved = frame.evaluate(
+            """() => {
+              const gd = document.getElementById('truescale-single');
+              const { data, layout } = parent.__spsDataLink.marked(gd);
+              const label = data.find((t) => t.meta && t.meta.scanpath_role === 'word');
+              return {
+                traces: data.filter((t) => t.name === 'Selected'),
+                shapes: layout.shapes.slice((gd.layout.shapes || []).length),
+                color: (label.textfont || {}).color,
+              };
+            }"""
+        )
+        assert page.errors == []
+    finally:
+        page.context.close()
+    assert len(saved["traces"]) == len(traces) > 0
+    for ours, theirs in zip(saved["traces"], traces, strict=True):
+        assert ours["x"] == pytest.approx(list(theirs.x))
+        assert ours["y"] == pytest.approx(list(theirs.y))
+        marker = theirs.marker
+        assert ours["marker"]["symbol"] == marker.symbol
+        assert ours["marker"]["color"] == marker.color
+        assert ours["marker"]["line"] == marker.line.to_plotly_json()
+        sizes = marker.size if isinstance(marker.size, tuple) else [marker.size] * 2
+        assert ours["marker"]["size"] == pytest.approx(list(sizes), abs=0.02)
+    if style == "Mark text" and not redact:
+        assert saved["shapes"] == []
+        assert saved["color"] == list(labels.textfont.color)
+        return
+    boxes = [s.to_plotly_json() for s in drawn.layout.shapes]
+    marks = [
+        {k: v for k, v in box.items() if k not in ("name", "xref", "yref")}
+        for box in boxes
+        if box["line"]["width"] in (2.5, 3, 5)
+    ]
+    assert saved["shapes"] == marks != []
+
+
+def test_the_export_button_saves_the_selection_unless_it_is_left_out(app_url, browser):
+    page = _open(
+        browser,
+        f"{app_url}/?ui=full&source=synthetic&animate=0&selected_fixations=2,7"
+        "&selected_fixation_color=%23ffc400",
+    )
+
+    def saved() -> str:
+        button = page.locator(".sps-image-download")
+        button.wait_for(timeout=30000)
+        with page.expect_download() as download:
+            button.click()
+        return download.value.path().read_text(encoding="utf-8")
+
+    try:
+        _plot_frame(page, "single").locator("g.sps-data-link > *").first.wait_for(
+            state="attached", timeout=30000
+        )
+        page.get_by_role("tab", name=re.compile("Export")).click()
+        _settle(page)
+        page.get_by_role("radio", name="SVG", exact=True).click(force=True)
+        _settle(page)
+        assert "rgb(255, 196, 0)" in saved()
+        page.get_by_text("Include the selection", exact=True).click()
+        _settle(page)
+        assert "rgb(255, 196, 0)" not in saved()
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_marked_words_get_their_color_back_as_they_are_deselected(app_url, browser):
+    """Words marked by text color are the figure's own text, tinted: closing the
+    panel keeps them marked, and taking one out restores it."""
+    page = _open(
+        browser,
+        f"{app_url}/?ui=full&source=synthetic&animate=0&data_panel=aois"
+        "&selected_word_style=Mark text&selected_word_color=%23009e73",
+    )
+
+    def expect_tinted(count: int) -> None:
+        text = _plot_frame(page, "single").locator(
+            ".scatterlayer text[style*='rgb(0, 158, 115)']"
+        )
+        sync_api.expect(text).to_have_count(count, timeout=30000)
+
+    toggle = page.locator(".st-key-data_panel_toggle button").first
+    try:
+        frame = _plot_frame(page, "single")
+        frame.locator("g.sps-data-link").wait_for(state="attached", timeout=30000)
+        frame.locator(".scatterlayer text").nth(1).click(force=True)
+        expect_tinted(1)
+        _settle(page)
+        toggle.click()
+        _settle(page)
+        expect_tinted(1)
+        words = _plot_frame(page, "single").locator(".scatterlayer text")
+        words.nth(1).click(force=True, modifiers=["Control"])
+        expect_tinted(0)
+        _settle(page)
+        expect_tinted(0)
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_modifier_click_adds_to_the_selection_and_takes_out(app_url, browser):
+    """Cmd/Ctrl+click opens a closed panel, then adds and removes one at a time."""
+    page = _open(browser, f"{app_url}/?ui=full&source=synthetic&animate=0")
+
+    def click(index: int, modifier: str | None = "Control") -> None:
+        frame = _plot_frame(page, "single")
+        frame.locator("g.sps-data-link").wait_for(state="attached", timeout=30000)
+        uid = frame.evaluate(
+            """document.getElementById('truescale-single')._fullData.find(t => t.name === 'Fixations').uid"""
+        )
+        frame.locator(f".trace{uid} .point").nth(index).click(
+            force=True, modifiers=[modifier] if modifier else []
+        )
+
+    def expect_rings(count: int) -> None:
+        # Each selected fixation is ringed twice: a dark halo under a yellow line.
+        rings = _plot_frame(page, "single").locator("g.sps-data-link circle")
+        sync_api.expect(rings).to_have_count(2 * count, timeout=30000)
+
+    panel = page.locator(".st-key-data_panel")
+    try:
+        click(6)
+        sync_api.expect(panel.get_by_text("Fixation 7", exact=True)).to_be_visible(
+            timeout=30000
+        )
+        _settle(page)
+        # No wait between these two: the second adds to the first even though
+        # the app has not answered it yet.
+        click(2)
+        click(5, "Meta")
+        sync_api.expect(panel.get_by_text("3 fixations", exact=True)).to_be_visible(
+            timeout=30000
+        )
+        _settle(page)
+        expect_rings(3)
+        click(2)
+        sync_api.expect(panel.get_by_text("2 fixations", exact=True)).to_be_visible(
+            timeout=30000
+        )
+        _settle(page)
+        expect_rings(2)
+        click(0, None)
+        sync_api.expect(panel.get_by_text("Fixation 1", exact=True)).to_be_visible(
+            timeout=30000
+        )
+        _settle(page)
+        expect_rings(1)
+        # A closed panel keeps the selection marked, and the next one adds to it.
+        page.locator(".st-key-data_panel_toggle button").first.click()
+        _settle(page)
+        expect_rings(1)
+        click(6)
+        sync_api.expect(panel.get_by_text("2 fixations", exact=True)).to_be_visible(
+            timeout=30000
+        )
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def _link_picks(browser, steps: str) -> Any:
+    """What ``steps`` returns or, without a return, the rows each pick reported,
+    as the data link's own script runs over three fixations, at x 20, 60 and
+    100."""
+    from scanpath_studio.data_panel import _LINK_JS
+
+    context = browser.new_context()
+    page = context.new_page()
+    try:
+        page.set_content("<iframe srcdoc=\"<div id='plot'></div>\"></iframe>")
+        page.frame_locator("iframe").locator("#plot").wait_for(state="attached")
+        return page.evaluate(
+            """async ([source, steps]) => {
+              const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+              const link = (await import(url)).default;
+              const inner = document.querySelector('iframe').contentDocument;
+              const gd = inner.getElementById('plot');
+              gd.innerHTML = '<svg class="main-svg"></svg>';
+              gd.style.cssText = 'position:absolute;left:0;top:0;width:200px;height:100px';
+              const axis = (length) => ({ _offset: 0, _length: length, d2p: Number, p2d: Number });
+              gd._fullLayout = { width: 200, xaxis: axis(200), yaxis: axis(100) };
+              gd._fullData = [{
+                visible: true, xaxis: 'x', yaxis: 'y', x: [20, 60, 100], y: [50, 50, 50],
+                marker: { size: 10 }, meta: { publication_event: ['1', '2', '3'] },
+              }];
+              const handlers = {};
+              gd.on = (name, handler) => { handlers[name] = handler; };
+              gd.removeListener = () => {};
+              const picks = [];
+              const run = (selected, pick_nonce, {
+                open = true, other = [], parentElement = document.body,
+              } = {}) => link({
+                data: { plot_id: 'plot', table: 'Fixations', open, orders: ['1', '2', '3'], selected, pick_nonce,
+                        style: { shape: 'circle-open', color: '#FFC400' }, ring_scales: { 'circle-open': 1 },
+                        boxes: [], menu_boxes: [[10, 40, 30, 60], [50, 40, 70, 60]], spatial: true,
+                        include: true, other: { table: 'AOIs', selected: other, style: { shape: 'Mark border', color: '#FFC400' } } },
+                parentElement, setTriggerValue: (_, value) => picks.push(value),
+              });
+              const click = (x) => {
+                for (const type of ['mousedown', 'mouseup']) {
+                  gd.dispatchEvent(new inner.defaultView.MouseEvent(type, {
+                    bubbles: true, button: 0, clientX: x, clientY: 50, metaKey: true,
+                  }));
+                }
+              };
+              const box = (from, to) => handlers.plotly_selected(
+                { points: [], range: { x: [from, to], y: [0, 100] } });
+              const rings = () => gd.querySelectorAll('g.sps-data-link circle, g.sps-data-link rect').length;
+              const result = new Function('run', 'click', 'box', 'rings', 'picks', steps)(
+                run, click, box, rings, picks);
+              return result === undefined ? picks.map((pick) => pick.rows) : result;
+            }""",
+            [_LINK_JS, steps],
+        )
+    finally:
+        context.close()
+
+
+def test_quick_modifier_clicks_survive_a_run_that_knows_only_the_first(browser):
+    """A run answering an earlier pick does not undo the ones after it."""
+    picks = _link_picks(
+        browser,
+        """run([], null); click(100); click(20);
+        run([2], picks[0].nonce); click(60);
+        run([1], picks[2].nonce); click(100);""",
+    )
+    # Rows come in table order. Once a run answers the latest pick, its own
+    # selection (here changed in the table meanwhile) is the one added to.
+    assert picks == [[2], [0, 2], [0, 1, 2], [1, 2]]
+
+
+def test_a_link_drawn_anew_keeps_its_marks_as_the_old_one_goes(browser):
+    """Streamlit can mount the next link before it unmounts the last one, whose
+    cleanup must leave the new one's marks and handlers alone."""
+    marks, picks = _link_picks(
+        browser,
+        """const stop = run([0], null);
+        run([0], null, { parentElement: document.createElement('div') });
+        stop();
+        const kept = rings();
+        click(100);
+        return [[kept, rings()], picks.map((pick) => pick.rows)];""",
+    )
+    # Each selected fixation is ringed twice.
+    assert marks == [2, 4]
+    assert picks == [[0, 2]]
+
+
+def test_a_link_drawn_anew_adds_to_a_pick_no_run_has_answered(browser):
+    picks = _link_picks(
+        browser,
+        """run([], null); click(100);
+        run([], null, { parentElement: document.createElement('div') });
+        click(20);""",
+    )
+    assert picks == [[2], [0, 2]]
+
+
+@pytest.mark.parametrize("panel", ["true", "false"])
+def test_the_whole_selection_is_marked_and_picked_from(browser, panel):
+    """Panel open or closed, the figure marks both tables' rows, a click takes
+    one out, and a shape around nothing clears them."""
+    run = f"run([0], null, {{ open: {panel}, other: [0, 1] }});"
+    # Each item is outlined twice: a dark halo under its own color.
+    assert _link_picks(browser, f"{run} return rings();") == 6
+    assert _link_picks(browser, f"{run} click(20);") == [[]]
+    assert _link_picks(browser, f"{run} click(100);") == [[0, 2]]
+    assert _link_picks(browser, f"{run} box(150, 190);") == [[]]

@@ -450,7 +450,8 @@ def _bulk(combos, words, fixations, settings, **options):
 def test_the_bundle_cites_the_software_and_its_corpus(
     minimal_combos, minimal_words, minimal_fixations, base_settings, dataset, corpus
 ):
-    from scanpath_studio.citation import CORPORA, cite, software_apa
+    from scanpath_studio.citation import cite, software_apa
+    from scanpath_studio.corpora import CITATIONS
 
     zf = _bulk(
         minimal_combos,
@@ -465,7 +466,7 @@ def test_the_bundle_cites_the_software_and_its_corpus(
     assert software_apa() in cited
     assert ("OneStop" in cited) == (corpus == "onestop")
     if corpus:
-        assert CORPORA[corpus].apa() in cited
+        assert CITATIONS[corpus].apa() in cited
     assert zf.read("CITATION.bib").decode() == cite("bibtex", corpus) + "\n"
     assert "CITATION.bib,citation" in zf.read("index.csv").decode()
 
@@ -1832,7 +1833,13 @@ def test_handoff_plan_matches_collision_paths_and_discloses_stimulus_text(
             )
         },
         annotation_records=[
-            {"participant_id": "p1", "trial_id": "t2", "note": "review"}
+            {
+                "participant_id": "p1",
+                "trial_id": "t2",
+                "note": "review",
+                "fixations": [{"fixation_id": 1, "flagged": True}],
+                "words": [{"word_id": 1, "tags": ["rare"]}],
+            }
         ],
     )
     planned = bundle_contents(request, options)
@@ -1844,6 +1851,7 @@ def test_handoff_plan_matches_collision_paths_and_discloses_stimulus_text(
                 assert row["Table columns"] == ", ".join(
                     pd.read_csv(archive.open(row["Path"])).columns
                 )
+        assert "annotation_flagged" in pd.read_csv(archive.open("measures-2.csv"))
         assert pd.read_csv(archive.open("measures-2.csv"))["text"].tolist() == [
             "Juniper",
             "Juniper",
@@ -2320,6 +2328,11 @@ def test_uploaded_study_references_are_carried_through_a_comparison_bundle(
     assert "Second dataset in the on-screen comparison: Repeat study" in readme
     state["single_compare_toggle"] = False
     assert len(dataset_credit.references(state)) == 1
+
+    # A built-in's token names the user's dataset when they have one under it.
+    named = {"data_source_choice": "Bundled demo"}
+    assert [ref["corpus"] for ref in dataset_credit.references(named)] == ["onestop"]
+    assert dataset_credit.references({**named, "_datasets": {"Bundled demo": {}}}) == []
     dataset_credit.save_credit(state, "upload-token-1", {})
     assert dataset_credit.references(state) == []
 
@@ -2569,3 +2582,44 @@ def test_a_text_scope_covers_nothing_when_text_ids_are_only_trial_ids():
     assert len(scoped_trials(combos, OneText("t1"))) == 1
     unmapped = combos.assign(**{TEXT_ID_MAPPED: False})
     assert scoped_trials(unmapped, OneText("t1")).empty
+
+
+def test_a_bundle_marks_only_the_reading_the_items_are_in(
+    minimal_combos, minimal_words, minimal_fixations, base_settings
+):
+    pid, tid = minimal_combos.iloc[0][["participant_id", "trial_id"]]
+    content, progress = bulk_export(
+        ExportRequest(
+            minimal_combos,
+            minimal_words,
+            minimal_fixations,
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings=base_settings
+            | {
+                "selected_fixations": ["1"],
+                "picked_items_reading": (str(pid), str(tid), None),
+            },
+        ),
+        ExportOptions(include_png=False, include_svg=False, include_html=True),
+    )
+    assert progress.errors == []
+    with zipfile.ZipFile(io.BytesIO(content)) as bundle:
+        names = bundle.namelist()
+        saved = {
+            name.rsplit("/", 1)[0]: json.loads(bundle.read(name))["selection"]
+            for name in names
+            if name.endswith("plot_config.json")
+        }
+        drawn = {
+            name.rsplit("/", 1)[0]
+            for name in names
+            if name.endswith(".html") and b'"name":"Selected"' in bundle.read(name)
+        }
+    marked = {where for where, view in saved.items() if view["selected_fixations"]}
+    assert len(saved) == len(minimal_combos) > len(marked) == 1
+    assert drawn == marked

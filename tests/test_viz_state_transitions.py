@@ -191,8 +191,11 @@ def test_view_mode_settings_neither_drift_nor_change_with_a_tile(monkeypatch):
     assert all(controls._is_view_mode_key(key) for key in viewing)
     store.update(viewing)
     assert controls._active_quick_view() == "scanpath"
+    # A hand edit, so Custom has a figure of its own to bring back.
+    store["global_fixation_opacity"] = 0.42
+    assert controls._active_quick_view() == "custom"
 
-    current = "scanpath"
+    current = "custom"
     for tile in ("heatmap", "illustration", "gaze_over_time", "custom", "scanpath"):
         controls._choose_plot_view(tile, current)
         assert controls._active_quick_view() == tile

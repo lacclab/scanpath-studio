@@ -6,6 +6,7 @@ Compare reads the same dataset without drawing controls or starting a download.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,13 +27,15 @@ from .constants import (
     PUBLIC_DATASETS_CHOICE,
     SYNTHETIC_CHOICE,
     UPLOAD_CHOICE,
-    onestop_regime_for_choice,
 )
+from .corpora import find_dataset
+from .corpus_spec import PublicCorpus, PublicDataset
 from .data import (
     adopt_source,
     assign_derived,
     empty_fixations_frame,
     empty_words_frame,
+    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     load_example_data,
@@ -46,9 +49,11 @@ from .data import (
 )
 from .experimental_setup import Provenance, SetupSnapshot
 from .session_keys import (
+    COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     SAME_DATASET,
+    compare_extra_key,
 )
 
 Frames = tuple[pd.DataFrame, pd.DataFrame]
@@ -94,22 +99,39 @@ class Public:
 
     def load(self, root: str) -> Frames:
         """Read the corpus without rendering or downloading."""
-        from . import datasets
+        corpus, dataset = self.found()
+        return corpus.raw_frames(root, dataset)
 
-        if regime := onestop_regime_for_choice(self.label):
-            return datasets.onestop_raw_frames(
-                root,
-                regime=regime,
-                parts=datasets.onestop_regime_parts(regime),
-                variant="public",
-            )
-        return datasets.potec_raw_frames(root)
+    def found(self) -> tuple[PublicCorpus, PublicDataset]:
+        """The corpus and its dataset the label names."""
+        if (found := find_dataset(self.label)) is None:
+            raise ValueError(f"{self.label!r} is not a public dataset.")
+        return found
 
 
-@st.cache_data(show_spinner=False)
+def _own_views(words: pd.DataFrame, fixations: pd.DataFrame) -> Frames:
+    """A caller's own frames over the shared tables' buffers.
+
+    Copy-on-write keeps a write to either out of the shared table, and each
+    carries its own `stamp_source` label for `adopt_source` to take off."""
+    return words.copy(deep=False), fixations.copy(deep=False)
+
+
+@st.cache_resource(show_spinner=False)
+def _shared_public_frames(source: Public, root: str) -> Frames:
+    """The one raw copy of a public corpus, private to `editable_public_frames`.
+
+    A resource, not `st.cache_data`: that unpickles the whole corpus on every
+    rerun, and its entry can be larger than ``server.maxCacheDataSize``, where
+    the next cached value evicts it and the next rerun reads the files again.
+    It has no entry limit: the built-in datasets are few, and an evicted one
+    that a session still shows would be read again on every rerun."""
+    return stamp_source(source.load(root))
+
+
 def editable_public_frames(source: Public, root: str) -> Frames:
     """Raw tables for the main view's mapping editor. Compare caches its normalized tables."""
-    return stamp_source(source.load(root))
+    return _own_views(*_shared_public_frames(source, root))
 
 
 @dataclass(frozen=True)
@@ -202,6 +224,67 @@ def source_for(token: str, *, authoring: bool = False) -> DataSource | None:
     return Public(token) if token in registry else None
 
 
+def displayed_source(requested: str, session: Mapping[Any, Any]) -> str:
+    """The source of the rows on screen after the loader has run.
+
+    Keep the requested choice for locating or downloading a missing corpus.
+    Its placeholder, including the controls and outputs for those rows,
+    belongs to the sample data.
+    """
+    return DEMO_CHOICE if sample_data_stands_in(session) else requested
+
+
+def sample_data_stands_in(session: Mapping[Any, Any]) -> bool:
+    """Whether the rows on screen are the sample data's, shown in place of a
+    selected corpus that isn't here."""
+    from .dataset_registry import PLACEHOLDER_SHOWN_KEY
+
+    return bool(session.get(PLACEHOLDER_SHOWN_KEY))
+
+
+def current_dataset_token(session: Mapping[Any, Any] | None = None) -> str | None:
+    """Concrete owner of the rows, including legacy public-picker choices."""
+    state = st.session_state if session is None else session
+    requested = state.get("data_source_choice")
+    if requested == PUBLIC_DATASETS_CHOICE:
+        requested = state.get("public_dataset_choice")
+    return displayed_source(str(requested or ""), state) or None
+
+
+class ImageTarget(NamedTuple):
+    """The dataset and single reading screen a temporary upload replaces."""
+
+    dataset: str
+    page: tuple[str, str, str | None]
+
+
+def image_target() -> ImageTarget | None:
+    """Capture the screen the uploader is drawn for, before a later navigation."""
+    from .dataset_identity import dataset_share_id
+    from .plots import stimulus_page_key
+
+    ss = st.session_state
+    dataset = current_dataset_token()
+    reading = ss.get("_share_selection")
+    if not dataset or not reading:
+        return None
+    return ImageTarget(
+        dataset_share_id(ss, dataset) or dataset, stimulus_page_key(reading)
+    )
+
+
+def uploaded_stimulus() -> tuple[ImageTarget, str] | None:
+    """The current dataset's temporary page, including when viewing a sibling."""
+    cached = st.session_state.get("_stimulus_image_upload_cache") or {}
+    target = cached.get("target")
+    if not isinstance(target, ImageTarget):
+        return None
+    active = image_target()
+    if active is None or active.dataset != target.dataset:
+        return None
+    return target, str(cached["uri"])
+
+
 def current_dataset_name() -> str:
     """The name the dataset picker shows for the source now loaded.
 
@@ -213,7 +296,7 @@ def current_dataset_name() -> str:
     try:
         from .dataset_registry import dataset_display_name
 
-        token = st.session_state.get("data_source_choice")
+        token = current_dataset_token()
         return dataset_display_name(token) if token else ""
     except Exception:  # no ScriptRunContext — headless import, tests, docs
         return ""
@@ -235,29 +318,35 @@ COMPARE_SOURCE_KEY = COMPARE_SOURCE_STATE_KEY
 COMPARE_SOURCE_RESOLVED_KEY = "_compare_source_resolved"
 
 
+def compare_extra_resolved_key(slot: int) -> str:
+    """The dataset scanpath C's or D's last run filtered against, as
+    `COMPARE_SOURCE_RESOLVED_KEY` is B's."""
+    return f"_compare{slot}_source_resolved"
+
+
 def forget_compare_dataset(session: MutableMapping[Any, Any], token: str) -> None:
     """Let go of ``token`` as scanpath B's dataset once it is removed: the pick,
     what the last run resolved, B's remembered reading, and B's entry in the
-    share selection. Until the Compare row draws again they would name a
-    dataset that is gone, and a dataset that later takes the name would open
-    as B on the old reading."""
+    share selection; and the same of C and D (their pick, reading and screen,
+    and what their last runs resolved). Until the Compare row draws again
+    they would name a dataset that is gone, and a dataset that later takes
+    the name would open as B, C or D on the old reading."""
     if session.get(COMPARE_SOURCE_KEY) == token:
         session.pop(COMPARE_SOURCE_KEY, None)
         session.pop(COMPARE_IDENTITY_STATE_KEY, None)
     if session.get(COMPARE_SOURCE_RESOLVED_KEY) == token:
         session.pop(COMPARE_SOURCE_RESOLVED_KEY, None)
+    for slot in COMPARE_EXTRA_SLOTS:
+        if session.get(compare_extra_key(slot, "dataset")) == token:
+            for part in ("dataset", "trial", "screen_id"):
+                session.pop(compare_extra_key(slot, part), None)
+        if session.get(compare_extra_resolved_key(slot)) == token:
+            session.pop(compare_extra_resolved_key(slot), None)
     selection = session.get("_share_selection") or {}
     if (selection.get("compare") or {}).get("source") == token:
         session["_share_selection"] = {
             k: v for k, v in selection.items() if k != "compare"
         }
-
-
-#: Label substrings that route a registry entry to its loader. The locations
-#: come from the `<key_prefix>_dir` session keys `dataset_registry._dataset_dir_input` writes,
-#: plus the default each loader passes it. Read-only here: this module never
-#: writes a location, it only reports whether one is usable.
-_POTEC_LABEL_HINT = "PoTeC"
 
 
 @dataclass(frozen=True, eq=False)
@@ -289,10 +378,9 @@ class SecondaryDataset:
 def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool, str]:
     """Whether a public corpus can be loaded *silently*, and why not if it can't.
 
-    Uses the existing readiness helpers — `datasets.potec_present` /
-    `onestop_present` — so a corpus is never offered as B unless the very same
-    check the main source picker runs says its files are there. A download is
-    deliberately never triggered from here.
+    Uses the corpus' own ``<key>_present`` check, so a corpus is never offered
+    as B unless the very same check the main source picker runs says its files
+    are there. A download is deliberately never triggered from here.
 
     Cached on the resolved location + source options: this runs for *every*
     registry entry on every rerun that Compare is on. Location changes bust the
@@ -332,25 +420,16 @@ def _short_name(label: str) -> str:
 
 @st.cache_data(show_spinner=False)
 def _public_ready_cached(label: str, root: str, short: str) -> tuple[bool, str]:
-    from scanpath_studio import datasets
-
     if not root:
         return False, (
             f"{short} has no data folder yet. Open it as the main dataset once first."
         )
     hint = f"Open {short} as the main dataset once to download or locate it."
+    if (found := find_dataset(label)) is None:
+        return False, f"{short} can't be used as a comparison dataset."
+    corpus, dataset = found
     try:
-        if regime := onestop_regime_for_choice(label):
-            present = datasets.onestop_present(
-                root,
-                regime=regime,
-                parts=datasets.onestop_regime_parts(regime),
-                variant="public",
-            )
-        elif _POTEC_LABEL_HINT in label:
-            present = datasets.potec_present(root)
-        else:
-            return False, f"{short} can't be used as a comparison dataset."
+        present = corpus.present(root, dataset)
     except (OSError, ValueError, KeyError):
         # `KeyError` too: no one probe may take the whole app down through the
         # compare-B enumeration, which runs over *every* registry entry on every
@@ -411,20 +490,27 @@ def _demo_readiness() -> tuple[str, bool, str]:
     return DEMO_CHOICE, False, "The sample data isn't downloaded yet."
 
 
-@st.cache_data(show_spinner=False)
 def _comparison_frames(
     source: Demo | Example | Synthetic | Public, root: str = ""
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
-    """Normalize a comparison's tables once per source and location."""
-    from . import api, datasets
+    """A comparison's normalized tables and their column names."""
+    words, fixations, payloads = _shared_comparison_frames(source, root)
+    return *_own_views(words, fixations), copy.deepcopy(payloads)
+
+
+@st.cache_resource(show_spinner=False)
+def _shared_comparison_frames(
+    source: Demo | Example | Synthetic | Public, root: str
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
+    """Normalize a comparison's tables once per source and location, private to
+    `_comparison_frames`. A resource for `_shared_public_frames`' reason."""
+    from . import api
 
     progress.report()
     if isinstance(source, Public):
         words, fixations = source.load(root)
-        if not onestop_regime_for_choice(source.label):
-            loaded = datasets.normalize_potec(words, fixations, names="canonical")
-        else:
-            loaded = api.load_scanpath_data(words, fixations, names="canonical")
+        corpus, _ = source.found()
+        loaded = corpus.normalize(words, fixations, names="canonical")
     else:
         # The example study's own loader raises, where `Example.load` would
         # draw its message here, in a cached function.
@@ -436,6 +522,12 @@ def _comparison_frames(
         fixations,
         {table: names.to_payload() for table, names in loaded.column_names.items()},
     )
+
+
+def clear_shared_frames() -> None:
+    """Drop the corpora kept for the main view and Compare."""
+    _shared_public_frames.clear()
+    _shared_comparison_frames.clear()
 
 
 def snapshot_for(
@@ -473,7 +565,9 @@ def snapshot_for(
         canvas_width=int(width),
         canvas_height=int(height),
         screen_provenance=(
-            Provenance.MEASURED if authoritative else Provenance.ESTIMATED
+            dataset_setup.declared_screen_provenance(name)
+            if authoritative
+            else Provenance.ESTIMATED
         ),
         geometry_provenance=Provenance.ASSUMED,
         text_provenance=Provenance.ASSUMED,
@@ -497,7 +591,7 @@ def _builtin_comparison_frames(
     try:
         words, fixations, payloads = _comparison_frames(source, root)
     except FileNotFoundError as exc:
-        # `_comparison_frames` is cached, so its readers raise and this draws.
+        # The tables are read in a cached function, so it raises and this draws.
         st.error(str(exc))
         return None
     adopt_source(words, fixations)
@@ -573,6 +667,45 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
     )
 
 
+def corpus_dataset_frames(
+    name: str,
+) -> tuple[pd.DataFrame, pd.DataFrame, Mapping[str, Any] | None] | None:
+    """One dataset's normalized Words and Fixations, for Corpus Analysis to
+    group beside the open one, with its stored entry when it is one of the
+    user's datasets (a recipe records the mapping it was imported with).
+
+    ``None`` when ``name`` is no dataset this session can read without a
+    download: a public corpus or the sample data not on this computer yet,
+    or a dataset with no Words table, which has no reading measures to
+    compare. A built-in's tables are read once per location
+    (`frame_cache`), since `_comparison_frames` hands every call new frames.
+    """
+    source = source_for(name)
+    entry: Mapping[str, Any] | None = None
+    if isinstance(source, Stored):
+        entry = source.load()
+        words, fixations = entry.get("words"), entry.get("fixations")
+    elif isinstance(source, (Demo, Example, Synthetic, Public)):
+        location = source.location() if isinstance(source, Public) else ""
+        frames = frame_cache(
+            "corpus_compared_source",
+            (name, location),
+            lambda: _builtin_comparison_frames(source),
+            keep=4,
+        )
+        if frames is None:
+            # Not here yet: ask again on the next run, once it may be.
+            forget_frame_cache("corpus_compared_source")
+            return None
+        words, fixations, _payloads = frames
+    else:
+        return None
+    if not isinstance(words, pd.DataFrame) or words.empty:
+        return None
+    fixations = fixations if isinstance(fixations, pd.DataFrame) else None
+    return words, empty_fixations_frame() if fixations is None else fixations, entry
+
+
 def dataset_stimulus_images(token: str | None) -> dict[str, str] | None:
     """The folder of stimulus images ``token`` was pointed at, as
     ``{"folder", "pattern"}``, or ``None`` when it has none.
@@ -595,16 +728,11 @@ def active_stimulus_folder() -> tuple[str, str] | None:
     the one `_AppRun._prepare` attaches images for — the demo while it stands in for a
     missing corpus. A machine-local path, so ``None`` wherever local folders
     are not the user's own."""
-    from .dataset_registry import PLACEHOLDER_SHOWN_KEY, local_filesystem_enabled
+    from .dataset_registry import local_filesystem_enabled
 
     if not local_filesystem_enabled():
         return None
-    owner = (
-        DEMO_CHOICE
-        if st.session_state.get(PLACEHOLDER_SHOWN_KEY)
-        else st.session_state.get("data_source_choice")
-    )
-    source = dataset_stimulus_images(owner)
+    source = dataset_stimulus_images(current_dataset_token())
     return (source["folder"], source["pattern"]) if source else None
 
 

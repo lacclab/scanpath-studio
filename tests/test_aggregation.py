@@ -316,10 +316,15 @@ class TestMeasureRegistry:
 
     def test_available_features(self):
         feats = available_features(_tidy_words())
+        # The letters are counted from the words' text, which the frame has.
         assert feats == {
             "GPT-2 surprisal": ("gpt2_surprisal", False),
+            "Word length (letters)": ("word_letters", False),
             "Part of speech": ("universal_pos", True),
         }
+        assert "Word length (letters)" not in available_features(
+            _tidy_words().drop(columns="text")
+        )
         assert available_features(pd.DataFrame()) == {}
         assert available_features(None) == {}
         # A frame carrying every registered column gets the whole registry —
@@ -329,6 +334,7 @@ class TestMeasureRegistry:
             "GPT-2 surprisal": ("gpt2_surprisal", False),
             "Word frequency (wordfreq)": ("wordfreq_frequency", False),
             "Word length": ("word_length", False),
+            "Word length (letters)": ("word_letters", False),
             "Part of speech": ("universal_pos", True),
         }
 
@@ -627,6 +633,44 @@ class TestWordMeasureVsFeature:
         )
         assert list(out["feature"]) == ["DET", "NOUN", "VERB"]
 
+    def test_letters_are_counted_from_the_words(self):
+        words = _tidy_words().assign(
+            text=["the,", "1995", "sat", "the,", "1995", "sat", "dog"]
+        )
+        counted = word_measure_vs_feature(
+            words, "text_id", "A", MEASURES["tfd"], "word_letters"
+        )
+        # A number has no letter, so no length: the chart leaves it out.
+        assert counted["feature"].tolist()[::2] == [3.0, 3.0]
+        assert np.isnan(counted["feature"].iloc[1])
+        own = word_measure_vs_feature(
+            words.assign(word_letters=[4, 3, 3, 4, 3, 3, 3]),
+            "text_id",
+            "A",
+            MEASURES["tfd"],
+            "word_letters",
+        )
+        assert list(own["feature"]) == [4, 3, 3]
+
+    @pytest.mark.parametrize(
+        ("word", "letters"),
+        [
+            ("eleven.", 6),
+            ("e\u0301te", 3),
+            ("naïve", 5),
+            ("שָׁלוֹם", 4),
+            ("COVID-19", 5),
+            ("1995", None),
+            ("—", None),
+            ("  ", None),
+        ],
+    )
+    def test_a_words_letters(self, word, letters):
+        from scanpath_studio.aggregation import word_letters
+
+        (got,) = word_letters(pd.Series([word])).tolist()
+        assert np.isnan(got) if letters is None else got == letters
+
     def test_missing_feature_column(self):
         out = word_measure_vs_feature(
             _tidy_words(), "text_id", "A", MEASURES["tfd"], "not_a_feature"
@@ -842,6 +886,45 @@ class TestGroupTestUnit:
         assert reader_means(_tidy_fixations(), MEASURES["tfd"]).size == 0
 
 
+def test_measured_zero_missing_time_and_unfixated_words_have_distinct_denominators():
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "text_id": "story",
+            "word_id": [1, 2, 3],
+            "first_fixation_ms": [0.0, np.nan, 0.0],
+            "n_fixations": [1, 1, 0],
+            "skip_flag": [False, np.nan, True],
+            "total_fixation_duration_ms": [0.0, np.nan, 0.0],
+        }
+    )
+    first = agg.corpus_overview(words, MEASURES["ffd"], "text").iloc[0]
+    total = agg.corpus_overview(words, MEASURES["tfd"], "text").iloc[0]
+    assert first["value"] == total["value"] == 0
+    assert first["n_values"] == 1 and total["n_values"] == 2
+    profile = agg.cohort_word_profile(words, "text_id", "story", MEASURES["ffd"])
+    assert profile["n"].tolist() == [1, 0, 0]
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [1, 2],
+            "duration_ms": [0.0, np.nan],
+        }
+    )
+    trial = agg.trial_summary_table(words, fixations).iloc[0]
+    reader = agg.reader_summary(words, fixations, "p")
+    for summary in (trial, reader):
+        assert summary["n_fixations"] == 2 and summary["n_timed_fixations"] == 1
+        assert summary["mean_fixation_ms"] == 0
+        assert pd.isna(summary["total_fixation_ms"])
+        assert pd.isna(summary["first_pass_ms"])
+        assert (summary["skip_rate"], summary["n_skip"]) == (0.5, 2)
+        assert "wpm" not in summary
+    assert pd.isna(trial["reading_time_ms"])
+
+
 class TestReaderViews:
     def test_trial_summary_table_includes_runs_and_reading_splits(self):
         words = _tidy_words().copy()
@@ -982,6 +1065,7 @@ class TestReaderViews:
         assert reader_summary(_tidy_words(), _tidy_fixations(), "p3") == {
             "participant_id": "p3",
             "skip_rate": 0.0,
+            "n_skip": 1,
         }
 
     def test_cohort_summary_reader_list_comes_from_the_fixations(self):
@@ -1092,6 +1176,14 @@ class TestEnsureFixationEnrichment:
 
 
 class TestLandingPositions:
+    def test_shared_layout_does_not_supply_an_individual_landing(self):
+        from scanpath_studio.data import AOI_TRIAL_ID
+
+        words = _tidy_words().assign(**{AOI_TRIAL_ID: "page"}, first_fix_x=100)
+        assert not landing_positions(words).size
+        values = landing_positions(words, _tidy_fixations(), participant_id="p1")
+        assert list(values) == pytest.approx([0.2, 0.3])
+
     def test_from_precomputed_first_fix_x(self):
         # p1: word 0 lands at 2 px into a 10 px box → 0.2; word 1 at 23 − 20 → 0.3.
         # Word 2 is flagged skipped, so it contributes nothing.
@@ -1155,9 +1247,8 @@ class TestGroupSelection:
         assert group_mask(w, {}).all()  # empty spec → every row
         # Values are compared as strings, so a numeric column takes "0".
         assert group_mask(w, {"word_id": ["0"]}).sum() == 3
-        # An empty value list constrains nothing; a column the frame lacks
-        # selects nothing, not every row.
-        assert group_mask(w, {"text_id": []}).all()
+        # {} is unrestricted. A supplied field with no allowed values is empty.
+        assert not group_mask(w, {"text_id": []}).any()
         assert not group_mask(w, {"nope": ["x"]}).any()
         assert group_mask(pd.DataFrame(), {"text_id": ["A"]}).empty
 
@@ -1188,7 +1279,7 @@ class TestGroupSelection:
         ]
         # A frame missing a key column selects nothing, like a missing column.
         assert not group_mask(w.drop(columns=["trial_id"]), pairs).any()
-        assert group_mask(w, {("participant_id", "trial_id"): []}).all()
+        assert not group_mask(w, {("participant_id", "trial_id"): []}).any()
 
     def test_apply_group(self):
         w = _tidy_words()
@@ -1715,7 +1806,7 @@ class TestTimestampFreeReadingTime:
 
         _, fixations = self._load()
         ordered = fixations.sort_values("timestamp_ms")
-        onsets = measures.rebased_fixation_onsets(ordered)
+        onsets = measures.fixation_clock(ordered)[0]
         durations = ordered["duration_ms"].to_numpy()
         assert onsets[-1] + durations[-1] == pytest.approx(960.0)
 
@@ -1908,9 +1999,18 @@ def test_word_versions_split_only_readers_who_saw_different_words():
     ]
     same = words.assign(text=words["text"].replace("no", "yes"))
     assert agg.word_versions(same, "text_id", "story") == []
-    # A reading missing a word, or with a blank cell, disagrees with no one.
-    fewer = same.drop(index=5).assign(text=lambda f: f["text"].mask(f.index == 4))
-    assert agg.word_versions(fewer, "text_id", "story") == []
+    # Omitting an ID or leaving its spelling blank both remove that word.
+    for fewer in (
+        same.drop(index=5),
+        same.assign(text=same["text"].mask(same.index == 5)),
+    ):
+        assert agg.word_versions(fewer, "text_id", "story") == [
+            (("p1", "t"), ("p2", "t")),
+            (("p3", "t"),),
+        ]
+        table = agg.cohort_word_profile(fewer, "text_id", "story", MEASURES["tfd"])
+        assert table["n"].tolist() == [2, 2]
+        assert table["value"].tolist() == [150, 15]
 
 
 def test_cohort_word_profile_pools_one_word_version():
@@ -1943,7 +2043,7 @@ def test_group_word_difference_compares_one_shared_word_version():
     assert diff.loc[1, ["a", "b", "n_b", "word_text"]].tolist() == [100, 200, 1, "yes"]
 
 
-def test_a_reading_missing_a_disputed_word_joins_the_version_it_agrees_with():
+def test_a_reading_missing_a_disputed_word_has_its_own_version():
     words = pd.DataFrame(
         {
             "participant_id": ["p1", "p1", "p2", "p2", "p3", "p3", "p4", "p4"],
@@ -1953,7 +2053,7 @@ def test_a_reading_missing_a_disputed_word_joins_the_version_it_agrees_with():
             "text": ["yes", "a", "yes", "a", "no", "b", "yes", ""],
         }
     )
-    expected = [(("p1", "t"), ("p2", "t"), ("p4", "t")), (("p3", "t"),)]
+    expected = [(("p1", "t"), ("p2", "t")), (("p3", "t"),), (("p4", "t"),)]
     assert agg.word_versions(words, "text_id", "story") == expected
     assert agg.word_versions(words.drop(index=7), "text_id", "story") == expected
 
@@ -2064,3 +2164,19 @@ def test_per_text_rates_computed_from_fixations_match_the_whole_corpus_measures(
             agg.word_rate_profile(text_words, text_col, text_id),
             agg.word_rate_profile(mine, text_col, text_id),
         )
+
+
+def test_a_literal_nan_in_the_passage_is_a_word():
+    words = pd.DataFrame(
+        {
+            "participant_id": ["a", "a", "b", "b"],
+            "trial_id": "t",
+            "text_id": "story",
+            "word_id": [1, 2, 1, 2],
+            "text": ["nan", "reads", np.nan, "reads"],
+        }
+    )
+    assert agg.word_versions(words, "text_id", "story") == [
+        (("a", "t"),),
+        (("b", "t"),),
+    ]

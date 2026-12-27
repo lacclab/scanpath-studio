@@ -13,6 +13,7 @@ Save a figure, export many trials at once, or reuse a view in the app or in code
 | Save the figure or replay on screen | :material/file_export: **Export** → **Current figure** |
 | Prepare a figure for a paper or slide | :material/file_export: **Export** → **Prepare figure for export** |
 | Export many trials and their tables | :material/file_export: **Export** → **Export bundle** |
+| Get the code that exports many trials | :material/file_export: **Export** → **Export bundle** → **Code for this bundle** |
 | Share a view or copy its code | :material/share: **Share** → **Link** or **Code** |
 | Reuse the figure settings | :material/palette: **My presets**, or :material/share: **Share** → **Settings file** |
 
@@ -53,7 +54,7 @@ To add a visible credit to the figure, use **Figure** → **Title & labels** →
 - :material/format_quote: **Cite**, in **Export** and in
   :material/share: **Share** → **Code**, gives a one-line figure credit, the
   APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or
-  EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.
+  EndNote. For the sample data or a public dataset, it cites the corpus too.
 - Each export bundle includes `CITATION.bib` and citation instructions in `README.md`.
 - **Figure** → **Title & labels** → **Credit** adds a small *Made with Scanpath Studio*
   line under the plot, for a figure shared without its caption. In code, pass
@@ -90,6 +91,15 @@ save each layer to a separate file with `save_figure_layers` or
 `render --separable-layers`. In the app's export bundle, this is
 **Layers as separate files**.
 
+To open the app on the view instead, choose **Open it in the app** under
+**Code**. The command starts the app if it isn't running, and the Python code
+opens the view in an app that is. Change the participant and trial to go
+through readings from a script. The compact code lists the settings you
+changed, and **Show every option** sets the others too. The code opens a dataset by
+name, so an imported dataset has to be in the app's list. A comparison opens as
+scanpath A alone; share it as a **Link** instead. See
+[`app_link`][scanpath_studio.api.app_link] and [`open`](../../cli.md#open).
+
 ## Batch export { #batch-pattern }
 
 In the app, **Export bundle** → **Trials to include** picks the trials:
@@ -117,9 +127,20 @@ the working directory to the extracted bundle and run `source("read_csv.R")`
 with the jsonlite package installed. The example preserves reader IDs such as
 `01` and `1` as text. A blank measurement becomes `NA` and zero stays zero.
 
-From a script, [`export_bundle`](../../api.md#export-bundles) writes the same
-bundle, and from the command line [`scanpath-studio export`](../../cli.md#export)
-does. To save figures one at a time instead, loop over the trial list.
+### Code for a bundle { #code-for-a-bundle }
+
+To export the same bundle from a script, open **Code for this bundle** under
+**Preview bundle contents** and copy the Python or CLI code. It holds the
+figure's settings, the trials you chose, the formats, the tables and the file
+names, and follows them as you change them. If a filter leaves out some trials,
+the code lists the ones that remain. For a dataset you imported, replace the
+placeholder file paths with your own. A note names what the code can't repeat,
+such as a drift correction or fixations you selected in the figure.
+
+The Python code calls [`export_bundle`](../../api.md#export-bundles) and the
+command is [`scanpath-studio export`](../../cli.md#export). The command loads
+the sample data, the example study and your own tables; a public dataset has
+Python code only. To save figures one at a time instead, loop over the trial list.
 
 ??? example "Python: one HTML figure per trial"
 

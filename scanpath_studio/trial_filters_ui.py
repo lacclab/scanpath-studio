@@ -20,16 +20,30 @@ import streamlit as st
 from streamlit_sortables import sort_items
 
 from . import column_names as cn
+from . import link_defaults
 from . import trial_filters as tf
 from .annotations import has_screen_annotations, known_tags
-from .constants import DEMO_CHOICE
-from .data import INTERNAL_COLUMNS, coerce_bool_or_na, frame_fingerprint, text_column
+from .constants import BOTH_EYES, DEMO_CHOICE
+from .data import (
+    INTERNAL_COLUMNS,
+    binocular_eyes,
+    coerce_bool_or_na,
+    eye_rows_cached,
+    frame_fingerprint,
+    text_column,
+)
+from .dataset_store import COMPARE_PREFIX_SOURCES
 from .icons import ICONS, spoken
 from .keyword_check import check_keywords
 from .rail_form import current_form, drop_stale_multi, rail_column_names
 from .readings import single_valued_columns
-from .session_keys import COMPARE_SOURCE_STATE_KEY
-from .widget_model import ModelMenu
+from .session_keys import (
+    COMPARE_EXTRA_SLOTS,
+    SINGLE_EYE,
+    TRIAL_SUMMARY_SEEDED,
+    compare_extra_filter_prefix,
+)
+from .widget_model import ModelMenu, edit_model
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -68,7 +82,7 @@ def _column_unique_strs(
 
 
 @st.cache_data(show_spinner=False)
-def _numeric_column_bounds(
+def numeric_column_bounds(
     _df: pd.DataFrame,
     column: str,
     cache_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
@@ -147,10 +161,12 @@ def _column_present_bools(
 
 
 def _filter_owner(prefix: str) -> tuple[Any, ...]:
+    """Whose filters ``prefix``'s widgets edit: the active dataset, and for a
+    compared scanpath the dataset its own picker names (B's, C's or D's), so
+    a widget drawn for another dataset is retired."""
     state = st.session_state
-    return state.get("_filters_for"), state.get(
-        COMPARE_SOURCE_STATE_KEY
-    ) if prefix else None
+    source_key = COMPARE_PREFIX_SOURCES.get(prefix)
+    return state.get("_filters_for"), state.get(source_key) if source_key else None
 
 
 def _filter_editor(prefix: str) -> ModelMenu:
@@ -241,9 +257,15 @@ _FILTER_FIELD_LABELS = {
 }
 
 
+def _bool_labels(col: str) -> tuple[str, str]:
+    """What a boolean column's filter calls its true and its false value."""
+    spec = _FILTER_FIELD_LABELS.get(col, {})
+    return spec.get("true", "Yes"), spec.get("false", "No")
+
+
 # Built-in sources (no wizard) auto-offer these known trial-level conditions when
 # present; the Upload source uses the fields the user chose in the wizard.
-_DEFAULT_FILTER_FIELDS = [
+DEFAULT_FILTER_FIELDS = [
     "question_preview",
     "difficulty_level",
     "repeated_reading_trial",
@@ -266,11 +288,21 @@ _DEFAULT_FILTER_FIELDS = [
 
 
 #: Every filter-layer namespace in the app. ``""`` is the main trial pool;
-#: ``"cmp"`` is compare mode's scanpath B. The empty prefix's
-#: clear-sweep uses this to know which keys are *not* its own — without it,
-#: "Clear all filters" on A would wipe B too, since ``"filter_"`` is a prefix of
-#: ``"cmpfilter_"``. Register a new instance here, not just at its call site.
-FILTER_PREFIXES: tuple[str, ...] = ("", "cmp")
+#: ``"cmp"`` is compare mode's scanpath B, ``"cmp2"`` and ``"cmp3"`` its C and
+#: D. The empty prefix's clear-sweep uses this to know which keys are *not*
+#: its own — without it, "Clear all filters" on A would wipe B too, since
+#: ``"filter_"`` is a prefix of ``"cmpfilter_"``. Register a new instance
+#: here, not just at its call site.
+FILTER_PREFIXES: tuple[str, ...] = (
+    "",
+    "cmp",
+    *(compare_extra_filter_prefix(slot) for slot in COMPARE_EXTRA_SLOTS),
+)
+
+#: What `move_trial_filters` leaves under a prefix's derived filters: not a
+#: `TrialFilters`, so `read_trial_filters` derives them again from the moved
+#: widget values on its next read.
+_DERIVE_AGAIN = "derive again"
 
 
 def read_trial_filters(
@@ -294,7 +326,8 @@ def read_trial_filters(
     stays global across every view. A value of another class under that key
     (one a reloaded module left behind) is derived again from ``frames``, the
     ``(words, fixations, raw_gaze)`` the panel filters, and stashed; without
-    them it reads as no filter.
+    them it reads as no filter. `move_trial_filters` leaves such a value
+    behind on purpose.
     """
     key = f"{prefix}_trial_filters"
     stored = st.session_state.get(key)
@@ -324,8 +357,172 @@ def clear_trial_filters(prefix: str = "") -> None:
     """
     for key in _own_filter_keys(prefix):
         del st.session_state[key]
+    if not prefix:
+        # The Eye filter narrows the main pool too.
+        st.session_state[SINGLE_EYE] = BOTH_EYES
     st.session_state.pop(f"{prefix}_trial_filters", None)
     st.session_state.pop(f"{prefix}_trial_filters_raw", None)
+
+
+def move_trial_filters(source: str, target: str) -> None:
+    """Hand prefix ``source``'s filters to ``target``, whose own are dropped
+    and ``source`` left with none: a Compare slot taking the place of the one
+    after it. The next read of ``target``'s filters derives them again from
+    the moved values, so the same run applies them. Safe as a button
+    ``on_click``, as :func:`clear_trial_filters` is."""
+    clear_trial_filters(target)
+    state = st.session_state
+
+    def renamed(key: str) -> str:
+        return target + key[len(source) :]
+
+    moved = _own_filter_keys(source)
+    for key in moved:
+        state[renamed(str(key))] = state.pop(key)
+    raw = state.pop(f"{source}_trial_filters_raw", None)
+    if raw:
+        state[f"{target}_trial_filters_raw"] = {
+            renamed(key) if key.startswith(f"{source}filter_") else key: value
+            for key, value in raw.items()
+        }
+    if moved or raw:
+        state[f"{target}_trial_filters"] = _DERIVE_AGAIN
+    state.pop(f"{source}_trial_filters", None)
+
+
+#: The Narrow-by filters :func:`narrow_to` can set, by what they narrow to.
+NARROW_FILTERS = {"participant": "filter_participants", "text": "filter_text_id"}
+
+
+def narrow_to(what: str, value: str, prefix: str = "") -> None:
+    """Narrow the trial pool to one participant or one text (``what``), as
+    picking ``value`` alone in its **Narrow by** filter does; the other filters
+    stay. The next read derives the filters again, so the same run applies it."""
+    keep_only(NARROW_FILTERS[what], value, prefix)
+
+
+def keep_only(filter_name: str, value: str, prefix: str = "") -> None:
+    """Set the trial filter ``filter_name`` (``filter_<column>``) to keep
+    ``value`` alone; the other filters stay. The next read derives the filters
+    again, so the same run applies it."""
+    _keep_values(filter_name, [value], prefix)
+
+
+def _keep_values(filter_name: str, values: list[str], prefix: str) -> None:
+    key = f"{prefix}{filter_name}"
+    state = st.session_state
+    state[key] = list(values)
+    raw_key = f"{prefix}_trial_filters_raw"
+    state[raw_key] = {**(state.get(raw_key) or {}), key: list(values)}
+    state[f"{prefix}_trial_filters"] = _DERIVE_AGAIN
+
+
+def narrow_options(
+    what: str, words: pd.DataFrame, fixations: pd.DataFrame
+) -> list[str]:
+    """The values the ``what`` Narrow-by filter offers over ``words`` and
+    ``fixations`` (the frames `analysis_pool.pool_filter_frames` gives), as
+    its multiselect lists them."""
+    if what == "participant":
+        return _participant_options(
+            words,
+            fixations,
+            cache_key=(frame_fingerprint(words), frame_fingerprint(fixations)),
+        )
+    text_field, text_frame = text_field_and_frame(words, fixations)
+    if text_field is None:
+        return []
+    return _column_unique_strs(
+        text_frame, text_field, cache_key=(frame_fingerprint(text_frame), text_field)
+    )
+
+
+def leave_out(what: str, value: str, options: list[str], prefix: str = "") -> bool:
+    """Narrow the trial pool to every participant or text (``what``) it keeps
+    but ``value``, as unpicking ``value`` in its **Narrow by** filter does; the
+    other filters stay. ``options`` are the filter's values (`narrow_options`),
+    which an unnarrowed filter keeps all of. Leaves the filter as it is, and
+    returns ``False``, when ``value`` is not in the pool or is all it keeps."""
+    kept = narrowed_to(what, prefix) or options
+    rest = [v for v in kept if v != value]
+    if not rest or len(rest) == len(kept):
+        return False
+    _keep_values(NARROW_FILTERS[what], rest, prefix)
+    return True
+
+
+def narrowed_to(what: str, prefix: str = "") -> list[Any]:
+    """The values the ``what`` Narrow-by filter keeps (empty: all)."""
+    return list(st.session_state.get(f"{prefix}{NARROW_FILTERS[what]}") or [])
+
+
+def filter_value_of(
+    col: str, words: pd.DataFrame, fixations: pd.DataFrame
+) -> str | None:
+    """The trial's ``col`` as its trial filter's options spell it (a boolean
+    one by its label, *Correct* or *Yes*); ``None`` for a column with no
+    filter or a number range. ``words`` and ``fixations`` are the trial's."""
+    frame = words if col in words.columns else fixations
+    if col not in frame.columns or col not in _filter_fields_for(words, fixations):
+        return None
+    values = frame[col].dropna()
+    if values.empty:
+        return None
+    if pd.api.types.is_bool_dtype(values):
+        true_label, false_label = _bool_labels(col)
+        return true_label if bool(values.iloc[0]) else false_label
+    if pd.api.types.is_numeric_dtype(values):
+        return None
+    return str(values.iloc[0])
+
+
+def filter_has_a_choice(col: str, words: pd.DataFrame, fixations: pd.DataFrame) -> bool:
+    """Whether ``col``'s by-value trial filter is drawn over ``words`` and
+    ``fixations`` (the frames `analysis_pool.pool_filter_frames` gives): one
+    with a single value to pick would keep every trial."""
+    frame = words if col in words.columns else fixations
+    if col not in frame.columns:
+        return False
+    cache_key = (frame_fingerprint(frame), col)
+    if pd.api.types.is_bool_dtype(frame[col]):
+        return len(_column_present_bools(frame, col, cache_key=cache_key)) > 1
+    return len(_column_unique_strs(frame, col, cache_key=cache_key)) > 1
+
+
+def copy_trial_filters(source: str, target: str) -> None:
+    """Give prefix ``target`` the same trial filters as ``source``, whose own
+    stay; ``target``'s own are dropped. For a pool over the same columns (a
+    compared scanpath of the same dataset). The next read derives them again."""
+    clear_trial_filters(target)
+    state = st.session_state
+
+    def renamed(key: str) -> str:
+        return target + key[len(source) :]
+
+    copied = _own_filter_keys(source)
+    for key in copied:
+        state[renamed(str(key))] = state[key]
+    raw = state.get(f"{source}_trial_filters_raw")
+    if raw:
+        state[f"{target}_trial_filters_raw"] = {
+            renamed(key) if key.startswith(f"{source}filter_") else key: value
+            for key, value in raw.items()
+        }
+    if copied or raw:
+        state[f"{target}_trial_filters"] = _DERIVE_AGAIN
+
+
+#: Bumped when code (not a drag) changes the summary fields, so the sortable
+#: buckets remount on them: the component hands back the order of its last
+#: drag otherwise, which would put the field back.
+CHIP_SORT_GENERATION = "_trial_chip_sort_gen"
+
+
+def set_summary_fields(fields: list[str]) -> None:
+    """Show ``fields`` as the trial summary, and redraw the ✏️ buckets on them."""
+    state = st.session_state
+    state["trial_chip_fields"] = fields
+    state[CHIP_SORT_GENERATION] = int(state.get(CHIP_SORT_GENERATION, 0)) + 1
 
 
 #: Stable container for the trial funnel and its active-filter indicator.
@@ -601,6 +798,10 @@ _CHIP_DEFAULT_SUMMARY = (
     "@fixation_count",
     "@gaze_sample_count",
 )
+#: The fields the trial summary shows after the reading's own. A Share link
+#: that leaves the fields out stands for these as they were when it was made
+#: (`link_defaults`).
+DEFAULT_SUMMARY_FIELDS = (*_CHIP_DEFAULT_CONDITIONS, *_CHIP_DEFAULT_SUMMARY)
 
 
 def _trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set[Any]:
@@ -713,15 +914,16 @@ def field_help(col: str, names: cn.ColumnNames | None = None) -> str:
     return " ".join(part for part in (note, source) if part)
 
 
-def _default_chip_fields(available: list[str], text_col: str | None) -> list[str]:
+def _default_chip_fields(
+    available: list[str], text_col: str | None, fields: Sequence[str] | None = None
+) -> list[str]:
     """The chips a reading opens with: its participant, its text when the
     dataset names texts (``text_col``, `data.text_column`), the common
     conditions and the summary fields."""
     wanted = (
         ["participant_id"]
         + ([text_col] if text_col else [])
-        + _CHIP_DEFAULT_CONDITIONS
-        + list(_CHIP_DEFAULT_SUMMARY)
+        + list(DEFAULT_SUMMARY_FIELDS if fields is None else fields)
     )
     return [f for f in wanted if f in available]
 
@@ -773,9 +975,13 @@ def render_trial_chip_picker(
         st.session_state["trial_chip_fields"] = [
             f for f in st.session_state["trial_chip_fields"] if f in available
         ]
-    st.session_state.setdefault(
-        "trial_chip_fields", _default_chip_fields(available, text_column(words))
-    )
+    seeded = _default_chip_fields(available, text_column(words))
+    st.session_state[TRIAL_SUMMARY_SEEDED] = seeded
+    if "trial_chip_fields" not in st.session_state:
+        linked = link_defaults.summary_fields(st.query_params)
+        st.session_state["trial_chip_fields"] = _default_chip_fields(
+            available, text_column(words), linked
+        )
     selected = list(st.session_state["trial_chip_fields"])
     hidden = [k for k in available if k not in selected]
 
@@ -801,7 +1007,8 @@ def render_trial_chip_picker(
             multi_containers=True,
             direction="vertical",
             key="trial_chip_sort_"
-            f"{abs(hash((signature, tuple(key_to_label.items()))))}",
+            f"{abs(hash((signature, tuple(key_to_label.items()))))}"
+            f"_{st.session_state.get(CHIP_SORT_GENERATION, 0)}",
         )
     shown_labels = result[0]["items"] if result else []
     st.session_state["trial_chip_fields"] = [
@@ -955,7 +1162,7 @@ def _filter_fields_for(
     if filter_fields is None:
         filter_fields = [
             c
-            for c in _DEFAULT_FILTER_FIELDS
+            for c in DEFAULT_FILTER_FIELDS
             if c in words.columns or c in fixations.columns
         ]
     return cast("Sequence[str]", filter_fields)
@@ -1089,7 +1296,7 @@ def _numeric_filter_fields(
             continue
         if not pd.api.types.is_numeric_dtype(frame[col]):
             continue
-        bounds = _numeric_column_bounds(
+        bounds = numeric_column_bounds(
             frame, col, cache_key=(frame_fingerprint(frame), col)
         )
         if bounds is None:
@@ -1558,10 +1765,8 @@ def _condition_filters(
             continue
         key = f"{prefix}filter_{col}"
         if pd.api.types.is_bool_dtype(frame[col]):
-            spec = _FILTER_FIELD_LABELS.get(col, {})
             allowed = _bool_filter_narrowing(
-                _BoolChoice(col, spec.get("true", "Yes"), spec.get("false", "No"), key),
-                frame,
+                _BoolChoice(col, *_bool_labels(col), key), frame
             )
         else:
             values = _column_unique_strs(
@@ -1692,7 +1897,8 @@ def text_field_and_frame(
 class NarrowBy(TypedDict, total=False):
     """The keywords of :func:`render_narrow_by` after the frames."""
 
-    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B.
+    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B,
+    #: ``"cmp2"`` / ``"cmp3"`` for C and D.
     prefix: str
     fields: Sequence[str] | None
     #: Where the Text and the Participant pickers draw; inline by default.
@@ -1798,7 +2004,8 @@ class TrialFilterPanel(TypedDict, total=False):
     """The keywords of :func:`render_trial_filters` after the frames."""
 
     host: Required[DeltaGenerator]
-    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B.
+    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B,
+    #: ``"cmp2"`` / ``"cmp3"`` for C and D.
     prefix: str
     fields: Sequence[str] | None
     #: Whose column names title the filters; the open dataset's by default.
@@ -1917,16 +2124,10 @@ def _draw_column_filters(
         frame = words if col in words.columns else fixations
         if col not in frame.columns:
             continue
-        spec = _FILTER_FIELD_LABELS.get(col, {})
         if pd.api.types.is_bool_dtype(frame[col]):
             _bool_metadata_filter(
                 panel,
-                _BoolChoice(
-                    col,
-                    spec.get("true", "Yes"),
-                    spec.get("false", "No"),
-                    f"{prefix}filter_{col}",
-                ),
+                _BoolChoice(col, *_bool_labels(col), f"{prefix}filter_{col}"),
                 frame,
                 label,
                 help=field_help(col, names),
@@ -2057,3 +2258,94 @@ def _mirror_filter_selections(
     st.session_state[f"{prefix}_trial_filters_raw"] = {
         k: st.session_state[k] for k in keys if k in st.session_state
     }
+
+
+#: The eyes the open dataset offers to choose from (`binocular_eyes` of its
+#: fixations and samples as loaded), kept while the choice narrows the frames
+#: the panel sees.
+DATASET_EYES_KEY = "_dataset_eyes"
+_EYE_LABELS = {BOTH_EYES: "Both", "L": "Left", "R": "Right"}
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _binocular_eyes_cached(
+    _frame: pd.DataFrame,
+    cache_key: Hashable,  # noqa: ARG001 — the cache key
+) -> tuple[str, ...]:
+    return binocular_eyes(_frame)
+
+
+def apply_eye_choice(
+    fixations: pd.DataFrame, raw_gaze: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The open dataset's fixations and samples of the eye the **Eye** filter
+    chose, for every view; each table that names no such eye is kept whole.
+
+    Records the eyes the dataset offers (`DATASET_EYES_KEY`) first, from the
+    tables as loaded, so the filter stays on offer once it has narrowed them.
+    A choice the dataset does not offer (another dataset's, or a link's) reads
+    every eye."""
+    offered: set[str] = set()
+    for frame in (fixations, raw_gaze):
+        if "eye" in frame.columns:
+            offered |= set(
+                _binocular_eyes_cached(frame, cache_key=frame_fingerprint(frame))
+            )
+    # Only the two eyes a link and a settings file can name; another code
+    # (``B``, a number) stays under Both.
+    offered &= {"L", "R"}
+    st.session_state[DATASET_EYES_KEY] = tuple(sorted(offered))
+    eye = st.session_state.get(SINGLE_EYE, BOTH_EYES)
+    chosen = eye if eye in offered else None
+    return (
+        eye_rows_cached(fixations, chosen, slot="eye_rows_fixations"),
+        eye_rows_cached(raw_gaze, chosen, slot="eye_rows_raw_gaze"),
+    )
+
+
+def dataset_eyes() -> tuple[str, ...]:
+    """The eyes the open dataset's **Eye** filter offers: none unless some
+    reading has rows of two eyes."""
+    eyes = tuple(str(eye) for eye in st.session_state.get(DATASET_EYES_KEY) or ())
+    return eyes if len(eyes) > 1 else ()
+
+
+def chosen_eye() -> str | None:
+    """The eye the **Eye** filter keeps of the open dataset, or ``None`` for
+    every eye."""
+    eye = st.session_state.get(SINGLE_EYE, BOTH_EYES)
+    return str(eye) if eye in dataset_eyes() else None
+
+
+def eye_chosen() -> bool:
+    """Whether the **Eye** filter keeps one eye of the open dataset."""
+    return chosen_eye() is not None
+
+
+def eye_filter_item(eye: str) -> dict[str, Any]:
+    """The **Eye** filter as one of the active filters (`active_filter_items`)."""
+    return {"field": "Eye", "values": [_EYE_LABELS.get(eye, eye)]}
+
+
+def render_eye_choice(host: DeltaGenerator) -> None:
+    """The **Eye** filter, for a dataset with readings recorded with both eyes:
+    every view reads the chosen eye's fixations and samples."""
+    eyes = dataset_eyes()
+    if not eyes:
+        return
+    options = (BOTH_EYES, *eyes)
+    if st.session_state.get(SINGLE_EYE) not in options:
+        # Unset (a fresh session) or a value no link writes: every eye.
+        st.session_state[SINGLE_EYE] = BOTH_EYES
+    edit_model(
+        host.segmented_control,
+        "Eye",
+        options=options,
+        format_func=lambda eye: _EYE_LABELS.get(eye, eye),
+        key=SINGLE_EYE,
+        required=True,
+        help="These readings were recorded with both eyes. Choose one to read "
+        "its fixations and samples of this dataset in every view, numbered 1, 2, … "
+        "again. Both "
+        "reads the two eyes as one sequence, in time order.",
+    )

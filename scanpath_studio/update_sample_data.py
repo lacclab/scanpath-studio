@@ -13,7 +13,7 @@ paragraphs. Each reading keeps every screen the reader saw — the article's
 title (first paragraph only), the question preview, the paragraph, the
 question, the answers and the feedback — read from the full release's per-part
 interest-area and fixation reports, each part one screen of its trial as
-`datasets.load_onestop` makes it. Their raw gaze comes from the OneStop EyeLink
+`onestop.load_onestop` makes it. Their raw gaze comes from the OneStop EyeLink
 ASC recordings: the fixation reports supply each screen's interest period and
 the origin of its trial clock.
 
@@ -37,9 +37,10 @@ from typing import Any, BinaryIO, Protocol, cast
 import pandas as pd
 from PIL import Image
 
-from .datasets import (
+from .onestop import (
     ONESTOP_MONITOR,
     ONESTOP_PARTS,
+    compose_onestop_ids,
     onestop_parts_as_screens,
 )
 
@@ -51,7 +52,7 @@ DEMO_ARTICLES = ((2, 1), (2, 2))
 
 #: The screens of a OneStop trial the demo keeps, in presentation order: every
 #: part of the full release but QA, which is the Questions and Answers screens
-#: again as one interest period (`datasets.onestop_regime_parts`). A reading has
+#: again as one interest period (`onestop.onestop_regime_parts`). A reading has
 #: the screens its reports hold — only an article's first paragraph has a title,
 #: only the information-seeking regimes a question preview.
 DEMO_PARTS = tuple(part for part in ONESTOP_PARTS if part != "QA")
@@ -281,23 +282,8 @@ def add_unique_ids(df: pd.DataFrame) -> pd.DataFrame:
     missing = [col for col in required if col not in df.columns]
     if missing:
         raise RuntimeError(f"Missing required columns for id creation: {missing}")
-    df = normalize_flags(df)
-    df["unique_paragraph_id"] = (
-        df["article_batch"].astype(str)
-        + "_"
-        + df["article_id"].astype(str)
-        + "_"
-        + df["paragraph_id"].astype(str)
-        + "_"
-        + df["difficulty_level"].astype(str)
-    )
-    # The demo keeps first readings only (`filter_demo`), so a reader reads each
-    # paragraph once and reader + paragraph is the whole trial identity — the
-    # same id `datasets._compose_onestop_ids` gives that trial in the corpus.
-    df["unique_trial_id"] = (
-        df["participant_id"].astype(str) + "_" + df["unique_paragraph_id"]
-    )
-    return df
+    # The sample contains one regime. The full loader supplies the same IDs.
+    return compose_onestop_ids(normalize_flags(df))
 
 
 def pick_demo_slice(

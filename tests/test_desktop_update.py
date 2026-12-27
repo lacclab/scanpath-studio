@@ -115,6 +115,7 @@ def test_executable_in_each_os():
     [
         ("darwin", "arm64", "ScanpathStudio-macos-arm64.dmg"),
         ("win32", "AMD64", "ScanpathStudio-windows-x86_64.zip"),
+        ("win32", "ARM64", "ScanpathStudio-windows-x86_64.zip"),
         ("linux", "x86_64", "ScanpathStudio-linux-x86_64.tar.gz"),
         ("linux2", "x86_64", "ScanpathStudio-linux-x86_64.tar.gz"),
         ("darwin", "x86_64", None),

@@ -8,13 +8,13 @@ filter narrows it in the app.
 
 from __future__ import annotations
 
+import math
 import re
 
 import pandas as pd
 import pytest
 
 from scanpath_studio import plots, rail_settings, tabs
-from scanpath_studio.figure_mode import Mode
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -94,9 +94,16 @@ def _rail_app():
         other = fixations.iloc[[0]].copy()
         other["trial_id"] = "other"
         other["duration_ms"] = 1000
+        other["x"] = 2000
         pool = pd.concat([fixations, other], ignore_index=True)
+    samples = st.session_state.get("_samples")
     st.session_state["_viz"] = controls.render_plot_controls(
-        pool, words=words, fix_range_fixations=fixations
+        pool,
+        words=words,
+        trial_words=words,
+        fix_range_fixations=fixations,
+        raw_gaze=samples,
+        trial_samples=samples,
     )
     st.session_state["_share_selection"] = {"participant_id": "p", "trial_id": "t"}
     query, _caveats = _build_share_query(DEMO_CHOICE)
@@ -328,41 +335,80 @@ class TestHeatmapValueBounds:
         assert heatmap_value_bounds(pd.DataFrame(), words.iloc[:0]) is None
 
 
-class TestASmoothedHeatmapOffersNoRange:
-    """Smoothed scales its density to its own peak, so the range is greyed
-    for it — kept, not cleared — and the code snippet does not present it as
-    pinning anything."""
+class TestASmoothedHeatmapsRange:
+    """Smoothed maps ms or fixations, as Word boxes does, so it takes the same
+    range, on a slider that ends at its own peak."""
 
-    @pytest.mark.parametrize("style", ["Smoothed"])
-    def test_the_range_is_greyed_and_kept(self, style):
-        at = _rail(**{**WORD_HEAT, "global_heatmap_style": style, HEAT_KEY: (0, 600)})
-        assert _w(at.slider, HEAT_VIEW).proto.disabled
-        assert _w(at.checkbox, "heatmap_range_auto").proto.disabled
-        assert "figure's peak" in _w(at.slider, HEAT_VIEW).proto.help
-        assert at.session_state[HEAT_KEY] == (0, 600)
-        # Back on Word boxes the same range is live again.
-        at.session_state["global_heatmap_style"] = "Word boxes"
-        _rerun(at)
-        assert not _w(at.slider, HEAT_VIEW).proto.disabled
+    def test_the_range_is_live_and_reaches_the_figure(self):
+        at = _rail(
+            **{**WORD_HEAT, "global_heatmap_style": "Smoothed", HEAT_KEY: (0, 600)}
+        )
+        slider = _w(at.slider, HEAT_VIEW)
+        assert not slider.proto.disabled
+        assert slider.proto.help.startswith("Smoothed dwell time (ms)")
         assert at.session_state["_viz"]["heatmap_range"] == (0.0, 600.0)
 
-    def test_compare_draws_word_boxes_so_the_range_stays_live(self):
-        at = _rail(
-            **{**WORD_HEAT, "global_heatmap_style": "Smoothed", HEAT_KEY: (0, 600)},
-            single_compare_toggle=True,
-        )
-        assert not _w(at.slider, HEAT_VIEW).proto.disabled
+    @pytest.mark.parametrize("wide", [False, True])
+    def test_the_auto_range_and_blur_are_the_figures(self, wide):
+        """The trial's own, whatever other readings the dataset holds."""
+        from scanpath_studio import api
 
-    def test_the_code_snippet_omits_it_for_a_smoothed_style(self):
+        words, fixations = _frames()
+        at = _rail(**{**WORD_HEAT, "global_heatmap_style": "Smoothed", "_wide": wide})
+        fig = api.plot_scanpath(
+            words, fixations, show_heatmap=True, heatmap_style="Smoothed"
+        )
+        heatmap = next(t for t in fig.data if t.name == "Fixation heatmap")
+        assert _w(at.slider, HEAT_VIEW).max == math.ceil(heatmap.zmax)
+        # 2% of the trial's 180 px is under the least blur.
+        blur = next(w for w in at.number_input if w.key == "_heatmap_sigma_view")
+        assert blur.value == 8.0
+
+    @pytest.mark.parametrize("shown", [False, True])
+    def test_shown_raw_gaze_widens_them_as_it_does_the_figures(self, shown):
+        from scanpath_studio import api
+
+        words, fixations = _frames()
+        samples = pd.DataFrame(
+            {
+                "participant_id": "p",
+                "trial_id": "t",
+                "text_id": "text",
+                "x": [0.0, 2000.0],
+                "y": [100.0, 110.0],
+                "timestamp_ms": [0.0, 900.0],
+            }
+        )
+        at = _rail(
+            **{
+                **WORD_HEAT,
+                "global_heatmap_style": "Smoothed",
+                "global_show_raw_gaze": shown,
+                "_samples": samples,
+            }
+        )
+        fig = api.plot_scanpath(
+            words,
+            fixations,
+            raw_gaze=samples,
+            show_raw_gaze=shown,
+            show_heatmap=True,
+            heatmap_style="Smoothed",
+        )
+        heatmap = next(t for t in fig.data if t.name == "Fixation heatmap")
+        assert _w(at.slider, HEAT_VIEW).max == math.ceil(heatmap.zmax)
+        blur = next(w for w in at.number_input if w.key == "_heatmap_sigma_view")
+        assert blur.value == (40.0 if shown else 8.0)
+
+    def test_the_code_snippet_writes_it(self):
         from scanpath_studio.code_snippet import figure_kwargs
 
-        settings = {"heatmap_range": (0.0, 600.0), "show_heatmap": True}
-        assert "heatmap_range" in figure_kwargs(
-            {**settings, "heatmap_style": "Word boxes"}
-        )
-        smoothed = {**settings, "heatmap_style": "Smoothed"}
-        assert "heatmap_range" not in figure_kwargs(smoothed)
-        assert "heatmap_range" in figure_kwargs(smoothed, Mode.COMPARISON)
+        settings = {
+            "heatmap_range": (0.0, 600.0),
+            "show_heatmap": True,
+            "heatmap_style": "Smoothed",
+        }
+        assert figure_kwargs(settings)["heatmap_range"] == (0.0, 600.0)
 
 
 class TestHeatmapBoundsOnlyWhenShown:

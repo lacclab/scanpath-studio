@@ -209,13 +209,16 @@ class Grain(StrEnum):
             or frame.empty
             or not id_cols
             or any(column not in frame.columns for column in id_cols)
+            or (participant_column and participant_column not in frame.columns)
         ):
             return empty
-        reader = participant_column if participant_column in frame.columns else None
+        reader = participant_column
         work = _rows_with_ids(frame, [*id_cols, *([reader] if reader else [])])
+        # Capture both source columns before assigning their canonical names.
+        participant_ids = stable_id(work[reader]) if reader else None
         work[self.key] = trial_id_series(work, id_cols)
-        if reader:
-            work["participant_id"] = stable_id(work[reader])
+        if participant_ids is not None:
+            work["participant_id"] = participant_ids
         data_keys = (
             None
             if keys is None
@@ -270,6 +273,7 @@ SESSION_KEY: Final = Grain.PARTICIPANT.session_key
 RAW_SESSION_KEY: Final = Grain.PARTICIPANT.raw_key
 FILE_SESSION_KEY: Final = Grain.PARTICIPANT.file_key
 TRIAL_SESSION_KEY: Final = Grain.TRIAL.session_key
+TRIAL_PARTICIPANT_KEY: Final = "trial_metadata_participant_column"
 TRIAL_RAW_SESSION_KEY: Final = Grain.TRIAL.raw_key
 TRIAL_FILE_SESSION_KEY: Final = Grain.TRIAL.file_key
 TEXT_SESSION_KEY: Final = Grain.TEXT.session_key
@@ -759,7 +763,7 @@ def matching(
     if table.grain is not Grain.TRIAL:
         return matched | set(table.report.only_in_data) if keeps_unlisted else matched
     loaded = {tuple(str(part) for part in key) for key in (keys or ())}
-    if table.keyed_by_participant and not loaded:
+    if table.keyed_by_participant and keys is None:
         return matched
     result = {key for key in loaded if table.reading_key(key) in matched}
     if keeps_unlisted:
@@ -1106,10 +1110,11 @@ def active(grain: Grain, prefix: str = "") -> MetadataTable | None:
     """The table of ``grain`` the filters under key ``prefix`` narrow by.
 
     The main pool's filters read the selected dataset's table — the one
-    attached to this session. Compare mode's scanpath B (the ``cmp`` prefix)
-    can come from another dataset, and then its filters must read *that*
-    dataset's own table — which waits in the store — not A's; it is built from
-    the stored payload once per store revision. Outside a script run (the API,
+    attached to this session. Compare mode's scanpaths B, C and D (the
+    ``cmp``, ``cmp2`` and ``cmp3`` prefixes) can each come from another
+    dataset, and then its filters must read *that* dataset's own table —
+    which waits in the store — not A's; it is built from the stored payload
+    once per store revision. Outside a script run (the API,
     the CLI) there is none.
     """
     session = _session_state()
@@ -1260,6 +1265,8 @@ def forget_grain(session: Session, grain: Grain) -> None:
         grain.keep_fields_key,
     ):
         session.pop(name, None)
+    if grain is Grain.TRIAL:
+        session.pop(TRIAL_PARTICIPANT_KEY, None)
 
 
 def clear_active(session: Session) -> None:

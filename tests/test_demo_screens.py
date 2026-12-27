@@ -256,6 +256,28 @@ def test_the_demo_declares_onestops_font_on_every_screen():
     assert ONESTOP_FONT_PX * 1234 / 2048 == pytest.approx(19.0)
 
 
+def test_the_demos_lines_stand_where_the_experiments_images_show_them():
+    """A line's letters end at its baseline, so its image loses the most ink from
+    one pixel row to the next exactly there."""
+    import numpy as np
+    from PIL import Image
+
+    from scanpath_studio import api
+
+    words = api.load_sample_data(names="canonical").words
+    lines = words.groupby(["image_path", "image_x", "image_y", "stimulus_baseline_px"])
+    assert len(lines) > words["image_path"].nunique()
+    for (path, image_x, image_y, baseline), line in lines:
+        with Image.open(path) as image:
+            ink = 255 - np.asarray(image.convert("RGB")).min(axis=2).astype(int)
+        left = max(int(line["x"].min() - image_x), 0)
+        right = int((line["x"] + line["width"]).max() - image_x)
+        # The 12 pixel rows on either side of the baseline.
+        middle = int(baseline - image_y)
+        rows = ink[middle - 12 : middle + 12, left:right].sum(axis=1)
+        assert np.argmin(np.diff(rows, append=0)) == 11, (path, baseline)
+
+
 def test_the_demos_title_screen_is_labelled_in_bold_as_its_image_is():
     """OneStop drew the article title in bold and every other screen in
     regular weight; the labels follow, on every surface that draws them."""

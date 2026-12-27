@@ -1,0 +1,1 @@
+The All controls page also describes zooming the plot, the replay's play and step buttons, the Eye filter, each axis layout and the settings of scanpaths C and D, and names every setting as the app does.

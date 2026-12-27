@@ -140,8 +140,9 @@ the Arabic word on the second line.
 | Trials | One row per trial, with metadata |
 | Texts | One row per text, with metadata |
 
-The app recognizes column names from common eye-tracker exports. Check the
-mapping when you import. To keep condition labels and other columns, pick them
+The app recognizes column names from common eye-tracker exports.
+[Column names](column-names.md) lists them for each field, and which fields are
+required. Check the mapping when you import. To keep condition labels and other columns, pick them
 under **Extra fields to keep**. You can filter, sort and group trials by any
 metadata field.
 
@@ -159,7 +160,8 @@ then matches both IDs.
 - Positions in pixels. Positions recorded as fractions of the screen, such
   as Gazepoint's `FPOGX`/`FPOGY` or Pupil Labs' normalized positions, are
   scaled to the screen under **Recording setup**, or to 2560 × 1440 px when
-  none is given; the import says which. When the dataset also has word boxes
+  none is given; the import says which. Pupil Core's `norm_pos_y` counts up from
+  the bottom of the screen, so it is also turned over. When the dataset also has word boxes
   in pixels, give the real resolution so the two line up. In code, pass
   `screen_size=(1920, 1080)` to `load_scanpath_data` or `load_raw_gaze` (or
   `screen_size` in the column mapping); on the command line, `--screen-size
@@ -334,7 +336,8 @@ is in both tables, check that **Screen ID** is mapped to the same screens.
 
 Corpus Analysis uses the per-word reading measures in your Words table, such as
 first fixation duration or total fixation duration. Map them when you import.
-EyeLink's `IA_*` columns are detected.
+EyeLink's `IA_*` columns are detected, and so are
+[other common names](column-names.md#reading-measures).
 
 **Skip rate** counts the words your skip column flags. In EyeLink's `IA_SKIP`,
 that is every word not fixated on the first pass, including one the reader came

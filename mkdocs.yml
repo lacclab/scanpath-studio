@@ -152,6 +152,7 @@ nav:
           - All controls: guides/scanpath-visualization/controls.md
       - Data Management:
           - guides/loading-data/index.md
+          - Column names: guides/loading-data/column-names.md
           - Public datasets: guides/loading-data/public-datasets.md
       - Corpus Analysis:
           - guides/corpus-workspace/index.md

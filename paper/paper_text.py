@@ -7,8 +7,9 @@ the script
 1. loads the image of the paragraph that the participant saw,
 2. draws the text of the same paragraph with Scanpath Studio, at the same size,
 3. compares the two images pixel by pixel, with two measures:
-   - the F-measure of the text pixels: 1 if exactly the same pixels are black, 0 if
-     no black pixel is shared. White pixels, which are most of a screen, don't count.
+   - the F-measure of the text pixels, which are those closer to black than to white:
+     1 if both images have the same text pixels, 0 if they share none. The background,
+     which is most of a screen, doesn't count.
    - the mean absolute difference in brightness over all pixels, where 0 is no
      difference and 1 is the difference between black and white.
 
@@ -16,7 +17,8 @@ For scale, it also compares every drawn text with the images of the other paragr
 
 Run from the repo root (one to two minutes), on a computer that has the experiment's
 font, Lucida Sans Typewriter. Without it, the text is drawn in another font and the
-numbers are wrong. The drawn images stay in OUTPUT:
+numbers are wrong: the F-measure for the same paragraph is 0.949 with the font, and was
+0.846 on a computer without it. The drawn images stay in OUTPUT:
 
     uv run python paper/paper_text.py
 """
@@ -77,7 +79,7 @@ def f_measure(shown: np.ndarray, drawn: np.ndarray) -> float:
     This is the harmonic mean of precision (how much of the drawn text was shown) and
     recall (how much of the shown text was drawn), written without the two fractions.
     """
-    shown_text = shown < 0.5  # a text pixel is closer to black than to white
+    shown_text = shown < 0.5  # closer to black (0) than to white (1)
     drawn_text = drawn < 0.5
     shared = (shown_text & drawn_text).sum()
     return float(2 * shared / (shown_text.sum() + drawn_text.sum()))

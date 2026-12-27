@@ -5,6 +5,7 @@
 ### Changed
 
 - An app served online now counts a zip by its unzipped size: past the server's upload limit it is refused with a message instead of crashing the app, and past 25 MB it asks before loading.
+- On a server with its own upload limit, such as the online demo, the limit now covers all the files of a dataset together instead of each file.
 
 ## Release v0.54.0
 

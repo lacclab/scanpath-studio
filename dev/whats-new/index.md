@@ -8,6 +8,10 @@
 - The Python package's code is now sorted into folders. `import scanpath_studio as sps` and the command line work as before, but a script that imports an inner module needs the new place in that line (`from scanpath_studio.figures.export import ExportOptions`, or simply `sps.ExportOptions`). That includes code copied earlier from Share → Code for the synthetic trial, or for a comparison with a dataset recorded on another screen: copy it again. The app no longer writes such imports.
 - On a server with its own upload limit, such as the online demo, the limit now covers all the files of a dataset together instead of each file.
 
+### Fixed
+
+- Near a blink (Filters & highlights) now catches the fixations beside a blink, not only the blink row itself, and works with a Data Viewer fixation report: its CURRENT_FIX_BLINK_AROUND column is recognized, and the import screen keeps blink columns unless you remove them. Excluding blink-adjacent fixations and the saccade table use the same rule, which keeps the two eyes apart, so their numbers can change for a table with blinks.
+
 ## Release v0.54.0
 
 ### Feature highlights

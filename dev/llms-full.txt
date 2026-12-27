@@ -1088,25 +1088,26 @@ A Fixations table needs one of these sets: **X coordinate** and **Y coordinate**
 
 ### Extra fixation columns
 
-The import also recognizes these columns and lists them under **Extra fields to keep**. The app keeps only the tracked eye unless you pick the others; Python and the command line keep them all. Here the name has to match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as recorded by the eye tracker. To draw it, see [Saccades](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#saccades).
+The import also recognizes these columns and lists them under **Extra fields to keep**. The app keeps only the tracked eye and the blink columns unless you pick the others; Python and the command line keep them all. Here the name has to match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as recorded by the eye tracker. To draw it, see [Saccades](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#saccades).
 
-| Field                                        | Required | Recognized column names                                      |
-| -------------------------------------------- | -------- | ------------------------------------------------------------ |
-| Reading pass                                 | No       | `reread`, `pass_index`                                       |
-| Saccade type                                 | No       | `NEXT_SAC_DIRECTION`, `saccade_type`                         |
-| Saccade amplitude (px)                       | No       | `saccade_amplitude`                                          |
-| Outgoing saccade: amplitude (°)              | No       | `next_saccade_amplitude_deg`, `NEXT_SAC_AMPLITUDE`           |
-| Incoming saccade: amplitude (°)              | No       | `PREVIOUS_SAC_AMPLITUDE`                                     |
-| Outgoing saccade: start X (px)               | No       | `next_saccade_start_x`, `NEXT_SAC_START_X`                   |
-| Outgoing saccade: start Y (px)               | No       | `next_saccade_start_y`, `NEXT_SAC_START_Y`                   |
-| Outgoing saccade: end X (px)                 | No       | `next_saccade_end_x`, `NEXT_SAC_END_X`                       |
-| Outgoing saccade: end Y (px)                 | No       | `next_saccade_end_y`, `NEXT_SAC_END_Y`                       |
-| Outgoing saccade: duration (ms)              | No       | `next_saccade_duration_ms`, `NEXT_SAC_DURATION`              |
-| Outgoing saccade: peak velocity (°/s)        | No       | `next_saccade_peak_velocity_deg_s`, `NEXT_SAC_PEAK_VELOCITY` |
-| Tracked eye                                  | No       | `Eye L/R`, `EYE_TRACKED`, `EYE_USED`, `eye`                  |
-| Blink (true/false)                           | No       | `BLINK`, `blink_flag`, `blink`, `is_blink`                   |
-| Blink right before the fixation (true/false) | No       | `blink_before`                                               |
-| Blink right after the fixation (true/false)  | No       | `blink_after`                                                |
+| Field                                                            | Required | Recognized column names                                      |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------ |
+| Reading pass                                                     | No       | `reread`, `pass_index`                                       |
+| Saccade type                                                     | No       | `NEXT_SAC_DIRECTION`, `saccade_type`                         |
+| Saccade amplitude (px)                                           | No       | `saccade_amplitude`                                          |
+| Outgoing saccade: amplitude (°)                                  | No       | `next_saccade_amplitude_deg`, `NEXT_SAC_AMPLITUDE`           |
+| Incoming saccade: amplitude (°)                                  | No       | `PREVIOUS_SAC_AMPLITUDE`                                     |
+| Outgoing saccade: start X (px)                                   | No       | `next_saccade_start_x`, `NEXT_SAC_START_X`                   |
+| Outgoing saccade: start Y (px)                                   | No       | `next_saccade_start_y`, `NEXT_SAC_START_Y`                   |
+| Outgoing saccade: end X (px)                                     | No       | `next_saccade_end_x`, `NEXT_SAC_END_X`                       |
+| Outgoing saccade: end Y (px)                                     | No       | `next_saccade_end_y`, `NEXT_SAC_END_Y`                       |
+| Outgoing saccade: duration (ms)                                  | No       | `next_saccade_duration_ms`, `NEXT_SAC_DURATION`              |
+| Outgoing saccade: peak velocity (°/s)                            | No       | `next_saccade_peak_velocity_deg_s`, `NEXT_SAC_PEAK_VELOCITY` |
+| Tracked eye                                                      | No       | `Eye L/R`, `EYE_TRACKED`, `EYE_USED`, `eye`                  |
+| Blink (true/false)                                               | No       | `BLINK`, `blink_flag`, `blink`, `is_blink`                   |
+| Fixation right before a blink (true/false)                       | No       | `blink_before`                                               |
+| Fixation right after a blink (true/false)                        | No       | `blink_after`                                                |
+| Blink next to the fixation (`BEFORE`, `AFTER`, `BOTH` or `NONE`) | No       | `CURRENT_FIX_BLINK_AROUND`, `blink_around`                   |
 
 ## Words (interest areas)
 
@@ -1591,16 +1592,16 @@ In the sample data, the clock starts at trial onset and each screen's samples st
 
 An **Active** label appears beside **Filters & highlights** when either reading has a fixation window, highlight or filter in effect. The trial-list filter selects whole readings.
 
-| Control                                 | What it does                                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Fixations** → **Index range**         | Show only some fixations: a range of the reading order, such as fixations 10 to 40.                                                                                                                                                                                                                                                                                                  |
-| **Keep this range across trials**       | Keep that fixation range when you move to another trial. Off, it applies to this trial only, and the next trial shows all its fixations.                                                                                                                                                                                                                                             |
-| **Short** / **Long**                    | Find fixations shorter or longer than the cutoff (80 ms and 800 ms by default). **Show** keeps the usual marker and **Highlight** changes its appearance. **Hide** removes the marker and skips the fixation in replay and fixation-index sequences. Replay lines connect the remaining fixations. Spatial saccade lines and heatmaps on static plots still use the hidden fixation. |
-| **Outside the text**                    | Highlight or hide fixations that land in no word box.                                                                                                                                                                                                                                                                                                                                |
-| **Near a blink**                        | Highlight or hide fixations at or next to a blink (needs a blink column, or `blink_before` / `blink_after` flags: a blink comes right after / right before this fixation).                                                                                                                                                                                                           |
-| **Flagged** / **Tagged**                | Highlight or hide the fixations you flagged or tagged. **Tagged** takes every tag, or only the ones you choose. See [Highlight what you flagged or tagged](#annotation-highlights).                                                                                                                                                                                                  |
-| **Highlight markers** → shape and color | Choose the marker shape and color of each highlighted fixation kind, and of the **Selected** fixations. An open shape goes around the fixation; a cross or star sits on it.                                                                                                                                                                                                          |
-| **Saccades** → **Types**                | Show only some saccade types, such as regressions or return sweeps. Empty draws all. Needs a word ID for each fixation, as for coloring saccades by type.                                                                                                                                                                                                                            |
+| Control                                 | What it does                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fixations** → **Index range**         | Show only some fixations: a range of the reading order, such as fixations 10 to 40.                                                                                                                                                                                                                                                                                                               |
+| **Keep this range across trials**       | Keep that fixation range when you move to another trial. Off, it applies to this trial only, and the next trial shows all its fixations.                                                                                                                                                                                                                                                          |
+| **Short** / **Long**                    | Find fixations shorter or longer than the cutoff (80 ms and 800 ms by default). **Show** keeps the usual marker and **Highlight** changes its appearance. **Hide** removes the marker and skips the fixation in replay and fixation-index sequences. Replay lines connect the remaining fixations. Spatial saccade lines and heatmaps on static plots still use the hidden fixation.              |
+| **Outside the text**                    | Highlight or hide fixations that land in no word box.                                                                                                                                                                                                                                                                                                                                             |
+| **Near a blink**                        | Highlight or hide fixations at or next to a blink. Needs a column that marks the blink rows, `blink_before` / `blink_after` flags (this fixation comes right before / right after a blink), or `CURRENT_FIX_BLINK_AROUND` from a Data Viewer fixation report. See the [recognized names](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/column-names/#extra-fixation-columns). |
+| **Flagged** / **Tagged**                | Highlight or hide the fixations you flagged or tagged. **Tagged** takes every tag, or only the ones you choose. See [Highlight what you flagged or tagged](#annotation-highlights).                                                                                                                                                                                                               |
+| **Highlight markers** → shape and color | Choose the marker shape and color of each highlighted fixation kind, and of the **Selected** fixations. An open shape goes around the fixation; a cross or star sits on it.                                                                                                                                                                                                                       |
+| **Saccades** → **Types**                | Show only some saccade types, such as regressions or return sweeps. Empty draws all. Needs a word ID for each fixation, as for coloring saccades by type.                                                                                                                                                                                                                                         |
 
 #### Highlight what you flagged or tagged
 
@@ -6394,6 +6395,10 @@ Developed with AI assistance. Cross-check results before publishing.
 - An app served online now counts a zip by its unzipped size: past the server's upload limit it is refused with a message instead of crashing the app, and past 25 MB it asks before loading.
 - The Python package's code is now sorted into folders. `import scanpath_studio as sps` and the command line work as before, but a script that imports an inner module needs the new place in that line (`from scanpath_studio.figures.export import ExportOptions`, or simply `sps.ExportOptions`). That includes code copied earlier from Share → Code for the synthetic trial, or for a comparison with a dataset recorded on another screen: copy it again. The app no longer writes such imports.
 - On a server with its own upload limit, such as the online demo, the limit now covers all the files of a dataset together instead of each file.
+
+### Fixed
+
+- Near a blink (Filters & highlights) now catches the fixations beside a blink, not only the blink row itself, and works with a Data Viewer fixation report: its CURRENT_FIX_BLINK_AROUND column is recognized, and the import screen keeps blink columns unless you remove them. Excluding blink-adjacent fixations and the saccade table use the same rule, which keeps the two eyes apart, so their numbers can change for a table with blinks.
 
 ## Release v0.54.0
 

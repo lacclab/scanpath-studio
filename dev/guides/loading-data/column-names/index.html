@@ -2875,9 +2875,9 @@ over several screens: they start again on each screen.</p>
 </div>
 <h3 id="extra-fixation-columns">Extra fixation columns<a class="headerlink" href="#extra-fixation-columns" title="Permanent link">&para;</a></h3>
 <p>The import also recognizes these columns and lists them under <strong>Extra fields to
-keep</strong>. The app keeps only the tracked eye unless you pick the others; Python
-and the command line keep them all. Here the name has to match exactly, capital
-letters included. The outgoing saccade is the one that leaves the fixation, as
+keep</strong>. The app keeps only the tracked eye and the blink columns unless you pick
+the others; Python and the command line keep them all. Here the name has to
+match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as
 recorded by the eye tracker. To draw it, see
 <a href="../../scanpath-visualization/controls/#saccades">Saccades</a>.</p>
 <div class="sps-reference-table sps-option-table sps-column-table">
@@ -2956,14 +2956,19 @@ recorded by the eye tracker. To draw it, see
 <td><code>BLINK</code>, <code>blink_flag</code>, <code>blink</code>, <code>is_blink</code></td>
 </tr>
 <tr>
-<td>Blink right before the fixation (true/false)</td>
+<td>Fixation right before a blink (true/false)</td>
 <td>No</td>
 <td><code>blink_before</code></td>
 </tr>
 <tr>
-<td>Blink right after the fixation (true/false)</td>
+<td>Fixation right after a blink (true/false)</td>
 <td>No</td>
 <td><code>blink_after</code></td>
+</tr>
+<tr>
+<td>Blink next to the fixation (<code>BEFORE</code>, <code>AFTER</code>, <code>BOTH</code> or <code>NONE</code>)</td>
+<td>No</td>
+<td><code>CURRENT_FIX_BLINK_AROUND</code>, <code>blink_around</code></td>
 </tr>
 </tbody>
 </table>

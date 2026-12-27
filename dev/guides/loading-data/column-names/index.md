@@ -44,25 +44,26 @@ A Fixations table needs one of these sets: **X coordinate** and **Y coordinate**
 
 ### Extra fixation columns
 
-The import also recognizes these columns and lists them under **Extra fields to keep**. The app keeps only the tracked eye unless you pick the others; Python and the command line keep them all. Here the name has to match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as recorded by the eye tracker. To draw it, see [Saccades](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#saccades).
+The import also recognizes these columns and lists them under **Extra fields to keep**. The app keeps only the tracked eye and the blink columns unless you pick the others; Python and the command line keep them all. Here the name has to match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as recorded by the eye tracker. To draw it, see [Saccades](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#saccades).
 
-| Field                                        | Required | Recognized column names                                      |
-| -------------------------------------------- | -------- | ------------------------------------------------------------ |
-| Reading pass                                 | No       | `reread`, `pass_index`                                       |
-| Saccade type                                 | No       | `NEXT_SAC_DIRECTION`, `saccade_type`                         |
-| Saccade amplitude (px)                       | No       | `saccade_amplitude`                                          |
-| Outgoing saccade: amplitude (°)              | No       | `next_saccade_amplitude_deg`, `NEXT_SAC_AMPLITUDE`           |
-| Incoming saccade: amplitude (°)              | No       | `PREVIOUS_SAC_AMPLITUDE`                                     |
-| Outgoing saccade: start X (px)               | No       | `next_saccade_start_x`, `NEXT_SAC_START_X`                   |
-| Outgoing saccade: start Y (px)               | No       | `next_saccade_start_y`, `NEXT_SAC_START_Y`                   |
-| Outgoing saccade: end X (px)                 | No       | `next_saccade_end_x`, `NEXT_SAC_END_X`                       |
-| Outgoing saccade: end Y (px)                 | No       | `next_saccade_end_y`, `NEXT_SAC_END_Y`                       |
-| Outgoing saccade: duration (ms)              | No       | `next_saccade_duration_ms`, `NEXT_SAC_DURATION`              |
-| Outgoing saccade: peak velocity (°/s)        | No       | `next_saccade_peak_velocity_deg_s`, `NEXT_SAC_PEAK_VELOCITY` |
-| Tracked eye                                  | No       | `Eye L/R`, `EYE_TRACKED`, `EYE_USED`, `eye`                  |
-| Blink (true/false)                           | No       | `BLINK`, `blink_flag`, `blink`, `is_blink`                   |
-| Blink right before the fixation (true/false) | No       | `blink_before`                                               |
-| Blink right after the fixation (true/false)  | No       | `blink_after`                                                |
+| Field                                                            | Required | Recognized column names                                      |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------ |
+| Reading pass                                                     | No       | `reread`, `pass_index`                                       |
+| Saccade type                                                     | No       | `NEXT_SAC_DIRECTION`, `saccade_type`                         |
+| Saccade amplitude (px)                                           | No       | `saccade_amplitude`                                          |
+| Outgoing saccade: amplitude (°)                                  | No       | `next_saccade_amplitude_deg`, `NEXT_SAC_AMPLITUDE`           |
+| Incoming saccade: amplitude (°)                                  | No       | `PREVIOUS_SAC_AMPLITUDE`                                     |
+| Outgoing saccade: start X (px)                                   | No       | `next_saccade_start_x`, `NEXT_SAC_START_X`                   |
+| Outgoing saccade: start Y (px)                                   | No       | `next_saccade_start_y`, `NEXT_SAC_START_Y`                   |
+| Outgoing saccade: end X (px)                                     | No       | `next_saccade_end_x`, `NEXT_SAC_END_X`                       |
+| Outgoing saccade: end Y (px)                                     | No       | `next_saccade_end_y`, `NEXT_SAC_END_Y`                       |
+| Outgoing saccade: duration (ms)                                  | No       | `next_saccade_duration_ms`, `NEXT_SAC_DURATION`              |
+| Outgoing saccade: peak velocity (°/s)                            | No       | `next_saccade_peak_velocity_deg_s`, `NEXT_SAC_PEAK_VELOCITY` |
+| Tracked eye                                                      | No       | `Eye L/R`, `EYE_TRACKED`, `EYE_USED`, `eye`                  |
+| Blink (true/false)                                               | No       | `BLINK`, `blink_flag`, `blink`, `is_blink`                   |
+| Fixation right before a blink (true/false)                       | No       | `blink_before`                                               |
+| Fixation right after a blink (true/false)                        | No       | `blink_after`                                                |
+| Blink next to the fixation (`BEFORE`, `AFTER`, `BOTH` or `NONE`) | No       | `CURRENT_FIX_BLINK_AROUND`, `blink_around`                   |
 
 ## Words (interest areas)
 

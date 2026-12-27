@@ -2416,6 +2416,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#exec-21--fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2478,7 +2489,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--fixed" class="md-nav__link">
+  <a href="#exec-21--fixed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2577,6 +2588,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#exec-21--fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2639,7 +2661,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--fixed" class="md-nav__link">
+  <a href="#exec-21--fixed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2689,6 +2711,10 @@
 <li>An app served online now counts a zip by its unzipped size: past the server's upload limit it is refused with a message instead of crashing the app, and past 25 MB it asks before loading.</li>
 <li>The Python package's code is now sorted into folders. <code>import scanpath_studio as sps</code> and the command line work as before, but a script that imports an inner module needs the new place in that line (<code>from scanpath_studio.figures.export import ExportOptions</code>, or simply <code>sps.ExportOptions</code>). That includes code copied earlier from Share → Code for the synthetic trial, or for a comparison with a dataset recorded on another screen: copy it again. The app no longer writes such imports.</li>
 <li>On a server with its own upload limit, such as the online demo, the limit now covers all the files of a dataset together instead of each file.</li>
+</ul>
+<h3 id="exec-21--fixed">Fixed<a class="headerlink" href="#exec-21--fixed" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Near a blink (Filters &amp; highlights) now catches the fixations beside a blink, not only the blink row itself, and works with a Data Viewer fixation report: its CURRENT_FIX_BLINK_AROUND column is recognized, and the import screen keeps blink columns unless you remove them. Excluding blink-adjacent fixations and the saccade table use the same rule, which keeps the two eyes apart, so their numbers can change for a table with blinks.</li>
 </ul>
 <h2 id="exec-21--release-v0540">Release v0.54.0<a class="headerlink" href="#exec-21--release-v0540" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--feature-highlights">Feature highlights<a class="headerlink" href="#exec-21--feature-highlights" title="Permanent link">&para;</a></h3>
@@ -2793,7 +2819,7 @@
 <ul>
 <li>Removed the Show positions before snapping switch that appeared above a figure with snapped fixations.</li>
 </ul>
-<h3 id="exec-21--fixed">Fixed<a class="headerlink" href="#exec-21--fixed" title="Permanent link">&para;</a></h3>
+<h3 id="exec-21--fixed_1">Fixed<a class="headerlink" href="#exec-21--fixed_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Compare trials draws every reading's text under the scanpaths, so text or redaction blocks no longer cover fixations, in the overlay and in side-by-side and stacked panels. Exported figure layers are listed in the same bottom-to-top order.</li>
 <li>Exported PDF figures in Calibri or Carlito keep words such as "time" and "Position" searchable and copyable.</li>

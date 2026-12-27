@@ -630,7 +630,7 @@ def test_compare_groups_shows_rate_changes_in_percentage_points():
     assert len(means) == 2 and all(v.endswith("%") for v in means)
     a, b = (float(v.removesuffix("%")) for v in means)
     diff = next(m for m in at.metric if "percentage points" in m.label)
-    assert float(diff.value) == pytest.approx(a - b, abs=0.15)
+    assert float(diff.value.replace("−", "-")) == pytest.approx(a - b, abs=0.15)
 
 
 def test_deselection_after_leaving_the_chart_keeps_the_inspected_text(monkeypatch):

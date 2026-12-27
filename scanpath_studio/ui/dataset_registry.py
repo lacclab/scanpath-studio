@@ -810,8 +810,8 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         # The subset `python -m scanpath_studio.dataio.update_sample_data` writes. A
         # test recounts these numbers from the files, as it does the counts
         # below.
-        description="24 readings by 2 native English speakers of the same 12 "
-        "paragraphs from 2 Guardian articles, with fixations, word boxes, "
+        description="36 readings by 4 native English speakers, two for each of 18 "
+        "paragraphs from 3 Guardian articles, with fixations, word boxes, "
         "stimulus images and 1,000 Hz raw gaze for every screen, a subset of "
         "OneStop Eye Movements.",
         link="https://github.com/lacclab/OneStop-Eye-Movements",
@@ -820,20 +820,23 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         # recount them, so regenerating the subset fails a test rather than
         # quietly leaving a stale number in the table.
         published_counts={
-            "Participants": 2,
-            "Texts": 12,
-            "Trials": 24,
-            "Screens": 124,
-            "Words": 4004,
-            "Fixations": 3020,
-            "Gaze points": 640_441,
+            "Participants": 4,
+            "Texts": 18,
+            "Trials": 36,
+            "Screens": 180,
+            "Words": 6024,
+            "Fixations": 4828,
+            "Gaze points": 1_033_062,
         },
         published_counts_source=(
             "Counted from the files bundled with this release of the package."
         ),
         reading_note="Each reading keeps every screen the reader saw, from the "
         "article's title to the answer feedback, each with the experiment's own "
-        "stimulus image. Raw gaze comes from the original recordings for every "
+        "stimulus image. The QA screen is the question and the answers as one: "
+        "the question appeared first and the answers joined it. Its fixations "
+        "and words are also on the Questions and Answers screens, so the counts "
+        "leave it out. Raw gaze comes from the original recordings for every "
         "screen. Gaps mark samples without a recorded position.",
     ),
     ONESTOP_CHOICE: dict(

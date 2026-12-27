@@ -20,6 +20,7 @@ from urllib.parse import parse_qsl, urlencode
 import pandas as pd
 import streamlit as st
 
+from scanpath_studio.ui import original_screen
 from scanpath_studio.ui.cite_button import render_cite_button
 from scanpath_studio.ui.html_embed import embed_html_iframe
 
@@ -210,6 +211,7 @@ from ..shared.session_keys import (
     MULTI_N_COLS,
     MULTI_VIEW,
     MULTI_VIEW_OVERLAY,
+    ORIGINAL_SCREEN_SHOWN,
     PARAM_CORPUS,
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
@@ -1980,7 +1982,6 @@ def _restore_plot_config(
     from scanpath_studio.ui.controls import forget_set_aside_values
 
     forget_set_aside_values()
-
     restore = _RestoreContext(config)
     _restore_layers(restore)
     for name in ("illustration", "preprocessing"):
@@ -2019,6 +2020,8 @@ def _restore_layers(restore: _RestoreContext) -> None:
         or isinstance(mode.get("animate"), bool)
     ):
         clear_replay_layer_restore()
+    if original_screen.SETTINGS & {LAYER_STATE_KEYS.get(name) for name in layers}:
+        original_screen.hand_over()
     for cfg_key, state_key in LAYER_STATE_KEYS.items():
         if cfg_key in layers:
             restore.put(state_key, bool(layers[cfg_key]))
@@ -2999,12 +3002,17 @@ def link_protected_keys() -> frozenset[str]:
     which is the dataset's."""
     params = st.query_params
     if link_version(params) is None:
+        # A link that states the image or the words settles both, so the app's
+        # own switch on an answer screen (`original_screen`) isn't resumed.
+        stated = {LINK_PARAMS.get(name) for name in params}
+        if stated & original_screen.SETTINGS:
+            return original_screen.SETTINGS | {ORIGINAL_SCREEN_SHOWN}
         return frozenset()
     shown = LINK_STATE_KEYS - frozenset(SETUP_PARAMS.values())
     shown -= {*EXPORT_PARAMS.values(), MULTI_N_COLS, SINGLE_DATA_PANEL}
     if COMPARE_PARAM not in params:
         shown -= {key for key in shown if str(key).startswith("cmp")}
-    return shown | _SAVED_MODE_KEYS
+    return shown | _SAVED_MODE_KEYS | {ORIGINAL_SCREEN_SHOWN}
 
 
 def _warn_unknown_link_defaults(qp: Mapping[str, str]) -> None:

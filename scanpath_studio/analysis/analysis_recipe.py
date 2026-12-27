@@ -38,6 +38,7 @@ import numpy as np
 import pandas as pd
 
 from ..dataio.data_fields import TableKind
+from ..dataio.multipart import counted_once
 from ..shared.documents import DocumentFormat, decode, envelope
 from ..shared.session_keys import CorpusSection
 
@@ -793,6 +794,8 @@ def analysis_recipe_table(
     words = _select_words(
         words, fixations, selection, metadata, annotations, raw_gaze=raw_gaze
     )
+    # As the app's Corpus Analysis pools them: each fixation and word once.
+    words, fixations = counted_once(words), counted_once(fixations)
     if measure is None:
         table = _characteristics_table(a, words)
         _check_row_count(recipe, table)

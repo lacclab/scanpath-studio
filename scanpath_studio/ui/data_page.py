@@ -592,6 +592,11 @@ def render_dataset_summary(
         missing = stats["fixations_without_words"]
         if missing and stats["recordings"]["words"][1]:
             st.caption(f"{plural(missing, 'trial')} with fixations but no word rows.")
+        if stats["n_combined_screens"]:
+            st.caption(
+                f"{plural(stats['n_combined_screens'], 'combined screen')} not counted "
+                "here: their fixations and words are on the separate screens too."
+            )
     if stats["screen_error"]:
         st.warning(stats["screen_error"])
     elif not stats["parts"].empty:

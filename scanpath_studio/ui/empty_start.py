@@ -195,8 +195,8 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             icon=ICONS["demo"],
             key="open_recordings_sample",
             on_click=_open_sample_data,
-            help="24 recorded readings by two readers, with raw gaze. Downloads "
-            "once (about 7 MB) the first time.",
+            help="36 recorded readings by four readers, with raw gaze. Downloads "
+            "once (about 13 MB) the first time.",
         )
         others.button(
             "Dataset library",

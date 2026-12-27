@@ -36,7 +36,7 @@ def test_the_data_page_names_the_scope_of_its_counts():
     at.run(timeout=90)
     assert not at.exception, at.exception
 
-    scope = "Scanpath filters include 12 of 24 trials."
+    scope = "Scanpath filters include 12 of 36 trials."
     assert _captions(at, scope)
     assert "12 of 12" in at.button(key="data_inspect_fixations").label
     at.button(key="data_inspect_fixations").click()
@@ -78,7 +78,7 @@ def test_a_star_added_under_favorites_only_joins_the_pool():
     at.run(timeout=90)
     pin_data_view(at)
     at.run(timeout=90)
-    assert _captions(at, "0 of 24 trials")
+    assert _captions(at, "0 of 36 trials")
     for count, reading in enumerate(readings, start=1):
         stars = dict(at.session_state["trial_annotations"])
         stars[reading] = {"star": True, "tags": [], "note": ""}
@@ -86,7 +86,7 @@ def test_a_star_added_under_favorites_only_joins_the_pool():
         pin_data_view(at)
         at.run(timeout=90)
         assert not at.exception, at.exception
-        assert _captions(at, f"{count} of 24 trials"), [c.value for c in at.caption]
+        assert _captions(at, f"{count} of 36 trials"), [c.value for c in at.caption]
 
 
 @pytest.mark.timeout(180)
@@ -156,7 +156,7 @@ def test_empty_trial_filters_leave_the_dataset_open_for_inspection():
     pin_data_view(at)
     at.run(timeout=90)
     assert not at.exception, at.exception
-    assert _captions(at, "0 of 24 trials")
+    assert _captions(at, "0 of 36 trials")
     assert {m.label: m.value for m in at.metric}["Trials"] == "0"
     at.segmented_control(key=editor_key(at, "data_inspection_panel")).set_value(
         "Data checks"

@@ -1,8 +1,8 @@
 """Compare what Scanpath Studio draws with what EyeLink Data Viewer reports.
 
 Reproduces the position check in the manuscript's Technical Validation section.
-For each of the 24 sample OneStop trials (two participants reading the same 12
-paragraphs), the script saves the figure as SVG (a text file that lists every
+For each of the 36 sample OneStop trials (18 paragraphs, each read by two of the
+four participants), the script saves the figure as SVG (a text file that lists every
 drawn shape), reads the coordinates back and compares them with Data Viewer's
 fixation and interest area reports. All distances are in screen pixels.
 

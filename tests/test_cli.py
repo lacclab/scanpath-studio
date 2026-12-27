@@ -2049,12 +2049,12 @@ def test_streamlit_flags_and_script_paths_still_launch_the_app(monkeypatch):
 
 
 def test_the_sample_help_names_the_readers_it_ships(capsys):
-    """The demo is two participants, every one with fixations."""
+    """The demo is four participants, every one with fixations."""
     with pytest.raises(SystemExit):
         cli.main(["render", "--help"])
     out = " ".join(capsys.readouterr().out.split())
     assert "3-participant" not in out and "3 readers" not in out
-    assert "2 participants, 12 trials each" in out
+    assert "36 trials by 4 participants" in out
 
 
 # ---------------------------------------------------------------------------
@@ -2318,7 +2318,7 @@ def test_check_counts_every_demo_sample_and_reports_recorded_position_gaps(capsy
     cli.main(["check", "--sample"])
     report = capsys.readouterr().out
     assert "[note] Raw-gaze samples" in report
-    assert "19,043 of 640,441 rows in 18 trials" in report
+    assert "32,759 of 1,286,082 rows in 30 trials" in report
 
 
 def test_check_needs_an_input():

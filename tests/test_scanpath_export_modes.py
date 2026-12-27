@@ -90,7 +90,7 @@ def test_bundle_plan_counts_only_trials_with_the_selected_screen():
     at.run()
     assert not at.exception, at.exception
     captions = [note.value for note in at.caption]
-    assert "Exports 4 of 24 trials: 4 figure files." in captions
+    assert "Exports 6 of 36 trials: 6 figure files." in captions
     assert not any("will be exported" in note for note in captions)
     assert len([p for p in at.get("popover") if p.proto.popover.label == "Cite"]) == 1
 

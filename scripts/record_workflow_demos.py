@@ -22,7 +22,7 @@ before each workflow (without it, an upload brings up the hosted demo's
 "nothing is saved here" reminder).
 
 The recording is real time, sped up by ``record_app_demo.GIF_SPEEDUP``.
-A wait for the app's own work — building a zip of 24 trials, rendering a replay —
+A wait for the app's own work — building a zip of 36 trials, rendering a replay —
 is fast-forwarded, and the bar says so while it is (``⏩ ×4``).
 """
 
@@ -606,7 +606,7 @@ def export_bundle(d: Demo) -> None:
         d.settle(quiet=0.8)
     d.download(_button(page, "Download bundle"), "Download zip")
     d.pause(1.6)
-    d.finish("24 trials, every figure and table, in one zip")
+    d.finish("36 trials, every figure and table, in one zip")
 
 
 @workflow("add-your-data", "Bring your own EyeLink reports")
@@ -813,7 +813,7 @@ def trial_filtering(d: Demo) -> None:
         raise RuntimeError(
             f"Expected six elementary readings for this participant, found {remaining}"
         )
-    d.finish(f"24 trials narrowed to the {remaining} you need")
+    d.finish(f"36 trials narrowed to the {remaining} you need")
 
 
 @workflow("favorites", "Star and tag trials, then come back to them")

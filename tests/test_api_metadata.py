@@ -25,7 +25,7 @@ class TestParticipantTable:
     def test_the_id_column_is_inferred_and_the_join_reported(self, loaded):
         _words, fixations = loaded
         readers = sorted(fixations["participant_id"].astype(str).unique())
-        table = pd.DataFrame({"participant_id": readers, "age": [21, 44]})
+        table = pd.DataFrame({"participant_id": readers, "age": [21, 44, 30, 25]})
 
         attached = api.load_participant_metadata(table, participants=fixations)
 
@@ -35,7 +35,7 @@ class TestParticipantTable:
     def test_an_explicit_column_overrides_the_guess(self, loaded):
         _words, fixations = loaded
         readers = sorted(fixations["participant_id"].astype(str).unique())
-        table = pd.DataFrame({"who": readers, "age": [21, 44]})
+        table = pd.DataFrame({"who": readers, "age": [21, 44, 30, 25]})
 
         attached = api.load_participant_metadata(
             table, id_column="who", participants=fixations
@@ -112,7 +112,7 @@ class TestTheyAcceptAPathAsWellAsAFrame:
         _words, fixations = loaded
         readers = sorted(fixations["participant_id"].astype(str).unique())
         path = tmp_path / "readers.csv"
-        pd.DataFrame({"participant_id": readers, "age": [21, 44]}).to_csv(
+        pd.DataFrame({"participant_id": readers, "age": [21, 44, 30, 25]}).to_csv(
             path, index=False
         )
 

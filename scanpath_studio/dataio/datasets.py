@@ -201,7 +201,7 @@ def download_sample_data() -> Path:
     [`load_sample_raw_gaze`][scanpath_studio.api.load_sample_raw_gaze] read,
     is not shipped in the package. Both download it on first use; call this to
     fetch it ahead of time, before working offline, say. It downloads one
-    archive (about 7 MB) from Scanpath Studio's GitHub releases, checks it
+    archive (about 13 MB) from Scanpath Studio's GitHub releases, checks it
     against the size and SHA-256 this version pins, and unpacks it into a
     folder of its own under the download folder the public datasets use:
     ``SCANPATH_STUDIO_DOWNLOAD_DIR`` when set, else ``data`` under the per-user

@@ -335,7 +335,7 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
     with browser.new_context(viewport={"width": 390, "height": 844}) as context:
         page = context.new_page()
         page.goto(f"{app_url}/data?source=demo")
-        page.get_by_role("button", name=re.compile(r"^Words 4,004")).click()
+        page.get_by_role("button", name=re.compile(r"^Words 6,024")).click()
         # The Words heading can already sit inside this viewport before the
         # page scrolls to it, and that scroll runs from an iframe that loads
         # later. Wait for the scroll itself: one that starts after the click

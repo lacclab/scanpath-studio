@@ -90,6 +90,7 @@ from scanpath_studio.dataio.data import (
     empty_words_frame,
     filter_to_keys,
     filter_trials,
+    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     hashable_key,
@@ -106,6 +107,7 @@ from scanpath_studio.dataio.data import (
     propose_word_schema,
     raw_gaze_trial_keys,
     read_table,
+    separate_screens_cached,
     set_digest,
     stimulus_image_source,
     text_ids,
@@ -130,7 +132,7 @@ from scanpath_studio.dataio.experimental_setup import (
     font_size_px,
     stimulus_font_css,
 )
-from scanpath_studio.dataio.multipart import screen_rows
+from scanpath_studio.dataio.multipart import counted_once, screen_rows
 from scanpath_studio.dataio.persistence import (
     PERSIST_ENV_VAR,
     SAVE_CONFLICT_KEY,
@@ -4244,9 +4246,11 @@ def _dataset_counts(
     one's counts.
     """
 
-    words = _words if _words is not None else pd.DataFrame()
-    fixations = _fixations if _fixations is not None else pd.DataFrame()
-    raw_gaze = _raw_gaze if _raw_gaze is not None else pd.DataFrame()
+    # A combined screen's rows are on the separate screens too.
+    words, fixations, raw_gaze = (
+        counted_once(frame) if frame is not None else pd.DataFrame()
+        for frame in (_words, _fixations, _raw_gaze)
+    )
     frames = (fixations, words, raw_gaze)
 
     def _union_unique(
@@ -8430,6 +8434,11 @@ def _render_corpus_view_without_data(
     )
 
 
+#: The `frame_cache` slots of Corpus Analysis' words and fixations without
+#: their combined screens. Only that view reads them, so the others empty them.
+_SEPARATE_SCREEN_SLOTS = ("separate_words", "separate_fixations")
+
+
 def _render_corpus_view(view: _ViewInputs) -> None:
     """The Corpus Analysis view, with its dataset picker and pool bar."""
     # Corpus Analysis has no trial-picker row, so the dataset picker
@@ -8469,11 +8478,22 @@ def _render_corpus_view(view: _ViewInputs) -> None:
             "source": source_token,
         },
     }
+    # Charts over many readings pool their screens, so each fixation and word is
+    # in the pool once. No loading card of its own: opening one would take down
+    # the view switch's skeleton before the page is drawn.
+    pool_words, pool_fixations = (
+        separate_screens_cached(frame, slot=slot)
+        for frame, slot in zip(
+            (view.words_filtered, view.fixations_filtered),
+            _SEPARATE_SCREEN_SLOTS,
+            strict=True,
+        )
+    )
     with st.container(key="tutorial_corpus_analysis"):
         render_corpus_analysis_tab(
             CorpusContext(
-                words=view.words_filtered,
-                fixations=view.fixations_filtered,
+                words=pool_words,
+                fixations=pool_fixations,
                 viz_settings=view.viz_settings,
                 canvas_width=view.canvas_width,
                 canvas_height=view.canvas_height,
@@ -9414,6 +9434,9 @@ class _AppRun:
         if pool is None:
             return
         view = self._view_inputs(dataset, pool)
+        if self.data_view or self.active_view != VIEW_CORPUS:
+            for slot in _SEPARATE_SCREEN_SLOTS:
+                forget_frame_cache(slot)
         if self.data_view:
             self._draw_data_page(dataset, pool, view)
         elif self.active_view == VIEW_CORPUS:

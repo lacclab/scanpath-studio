@@ -103,11 +103,14 @@ from .data_fields import (
 from .multipart import (
     CANVAS_HEIGHT,
     CANVAS_WIDTH,
+    COMBINED_SCREEN,
     PARENT_KEY,
     SCREEN_FIXATION_ID,
     SCREEN_ID,
     SCREEN_INDEX,
     SCREEN_TIMESTAMP,
+    combined_rows,
+    counted_once,
     grouping_columns,
     normalize_screen_identity,
     part_catalog,
@@ -1191,17 +1194,20 @@ def _col_tokens(name: object) -> list[str]:
     return [tok.lower() for tok in _COL_SEPARATORS.split(text) if tok]
 
 
-#: The Words columns that declare how the stimulus was drawn, normalized: its
-#: typeface (`with_stimulus_font`, `with_onestop_title_weight`), the height of
-#: its lines (`with_onestop_baselines`) and its reading direction
-#: (``right_to_left``, which is not a decorated ``left`` or ``right`` box edge).
-_STIMULUS_DRAWING_COLUMNS = frozenset(
+#: Columns that declare something of their own, normalized, so a part of their
+#: name is never taken for a field: how the stimulus was drawn — its typeface
+#: (`with_stimulus_font`, `with_onestop_title_weight`), the height of its lines
+#: (`with_onestop_baselines`) and its reading direction (``right_to_left``, which
+#: is not a decorated ``left`` or ``right`` box edge) — and which screens are
+#: combined ones (`multipart.COMBINED_SCREEN`, a flag and not a screen's name).
+_DECLARING_COLUMNS = frozenset(
     {
         "stimulusfontpx",
         "stimulusfontfamily",
         "stimulusfontweight",
         "stimulusbaselinepx",
         "righttoleft",
+        "combinedscreen",
     }
 )
 
@@ -1244,9 +1250,10 @@ def pick_column(
     none.
 
     A column that declares the stimulus typeface (``stimulus_font_px`` and
-    its siblings) or its direction (``right_to_left``) counts toward that
-    ambiguity but is never the answer: it is its own column, not a decorated
-    ``stimulus`` (a trial or text id) or box edge."""
+    its siblings), its direction (``right_to_left``) or a combined screen
+    (``combined_screen``) counts toward that ambiguity but is never the answer:
+    it is its own column, not a decorated ``stimulus`` (a trial or text id), box
+    edge or screen id."""
     lookup: dict[str, str] = {}
     for col in df.columns:
         lookup.setdefault(_norm_col(col), col)
@@ -1264,7 +1271,7 @@ def pick_column(
     if len(survivors) > 1:
         vocabulary = {tok for name in candidates for tok in _col_tokens(name)}
         survivors = [col for col in survivors if set(_col_tokens(col)) <= vocabulary]
-    if len(survivors) == 1 and _norm_col(survivors[0]) not in _STIMULUS_DRAWING_COLUMNS:
+    if len(survivors) == 1 and _norm_col(survivors[0]) not in _DECLARING_COLUMNS:
         return survivors[0]
     return None
 
@@ -6583,7 +6590,7 @@ def resolve_stimulus_image_paths(
 #: What a read of the sample data says before it is downloaded.
 SAMPLE_DATA_MISSING = (
     "The sample data isn't downloaded yet. `scanpath_studio.download_sample_data()` "
-    "downloads it (about 7 MB), as `load_sample_data()` and `scanpath-studio "
+    "downloads it (about 13 MB), as `load_sample_data()` and `scanpath-studio "
     "render --sample` do on first use."
 )
 
@@ -6855,15 +6862,17 @@ def choose_eye(frame: pd.DataFrame, eye: str | None) -> pd.DataFrame:
     if letter is None or letter not in eyes_in(frame):
         return frame
     kept = frame[frame["eye"].astype(str).str.strip().eq(letter).to_numpy()].copy()
-    for column, keys in (
-        ("order_in_trial", [c for c in PARENT_KEY if c in kept.columns]),
-        ("order_in_screen", grouping_columns(kept)),
-    ):
-        if column in kept.columns and keys and not kept.empty:
-            # A row with a blank screen ID has no place in a screen; it stays
-            # blank, as the load left it.
-            order = kept.groupby(keys, sort=False)[column].rank(method="first")
-            kept[column] = order if order.isna().any() else order.astype("int64")
+    trial_keys = [c for c in PARENT_KEY if c in kept.columns]
+    if "order_in_trial" in kept.columns and trial_keys and not kept.empty:
+        kept["order_in_trial"] = _trial_order(kept, trial_keys, "order_in_trial")
+    screen_keys = grouping_columns(kept)
+    if "order_in_screen" in kept.columns and screen_keys and not kept.empty:
+        # A row with a blank screen ID has no place in a screen; it stays
+        # blank, as the load left it.
+        order = kept.groupby(screen_keys, sort=False)["order_in_screen"].rank(
+            method="first"
+        )
+        kept["order_in_screen"] = order if order.isna().any() else order.astype("int64")
     return kept
 
 
@@ -9329,7 +9338,8 @@ def categorize_columns(
 
     ``mapped`` = source columns the schema references; ``detected_optional`` =
     registry entries present in the frame (each ``{source, dest, category}``);
-    ``unclaimed`` = everything else (offered as filter fields / extra keeps).
+    ``unclaimed`` = everything else (offered as filter fields / extra keeps),
+    but for the combined-screen flag, which every load carries.
 
     A registry column mapped as a *reading measure* is not also a detected
     extra (otherwise `IA_DWELL_TIME` mapped as TFD would be offered again,
@@ -9348,7 +9358,9 @@ def categorize_columns(
             detected.append({"source": src, "dest": dest, "category": category})
     detected_sources = {d["source"] for d in detected}
     unclaimed = [
-        c for c in raw.columns if c not in mapped and c not in detected_sources
+        c
+        for c in raw.columns
+        if c not in mapped and c not in detected_sources and c != COMBINED_SCREEN
     ]
     return {"mapped": mapped, "detected_optional": detected, "unclaimed": unclaimed}
 
@@ -9371,6 +9383,7 @@ def compute_keep_columns(
         "unique_paragraph_id",
         "TRIAL_INDEX",
         "trial_index",
+        COMBINED_SCREEN,
     ):
         keep.add(col)
     for group in (optional_sources, filter_fields, keep_columns):
@@ -9422,6 +9435,9 @@ def _copy_screen_fields(
         and SCREEN_INDEX in source.columns
     ):
         df[SCREEN_INDEX] = _to_number(source[SCREEN_INDEX])
+    # Only a table with screens can have a combined one.
+    if SCREEN_ID in df.columns and COMBINED_SCREEN in source.columns:
+        df[COMBINED_SCREEN] = coerce_flag(source[COMBINED_SCREEN])
     derived = SCREEN_ID in df.columns and SCREEN_INDEX not in df.columns
     df = normalize_screen_identity(df)
     if derived:
@@ -10110,16 +10126,53 @@ def in_fixation_order(frame: pd.DataFrame) -> pd.DataFrame:
 def _event_order(frame: pd.DataFrame, keys: list[str], clock: str) -> pd.Series:
     """Keep tied events stable, and keep file order only in groups with gaps."""
     groups = frame.groupby(keys, sort=False)
-    times = frame[clock]
     order = groups[clock].rank(method="first", na_option="bottom")
-    missing = _missing_times(times)
-    if missing.any():
-        partial = missing.groupby([frame[key] for key in keys], sort=False).transform(
-            "any"
-        )
+    partial = _clock_gaps(frame, keys, clock)
+    if partial.any():
         order = order.where(~partial, groups.cumcount().add(1))
     # A blank screen ID does not start a screen of its own.
     return order if order.isna().any() else order.astype("int64")
+
+
+def _clock_gaps(frame: pd.DataFrame, keys: list[str], clock: str) -> pd.Series:
+    """Which rows are in a ``keys`` group with a missing ``clock`` value."""
+    missing = _missing_times(frame[clock])
+    if not missing.any():
+        return missing
+    return missing.groupby([frame[key] for key in keys], sort=False).transform("any")
+
+
+def _trial_order(frame: pd.DataFrame, keys: list[str], clock: str) -> pd.Series:
+    """Each fixation's place in its trial (the ``keys`` group), from 1.
+
+    A combined screen (`multipart.COMBINED_SCREEN`) holds the separate screens'
+    fixations again, so the separate screens are numbered as if it were not
+    there. Its own run on from the last fixation before it began: the combined
+    question-and-answers screen starts at the question's first number."""
+    combined = combined_rows(frame)
+    if not combined.any():
+        return _event_order(frame, keys, clock)
+    # By position: a caller's row labels can repeat.
+    labels, frame = frame.index, frame.reset_index(drop=True)
+    combined = combined.set_axis(frame.index)
+    apart = ~combined
+    order = pd.Series(0, index=frame.index, dtype="int64")
+    order[apart] = _event_order(frame[apart], keys, clock)
+    screens = [*keys, SCREEN_ID] if SCREEN_ID in frame else keys
+    # Both kinds of screen in time order (file order in a trial with gaps in
+    # its clock), the combined one first where the two start together.
+    placed = frame[keys].assign(
+        _at=frame[clock].where(
+            ~_clock_gaps(frame, keys, clock), _event_order(frame, keys, clock)
+        ),
+        _apart=apart,
+    )
+    placed = placed.sort_values(["_at", "_apart"], kind="stable")
+    before = placed.groupby(keys, sort=False)["_apart"].cumsum().reindex(frame.index)
+    shown = frame.loc[combined, screens].assign(_before=before[combined])
+    offset = shown.groupby(screens, sort=False)["_before"].transform("min")
+    order[combined] = _event_order(frame[combined], screens, clock) + offset
+    return order.set_axis(labels)
 
 
 def _preserve_screen_report(source: pd.DataFrame, target: pd.DataFrame) -> None:
@@ -10241,7 +10294,7 @@ def _normalize_fixations(
     df[TIMESTAMP_SYNTHESIZED] = False if synthesized is None else synthesized
 
     _preserve_screen_report(fixations, df)
-    df["order_in_trial"] = _event_order(df, list(PARENT_KEY), "timestamp_ms")
+    df["order_in_trial"] = _trial_order(df, list(PARENT_KEY), "timestamp_ms")
     if SCREEN_ID in df.columns:
         clock = SCREEN_TIMESTAMP if SCREEN_TIMESTAMP in df else "order_in_trial"
         df["order_in_screen"] = _event_order(df, grouping_columns(df), clock)
@@ -11054,6 +11107,33 @@ def eye_rows_cached(frame: pd.DataFrame, eye: str | None, *, slot: str) -> pd.Da
     chosen = frame_cache(slot, (frame_fingerprint(frame), eye), _build)
     assign_derived(chosen, "choose_eye", frame, eye)
     return chosen
+
+
+def separate_screens(frame: pd.DataFrame) -> pd.DataFrame:
+    """`multipart.counted_once`, named by its source for the caches."""
+    kept = counted_once(frame)
+    assign_derived(kept, "separate_screens", frame)
+    return kept
+
+
+def separate_screens_cached(frame: pd.DataFrame, *, slot: str) -> pd.DataFrame:
+    """`separate_screens` over a pool's table: ``frame`` without its combined
+    screens, worked out once per change of the table.
+
+    As in `eye_rows_cached`, the answer is kept in the `frame_cache` ``slot``
+    and named by its input, so a rerun hands on the same table. A table with no
+    combined screens comes back as it is and empties the slot."""
+    if COMBINED_SCREEN not in frame.columns:
+        forget_frame_cache(slot)
+        return frame
+
+    def _build() -> pd.DataFrame:
+        progress.report()  # a miss is work: a gated card over it may show
+        return separate_screens(frame)
+
+    kept = frame_cache(slot, (frame_fingerprint(frame),), _build)
+    assign_derived(kept, "separate_screens", frame)
+    return kept
 
 
 def filter_to_keys_cached(
@@ -12153,6 +12233,7 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
         # neither column, and their output keeps its shape.
         SCREEN_ID,
         SCREEN_INDEX,
+        COMBINED_SCREEN,
         "word_id",
         "text",
         "line_idx",

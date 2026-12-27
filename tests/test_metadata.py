@@ -1057,10 +1057,12 @@ class TestGroupingEndToEnd:
         from streamlit.testing.v1 import AppTest
 
         from scanpath_studio import api
+        from scanpath_studio.dataio.multipart import counted_once
         from scanpath_studio.shared.constants import VIEW_CORPUS
         from tests.conftest import APP_SCRIPT, pin_view
 
-        _words, fixations = api.load_sample_data(names="canonical")
+        # Corpus Analysis takes each fixation once, without the combined screen.
+        fixations = counted_once(api.load_sample_data(names="canonical").fixations)
         if grain == "trial":
             ids = sorted(fixations["trial_id"].astype(str).unique())
             column, field, option = "trial_id", "qa_condition", "trialmeta:qa_condition"

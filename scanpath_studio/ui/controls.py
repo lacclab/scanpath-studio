@@ -192,6 +192,7 @@ from ..shared.session_keys import (
     GLOBAL_SACCADE_OPACITY,
     HIGHLIGHT_TAGS,
     LEGEND_PARAMS,
+    ORIGINAL_SCREEN_SHOWN,
     PARAM_LINK_DEFAULTS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
@@ -202,7 +203,7 @@ from ..shared.session_keys import (
     compare_extra_key,
 )
 from ..shared.session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
-from . import context_menu, dialogs
+from . import context_menu, dialogs, original_screen
 from .crash_report import guarded
 from .data_panel import select_aois
 from .data_source import (
@@ -1474,11 +1475,14 @@ def _apply_view_preset(
 
     ss = st.session_state
     kept = {key: ss[key] for key in keep if key in ss}
+    on_original_screen = original_screen.is_shown()
     if name in presets.VIEW_SETTINGS and _dataset_text_color() is not None:
         # The view brings back the dataset's background, and its text with it.
         kept.pop("global_text_color", None)
     _apply_view_preset_state(ss, name, saved)
     ss.update(kept)
+    if on_original_screen:
+        original_screen.keep_through_design()
 
 
 def _apply_view_preset_state(
@@ -1898,8 +1902,14 @@ def _rename_named_design(old: str) -> None:
 
 
 def _capture_quick_view_state() -> dict[str, object]:
-    """Snapshot every live plot setting for the persistent Custom view and for
-    saved designs — the `global_*` keys plus `presets.DESIGN_EXTRA_KEYS`.
+    """The live plot settings as a design: what the persistent Custom view and
+    the saved designs hold. The app's own switch to an answer screen's original
+    image belongs to that screen, so it is left out (`original_screen`)."""
+    return original_screen.without_original(_live_plot_settings())
+
+
+def _live_plot_settings() -> dict[str, object]:
+    """Snapshot every live plot setting — the `global_*` keys plus `presets.DESIGN_EXTRA_KEYS`.
 
     Uploader keys are left out (see `presets.is_global_setting`): an `UploadedFile`
     is neither deep-copyable in any useful sense nor assignable back, and the
@@ -5617,13 +5627,16 @@ def _record_plot_edit() -> PlotHistory:
         history = ss[_PLOT_HISTORY] = PlotHistory(dataset)
     settings = {
         key: value
-        for key, value in _capture_quick_view_state().items()
+        for key, value in _live_plot_settings().items()
         if not _is_drift_mirror(key)
     }
     settings["single_animate"] = bool(ss.get("single_animate"))
     if ss.get(AUTO_REPLAY_FIXATIONS):
         settings["global_show_fixations"] = True  # Undo restores the displayed replay.
         settings[AUTO_REPLAY_FIXATIONS] = True
+    if (switched := ss.get(ORIGINAL_SCREEN_SHOWN)) is not None:
+        # Whose the image is goes with it, so an undone image is still the app's.
+        settings[ORIGINAL_SCREEN_SHOWN] = switched
     # Presets and Reset remove their incoming URL options. Record only those
     # plot parameters so undoing a change leaves the address's reading intact.
     for param in st.query_params:
@@ -9115,8 +9128,10 @@ def reset_viz_settings() -> None:
     # the *view* back to defaults; the user's saved designs are a library, not
     # a view, and losing them to a reset button would be the kind of undoless
     # deletion nothing here offers.
+    keys.add(_sk.ORIGINAL_SCREEN_SHOWN)
     for key in keys:
         st.session_state.pop(key, None)
+    original_screen.settle(st.session_state.get(_sk.SINGLE_SCREEN_ID))
     # The screen, font and colors go back to the dataset's own.
     _reapply_dataset_setup()
     st.session_state.pop("_palette_picked", None)

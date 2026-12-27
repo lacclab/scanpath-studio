@@ -289,6 +289,7 @@ def test_the_demos_title_screen_is_labelled_in_bold_as_its_image_is():
         "Answers": [400],
         "Feedback": [400],
         "Paragraph": [400],
+        "QA": [400],
         "Question_Preview": [400],
         "Questions": [400],
         "Title": [700],

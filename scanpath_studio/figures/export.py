@@ -90,6 +90,7 @@ from ..dataio.multipart import (
     part_catalog,
     screen_canvas_size,
     screen_rows,
+    screens_in_order,
 )
 from ..dataio.readings import extract_trial
 from ..shared.citation import CREDIT_LINE, cite, software_apa
@@ -728,6 +729,7 @@ _CORE_TABLE_COLUMNS = frozenset(
         "height",
         "screen_id",
         "screen_index",
+        "combined_screen",
         "canvas_width",
         "canvas_height",
         "screen_timestamp_ms",
@@ -2146,9 +2148,9 @@ def write_inventory(
 
 
 def screen_choices(*frames: pd.DataFrame | None) -> list[str]:
-    """The screen ids ``frames`` carry, for the export's screen picker: in the
-    order they are shown (their lowest ``screen_index``), then by id. Empty when
-    no frame has screens."""
+    """The screen ids ``frames`` carry, for the export's screen picker, in the
+    order they are shown (`multipart.screens_in_order`). Empty when no frame has
+    screens."""
     parts = [
         # De-duplicated first: a raw-gaze table can hold millions of samples.
         frame[
@@ -2164,10 +2166,7 @@ def screen_choices(*frames: pd.DataFrame | None) -> list[str]:
     pairs = pairs.loc[pairs[SCREEN_ID].ne("")]
     if SCREEN_INDEX not in pairs.columns:
         pairs[SCREEN_INDEX] = float("nan")
-    pairs[SCREEN_INDEX] = pd.to_numeric(pairs[SCREEN_INDEX], errors="coerce")
-    first = pairs.groupby(SCREEN_ID)[SCREEN_INDEX].min().reset_index()
-    first = first.sort_values([SCREEN_INDEX, SCREEN_ID], na_position="last")
-    return cast("list[str]", first[SCREEN_ID].tolist())
+    return screens_in_order(pairs[SCREEN_ID], pairs[SCREEN_INDEX])
 
 
 def export_units(
@@ -2640,8 +2639,10 @@ class _BundlePreview:
             self.contents.notes.append(
                 "Word-measure tables include the recorded stimulus words. Figure text masking applies to figures only."
             )
-        if self.options.needs_figure() and self.request.settings.get(
-            "show_stimulus_image"
+        settings = self.request.settings
+        if self.options.needs_figure() and (
+            settings.get("show_stimulus_image")
+            or settings.get("original_image_screens")
         ):
             self.contents.notes.append(
                 "Figures can include the stimulus image where an image is available and permitted."
@@ -2872,6 +2873,8 @@ def _bundle_readme_lines(facts: _ReadmeFacts) -> list[str]:
                 "Column names (Scanpath Studio's standard names):",
                 "- participant_id, trial_id, text_id, word_id",
                 "- screen_id, screen_index (multipart trials only)",
+                "- combined_screen (True on a screen that shows other screens of "
+                "the trial again; leave its rows out of totals)",
                 "- x, y, width, height (word bounding boxes in screen px)",
                 "- x, y, duration_ms, timestamp_ms (fixations)",
             ]
@@ -3325,6 +3328,9 @@ class _BundleWriter:
         unit_settings = dict(settings)
         # The items picked by hand belong to one reading.
         picked_on = unit_settings.pop("picked_items_reading", None)
+        # Some screens are drawn on their original image, in place of the words.
+        if combo.get(SCREEN_ID) in unit_settings.pop("original_image_screens", ()):
+            unit_settings.update(show_stimulus_image=True, show_word_labels=False)
         if picked_on is None or tuple(picked_on) != stimulus_page_key(combo):
             for name in SELECTION_STATE_KEYS:
                 unit_settings.pop(name, None)
@@ -3337,7 +3343,7 @@ class _BundleWriter:
             if target is not None and tuple(target) != stimulus_page_key(combo):
                 unit_settings.pop("stimulus_image_upload_uri", None)
             page = None
-            if settings.get("show_stimulus_image") and not unit_settings.get(
+            if unit_settings.get("show_stimulus_image") and not unit_settings.get(
                 "stimulus_image_upload_uri"
             ):
                 page = resolver(trial_words, trial_fix)

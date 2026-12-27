@@ -5965,9 +5965,11 @@ def _recipe_compared_dataset(
 
 def _corpus_parser() -> argparse.ArgumentParser:
     """The `corpus` parser (see `_analyze_parser`)."""
+    from .figures.corpus_figures import CORPUS_COLUMNS
+
     parser = _ShortErrorParser(
         prog="scanpath-studio corpus",
-        description="Render a styled corpus figure from a tidy CSV you already "
+        description="Render a styled corpus figure from a tidy CSV or Parquet table you already "
         "have (api.plot_corpus_figure). With --recipe, redraw the figure a "
         "Corpus Analysis recipe was saved beside from its CSV "
         "(api.plot_analysis_recipe); any other flag given changes that figure.",
@@ -5976,7 +5978,7 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "--input",
         required=True,
         metavar="PATH",
-        help="The CSV. profile reads word_id and the value column, plus "
+        help="The CSV or Parquet table. trend reads trial_index, value and optional sem. profile reads word_id and the value column, plus "
         "optional lo and hi; distribution reads the value column; difference "
         "reads word_id and diff. Overview reads the group column (--series-col), "
         "the mean (--value-col) and either lo and hi or sd (neither with "
@@ -5991,9 +5993,8 @@ def _corpus_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--kind",
-        choices=["overview", "profile", "distribution", "difference", "feature"],
-        help="A corpus overview, per-word profile, distribution, difference "
-        "profile or measure vs feature chart. Required without --recipe.",
+        choices=list(CORPUS_COLUMNS),
+        help="Chart to draw. Required without --recipe.",
     )
     parser.add_argument(
         "--overview-spread",
@@ -6034,7 +6035,15 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "--secondary-color",
         help="Second series color (default: #e45756).",
     )
-    parser.add_argument(
+    labels = parser.add_mutually_exclusive_group()
+    labels.add_argument(
+        "--group-label",
+        action="append",
+        dest="group_labels",
+        metavar="LABEL",
+        help="One group name at a time, e.g. --group-label=-A --group-label=-B.",
+    )
+    labels.add_argument(
         "--group-labels",
         nargs=2,
         metavar=("A", "B"),
@@ -6049,6 +6058,31 @@ def _corpus_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=None,
         help="Draw a feature chart's feature as categories, a box per category.",
+    )
+    parser.add_argument(
+        "--highlight-rank",
+        type=int,
+        help="Overview rank to mark, counting from 1. Use 0 for no selection with toolbar space.",
+    )
+    parser.add_argument("--subject", help="Name of the text or screen above a profile.")
+    parser.add_argument("--spread-label", help="Name of the band around a profile.")
+    parser.add_argument(
+        "--aggregate",
+        choices=["mean", "median", "sum"],
+        help="Statistic named in profiles or group bars.",
+    )
+    parser.add_argument(
+        "--distribution-kind",
+        choices=["violin", "box"],
+        help="Shape of a distribution.",
+    )
+    parser.add_argument("--row-label", help="Title of a word matrix's row axis.")
+    parser.add_argument("--colorscale", help="Color scale of a word matrix.")
+    parser.add_argument(
+        "--stimulus-settings",
+        type=json.loads,
+        metavar="JSON",
+        help="Display settings for a stimulus heatmap.",
     )
     _add_corpus_style_flags(parser)
     return parser
@@ -6185,6 +6219,14 @@ def _add_corpus_style_flags(parser: argparse.ArgumentParser) -> None:
 
 #: The `corpus` flags that are `plot_corpus_figure` keywords of the same name.
 _CORPUS_KEYWORDS = (
+    "highlight_rank",
+    "subject",
+    "spread_label",
+    "aggregate",
+    "distribution_kind",
+    "row_label",
+    "colorscale",
+    "stimulus_settings",
     "kind",
     "overview_spread",
     "measure_label",
@@ -6252,19 +6294,35 @@ def _flagged_colors(args: argparse.Namespace, saved: object) -> list[str] | None
 
 
 def _corpus_table(path: str, kind: str, series_col: str) -> pd.DataFrame:
-    """The `corpus` command's CSV, an overview's group IDs read as text."""
-    try:
-        if kind == "overview":
-            from .dataio.data import ReadPlan, read_table
+    """Keep literal IDs such as 001 and NA distinct from blank summary cells."""
+    from .dataio.data import ReadPlan, read_table
 
-            return read_table(path, plan=ReadPlan(identity=(series_col,)))
-        return pd.read_csv(path)
+    try:
+        if Path(path).suffix.lower() == ".parquet":
+            return pd.read_parquet(path)
+        identity = {
+            "overview": (series_col,),
+            "profile": (series_col,),
+            "distribution": (series_col,),
+            "matrix": (series_col,),
+            "trend": ("participant_id",),
+            "readers": ("participant_id",),
+            "progression": ("trial_id",),
+            "bars": ("group", "measure"),
+            "stimulus": ("participant_id", "trial_id"),
+        }
+        return read_table(
+            path,
+            plan=ReadPlan(
+                identity=identity.get(kind, ()), verbatim=("text", "word_text")
+            ),
+        )
     except (OSError, ValueError) as exc:
         raise SystemExit(f"--input: could not read {path!r}: {exc}") from exc
 
 
 def corpus(argv: list[str]) -> None:
-    """Render a styled corpus figure from a tidy CSV, or a recipe's figure."""
+    """Render a corpus figure from CSV or Parquet, or a recipe's figure."""
     parser = _corpus_parser()
     args = parser.parse_args(argv)
     if not (args.kind or args.recipe):

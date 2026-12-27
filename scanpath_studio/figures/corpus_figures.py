@@ -28,6 +28,26 @@ from .figure_style import (
     TRENDLINE_COLOR,
 )
 
+# The public table kinds and their required columns, shared with the CLI.
+# <series> and <value> stand for the two configurable column names.
+CORPUS_COLUMNS = {
+    "overview": ("<series>", "<value>", "lo", "hi"),
+    "profile": ("word_id", "<value>"),
+    "distribution": ("<value>",),
+    "difference": ("word_id", "diff"),
+    "feature": ("feature", "<value>"),
+    "trend": ("trial_index", "<value>"),
+    "time": ("x", "<value>"),
+    "rates": ("word_id",),
+    "matrix": ("word_id", "<series>", "<value>"),
+    "readers": ("participant_id", "word_id", "<value>"),
+    "density": ("duration_ms", "saccade_amplitude"),
+    "progression": ("trial_id", "progressive", "regressive"),
+    "landing": ("<value>",),
+    "bars": ("measure", "group", "<value>"),
+    "stimulus": ("word_id", "x", "y", "width", "height", "text", "<value>"),
+}
+
 
 def gap_runs(xs: Iterable[Any]) -> list[slice]:
     """Split ``xs`` (sorted) into runs with no gap: a new run starts where two
@@ -144,6 +164,64 @@ def make_trend_figure(
         title=title,
         showlegend=False,
     )
+    return fig
+
+
+def individual_rows(table: pd.DataFrame) -> pd.Series:
+    """A blank or missing participant ID marks a summary row."""
+    ids = table["participant_id"]
+    return ids.notna() & ids.ne("")
+
+
+def trend_from_table(
+    table: pd.DataFrame,
+    *,
+    trial_order: bool,
+    label: str,
+    title: str | None,
+    x_label: str | None,
+    fonts: dict[str, Any],
+) -> go.Figure:
+    """Draw the summary and any individual lines saved alongside it.
+
+    The summary rows have no participant ID. A trial table for a single
+    participant can omit the ID column altogether.
+    """
+    summary = table
+    individuals = None
+    if trial_order and "participant_id" in table:
+        individual = individual_rows(table)
+        if not individual.all():
+            summary = table[~individual]
+            individuals = table[individual]
+        elif table["participant_id"].nunique() > 1:
+            raise ValueError(
+                "A trend with multiple participants needs group summary rows. "
+                "Leave participant_id blank on those rows or select one participant."
+            )
+    x_col = "trial_index" if trial_order else "x"
+    fig = make_trend_figure(
+        summary.sort_values(x_col, kind="stable"),
+        x_col=x_col,
+        x_label=x_label,
+        y_label=label,
+        title=title if title is not None else label,
+        break_gaps=trial_order,
+        **fonts,
+    )
+    if individuals is not None:
+        for reader, rows in individuals.groupby("participant_id"):
+            rows = rows.sort_values("trial_index", kind="stable")
+            x, y = break_at_gaps(rows["trial_index"], rows["value"])
+            fig.add_scatter(
+                x=x,
+                y=y,
+                mode="lines",
+                line=dict(color="rgba(150,150,150,0.35)", width=1),
+                name=str(reader),
+                showlegend=False,
+                hoverinfo="skip",
+            )
     return fig
 
 

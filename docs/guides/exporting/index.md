@@ -77,7 +77,11 @@ says what the recipient needs.
 
 ## Reproduce a figure { #from-the-app-to-a-script }
 
-Open **Share** → **Code** and copy the Python or CLI code. It includes the
+For a **Corpus Analysis** chart, open [**Code for this chart**](../corpus-workspace/index.md#redraw-a-chart-in-code)
+below the figure to download its Python and CLI scripts together with the
+chart data.
+
+In **Scanpath View**, open **Share** → **Code** and copy the Python or CLI code. It includes the
 figure's settings and your column mapping. The compact code includes changes
 that affect this view. For example, a comparison uses each scanpath's own
 fixation color for its index numbers. Select **Show every option** to include

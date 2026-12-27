@@ -170,12 +170,22 @@ from .figures.compared_readings import (  # noqa: E402
     ReadingFiles,
 )
 from .figures.corpus_figures import (  # noqa: E402
+    CORPUS_COLUMNS,
     OVERVIEW_SPREADS,
+    individual_rows,
     make_corpus_overview_figure,
+    make_density_scatter_figure,
     make_difference_profile_figure,
     make_distribution_figure,
     make_feature_scatter_figure,
+    make_landing_curve_figure,
+    make_paired_bars_figure,
+    make_progression_figure,
+    make_small_multiples_figure,
+    make_word_matrix_heatmap,
     make_word_profile_figure,
+    make_word_rate_figure,
+    trend_from_table,
 )
 from .figures.export import ExportOptions, annotate_figure, figure_text_style  # noqa: E402
 from .figures.figure_defaults import (  # noqa: E402
@@ -2142,28 +2152,17 @@ def alignment_sensitivity(
     )
 
 
-#: The columns each corpus-figure kind reads; ``"<value>"`` stands for
-#: ``value_col``. Without the check a table lacking one would surface as a
-#: bare ``KeyError: 'value'`` from inside the builder.
-_CORPUS_COLUMNS = {
-    "overview": ("<series>", "<value>", "lo", "hi"),
-    "profile": ("word_id", "<value>"),
-    "distribution": ("<value>",),
-    # The builder draws its "no data" placeholder for a table with no `diff` —
-    # right for the app's empty states, but headless it would mean a figure
-    # with nothing on it and an exit code of 0.
-    "difference": ("word_id", "diff"),
-    "feature": ("feature", "<value>"),
-}
-
-
 def _require_corpus_columns(
     data: pd.DataFrame, kind: str, value_col: str, series_col: str, overview_spread: str
 ) -> None:
     if overview_spread not in OVERVIEW_SPREADS:
         raise ValueError("Choose 'range', 'sd' or 'none' for overview_spread.")
     names = {"<value>": value_col, "<series>": series_col}
-    columns = _CORPUS_COLUMNS.get(kind, ())
+    if kind not in CORPUS_COLUMNS:
+        raise ValueError(f"kind must be one of {', '.join(CORPUS_COLUMNS)}.")
+    if kind == "rates" and not {"skip_rate", "regression_in_rate"}.intersection(data):
+        raise ValueError("A rates chart needs skip_rate or regression_in_rate.")
+    columns = CORPUS_COLUMNS[kind]
     if overview_spread != "range":
         if kind != "overview":
             raise ValueError(
@@ -2404,6 +2403,14 @@ def plot_corpus_figure(
     group_labels: Sequence[str] | None = None,
     feature_label: str = "Feature",
     categorical: bool = False,
+    highlight_rank: int | None = None,
+    subject: str | None = None,
+    spread_label: str = "SD",
+    aggregate: str = "mean",
+    distribution_kind: str = "violin",
+    row_label: str | None = None,
+    colorscale: str = "Blues",
+    stimulus_settings: Mapping[str, Any] | None = None,
     height: int | None = None,
     chart_title: str | None = None,
     x_axis_title: str | None = None,
@@ -2427,8 +2434,7 @@ def plot_corpus_figure(
     error_bar_width: float | None = None,
     axis_lines: bool = False,
 ) -> go.Figure:
-    """Plot a corpus overview, profile, distribution, difference or measure vs
-    feature chart from a tidy table.
+    """Draw a Corpus Analysis chart from a tidy table.
 
     The headless form of Corpus Analysis's figures, in the same colors. The
     style options are those of the app's :material/grid_on: **Chart layout**, and
@@ -2446,10 +2452,30 @@ def plot_corpus_figure(
             It plots the 12 highest means. ``"feature"`` reads each word's
             ``feature`` and its value in ``value_col`` (and optional ``word_text``
             for the hover).
-        kind: ``"overview"``, ``"profile"``, ``"distribution"``, ``"difference"``
-            or ``"feature"`` (Per text's Measure vs feature: a numeric feature as a
-            scatter with its trend line and Pearson r, a categorical one as a box
-            per category).
+            A ``"trend"`` reads ``trial_index``, ``value_col`` and optionally ``sem``.
+            For a group trend, supply one summary row per trial position. To
+            overlay individual lines, add rows with a ``participant_id`` and
+            leave that column blank on the summary rows. A single participant
+            or a summary alone can omit the column. A ``"time"`` chart reads
+            ``x`` in place of ``trial_index``. In the app, **Code for this chart**
+            supplies the input table for each kind.
+        kind: ``"overview"``, ``"profile"``, ``"distribution"``, ``"difference"``,
+            ``"feature"``, ``"trend"``, ``"time"``, ``"rates"``, ``"readers"``,
+            ``"matrix"``, ``"stimulus"``, ``"density"``, ``"landing"``,
+            ``"progression"`` or ``"bars"``. A feature chart shows a scatter
+            with a trend line and Pearson r for a numeric feature or one box
+            per category. A readers chart uses ``participant_id`` for each
+            reader's rows and missing IDs for the optional cohort line.
+        highlight_rank: The overview row to mark with a diamond, counting
+            from 1 in descending order. Zero leaves room for the app's toolbar
+            with no row selected.
+        subject: Text or screen named in a word profile's title.
+        spread_label: Name of the band around a profile.
+        aggregate: Statistic shown in profiles or group bars.
+        distribution_kind: "violin" or "box".
+        row_label: Heading for a word matrix's rows.
+        colorscale: Color scale of a word matrix.
+        stimulus_settings: Display settings for a word-box heatmap.
         measure_label: The measure's label, and the series' name when the table has no
             ``series_col``.
         series_col: The group ID for an overview, or the column naming each overlaid series.
@@ -2562,7 +2588,22 @@ def plot_corpus_figure(
         group_labels=group_labels,
         feature=(feature_label, categorical),
         fonts=fonts,
+        detail=_CorpusDetail(
+            subject,
+            spread_label,
+            aggregate,
+            distribution_kind,
+            row_label,
+            colorscale,
+            stimulus_settings,
+            highlight_rank,
+            style.chart_title,
+            style.x_axis_title,
+        ),
     )
+    if kind in ("trend", "time") and style.chart_title:
+        # The trend builder already used this title and marks an empty result.
+        style = replace(style, chart_title=None)
     return corpus_style.apply(fig, style, kind)
 
 
@@ -2583,6 +2624,92 @@ def _series(data: pd.DataFrame, columns: _CorpusColumns) -> dict[str, pd.DataFra
     return {str(name): group for name, group in table.groupby(series_col, sort=False)}
 
 
+class _CorpusDetail(NamedTuple):
+    subject: str | None
+    spread_label: str
+    aggregate: str
+    distribution_kind: str
+    row_label: str | None
+    colorscale: str
+    stimulus_settings: Mapping[str, Any] | None
+    highlight_rank: int | None
+    title: str | None
+    x_label: str | None
+
+
+def _detail_figure(
+    table: pd.DataFrame,
+    kind: str,
+    columns: _CorpusColumns,
+    detail: _CorpusDetail,
+    fonts: dict[str, Any],
+    *,
+    group_labels: Sequence[str] | None,
+) -> go.Figure:
+    """The charts which use their own palette and the stimulus plot."""
+    fonts = {k: v for k, v in fonts.items() if k != "colors"}
+    data = table.rename(columns={columns.value_col: "value"})
+    label = columns.measure_label
+    if kind in ("trend", "time"):
+        return trend_from_table(
+            data,
+            trial_order=kind == "trend",
+            label=label,
+            title=detail.title,
+            x_label=detail.x_label,
+            fonts=fonts,
+        )
+    if kind == "matrix":
+        return make_word_matrix_heatmap(
+            data,
+            row_col=columns.series_col,
+            row_label=detail.row_label,
+            measure_label=label,
+            row_order=group_labels,
+            colorscale=detail.colorscale,
+            **fonts,
+        )
+    if kind == "readers":
+        individual = individual_rows(data)
+        cohort = data.loc[~individual, ["word_id", "value"]]
+        return make_small_multiples_figure(
+            data.loc[individual],
+            measure_label=label,
+            aggregate=detail.aggregate,
+            cohort=cohort,
+            **fonts,
+        )
+    if kind == "stimulus":
+        from .figures.corpus_code import stimulus_figure
+
+        return stimulus_figure(data, label, detail.stimulus_settings, fonts)
+    return _summary_figure(data, kind, detail.aggregate, fonts)
+
+
+def _summary_figure(
+    data: pd.DataFrame, kind: str, aggregate: str, fonts: dict[str, Any]
+) -> go.Figure:
+    """Charts whose columns and axis titles follow directly from the measure."""
+    if kind == "density":
+        return make_density_scatter_figure(
+            data,
+            x_col="duration_ms",
+            y_col="saccade_amplitude",
+            x_label="Fixation duration (ms)",
+            y_label="Incoming saccade amplitude (px)",
+            **fonts,
+        )
+    if kind == "landing":
+        return make_landing_curve_figure(data["value"].to_numpy(), **fonts)
+    if kind == "progression":
+        return make_progression_figure(data, **fonts)
+    if kind == "rates":
+        return make_word_rate_figure(data, **fonts)
+    if kind == "bars":
+        return make_paired_bars_figure(data, aggregate=aggregate, **fonts)
+    raise ValueError(f"Unknown corpus figure kind {kind!r}.")
+
+
 def _corpus_figure(
     data: pd.DataFrame,
     kind: str,
@@ -2593,13 +2720,14 @@ def _corpus_figure(
     group_labels: Sequence[str] | None,
     feature: tuple[str, bool],
     fonts: dict[str, Any],
+    detail: _CorpusDetail,
 ) -> go.Figure:
     """`plot_corpus_figure`'s figure of ``kind``, before its style.
     ``feature`` is a measure vs feature chart's feature label and whether it
     is categorical."""
     label = columns.measure_label
     if kind == "overview":
-        return make_corpus_overview_figure(
+        fig = make_corpus_overview_figure(
             data,
             group_col=columns.series_col,
             value_col=columns.value_col,
@@ -2608,17 +2736,37 @@ def _corpus_figure(
             measure_label=label,
             **fonts,
         )
+        if detail.highlight_rank is not None:
+            # On touchscreens the toolbar stays visible above the first point.
+            fig.update_layout(margin_t=32)
+            if detail.highlight_rank and fig.data:
+                fig.update_traces(
+                    marker_symbol=[
+                        "diamond" if rank == detail.highlight_rank else "circle"
+                        for rank in range(1, len(fig.data[0].x) + 1)
+                    ]
+                )
+        return fig
     if kind == "profile":
         return make_word_profile_figure(
-            _series(data, columns), measure_label=label, **fonts
+            _series(data, columns),
+            measure_label=label,
+            subject=detail.subject,
+            spread_label=detail.spread_label,
+            aggregate=detail.aggregate,
+            **fonts,
         )
     if kind == "distribution":
         groups = {
             name: group["value"].dropna().to_numpy()
             for name, group in _series(data, columns).items()
         }
-        return make_distribution_figure(groups, metric_label=label, **fonts)
+        return make_distribution_figure(
+            groups, metric_label=label, kind=detail.distribution_kind, **fonts
+        )
     if kind == "difference":
+        if group_labels is not None and len(group_labels) != 2:
+            raise ValueError("A difference needs two group labels.")
         label_a, label_b = group_labels or ("Group A", "Group B")
         return make_difference_profile_figure(
             data, measure_label=label, label_a=label_a, label_b=label_b, **fonts
@@ -2632,9 +2780,7 @@ def _corpus_figure(
             categorical=categorical,
             **fonts,
         )
-    raise ValueError(
-        "kind must be 'overview', 'profile', 'distribution', 'difference' or 'feature'."
-    )
+    return _detail_figure(data, kind, columns, detail, fonts, group_labels=group_labels)
 
 
 def _requested_window(value: object) -> tuple[int, int] | None:

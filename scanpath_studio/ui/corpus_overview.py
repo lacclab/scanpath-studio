@@ -22,12 +22,13 @@ from ..analysis.computations import measure_description
 from ..dataio.column_names import active_all
 from ..dataio.data import frame_fingerprint
 from ..dataio.multipart import SCREEN_ID
-from ..figures.corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
+from ..figures.corpus_code import Chart
+from ..figures.corpus_figures import OVERVIEW_VISIBLE_ROWS
 from ..figures.figure_style import PLOTLY_CONFIG
 from ..shared.constants import plural
 from ..shared.icons import ICONS
 from ..shared.session_keys import CORPUS_MEASURE, CORPUS_SPREAD
-from . import context_menu, corpus_navigation
+from . import context_menu, corpus_code_ui, corpus_navigation
 from .corpus_layout_ui import chart_layout
 from .rail_form import drop_stale
 from .widget_model import commit_pending_choice, live_editor_key
@@ -176,6 +177,7 @@ def draw_overview_chart(
     page_ids: list[Any],
     alt: str,
     *,
+    code: Chart,
     pool_options: Callable[[str], list[str]] | None = None,
     name: str = "corpus_overview_chart",
 ) -> None:
@@ -203,6 +205,8 @@ def draw_overview_chart(
         [_overview_menu(chart_key, group_by, page_ids, pool_options)],
         key=OVERVIEW_MENU_KEY,
     )
+    with chart:
+        corpus_code_ui.render(code, key=name)
 
 
 #: The right-click menu of the overview chart's dots.
@@ -517,18 +521,20 @@ def render_corpus_overview(
                 font_family=font_family,
             ),
         )
-        fig = make_corpus_overview_figure(
+        page_ids = page[field].tolist()
+        plotted = Chart(
             page,
-            group_col=field,
+            kind="overview",
+            highlight_rank=page_ids.index(selected) + 1 if selected in page_ids else 0,
+            series_col=field,
             measure_label=measure.axis_label,
             as_percent=measure.is_rate,
             overview_spread=spread.lower(),
             colors=colors,
             **layout.fonts,
+            **layout.style.to_mapping(),
         )
-        # On touchscreens Plotly keeps its toolbar visible above the first point.
-        fig.update_layout(margin_t=32)
-        layout.apply(fig)
+        fig = plotted.draw()
         figure = layout.figure(
             fig,
             columns=list(table.columns),
@@ -540,19 +546,13 @@ def render_corpus_overview(
         )
         if show_sd:
             figure["overview_spread"] = "sd"
-        page_ids = page[field].tolist()
-        if selected is not None:
-            fig.update_traces(
-                marker_symbol=[
-                    "diamond" if i == selected else "circle" for i in page_ids
-                ]
-            )
         draw_overview_chart(
             chart,
             fig,
             group_by,
             page_ids,
             f"{measure.axis_label} by {group_by}. {explanation}",
+            code=plotted,
             pool_options=pool_options,
         )
     with st.expander(

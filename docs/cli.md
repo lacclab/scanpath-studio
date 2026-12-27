@@ -394,13 +394,26 @@ print(cli_reference("export"))
 
 ## corpus
 
-`corpus` renders a styled corpus figure from a tidy CSV you already have, as
+`corpus` draws a chart from a CSV or Parquet table, as
 [`plot_corpus_figure`][scanpath_studio.api.plot_corpus_figure] does. For
 `--kind profile` the CSV needs `word_id` and `value` columns.
 
 ```bash
 scanpath-studio corpus --input profile.csv --kind profile --output profile.svg
 ```
+
+For a per-trial trend, use `--kind trend` with `trial_index` and `value`
+columns. The optional `sem` column supplies the shaded band. For a group
+trend with individual lines, leave `participant_id` blank on the summary
+rows and fill it on each participant's rows.
+
+```bash
+scanpath-studio corpus --input trend.parquet --kind trend \
+  --measure-label "Total fixation duration (ms)" -o trend.html
+```
+
+[Code for this chart](guides/corpus-workspace/index.md#redraw-a-chart-in-code)
+in Corpus Analysis supplies the table and command for the chart on screen.
 
 To draw an overview CSV, pass its grouping column with `--series-col`. For
 example, this draws participant means and their observed ranges from a summary

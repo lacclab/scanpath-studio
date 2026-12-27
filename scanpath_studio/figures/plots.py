@@ -621,12 +621,12 @@ def _apply_coordinate_grid_axes(
     yaxis.update(_coordinate_grid_axis_options(ticks, axis="y", font_size=font_size))
 
 
-# Cap the *fixed* render size so the true-to-scale plot (rendered at exactly
-# these pixels via tabs.render_true_scale_chart) fits a typical research display
-# without horizontal scrolling. Aspect ratio is preserved when shrinking — both
-# dims scale together, so boxes/text/fixations keep one true scale. A wider
-# monitor just leaves margin (the plot is "narrower than the column", never
-# stretched); a narrower window scrolls rather than distorting.
+# The largest size a spatial figure is laid out at, whatever the recorded screen's.
+# Marker sizes, line widths and labels are in the figure's own pixels, so one layout
+# size gives them the same look on every screen. Both dims shrink together, so
+# boxes/text/fixations keep one true scale. It doesn't limit the size on screen or in a
+# file: the app scales the finished figure to the window
+# (tabs.render_true_scale_chart), and an export scales it to the size asked for.
 _DISPLAY_MAX_HEIGHT = 690
 _DISPLAY_MAX_WIDTH = 960
 

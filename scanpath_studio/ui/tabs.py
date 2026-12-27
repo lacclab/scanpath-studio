@@ -137,7 +137,7 @@ from scanpath_studio.figures.export import (
     figure_text_style,
     html_plotlyjs,
     pattern_fields,
-    print_width_px,
+    print_scale,
     reading_label,
     render_pattern,
     render_static_figure_bytes,
@@ -1649,7 +1649,7 @@ def _png_scale(figure_width: int) -> float:
     size = _print_size_setting()
     if not size["width"]:
         return PNG_EXPORT_SCALE
-    return print_width_px(size["width"], size["unit"], size["dpi"]) / figure_width
+    return print_scale(figure_width, size["width"], size["unit"], size["dpi"])
 
 
 def _render_print_size(fig_width: int, fig_height: int) -> None:

@@ -1350,7 +1350,8 @@ export default function (component) {
             const size = d.menu_export;
             const width = gd.layout.width || gd._fullLayout.width;
             const height = gd.layout.height || gd._fullLayout.height;
-            const scale = size.px ? size.px / width : size.scale;
+            // The canvas drops any fraction of a pixel, so aim just past the width.
+            const scale = size.px ? (size.px + 0.01) / width : size.scale;
             const png = Plotly
               ? Plotly.toImage(link.marked(gd), { format: 'png', width, height, scale })
                 .then((url) => fetch(url)).then((r) => r.blob())

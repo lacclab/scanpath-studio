@@ -137,7 +137,7 @@ The Python API loads the same datasets with
 | highlight what you flagged or tagged in the app | `--annotations FILE`, exported from **Data Management** → **Annotations**, with `--fixation-flags flagged=highlight`, `--fixation-flags "tagged=highlight,tags=Review"` or `--highlight-column annotation_tags --highlight-tags Review` |
 | smooth the heatmap | `--heatmap-style smoothed --heatmap-sigma 20` (σ in px; leave it out for an automatic σ) |
 | style the word boxes | `--word-box-color`, `--word-box-line-opacity`, `--word-box-fill-color`, `--word-box-fill-opacity`. A fill opacity of 0 draws outlines only, and a line opacity of 0 the fill only |
-| size the figure | `--width`, `--height`, `--scale`. For print, `--width-mm MM` or `--width-in IN` with `--dpi N` (default 300) |
+| size the figure | `--width PX` and `--height PX` enlarge or shrink the whole figure, text included: `--width 2560` writes a PNG 2560 pixels wide. `--scale X` multiplies the size (default 2, or 1 beside a width or height). For print, `--width-mm MM` or `--width-in IN` with `--dpi N` (default 300) |
 | add a title and caption | `--title`, `--caption` |
 | write each layer to its own file | `--separable-layers` |
 | print the equivalent code | `--print-code python` (or `cli` / `both`), plus `--print-code-explicit` |

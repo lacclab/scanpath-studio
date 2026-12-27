@@ -41,13 +41,16 @@ def _flag(name: str) -> str:
         ),
         (
             "f.png",
+            {"width": 2560},
+            Image(fmt="png", width=2560, height=None, scale=1.0, compact=False),
+        ),
+        (
+            "f.png",
             {"width_in": 7.0, "dpi": 600, "compact_png": True},
             PrintImage(
                 print_width=7.0,
                 unit="in",
                 dpi=600,
-                width=None,
-                height=None,
                 compact=True,
             ),
         ),
@@ -91,8 +94,15 @@ def test_a_path_and_its_options_name_one_file(path, options, expected):
         (
             "f.png",
             {"width_mm": 80.0, "scale": 3.0},
-            "set the PNG's scale; leave out {scale}",
+            "set the PNG's size; leave out {width}, {height} and {scale}",
         ),
+        (
+            "f.png",
+            {"width_in": 7.0, "width": 2560},
+            "set the PNG's size; leave out {width}, {height} and {scale}",
+        ),
+        ("f.png", {"width": 0}, "{width} and {height} must be 1 or more"),
+        ("f.png", {"scale": 0.0}, "{scale} must be above 0"),
         ("figure", {}, "not 'figure'"),
         (
             "f.png",
@@ -113,7 +123,7 @@ def test_a_path_and_its_options_name_one_file(path, options, expected):
 def test_each_conflict_is_refused_in_the_callers_spelling(path, options, words, spell):
     names = ("width_mm", "width_in", "compact_png", "frame_cap", "dpi", "scale")
     expected = words.format(
-        **{name: spell(name) for name in (*names, "width", "proof_width_mm")}
+        **{name: spell(name) for name in (*names, "width", "height", "proof_width_mm")}
     )
     with pytest.raises(ValueError, match=re.escape(expected)):
         figure_output(path, Sizes(**options), spell=spell)

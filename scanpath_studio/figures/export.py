@@ -31,6 +31,7 @@ from __future__ import annotations
 import functools
 import io
 import json
+import math
 import re
 import struct
 import zipfile
@@ -142,7 +143,7 @@ if TYPE_CHECKING:
     from .export_retry import RetryPlan, UnitRetry
 
     #: Draws one figure: ``(figure, format, width, height, scale) -> bytes``.
-    _Renderer = Callable[[go.Figure, str, int, int, float], bytes]
+    _Renderer = Callable[[go.Figure, str, float, float, float], bytes]
     #: A built reading figure and the settings it was drawn with.
     _BuiltFigure = tuple[go.Figure, FigureSettings]
     #: One reading's word, fixation and raw-gaze tables.
@@ -184,11 +185,44 @@ def print_width_px(width: float, unit: str = "mm", dpi: int = DEFAULT_PRINT_DPI)
 
 
 def print_scale(
-    figure_width: int, width: float, unit: str = "mm", dpi: int = DEFAULT_PRINT_DPI
+    figure_width: float, width: float, unit: str = "mm", dpi: int = DEFAULT_PRINT_DPI
 ) -> float:
     """The ``scale`` that draws a ``figure_width``-px figure ``width`` ``unit``
     wide at ``dpi`` (the height follows the figure's own aspect)."""
-    return print_width_px(width, unit, dpi) / float(figure_width)
+    return exact_ratio(print_width_px(width, unit, dpi), figure_width)
+
+
+def exact_ratio(target_px: float, px: float) -> float:
+    """What to multiply ``px`` by for ``target_px``. The renderer drops any fraction
+    of a pixel, so a ratio whose product falls just short is moved up one step."""
+    ratio = target_px / px
+    return ratio if px * ratio >= target_px else math.nextafter(ratio, math.inf)
+
+
+def sized_layout(
+    figure_size: tuple[float, float],
+    width: int | None,
+    height: int | None,
+    scale: float,
+) -> tuple[float, float, float]:
+    """``(layout width, layout height, scale)`` that draw a figure laid out at
+    ``figure_size`` as an image ``width`` x ``height`` px times ``scale``.
+
+    The whole figure is enlarged or shrunk, so its text, markers and lines keep their
+    proportion to the plot. One of the two sizes keeps the figure's shape. Two that
+    make another shape draw the figure as large as fits, laid out with the room left
+    over."""
+    figure_width, figure_height = figure_size
+    across = None if width is None else exact_ratio(width * scale, figure_width)
+    down = None if height is None else exact_ratio(height * scale, figure_height)
+    if width is None or height is None or across is None or down is None:
+        return figure_width, figure_height, across or down or scale
+    fitted = min(across, down)
+    return (
+        max(figure_width, exact_ratio(width * scale, fitted)),
+        max(figure_height, exact_ratio(height * scale, fitted)),
+        fitted,
+    )
 
 
 def png_save_kwargs(
@@ -1435,12 +1469,12 @@ def _figure_renderer(native_readings: int) -> Generator[_Renderer]:
                     server = kaleido
 
         def render(
-            fig: go.Figure, fmt: str, width: int, height: int, scale: float
+            fig: go.Figure, fmt: str, width: float, height: float, scale: float
         ) -> bytes:
             opts = {
                 "format": fmt,
-                "width": int(width),
-                "height": int(height),
+                "width": width,
+                "height": height,
                 "scale": scale,
             }
             try:
@@ -1473,8 +1507,8 @@ def render_static_figure_bytes(
     fig: go.Figure,
     *,
     fmt: str,
-    width: int,
-    height: int,
+    width: float,
+    height: float,
     scale: float,
     status_callback: StatusCallback | None = None,
 ) -> bytes:
@@ -1504,7 +1538,7 @@ def render_static_figure_bytes(
                 f"Rendering {fmt.upper()}…",
                 started_at=started,
             )
-            data = render(fig, fmt.lower(), int(width), int(height), float(scale))
+            data = render(fig, fmt.lower(), width, height, float(scale))
         emit_status(
             status_callback,
             ExportStage.FINALIZING,

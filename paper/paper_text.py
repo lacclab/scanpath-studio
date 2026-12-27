@@ -65,8 +65,8 @@ def draw_text(data: sps.ScanpathData, participant: str, trial: str) -> np.ndarra
         trial=trial,
         screen="Paragraph",
         canvas_size=(WIDTH, HEIGHT),
-        show_word_labels=True,  # the text
-        show_words=False,  # the boxes around the words
+        show_text=True,
+        show_word_boxes=False,
         show_fixations=False,
         show_saccades=False,
         show_plot_frame=False,

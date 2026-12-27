@@ -409,6 +409,34 @@ REGISTER: tuple[Computation, ...] = (
         tests=("tests/test_measures.py", "tests/test_synthetic.py"),
     ),
     Computation(
+        id="assign.sample_to_word",
+        name="Gaze sample to word assignment",
+        category=CATEGORY_ASSIGNMENT,
+        summary="Which word a raw gaze sample is on, for a chart by word number.",
+        formula=(
+            "The word whose box the sample falls in, by the rule of "
+            "`assign.fixation_to_word`: half-open boxes exactly as the "
+            "experiment defined them, and no snapping to a nearby word."
+        ),
+        code="scanpath_studio/chart_axes.py:with_sample_words",
+        output="word_id",
+        grouping="(participant_id, trial_id[, screen_id]) — never across screens",
+        missing=(
+            "A sample outside every box, or without a position, has no word and "
+            "is not drawn."
+        ),
+        precedence=(
+            "Always from the word boxes: a mapped `word_id` is not read, since "
+            "only the fixations' ids are matched to the words' numbers. The "
+            "result is drawn and never written to the samples' table or an "
+            "export of it."
+        ),
+        tiers="A",
+        status=STATUS_PARTIAL,
+        consumers=(_UI, _API, _CLI, _EXPORT),
+        tests=("tests/test_word_number_axis.py",),
+    ),
+    Computation(
         id="assign.in_text",
         name="Out-of-text flag",
         category=CATEGORY_ASSIGNMENT,

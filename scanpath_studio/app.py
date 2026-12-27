@@ -10395,7 +10395,7 @@ class _AppRun:
         # render, so they pick up the saved values (see apply_url_preset for the
         # same preset-then-render mechanism). The uploader is 🔗 Share → Settings file's; its
         # file persists across reruns.
-        apply_uploaded_plot_config(combos, pool.fixations, pool.raw_gaze)
+        apply_uploaded_plot_config(combos, pool.fixations, pool.raw_gaze, pool.words)
         return combos
 
     def _report_trial_miss(self, miss: TrialMiss, origin: str) -> None:

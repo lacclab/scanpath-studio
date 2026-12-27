@@ -1790,7 +1790,7 @@ def _plan_unit(
             {
                 **settings,
                 "show_raw_gaze": bool(settings.get("show_raw_gaze"))
-                and chart_axes.drawable_raw_samples(axes, raw_gaze, fixations),
+                and chart_axes.drawable_raw_samples(axes, raw_gaze, fixations, words),
             },
             combo_row=row,
             dataset_name=options.dataset_name,

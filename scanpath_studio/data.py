@@ -6840,10 +6840,10 @@ def choose_eye(frame: pd.DataFrame, eye: str | None) -> pd.DataFrame:
     return kept
 
 
-#: The raw gaze fields read as they are, when mapped, and how each is read. Raw
-#: gaze samples are never run through word assignment the way fixations are
-#: (there is no per-sample geometry step for it), so a ``word_id`` is carried
-#: only when the export already names one, not computed.
+#: The raw gaze fields read as they are, when mapped, and how each is read. A
+#: ``word_id`` is carried only when the export names one: the samples' table
+#: holds no computed words. A chart by word number places every sample by the
+#: word boxes as it is drawn (`chart_axes.with_sample_words`).
 _RAW_GAZE_READS: dict[str, Callable[[pd.Series], pd.Series]] = {
     "text": lambda values: values.astype(str),
     "word_id": lambda values: values,

@@ -1430,6 +1430,21 @@ class _MatchPage:
     overlay: bool
 
 
+def _on_words(
+    reading: SelectedReading,
+    candidates: dict[Any, Any],
+    page_words: dict[Any, pd.DataFrame],
+) -> tuple[SelectedReading, dict[Any, Any]]:
+    """The selected reading and the page's matches with the word each fixation
+    is on, as the main plot's word-number axis places them."""
+    placed = {
+        name: chart_axes.with_fixation_words(candidates[name], words)
+        for name, words in page_words.items()
+    }
+    fixations = chart_axes.with_fixation_words(reading.fixations, reading.words)
+    return reading._replace(fixations=fixations), {**candidates, **placed}
+
+
 def _render_match_chips(page: _MatchPage, pool_raw_gaze: pd.DataFrame | None) -> None:
     """The chips above the plot, for the selected trial and the page's
     matches — one row each, so they compare down each column."""
@@ -1775,6 +1790,8 @@ def render_multiple_comparison_tab(
                 )
         if overlay_refusal:
             st.info(overlay_refusal)
+        if chart_axes.WORD_NUMBER in axes:
+            reading, candidates = _on_words(reading, candidates, page_words)
         page = _MatchPage(
             reading,
             grid_names,

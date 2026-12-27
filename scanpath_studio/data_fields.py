@@ -977,8 +977,8 @@ _RAW_GAZE_FIELDS = (
         "Word ID",
         FIX_WORD_ID_CANDIDATES,
         Value.NUMBERED,
-        "Which word/AOI each gaze sample landed on, if your export has it. The app "
-        "does not assign gaze samples to words.",
+        "Which word/AOI each gaze sample landed on, if your export has it. A "
+        "chart by word number uses the word box each sample falls in instead.",
     ),
     Field(
         TableKind.RAW_GAZE,

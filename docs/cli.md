@@ -289,6 +289,11 @@ scanpath-studio render --example -p p01 -t ferry --screen passage \
 To plot the same reading's pupil area over its recorded clock, use
 `--x-field timestamp_ms --y-field pupil_area` with `--sample-raw-gaze`.
 
+To follow the samples through the text by word number, use
+`--x-field @elapsed_seconds --y-field word_id`. Each sample is on the word
+whose box it falls in, also when your Raw gaze table has a Word ID column.
+Samples outside every word box are not drawn.
+
 When `--raw-gaze` is the only input, it is the dataset. `--list-trials` lists
 its trials, and `render` draws the chosen trial's samples as recorded. Use `--animate` for timestamped samples or choose a static plot to inspect samples recorded without timestamps.
 

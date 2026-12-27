@@ -180,7 +180,7 @@ Click **Saccades** to edit the lines between fixations. The switch shows or hide
 
 ### Stimulus
 
-The **Stimulus** switch draws the text and the stimulus image. The text rows start from the dataset's Recording setup. Click **Stimulus** to adjust the text or image for this figure.
+The **Stimulus** switch draws the text and the stimulus image. The text rows, color included, start from the dataset's Recording setup. Click **Stimulus** to adjust the text or image for this figure.
 
 | Control                                               | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

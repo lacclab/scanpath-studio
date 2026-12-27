@@ -3041,8 +3041,9 @@ named <code>total_skip_flag</code>.</p>
 <ol>
 <li>Choose <strong>+</strong> → <span class="sps-icon" data-icon="upload" aria-hidden="true"></span> <strong>Import files</strong> and name the dataset.</li>
 <li>Upload your tables and check the column mapping.</li>
-<li>Under <strong>Recording setup</strong>, enter the <strong>Screen</strong>, <strong>Monitor width</strong> and
-   <strong>Text size</strong> if you know them.</li>
+<li>Under <strong>Recording setup</strong>, enter the <strong>Screen</strong>, <strong>Monitor width</strong>,
+   <strong>Text size</strong>, <strong>Font</strong> and <strong>Colors</strong> (text and background) if you know
+   them. The dataset's figures then open looking like the stimulus.</li>
 <li>Optionally, in the desktop app or a local install, attach the stimulus
    images: type their path in <strong>Image files</strong>, with the part that changes as
    a field name in braces, such as <code>/path/to/images/{text_id}.png</code>.</li>
@@ -3050,6 +3051,11 @@ named <code>total_skip_flag</code>.</p>
    Scanpath View</strong> to see its first trial. You can also open the figure from
    <strong>Data Management → Current dataset</strong>.</li>
 </ol>
+<p>The app redraws the text from your Words table, with one font and one text
+color for all words. For stimuli that mix fonts or colors, or that show
+pictures or text without an interest area (such as the labels of answer
+options), use the stimulus images instead. Without a local install, upload an
+image for one screen under <strong>Stimulus → Stimulus image</strong> in the Scanpath View.</p>
 <p>When some fixations have no usable position, the import reports how many it can
 plot. This count includes positions recovered from matching word boxes. Review
 the X and Y mappings or use <strong>Open tables</strong> after import to inspect the rows.

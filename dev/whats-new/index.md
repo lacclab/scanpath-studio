@@ -5,6 +5,7 @@
 ### Added
 
 - A Words table can say how high on the screen each line of text stood, in a `stimulus_baseline_px` column, and the text is drawn there; OneStop declares it, so its exported Words tables have the column too.
+- Record the text and background colors of the stimulus with a dataset, under Recording setup → Colors when you add or edit it, and its figures open in them. The form also says when to use stimulus images instead.
 
 ### Changed
 
@@ -17,6 +18,8 @@
 
 - Near a blink (Filters & highlights) now catches the fixations beside a blink, not only the blink row itself, and works with a Data Viewer fixation report: its CURRENT_FIX_BLINK_AROUND column is recognized, and the import screen keeps blink columns unless you remove them. Excluding blink-adjacent fixations and the saccade table use the same rule, which keeps the two eyes apart, so their numbers can change for a table with blinks.
 - OneStop's text, in the sample data and in the public dataset, is drawn at the height where the experiment showed it, instead of up to 8 px above.
+- On a dark background, legends, axis labels, color bar labels and a replay's time are drawn in a light color, unless you chose a color for them.
+- Reset and the preset tiles go back to the dataset's own font, text size and screen instead of the app's defaults.
 
 ## Release v0.54.0
 

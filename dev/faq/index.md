@@ -12,6 +12,10 @@ If the fixations sit on the words but the figure is framed or sized wrongly, set
 
 The text is drawn to scale from the word boxes and the recording screen size. Set the real resolution first (see above). A public dataset opens on the screen it was recorded on, listed under [Public datasets](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md). In Python you pass the screen as `canvas_size=(width, height)`. If the text is still off, set the line spacing under **Recording setup** → **Text size** → **Fit to word boxes**, or `line_spacing=` in Python. Line spacing is the distance between lines, in font sizes.
 
+### The text doesn't look like my stimulus
+
+Set the font, and the text and background colors, under **Recording setup** → **Font** and **Colors**. The app draws all words in one font and one color, and only words in the Words table. For anything more complex, show the [stimulus images](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#add-your-own-data) under the scanpath instead.
+
 ### A column was detected wrongly
 
 The app guesses columns from their names. Pick the right one under **Data Management** → **Current dataset** → **Edit dataset**, or pass `word_schema` / `fix_schema` to load_scanpath_data.

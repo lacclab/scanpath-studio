@@ -2731,6 +2731,7 @@
 <h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
 <ul>
 <li>A Words table can say how high on the screen each line of text stood, in a <code>stimulus_baseline_px</code> column, and the text is drawn there; OneStop declares it, so its exported Words tables have the column too.</li>
+<li>Record the text and background colors of the stimulus with a dataset, under Recording setup → Colors when you add or edit it, and its figures open in them. The form also says when to use stimulus images instead.</li>
 </ul>
 <h3 id="exec-21--changed">Changed<a class="headerlink" href="#exec-21--changed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2743,6 +2744,8 @@
 <ul>
 <li>Near a blink (Filters &amp; highlights) now catches the fixations beside a blink, not only the blink row itself, and works with a Data Viewer fixation report: its CURRENT_FIX_BLINK_AROUND column is recognized, and the import screen keeps blink columns unless you remove them. Excluding blink-adjacent fixations and the saccade table use the same rule, which keeps the two eyes apart, so their numbers can change for a table with blinks.</li>
 <li>OneStop's text, in the sample data and in the public dataset, is drawn at the height where the experiment showed it, instead of up to 8 px above.</li>
+<li>On a dark background, legends, axis labels, color bar labels and a replay's time are drawn in a light color, unless you chose a color for them.</li>
+<li>Reset and the preset tiles go back to the dataset's own font, text size and screen instead of the app's defaults.</li>
 </ul>
 <h2 id="exec-21--release-v0540">Release v0.54.0<a class="headerlink" href="#exec-21--release-v0540" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--feature-highlights">Feature highlights<a class="headerlink" href="#exec-21--feature-highlights" title="Permanent link">&para;</a></h3>

@@ -192,6 +192,7 @@ from ..shared.session_keys import (
     GLOBAL_SACCADE_OPACITY,
     HIGHLIGHT_TAGS,
     LEGEND_PARAMS,
+    ORIGINAL_SCREEN_SHOWN,
     PARAM_LINK_DEFAULTS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
@@ -5581,6 +5582,9 @@ def _record_plot_edit() -> PlotHistory:
     if ss.get(AUTO_REPLAY_FIXATIONS):
         settings["global_show_fixations"] = True  # Undo restores the displayed replay.
         settings[AUTO_REPLAY_FIXATIONS] = True
+    if (switched := ss.get(ORIGINAL_SCREEN_SHOWN)) is not None:
+        # Whose the image is goes with it, so an undone image is still the app's.
+        settings[ORIGINAL_SCREEN_SHOWN] = switched
     # Presets and Reset remove their incoming URL options. Record only those
     # plot parameters so undoing a change leaves the address's reading intact.
     for param in st.query_params:

@@ -81,6 +81,14 @@ def is_shown() -> bool:
     return bool(st.session_state.get(ORIGINAL_SCREEN_SHOWN)) and _current() == _ORIGINAL
 
 
+def hand_over() -> None:
+    """End the app's switch before a settings file writes either setting: the
+    file states the reader's own, over the settings without the switch."""
+    if is_shown():
+        st.session_state.update(_DRAWN)
+    st.session_state.pop(ORIGINAL_SCREEN_SHOWN, None)
+
+
 def without_original(settings: Mapping[str, object]) -> dict[str, object]:
     """``settings`` as the reader has them, without the app's own switch."""
     return {**settings, **_DRAWN} if is_shown() else dict(settings)

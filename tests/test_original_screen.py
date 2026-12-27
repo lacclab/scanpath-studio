@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from tests.conftest import APP_SCRIPT, editor_key
@@ -102,8 +103,6 @@ def test_a_comparison_keeps_the_words_of_every_reading():
 
 
 def test_a_preset_saved_on_an_answer_screen_leaves_the_image_out():
-    from streamlit.testing.v1 import AppTest as Runner
-
     def save() -> None:
         import streamlit as st
 
@@ -116,7 +115,7 @@ def test_a_preset_saved_on_an_answer_screen_leaves_the_image_out():
         )
         controls.save_design_preset("mine")
 
-    at = Runner.from_function(save).run()
+    at = AppTest.from_function(save).run()
     assert not at.exception, at.exception
     (saved,) = at.session_state["_design_presets"].values()
     assert (saved[IMAGE], saved[WORDS]) == (False, True)
@@ -135,3 +134,48 @@ def test_a_link_that_states_the_stimulus_does_not_resume_the_switch(monkeypatch)
     assert held(defaults="1")
     assert not held(source="demo")
     assert not held()
+
+
+@pytest.mark.parametrize("setting", ["global_redact_text", "single_compare_toggle"])
+def test_undo_gives_the_image_back_to_the_app(setting):
+    at = _step(_open(source="demo"), 3)
+    at.session_state[setting] = True
+    assert _stimulus(_ran(at)) == ("QA", False, True)
+    at.button(key="viz_undo").click()
+    assert _stimulus(_ran(at)) == ("QA", True, False)
+    assert _stimulus(_step(at)) == ("Feedback", False, True)
+
+
+def test_undoing_a_comparison_on_another_screen_leaves_the_words_there():
+    at = _step(_open(source="demo"), 3)
+    at.session_state["single_compare_toggle"] = True
+    _step(_ran(at), 3, back=True)
+    at.button(key="viz_undo").click()
+    assert _stimulus(_ran(at)) == ("Paragraph", False, True)
+
+
+@pytest.mark.parametrize(
+    ("config", "after"),
+    [
+        ({"annotations": []}, (False, True)),
+        ({"layers": {"stimulus_image": True, "word_labels": False}}, (True, False)),
+        ({"layers": {"stimulus_image": True}}, (True, True)),
+    ],
+)
+def test_a_settings_file_takes_over_only_what_it_states(config, after):
+    def restore(config: dict) -> None:
+        import pandas as pd
+        import streamlit as st
+
+        from scanpath_studio.shared.constants import DEMO_CHOICE
+        from scanpath_studio.ui import original_screen, url_state
+
+        st.session_state["data_source_choice"] = DEMO_CHOICE
+        original_screen.settle("QA")
+        empty = pd.DataFrame()
+        url_state._restore_plot_config(config, empty, empty)
+        original_screen.settle("Paragraph")
+
+    at = AppTest.from_function(restore, args=(config,)).run()
+    assert not at.exception, at.exception
+    assert (at.session_state[IMAGE], at.session_state[WORDS]) == after

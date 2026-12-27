@@ -1964,9 +1964,6 @@ def _restore_plot_config(
     from scanpath_studio.ui.controls import forget_set_aside_values
 
     forget_set_aside_values()
-    # Nor is the image it states the app's own switch on an answer screen.
-    st.session_state.pop(ORIGINAL_SCREEN_SHOWN, None)
-
     restore = _RestoreContext(config)
     _restore_layers(restore)
     for name in ("illustration", "preprocessing"):
@@ -2005,6 +2002,8 @@ def _restore_layers(restore: _RestoreContext) -> None:
         or isinstance(mode.get("animate"), bool)
     ):
         clear_replay_layer_restore()
+    if original_screen.SETTINGS & {LAYER_STATE_KEYS.get(name) for name in layers}:
+        original_screen.hand_over()
     for cfg_key, state_key in LAYER_STATE_KEYS.items():
         if cfg_key in layers:
             restore.put(state_key, bool(layers[cfg_key]))
@@ -2988,8 +2987,9 @@ def link_protected_keys() -> frozenset[str]:
         # A link that states the image or the words settles both, so the app's
         # own switch on an answer screen (`original_screen`) isn't resumed.
         stated = {LINK_PARAMS.get(name) for name in params}
-        states_stimulus = stated & original_screen.SETTINGS
-        return frozenset({ORIGINAL_SCREEN_SHOWN} if states_stimulus else ())
+        if stated & original_screen.SETTINGS:
+            return original_screen.SETTINGS | {ORIGINAL_SCREEN_SHOWN}
+        return frozenset()
     shown = LINK_STATE_KEYS - frozenset(SETUP_PARAMS.values())
     shown -= {*EXPORT_PARAMS.values(), MULTI_N_COLS, SINGLE_DATA_PANEL}
     if COMPARE_PARAM not in params:

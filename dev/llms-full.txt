@@ -6347,14 +6347,14 @@ Show BibTeX and APA
              Berzak, Yevgeni},
   title   = {{Scanpath Studio}},
   year    = {2026},
-  version = {0.53.0},
+  version = {0.54.0},
   doi     = {10.5281/zenodo.22933884},
   url     = {https://doi.org/10.5281/zenodo.22933884},
   license = {MIT},
 }
 ```
 
-Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.53.0) [Computer software]. https://doi.org/10.5281/zenodo.22933884
+Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.54.0) [Computer software]. https://doi.org/10.5281/zenodo.22933884
 
 ## Sample data
 
@@ -6389,6 +6389,24 @@ Developed with AI assistance. Cross-check results before publishing.
 
 ## In development
 
+There are no unreleased changes listed.
+
+## Release v0.54.0
+
+### Feature highlights
+
+**Right-click for what you can do there.** Right-click a fixation or word in the figure to copy its values, flag it or change its style, or to replay from a fixation. Saccades, empty space, trials, presets, Compare rows and Corpus Analysis charts have menus too.
+
+**Annotate single fixations and words.** Flag or tag one from its right-click menu, or pick several with Cmd/Ctrl+click and choose **Annotate**. Mark them in the figure and its exports from Filters & highlights (fixations) and Stimulus → Word highlights (words). Data Management → Annotations lists them and exports them as CSV.
+
+**Compare groups, datasets and texts.** In Corpus Analysis → Groups, **Overlaid word profiles** draws two groups along the same text, and Edit groups → **Compare with datasets** sets one dataset beside another. Texts → **Text characteristics** charts the texts themselves. **Chart layout** sets a chart's size, fonts, titles and axes.
+
+**Import more kinds of tables.** Add R data files and text files without column names, and reuse another dataset's column mapping. The import points out codes for missing values, repeated rows and time columns in different units.
+
+**Go from a view to code.** Share → Code can write the code that opens the app on the view you see, and Export bundle → **Code for this bundle** writes the code that exports the same figures and tables. Share links are much shorter, and the ones you already sent still open.
+
+**Replays keep to the recorded times.** When fixations have no recorded start time, the app now asks before it replays them at estimated times.
+
 ### Added
 
 - The screen view's axis limits can be set by hand (Figure → Screen & framing → Axis range), instead of the whole screen or the crop to the data, on every surface: `x_range` / `y_range` in a link, a settings file and Python, `--x-range` / `--y-range` on the command line.
@@ -6403,11 +6421,11 @@ Developed with AI assistance. Cross-check results before publishing.
 - When adding or editing a dataset, you can copy another dataset's column mapping while keeping your recording setup and other settings.
 - In Corpus Analysis, choose the observed range or one standard deviation around each mean in the Texts and Participants overviews.
 - Share → Code and the CLI read IDs from the file names of a compared dataset too: `--compare-derive` / `--compare-derive-split` (and their `-c` / `-d` forms for C and D), and Share → Code writes the compared dataset's rules instead of a note to recreate its columns.
-- The Python loaders (`load_scanpath_data`, `load_raw_gaze`, `propose_schema`, `add_dataset`) take `derive=` and the CLI takes `--derive` and `--derive-split`, to make columns such as a participant ID from file names, as the import screen's Derive columns from text does; Share → Code now writes these rules for the dataset it loads, instead of asking you to recreate the columns, and a Corpus Analysis recipe of a dataset added with them replays them.
+- The Python loaders (`load_scanpath_data`, `load_raw_gaze`, `propose_schema`, `add_dataset`) take `derive=` and the CLI takes `--derive` and `--derive-split`, to make columns such as a participant ID from file names, as the import screen's Extract IDs from file names or columns does; Share → Code now writes these rules for the dataset it loads, instead of asking you to recreate the columns, and a Corpus Analysis recipe of a dataset added with them replays them.
 - Character boxes can be merged into word boxes in code: merge_character_boxes=True on load_scanpath_data and add_dataset, --merge-character-boxes on the CLI, and Share → Code writes it for a dataset added with the merge.
 - Python and the command line read a setup file saved with Download setup file: setup_file= on load_scanpath_data, load_raw_gaze and add_dataset, and --setup-file, load your tables with its mapping, column derivation, extra fields, character-box merge and screen.
 - Corpus Analysis's Chart layout sets the chart's width and can draw both axes as lines with outside ticks (`--width`, `--axis-lines`, `axis_lines=`).
-- Corpus Analysis → Per text → Measure vs feature has a Chart layout panel (size, fonts, titles, ticks, axis ranges, dot size and opacity, trend line width), and its recipe redraws the table and the chart with `scanpath-studio recipe`, `plot_analysis_recipe` and `scanpath-studio corpus --kind feature`.
+- Corpus Analysis → Texts → Measure vs feature has a Chart layout panel (size, fonts, titles, ticks, axis ranges, dot size and opacity, trend line width), and its recipe redraws the table and the chart with `scanpath-studio recipe`, `plot_analysis_recipe` and `scanpath-studio corpus --kind feature`.
 - Measure vs feature offers Word length (letters) on any dataset whose Words table has the words' text: each word's letters in any script, without punctuation or digits (a number is left out); its recipe replays the same counts.
 - Share links, `scanpath-studio open` and `app_link` now keep the trial summary's shown fields (`trial_summary_fields=`) and the Comparisons grid's columns (`match_columns=`), so a link reopens the page exactly as it was laid out.
 - Data Management's Texts table shows each text's mean word length and the mean of every numeric word feature the words bring, with a Screen picker that counts one screen (such as the passage alone); scanpath-studio texts and api.texts_table write the same table.
@@ -6496,7 +6514,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Publication figures and separate export layers keep their meaning when legend labels change, Compare reports a fixation subset when a later path is shortened, and the data panel distinguishes fixations that share a displayed number.
 - Corpus Analysis excludes shared stimulus values from participant averages. Reading summaries show how many observations contribute to each mean and leave totals blank when a required fixation duration is missing.
 - Fixation exports preserve blank durations, and reading measures and similarity respect the same unassigned Word IDs.
-- OneStop and MultiplEYE report omitted screens, and an EyeLink TRIALID that is blank or repeated adds its recording block number to the Trial ID (a repeated 3 in block 4 becomes 3_b4) while the original label stays in the trial metadata.
+- OneStop and MultiplEYE report omitted screens, and in an EyeLink EDF import a TRIALID that is blank or repeated adds its recording block number to the Trial ID (a repeated 3 in block 4 becomes 3_b4) while the original label stays in the trial metadata.
 - When fixation and gaze coordinates have different headers, hover text identifies each source; Share keeps the mapping for gaze-only data and lists the recorded steps for derived fields; in the API, pass `column_names=data.column_names` after a merge drops table metadata to keep the original names in plots.
 - An uploaded screenshot replaces the image for the selected reader, trial and screen in the preview and export bundle. Other screens keep their own images. A bundle reports how many screens lack a readable image when the image layer is on.
 - Cancelling a desktop update from the About dialog stops the download cleanly and leaves the current version open.
@@ -6542,32 +6560,5 @@ Developed with AI assistance. Cross-check results before publishing.
 - A table without fixation start times no longer takes another start time for them, such as the trial's (`TRIAL_START_TIME`), which made its replay show every fixation at once, or a saccade's (`NEXT_SAC_START_TIME`).
 - `scanpath-studio render --print-code` writes the flags that say how your files are read (such as `--missing-code`, `--delimiter`, `--keep-columns`, `--setup-file` and `--screen-size`) into the code. It left them out.
 - A chart by word number places fixations imported without a Word ID by the word box they fall in, instead of drawing an empty chart.
-
-## Release v0.53.0
-
-### Feature highlights
-
-**Follow the word as someone reads.** In Playback, turn on **Highlight** next to **Current word**. An outline marks the word assigned to each fixation, while the dot stays where the eye landed. The outline clears as soon as the fixation ends. To follow the words alone, hide Fixations and Saccades.
-
-**Mark a phrase across readers.** In Full mode, select consecutive rows in the AOIs table and choose **Mark as phrase**. Name a phrase like “two paw prints” once. The underline stays on the static plot when you switch to another reader on the same screen of the passage. Marks last for the session.
-
-**Give the plot more room.** Choose **Hide** beside Plot controls. You can still switch trials. Choose **Show** to bring the controls back with your settings intact.
-
-### Added
-
-- Hide Plot controls to give the reading more room while keeping trial navigation available.
-- Playback can highlight each fixation’s word and clear the highlight between fixations. The online scanpath example uses the app’s zoom controls.
-- In Full mode, mark consecutive words in the AOI table or Stimulus & context. Select a saved phrase or a highlighted span from Word highlights to see its rows. The underline follows the same passage across readers in this session.
-
-### Changed
-
-- When a control changes, the app updates screen reader labels only in that part of the page. Buttons that contain just an icon keep their accessible name.
-- `scanpath-studio version` and `scanpath-studio --version` start faster by loading only the code that identifies the installed build.
-- Heatmap help explains how to return to your saved settings during playback. If a filename pattern is invalid, the error message suggests a fix and includes the original error.
-- MP4 export sends frames to the encoder as they are drawn, so a long replay no longer holds all of its temporary PNGs in memory.
-
-### Fixed
-
-- The interaction benchmark now treats scaled recordings like imported datasets when timing trial changes.
 
 [Browse earlier releases on GitHub](https://github.com/lacclab/scanpath-studio/releases)

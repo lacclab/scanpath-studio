@@ -37,7 +37,7 @@ fig = sps.compare_scanpaths(
     fit_to_monitor=False,
     crop_margin=50,
     show_legend=True,
-    duration_size_legend=False,
+    show_duration_size_legend=False,
     legend_layout={
         "compare": {
             "position": "top-center-outside",

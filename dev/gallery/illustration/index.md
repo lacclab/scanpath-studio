@@ -44,8 +44,8 @@ fig = sps.plot_scanpath(
     fixation_snap_to_line=True,
     saccade_render_mode="Arc",
     illustration_text="Illustration · hand-drawn",
-    show_order=True,
-    duration_size_legend=False,
+    show_fixation_index=True,
+    show_duration_size_legend=False,
 )
 
 sps.save_figure(fig, "illustration.html")

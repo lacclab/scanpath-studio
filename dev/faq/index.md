@@ -18,7 +18,7 @@ Set the font, and the text and background colors, under **Recording setup** → 
 
 ### A column was detected wrongly
 
-The app guesses columns from their names. Pick the right one under **Data Management** → **Current dataset** → **Edit dataset**, or pass `word_schema` / `fix_schema` to load_scanpath_data.
+The app guesses columns from their names. Pick the right one under **Data Management** → **Current dataset** → **Edit dataset**, or pass `word_schema` / `fixation_schema` to load_scanpath_data.
 
 ### Can I load only one table?
 

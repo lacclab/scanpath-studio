@@ -3299,7 +3299,7 @@ feature your Words table brings, such as GPT-2 surprisal or word frequency, gets
 its own mean. When the texts have more than one screen, <strong>Screen</strong> limits the
 counts, the means and the text to one screen, such as the passage without the
 question after it. <code>scanpath-studio texts</code> and
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;texts_table&lt;/span&gt;" href="../../api/#scanpath_studio.api.texts_table"><code>texts_table</code></a> write the same table:</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;list_texts&lt;/span&gt;" href="../../api/#scanpath_studio.api.list_texts"><code>list_texts</code></a> write the same table:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>scanpath-studio<span class="w"> </span>texts<span class="w"> </span>--sample<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>texts.csv
 </code></pre></div>
 <p><strong>Annotations</strong> lists the dataset’s annotations in three tables: <strong>Trials</strong>
@@ -3337,7 +3337,7 @@ they were added:</p>
   this computer: it removes the copies it does not know</li>
 <li>MultiplEYE session sets and drawn scanpaths</li>
 <li>datasets added from a script with any table given as a data frame, or with
-  a trial parts manifest, and EyeLink imports</li>
+  a trial-screens manifest, and EyeLink imports</li>
 <li>a dataset whose copy could not be saved: one added in the app once the page
   is reloaded, and until then its editor says so; one added with
   <code>add_dataset</code> or <code>scanpath-studio add</code> from the start</li>

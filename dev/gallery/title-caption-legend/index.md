@@ -16,7 +16,7 @@ scanpath-studio render --sample \
   --saccade-color-by-type \
   --title "One participant, one article" --title-size 34 \
   --caption "Marker size: fixation duration. Line color: saccade type." --caption-size 20 \
-  --duration-size-legend --legend saccades=right-outside,,18 --legend size-key=bottom-right-outside,,18 \
+  --show-duration-size-legend --legend saccades=right-outside,,18 --legend size-key=bottom-right-outside,,18 \
   --crop-to-data --crop-margin 60 \
   --highlight-column '' \
   -o title-caption-legend.html
@@ -38,7 +38,7 @@ fig = sps.plot_scanpath(
     title_font_size=34,
     caption="Marker size: fixation duration. Line color: saccade type.",
     caption_font_size=20,
-    duration_size_legend=True,
+    show_duration_size_legend=True,
     legend_layout={
         "saccades": {"position": "right-outside", "size": 18},
         "size_key": {"position": "bottom-right-outside", "size": 18},

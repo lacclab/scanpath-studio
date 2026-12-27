@@ -6,7 +6,7 @@ When you import a table, Scanpath Studio looks for a column for each field below
 - **The order counts.** When a table has several of the names, the first one in the list is used.
 - **A longer name can match too**, such as `AOI_LEFT` for `left`, when it is the only column in the table that could be meant.
 
-The name in code style under each field is its key in a mapping you write yourself: `word_schema=`, `fix_schema=` and `raw_gaze_schema=` in Python, and `--word-schema`, `--fix-schema` and `--raw-gaze-schema` [on the command line](https://lacclab.github.io/scanpath-studio/dev/cli/#when-a-column-isnt-recognized).
+The name in code style under each field is its key in a mapping you write yourself: `word_schema=`, `fixation_schema=` and `raw_gaze_schema=` in Python, and `--word-schema`, `--fixation-schema` and `--raw-gaze-schema` [on the command line](https://lacclab.github.io/scanpath-studio/dev/cli/#when-a-column-isnt-recognized).
 
 A dataset needs at least one table of fixations, words or gaze samples. For units, missing values and how fixations without coordinates are placed, see [Files and units](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#tables).
 
@@ -91,21 +91,21 @@ A Words table needs one of these sets for the word boxes, in pixels: **Box x**, 
 
 A Words table with one row per word and reading can bring these measures. Durations are in milliseconds and landing measures in letters. Skipped, regressed into and regressed out of are 0 or 1. See [Reading measures](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#reading-measures) for how they are used. To keep other columns, such as word frequency or surprisal, pick them under **Extra fields to keep**.
 
-| Field                                                                 | Required | Recognized column names                                                                                       |
-| --------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
-| Total fixation duration (dwell time), ms `measure_tfd`                | No       | `IA_DWELL_TIME`, `total_fixation_duration_ms`, `total_fixation_duration`, `TFD`, `dwell_time`                 |
-| First fixation duration, ms `measure_ffd`                             | No       | `IA_FIRST_FIXATION_DURATION`, `first_fixation_ms`, `first_fixation_duration`, `FFD`                           |
-| First-pass reading time (gaze duration), ms `measure_fprt`            | No       | `IA_FIRST_RUN_DWELL_TIME`, `first_pass_gaze_duration_ms`, `first_pass_gaze_duration`, `gaze_duration`, `FPRT` |
-| Regression-path (go-past) duration, ms `measure_rpd`                  | No       | `IA_REGRESSION_PATH_DURATION`, `regression_path_duration_ms`, `regression_path_duration`, `go_past`, `RPD`    |
-| Second-pass duration, ms `measure_second_pass`                        | No       | `IA_SECOND_RUN_DWELL_TIME`, `second_pass_duration_ms`, `second_pass_duration`                                 |
-| Single-fixation duration, ms `measure_single_fix`                     | No       | `IA_SINGLE_FIXATION_DURATION`, `single_fixation_duration_ms`, `single_fixation_duration`, `SFD`               |
-| Number of fixations on the word `measure_nfix`                        | No       | `IA_FIXATION_COUNT`, `n_fixations`, `fixation_count`                                                          |
-| Skipped in first pass (0/1) `measure_skip`                            | No       | `IA_SKIP`, `skip_flag`, `skipped`                                                                             |
-| Regressed into (0/1) `measure_reg_in`                                 | No       | `IA_REGRESSION_IN`, `regression_in_flag`                                                                      |
-| Regressed out of (0/1) `measure_reg_out`                              | No       | `IA_REGRESSION_OUT`, `regression_out_flag`                                                                    |
-| Number of regressions into the word `measure_reg_in_count`            | No       | `IA_REGRESSION_IN_COUNT`, `number_of_regressions_in`, `regression_in_count`                                   |
-| Initial landing position, letters `measure_landing_position`          | No       | `IA_FIRST_FIXATION_LANDING_POSITION`, `initial_landing_position`                                              |
-| Centered initial landing distance, letters `measure_landing_distance` | No       | `initial_landing_distance`, `landing_distance`                                                                |
+| Field                                                                 | Required | Recognized column names                                                                                           |
+| --------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| Total fixation duration (dwell time), ms `measure_tfd`                | No       | `IA_DWELL_TIME`, `total_fixation_duration_ms`, `total_fixation_duration`, `TFD`, `dwell_time`                     |
+| First fixation duration, ms `measure_ffd`                             | No       | `IA_FIRST_FIXATION_DURATION`, `first_fixation_duration_ms`, `first_fixation_duration`, `FFD`, `first_fixation_ms` |
+| First-pass reading time (gaze duration), ms `measure_fprt`            | No       | `IA_FIRST_RUN_DWELL_TIME`, `first_pass_gaze_duration_ms`, `first_pass_gaze_duration`, `gaze_duration`, `FPRT`     |
+| Regression-path (go-past) duration, ms `measure_rpd`                  | No       | `IA_REGRESSION_PATH_DURATION`, `regression_path_duration_ms`, `regression_path_duration`, `go_past`, `RPD`        |
+| Second-pass duration, ms `measure_second_pass`                        | No       | `IA_SECOND_RUN_DWELL_TIME`, `second_pass_duration_ms`, `second_pass_duration`                                     |
+| Single-fixation duration, ms `measure_single_fix`                     | No       | `IA_SINGLE_FIXATION_DURATION`, `single_fixation_duration_ms`, `single_fixation_duration`, `SFD`                   |
+| Number of fixations on the word `measure_nfix`                        | No       | `IA_FIXATION_COUNT`, `n_fixations`, `fixation_count`                                                              |
+| Skipped in first pass (0/1) `measure_skip`                            | No       | `IA_SKIP`, `first_pass_skip_flag`, `skipped`, `skip_flag`                                                         |
+| Regressed into (0/1) `measure_reg_in`                                 | No       | `IA_REGRESSION_IN`, `regression_in_flag`                                                                          |
+| Regressed out of (0/1) `measure_reg_out`                              | No       | `IA_REGRESSION_OUT`, `regression_out_flag`                                                                        |
+| Number of regressions into the word `measure_reg_in_count`            | No       | `IA_REGRESSION_IN_COUNT`, `regression_in_count`, `number_of_regressions_in`                                       |
+| Initial landing position, letters `measure_landing_position`          | No       | `IA_FIRST_FIXATION_LANDING_POSITION`, `initial_landing_position`                                                  |
+| Centered initial landing distance, letters `measure_landing_distance` | No       | `initial_landing_distance`, `landing_distance`                                                                    |
 
 ## Raw gaze
 

@@ -278,7 +278,7 @@ The table has one row per reading: `participant_id`, `trial_id`, `screen_id` for
 
 Click a table name to jump to its rows. **Tables** shows fixations, words, raw gaze samples, participants, trials and texts on one page. When you attach a participant, trial or text metadata file, that table shows the complete file.
 
-Without a text metadata file, **Texts** has one row per text: its readers, its words (*# Words*, the text as most of its readers saw it), the mean of each word feature over those words, and the text itself. *Mean word length (letters)* is counted from the words: letters in any script, without punctuation or digits. A feature your Words table brings, such as GPT-2 surprisal or word frequency, gets its own mean. When the texts have more than one screen, **Screen** limits the counts, the means and the text to one screen, such as the passage without the question after it. `scanpath-studio texts` and texts_table write the same table:
+Without a text metadata file, **Texts** has one row per text: its readers, its words (*# Words*, the text as most of its readers saw it), the mean of each word feature over those words, and the text itself. *Mean word length (letters)* is counted from the words: letters in any script, without punctuation or digits. A feature your Words table brings, such as GPT-2 surprisal or word frequency, gets its own mean. When the texts have more than one screen, **Screen** limits the counts, the means and the text to one screen, such as the passage without the question after it. `scanpath-studio texts` and list_texts write the same table:
 
 ```
 scanpath-studio texts --sample --screen Paragraph -o texts.csv
@@ -299,7 +299,7 @@ These datasets have no copy, so their editor offers only the columns kept when t
 - datasets added with an earlier version of the app
 - every dataset, once an earlier version of the app has saved your work on this computer: it removes the copies it does not know
 - MultiplEYE session sets and drawn scanpaths
-- datasets added from a script with any table given as a data frame, or with a trial parts manifest, and EyeLink imports
+- datasets added from a script with any table given as a data frame, or with a trial-screens manifest, and EyeLink imports
 - a dataset whose copy could not be saved: one added in the app once the page is reloaded, and until then its editor says so; one added with `add_dataset` or `scanpath-studio add` from the start
 - a dataset whose copy was removed from the app's saved data, or whose copy the editor found damaged and dropped
 

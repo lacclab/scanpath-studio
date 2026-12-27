@@ -56,8 +56,8 @@ fig = sps.plot_scanpath(
     saccade_color="#4f46a5",
     saccade_width=2.5,
     saccade_arrow_size=12,
-    show_order=False,
-    duration_size_legend=False,
+    show_fixation_index=False,
+    show_duration_size_legend=False,
     illustration_text="Illustration · hand-drawn",
 )
 

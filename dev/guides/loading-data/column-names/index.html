@@ -2739,8 +2739,8 @@ yourself where the name is not recognized.</p>
   only column in the table that could be meant.</li>
 </ul>
 <p>The name in code style under each field is its key in a mapping you write
-yourself: <code>word_schema=</code>, <code>fix_schema=</code> and <code>raw_gaze_schema=</code> in Python, and
-<code>--word-schema</code>, <code>--fix-schema</code> and <code>--raw-gaze-schema</code>
+yourself: <code>word_schema=</code>, <code>fixation_schema=</code> and <code>raw_gaze_schema=</code> in Python, and
+<code>--word-schema</code>, <code>--fixation-schema</code> and <code>--raw-gaze-schema</code>
 <a href="../../../cli/#when-a-column-isnt-recognized">on the command line</a>.</p>
 <p>A dataset needs at least one table of fixations, words or gaze samples. For
 units, missing values and how fixations without coordinates are placed, see
@@ -3085,7 +3085,7 @@ pick them under <strong>Extra fields to keep</strong>.</p>
 <tr>
 <td>First fixation duration, ms<br><code>measure_ffd</code></td>
 <td>No</td>
-<td><code>IA_FIRST_FIXATION_DURATION</code>, <code>first_fixation_ms</code>, <code>first_fixation_duration</code>, <code>FFD</code></td>
+<td><code>IA_FIRST_FIXATION_DURATION</code>, <code>first_fixation_duration_ms</code>, <code>first_fixation_duration</code>, <code>FFD</code>, <code>first_fixation_ms</code></td>
 </tr>
 <tr>
 <td>First-pass reading time (gaze duration), ms<br><code>measure_fprt</code></td>
@@ -3115,7 +3115,7 @@ pick them under <strong>Extra fields to keep</strong>.</p>
 <tr>
 <td>Skipped in first pass (0/1)<br><code>measure_skip</code></td>
 <td>No</td>
-<td><code>IA_SKIP</code>, <code>skip_flag</code>, <code>skipped</code></td>
+<td><code>IA_SKIP</code>, <code>first_pass_skip_flag</code>, <code>skipped</code>, <code>skip_flag</code></td>
 </tr>
 <tr>
 <td>Regressed into (0/1)<br><code>measure_reg_in</code></td>
@@ -3130,7 +3130,7 @@ pick them under <strong>Extra fields to keep</strong>.</p>
 <tr>
 <td>Number of regressions into the word<br><code>measure_reg_in_count</code></td>
 <td>No</td>
-<td><code>IA_REGRESSION_IN_COUNT</code>, <code>number_of_regressions_in</code>, <code>regression_in_count</code></td>
+<td><code>IA_REGRESSION_IN_COUNT</code>, <code>regression_in_count</code>, <code>number_of_regressions_in</code></td>
 </tr>
 <tr>
 <td>Initial landing position, letters<br><code>measure_landing_position</code></td>

@@ -6681,7 +6681,8 @@ def with_onestop_centers(words: pd.DataFrame) -> pd.DataFrame:
     middle. A paragraph's few uneven areas (at a hyphen that ends a line, or a
     double space) would put their words a few pixels off, so its words are moved
     to the nearest letter position from the paragraph's left edge. The feedback
-    word is placed by its ink instead (`ONESTOP_FEEDBACK_CENTER_PX`). Words
+    word is placed by its ink instead (`ONESTOP_FEEDBACK_CENTER_PX`). A table
+    without OneStop's ``part`` column is a report of paragraphs alone. Words
     without an EyeLink report's area edges and labels are returned as they
     are."""
     if words.empty or not {"IA_LEFT", "IA_RIGHT", "IA_LABEL"} <= set(words.columns):
@@ -6691,16 +6692,18 @@ def with_onestop_centers(words: pd.DataFrame) -> pd.DataFrame:
     right = pd.to_numeric(words["IA_RIGHT"], errors="coerce")
     letters = words["IA_LABEL"].astype(str).str.len() * ONESTOP_CELL_PX
     start = left + np.ceil((right - left - letters) / 2)
-    if "part" in words.columns:
-        cell = ((start - ONESTOP_PARAGRAPH_LEFT_PX) / ONESTOP_CELL_PX).round()
-        on_grid = ONESTOP_PARAGRAPH_LEFT_PX + cell * ONESTOP_CELL_PX
-        start = start.where(~words["part"].astype(str).eq("Paragraph"), on_grid)
-    center = start + letters / 2
-    if "part" in words.columns:
-        feedback = words["part"].astype(str).eq("Feedback")
-        from_middle = words["IA_LABEL"].map(ONESTOP_FEEDBACK_CENTER_PX).fillna(0.0)
-        center = center.where(~feedback, (left + right) / 2 + from_middle)
-    words["stimulus_center_px"] = center
+    part = (
+        words["part"].astype(str)
+        if "part" in words.columns
+        else pd.Series("Paragraph", index=words.index)
+    )
+    cell = ((start - ONESTOP_PARAGRAPH_LEFT_PX) / ONESTOP_CELL_PX).round()
+    on_grid = ONESTOP_PARAGRAPH_LEFT_PX + cell * ONESTOP_CELL_PX
+    center = start.where(part.ne("Paragraph"), on_grid) + letters / 2
+    from_middle = words["IA_LABEL"].map(ONESTOP_FEEDBACK_CENTER_PX).fillna(0.0)
+    words["stimulus_center_px"] = center.where(
+        part.ne("Feedback"), (left + right) / 2 + from_middle
+    )
     return words
 
 

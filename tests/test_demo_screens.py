@@ -324,6 +324,7 @@ def test_the_demos_words_stand_where_the_experiments_images_show_them():
         ("Paragraph", "e-", 2144, 2198, 2154),  # cut short at a line's last hyphen
         ("Paragraph", "accelerate,", 1707, 1945, 1717),  # before a double space
         ("Paragraph", "all", 1945, 2030, 1964),  # after a double space
+        (None, "all", 1945, 2030, 1964),  # a report of paragraphs alone
     ],
 )
 def test_onestops_words_start_where_the_experiment_started_them(
@@ -334,7 +335,8 @@ def test_onestops_words_start_where_the_experiment_started_them(
     from scanpath_studio.dataio.data import with_onestop_centers
 
     words = pd.DataFrame(
-        {"part": [part], "IA_LABEL": [word], "IA_LEFT": [left], "IA_RIGHT": [right]}
+        {"IA_LABEL": [word], "IA_LEFT": [left], "IA_RIGHT": [right]}
+        | ({"part": [part]} if part else {})
     )
     center = with_onestop_centers(words)["stimulus_center_px"].item()
     assert center - 19 * len(word) / 2 == start

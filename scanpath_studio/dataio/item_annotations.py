@@ -795,10 +795,13 @@ def _trial_positions(
 
 def own_columns(frame: pd.DataFrame) -> list[Any]:
     """The columns of a reading's table that a user can pick as its data: not
-    the annotation ones, which come and go with a highlight."""
+    the annotation ones, which come and go with a highlight, nor the mark on a
+    combined screen, which says how its rows count."""
     from .data import user_columns
+    from .multipart import COMBINED_SCREEN
 
-    return [c for c in user_columns(frame) if c not in ANNOTATED_COLUMNS.values()]
+    apart = {*ANNOTATED_COLUMNS.values(), COMBINED_SCREEN}
+    return [c for c in user_columns(frame) if c not in apart]
 
 
 def annotated_table(

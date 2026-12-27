@@ -2227,10 +2227,10 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
             .agg(reducer)
             .reset_index(name=f"{aggregate} {label[0].lower()}{label[1:]}")
         )
-        if SCREEN_ID in identity and SCREEN_INDEX in sentence_table:
+        if SCREEN_ID in identity and SCREEN_INDEX in ctx.words:
             # Screens in reading order, not alphabetically.
             order = screens_in_order(
-                sentence_table[SCREEN_ID].astype(str), sentence_table[SCREEN_INDEX]
+                ctx.words[SCREEN_ID].astype(str), ctx.words[SCREEN_INDEX]
             )
             summary = (
                 summary.assign(_order=summary[SCREEN_ID].astype(str).map(order.index))

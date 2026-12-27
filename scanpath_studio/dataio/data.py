@@ -10209,6 +10209,9 @@ def _trial_order(frame: pd.DataFrame, keys: list[str], clock: str) -> pd.Series:
     combined = combined_rows(frame)
     if not combined.any():
         return _event_order(frame, keys, clock)
+    # By position: a caller's row labels can repeat.
+    labels, frame = frame.index, frame.reset_index(drop=True)
+    combined = combined.set_axis(frame.index)
     apart = ~combined
     order = pd.Series(0, index=frame.index, dtype="int64")
     order[apart] = _event_order(frame[apart], keys, clock)
@@ -10226,7 +10229,7 @@ def _trial_order(frame: pd.DataFrame, keys: list[str], clock: str) -> pd.Series:
     shown = frame.loc[combined, screens].assign(_before=before[combined])
     offset = shown.groupby(screens, sort=False)["_before"].transform("min")
     order[combined] = _event_order(frame[combined], screens, clock) + offset
-    return order
+    return order.set_axis(labels)
 
 
 def _preserve_screen_report(source: pd.DataFrame, target: pd.DataFrame) -> None:

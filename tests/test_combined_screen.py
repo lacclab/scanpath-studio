@@ -13,6 +13,7 @@ from scanpath_studio.analysis.aggregation import (
 )
 from scanpath_studio.dataio import data
 from scanpath_studio.dataio.dataset_overview import dataset_statistics, stimuli_table
+from scanpath_studio.dataio.item_annotations import own_columns
 from scanpath_studio.dataio.multipart import (
     COMBINED_SCREEN,
     SCREEN_ID,
@@ -210,3 +211,40 @@ def test_screens_are_listed_in_reading_order_when_a_reader_skipped_one():
     assert text_screen_options(words, "text_id", "t") == shown["a"]
     (text,) = stimuli_table(words)["Text"]
     assert text == "[title] title [preview] preview [body] body [end] end"
+
+
+def test_a_selection_of_combined_screens_alone_is_counted(demo):
+    words, fixations = (frame[frame[COMBINED_SCREEN]] for frame in demo)
+    assert counted_once(fixations) is fixations
+    summary = reader_summary_table(words, fixations)
+    assert sorted(summary["participant_id"]) == [
+        "l37_273",
+        "l45_135",
+        "l57_288",
+        "l7_183",
+    ]
+    empty = fixations.iloc[:0]
+    assert dataset_statistics(words, fixations, empty)["n_combined_screens"] == 0
+
+
+def test_every_derived_table_with_screens_marks_the_combined_ones(demo):
+    words, fixations = (frame[frame["trial_id"].eq(TRIAL)] for frame in demo)
+    tables = sps.analysis_tables(words, fixations)
+    with_screens = [t for t in tables.values() if SCREEN_ID in t and len(t)]
+    assert len(with_screens) >= 6
+    for table in with_screens:
+        assert table[COMBINED_SCREEN].tolist() == table[SCREEN_ID].eq("QA").tolist()
+
+
+def test_choosing_an_eye_takes_repeated_row_labels(demo):
+    _, fixations = demo
+    trial = fixations[fixations["trial_id"].eq(TRIAL)]
+    both = pd.concat([trial.assign(eye="L"), trial.assign(eye="R")])
+    left = data.choose_eye(both, "L")
+    assert left["order_in_trial"].tolist() == trial["order_in_trial"].tolist()
+
+
+def test_the_mark_is_not_offered_as_reading_data(demo):
+    words, fixations = demo
+    assert COMBINED_SCREEN not in own_columns(words)
+    assert COMBINED_SCREEN not in own_columns(fixations)

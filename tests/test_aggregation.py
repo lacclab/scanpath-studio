@@ -2081,6 +2081,10 @@ def test_corpus_analysis_summaries_are_the_data_pages(enriched):
     words, fixations = api.load_sample_data(names="canonical")
     words = words.drop(columns=[c for c in words.columns if "skip" in c.lower()])
     expected = agg.derived_tables(words, fixations)
+    # A downloaded table marks the combined screens; the page's pool has none.
+    expected["sentence_measures"] = expected["sentence_measures"].drop(
+        columns="combined_screen"
+    )
     shown = (
         corpus_tab._enriched_corpus_fixations(fixations, words)
         if enriched

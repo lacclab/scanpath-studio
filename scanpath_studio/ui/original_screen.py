@@ -7,6 +7,11 @@ and the drawn words, which would double it, off. Moving away puts both back.
 Only a move does this, never a page that opens there: a link's settings are
 drawn as the link states them. A reader who changes either setting on such a
 screen has chosen, and the app leaves both alone from then on.
+
+Both settings cover the whole figure, so the image stays off while the text is
+redacted, which it would show, and in Compare, whose other panels may have no
+image. A saved design and the export bundle take the settings as they are
+without the switch (`without_original`).
 """
 
 from __future__ import annotations
@@ -16,7 +21,11 @@ from collections.abc import Mapping
 import streamlit as st
 
 from ..shared.constants import DEMO_CHOICE
-from ..shared.session_keys import DATA_SOURCE_CHOICE, ORIGINAL_SCREEN_SHOWN
+from ..shared.session_keys import (
+    DATA_SOURCE_CHOICE,
+    ORIGINAL_SCREEN_SHOWN,
+    SINGLE_COMPARE_TOGGLE,
+)
 
 #: The sample data's screens that show the answers.
 ANSWER_SCREENS = frozenset({"Answers", "QA"})
@@ -28,9 +37,23 @@ _DRAWN: Mapping[str, bool] = {
 }
 _ORIGINAL: Mapping[str, bool] = {key: not value for key, value in _DRAWN.items()}
 
+#: The session keys of the two settings.
+SETTINGS = frozenset(_DRAWN)
+
 
 def _current() -> dict[str, bool]:
     return {key: bool(st.session_state.get(key, _DRAWN[key])) for key in _DRAWN}
+
+
+def _fits(screen: str | None) -> bool:
+    """Whether ``screen`` belongs on its original image in the figure now."""
+    ss = st.session_state
+    return bool(
+        ss.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
+        and screen in ANSWER_SCREENS
+        and not ss.get("global_redact_text")
+        and not ss.get(SINGLE_COMPARE_TOGGLE)
+    )
 
 
 def settle(screen: str | None) -> None:
@@ -44,23 +67,23 @@ def settle(screen: str | None) -> None:
         ss[ORIGINAL_SCREEN_SHOWN] = shown = False
     if shown is False:
         return  # The reader chose for themselves.
-    wanted = ss.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE and screen in ANSWER_SCREENS
+    wanted = _fits(screen)
     if wanted and not shown and current == _DRAWN:
         ss.update(_ORIGINAL)
         ss[ORIGINAL_SCREEN_SHOWN] = True
     elif shown and not wanted:
         ss.update(_DRAWN)
         del ss[ORIGINAL_SCREEN_SHOWN]
-    else:
-        return
-    from .controls import retake_design_baseline
-
-    retake_design_baseline()
 
 
 def is_shown() -> bool:
     """Whether the app put the original screen up and it still stands."""
     return bool(st.session_state.get(ORIGINAL_SCREEN_SHOWN)) and _current() == _ORIGINAL
+
+
+def without_original(settings: Mapping[str, object]) -> dict[str, object]:
+    """``settings`` as the reader has them, without the app's own switch."""
+    return {**settings, **_DRAWN} if is_shown() else dict(settings)
 
 
 def keep_through_design() -> None:

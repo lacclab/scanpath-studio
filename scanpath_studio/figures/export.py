@@ -729,6 +729,7 @@ _CORE_TABLE_COLUMNS = frozenset(
         "height",
         "screen_id",
         "screen_index",
+        "combined_screen",
         "canvas_width",
         "canvas_height",
         "screen_timestamp_ms",
@@ -2638,8 +2639,10 @@ class _BundlePreview:
             self.contents.notes.append(
                 "Word-measure tables include the recorded stimulus words. Figure text masking applies to figures only."
             )
-        if self.options.needs_figure() and self.request.settings.get(
-            "show_stimulus_image"
+        settings = self.request.settings
+        if self.options.needs_figure() and (
+            settings.get("show_stimulus_image")
+            or settings.get("original_image_screens")
         ):
             self.contents.notes.append(
                 "Figures can include the stimulus image where an image is available and permitted."
@@ -3325,6 +3328,9 @@ class _BundleWriter:
         unit_settings = dict(settings)
         # The items picked by hand belong to one reading.
         picked_on = unit_settings.pop("picked_items_reading", None)
+        # Some screens are drawn on their original image, in place of the words.
+        if combo.get(SCREEN_ID) in unit_settings.pop("original_image_screens", ()):
+            unit_settings.update(show_stimulus_image=True, show_word_labels=False)
         if picked_on is None or tuple(picked_on) != stimulus_page_key(combo):
             for name in SELECTION_STATE_KEYS:
                 unit_settings.pop(name, None)
@@ -3337,7 +3343,7 @@ class _BundleWriter:
             if target is not None and tuple(target) != stimulus_page_key(combo):
                 unit_settings.pop("stimulus_image_upload_uri", None)
             page = None
-            if settings.get("show_stimulus_image") and not unit_settings.get(
+            if unit_settings.get("show_stimulus_image") and not unit_settings.get(
                 "stimulus_image_upload_uri"
             ):
                 page = resolver(trial_words, trial_fix)

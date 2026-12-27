@@ -777,15 +777,14 @@ def dataset_statistics(
 
     A combined screen's rows are on the separate screens too, so they are left
     out; ``n_combined_screens`` says how many such screens there are."""
-    fixation_parts = fixations.loc[combined_rows(fixations)]
-    n_combined = (
-        len(fixation_parts[list(PART_KEY)].drop_duplicates())
-        if not fixation_parts.empty
-        else 0
-    )
-    words, fixations, raw_gaze = (
-        separate_screens(frame) for frame in (words, fixations, raw_gaze)
-    )
+    every = (words, fixations, raw_gaze)
+    words, fixations, raw_gaze = (separate_screens(frame) for frame in every)
+    left_out: set[tuple[object, ...]] = set()
+    for whole, kept in zip(every, (words, fixations, raw_gaze), strict=True):
+        if len(kept) < len(whole):
+            parts = whole.loc[combined_rows(whole), list(PART_KEY)].drop_duplicates()
+            left_out.update(parts.itertuples(index=False, name=None))
+    n_combined = len(left_out)
     frames = {"fixations": fixations, "words": words, "raw_gaze": raw_gaze}
     keys = {table: trial_keys(frame) for table, frame in frames.items()}
     trials = set.union(*keys.values())

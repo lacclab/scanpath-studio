@@ -20,6 +20,7 @@ from urllib.parse import parse_qsl, urlencode
 import pandas as pd
 import streamlit as st
 
+from scanpath_studio.ui import original_screen
 from scanpath_studio.ui.cite_button import render_cite_button
 from scanpath_studio.ui.html_embed import embed_html_iframe
 
@@ -211,6 +212,7 @@ from ..shared.session_keys import (
     MULTI_N_COLS,
     MULTI_VIEW,
     MULTI_VIEW_OVERLAY,
+    ORIGINAL_SCREEN_SHOWN,
     PARAM_CORPUS,
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
@@ -1962,6 +1964,8 @@ def _restore_plot_config(
     from scanpath_studio.ui.controls import forget_set_aside_values
 
     forget_set_aside_values()
+    # Nor is the image it states the app's own switch on an answer screen.
+    st.session_state.pop(ORIGINAL_SCREEN_SHOWN, None)
 
     restore = _RestoreContext(config)
     _restore_layers(restore)
@@ -2989,12 +2993,16 @@ def link_protected_keys() -> frozenset[str]:
     which is the dataset's."""
     params = st.query_params
     if link_version(params) is None:
-        return frozenset()
+        # A link that states the image or the words settles both, so the app's
+        # own switch on an answer screen (`original_screen`) isn't resumed.
+        stated = {LINK_PARAMS.get(name) for name in params}
+        states_stimulus = stated & original_screen.SETTINGS
+        return frozenset({ORIGINAL_SCREEN_SHOWN} if states_stimulus else ())
     shown = LINK_STATE_KEYS - frozenset(SETUP_PARAMS.values())
     shown -= {*EXPORT_PARAMS.values(), MULTI_N_COLS, SINGLE_DATA_PANEL}
     if COMPARE_PARAM not in params:
         shown -= {key for key in shown if str(key).startswith("cmp")}
-    return shown | _SAVED_MODE_KEYS
+    return shown | _SAVED_MODE_KEYS | {ORIGINAL_SCREEN_SHOWN}
 
 
 def _warn_unknown_link_defaults(qp: Mapping[str, str]) -> None:

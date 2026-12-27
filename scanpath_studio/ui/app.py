@@ -90,6 +90,7 @@ from scanpath_studio.dataio.data import (
     empty_words_frame,
     filter_to_keys,
     filter_trials,
+    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     hashable_key,
@@ -8419,6 +8420,11 @@ def _render_corpus_view_without_data(
     )
 
 
+#: The `frame_cache` slots of Corpus Analysis' words and fixations without
+#: their combined screens. Only that view reads them, so the others empty them.
+_SEPARATE_SCREEN_SLOTS = ("separate_words", "separate_fixations")
+
+
 def _render_corpus_view(view: _ViewInputs) -> None:
     """The Corpus Analysis view, with its dataset picker and pool bar."""
     # Corpus Analysis has no trial-picker row, so the dataset picker
@@ -8458,17 +8464,27 @@ def _render_corpus_view(view: _ViewInputs) -> None:
             "source": source_token,
         },
     }
+    # Charts over many readings pool their screens, so each fixation and word is
+    # in the pool once.
+    with loading.card(
+        st.empty(),
+        key="separate_screens",
+        title="Preparing the screens",
+        reveal_on_work=True,
+    ):
+        pool_words, pool_fixations = (
+            separate_screens_cached(frame, slot=slot)
+            for frame, slot in zip(
+                (view.words_filtered, view.fixations_filtered),
+                _SEPARATE_SCREEN_SLOTS,
+                strict=True,
+            )
+        )
     with st.container(key="tutorial_corpus_analysis"):
         render_corpus_analysis_tab(
             CorpusContext(
-                # Charts over many readings pool their screens, so each
-                # fixation and word is in the pool once.
-                words=separate_screens_cached(
-                    view.words_filtered, slot="separate_words"
-                ),
-                fixations=separate_screens_cached(
-                    view.fixations_filtered, slot="separate_fixations"
-                ),
+                words=pool_words,
+                fixations=pool_fixations,
                 viz_settings=view.viz_settings,
                 canvas_width=view.canvas_width,
                 canvas_height=view.canvas_height,
@@ -8479,9 +8495,7 @@ def _render_corpus_view(view: _ViewInputs) -> None:
                 pool_options=analysis_pool.narrow_options,
             ),
             CorpusPage(
-                dataset_words=separate_screens_cached(
-                    view.words_all, slot="separate_words_all"
-                ),
+                dataset_words=view.words_all,
                 raw_gaze=view.raw_gaze_filtered,
                 has_raw_gaze=not view.raw_gaze_filtered.empty,
                 canvas_renderer=view.canvas_renderer,
@@ -9412,6 +9426,9 @@ class _AppRun:
         if pool is None:
             return
         view = self._view_inputs(dataset, pool)
+        if self.data_view or self.active_view != VIEW_CORPUS:
+            for slot in _SEPARATE_SCREEN_SLOTS:
+                forget_frame_cache(slot)
         if self.data_view:
             self._draw_data_page(dataset, pool, view)
         elif self.active_view == VIEW_CORPUS:

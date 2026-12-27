@@ -79,3 +79,59 @@ def test_leaving_the_sample_data_puts_the_drawn_words_back():
     _ran(at)
     assert at.session_state[IMAGE] is False
     assert at.session_state[WORDS] is True
+
+
+def test_redacted_text_never_brings_up_the_readable_image():
+    at = _open(source="demo")
+    at.session_state["global_redact_text"] = True
+    _ran(at)
+    assert _stimulus(_step(at, 2)) == ("Answers", False, True)
+
+
+def test_redacting_the_text_takes_the_image_down():
+    at = _step(_open(source="demo"), 3)
+    at.session_state["global_redact_text"] = True
+    assert _stimulus(_ran(at)) == ("QA", False, True)
+
+
+def test_a_comparison_keeps_the_words_of_every_reading():
+    at = _step(_open(source="demo"), 3)
+    at.session_state["single_compare_toggle"] = True
+    assert _stimulus(_ran(at)) == ("QA", False, True)
+    assert _stimulus(_step(at, back=True)) == ("Answers", False, True)
+
+
+def test_a_preset_saved_on_an_answer_screen_leaves_the_image_out():
+    from streamlit.testing.v1 import AppTest as Runner
+
+    def save() -> None:
+        import streamlit as st
+
+        from scanpath_studio.ui import controls
+
+        st.session_state.update(
+            global_show_stimulus_image=True,
+            global_show_word_labels=False,
+            _original_screen_shown=True,
+        )
+        controls.save_design_preset("mine")
+
+    at = Runner.from_function(save).run()
+    assert not at.exception, at.exception
+    (saved,) = at.session_state["_design_presets"].values()
+    assert (saved[IMAGE], saved[WORDS]) == (False, True)
+
+
+def test_a_link_that_states_the_stimulus_does_not_resume_the_switch(monkeypatch):
+    from types import SimpleNamespace
+
+    from scanpath_studio.ui import url_state
+
+    def held(**params: str) -> bool:
+        monkeypatch.setattr(url_state, "st", SimpleNamespace(query_params=params))
+        return "_original_screen_shown" in url_state.link_protected_keys()
+
+    assert held(show_stimulus_image="1", show_labels="0")
+    assert held(defaults="1")
+    assert not held(source="demo")
+    assert not held()

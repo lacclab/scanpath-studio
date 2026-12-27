@@ -1861,8 +1861,14 @@ def _rename_named_design(old: str) -> None:
 
 
 def _capture_quick_view_state() -> dict[str, object]:
-    """Snapshot every live plot setting for the persistent Custom view and for
-    saved designs — the `global_*` keys plus `presets.DESIGN_EXTRA_KEYS`.
+    """The live plot settings as a design: what the persistent Custom view and
+    the saved designs hold. The app's own switch to an answer screen's original
+    image belongs to that screen, so it is left out (`original_screen`)."""
+    return original_screen.without_original(_live_plot_settings())
+
+
+def _live_plot_settings() -> dict[str, object]:
+    """Snapshot every live plot setting — the `global_*` keys plus `presets.DESIGN_EXTRA_KEYS`.
 
     Uploader keys are left out (see `presets.is_global_setting`): an `UploadedFile`
     is neither deep-copyable in any useful sense nor assignable back, and the
@@ -2868,7 +2874,6 @@ _COLOR_BY_EXCLUDED = frozenset(
         "text_id",
         "screen_id",
         "screen_index",
-        "combined_screen",
         "fixation_id",
         "screen_fixation_id",
         "x",
@@ -5547,7 +5552,7 @@ def _record_plot_edit() -> PlotHistory:
         history = ss[_PLOT_HISTORY] = PlotHistory(dataset)
     settings = {
         key: value
-        for key, value in _capture_quick_view_state().items()
+        for key, value in _live_plot_settings().items()
         if not _is_drift_mirror(key)
     }
     settings["single_animate"] = bool(ss.get("single_animate"))

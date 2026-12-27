@@ -77,11 +77,12 @@ def combined_rows(frame: pd.DataFrame) -> pd.Series:
 def counted_once(frame: pd.DataFrame) -> pd.DataFrame:
     """``frame`` without its combined screens, for whatever adds a trial's
     screens up: their fixations and words are on the separate screens too.
-    ``frame`` itself when it has none."""
+    ``frame`` itself when it has none, or nothing else: a selection of combined
+    screens alone counts nothing twice."""
     if COMBINED_SCREEN not in frame.columns:
         return frame
     combined = combined_rows(frame)
-    return frame.loc[~combined] if combined.any() else frame
+    return frame.loc[~combined] if combined.any() and not combined.all() else frame
 
 
 def screens_in_order(screens: pd.Series, places: pd.Series) -> list[str]:

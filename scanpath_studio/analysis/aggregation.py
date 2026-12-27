@@ -28,6 +28,7 @@ import pandas as pd
 from ..dataio.data_fields import MEASURES, Measure, TableKind
 from ..dataio.multipart import (
     COMBINED_SCREEN,
+    PART_KEY,
     SCREEN_ID,
     SCREEN_INDEX,
     combined_rows,
@@ -1795,7 +1796,25 @@ def derived_tables(
         "characters": character_grid(words),
         "cleaning_qa": cleaning_report(analysis_fixations, short_policy=short_policy),
     }
-    return {name: table for name, table in tables.items() if table is not None}
+    return {
+        name: _with_combined_flag(table, words, fixations)
+        for name, table in tables.items()
+        if table is not None
+    }
+
+
+def _with_combined_flag(table: pd.DataFrame, *sources: pd.DataFrame) -> pd.DataFrame:
+    """``table``, one with a row per screen, saying which are combined screens
+    (`multipart.COMBINED_SCREEN`) when ``sources`` do, so that whoever adds its
+    rows up can leave them out."""
+    marked = [f for f in sources if COMBINED_SCREEN in f.columns and not f.empty]
+    keys = list(PART_KEY)
+    if not marked or COMBINED_SCREEN in table or not set(keys) <= set(table.columns):
+        return table
+    combined = pd.concat([f.loc[combined_rows(f), keys] for f in marked])
+    parts = pd.MultiIndex.from_frame(combined.astype(str))
+    own = pd.MultiIndex.from_frame(table[keys].astype(str))
+    return table.assign(**{COMBINED_SCREEN: own.isin(parts)})
 
 
 def metric_over_time(

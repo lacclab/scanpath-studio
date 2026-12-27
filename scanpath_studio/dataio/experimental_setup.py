@@ -22,6 +22,7 @@ printing a number computed from a default.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -176,6 +177,16 @@ def pixels_per_degree(
     return px_per_mm * mm_per_degree
 
 
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def _hex_color(value: object) -> str | None:
+    """``value`` as a lower-case ``#rrggbb``, or ``None`` when it is not one."""
+    if isinstance(value, str) and _HEX_COLOR.fullmatch(value.strip()):
+        return value.strip().lower()
+    return None
+
+
 #: What a field falls back to, and the number type it parses to.
 _Kept = TypeVar("_Kept")
 _Number = TypeVar("_Number", int, float)
@@ -240,12 +251,29 @@ class SetupSnapshot:
     font_family: str = _DEFAULT_FONT_FAMILY
     line_spacing: float = _DEFAULT_LINE_SPACING
     scale_text_to_boxes: bool = True
+    # The colors the text was shown in, as ``#rrggbb``, both or neither: one alone
+    # could leave the figure's own text unreadable. ``None``: not recorded, so the
+    # figure keeps its own.
+    text_color: str | None = None
+    background_color: str | None = None
     # Scalar fields keep the snapshot hashable. Older files recorded the width's
     # provenance without saying how the viewing distance was established.
     screen_provenance: Provenance = Provenance.ASSUMED
     geometry_provenance: Provenance = Provenance.ASSUMED
     text_provenance: Provenance = Provenance.ASSUMED
     viewing_distance_provenance: Provenance | None = Provenance.ASSUMED
+
+    def __post_init__(self) -> None:
+        for name in ("text_color", "background_color"):
+            value = getattr(self, name)
+            color = _hex_color(value)
+            if value is not None and color is None:
+                raise ValueError(
+                    f"{name}={value!r}: expected a color as '#rrggbb', or None."
+                )
+            object.__setattr__(self, name, color)
+        if (self.text_color is None) != (self.background_color is None):
+            raise ValueError("Give text_color and background_color together.")
 
     # -- derived ---------------------------------------------------------------
 
@@ -351,6 +379,11 @@ class SetupSnapshot:
             "font_family": str(self.font_family),
             "line_spacing": float(self.line_spacing),
             "scale_text_to_boxes": bool(self.scale_text_to_boxes),
+            **{
+                name: color
+                for name in ("text_color", "background_color")
+                if (color := getattr(self, name)) is not None
+            },
             "provenance": {g: str(p) for g, p in self.provenance.items()},
         }
 
@@ -402,6 +435,10 @@ class SetupSnapshot:
             distance_source = (
                 Provenance.ASSUMED if payload else base.viewing_distance_provenance
             )
+        text_color = _hex_color(payload.get("text_color"))
+        background_color = _hex_color(payload.get("background_color"))
+        if text_color is None or background_color is None:
+            text_color, background_color = base.text_color, base.background_color
         return cls(
             canvas_width=screen_width or base.canvas_width,
             canvas_height=_positive_number(
@@ -420,6 +457,8 @@ class SetupSnapshot:
             scale_text_to_boxes=(
                 bool(scale) if isinstance(scale, bool) else base.scale_text_to_boxes
             ),
+            text_color=text_color,
+            background_color=background_color,
             screen_provenance=prov["screen"],
             geometry_provenance=prov["geometry"],
             text_provenance=prov["text"],

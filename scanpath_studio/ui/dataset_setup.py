@@ -24,7 +24,10 @@ import streamlit as st
 
 from scanpath_studio.dataio.data import FrameKey, compute_canvas_size, frame_fingerprint
 from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
-from scanpath_studio.figures.figure_style import DEFAULT_FIGURE_SIZE
+from scanpath_studio.figures.figure_style import (
+    DEFAULT_FIGURE_SIZE,
+    background_state,
+)
 from scanpath_studio.shared.constants import (
     DATASET_SETUP_OVERRIDES_KEY,
     DEMO_CHOICE,
@@ -289,18 +292,37 @@ def setup_override_session_values(snapshot: SetupSnapshot) -> dict[str, Any]:
         "global_font_family": str(snapshot.font_family),
         "global_line_spacing": float(snapshot.line_spacing),
         "global_scale_text_to_boxes": bool(snapshot.scale_text_to_boxes),
+        **setup_color_values(snapshot),
     }
 
 
-def restore_setup_override_stash() -> None:
-    """Put back what the ``global_*`` keys held before an override was applied."""
+def setup_color_values(snapshot: SetupSnapshot) -> dict[str, str]:
+    """The figure's text and background color keys, for each color the setup
+    records. A dataset that records none keeps the figure's own."""
+    values: dict[str, str] = {}
+    if snapshot.text_color is not None:
+        values["global_text_color"] = snapshot.text_color
+    if snapshot.background_color is not None:
+        values.update(background_state(snapshot.background_color))
+    return values
+
+
+def restore_setup_override_stash(skip: frozenset[Any] = frozenset()) -> None:
+    """Put back what the ``global_*`` keys held before an override was applied.
+    ``skip`` — keys a share link just seeded, which win."""
     st.session_state.pop(SETUP_OVERRIDE_FOR_KEY, None)
     stashed = st.session_state.pop(SETUP_OVERRIDE_RESTORE_KEY, None)
     for key, value in (stashed or {}).items():
+        if key in skip:
+            continue
         if value is None:
             st.session_state.pop(key, None)
         else:
             st.session_state[key] = value
+
+
+#: The setup keys only some setups write (`setup_color_values`).
+_COLOR_KEYS = frozenset({"global_text_color", "global_bg_choice", "global_bg_custom"})
 
 
 def apply_setup_override(
@@ -320,6 +342,13 @@ def apply_dataset_values(
     # An edit can fill in previously skipped measurements. Save each original
     # value the first time the correction covers that particular setting.
     originals = dict(st.session_state.get(SETUP_OVERRIDE_RESTORE_KEY) or {})
+    # A color the setup no longer records gives the figure its own back.
+    for key in _COLOR_KEYS & originals.keys() - values.keys():
+        before = originals.pop(key)
+        if before is None:
+            st.session_state.pop(key, None)
+        else:
+            st.session_state[key] = before
     for key, value in values.items():
         originals.setdefault(key, None if key in skip else st.session_state.get(key))
         if key not in skip:
@@ -335,14 +364,14 @@ def upload_setup_values(name: str | None) -> dict[str, Any] | None:
     Only what its setup records: the screen, the physical size (unless it was
     skipped) and the text sizing each when stored. The typeface always — one
     set up before the add screen's *Font* question, or answered *I don't know*,
-    has the default font.
+    has the default font. A color only when recorded.
     """
     stored = (st.session_state.get("_datasets") or {}).get(name) if name else None
     if not isinstance(stored, dict):
         return None
     setup = stored.get("setup") if isinstance(stored.get("setup"), dict) else {}
     snapshot = SetupSnapshot.from_dict(setup, fallback=SetupSnapshot())
-    keys = {"global_font_family"}
+    keys = {"global_font_family", *setup_color_values(snapshot)}
     if {"canvas_width", "canvas_height"} <= setup.keys():
         keys |= {"global_canvas_width", "global_canvas_height"}
     if {"monitor_width_mm", "viewing_distance_mm"} <= setup.keys() and (
@@ -365,6 +394,35 @@ def upload_setup_values(name: str | None) -> dict[str, Any] | None:
         for key, value in setup_override_session_values(snapshot).items()
         if key in keys
     }
+
+
+def open_setup_values() -> dict[str, Any]:
+    """The setup values of the dataset whose setup the figure holds now, or
+    none when it holds no dataset's own."""
+    token = st.session_state.get(SETUP_OVERRIDE_FOR_KEY)
+    if (override := dataset_setup_override(token)) is not None:
+        return setup_override_session_values(override)
+    return upload_setup_values(token) or {}
+
+
+def reapply_dataset_setup() -> None:
+    """Put the open dataset's own setup back on the figure after a preset or
+    *Reset* cleared the plot settings.
+
+    What the setup leaves open is the source's: its screen and font snap in
+    again on the next run (`app.seed_canvas_state`)."""
+    values = open_setup_values()
+    st.session_state.update(values)
+    if "global_canvas_width" not in values:
+        st.session_state.pop("_canvas_seeded_for", None)
+    if "global_font_family" not in values:
+        st.session_state.pop("_font_seeded_for", None)
+
+
+def dataset_text_color() -> str | None:
+    """The text color the open dataset's setup records, or ``None``."""
+    color = open_setup_values().get("global_text_color")
+    return None if color is None else str(color)
 
 
 #: What the figure's setup keys held when ➕ Add dataset was opened. The add

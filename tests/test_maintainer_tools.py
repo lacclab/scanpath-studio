@@ -145,33 +145,36 @@ def test_paper_validation_uses_geometry_even_with_mapped_fixation_ids(
 
 
 @pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")
-def test_paper_positions_agree_with_the_reports_and_notice_a_shift(
+def test_paper_positions_agree_with_the_reports_and_notice_a_change(
     tmp_path, monkeypatch
 ):
-    from paper import paper_positions
+    import scanpath_studio as sps
+    from paper import paper_positions as check
 
-    drawn = {}
-    draw, read_report = paper_positions.draw, paper_positions.read_report
+    monkeypatch.setattr(check, "OUTPUT", tmp_path)
+    fixations = check.load_report("fixations.csv", "CURRENT_FIX_INDEX")
+    areas = check.load_report("ia.csv", "IA_ID")
+    assert "QA" not in {*fixations["part"], *areas["part"]}
+    screen = ["participant_id", "unique_trial_id", "part"]
+    name = tuple(fixations[screen].iloc[0])
+    fixations = fixations.groupby(screen).get_group(name)
+    areas = areas.groupby(screen).get_group(name)
+    svg = check.draw(sps.load_sample_data(), *name)
 
-    def draw_once(screens, out):
-        if not drawn:
-            drawn.update(draw(screens, out))
-        return drawn
+    distances, edges = check.compare(svg, fixations, areas)
+    assert len(distances) == len(fixations) > 0
+    assert edges.shape == (len(areas), 4) and len(areas) > 0
+    assert distances.max() < 0.02 and edges.max() < 0.02
 
-    monkeypatch.setattr(paper_positions, "draw", draw_once)
-    distance, edge = paper_positions.validate(tmp_path, screens=3)
-    assert 0 < len(distance) and 0 < len(edge)
-    assert distance.max() < 0.02 and edge.max() < 0.02
-
-    def shifted(name, order):
-        report = read_report(name, order)
-        columns = [c for c in ("CURRENT_FIX_X", "IA_TOP") if c in report]
-        return report.assign(**{c: report[c] + 3 for c in columns})
-
-    monkeypatch.setattr(paper_positions, "read_report", shifted)
-    distance, edge = paper_positions.validate(tmp_path, screens=3)
-    assert distance == pytest.approx(3, abs=0.02)
-    assert edge == pytest.approx(3, abs=0.02)
+    distances, edges = check.compare(
+        svg,
+        fixations.assign(CURRENT_FIX_X=fixations["CURRENT_FIX_X"] + 3),
+        areas.assign(IA_TOP=areas["IA_TOP"] + 3),
+    )
+    assert distances == pytest.approx(3, abs=0.02)
+    assert edges.max(axis=1) == pytest.approx(3, abs=0.02)
+    with pytest.raises(AssertionError, match="every fixation"):
+        check.compare(svg, fixations.iloc[1:], areas)
 
 
 @pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")

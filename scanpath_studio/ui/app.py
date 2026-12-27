@@ -5456,8 +5456,7 @@ _DATASET_TABLE_SORT_KEY = "_dataset_table_sort"
 DATASET_SEARCH_KEY = "dataset_table_search"
 DATASET_KIND_FILTER_KEY = "dataset_table_kinds"
 _DATASET_SORTABLE = ("Kind", "Dataset", *DATASET_COUNT_FIELDS, "Status")
-#: Cell widths, in px, shared by the header and every row so the columns line
-#: up. The name takes whatever is left (`width="stretch"`, with a CSS minimum).
+#: Cell widths, in px, shared by the header and every row so the columns line up.
 _DATASET_KIND_W = 92
 #: The name has a width of its own, so Status sits right after it and
 #: the free space goes between Status and the counts (`head.space("stretch")`).

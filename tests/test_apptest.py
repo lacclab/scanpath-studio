@@ -1091,8 +1091,8 @@ class TestDatasetTable:
         assert armed_dialog(at) is None
 
     def test_a_public_dataset_is_cited_beside_its_name(self):
-        """A dataset of a public corpus names its paper; one you added, even
-        under the sample data's shown name, and the example study don't."""
+        """A dataset of a public corpus names its paper; one you added and the
+        example study don't."""
         from scanpath_studio.shared.constants import EXAMPLE_NAME
 
         at = self._at()

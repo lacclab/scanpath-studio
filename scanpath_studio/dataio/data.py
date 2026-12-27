@@ -9899,15 +9899,6 @@ def normalize(
             assert_never(kind)
 
 
-def _edges_upside_down(top: pd.Series, bottom: pd.Series) -> bool:
-    """Whether a table names its boxes' edges the other way around: in most of
-    them the "top" is further down the screen than the "bottom", as in public
-    OneStop's reports. Read as named, every box would have a negative height
-    and contain no point. A few such boxes in a table are errors in the data,
-    and stay as they are."""
-    return bool((top > bottom).sum() > (top < bottom).sum())
-
-
 def _read_word_boxes(
     df: pd.DataFrame,
     words: pd.DataFrame,
@@ -9924,9 +9915,6 @@ def _read_word_boxes(
         return
     edges = {edge: str(schema[edge]) for edge in ("left", "right", "top", "bottom")}
     left, right, top, bottom = (_to_number(words[c]) for c in edges.values())
-    if _edges_upside_down(top, bottom):
-        top, bottom = bottom, top
-        edges["top"], edges["bottom"] = edges["bottom"], edges["top"]
     df["x"] = left
     df["y"] = top
     df["width"] = right - left
@@ -12047,8 +12035,6 @@ def _word_box_geometry(
         if (width := _mapped_number(words, word_schema, "width")) is not None:
             word_geometry["width"] = width
     if top is not None and bottom is not None:
-        if _edges_upside_down(top, bottom):
-            top, bottom = bottom, top
         word_geometry["y"], word_geometry["height"] = top, bottom - top
     elif (y := _mapped_number(words, word_schema, "y")) is not None:
         word_geometry["y"] = y

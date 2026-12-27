@@ -13,8 +13,6 @@ is what the second half of this module pins.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -451,36 +449,3 @@ def test_repeated_row_labels_preserve_reading_geometry():
         True,
         False,
     ]
-
-
-def test_boxes_named_upside_down_read_as_the_same_boxes():
-    """Public OneStop's reports give the lower edge as IA_TOP. The boxes are the
-    same ones, so nothing a reader sees may depend on the naming."""
-    from scanpath_studio import api
-    from scanpath_studio.dataio import data as data_module
-
-    sample = Path(api.__file__).parent / "sample_data"
-    words = pd.read_csv(sample / "ia.csv")
-    fixations = pd.read_csv(sample / "fixations.csv")
-    swapped = words.rename(columns={"IA_TOP": "IA_BOTTOM", "IA_BOTTOM": "IA_TOP"})
-    canonical = [
-        api.load_scanpath_data(
-            data_module.with_onestop_font(table), fixations, names="canonical"
-        )
-        for table in (words, swapped)
-    ]
-    box = ["x", "y", "width", "height", "stimulus_baseline_px"]
-    pd.testing.assert_frame_equal(canonical[0].words[box], canonical[1].words[box])
-    pd.testing.assert_frame_equal(canonical[0].fixations, canonical[1].fixations)
-    assert (canonical[1].words["height"] > 0).all()
-
-
-def test_one_box_with_swapped_edges_stays_as_recorded():
-    """A box that disagrees with its own table is an error in the data, for the
-    data check to report, not a way of naming the edges."""
-    from scanpath_studio.dataio import data as data_module
-
-    top = pd.Series([100.0, 100.0, 214.0, np.nan])
-    bottom = pd.Series([214.0, 214.0, 100.0, 214.0])
-    assert not data_module._edges_upside_down(top, bottom)
-    assert data_module._edges_upside_down(bottom, top)

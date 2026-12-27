@@ -35,7 +35,7 @@ def _html_property(path: Path, name: str) -> bool | float:
 def _app_values(name: str, *, value: bool | float, results: dict) -> dict[str, str]:
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs, url_state
+    from scanpath_studio.ui import tabs, url_state
 
     figures = []
     queries = []

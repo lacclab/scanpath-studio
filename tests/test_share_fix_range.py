@@ -21,7 +21,7 @@ def _link_app():
     """Apply whatever deep link the test seeded into ``query_params``."""
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     st.session_state["_window"] = st.session_state.get("single_fix_range")
@@ -33,8 +33,8 @@ def _share_app():
 
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     query, _caveats = _build_share_query(
         DEMO_CHOICE, include_trial=st.session_state.get("_include_trial", True)
@@ -87,7 +87,7 @@ class TestTheReader:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.controls import _render_fix_range_slider
+        from scanpath_studio.ui.controls import _render_fix_range_slider
 
         fixations = pd.DataFrame({"order_in_trial": list(range(1, 31))})
         st.session_state.clear()
@@ -100,8 +100,8 @@ class TestTheReader:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio import url_state
-        from scanpath_studio.controls import _render_fix_range_slider
+        from scanpath_studio.ui import url_state
+        from scanpath_studio.ui.controls import _render_fix_range_slider
 
         st.session_state.clear()
         monkeypatch.setattr(
@@ -184,7 +184,7 @@ class TestTheContract:
     def test_the_param_is_pinned_as_optional(self):
         """It is emitted only sometimes, so it belongs in `URL_OPTIONAL_PARAMS`
         rather than in the set every populated session emits."""
-        from scanpath_studio import session_keys as sk
+        from scanpath_studio.shared import session_keys as sk
 
         assert sk.FIX_RANGE_PARAM in sk.URL_OPTIONAL_PARAMS
         assert sk.FIX_RANGE_PARAM in sk.URL_PRESET_PARAMS
@@ -202,7 +202,7 @@ class TestTheContract:
         import inspect
 
         from scanpath_studio import api
-        from scanpath_studio.session_keys import SHARE_INT_RANGE_PARAMS
+        from scanpath_studio.shared.session_keys import SHARE_INT_RANGE_PARAMS
 
         assert "fix_range" in SHARE_INT_RANGE_PARAMS
         assert "fix_index_range" in inspect.signature(api.plot_scanpath).parameters

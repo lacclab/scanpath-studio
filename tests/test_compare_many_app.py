@@ -7,13 +7,16 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import plot_config, tabs, url_state
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.compared_readings import ComparedReading, read_compared
-from scanpath_studio.session_keys import (
+from scanpath_studio.analysis import measures
+from scanpath_studio.figures import plot_config
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.figures.compared_readings import ComparedReading, read_compared
+from scanpath_studio.shared.session_keys import (
     COMPARE_EXTRA_COUNT,
     compare_extra_key,
 )
+from scanpath_studio.ui import tabs, url_state
+from scanpath_studio.ui.controls import compare_window_keys
 from tests.conftest import APP_SCRIPT
 
 A = ("l37_273", "l37_273_2_1_1_Ele")
@@ -84,6 +87,26 @@ def test_the_co_animation_replays_c_and_d(monkeypatch):
     assert len(kwargs["settings"].styles_extra) == 2
 
 
+def test_waiting_for_estimated_times_keeps_c_s_window(monkeypatch):
+    """The still figure stands in for a replay that lacks start times; the link,
+    the code and C's filters stay those of the view that was asked for."""
+    monkeypatch.setattr(
+        tabs, "synthesized_onset_mask", lambda f: pd.Series(True, index=f.index)
+    )
+    monkeypatch.setattr(
+        measures, "missing_onsets_text", lambda _readings: "No start times"
+    )
+    at = _open({**FOUR, "tab": "animation"})
+    at.session_state[compare_window_keys(2)[0]] = (11, 13)
+    at.session_state[f"{compare_window_keys(2)[0]}_user_set"] = True
+    at.run()
+    assert any("needs estimated ones" in w.value for w in at.warning)
+    drawn = at.session_state[SNIPPET_STATE_KEY].compare.extras[0]
+    assert drawn.window == (11, 13)
+    shared = at.session_state["_share_selection"]["compare_extras"][0]
+    assert shared.full_window[1] > 13
+
+
 def test_add_and_remove_a_slot():
     query = {key: value for key, value in FOUR.items() if "2" not in key}
     query = {key: value for key, value in query.items() if "3" not in key}
@@ -98,7 +121,7 @@ def test_add_and_remove_a_slot():
 
 
 def test_the_settings_file_keeps_c_and_d(monkeypatch):
-    from scanpath_studio.view_request import Comparison, Mode, ViewRequest
+    from scanpath_studio.figures.view_request import Comparison, Mode, ViewRequest
 
     extras = [ComparedReading(*C, "P", slot=2), ComparedReading(*D, slot=3)]
     view = ViewRequest(
@@ -161,8 +184,8 @@ def test_a_settings_file_stops_at_a_reading_it_cannot_name(monkeypatch):
 
 @pytest.mark.parametrize("palette", ["Print / grayscale"])
 def test_the_snippet_names_the_palette_c_and_d_wear(palette):
-    from scanpath_studio import code_snippet as cs
-    from scanpath_studio.view_request import Comparison, Mode, ViewRequest
+    from scanpath_studio.figures import code_snippet as cs
+    from scanpath_studio.figures.view_request import Comparison, Mode, ViewRequest
 
     view = ViewRequest(
         mode=Mode.COMPARISON,
@@ -253,7 +276,7 @@ def test_c_and_d_wear_their_own_styles_and_names(monkeypatch):
     state = at.session_state[SNIPPET_STATE_KEY]
     assert state.compare.extras[0].style["fix_color"] == "#112233"
     assert state.compare.extras[0].label == f"Third {C[1]}"
-    from scanpath_studio import code_snippet as cs
+    from scanpath_studio.figures import code_snippet as cs
 
     demo = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
     python = cs.python_snippet(demo, state)
@@ -291,7 +314,7 @@ def test_the_replay_wears_c_and_ds_styles(monkeypatch):
 def test_a_new_c_starts_in_the_palettes_colours():
     """C and D are seeded from the palette in use, as A and B are when it is
     picked, so adding C under Print draws it grey."""
-    from scanpath_studio.figure_style import comparison_palette_style
+    from scanpath_studio.figures.figure_style import comparison_palette_style
 
     query = {key: value for key, value in FOUR.items() if "2" not in key}
     query = {key: value for key, value in query.items() if "3" not in key}
@@ -342,7 +365,7 @@ def test_c_and_d_have_their_own_filters_and_window(monkeypatch):
 
     state = at.session_state[SNIPPET_STATE_KEY]
     assert [extra.window for extra in state.compare.extras] == [window, None]
-    from scanpath_studio import code_snippet as cs
+    from scanpath_studio.figures import code_snippet as cs
 
     demo = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
     assert f"fix_index_range={window}" in cs.python_snippet(demo, state)
@@ -375,7 +398,7 @@ def test_the_replay_takes_c_and_ds_flags(monkeypatch):
 
 
 def test_the_settings_file_keeps_c_and_ds_window_and_filters(monkeypatch):
-    from scanpath_studio.session_keys import COMPARE_EXTRA_FIX_RANGES
+    from scanpath_studio.shared.session_keys import COMPARE_EXTRA_FIX_RANGES
 
     state: dict = {
         "_share_selection": {
@@ -396,7 +419,7 @@ def test_the_settings_file_keeps_c_and_ds_window_and_filters(monkeypatch):
 def test_the_settings_file_gives_a_lone_d_its_own_window():
     """With only D drawn, the file's one extra carries D's window, not C's,
     and no ``slot`` bookkeeping."""
-    from scanpath_studio.session_keys import COMPARE_EXTRA_FIX_RANGES
+    from scanpath_studio.shared.session_keys import COMPARE_EXTRA_FIX_RANGES
 
     state: dict = {
         "_share_selection": {"compare_extras": [ComparedReading(*D, slot=3)]},
@@ -512,7 +535,7 @@ def test_removing_c_moves_ds_trial_filters_and_sort_up():
 
 
 def test_each_compared_scanpath_reads_its_own_datasets_annotations():
-    from scanpath_studio.annotations import STORE
+    from scanpath_studio.dataio.annotations import STORE
 
     session = {
         "cmp_dataset": "Other",

@@ -26,12 +26,12 @@ def _mapping_app():
     """Map the bundled demo's two raw tables, drawn or from state."""
     import streamlit as st
 
-    from scanpath_studio.data import (
+    from scanpath_studio.dataio.data import (
         load_sample_data,
         propose_fix_schema,
         propose_word_schema,
     )
-    from scanpath_studio.mapping_ui import (
+    from scanpath_studio.ui.mapping_ui import (
         FIX_FIELD_SPECS,
         WORD_FIELD_SPECS,
         _mapped_columns_key,
@@ -163,7 +163,7 @@ def test_the_panels_draw_in_the_editor():
 def test_a_saved_mapping_keeps_applying_outside_the_editor():
     """A pick saved in the editor still drives the Scanpath view, where its
     widget is not drawn."""
-    from scanpath_studio.constants import VIEW_SCANPATH
+    from scanpath_studio.shared.constants import VIEW_SCANPATH
     from tests.conftest import pin_view
 
     at = edit_builtin_mapping(

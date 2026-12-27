@@ -10,10 +10,11 @@ import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.util import calc_hash
 
-from scanpath_studio import api, corpus_tab, dialogs
-from scanpath_studio.aggregation import MEASURES
-from scanpath_studio.constants import VIEW_CORPUS
-from scanpath_studio.data import TEXT_ID_MAPPED
+from scanpath_studio import api
+from scanpath_studio.analysis.aggregation import MEASURES
+from scanpath_studio.dataio.data import TEXT_ID_MAPPED
+from scanpath_studio.shared.constants import VIEW_CORPUS
+from scanpath_studio.ui import corpus_tab, dialogs
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -371,7 +372,7 @@ def test_a_help_action_bounces_back_to_the_open_profile():
 def test_ambiguous_measure_labels_do_not_select_a_bookmark(monkeypatch):
     from dataclasses import replace
 
-    from scanpath_studio import corpus_navigation
+    from scanpath_studio.ui import corpus_navigation
 
     shared = MEASURES["ffd"].label
     measures = {**MEASURES, "tfd": replace(MEASURES["tfd"], label=shared)}
@@ -386,7 +387,7 @@ def test_late_measure_edit_cannot_change_the_next_charts_bookmark(monkeypatch):
     import streamlit as st
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     at = _bookmarked(corpus_subtab="Per text").run()
     previous = at.selectbox(key=editor_key(at, "ptext_measure"))
@@ -430,9 +431,9 @@ def test_per_text_rates_on_a_dataset_without_flags(tmp_path, monkeypatch, experi
     text, unless the computed measures are on: then the rates are computed
     from the fixations, and the view says so."""
     import scanpath_studio.api as sps
-    from scanpath_studio import persistence
-    from scanpath_studio.constants import EXPERIMENTAL_ENV_VAR
-    from scanpath_studio.data import read_sample_tables
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.dataio.data import read_sample_tables
+    from scanpath_studio.shared.constants import EXPERIMENTAL_ENV_VAR
 
     monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(tmp_path / "cache"))
     monkeypatch.setenv(persistence.PERSIST_ENV_VAR, "1")

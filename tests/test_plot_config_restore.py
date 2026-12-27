@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.readings import reading_key
+from scanpath_studio.dataio.readings import reading_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -37,8 +37,8 @@ def _restore_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import _restore_plot_config
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import _restore_plot_config
 
     fixations = pd.DataFrame(st.session_state["_fix"])
     combos, _, _ = build_combo_options(fixations)
@@ -54,8 +54,8 @@ def _apply_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import apply_uploaded_plot_config
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes):
@@ -78,8 +78,8 @@ def _reupload_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import apply_uploaded_plot_config
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes, file_id: str):
@@ -106,9 +106,9 @@ def _rejected_notes_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import render_settings_file_notes
-    from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import apply_uploaded_plot_config
+    from scanpath_studio.ui.tabs import render_settings_file_notes
+    from scanpath_studio.ui.trial_picker import build_combo_options
+    from scanpath_studio.ui.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes):
@@ -493,7 +493,7 @@ class TestApplyUploadedPlotConfig:
     def test_a_rejected_file_says_why_under_the_box_until_it_is_removed(self):
         """The toast fades and shows far from the box, so the reason stays
         under Restore settings while the rejected file is in it."""
-        from scanpath_studio.url_state import PLOT_CONFIG_REJECTED_KEY
+        from scanpath_studio.ui.url_state import PLOT_CONFIG_REJECTED_KEY
 
         at = AppTest.from_function(_rejected_notes_app)
         at.session_state["_fix"] = _FIX_COLUMNS
@@ -516,7 +516,7 @@ class TestApplyUploadedPlotConfig:
         assert PLOT_CONFIG_REJECTED_KEY not in at.session_state
 
     def test_a_file_with_no_known_setting_is_rejected_the_same_way(self):
-        from scanpath_studio.url_state import PLOT_CONFIG_REJECTED_KEY
+        from scanpath_studio.ui.url_state import PLOT_CONFIG_REJECTED_KEY
 
         ss = _run(_apply_app, _bytes=b'{"hello": 1}').session_state
         assert ss[PLOT_CONFIG_REJECTED_KEY] == (
@@ -593,7 +593,7 @@ def test_build_studio_config_includes_provenance_and_round_trips():
 
     import pandas as pd
 
-    from scanpath_studio.tabs import _build_studio_config
+    from scanpath_studio.ui.tabs import _build_studio_config
 
     figure_settings = {
         "show_words": True,
@@ -681,7 +681,7 @@ def test_build_studio_config_includes_provenance_and_round_trips():
     )
     # The writer stamps the single-source-of-truth schema constant, so
     # writer + reader can't drift when the version is bumped.
-    from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
+    from scanpath_studio.ui.url_state import PLOT_CONFIG_SCHEMA
 
     assert cfg["schema"] == PLOT_CONFIG_SCHEMA
     assert cfg["app"] == {"name": "Scanpath Studio", "version": "9.9.9"}
@@ -742,7 +742,7 @@ def _collect_mapping_app():
     """Seed session_state like an active upload, then collect the mapping."""
     import streamlit as st
 
-    from scanpath_studio.wizard import _collect_column_mapping
+    from scanpath_studio.ui.wizard import _collect_column_mapping
 
     class _FakeUpload:
         name = "data.csv.zip"
@@ -808,7 +808,7 @@ def test_sparse_current_file_preserves_unmentioned_edits_and_uses_its_active_col
 
 
 def test_serializing_a_migration_preserves_the_active_legacy_colorbar():
-    from scanpath_studio.settings_document import read_document
+    from scanpath_studio.figures.settings_document import read_document
 
     old = {
         "schema": 10,
@@ -855,7 +855,10 @@ class TestConfigMigration:
     restores."""
 
     def test_a_file_without_a_schema_reads_as_schema_10(self):
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
+        from scanpath_studio.ui.url_state import (
+            PLOT_CONFIG_SCHEMA,
+            _migrate_plot_config,
+        )
 
         plot = {"layers": {"words": False}}
         migrated, note = _migrate_plot_config(plot)
@@ -866,8 +869,8 @@ class TestConfigMigration:
 
     @pytest.mark.parametrize("schema", [9, 1, 0, -3])
     def test_a_file_from_before_schema_10_is_refused(self, schema):
-        from scanpath_studio.documents import DocumentError
-        from scanpath_studio.url_state import _migrate_plot_config
+        from scanpath_studio.shared.documents import DocumentError
+        from scanpath_studio.ui.url_state import _migrate_plot_config
 
         with pytest.raises(DocumentError, match="older version") as refused:
             _migrate_plot_config({"schema": schema, "layers": {"words": False}})
@@ -877,7 +880,10 @@ class TestConfigMigration:
     def test_a_schema_written_as_digits_or_a_float_is_that_schema(self, write):
         # A current file whose schema was written as digits or a float goes
         # through no migration, so 5 -> 6 does not drop its mode section.
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
+        from scanpath_studio.ui.url_state import (
+            PLOT_CONFIG_SCHEMA,
+            _migrate_plot_config,
+        )
 
         config = {"schema": write(PLOT_CONFIG_SCHEMA), "mode": {"animate": True}}
         migrated, note = _migrate_plot_config(config)
@@ -890,8 +896,8 @@ class TestConfigMigration:
     )
     def test_a_schema_that_is_not_a_whole_number_is_refused(self, schema):
         # json.loads accepts the Infinity / NaN literals too.
-        from scanpath_studio.documents import DocumentError
-        from scanpath_studio.url_state import _migrate_plot_config
+        from scanpath_studio.shared.documents import DocumentError
+        from scanpath_studio.ui.url_state import _migrate_plot_config
 
         with pytest.raises(DocumentError, match="isn't a settings file"):
             _migrate_plot_config({"schema": schema, "layers": {}})
@@ -899,7 +905,7 @@ class TestConfigMigration:
     def test_migrate_deep_copies_nested_sections(self):
         # The migration contract is pure dict->dict: editing a nested section of
         # the returned config must not touch the caller's input dict.
-        from scanpath_studio.url_state import _migrate_plot_config
+        from scanpath_studio.ui.url_state import _migrate_plot_config
 
         original = {"layers": {"words": False}, "coloring": {"color_by": "line"}}
         migrated, _ = _migrate_plot_config(original)
@@ -910,7 +916,7 @@ class TestConfigMigration:
         assert original["coloring"]["color_by"] == "line"
 
     def test_migrate_newer_schema_warns_and_preserves(self):
-        from scanpath_studio.url_state import _migrate_plot_config
+        from scanpath_studio.ui.url_state import _migrate_plot_config
 
         migrated, note = _migrate_plot_config(
             {"schema": 999, "layers": {"words": True}, "future_only": 1}
@@ -979,8 +985,8 @@ def _build_config_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import _build_studio_config
-    from scanpath_studio.url_state import _restore_plot_config
+    from scanpath_studio.ui.tabs import _build_studio_config
+    from scanpath_studio.ui.url_state import _restore_plot_config
 
     config = _build_studio_config(
         selected_participant="p1",
@@ -1008,8 +1014,8 @@ def _build_config_app():
 @pytest.mark.timeout(60)
 class TestSavedStateCoverage:
     def test_compared_upload_restores_by_id_after_its_name_changes(self):
-        from scanpath_studio.constants import DATASET_ALIASES_KEY
-        from scanpath_studio.dataset_identity import DATASET_IDS_KEY
+        from scanpath_studio.dataio.dataset_identity import DATASET_IDS_KEY
+        from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
         identifier = "24" * 16
         at = _run(
@@ -1041,7 +1047,7 @@ class TestSavedStateCoverage:
     def test_the_raw_gaze_layer_is_saved_as_its_switch(self):
         """Saving on a trial without raw gaze records the layer's switch, not
         the figure's *effective* value (switch AND samples), which reads off."""
-        from scanpath_studio.session_keys import SINGLE_PLAYBACK_SPEED
+        from scanpath_studio.shared.session_keys import SINGLE_PLAYBACK_SPEED
 
         at = _run(
             _build_config_app,
@@ -1078,7 +1084,7 @@ class TestSavedStateCoverage:
         column mapping or data — so a filter set in the session stays out."""
         import json
 
-        from scanpath_studio.session_keys import SINGLE_PLAYBACK_SPEED
+        from scanpath_studio.shared.session_keys import SINGLE_PLAYBACK_SPEED
 
         at = _run(
             _build_config_app,
@@ -1110,7 +1116,7 @@ class TestSavedStateCoverage:
         assert at.session_state["_auto_replay_fixations"] is True
 
     def test_speed_legend_and_blink_flags_round_trip(self):
-        from scanpath_studio.session_keys import SINGLE_PLAYBACK_SPEED
+        from scanpath_studio.shared.session_keys import SINGLE_PLAYBACK_SPEED
 
         blink = {"mode": "Hide", "symbol": "star", "color": "#123456"}
         at = _run(
@@ -1144,7 +1150,7 @@ class TestSavedStateCoverage:
 
 
 def test_the_recovery_cache_keeps_compare_mode_and_the_replay_speed(tmp_path):
-    from scanpath_studio import persistence
+    from scanpath_studio.dataio import persistence
 
     session = {
         "single_compare_toggle": True,

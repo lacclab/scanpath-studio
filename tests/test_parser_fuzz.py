@@ -23,16 +23,16 @@ import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-import scanpath_studio.annotations as annotations_mod
-from scanpath_studio import (
-    eyelink,
+import scanpath_studio.dataio.annotations as annotations_mod
+from scanpath_studio.dataio import eyelink
+from scanpath_studio.figures import (
     presets,
     saved_view,
     settings_document,
     settings_kinds,
-    url_state,
 )
-from scanpath_studio import session_keys as sk
+from scanpath_studio.shared import session_keys as sk
+from scanpath_studio.ui import url_state
 from tests.wire_golden import fake_streamlit, format_dir, format_versions
 
 pytestmark = pytest.mark.usefixtures("experimental_off")

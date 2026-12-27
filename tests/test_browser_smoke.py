@@ -28,7 +28,7 @@ from typing import Any
 
 import pytest
 
-from scanpath_studio.constants import SELECTOR_ROW_FLOORS_REM
+from scanpath_studio.shared.constants import SELECTOR_ROW_FLOORS_REM
 
 sync_api = pytest.importorskip("playwright.sync_api")
 
@@ -369,7 +369,7 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
 
 
 def test_a_second_table_link_keeps_its_scroll_position(browser):
-    from scanpath_studio.html_embed import scroll_to_section_script
+    from scanpath_studio.ui.html_embed import scroll_to_section_script
 
     with browser.new_context(viewport={"width": 390, "height": 844}) as context:
         page = context.new_page()
@@ -1319,7 +1319,7 @@ def test_the_app_stylesheet_does_not_wait_for_the_markdown_renderer(page):
 def test_the_app_stylesheet_reaches_the_page_rule_for_rule(page):
     """Compacted and passed through `st.html`'s sanitizer, the stylesheet on
     the page holds every rule of the documented one, unchanged."""
-    from scanpath_studio.styles import get_app_css
+    from scanpath_studio.ui.styles import get_app_css
 
     source = re.sub(r"^\s*<style>|</style>\s*$", "", get_app_css().strip())
     found = page.evaluate(
@@ -1703,8 +1703,10 @@ def test_index_chart_announces_its_visible_fixations_and_axes(app_url, browser):
 def _save_replay_download(surface, words, fixations, target):
     """Write the replay's self-contained HTML download through ``surface`` to
     ``target``; return the replay figure."""
-    from scanpath_studio import api, plots, tabs
-    from scanpath_studio.synthetic import PARTICIPANT, TRIAL
+    from scanpath_studio import api
+    from scanpath_studio.dataio.synthetic import PARTICIPANT, TRIAL
+    from scanpath_studio.figures import plots
+    from scanpath_studio.ui import tabs
 
     options = dict(autoplay=False, anim_grid_step_ms=100)
     if surface == "api":
@@ -1738,7 +1740,7 @@ def test_saved_replay_steps_and_scrubs_between_recorded_onsets(
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
 
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
 
     words, fixations = load_synthetic_data()
     fixations = fixations.iloc[:4].assign(
@@ -1815,8 +1817,8 @@ def test_packed_replay_with_native_plotly_controls(browser, tmp_path):
     """The docs keep Plotly's slider and buttons on the packed replay."""
     import plotly.io as pio
 
-    from scanpath_studio import plots
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
+    from scanpath_studio.figures import plots
 
     words, fixations = load_synthetic_data()
     figure, _ = plots.build_scanpath_replay(
@@ -1935,7 +1937,7 @@ def test_live_comparison_exports_a_physical_svg_and_reopenable_panel_settings(
     import json
     import xml.etree.ElementTree as ET
 
-    from scanpath_studio.animation_export import chrome_available
+    from scanpath_studio.figures.animation_export import chrome_available
 
     if not chrome_available():
         pytest.skip("native SVG renderer is unavailable")
@@ -2805,7 +2807,7 @@ def test_the_browser_saves_the_marks_the_builder_draws(
     """The figure the browser saves or copies has the marks of the one the
     Python side writes, for each kind of mark."""
     from scanpath_studio import api
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
 
     picked = {
         "selected_fixations": ["2", "7"],
@@ -2997,7 +2999,7 @@ def _link_picks(browser, steps: str) -> Any:
     """What ``steps`` returns or, without a return, the rows each pick reported,
     as the data link's own script runs over three fixations, at x 20, 60 and
     100."""
-    from scanpath_studio.data_panel import _LINK_JS
+    from scanpath_studio.ui.data_panel import _LINK_JS
 
     context = browser.new_context()
     page = context.new_page()

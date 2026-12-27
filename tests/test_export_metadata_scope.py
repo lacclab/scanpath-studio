@@ -10,14 +10,14 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.export import (
+from scanpath_studio.dataio.metadata import Grain
+from scanpath_studio.figures.export import (
     ExportOptions,
     ExportRequest,
     OneTrial,
     _rows_in_scope,
     bulk_export,
 )
-from scanpath_studio.metadata import Grain
 
 
 def _reading(participant: str, trial: str, text: str):
@@ -159,8 +159,8 @@ def _picker_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import metadata as md
-    from scanpath_studio.export_ui import (
+    from scanpath_studio.dataio import metadata as md
+    from scanpath_studio.ui.export_ui import (
         _render_metadata_field_picker,
     )
 

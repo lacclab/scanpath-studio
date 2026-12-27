@@ -18,8 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import corpus_figures, plots
-from scanpath_studio.aggregation import (
+from scanpath_studio.analysis.aggregation import (
     MEASURES,
     available_features,
     cohort_word_profile,
@@ -38,14 +37,15 @@ from scanpath_studio.aggregation import (
     word_measure_vs_feature,
     word_rate_profile,
 )
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     correct_word_id_offset,
     derive_trial_index,
     load_sample_data,
     normalize,
 )
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.figure_style import DEFAULT_MARKER_SIZE_RANGE
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures import corpus_figures, plots
+from scanpath_studio.figures.figure_style import DEFAULT_MARKER_SIZE_RANGE
 from tests.conftest import infer_fix_schema, infer_word_schema
 
 # Canvas/font args every analysis builder takes.
@@ -147,7 +147,7 @@ class TestTrendFigures:
 
     def test_the_trial_order_axis_names_its_column(self, demo):
         """The demo carries two index columns that disagree, so the axis names one."""
-        from scanpath_studio.data import trial_order_label
+        from scanpath_studio.dataio.data import trial_order_label
 
         assert trial_order_label(demo.fixations) == "Trial order (trial_index)"
         no_index = demo.fixations.drop(
@@ -179,7 +179,7 @@ class TestTrendFigures:
     def test_the_corpus_trend_leaves_its_frame_and_adds_a_line_per_reader(
         self, demo, monkeypatch, ordered
     ):
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         captions = []
         monkeypatch.setattr(corpus_tab.st, "caption", captions.append)
@@ -287,7 +287,7 @@ class TestPerTextFigures:
         assert not any(trace.fill for trace in fig.data)
 
     def test_profile_names_distinguish_measures_in_saved_work(self, demo, monkeypatch):
-        from scanpath_studio import corpus_tab, publication_ui
+        from scanpath_studio.ui import corpus_tab, publication_ui
 
         names = []
         monkeypatch.setattr(corpus_tab.st, "container", lambda *a, **kw: MagicMock())
@@ -654,6 +654,6 @@ class TestNoDataFallbacks:
 
 def test_the_trend_chart_still_imports_from_plots():
     """Scripts copied from the gallery import it from there."""
-    from scanpath_studio import corpus_figures, plots
+    from scanpath_studio.figures import corpus_figures, plots
 
     assert plots.make_trend_figure is corpus_figures.make_trend_figure

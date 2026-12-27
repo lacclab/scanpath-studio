@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio import plots
+from scanpath_studio.figures import plots
 
 
 def _heatmap_trace(words: pd.DataFrame, fixations: pd.DataFrame, style: str):
@@ -317,7 +317,7 @@ class TestTheScale:
 
 
 def test_a_link_names_one_of_the_two_heatmap_styles():
-    from scanpath_studio.settings_kinds import read_text
+    from scanpath_studio.figures.settings_kinds import read_text
 
     assert read_text("global_heatmap_style", "Smoothed") == "Smoothed"
     assert read_text("global_heatmap_style", "Word boxes") == "Word boxes"

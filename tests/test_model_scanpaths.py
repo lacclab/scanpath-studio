@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.model_scanpaths import (
+from scanpath_studio.analysis.model_scanpaths import (
     _MAX_DUR_MS,
     _MIN_DUR_MS,
     DEFAULT_N_MODELS,

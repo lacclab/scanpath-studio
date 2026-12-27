@@ -398,7 +398,7 @@ def test_codesign_accepts_the_entitlements(tmp_path):
 
 
 def _desktop_check(status="update_available"):
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     return updates.UpdateCheck(status, "0.36.0", f"{status} message")
 
@@ -406,7 +406,7 @@ def _desktop_check(status="update_available"):
 def test_update_flag_prepares_and_starts_the_swap(monkeypatch, capsys):
     import desktop_update
 
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     calls = []
     monkeypatch.setattr(updates, "check_for_updates", lambda **kw: _desktop_check())
@@ -431,7 +431,7 @@ def test_update_flag_prepares_and_starts_the_swap(monkeypatch, capsys):
 def test_update_flag_with_nothing_newer_exits_cleanly(monkeypatch, capsys):
     import desktop_update
 
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     monkeypatch.setattr(
         updates, "check_for_updates", lambda **kw: _desktop_check("up_to_date")
@@ -449,7 +449,7 @@ def test_update_flag_with_nothing_newer_exits_cleanly(monkeypatch, capsys):
 def test_update_flag_reports_a_refusal(monkeypatch, capsys):
     import desktop_update
 
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     def refuse(*args, **kwargs):
         raise desktop_update.UpdateFailed("nope, and why")
@@ -463,7 +463,7 @@ def test_update_flag_reports_a_refusal(monkeypatch, capsys):
 def test_update_flag_reads_the_test_feed(monkeypatch, tmp_path):
     import desktop_update
 
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     feed = tmp_path / "feed.json"
     feed.write_text('{"tag_name": "v99.0.0", "assets": []}')
@@ -606,7 +606,7 @@ def test_update_and_selfcheck_runs_never_report_in(monkeypatch, launch_calls, fl
 def test_only_the_test_feed_lets_update_fetch_a_local_file(monkeypatch, tmp_path, feed):
     import desktop_update
 
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     if feed:
         monkeypatch.setenv(desktop_update.FEED_ENV, str(tmp_path / "feed.json"))
@@ -635,7 +635,7 @@ def test_selfcheck_shakes_hands_through_the_os_trust_store(monkeypatch, capsys):
     # truststore reaches the OS's certificate store only during a handshake,
     # so building its context would prove nothing; the smoke test names a
     # server, and a failed handshake fails the selfcheck.
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     def broken():
         raise RuntimeError("no certificate store")

@@ -15,12 +15,13 @@ import shlex
 
 import pytest
 
-from scanpath_studio import api, cli, url_state
-from scanpath_studio import code_snippet as cs
-from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
-from scanpath_studio.corpora import CORPORA
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.plots import palette_slug
+from scanpath_studio import api, cli
+from scanpath_studio.dataio.corpora import CORPORA
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures.compared_readings import ComparedReading, ReadingFiles
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.plots import palette_slug
+from scanpath_studio.ui import url_state
 from tests.conftest import (
     APP_SCRIPT,
     infer_fix_schema,
@@ -1204,7 +1205,7 @@ def test_a_palette_choice_reproduces_through_the_cli(
 def test_class_colours_a_uniform_figure_does_not_draw_are_not_emitted():
     """`--saccade-type-color` switches the mode, so it must never carry colours
     the figure is not drawing."""
-    from scanpath_studio.figure_style import palette_settings
+    from scanpath_studio.figures.figure_style import palette_settings
 
     colors = palette_settings("High contrast")["saccade_class_colors"]
     colors["regression"] = "#abcdef"  # no palette matches this set
@@ -1264,8 +1265,8 @@ def test_a_stock_figure_names_no_palette():
 # ---------------------------------------------------------------------------
 def _snippet_panel_app():
     """Render the Share subtab body for the bundled demo."""
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _render_code_snippet_body
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _render_code_snippet_body
 
     _render_code_snippet_body(DEMO_CHOICE)
 
@@ -1533,7 +1534,7 @@ def _source_app(**session):
     """Resolve `_snippet_source` for a data choice inside a script run."""
     import streamlit as st
 
-    from scanpath_studio.url_state import _snippet_source
+    from scanpath_studio.ui.url_state import _snippet_source
 
     st.session_state["_resolved_source"] = _snippet_source(
         st.session_state["_data_choice"]
@@ -1553,13 +1554,13 @@ def _resolve_source(data_choice: str, **session) -> cs.SnippetSource:
 
 
 def test_the_bundled_demo_maps_to_the_demo_loader():
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     assert _resolve_source(DEMO_CHOICE).kind == cs.SOURCE_DEMO
 
 
 def test_the_example_study_maps_to_the_example_loader():
-    from scanpath_studio.constants import EXAMPLE_CHOICE
+    from scanpath_studio.shared.constants import EXAMPLE_CHOICE
 
     assert _resolve_source(EXAMPLE_CHOICE).kind == cs.SOURCE_EXAMPLE
 
@@ -1582,8 +1583,8 @@ def test_an_uploaded_dataset_maps_to_the_unnameable_source():
 
 def test_a_onestop_regime_carries_its_regime_and_every_part():
     """The dataset is the regime, whatever the session's leftover keys."""
-    from scanpath_studio import onestop
-    from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
+    from scanpath_studio.dataio import onestop
+    from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
 
     source = _resolve_source(
         ONESTOP_REGIME_CHOICES["repeated"],
@@ -1598,7 +1599,7 @@ def test_a_onestop_regime_carries_its_regime_and_every_part():
 
 
 def test_the_onestop_server_bundle_says_which_loader_it_is_not():
-    from scanpath_studio.constants import ONESTOP_CHOICE
+    from scanpath_studio.shared.constants import ONESTOP_CHOICE
 
     source = _resolve_source(ONESTOP_CHOICE)
     assert source.options["variant"] == "lacclab"
@@ -1608,7 +1609,7 @@ def test_the_onestop_server_bundle_says_which_loader_it_is_not():
 def test_a_shared_deployment_never_quotes_the_servers_data_path(monkeypatch):
     """On a hosted app the path box isn't the user's, so the snippet must
     not hand every visitor the server's layout."""
-    from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
+    from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
 
     monkeypatch.setenv("SCANPATH_LOCAL_FS", "0")
     source = _resolve_source(
@@ -1812,10 +1813,8 @@ def test_a_known_screen_for_b_is_stated_in_both_halves(kind):
         ),
     )
     code = cs.reproduction_code(DEMO, state)
-    assert (
-        "from scanpath_studio.experimental_setup import Provenance, SetupSnapshot"
-        in (code.python)
-    )
+    assert "setup_b = sps.SetupSnapshot(" in code.python
+    assert "from scanpath_studio" not in code.python
     assert "canvas_width=1680" in code.python and "setup_b=setup_b" in code.python
     assert "--canvas-b 1680x1050" in _one_line(code.cli)
     # The co-animation note asks for B's screen only while it is unknown.
@@ -1862,7 +1861,7 @@ def second_dataset_tables():
     """The bundled demo's own tables, loaded as though they were B's corpus."""
     from pathlib import Path
 
-    sample = Path(cs.__file__).parent / "sample_data"
+    sample = Path(cs.__file__).parents[1] / "sample_data"
     return str(sample / "ia.parquet"), str(sample / "fixations.parquet")
 
 
@@ -1960,7 +1959,7 @@ def hand_mapped_second_dataset(tmp_path):
 
     import pandas as pd
 
-    sample = Path(cs.__file__).parent / "sample_data"
+    sample = Path(cs.__file__).parents[1] / "sample_data"
     paths, schemas = [], {}
     for name, infer, option in (
         ("ia", infer_word_schema, "word_schema"),
@@ -2020,7 +2019,7 @@ def test_a_hand_mapped_second_dataset_reproduces_from_both_halves(
     python_fig, cli_fig = figures
     assert _figure_fingerprint(python_fig) == _figure_fingerprint(cli_fig)
     # B is the reading its renamed copy holds, read under its own mapping.
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
 
     words_b, fixations_b = api.load_scanpath_data(
         b_words, b_fixations, **schemas, names="canonical"
@@ -2187,7 +2186,7 @@ def test_the_app_publishes_an_uploaded_bs_mapping():
     import pandas as pd
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+    from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
 
     words, fixations = api.build_authored_scanpath("Read this short line")
     schemas = {
@@ -2398,9 +2397,11 @@ def test_render_reads_bs_raw_gaze_under_its_mapping(
     import pandas as pd
 
     _words, _fixations, participant, trial = demo_trial
+    from pathlib import Path
+
     b_words, b_fixations, schemas = hand_mapped_second_dataset
     gaze = pd.read_parquet(
-        cs.__file__.rsplit("/", 1)[0] + "/sample_data/raw_gaze.parquet"
+        Path(cs.__file__).parents[1] / "sample_data" / "raw_gaze.parquet"
     )
     gaze = gaze[gaze["unique_trial_id"] == trial]
     mapped = {f: c for f, c in infer_raw_gaze_schema(gaze).items() if c}
@@ -2600,8 +2601,8 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
     `api.figure_options` reports `None` for both — so unless they normalize, an
     untouched figure looks *changed* in both, and the CLI half carries a
     permanent "no flag for fixation_flags" warning about a setting nobody set."""
-    from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
-    from scanpath_studio.rail_settings import snippet_settings_at_api_defaults
+    from scanpath_studio.figures.figure_style import SACCADE_CLASS_COLORS
+    from scanpath_studio.figures.rail_settings import snippet_settings_at_api_defaults
 
     stock = snippet_settings_at_api_defaults(
         {
@@ -2617,8 +2618,8 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
 
 
 def test_a_real_choice_survives_the_normalization():
-    from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
-    from scanpath_studio.rail_settings import snippet_settings_at_api_defaults
+    from scanpath_studio.figures.figure_style import SACCADE_CLASS_COLORS
+    from scanpath_studio.figures.rail_settings import snippet_settings_at_api_defaults
 
     touched = snippet_settings_at_api_defaults(
         {
@@ -2840,10 +2841,10 @@ def _amended(
     script = f"""
 import streamlit as st
 import scanpath_studio.api as api
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY, ViewRequest
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.plots import FigureSettings
-from scanpath_studio.tabs import _amend_snippet_settings
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY, ViewRequest
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.plots import FigureSettings
+from scanpath_studio.ui.tabs import _amend_snippet_settings
 
 st.session_state[SNIPPET_STATE_KEY] = ViewRequest(
     mode=Mode.from_builder({kind!r}),
@@ -2993,8 +2994,12 @@ def _manual_store(**overrides) -> dict:
     """A stored dataset as the add screen leaves it."""
     import pandas as pd
 
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.source_tables import SourceTable, SourceTables, source_recipe
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.dataio.source_tables import (
+        SourceTable,
+        SourceTables,
+        source_recipe,
+    )
 
     words, fixations = api.load_scanpath_data(
         pd.DataFrame(_MANUAL_WORDS),
@@ -3079,8 +3084,12 @@ def test_a_fixations_only_dataset_loads_only_its_fixations(tmp_path, monkeypatch
 def test_what_the_snippet_cannot_replay_is_named():
     import pandas as pd
 
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.source_tables import SourceTable, SourceTables, source_recipe
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.dataio.source_tables import (
+        SourceTable,
+        SourceTables,
+        source_recipe,
+    )
 
     words = pd.DataFrame({"label": ["a"], "session_1": ["s"]})
     sources = SourceTables(
@@ -3122,9 +3131,9 @@ def test_an_edited_mapping_is_restated_in_the_files_names():
     snippet needs the columns of the files it reads."""
     import pandas as pd
 
-    from scanpath_studio import data
-    from scanpath_studio.column_names import source_schema
-    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.dataio import data
+    from scanpath_studio.dataio.column_names import source_schema
+    from scanpath_studio.dataio.data_fields import TableKind
 
     columns = ["who", "episode", "wid", "L", "R", "T", "B", "extra"]
     names = data.normalize(
@@ -3342,18 +3351,23 @@ def test_figure_code_refuses_an_extra_it_cannot_write(options, message):
         api.figure_code(**options)
 
 
-def test_render_args_hand_their_schemas_to_the_snippet_source():
-    import argparse
+def test_every_reading_is_scaled_to_the_screen_it_was_loaded_with(tmp_path, capsys):
+    """Positions recorded as fractions of the screen: A and B get the size."""
+    table = "participant_id,trial_id,x,y,duration,start\n{0},t,0.1,0.2,100,0\n"
+    for reader in "ab":
+        (tmp_path / f"{reader}.csv").write_text(table.format(reader))
+    argv = ["render", "--fixations", str(tmp_path / "a.csv"), "-p", "a", "-t", "t"]
+    argv += ["--compare-fixations", str(tmp_path / "b.csv")]
+    argv += ["--compare-participant", "b", "--compare-trial", "t"]
+    argv += ["--screen-size", "1920x1080", "-o", str(tmp_path / "o.html")]
+    cli.main([*argv, "--print-code", "python"])
+    assert capsys.readouterr().out.count("screen_size=(1920, 1080)") == 2
 
-    args = argparse.Namespace(
-        authoring=None,
-        **{corpus.key: None for corpus in CORPORA},
-        multipleye=None,
-        words=["w.csv"],
-        fixations=["f.csv"],
-        word_schema='{"trial": "TRIAL"}',
-        fix_schema=None,
-    )
+
+def test_render_args_hand_their_schemas_to_the_snippet_source():
+    argv = ["--words", "w.csv", "--fixations", "f.csv"]
+    argv += ["--word-schema", '{"trial": "TRIAL"}']
+    args = cli._render_parser().parse_args(argv)
     source = cli._snippet_source_from_args(args)
     assert source.kind == cs.SOURCE_FILES
     assert source.options["word_schema"] == {"trial": "TRIAL"}
@@ -3371,7 +3385,7 @@ def test_cli_emits_as_own_empty_filter_and_bs_inherited_or_explicit_filter(
     import plotly.graph_objects as go
 
     from scanpath_studio import cli
-    from scanpath_studio.figure_style import SACCADE_CLASS_ORDER
+    from scanpath_studio.figures.figure_style import SACCADE_CLASS_ORDER
 
     options = {"style_a": {"saccade_classes": iter([])}}
     if shared is not None:

@@ -10,7 +10,7 @@ import plotly.graph_objects as go
 import pytest
 from kaleido import Kaleido
 
-from scanpath_studio import bulk_renderer, export
+from scanpath_studio.figures import bulk_renderer, export
 
 
 async def _render_a_mixed_batch():
@@ -76,7 +76,7 @@ def test_a_batch_reuses_pages_and_isolates_large_or_failed_draws(monkeypatch):
     monkeypatch.setattr(bulk_renderer, "_MAX_BROWSER_FIGURES", 9)
     monkeypatch.setattr(bulk_renderer, "MAX_RGBA_PIXELS", 50_000)
     monkeypatch.setattr(
-        "scanpath_studio.animation_export.chromium_browser_path",
+        "scanpath_studio.figures.animation_export.chromium_browser_path",
         lambda: "/test/browser",
     )
 

@@ -11,8 +11,8 @@ import sys
 
 import pytest
 
-from scanpath_studio import file_lock as lock_module
-from scanpath_studio.file_lock import file_lock
+from scanpath_studio.shared import file_lock as lock_module
+from scanpath_studio.shared.file_lock import file_lock
 
 
 class FakeMsvcrt:

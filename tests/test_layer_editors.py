@@ -5,15 +5,15 @@ from __future__ import annotations
 from plotly.colors import get_colorscale
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import tabs
-from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.figure_style import (
+from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.figures.figure_style import (
     COLORSCALE_NOTES,
     CUSTOM_PALETTE,
     DEFAULT_PALETTE,
     palette_settings,
 )
-from scanpath_studio.plots import _colorscale_as_drawn
+from scanpath_studio.figures.plots import _colorscale_as_drawn
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT, editor_key, editor_owners
 
 

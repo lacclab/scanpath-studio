@@ -12,7 +12,7 @@ import glob
 import tomllib
 from pathlib import Path
 
-from scanpath_studio import sample_store
+from scanpath_studio.dataio import sample_store
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "scanpath_studio"

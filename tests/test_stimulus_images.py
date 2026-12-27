@@ -25,7 +25,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.data import _pattern_placeholders, resolve_stimulus_image_paths
+from scanpath_studio.dataio.data import (
+    _pattern_placeholders,
+    resolve_stimulus_image_paths,
+)
 
 
 @pytest.fixture

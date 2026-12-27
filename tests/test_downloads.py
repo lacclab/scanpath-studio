@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 import truststore
 
-from scanpath_studio import datasets, potec, progress
+from scanpath_studio.dataio import datasets, potec
+from scanpath_studio.shared import progress
 
 
 class _Response(io.BytesIO):

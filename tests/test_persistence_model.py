@@ -42,15 +42,15 @@ from hypothesis.stateful import (
     rule,
 )
 
-import scanpath_studio.annotations as ann
-from scanpath_studio import persistence
-from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
-from scanpath_studio.constants import DATASET_ALIASES_KEY
-from scanpath_studio.dataset_identity import (
+import scanpath_studio.dataio.annotations as ann
+from scanpath_studio.dataio import persistence
+from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
+from scanpath_studio.dataio.dataset_identity import (
     DATASET_IDS_KEY,
     dataset_share_id,
     forget_dataset_identity,
 )
+from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
 # The dataset every tab has on screen, which owns its annotations.
 _SHOWN = "Pilot"

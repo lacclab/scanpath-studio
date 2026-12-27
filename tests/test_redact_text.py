@@ -7,14 +7,14 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.constants import WORD_KEY
-from scanpath_studio.measures import assign_fixations_to_words, word_glyph_span
-from scanpath_studio.plots import (
+from scanpath_studio.analysis.measures import assign_fixations_to_words, word_glyph_span
+from scanpath_studio.figures.plots import (
     make_comparison_figure,
     make_scanpath_animation,
     make_scanpath_figure,
     redact_word_text,
 )
+from scanpath_studio.shared.constants import WORD_KEY
 
 #: The figure's canvas: the builders take it with every call.
 CANVAS = dict(canvas_width=500, canvas_height=300, base_font_size=12)

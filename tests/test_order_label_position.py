@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio.figure_style import ORDER_LABEL_POSITIONS
+from scanpath_studio.figures.figure_style import ORDER_LABEL_POSITIONS
 from tests.conftest import APP_SCRIPT, editor_key
 
 
@@ -117,7 +117,7 @@ class _FakeSt:
 
 @pytest.fixture
 def fake_st(monkeypatch):
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     fake = _FakeSt()
     monkeypatch.setattr(url_state, "st", fake)
@@ -126,14 +126,14 @@ def fake_st(monkeypatch):
 
 class TestShareLink:
     def test_a_bad_link_value_is_ignored(self, fake_st):
-        from scanpath_studio.url_state import apply_url_preset
+        from scanpath_studio.ui.url_state import apply_url_preset
 
         fake_st.query_params = {"order_label_position": "sideways"}
         apply_url_preset()
         assert "global_order_label_position" not in fake_st.session_state
 
     def test_a_link_value_is_read(self, fake_st):
-        from scanpath_studio.url_state import apply_url_preset
+        from scanpath_studio.ui.url_state import apply_url_preset
 
         fake_st.query_params = {"order_label_position": "below"}
         apply_url_preset()

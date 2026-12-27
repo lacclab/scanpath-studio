@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import data
+from scanpath_studio.dataio import data
 from tests.conftest import (
     APP_SCRIPT,
     edit_builtin_mapping,
@@ -20,7 +20,7 @@ def _profile_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     corpus_tab.render_per_text_tab(
         corpus_tab.CorpusContext(
@@ -111,7 +111,7 @@ def _group_word_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
+    from scanpath_studio.ui import corpus_tab
 
     render = (
         corpus_tab.render_group_comparison_tab

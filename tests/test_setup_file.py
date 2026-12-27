@@ -13,11 +13,12 @@ import pandas as pd
 import pytest
 
 import scanpath_studio.api as sps
-import scanpath_studio.code_snippet as cs
-from scanpath_studio import cli, persistence
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.mapping_document import MappingDocument
-from scanpath_studio.setup_file import read_setup_file
+import scanpath_studio.figures.code_snippet as cs
+from scanpath_studio import cli
+from scanpath_studio.dataio import persistence
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.mapping_document import MappingDocument
+from scanpath_studio.dataio.setup_file import read_setup_file
 
 SAMPLE = Path(sps.__file__).parent / "sample_data" / "coauthor"
 #: The import screen's line for a participant named in each fixations file.
@@ -346,7 +347,7 @@ def cache_dir(tmp_path, monkeypatch) -> Path:
 def test_an_added_dataset_keeps_the_setups_merge_and_screen(
     cache_dir, tmp_path, characters
 ):
-    from scanpath_studio.source_tables import kept_upload
+    from scanpath_studio.dataio.source_tables import kept_upload
 
     setup = _write(
         tmp_path / "setup.json",

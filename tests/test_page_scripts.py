@@ -13,7 +13,7 @@ import json
 import re
 from importlib.resources import files
 
-from scanpath_studio import page_scripts
+from scanpath_studio.ui import page_scripts
 from tests.conftest import needs_node, run_node
 
 PLACEHOLDER = re.compile(r"__[A-Z][A-Z0-9_]*__")

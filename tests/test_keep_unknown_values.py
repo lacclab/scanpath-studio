@@ -15,10 +15,10 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import metadata as md
-from scanpath_studio import trial_filters_ui
-from scanpath_studio.data import filter_trials
-from scanpath_studio.trial_filters import Range, TrialFilters
+from scanpath_studio.dataio import metadata as md
+from scanpath_studio.dataio.data import filter_trials
+from scanpath_studio.dataio.trial_filters import Range, TrialFilters
+from scanpath_studio.ui import trial_filters_ui
 from tests.conftest import editor_key
 
 
@@ -113,7 +113,7 @@ def _filter_panel_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_filters_ui import render_trial_filters
+    from scanpath_studio.ui.trial_filters_ui import render_trial_filters
 
     frame = pd.DataFrame(
         {
@@ -244,8 +244,8 @@ def _metadata_panel_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import metadata as md
-    from scanpath_studio.trial_filters_ui import render_trial_filters
+    from scanpath_studio.dataio import metadata as md
+    from scanpath_studio.ui.trial_filters_ui import render_trial_filters
 
     frame = pd.DataFrame(
         {
@@ -310,7 +310,7 @@ def test_a_constant_metadata_field_can_still_leave_its_unknowns_out(
 
 
 def test_the_empty_pool_diagnosis_names_and_applies_the_choice():
-    from scanpath_studio.app import _filter_diagnosis_steps
+    from scanpath_studio.ui.app import _filter_diagnosis_steps
 
     steps = _filter_diagnosis_steps(
         TrialFilters((Range("score", 0.0, 1.0, False, ("filter_score_range",)),))

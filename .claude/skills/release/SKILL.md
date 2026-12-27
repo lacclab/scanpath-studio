@@ -32,7 +32,7 @@ like any other change, and the tag is cut on `main` *after* that PR merges.
 4. **The sample data archive this release pins is published.** An installed
    copy downloads the demo's sample data on first use from
    `sample_store.ARCHIVE_URL`, which is not part of the
-   release: `curl -fsIL "$(uv run python -c 'from scanpath_studio.sample_store import ARCHIVE_URL; print(ARCHIVE_URL)')"`
+   release: `curl -fsIL "$(uv run python -c 'from scanpath_studio.dataio.sample_store import ARCHIVE_URL; print(ARCHIVE_URL)')"`
    must answer 200. If it does not, stop: CONTRIBUTING.md → *The sample data
    archive* has the one-time step, which needs the maintainer.
 5. **The app's media show this release.** List what changed in the UI since
@@ -69,7 +69,7 @@ like any other change, and the tag is cut on `main` *after* that PR merges.
    NOT edit a version in `pyproject.toml`.
 4. **Citation** — set `version` and `date-released` (today, ISO format) in
    `CITATION.cff` to match. If the year changed, set `CITATION["year"]` in
-   `scanpath_studio/constants.py` to it as well.
+   `scanpath_studio/shared/constants.py` to it as well.
 5. **Verify parity** — run `uv run --extra test pytest tests/test_citation.py` (it enforces
    version and release-year parity between the package and `CITATION.cff`).
 6. **Golden captures** — `uv run --extra test python scripts/capture_golden.py`

@@ -20,7 +20,8 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import plots, rail_settings, tabs
+from scanpath_studio.figures import plots, rail_settings
+from scanpath_studio.ui import tabs
 from tests.conftest import editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -94,9 +95,10 @@ def _rail_app():
 
     import streamlit as st
 
-    from scanpath_studio import api, controls
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query, apply_url_preset
+    from scanpath_studio import api
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui import controls
+    from scanpath_studio.ui.url_state import _build_share_query, apply_url_preset
 
     design = st.session_state.pop("_apply_design", None)
     if design:
@@ -367,7 +369,7 @@ class TestADesign:
         so a design that leaves the range unset — which is what *auto* is —
         would get the link's range back. Choosing a design takes the link's view
         params off the URL, as the built-in presets do."""
-        from scanpath_studio.session_keys import DESIGN_PRESETS
+        from scanpath_studio.shared.session_keys import DESIGN_PRESETS
 
         at = AppTest.from_function(_rail_app)
         at.session_state["_trial"] = two_trials[0]
@@ -389,7 +391,7 @@ def _restore_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.url_state import _restore_plot_config
+    from scanpath_studio.ui.url_state import _restore_plot_config
 
     st.session_state["_restored"] = _restore_plot_config(
         st.session_state["_config"], pd.DataFrame(), pd.DataFrame()

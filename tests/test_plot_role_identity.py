@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from scanpath_studio import api, data_panel, panel_proof, plots, publication, synthetic
-from scanpath_studio.export_retry import UnitRetry
-from scanpath_studio.export_status import FigureArtifact
+from scanpath_studio import api
+from scanpath_studio.dataio import synthetic
+from scanpath_studio.figures import panel_proof, plots, publication
+from scanpath_studio.figures.export_retry import UnitRetry
+from scanpath_studio.figures.export_status import FigureArtifact
+from scanpath_studio.ui import data_panel
 
 
 def test_trace_layers_and_print_proof_survive_legend_changes():
@@ -114,7 +117,8 @@ def test_snapshot_reuses_the_same_artwork_only():
 def test_rewording_an_overlay_warning_keeps_the_text_identifiers(monkeypatch):
     from unittest.mock import MagicMock
 
-    from scanpath_studio import overlay, tabs
+    from scanpath_studio.figures import overlay
+    from scanpath_studio.ui import tabs
 
     words, fixes = synthetic.load_synthetic_data()
     ctx, figure = MagicMock(), MagicMock()
@@ -138,7 +142,7 @@ def test_rewording_an_overlay_warning_keeps_the_text_identifiers(monkeypatch):
 
 
 def test_visual_angle_requires_all_measurements_including_the_canvas():
-    from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
 
     known = SetupSnapshot(
         screen_provenance=Provenance.MEASURED,
@@ -168,7 +172,7 @@ def test_visual_angle_requires_all_measurements_including_the_canvas():
 def test_word_rectangles_stay_separate_in_the_plot_panel_and_print_editor():
     import plotly.graph_objects as go
 
-    from scanpath_studio import overlay
+    from scanpath_studio.figures import overlay
 
     words, _ = synthetic.load_synthetic_data()
     words = words.iloc[:1].assign(

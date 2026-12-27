@@ -20,14 +20,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import app, data_page, dataset_registry
-from scanpath_studio.constants import (
-    DEMO_CHOICE,
-    EXAMPLE_CHOICE,
-    SAMPLE_DATA_NAME,
-    SYNTHETIC_CHOICE,
-)
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     load_example_data,
     load_sample_data,
     normalize,
@@ -37,9 +30,16 @@ from scanpath_studio.data import (
     read_sample_raw_gaze,
     text_ids,
 )
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.onestop import ONESTOP
-from scanpath_studio.synthetic import load_synthetic_data
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.onestop import ONESTOP
+from scanpath_studio.dataio.synthetic import load_synthetic_data
+from scanpath_studio.shared.constants import (
+    DEMO_CHOICE,
+    EXAMPLE_CHOICE,
+    SAMPLE_DATA_NAME,
+    SYNTHETIC_CHOICE,
+)
+from scanpath_studio.ui import app, data_page, dataset_registry
 
 
 def _measure(words, fixations, raw_gaze=None, key=("k",)) -> dict:

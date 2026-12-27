@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import pandas as pd
 
-from scanpath_studio import api, tabs
-from scanpath_studio.data_source import SecondaryDataset
-from scanpath_studio.experimental_setup import SetupSnapshot
-from scanpath_studio.trial_filters import Participants, TrialFilters
+from scanpath_studio import api
+from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+from scanpath_studio.dataio.trial_filters import Participants, TrialFilters
+from scanpath_studio.ui import tabs
+from scanpath_studio.ui.data_source import SecondaryDataset
 
 
 def _source() -> SecondaryDataset:
@@ -96,8 +97,8 @@ def test_the_other_readers_samples_leave_with_them():
 def test_a_snippet_finds_a_samples_only_b_with_the_layer_off():
     """B only A's samples have is looked up in them, so the recipe loads them
     and keeps the layer off, as the figure on screen has it."""
-    from scanpath_studio import code_snippet as cs
-    from scanpath_studio.figure_mode import Mode
+    from scanpath_studio.figures import code_snippet as cs
+    from scanpath_studio.figures.figure_mode import Mode
 
     state = cs.ViewRequest(
         mode=Mode.COMPARISON,

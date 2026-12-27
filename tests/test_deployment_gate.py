@@ -19,15 +19,15 @@ from pathlib import Path
 
 import pytest
 
-from scanpath_studio import app as app_module
-from scanpath_studio import dataset_registry
-from scanpath_studio.constants import (
+from scanpath_studio.shared.constants import (
     UPLOAD_LIMIT_ENV,
     UPLOAD_MAX_SIZE_MB,
     upload_limit_label,
     upload_limit_mb,
 )
-from scanpath_studio.dataset_registry import (
+from scanpath_studio.ui import app as app_module
+from scanpath_studio.ui import dataset_registry
+from scanpath_studio.ui.dataset_registry import (
     DATA_ROOT_ENV,
     LOCAL_FS_ENV,
     data_root,
@@ -46,7 +46,7 @@ def _clean_env(monkeypatch):
 def _gate_app():
     import streamlit as st
 
-    from scanpath_studio.dataset_registry import local_filesystem_enabled
+    from scanpath_studio.ui.dataset_registry import local_filesystem_enabled
 
     st.session_state["answer"] = local_filesystem_enabled()
 
@@ -169,7 +169,7 @@ class TestTheAllowRoot:
 def _servable_app():
     import streamlit as st
 
-    from scanpath_studio.tabs import _servable_image_path
+    from scanpath_studio.ui.tabs import _servable_image_path
 
     st.session_state["_datasets"] = {"my upload": {}}
     st.session_state["answer"] = _servable_image_path(st.session_state["probe_path"])
@@ -179,7 +179,7 @@ def _folder_sources_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import app, dataset_registry
+    from scanpath_studio.ui import app, dataset_registry
 
     st.session_state["corpus_folder"] = dataset_registry._dataset_dir_input(
         st, default_dir="data/PoTeC", dir_help="", structure_md="", key_prefix="potec"
@@ -237,7 +237,7 @@ class TestUploadedImagePaths:
         assert self._answer("my upload") is None
 
     def test_an_upload_in_progress_reads_nothing_either(self, monkeypatch):
-        from scanpath_studio.constants import UPLOAD_CHOICE
+        from scanpath_studio.shared.constants import UPLOAD_CHOICE
 
         monkeypatch.setenv(LOCAL_FS_ENV, "0")
         assert self._answer(UPLOAD_CHOICE) is None
@@ -277,9 +277,9 @@ class TestTheUploadCap:
     def test_every_upload_box_passes_it(self):
         """One uncapped box is the whole server limit again — so every
         ``file_uploader`` call in the package has to pass the cap."""
-        package = Path(app_module.__file__).parent
+        package = Path(app_module.__file__).parents[1]
         missing = []
-        for path in sorted(package.glob("*.py")):
+        for path in sorted(package.rglob("*.py")):
             for node in ast.walk(ast.parse(path.read_text())):
                 if (
                     isinstance(node, ast.Call)
@@ -290,7 +290,7 @@ class TestTheUploadCap:
                     missing.append(f"{path.name}:{node.lineno}")
         assert not missing, f"file_uploader without max_upload_size: {missing}"
         uploaders = sum(
-            path.read_text().count("file_uploader(") for path in package.glob("*.py")
+            path.read_text().count("file_uploader(") for path in package.rglob("*.py")
         )
         assert uploaders >= 3
 
@@ -325,9 +325,9 @@ class TestTheUploadCap:
     def test_every_table_upload_box_takes_xls(self):
         """The loader reads legacy .xls workbooks; a picker that greys them out
         hides that."""
-        package = Path(app_module.__file__).parent
+        package = Path(app_module.__file__).parents[1]
         narrow = []
-        for path in sorted(package.glob("*.py")):
+        for path in sorted(package.rglob("*.py")):
             for node in ast.walk(ast.parse(path.read_text())):
                 if not (
                     isinstance(node, ast.Call)

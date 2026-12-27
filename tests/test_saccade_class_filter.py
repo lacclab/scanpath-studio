@@ -26,11 +26,11 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.data import load_sample_data, normalize
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.figure_style import SACCADE_CLASS_ORDER
-from scanpath_studio.measures import classify_saccades
-from scanpath_studio.plots import make_scanpath_figure
+from scanpath_studio.analysis.measures import classify_saccades
+from scanpath_studio.dataio.data import load_sample_data, normalize
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures.figure_style import SACCADE_CLASS_ORDER
+from scanpath_studio.figures.plots import make_scanpath_figure
 from tests.conftest import infer_fix_schema, infer_word_schema
 
 _LINE_NAMES = {
@@ -202,7 +202,7 @@ class TestComposesWithColourModes:
 class TestWireFormat:
     def test_share_link_round_trips_a_subset(self):
         """A "regressions only" figure has to survive being linked to."""
-        from scanpath_studio.settings_kinds import _parse_saccade_classes
+        from scanpath_studio.figures.settings_kinds import _parse_saccade_classes
 
         assert _parse_saccade_classes("regression") == ["regression"]
         # Ordered by SACCADE_CLASS_ORDER, not by how the link spelled it, so the
@@ -215,7 +215,7 @@ class TestWireFormat:
     def test_unknown_class_in_a_link_is_rejected(self):
         """The multiselect raises on a value outside its options, so the reader
         must reject the param (→ "Ignored bad URL param") rather than seed it."""
-        from scanpath_studio.settings_kinds import _parse_saccade_classes
+        from scanpath_studio.figures.settings_kinds import _parse_saccade_classes
 
         with pytest.raises(ValueError, match="unknown saccade class"):
             _parse_saccade_classes("regression,microsaccade")

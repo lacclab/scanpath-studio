@@ -4,7 +4,7 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api
-from scanpath_studio.phrases import passage_key, selected_interval
+from scanpath_studio.dataio.phrases import passage_key, selected_interval
 
 
 def _passage():
@@ -71,9 +71,9 @@ def _context():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.annotations import OWNER_KEY
-    from scanpath_studio.phrases_ui import marked_words
-    from scanpath_studio.tabs import _render_paragraph_panel
+    from scanpath_studio.dataio.annotations import OWNER_KEY
+    from scanpath_studio.ui.phrases_ui import marked_words
+    from scanpath_studio.ui.tabs import _render_paragraph_panel
 
     st.session_state[OWNER_KEY] = st.selectbox("Dataset", ["book", "other"])
     reader = st.selectbox("Reader", ["A", "B"])
@@ -121,7 +121,7 @@ def test_save_switch_readers_and_remove():
 
 
 def test_reusing_a_removed_upload_name_does_not_revive_its_marks():
-    from scanpath_studio.dataset_identity import forget_dataset_identity
+    from scanpath_studio.dataio.dataset_identity import forget_dataset_identity
 
     at = AppTest.from_function(_context)
     at.session_state["_datasets"] = {"book": {}}
@@ -142,10 +142,10 @@ def _aoi_context():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.annotations import OWNER_KEY
-    from scanpath_studio.controls import _draw_phrase_rows
-    from scanpath_studio.data_panel import select_aois
-    from scanpath_studio.phrases_ui import render_aoi_phrase, render_phrase
+    from scanpath_studio.dataio.annotations import OWNER_KEY
+    from scanpath_studio.ui.controls import _draw_phrase_rows
+    from scanpath_studio.ui.data_panel import select_aois
+    from scanpath_studio.ui.phrases_ui import render_aoi_phrase, render_phrase
 
     st.session_state[OWNER_KEY] = "book"
     st.session_state["global_highlight_column"] = "target"

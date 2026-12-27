@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from scanpath_studio import metadata
+from scanpath_studio.dataio import metadata
 from tests.conftest import editor_key
 
 
@@ -144,7 +144,7 @@ class TestChips:
 
     @staticmethod
     def _attach(monkeypatch, built):
-        from scanpath_studio import tabs
+        from scanpath_studio.ui import tabs
 
         monkeypatch.setattr(
             metadata,
@@ -219,7 +219,8 @@ class TestChips:
 
 
 def test_metadata_filters_select_readings_from_each_recording_table(monkeypatch):
-    from scanpath_studio import analysis_recipe, trial_filters_ui
+    from scanpath_studio.analysis import analysis_recipe
+    from scanpath_studio.ui import trial_filters_ui
 
     def reading(reader, text):
         return pd.DataFrame(

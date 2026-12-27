@@ -12,8 +12,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import metadata as md
-from scanpath_studio.export import (
+from scanpath_studio.dataio import metadata as md
+from scanpath_studio.figures.export import (
     pattern_error,
     pattern_fields,
     render_pattern,
@@ -104,7 +104,7 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 def _help_app():
     import streamlit as st
 
-    from scanpath_studio.controls import render_pattern_help
+    from scanpath_studio.ui.controls import render_pattern_help
 
     render_pattern_help(
         st,
@@ -127,8 +127,8 @@ def test_the_list_heads_each_tables_fields():
 def _share_app():
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     st.session_state["global_show_title"] = True

@@ -8,8 +8,24 @@ import pandas as pd
 import pytest
 import streamlit as st
 
-import scanpath_studio.annotations as ann
-from scanpath_studio import (
+import scanpath_studio.dataio.annotations as ann
+from scanpath_studio.dataio import metadata, persistence
+from scanpath_studio.dataio.data import share_dataset_fingerprint
+from scanpath_studio.dataio.dataset_identity import DATASET_IDS_KEY, match_upload
+from scanpath_studio.figures import presets
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.plot_config import build_plot_config
+from scanpath_studio.figures.saved_view import _saved_options
+from scanpath_studio.figures.view_request import ViewRequest
+from scanpath_studio.shared.constants import (
+    DATASET_ALIASES_KEY,
+    DEMO_CHOICE,
+    PUBLIC_DATASETS_CHOICE,
+    VIEW_CORPUS,
+    VIEW_SCANPATH,
+)
+from scanpath_studio.shared.session_keys import FIX_RANGE_PARAM, SINGLE_FIX_RANGE
+from scanpath_studio.ui import (
     app,
     controls,
     data_source,
@@ -17,28 +33,11 @@ from scanpath_studio import (
     dataset_registry,
     dataset_setup,
     menu,
-    metadata,
-    persistence,
-    presets,
     url_state,
     widget_model,
     wizard,
 )
-from scanpath_studio.constants import (
-    DATASET_ALIASES_KEY,
-    DEMO_CHOICE,
-    PUBLIC_DATASETS_CHOICE,
-    VIEW_CORPUS,
-    VIEW_SCANPATH,
-)
-from scanpath_studio.data import share_dataset_fingerprint
-from scanpath_studio.dataset_identity import DATASET_IDS_KEY, match_upload
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.plot_config import build_plot_config
-from scanpath_studio.saved_view import _saved_options
-from scanpath_studio.session_keys import FIX_RANGE_PARAM, SINGLE_FIX_RANGE
-from scanpath_studio.view_request import ViewRequest
-from scanpath_studio.viz_history import Design, PlotHistory
+from scanpath_studio.ui.viz_history import Design, PlotHistory
 
 
 @pytest.fixture

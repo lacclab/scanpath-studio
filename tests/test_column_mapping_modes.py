@@ -40,8 +40,8 @@ def _mapping_app(case: str) -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import mapping_ui
-    from scanpath_studio.data import propose_fix_schema, propose_word_schema
+    from scanpath_studio.dataio.data import propose_fix_schema, propose_word_schema
+    from scanpath_studio.ui import mapping_ui
 
     fixations = pd.DataFrame(
         {

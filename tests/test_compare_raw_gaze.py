@@ -7,10 +7,10 @@ import pytest
 
 import scanpath_studio.api as sps
 from scanpath_studio import cli
-from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.figure_style import compare_palette_color
-from scanpath_studio.tabs import _raw_gaze_missing_note
+from scanpath_studio.figures.compared_readings import ComparedReading, ReadingFiles
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.figure_style import compare_palette_color
+from scanpath_studio.ui.tabs import _raw_gaze_missing_note
 
 PID = "l37_273"
 A = (PID, "l37_273_2_2_2_Adv")
@@ -60,7 +60,7 @@ def test_samples_sit_under_both_scanpaths_in_an_overlay(demo):
 
 
 def test_comparison_never_shares_unscreened_samples_between_pages():
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     words, fix = make_multipart_synthetic_data()
     reading = tuple(fix[["participant_id", "trial_id"]].iloc[0])
@@ -224,7 +224,7 @@ def test_compare_raw_gaze_needs_compare_with(tmp_path):
 
 
 def test_a_snippet_whose_samples_are_all_bs_loads_none_for_a():
-    from scanpath_studio import code_snippet as cs
+    from scanpath_studio.figures import code_snippet as cs
 
     state = cs.ViewRequest(
         mode=Mode.COMPARISON,

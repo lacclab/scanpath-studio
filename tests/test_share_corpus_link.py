@@ -49,7 +49,7 @@ def public_corpora(tmp_path, monkeypatch):
 
 def _native_potec_label() -> str:
     """The built-in PoTeC entry."""
-    from scanpath_studio import dataset_registry
+    from scanpath_studio.ui import dataset_registry
 
     return next(
         k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if k.startswith("PoTeC")
@@ -62,7 +62,7 @@ def _add_builtin(monkeypatch, short: str) -> str:
     `public_dataset_registry()` copies the static dict at call time, so adding
     an entry to it is enough.
     """
-    from scanpath_studio import dataset_registry
+    from scanpath_studio.ui import dataset_registry
 
     label = f"{short} — a corpus that happens to be named this way"
     monkeypatch.setitem(
@@ -77,7 +77,7 @@ class TestSlugs:
     """What the slug is derived from, and that no two entries share one."""
 
     def test_a_builtin_corpus_slugs_its_short_name_not_its_label(self, public_corpora):
-        from scanpath_studio.url_state import registry_corpus_slugs
+        from scanpath_studio.ui.url_state import registry_corpus_slugs
 
         label = _native_potec_label()
         # The registry *key* is "PoTeC — Potsdam Textbook Corpus"; the slug is
@@ -92,8 +92,8 @@ class TestSlugs:
         "each corpus still has a slug" **is** the uniqueness assertion, and it
         keeps meaning that as the catalogue grows.
         """
-        from scanpath_studio import dataset_registry
-        from scanpath_studio.url_state import registry_corpus_slugs
+        from scanpath_studio.ui import dataset_registry
+        from scanpath_studio.ui.url_state import registry_corpus_slugs
 
         nameable = set(dataset_registry.public_dataset_registry())
         assert set(registry_corpus_slugs()) == nameable, (
@@ -103,7 +103,7 @@ class TestSlugs:
         )
 
     def test_an_unknown_slug_resolves_to_nothing(self, public_corpora):
-        from scanpath_studio.url_state import corpus_choice_for_slug
+        from scanpath_studio.ui.url_state import corpus_choice_for_slug
 
         assert corpus_choice_for_slug("zuco1") is None
         assert corpus_choice_for_slug("not-a-corpus") is None
@@ -127,9 +127,9 @@ class TestAmbiguousSlugsResolveToNeither:
         self, public_corpora, monkeypatch
     ):
         """`_slugify_corpus` is not injective."""
-        from scanpath_studio import dataset_registry
-        from scanpath_studio.url_state import corpus_choice_for_slug
-        from scanpath_studio.view_links import corpus_slug
+        from scanpath_studio.figures.view_links import corpus_slug
+        from scanpath_studio.ui import dataset_registry
+        from scanpath_studio.ui.url_state import corpus_choice_for_slug
 
         both = {_add_builtin(monkeypatch, short) for short in ("ZuCo-1", "ZuCo 1")}
 
@@ -150,8 +150,8 @@ class TestAmbiguousSlugsResolveToNeither:
         Not shareable is the honest answer — the entry still works everywhere
         else, and the link falls back to the "can't be rebuilt" caveat.
         """
-        from scanpath_studio import dataset_registry
-        from scanpath_studio.view_links import corpus_slug
+        from scanpath_studio.figures.view_links import corpus_slug
+        from scanpath_studio.ui import dataset_registry
 
         labels = [
             _add_builtin(monkeypatch, short) for short in ("日本語コーパス", "Корпус")
@@ -174,8 +174,8 @@ def _share_app():
     """Build the Share query for whatever corpus the test selected."""
     import streamlit as st
 
-    from scanpath_studio.constants import PUBLIC_DATASETS_CHOICE
-    from scanpath_studio.url_state import _build_share_query
+    from scanpath_studio.shared.constants import PUBLIC_DATASETS_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     # The three public-OneStop options are set for *every* corpus this
@@ -209,8 +209,8 @@ class TestShareEmitsTheCorpus:
     ):
         import streamlit as st
 
-        from scanpath_studio.constants import DEMO_CHOICE
-        from scanpath_studio.url_state import _build_share_query
+        from scanpath_studio.shared.constants import DEMO_CHOICE
+        from scanpath_studio.ui.url_state import _build_share_query
 
         label = _add_builtin(monkeypatch, "PoTeC!")
         monkeypatch.setattr(
@@ -246,7 +246,7 @@ class TestShareEmitsTheCorpus:
         helper sets `onestop_regime="repeated"` for every share, so a link that
         carried the session's regime instead of the dataset's would fail here.
         """
-        from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
+        from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
 
         parsed, _ = _share(ONESTOP_REGIME_CHOICES[regime])
         assert parsed["source"] == [f"onestop_{regime}"]
@@ -265,8 +265,8 @@ class TestShareEmitsTheCorpus:
 
 def _share_panel_app():
     """Render the Share subtab's body for whatever corpus is selected."""
-    from scanpath_studio.constants import PUBLIC_DATASETS_CHOICE
-    from scanpath_studio.url_state import render_share_body
+    from scanpath_studio.shared.constants import PUBLIC_DATASETS_CHOICE
+    from scanpath_studio.ui.url_state import render_share_body
 
     render_share_body(PUBLIC_DATASETS_CHOICE)
 
@@ -297,7 +297,7 @@ class TestTheCurrentLinkFollowsTheView:
         assert "Refresh & Copy uses" not in copy
 
     def test_switching_corpus_updates_the_share_link(self, public_corpora):
-        from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
+        from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
 
         at = AppTest.from_function(_share_panel_app)
         at.session_state["public_dataset_choice"] = _native_potec_label()
@@ -338,7 +338,7 @@ class TestRoundTripThroughTheApp:
     def test_link_reopens_b_from_local_potec_files(
         self, public_corpora, tmp_path, monkeypatch
     ):
-        from scanpath_studio import potec
+        from scanpath_studio.dataio import potec
         from tests.test_cli import _write_tiny_potec
 
         monkeypatch.setattr(potec, "_POTEC_TEXTS", ("b0",))
@@ -446,7 +446,7 @@ class TestRoundTripThroughTheApp:
         emitted query alone, and what is asserted is which corpus the picker
         ends up on.
         """
-        from scanpath_studio import potec
+        from scanpath_studio.dataio import potec
         from tests.test_cli import _write_tiny_potec
 
         monkeypatch.setattr(potec, "_POTEC_TEXTS", ("b0",))
@@ -480,8 +480,8 @@ class TestRoundTripThroughTheApp:
     def test_existing_onestop_b_token_still_names_its_regime(
         self, public_corpora, monkeypatch
     ):
-        from scanpath_studio import data_source
-        from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
+        from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
+        from scanpath_studio.ui import data_source
 
         checked = []
 
@@ -558,7 +558,7 @@ class TestRoundTripThroughTheApp:
         )
 
     def test_a_regime_link_opens_that_regime(self, public_corpora):
-        from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
+        from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
 
         at = AppTest.from_file(APP_SCRIPT)
         at.query_params["source"] = "onestop_information_seeking"
@@ -574,8 +574,8 @@ def test_the_corpus_param_and_the_keys_it_writes_are_pinned_as_wire_format():
     They outlive the process — a link sits in a bookmark or a paper — so a
     rename has to fail a test rather than a user's link.
     """
-    from scanpath_studio import session_keys as sk
-    from scanpath_studio.url_state import CORPUS_SOURCE_TOKEN
+    from scanpath_studio.shared import session_keys as sk
+    from scanpath_studio.ui.url_state import CORPUS_SOURCE_TOKEN
 
     assert sk.PARAM_CORPUS == "corpus"
     assert sk.PARAM_CORPUS in sk.URL_SELECTION_PARAMS

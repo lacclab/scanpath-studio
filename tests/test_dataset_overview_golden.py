@@ -20,8 +20,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import data_page, dataset_overview, metadata
-from scanpath_studio.data import (
+from scanpath_studio.dataio import dataset_overview, metadata
+from scanpath_studio.dataio.data import (
     frame_fingerprint,
     load_example_data,
     normalize,
@@ -29,11 +29,12 @@ from scanpath_studio.data import (
     propose_word_schema,
     read_example_raw_gaze,
 )
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.synthetic import (
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.synthetic import (
     load_synthetic_data,
     make_multipart_synthetic_data,
 )
+from scanpath_studio.ui import data_page
 
 GOLDEN = Path(__file__).parent / "fixtures" / "dataset_overview.json"
 

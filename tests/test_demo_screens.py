@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.update_sample_data import (
+from scanpath_studio.dataio.update_sample_data import (
     DrawnImage,
     DrawnScreen,
     compose_screen,
@@ -248,7 +248,7 @@ def test_an_image_drawn_at_another_size_stops_the_build(tmp_path):
 def test_the_demo_declares_onestops_font_on_every_screen():
     """The experiment drew every screen in Lucida Sans Typewriter, 19 px per letter."""
     from scanpath_studio import api
-    from scanpath_studio.constants import ONESTOP_FONT_FAMILY, ONESTOP_FONT_PX
+    from scanpath_studio.shared.constants import ONESTOP_FONT_FAMILY, ONESTOP_FONT_PX
 
     words = api.load_sample_data(names="canonical").words
     assert (words["stimulus_font_family"] == ONESTOP_FONT_FAMILY).all()
@@ -338,8 +338,8 @@ def test_an_explicit_monospace_is_drawn_even_where_a_font_is_declared():
 def test_share_code_names_a_font_that_differs_from_the_declared_one():
     """Picking plain Monospace on the demo must reach the snippet, or the
     recipe redraws in the demo's declared font."""
-    from scanpath_studio import code_snippet as cs
-    from scanpath_studio.constants import ONESTOP_FONT_FAMILY
+    from scanpath_studio.figures import code_snippet as cs
+    from scanpath_studio.shared.constants import ONESTOP_FONT_FAMILY
 
     def names_font(font, declared):
         state = cs.ViewRequest(font_family=font, declared_font_family=declared)
@@ -353,7 +353,7 @@ def test_share_code_names_a_font_that_differs_from_the_declared_one():
 def test_a_font_named_by_the_caller_is_always_written():
     """`figure_code(font_family="monospace")` / `render --font-family monospace`
     name a choice, which the recipe must keep on a font-declaring dataset."""
-    from scanpath_studio import code_snippet as cs
+    from scanpath_studio.figures import code_snippet as cs
 
     state = cs.ViewRequest(font_family="monospace", font_named=True)
     assert "font_family" in dict(state.call_arguments(explicit=False))

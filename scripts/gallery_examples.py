@@ -72,7 +72,7 @@ def _saccade_types() -> dict:
 
 
 def _illustration() -> dict:
-    from scanpath_studio.synthetic import make_synthetic_words
+    from scanpath_studio.dataio.synthetic import make_synthetic_words
 
     words = make_synthetic_words()
     fixations = words[["participant_id", "trial_id", "text_id", "word_id"]].copy()
@@ -101,7 +101,7 @@ def _illustration() -> dict:
 
 
 def _hearts_arrows() -> dict:
-    from scanpath_studio.synthetic import make_synthetic_words
+    from scanpath_studio.dataio.synthetic import make_synthetic_words
 
     words = make_synthetic_words()
     fixations = words[["participant_id", "trial_id", "text_id", "word_id"]].copy()
@@ -263,9 +263,9 @@ def _title_caption_legend() -> dict:
 
 
 def _across_experiment() -> dict:
-    from scanpath_studio.aggregation import metric_by_trial_index
-    from scanpath_studio.corpus_figures import make_trend_figure
-    from scanpath_studio.data import derive_trial_index
+    from scanpath_studio.analysis.aggregation import metric_by_trial_index
+    from scanpath_studio.dataio.data import derive_trial_index
+    from scanpath_studio.figures.corpus_figures import make_trend_figure
 
     words, fixations = sps.load_sample_data(names="canonical")
     reader = words[
@@ -391,8 +391,8 @@ _SCANPATH_PAGE = "assets/scanpath.html"
 
 def _write_scanpath_page(site: Path) -> None:
     """Use the app's own plot and zoom toolbar in the guide and gallery."""
-    from scanpath_studio.plots import replay_page_box
-    from scanpath_studio.tabs import _true_scale_html, _true_scale_plot_html
+    from scanpath_studio.figures.plots import replay_page_box
+    from scanpath_studio.ui.tabs import _true_scale_html, _true_scale_plot_html
 
     figure = _build("scanpath")["fig"]
     width, height, _ = replay_page_box(figure)

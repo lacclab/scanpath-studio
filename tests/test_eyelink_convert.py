@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from scanpath_studio import eyelink
+from scanpath_studio.dataio import eyelink
 
 
 @pytest.fixture

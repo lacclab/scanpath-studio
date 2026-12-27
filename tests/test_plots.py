@@ -7,12 +7,12 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio.figure_style import (
+from scanpath_studio.figures.figure_style import (
     DRAWABLE_PX_LIMIT,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_LABELS,
 )
-from scanpath_studio.plots import (
+from scanpath_studio.figures.plots import (
     _ANIM_MAX_FRAMES,
     _arch_points,
     _image_to_data_uri,
@@ -254,7 +254,7 @@ class TestSaccadeColorByType:
         # The UI supplies a 5-key palette (no "other"). An off-text fixation
         # produces an "other" saccade; it must still render its fixed grey, not
         # fall back to the uniform line colour (parity with CLI/API).
-        from scanpath_studio.figure_style import SACCADE_CLASS_EDITABLE
+        from scanpath_studio.figures.figure_style import SACCADE_CLASS_EDITABLE
 
         words = pd.DataFrame(
             {
@@ -302,7 +302,7 @@ class TestHeatmapNormalization:
     """Linear vs Log heatmap colour scaling."""
 
     def test_apply_heatmap_norm_helper(self):
-        from scanpath_studio.plots import _apply_heatmap_norm
+        from scanpath_studio.figures.plots import _apply_heatmap_norm
 
         assert list(_apply_heatmap_norm([0, 1, 9, 99], "Linear")) == [0, 1, 9, 99]
         log = _apply_heatmap_norm([0, 1, 9, 99], "Log")
@@ -1298,7 +1298,7 @@ class TestMakeScanpathAnimation:
         frame's traces read back the same."""
         from plotly.io.json import to_json_plotly
 
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         def frame_traces(figure):
             return to_json_plotly(
@@ -1404,7 +1404,7 @@ class TestMakeScanpathAnimation:
     ):
         """A glyph or hollow trail samples its colorscale once per scanpath, not
         once per frame — every frame restates the same full-length colours."""
-        from scanpath_studio import plots
+        from scanpath_studio.figures import plots
 
         calls = []
         real = plots._sample_colorscale_colors
@@ -1621,7 +1621,7 @@ class TestMakeScanpathAnimation:
     def test_animation_default_keeps_flat_color(
         self, normalized_words_df, normalized_fixations_df
     ):
-        from scanpath_studio.figure_style import DEFAULT_FIXATION_COLOR
+        from scanpath_studio.figures.figure_style import DEFAULT_FIXATION_COLOR
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -2089,7 +2089,7 @@ class TestDualScanpathAnimation:
         # The metric fills both trails on one shared scale, as in the comparison
         # figure; the flat A/B colours — the scanpath identity — move to the
         # marker outline, so the two readings stay distinguishable.
-        from scanpath_studio.figure_style import COMPARISON_PALETTE
+        from scanpath_studio.figures.figure_style import COMPARISON_PALETTE
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -2207,7 +2207,7 @@ class TestAnimationFrameGrid:
         )
 
     def test_a_finer_step_emits_more_frames(self):
-        from scanpath_studio.plots import animation_timeline_summary
+        from scanpath_studio.figures.plots import animation_timeline_summary
 
         # A cap high enough not to bind, so this isolates the step alone.
         fine = animation_timeline_summary(
@@ -2222,7 +2222,7 @@ class TestAnimationFrameGrid:
         assert not fine["coarsened"] and not coarse["coarsened"]
 
     def test_the_cap_coarsens_the_step_and_says_so(self):
-        from scanpath_studio.plots import animation_timeline_summary
+        from scanpath_studio.figures.plots import animation_timeline_summary
 
         summary = animation_timeline_summary(
             [self._fix()], 1.0, grid_step_ms=10, max_frames=25
@@ -2235,7 +2235,7 @@ class TestAnimationFrameGrid:
         assert summary["step_ms"] > 10
 
     def test_the_defaults_reproduce_the_previous_behaviour(self):
-        from scanpath_studio.plots import (
+        from scanpath_studio.figures.plots import (
             _ANIM_GRID_STEP_MS,
             _ANIM_MAX_FRAMES,
             animation_timeline_summary,
@@ -2254,9 +2254,9 @@ class TestAnimationFrameGrid:
     def test_the_standard_preset_is_the_default_grid(self):
         # A fresh session's grid is named *Standard*, not *Custom* — so it
         # has to be the grid the rail, the API and `render` all start on.
-        from scanpath_studio.controls import _VIZ_WIDGET_DEFAULTS
-        from scanpath_studio.plots import _ANIM_GRID_STEP_MS, _ANIM_MAX_FRAMES
-        from scanpath_studio.tabs import _ANIM_QUALITY_PRESETS
+        from scanpath_studio.figures.plots import _ANIM_GRID_STEP_MS, _ANIM_MAX_FRAMES
+        from scanpath_studio.ui.controls import _VIZ_WIDGET_DEFAULTS
+        from scanpath_studio.ui.tabs import _ANIM_QUALITY_PRESETS
 
         assert _ANIM_QUALITY_PRESETS["Standard"] == (
             _ANIM_GRID_STEP_MS,
@@ -2268,7 +2268,7 @@ class TestAnimationFrameGrid:
         )
 
     def test_the_figure_honours_the_grid(self, normalized_words_df):
-        from scanpath_studio.plots import make_scanpath_animation
+        from scanpath_studio.figures.plots import make_scanpath_animation
 
         fixations = self._fix()
         kwargs = dict(
@@ -2317,7 +2317,7 @@ class TestAnimationPlaybackTiming:
         # _ANIM_MIN_FRAME_MS. Under the uniform time grid that duration
         # is step / playback_speed, so a very high speed would drive it below
         # the floor — the clamp keeps it at the floor.
-        from scanpath_studio.plots import _ANIM_MIN_FRAME_MS
+        from scanpath_studio.figures.plots import _ANIM_MIN_FRAME_MS
 
         fix = pd.DataFrame(
             {
@@ -2367,7 +2367,7 @@ class TestAnimationPlaybackTiming:
         # Degenerate direct call: only the second slot is populated. The lone
         # trail must still be the single-replay fixation colour, never the red
         # "B" colour.
-        from scanpath_studio.figure_style import (
+        from scanpath_studio.figures.figure_style import (
             COMPARISON_PALETTE,
             DEFAULT_FIXATION_COLOR,
         )
@@ -2441,7 +2441,7 @@ class TestMakeComparisonFigure:
         marker_traces = [t for t in fig.data if t.mode and "markers" in t.mode]
         assert len(marker_traces) == 2
         # Default per-scanpath colours come from the comparison palette.
-        from scanpath_studio.figure_style import COMPARISON_PALETTE
+        from scanpath_studio.figures.figure_style import COMPARISON_PALETTE
 
         assert marker_traces[0].marker.color == COMPARISON_PALETTE[0]
         assert marker_traces[1].marker.color == COMPARISON_PALETTE[1]
@@ -2769,7 +2769,7 @@ class TestPlotEnhancements:
         # Plotly's own default for variable-size markers: "opacity at 1" really
         # renders fully opaque, and the builder's default is the rail's and the
         # API's.
-        from scanpath_studio.figure_style import DEFAULT_FIXATION_OPACITY
+        from scanpath_studio.figures.figure_style import DEFAULT_FIXATION_OPACITY
 
         fig = self._figure(
             synthetic_words_df, synthetic_fixations_df, fixation_opacity=0.4
@@ -2812,7 +2812,7 @@ class TestPlotEnhancements:
         centred label needs no direction-dependent anchor at all; the Unicode
         isolates stay, because they are about shaping mixed runs, not placement.
         """
-        from scanpath_studio.measures import word_box_bounds
+        from scanpath_studio.analysis.measures import word_box_bounds
 
         rtl_words = synthetic_words_df.iloc[[0]].copy()
         rtl_words["text"] = "שלום"
@@ -2837,7 +2837,7 @@ class TestPlotEnhancements:
     ):
         """The synthetic boxes leave real gaps, so each box is its glyph run and
         the label sits in the middle of the box as drawn."""
-        from scanpath_studio.measures import word_box_bounds
+        from scanpath_studio.analysis.measures import word_box_bounds
 
         fig = self._figure(
             synthetic_words_df,
@@ -2852,8 +2852,9 @@ class TestPlotEnhancements:
         """On the demo each box runs on across the space after its word, and the
         label is centred in that box — 'Robert', 358 → 491, at 424.5 — not on its
         glyph run (415), which would draw it flush left."""
-        from scanpath_studio import api, plots
-        from scanpath_studio.measures import word_box_bounds
+        from scanpath_studio import api
+        from scanpath_studio.analysis.measures import word_box_bounds
+        from scanpath_studio.figures import plots
 
         words, _ = api.load_sample_data(names="canonical")
         first_trial = words.iloc[0][["participant_id", "trial_id"]]
@@ -3076,7 +3077,7 @@ class TestPaddedMonospaceFont:
         assert _padded_monospace_font(normalized_words_df) is None
 
     def test_a_line_start_word_sits_flush_left_as_it_was_shown(self):
-        from scanpath_studio.plots import _word_label_x
+        from scanpath_studio.figures.plots import _word_label_x
 
         words = self._layout(self.LINES)
         label_x = _word_label_x(words)
@@ -3091,7 +3092,7 @@ class TestPaddedMonospaceFont:
         assert label_x[~starts] == pytest.approx(x[~starts] + width[~starts] / 2)
 
     def test_other_layouts_keep_the_box_middle(self, normalized_words_df):
-        from scanpath_studio.plots import _word_label_x
+        from scanpath_studio.figures.plots import _word_label_x
 
         words = normalized_words_df
         assert _word_label_x(words) == pytest.approx(
@@ -3366,7 +3367,11 @@ class TestNonFiniteValues:
                 **self._SETTINGS,
             )
         anim = make_scanpath_animation(
-            words, fixations, fixations_b=fixations, **self._SETTINGS
+            words,
+            fixations,
+            fixations_b=fixations,
+            estimate_onsets=True,
+            **self._SETTINGS,
         )
         assert anim.frames
         both_words = pd.concat([words, words.assign(participant_id="q")])
@@ -3392,7 +3397,7 @@ class TestNonFiniteValues:
 
 
 def test_humanized_column_writes_id_in_capitals():
-    from scanpath_studio.column_names import humanize_column
+    from scanpath_studio.dataio.column_names import humanize_column
 
     assert humanize_column("participant_id") == "Participant"
     assert humanize_column("unique_text_id") == "Unique text ID"
@@ -3418,14 +3423,14 @@ class TestCategoryColors:
         import math
         from itertools import combinations
 
-        from scanpath_studio.plots import _color_lab
+        from scanpath_studio.figures.plots import _color_lab
 
         labs = [_color_lab(c) for c in colors]
         # CIE76 ΔE*ab: the Euclidean distance between two CIELAB colours.
         return min(math.dist(a, b) for a, b in combinations(labs, 2))
 
     def test_the_palette_is_well_separated_and_apart_from_the_missing_grey(self):
-        from scanpath_studio.plots import _CATEGORY_MISSING, _CATEGORY_PALETTE
+        from scanpath_studio.figures.plots import _CATEGORY_MISSING, _CATEGORY_PALETTE
 
         assert len(set(_CATEGORY_PALETTE)) == len(_CATEGORY_PALETTE) == 20
         assert self._closest(_CATEGORY_PALETTE) >= 23
@@ -3434,7 +3439,7 @@ class TestCategoryColors:
 
     @pytest.mark.parametrize("labels", _LABEL_SETS)
     def test_up_to_the_palettes_size_every_pair_is_at_least_23_delta_e(self, labels):
-        from scanpath_studio.plots import _category_color_map
+        from scanpath_studio.figures.plots import _category_color_map
 
         assert len(labels) <= 20
         mapping = _category_color_map([*labels, None])
@@ -3442,7 +3447,7 @@ class TestCategoryColors:
         assert mapping[None] == "#777777"
 
     def test_past_the_palette_labels_stay_apart(self):
-        from scanpath_studio.plots import (
+        from scanpath_studio.figures.plots import (
             _CATEGORY_FALLBACK_DELTA_E,
             _category_color_map,
         )
@@ -3454,7 +3459,7 @@ class TestCategoryColors:
         assert self._closest(colors) >= _CATEGORY_FALLBACK_DELTA_E
 
     def test_a_label_keeps_its_colour_unless_another_prefers_its_slot(self):
-        from scanpath_studio.plots import (
+        from scanpath_studio.figures.plots import (
             _CATEGORY_PALETTE,
             _category_color_map,
             _label_digest,
@@ -3474,7 +3479,7 @@ class TestCategoryColors:
     def test_a_scanpaths_own_colour_is_never_a_fill(self):
         import math
 
-        from scanpath_studio.plots import (
+        from scanpath_studio.figures.plots import (
             _CATEGORY_AVOID_DELTA_E,
             _CATEGORY_PALETTE,
             _category_color_map,
@@ -3491,7 +3496,7 @@ class TestCategoryColors:
         assert _category_color_map([None], ["#777777"])[None] == "#aaaaaa"
 
     def test_scanpaths_a_and_b_share_one_mapping(self):
-        from scanpath_studio.plots import _shared_category_colors
+        from scanpath_studio.figures.plots import _shared_category_colors
 
         a = pd.Series(["RIGHT", "LEFT", "RIGHT", None])
         b = pd.Series(["DOWN", "RIGHT", "UP"])
@@ -3633,7 +3638,8 @@ class TestDeclaredStimulusFont:
     "flags", [["False", "True", "False"], ["no", "yes", None], [False, True, False]]
 )
 def test_custom_span_flags(flags):
-    from scanpath_studio import api, plots
+    from scanpath_studio import api
+    from scanpath_studio.figures import plots
 
     raw = pd.DataFrame(
         dict(

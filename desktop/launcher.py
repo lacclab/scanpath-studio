@@ -101,7 +101,7 @@ def _resolve_port() -> int:
 
 
 def _env_flag(name: str) -> bool:
-    # The app's on spellings (`scanpath_studio.constants.SWITCH_ON`), kept here
+    # The app's on spellings (`scanpath_studio.shared.constants.SWITCH_ON`), kept here
     # because the launcher imports only the standard library before it starts.
     return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
@@ -424,7 +424,7 @@ def _tls_handshake_failure(url: str) -> str | None:
     import urllib.error
     import urllib.request
 
-    from scanpath_studio.updates import _ssl_context
+    from scanpath_studio.shared.updates import _ssl_context
 
     try:
         with urllib.request.urlopen(url, timeout=30, context=_ssl_context()):
@@ -443,9 +443,9 @@ def selfcheck() -> int:
     # only surface on the first real page load.
     import desktop_update  # noqa: F401 — the app shows no updater without it
 
-    import scanpath_studio.app  # noqa: F401
+    import scanpath_studio.ui.app  # noqa: F401
     from scanpath_studio import api
-    from scanpath_studio.html_embed import PLOTLYJS_FILENAME, plotlyjs_dir
+    from scanpath_studio.ui.html_embed import PLOTLYJS_FILENAME, plotlyjs_dir
 
     # The app serves the frozen plotly package's own plotly.min.js to
     # every figure — without it the figure draws blank, whatever the network.
@@ -472,7 +472,7 @@ def selfcheck() -> int:
     # first use).
     import tempfile
 
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
 
     with tempfile.TemporaryDirectory() as folder:
         paths = [Path(folder) / "words.parquet", Path(folder) / "fixations.parquet"]
@@ -502,7 +502,7 @@ def update() -> int:
     """``--update``: About's *Update & restart*, headless; an exit code."""
     import desktop_update
 
-    from scanpath_studio import updates
+    from scanpath_studio.shared import updates
 
     feed = os.environ.get(desktop_update.FEED_ENV, "").strip()
     latest = (lambda: desktop_update.feed_release(Path(feed))) if feed else None

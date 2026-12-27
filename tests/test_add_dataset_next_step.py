@@ -25,7 +25,7 @@ def data_page() -> AppTest:
 
 
 def test_the_data_page_offers_open_in_scanpath(data_page):
-    from scanpath_studio.menu import VIEW_DATA, VIEW_SCANPATH
+    from scanpath_studio.ui.menu import VIEW_DATA, VIEW_SCANPATH
 
     assert data_page.session_state[NAV_KEY] == VIEW_DATA
     button = data_page.button(key="data_open_in_scanpath")
@@ -39,13 +39,13 @@ def test_the_data_page_offers_open_in_scanpath(data_page):
 
 def _added_dialog_app():
     """The ✅ Add dataset dialog, raised on every run as if not yet closed."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     app._dataset_added_dialog("**Lab** added: 2 trials, 1 participant.")
 
 
 def test_the_dialog_offers_both_next_steps():
-    from scanpath_studio.menu import VIEW_SCANPATH
+    from scanpath_studio.ui.menu import VIEW_SCANPATH
 
     at = AppTest.from_function(_added_dialog_app).run()
     assert not at.exception, at.exception
@@ -65,7 +65,7 @@ def test_the_next_step_dialogs_act_on_return_values():
     the modal and leave the page behind it where it was. The two dialogs that
     move the page — after ✅ Add dataset and after the Trial ID check — act on
     each button's return value and rerun the whole app."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     tree = ast.parse(Path(app.__file__).read_text(encoding="utf-8"))
     names = {"_dataset_added_dialog", "_trial_identity_alert_dialog"}
@@ -116,7 +116,7 @@ def test_the_next_step_dialogs_act_on_return_values():
 def _added_app(trial_columns=None):
     """The 🗂️ Data page on the run after ✅ Add dataset added "Lab", with the
     Trial ID check asked for, as the add screen asks for it."""
-    from scanpath_studio import dialogs
+    from scanpath_studio.ui import dialogs
     from tests.test_trial_identity import demo_dataset_app
 
     at = demo_dataset_app(trial_columns)
@@ -128,8 +128,8 @@ def _added_app(trial_columns=None):
 
 @pytest.mark.timeout(240)
 def test_main_raises_the_dialog_after_an_add():
-    from scanpath_studio import html_embed
-    from scanpath_studio.constants import DATA_OVERVIEW_KEY
+    from scanpath_studio.shared.constants import DATA_OVERVIEW_KEY
+    from scanpath_studio.ui import html_embed
 
     at = _added_app()
     keys = {b.key for b in at.button}
@@ -159,7 +159,7 @@ def test_a_help_click_during_the_load_opens_first_and_the_added_dialog_follows()
 
     import streamlit as st
 
-    from scanpath_studio import dialogs, menu
+    from scanpath_studio.ui import dialogs, menu
     from tests.test_apptest import _open_dialog_titles
     from tests.test_trial_identity import demo_dataset_app
 
@@ -179,7 +179,7 @@ def test_a_help_click_during_the_load_opens_first_and_the_added_dialog_follows()
 
 
 def test_the_section_scroll_targets_the_key_it_is_given():
-    from scanpath_studio import app, html_embed
+    from scanpath_studio.ui import app, html_embed
 
     script = html_embed.scroll_to_section_script("data_overview")
     assert '.st-key-data_overview"' in script
@@ -188,7 +188,7 @@ def test_the_section_scroll_targets_the_key_it_is_given():
 
 
 def test_the_setup_guide_no_longer_promises_to_open_the_dataset():
-    from scanpath_studio import tour
+    from scanpath_studio.ui import tour
 
     text = " ".join(step.body for step in tour.SETUP_GUIDE.steps)
     assert "saves the dataset and opens it" not in text

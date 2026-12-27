@@ -16,7 +16,7 @@ from streamlit.testing.v1 import AppTest
 
 import scanpath_studio as sps
 from scanpath_studio import api
-from scanpath_studio.data_health import check_data_health
+from scanpath_studio.dataio.data_health import check_data_health
 
 
 def _fixations() -> pd.DataFrame:
@@ -296,8 +296,8 @@ def _health_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.column_names import ACTIVE_COLUMN_NAMES_KEY
-    from scanpath_studio.data_page import (
+    from scanpath_studio.dataio.column_names import ACTIVE_COLUMN_NAMES_KEY
+    from scanpath_studio.ui.data_page import (
         render_data_health,
     )
 
@@ -344,7 +344,7 @@ def test_the_data_page_names_the_dataset_s_own_columns(clean):
 def _run_sheet_navigation_app():
     import streamlit as st
 
-    from scanpath_studio.data_page import (
+    from scanpath_studio.ui.data_page import (
         render_data_health,
     )
 
@@ -408,7 +408,7 @@ class TestDurationMissingMark:
 
     @staticmethod
     def _stored():
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             _FIX_REMAP_CANON,
             _remap_proposed,
         )
@@ -434,7 +434,7 @@ class TestDurationMissingMark:
         return stored, schema
 
     def test_an_edit_that_keeps_the_duration_keeps_the_mark(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         stored, schema = self._stored()
         edited = data.remap_normalized_frame(stored, schema, kind="fixations").frame
@@ -443,7 +443,7 @@ class TestDurationMissingMark:
     def test_an_edit_to_a_recorded_duration_drops_the_mark(self):
         """Duration remapped to a column that recorded every value: its 0 ms
         at the recording end is measured, and not flagged."""
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         stored, schema = self._stored()
         edited = data.remap_normalized_frame(
@@ -558,7 +558,7 @@ class TestTimingAndScreenChecks:
         assert found.examples[0]["trial_id"] == "t1"
 
     def test_the_scanpath_notice_leaves_the_new_checks_out(self):
-        from scanpath_studio.data_page import (
+        from scanpath_studio.ui.data_page import (
             serious_health_lines,
         )
 

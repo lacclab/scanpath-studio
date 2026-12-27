@@ -10,33 +10,36 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.annotations import deserialize, serialize
-from scanpath_studio.data import frame_fingerprint
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.data_page import (
-    _c_derived_tables,
+from scanpath_studio.analysis.measures import (
+    compute_per_word_measures,
+    enrich_fixations,
 )
-from scanpath_studio.dataset_overview import part_catalog_for_display
-from scanpath_studio.export import (
-    ExportOptions,
-    ExportRequest,
-    bulk_export,
-    screen_choices,
-)
-from scanpath_studio.measures import compute_per_word_measures, enrich_fixations
-from scanpath_studio.multipart import (
+from scanpath_studio.analysis.preprocessing import sentence_measures
+from scanpath_studio.dataio.annotations import deserialize, serialize
+from scanpath_studio.dataio.data import frame_fingerprint
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.dataset_overview import part_catalog_for_display
+from scanpath_studio.dataio.multipart import (
     SCREEN_ID,
     SCREEN_INDEX,
     apply_trial_parts_manifest,
     extract_part,
     part_catalog,
 )
-from scanpath_studio.preprocessing import sentence_measures
-from scanpath_studio.synthetic import (
+from scanpath_studio.dataio.synthetic import (
     MULTIPART_EXPECTED,
     make_multipart_synthetic_data,
 )
-from scanpath_studio.tabs import (
+from scanpath_studio.figures.export import (
+    ExportOptions,
+    ExportRequest,
+    bulk_export,
+    screen_choices,
+)
+from scanpath_studio.ui.data_page import (
+    _c_derived_tables,
+)
+from scanpath_studio.ui.tabs import (
     _build_compare_meta,
 )
 from tests.conftest import editor_key, plan_export
@@ -45,9 +48,9 @@ from tests.conftest import editor_key, plan_export
 def _multipart_navigator_app():
     import streamlit as st
 
-    from scanpath_studio.multipart import part_catalog
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
-    from scanpath_studio.tabs import _render_screen_navigator
+    from scanpath_studio.dataio.multipart import part_catalog
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.ui.tabs import _render_screen_navigator
 
     words, fixations = make_multipart_synthetic_data()
     selected = _render_screen_navigator(part_catalog(words, fixations))
@@ -250,7 +253,7 @@ def test_nested_manifest_maps_arbitrary_source_selectors():
 def test_a_screen_with_no_words_loads_and_draws_its_fixations_alone():
     """A screen nobody made word boxes for stays in the trial: it is listed,
     and plots and replays its fixations over no words."""
-    from scanpath_studio.multipart import ScreensWithoutWordsWarning
+    from scanpath_studio.dataio.multipart import ScreensWithoutWordsWarning
 
     words, fixations = make_multipart_synthetic_data()
     words = words[words[SCREEN_ID] != "question"]
@@ -272,7 +275,7 @@ def test_a_screen_with_no_words_loads_and_draws_its_fixations_alone():
 def test_a_screen_with_no_fixations_loads_and_draws_its_word_boxes_alone():
     """A screen the recording missed stays in the trial: it is listed, and it
     plots its word boxes over an empty fixation layer."""
-    from scanpath_studio.multipart import ScreensWithoutFixationsWarning
+    from scanpath_studio.dataio.multipart import ScreensWithoutFixationsWarning
 
     words, fixations = make_multipart_synthetic_data()
     fixations = fixations[fixations[SCREEN_ID] != "question"]
@@ -506,8 +509,8 @@ def test_cross_dataset_comparison_scopes_b_to_its_own_chosen_screen():
     `source is not None`) — each screen its own coordinate space, silently
     mixed into one frame. B choosing its own screen applies regardless of
     `source`, so a cross-dataset B is scoped exactly like a same-dataset one."""
-    from scanpath_studio.data_source import SecondaryDataset
-    from scanpath_studio.experimental_setup import SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+    from scanpath_studio.ui.data_source import SecondaryDataset
 
     words, fixations = make_multipart_synthetic_data()
     source = SecondaryDataset(
@@ -550,9 +553,9 @@ def _two_screen_navigators_app():
     """Stand-ins for A's own navigator and B's (`key_prefix="single_compare"`)
     — the two real surfaces in Compare mode, each over its own multipart
     trial."""
-    from scanpath_studio.multipart import part_catalog
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
-    from scanpath_studio.tabs import _render_screen_navigator
+    from scanpath_studio.dataio.multipart import part_catalog
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.ui.tabs import _render_screen_navigator
 
     words, fixations = make_multipart_synthetic_data()
     catalog = part_catalog(words, fixations)
@@ -580,9 +583,9 @@ def test_as_and_bs_screen_navigators_stay_independent():
 
 
 def _single_screen_navigator_app():
-    from scanpath_studio.multipart import part_catalog
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
-    from scanpath_studio.tabs import _render_screen_navigator
+    from scanpath_studio.dataio.multipart import part_catalog
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.ui.tabs import _render_screen_navigator
 
     words, fixations = make_multipart_synthetic_data()
     # One row = one screen: the case the slider must NOT render for.
@@ -629,7 +632,7 @@ def test_screen_steps_live_in_a_railbtn_cluster():
     """
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.styles import get_app_css
+    from scanpath_studio.ui.styles import get_app_css
     from tests.conftest import find_keyed
 
     at = AppTest.from_function(_two_screen_navigators_app).run()
@@ -653,7 +656,7 @@ def test_a_stamped_screen_order_survives_a_mapping_that_does_not_name_it():
     Otherwise MultiplEYE's per-reader question order disagrees between the
     tables and the 🗂️ Data page crashes. A schema without `screen_index` must
     keep it."""
-    from scanpath_studio.data import normalize, propose_word_schema
+    from scanpath_studio.dataio.data import normalize, propose_word_schema
 
     words, _ = make_multipart_synthetic_data()
     # Rows in the *reverse* of the recorded screen order: row order is what
@@ -774,8 +777,11 @@ def test_an_unmapped_screen_index_column_does_not_make_a_table_multipart():
     through the stamp path above — deriving a `screen_id` from it would leave an
     Words table multipart after its screen fields were cleared, and the pair
     would be refused ("Multipart identity is present in only one report")."""
-    from scanpath_studio.data import normalize
-    from scanpath_studio.multipart import has_screen_identity, validate_matching_parts
+    from scanpath_studio.dataio.data import normalize
+    from scanpath_studio.dataio.multipart import (
+        has_screen_identity,
+        validate_matching_parts,
+    )
 
     words = pd.DataFrame(
         {
@@ -840,7 +846,7 @@ def test_a_co_animation_draws_one_screen_of_a_multipart_second_reading():
     assert len(trace_b(first).x) == MULTIPART_EXPECTED["fixations_per_screen"][0]
     # The two screens differ in size, so A's question screen cannot co-animate
     # with B's first page in one coordinate space.
-    from scanpath_studio.experimental_setup import IncomparableScreensError
+    from scanpath_studio.dataio.experimental_setup import IncomparableScreensError
 
     with pytest.raises(IncomparableScreensError):
         api.animate_scanpath(
@@ -872,8 +878,8 @@ def test_a_co_animation_draws_one_screen_of_a_multipart_second_reading():
 def _per_sentence_app():
     import streamlit as st
 
-    from scanpath_studio import corpus_tab
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.ui import corpus_tab
 
     words, fixations = make_multipart_synthetic_data()
     if not st.checkbox("Show sentence summary", value=True):
@@ -915,7 +921,7 @@ def _export_options_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.export_ui import render_export_options
+    from scanpath_studio.ui.export_ui import render_export_options
 
     combos = pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"]})
     options = render_export_options(st, combos, screen_options=["intro", "question"])

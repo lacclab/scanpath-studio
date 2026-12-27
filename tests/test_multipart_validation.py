@@ -14,8 +14,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import data_page
-from scanpath_studio.multipart import (
+from scanpath_studio.dataio.multipart import (
     ScreenGapWarning,
     ScreensWithoutFixationsWarning,
     ScreensWithoutWordsWarning,
@@ -28,6 +27,7 @@ from scanpath_studio.multipart import (
     screens_without_fixations,
     validate_matching_parts,
 )
+from scanpath_studio.ui import data_page
 
 
 def _frame(**overrides):
@@ -159,7 +159,7 @@ class TestTheTrialCatalogueCache:
 
     @pytest.fixture
     def computed(self, monkeypatch):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         calls = []
 
@@ -173,7 +173,7 @@ class TestTheTrialCatalogueCache:
         data._trial_part_catalog_cached.clear()
 
     def test_the_same_tables_are_catalogued_once(self, computed):
-        from scanpath_studio.data import trial_part_catalog
+        from scanpath_studio.dataio.data import trial_part_catalog
 
         words, fixations = _frame(), _frame()
         first = trial_part_catalog(words, fixations, None)
@@ -184,7 +184,7 @@ class TestTheTrialCatalogueCache:
         pd.testing.assert_frame_equal(first, part_catalog(words, fixations, None))
 
     def test_other_content_is_catalogued_afresh(self, computed):
-        from scanpath_studio.data import trial_part_catalog
+        from scanpath_studio.dataio.data import trial_part_catalog
 
         trial_part_catalog(_frame(), _frame())
         reordered = trial_part_catalog(
@@ -196,7 +196,7 @@ class TestTheTrialCatalogueCache:
         assert list(reordered["screen_id"]) == ["b", "a"]
 
     def test_a_conflict_raises_on_every_call(self, computed):
-        from scanpath_studio.data import trial_part_catalog
+        from scanpath_studio.dataio.data import trial_part_catalog
 
         words = _frame(canvas_width=[100, 100, 100, 100])
         fixations = _frame(canvas_width=[999, 999, 100, 100])

@@ -8,7 +8,8 @@ import pandas as pd
 import pytest
 from PIL import Image
 
-from scanpath_studio import api, eyelink
+from scanpath_studio import api
+from scanpath_studio.dataio import eyelink
 from tests.eyelink_fixtures import _IAS, EXPECTED, write_experiment
 
 FIXATION_COLUMNS = [

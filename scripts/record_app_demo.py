@@ -1,12 +1,11 @@
 #!/usr/bin/env python
 """Record the README's opening animation: a captioned session in the running app.
 
-``make_hero_gif.py`` renders one figure's replay; this captures the application
-itself, on the Scanpath page — replaying a reading, the Heatmap preset, building
+It shows the Scanpath page: replaying a reading, the Heatmap preset, building
 a figure layer by layer, filtering saccades, redacting the text, comparing two
-participants side by side, then Export and Share — between a title card and a
-closing card, so the first thing a README reader sees is what using the tool
-looks like. Writes
+participants side by side, then Export and Share. A title card opens it and a
+closing card ends it, so the first thing a README reader sees is what using the
+tool looks like. Writes
 ``docs/assets/app_demo.gif`` for the README and, from the same recording, the
 docs home page's ``app_demo.mp4`` and its ``app_demo_poster.webp``::
 

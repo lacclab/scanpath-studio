@@ -7,9 +7,11 @@ import runpy
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, code_snippet, url_state
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.view_request import ViewRequest
+from scanpath_studio import api
+from scanpath_studio.figures import code_snippet
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.view_request import ViewRequest
+from scanpath_studio.ui import url_state
 
 _FIX = {
     "participant": "P",

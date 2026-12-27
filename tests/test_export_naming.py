@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio.export import (
+from scanpath_studio.figures.export import (
     DEFAULT_CAPTION_PATTERN,
     DEFAULT_PATH_PATTERN,
     DEFAULT_TITLE_PATTERN,
@@ -310,7 +310,7 @@ def _naming_panel():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.export_ui import render_export_options
+    from scanpath_studio.ui.export_ui import render_export_options
 
     combos = pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"]})
     render_export_options(st, combos, key_prefix="bulk")
@@ -339,7 +339,7 @@ def test_extract_portable_bundle_preserves_original_ids(tmp_path):
     import re
     import zipfile
 
-    from scanpath_studio.export import ExportRequest, bulk_export
+    from scanpath_studio.figures.export import ExportRequest, bulk_export
 
     readers = ["CON", "_CON", "LPT¹.txt", "run.", "run", "clock?"]
     combos = pd.DataFrame({"participant_id": readers, "trial_id": ["t"] * len(readers)})
@@ -397,7 +397,7 @@ def _real_bundle_panel():
     import pandas as pd
 
     from scanpath_studio import api
-    from scanpath_studio.export_ui import BundleSpec, ExportPool, render_bulk_export
+    from scanpath_studio.ui.export_ui import BundleSpec, ExportPool, render_bulk_export
 
     combos = pd.DataFrame({"participant_id": ["p1", "p2"], "trial_id": ["t1", "t2"]})
     demo = api.build_authored_scanpath("Cat")
@@ -432,7 +432,7 @@ def test_invalid_pattern_disables_build_and_preview_matches_real_html_and_table_
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import export_archive
+    from scanpath_studio.figures import export_archive
 
     if disk_download:
         monkeypatch.setattr(export_archive, "_SMALL_ZIP", 0)
@@ -487,7 +487,7 @@ def test_invalid_pattern_disables_build_and_preview_matches_real_html_and_table_
 def test_the_contents_preview_is_planned_once_per_choice(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import export_ui
+    from scanpath_studio.ui import export_ui
 
     planned = []
 
@@ -522,7 +522,7 @@ def test_a_replaced_disk_bundle_stays_downloadable_for_a_grace_period(monkeypatc
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import export_archive
+    from scanpath_studio.figures import export_archive
 
     timers = []
 
@@ -569,7 +569,7 @@ def test_rebuild_failure_replaces_the_previous_bundle_and_clears_on_success(
 ):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import export_ui
+    from scanpath_studio.ui import export_ui
 
     def fail(*args, **kwargs):
         raise OSError("No disk space")
@@ -601,7 +601,7 @@ def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import export
+    from scanpath_studio.figures import export
 
     calls = []
 

@@ -18,10 +18,14 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, example_study, persistence
-from scanpath_studio.aggregation import MEASURES
-from scanpath_studio.analysis_recipe import analysis_choices, build_analysis_recipe
-from scanpath_studio.constants import EXAMPLE_CHOICE, EXAMPLE_NAME
+from scanpath_studio import api, cli
+from scanpath_studio.analysis.aggregation import MEASURES
+from scanpath_studio.analysis.analysis_recipe import (
+    analysis_choices,
+    build_analysis_recipe,
+)
+from scanpath_studio.dataio import example_study, persistence
+from scanpath_studio.shared.constants import EXAMPLE_CHOICE, EXAMPLE_NAME
 
 PASSAGE, QUESTION = example_study.PASSAGE, example_study.QUESTION
 
@@ -147,7 +151,7 @@ class TestTheFiles:
     def test_its_measures_are_the_apps_own_on_its_fixations(self, shipped):
         """Every measure the Words table brings is what
         `compute_per_word_measures` gives on the shipped fixations."""
-        from scanpath_studio.measures import compute_per_word_measures
+        from scanpath_studio.analysis.measures import compute_per_word_measures
 
         keys = ["participant_id", "trial_id", "screen_id", "word_id"]
         layout = shipped.words.drop(columns=list(_MEASURES))
@@ -248,7 +252,7 @@ class TestADesignInAnyDataset:
     from any dataset that has them, as its own file holds them."""
 
     def test_a_numeric_condition_stays_numeric(self):
-        from scanpath_studio.synthetic import load_synthetic_data
+        from scanpath_studio.dataio.synthetic import load_synthetic_data
 
         words, fixations = load_synthetic_data()
         design = {"condition": 2, "reader_group": 1, "text_language": 7}
@@ -376,7 +380,7 @@ class TestTheMeasures:
         assert {key: row[key] for key in expected} == expected
 
     def test_the_app_reads_them_as_brought_measures(self):
-        from scanpath_studio.data_fields import READING_MEASURE_COLUMNS
+        from scanpath_studio.dataio.data_fields import READING_MEASURE_COLUMNS
 
         words = api.load_example_data(names="canonical").words
         brought = [column for column in READING_MEASURE_COLUMNS if column in words]
@@ -674,7 +678,7 @@ class TestTheCli:
 
 class TestTheApp:
     def test_the_link_token_opens_the_example(self):
-        from scanpath_studio import app, dataset_registry, url_state
+        from scanpath_studio.ui import app, dataset_registry, url_state
 
         # Share writes the token a link reads back, for A and for B.
         token = url_state.SHAREABLE_SOURCES[EXAMPLE_CHOICE]
@@ -704,8 +708,8 @@ class TestTheApp:
         nothing in it was recorded."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import export_ui
-        from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+        from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
+        from scanpath_studio.ui import export_ui
         from tests.conftest import APP_SCRIPT, SUBTAB_EXPORT, SUBTAB_KEY
 
         bulk: list[dict] = []
@@ -728,7 +732,7 @@ class TestTheApp:
         tables, listed as yours beside the built-in."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.synthetic import load_synthetic_data
+        from scanpath_studio.dataio.synthetic import load_synthetic_data
         from tests.conftest import APP_SCRIPT
 
         words, fixations = api.load_scanpath_data(
@@ -761,7 +765,7 @@ class TestTheApp:
         away from the name links and files know it by."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
         from tests.conftest import (
             APP_SCRIPT,
             editor_key,

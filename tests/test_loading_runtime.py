@@ -7,7 +7,8 @@ import threading
 
 import pytest
 
-from scanpath_studio import loading, progress
+from scanpath_studio.shared import progress
+from scanpath_studio.ui import loading
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -19,7 +20,7 @@ def _markdown(at) -> str:
 def _frozen_card_script():
     import streamlit as st
 
-    from scanpath_studio import loading
+    from scanpath_studio.ui import loading
 
     def on_cancel():
         st.session_state["cancelled"] = True
@@ -59,7 +60,7 @@ def test_a_revealed_card_shows_its_steps_and_a_working_cancel(monkeypatch):
 def _fast_card_script():
     import streamlit as st
 
-    from scanpath_studio import loading
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         slot = st.empty()
@@ -85,7 +86,7 @@ def test_a_fast_card_never_shows_and_leaves_nothing_behind(monkeypatch):
 def _leaky_script():
     import streamlit as st
 
-    from scanpath_studio import loading
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         card = loading.Card(st.empty(), key="leak", title="Never closed").open()
@@ -111,7 +112,8 @@ def test_run_scope_stops_every_timer_a_run_leaves_open(monkeypatch):
 
 
 def _cancelled_script():
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         raise progress.Cancelled("abandoned")
@@ -126,7 +128,8 @@ def _cancelled_mid_card_script():
     import streamlit as st
     from streamlit.runtime.scriptrunner import StopException
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     surfaced = None
     try:
@@ -161,7 +164,8 @@ def test_a_cancelled_run_ends_as_a_stopped_one_and_still_clears_its_card(
 def _cancelled_before_a_widget_script():
     import streamlit as st
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         if st.session_state.get("cancel_now"):
@@ -188,7 +192,7 @@ def _page_script():
 
     import streamlit as st
 
-    from scanpath_studio import loading
+    from scanpath_studio.ui import loading
 
     mode = st.session_state.get("page_mode", "slow")
     with loading.run_scope():
@@ -254,7 +258,8 @@ def _inherit_script():
 
     import streamlit as st
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     seen = []
     with loading.run_scope():
@@ -341,7 +346,7 @@ def test_a_seen_wait_is_carried_on_to_one_card_only(after_a_seen_wait):
 def _stopped_card_script():
     import streamlit as st
 
-    from scanpath_studio import loading
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         with loading.card(st.empty(), key="stopped", title="Stopping"):
@@ -365,7 +370,7 @@ def _timer_reveal_script():
 
     import streamlit as st
 
-    from scanpath_studio import loading
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         card = loading.Card(st.empty(), key="ticking", title="Ticking along").open()
@@ -408,7 +413,8 @@ def test_spinner_falls_through_to_streamlits_own_outside_a_card():
 def _task_script():
     import streamlit as st
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         with loading.card(
@@ -430,7 +436,7 @@ def test_a_card_activates_its_task_and_finishes_it_on_a_clean_exit():
 def _finished_card_script():
     import streamlit as st
 
-    from scanpath_studio import loading
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         with loading.card(st.empty(), key="gone", title="t", task_key=("k", "gone")):
@@ -450,7 +456,8 @@ def test_a_runs_task_leaves_the_registry_once_the_run_is_over():
 def _failing_card_script():
     import streamlit as st
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         try:
@@ -472,7 +479,8 @@ def test_a_failed_card_retires_its_explicit_task_so_a_later_run_does_not_join_it
 def _released_mid_load_script():
     import streamlit as st
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         page = loading.page(st.empty(), view="scanpath")
@@ -508,7 +516,8 @@ def _aborted_release_script():
     import streamlit as st
     from streamlit.runtime.scriptrunner import StopException
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     class _StoppedSlot:  # a stopped run: Streamlit raises instead of sending
         def empty(self):
@@ -539,7 +548,8 @@ def _waiting_card_script():
     import streamlit as st
     from streamlit.runtime.scriptrunner import add_script_run_ctx
 
-    from scanpath_studio import data, loading
+    from scanpath_studio.dataio import data
+    from scanpath_studio.ui import loading
 
     building, release = threading.Event(), threading.Event()
 
@@ -595,7 +605,8 @@ def test_a_gated_card_over_a_build_another_run_owns_shows(monkeypatch):
 def _timed_card_script():
     import streamlit as st
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         with loading.card(
@@ -622,7 +633,8 @@ def _gated_card_script():
 
     import streamlit as st
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         with loading.card(
@@ -663,7 +675,7 @@ def test_a_gated_card_shows_only_once_its_task_has_worked(monkeypatch, reports):
 def _failing_run_script():
     import streamlit as st
 
-    from scanpath_studio import loading
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         page = loading.page(st.empty(), view="scanpath")
@@ -683,7 +695,7 @@ def test_a_run_that_fails_retires_its_open_cards_tasks():
 def _stopped_run_script():
     import streamlit as st
 
-    from scanpath_studio import loading
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         page = loading.page(st.empty(), view="scanpath")
@@ -705,7 +717,8 @@ def test_a_stopped_run_leaves_its_open_cards_tasks_joinable():
 def _last_load_script():
     import streamlit as st
 
-    from scanpath_studio import loading, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import loading
 
     with loading.run_scope():
         page = loading.page(st.empty(), view="data")

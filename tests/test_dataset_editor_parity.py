@@ -15,7 +15,7 @@ import inspect
 
 import pytest
 
-from scanpath_studio import dataset_editor
+from scanpath_studio.ui import dataset_editor
 from tests.conftest import (
     APP_SCRIPT,
     find_keyed,
@@ -34,7 +34,7 @@ class TestTheStepRegistry:
     def test_the_first_three_parts_mirror_the_add_screens(self):
         """Naming it and editing its tables are the add screen's first
         two questions, and Recording setup is literally the same renderer."""
-        from scanpath_studio.wizard_shell import EDITOR_STEPS, STEPS_BY_ID
+        from scanpath_studio.ui.wizard_shell import EDITOR_STEPS, STEPS_BY_ID
 
         ids = [s.id for s in EDITOR_STEPS]
         assert ids[:3] == ["edit_name", "edit_data", "edit_setup"]
@@ -46,14 +46,14 @@ class TestTheStepRegistry:
         """`part_key` makes them container keys, a key may be used once per run,
         and the editor screen is built on every run — including while the add
         wizard is open."""
-        from scanpath_studio.wizard_shell import EDITOR_STEPS, STEPS, part_key
+        from scanpath_studio.ui.wizard_shell import EDITOR_STEPS, STEPS, part_key
 
         wizard = {part_key(s.id) for s in STEPS}
         editor = {part_key(s.id) for s in EDITOR_STEPS}
         assert not wizard & editor
 
     def test_numbering_closes_over_the_parts_that_render(self):
-        from scanpath_studio.wizard_shell import EDITOR_STEPS, numbered
+        from scanpath_studio.ui.wizard_shell import EDITOR_STEPS, numbered
 
         every = numbered(EDITOR_STEPS, {s.id for s in EDITOR_STEPS})
         assert [every[s.id].number for s in EDITOR_STEPS] == [1, 2, 3, 4, 5, 6]
@@ -66,7 +66,7 @@ class TestTheStepRegistry:
         assert "edit_stimulus" not in some
 
     def test_numbering_keeps_page_order_whatever_the_caller_asks_for(self):
-        from scanpath_studio.wizard_shell import EDITOR_STEPS, numbered
+        from scanpath_studio.ui.wizard_shell import EDITOR_STEPS, numbered
 
         out = numbered(EDITOR_STEPS, {"edit_preproc", "edit_data"})
         assert list(out) == ["edit_data", "edit_preproc"]
@@ -79,7 +79,7 @@ class TestThePartHeadline:
         hover-only, not a caption line under every part."""
         import streamlit as st
 
-        from scanpath_studio.wizard_shell import EDITOR_STEPS, part
+        from scanpath_studio.ui.wizard_shell import EDITOR_STEPS, part
 
         st.session_state.clear()
         step = next(s for s in EDITOR_STEPS if s.id == "edit_identity")
@@ -101,7 +101,7 @@ class TestThePartHeadline:
     def test_the_add_screens_own_parts_stay_plain(self):
         """`note` is opt-in: "Dataset name" needs no explanation, and a dotted
         underline under a self-evident title is noise."""
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
         at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
@@ -114,7 +114,7 @@ class TestThePartHeadline:
     def test_the_hover_carrier_is_styled_inside_a_part(self):
         """`.sps-fhelp` only gets its dotted-underline cue in the contexts named
         in `styles.py`; a part has to be one of them."""
-        from scanpath_studio.styles import get_app_css
+        from scanpath_studio.ui.styles import get_app_css
 
         assert ".sps-wiz-part .sps-fhelp" in get_app_css()
 
@@ -218,7 +218,7 @@ class TestTheRehostedRenderer:
     def test_the_setup_host_is_optional(self):
         """Every other call site wants it inline, heading and all — only the
         editor passes a host."""
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             _render_remap_editor,
             _render_setup_provenance_note,
             render_column_mapping_section,
@@ -259,10 +259,10 @@ def _provenance_note_app():
     """The recording-setup note for a known setup, inline or in a host."""
     import streamlit as st
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+    from scanpath_studio.ui.dataset_editor import (
         _render_setup_provenance_note,
     )
-    from scanpath_studio.experimental_setup import SetupSnapshot
 
     st.session_state["_wizard_setup_snapshot"] = SetupSnapshot().to_dict()
     if st.session_state.get("hosted"):
@@ -275,7 +275,7 @@ def _no_mapping_app():
     """The editor's mapping section for a source with no mapping to show."""
     import streamlit as st
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.dataset_editor import (
         render_column_mapping_section,
     )
 
@@ -292,7 +292,8 @@ class TestNoNumberedPartIsLeftEmpty:
         """`active_setup_snapshot()` is None for a source that claims no screen
         (the synthetic trial)."""
         monkeypatch.setattr(
-            "scanpath_studio.dataset_setup.active_setup_snapshot", lambda *a, **k: None
+            "scanpath_studio.ui.dataset_setup.active_setup_snapshot",
+            lambda *a, **k: None,
         )
         captions: list[str] = []
 
@@ -307,10 +308,11 @@ class TestNoNumberedPartIsLeftEmpty:
     def test_inline_it_stays_silent(self, monkeypatch):
         """Without a host there is no headline to strand, and the note says
         nothing rather than invent a monitor."""
-        from scanpath_studio import tabs
+        from scanpath_studio.ui import tabs
 
         monkeypatch.setattr(
-            "scanpath_studio.dataset_setup.active_setup_snapshot", lambda *a, **k: None
+            "scanpath_studio.ui.dataset_setup.active_setup_snapshot",
+            lambda *a, **k: None,
         )
         written: list[str] = []
         monkeypatch.setattr(

@@ -11,10 +11,11 @@ import pytest
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, export
-from scanpath_studio import code_snippet as cs
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
+from scanpath_studio import api
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures import export
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.ui.url_state import PLOT_CONFIG_SCHEMA
 
 
 def _frames():
@@ -135,7 +136,7 @@ def _restore_bundle():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.url_state import (
+    from scanpath_studio.ui.url_state import (
         _restore_plot_config,
         apply_pending_preprocessing,
     )

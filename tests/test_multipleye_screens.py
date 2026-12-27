@@ -32,7 +32,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, datasets
+from scanpath_studio import api
+from scanpath_studio.dataio import datasets
 from tests.multipleye_fixtures import MONITOR, write_screen_config
 
 # --- The synthetic corpus ----------------------------------------------------
@@ -288,7 +289,7 @@ def test_a_stimulus_is_one_trial_with_its_pages_as_screens(screens_root):
     assert set(page_2["text"]) == {"CC", "DD"}
     assert sorted(page_1["x"]) == sorted(page_2["x"])
     # The presentation monitor rides along, so a screen reports its real canvas.
-    from scanpath_studio.multipart import screen_canvas_size
+    from scanpath_studio.dataio.multipart import screen_canvas_size
 
     reader_fix = fixations[
         (fixations["participant_id"] == READER_A) & (fixations["screen_id"] == "page_1")
@@ -431,7 +432,7 @@ def test_a_reader_who_skipped_a_page_gets_no_screen_for_it(screens_root):
 
     import warnings
 
-    from scanpath_studio.multipart import validate_matching_parts
+    from scanpath_studio.dataio.multipart import validate_matching_parts
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # a screen with boxes and no fixations warns
@@ -445,7 +446,7 @@ def test_uploads_without_a_versions_file_yield_reading_screens_only(
     screens_root, caplog
 ):
     """The layout is reader-specific, so it is never guessed — only skipped."""
-    from scanpath_studio.data import read_tables
+    from scanpath_studio.dataio.data import read_tables
 
     fixation_files = sorted(str(p) for p in (screens_root / "fixations").rglob("*.csv"))
     aoi_files = [
@@ -455,7 +456,7 @@ def test_uploads_without_a_versions_file_yield_reading_screens_only(
     fix_df = read_tables(fixation_files)
     aoi_df = read_tables(aoi_files)
 
-    with caplog.at_level(logging.WARNING, logger="scanpath_studio.datasets"):
+    with caplog.at_level(logging.WARNING, logger="scanpath_studio.dataio.datasets"):
         words, fixations = datasets.load_multipleye_uploads(
             fix_df, aoi_df, names="canonical"
         )

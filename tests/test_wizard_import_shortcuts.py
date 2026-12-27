@@ -11,9 +11,9 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import app, uploads
-from scanpath_studio.data import words_with_several_boxes
-from scanpath_studio.wizard import (
+from scanpath_studio.dataio.data import words_with_several_boxes
+from scanpath_studio.ui import app, uploads
+from scanpath_studio.ui.wizard import (
     _derived_id_proposals,
     case_only_matches,
     merge_boxes_hint,
@@ -39,8 +39,8 @@ AppTest = streamlit_testing.AppTest
 def test_filename_pattern_suggests_a_repair_and_keeps_the_diagnostic(pattern, repair):
     import re
 
-    from scanpath_studio.icons import md_literal
-    from scanpath_studio.wizard import _pattern_error
+    from scanpath_studio.shared.icons import md_literal
+    from scanpath_studio.ui.wizard import _pattern_error
 
     with pytest.raises(re.error) as failure:
         re.compile(pattern)
@@ -211,7 +211,7 @@ def _case_hints(at: AppTest) -> list[str]:
 
 
 def test_hidden_filename_fields_and_all_lines_survive_a_setup_round_trip(monkeypatch):
-    from scanpath_studio import wizard
+    from scanpath_studio.ui import wizard
 
     _named_tables(monkeypatch, stimulus="alpha")
     at = _run(_wizard())
@@ -262,7 +262,7 @@ class TestApplyMapsDerivedIds:
     def test_a_field_marked_touched_by_the_browser_still_fills(self, monkeypatch):
         """In a browser, a change of columns re-checks the mapping and the empty
         Trial ID pickers echo back as touched, though nobody picked anything."""
-        from scanpath_studio.mapping_ui import TOUCHED_FIELDS_KEY
+        from scanpath_studio.ui.mapping_ui import TOUCHED_FIELDS_KEY
 
         _named_tables(monkeypatch, stimulus="alpha")
         at = _run(_wizard())
@@ -329,7 +329,7 @@ def _setup_file_app():
     """Save the add screen's setup, then apply ``_config`` from a file."""
     import streamlit as st
 
-    from scanpath_studio import wizard
+    from scanpath_studio.ui import wizard
 
     if "_saved" not in st.session_state:
         st.session_state["wizard_aggregate_char_boxes"] = True
@@ -372,7 +372,7 @@ class TestASetupFileCarriesTheMerge:
         assert at.session_state["wizard_aggregate_char_boxes"] is True
 
     def test_steps_that_are_not_a_list_are_skipped(self):
-        from scanpath_studio.wizard import _clean_setup_config
+        from scanpath_studio.ui.wizard import _clean_setup_config
 
         assert "steps" not in _clean_setup_config({"steps": "aggregate_char_boxes"})
 
@@ -381,7 +381,7 @@ def _copy_merged_dataset_app():
     """*Start from → A dataset you added*, from one added with the merge."""
     import streamlit as st
 
-    from scanpath_studio import wizard
+    from scanpath_studio.ui import wizard
 
     st.session_state["_datasets"] = {
         "Characters": {
@@ -396,7 +396,7 @@ def _editor_setup_file_app():
     """✏️ Edit dataset's setup file for a dataset added with the merge."""
     import streamlit as st
 
-    from scanpath_studio import dataset_editor
+    from scanpath_studio.ui import dataset_editor
 
     st.session_state["_datasets"] = {
         "Characters": {

@@ -15,7 +15,9 @@ import warnings
 import pandas as pd
 import pytest
 
-from scanpath_studio import aggregation, api, data, measures
+from scanpath_studio import api
+from scanpath_studio.analysis import aggregation, measures
+from scanpath_studio.dataio import data
 
 #: Two glyph-tight boxes: "word" (4 letters, 10 px each) and "hi" (2 letters).
 WORDS = pd.DataFrame(

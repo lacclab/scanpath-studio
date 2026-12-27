@@ -10,16 +10,16 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.analysis_pool import pool_count_text
-from scanpath_studio.icons import md_literal
-from scanpath_studio.trial_filters import (
+from scanpath_studio.dataio.trial_filters import (
     Annotation,
     Membership,
     Participants,
     Range,
     TrialFilters,
 )
-from scanpath_studio.trial_filters_ui import describe_filter_keys, format_filter_item
+from scanpath_studio.shared.icons import md_literal
+from scanpath_studio.ui.analysis_pool import pool_count_text
+from scanpath_studio.ui.trial_filters_ui import describe_filter_keys, format_filter_item
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -202,7 +202,7 @@ def _eye_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.trial_filters_ui import (
+    from scanpath_studio.ui.trial_filters_ui import (
         apply_eye_choice,
         clear_trial_filters,
         render_eye_choice,

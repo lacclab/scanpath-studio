@@ -11,7 +11,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import metadata as md
+from scanpath_studio.dataio import metadata as md
 from tests.conftest import editor_key, is_restored
 
 
@@ -379,7 +379,7 @@ class TestTheAppSurfaces:
         selections land on fields that exist."""
         import json
 
-        from scanpath_studio import url_state
+        from scanpath_studio.ui import url_state
 
         at, readers = self._booted()
         _attach(at, readers, ["Hebrew"] * len(readers))
@@ -429,7 +429,7 @@ class TestARestoredTableSurvivesTheDataPage:
         return at
 
     def test_a_restored_table_stays_attached(self):
-        from scanpath_studio.constants import VIEW_SCANPATH
+        from scanpath_studio.shared.constants import VIEW_SCANPATH
         from tests.conftest import pin_view
 
         at = self._booted_with(restored=True)
@@ -539,14 +539,14 @@ class TestAnImpossibleNarrowingEmptiesThePool:
         return words, fixations
 
     def test_none_means_no_constraint(self):
-        from scanpath_studio.data import filter_trials
+        from scanpath_studio.dataio.data import filter_trials
 
         words, fixations = self._frames()
         w, f = filter_trials(words, fixations, participants=None)
         assert len(w) == 2 and len(f) == 2
 
     def test_empty_means_nobody(self):
-        from scanpath_studio.data import filter_trials
+        from scanpath_studio.dataio.data import filter_trials
 
         words, fixations = self._frames()
         w, f = filter_trials(words, fixations, participants=[])
@@ -618,7 +618,8 @@ class TestCorpusGroupingByAReaderAttribute:
         )
 
     def test_a_metadata_group_becomes_a_participant_spec(self, monkeypatch):
-        from scanpath_studio import aggregation, corpus_tab
+        from scanpath_studio.analysis import aggregation
+        from scanpath_studio.ui import corpus_tab
 
         attached = self._attached()
         monkeypatch.setattr(md, "active", _participants_only(attached))
@@ -636,7 +637,8 @@ class TestCorpusGroupingByAReaderAttribute:
 
     def test_a_group_matching_nobody_selects_nothing(self, monkeypatch):
         """An unmatched field must never widen the cohort to everyone."""
-        from scanpath_studio import aggregation, corpus_tab
+        from scanpath_studio.analysis import aggregation
+        from scanpath_studio.ui import corpus_tab
 
         attached = self._attached()
         monkeypatch.setattr(md, "active", _participants_only(attached))
@@ -646,7 +648,7 @@ class TestCorpusGroupingByAReaderAttribute:
         assert aggregation.apply_group(frame, spec).empty
 
     def test_a_real_column_is_untouched_by_the_translation(self, monkeypatch):
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         monkeypatch.setattr(md, "active", _participants_only(self._attached()))
         assert corpus_tab._group_spec("difficulty_level", ["Adv"]) == {
@@ -657,7 +659,7 @@ class TestCorpusGroupingByAReaderAttribute:
     def test_the_picker_marks_where_a_field_came_from(self, monkeypatch):
         """A trial condition and a reader attribute answer different questions;
         a picker that hid the difference would invite the wrong one."""
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         monkeypatch.setattr(md, "active", _participants_only(self._attached()))
         assert corpus_tab._metadata_group_fields() == ["meta:native_language"]
@@ -665,7 +667,7 @@ class TestCorpusGroupingByAReaderAttribute:
 
     def test_a_single_valued_field_is_not_offered(self, monkeypatch):
         """Nothing to split — and a one-group comparison is not a comparison."""
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         monkeypatch.setattr(
             md,
@@ -678,7 +680,7 @@ class TestCorpusGroupingByAReaderAttribute:
         """Neither frame carries the column, so the value picker has to read the
         attached table — and only the *loaded* readers' values (`joined_frame`),
         or it would offer a group that can only ever be empty."""
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         ids = ["p1", "p2", "p3"]
         frame = pd.DataFrame(
@@ -744,7 +746,8 @@ class TestCorpusGroupingByTrialAndTextAttributes:
         )
 
     def test_a_trial_field_becomes_every_reading_of_that_trial(self, monkeypatch):
-        from scanpath_studio import aggregation, corpus_tab
+        from scanpath_studio.analysis import aggregation
+        from scanpath_studio.ui import corpus_tab
 
         self._attach(monkeypatch, trials=self._trials())
         spec = corpus_tab._group_spec(
@@ -757,7 +760,8 @@ class TestCorpusGroupingByTrialAndTextAttributes:
 
     def test_a_reader_paired_trial_table_keeps_to_its_reading(self, monkeypatch):
         """A participant and trial together describe one reading."""
-        from scanpath_studio import aggregation, corpus_tab
+        from scanpath_studio.analysis import aggregation
+        from scanpath_studio.ui import corpus_tab
 
         frame = pd.DataFrame(
             {
@@ -780,7 +784,8 @@ class TestCorpusGroupingByTrialAndTextAttributes:
         assert selected["duration_ms"].tolist() == [1.0, 4.0]
 
     def test_a_text_field_becomes_text_ids_on_the_by_text_column(self, monkeypatch):
-        from scanpath_studio import aggregation, corpus_tab
+        from scanpath_studio.analysis import aggregation
+        from scanpath_studio.ui import corpus_tab
 
         self._attach(monkeypatch, texts=self._texts())
         spec = corpus_tab._group_spec("textmeta:genre", ["fiction"], self.FIX, self.FIX)
@@ -794,7 +799,8 @@ class TestCorpusGroupingByTrialAndTextAttributes:
         assert corpus_tab._group_text_column(uniq, uniq) == "unique_text_id"
 
     def test_an_unmatched_or_detached_field_selects_nothing(self, monkeypatch):
-        from scanpath_studio import aggregation, corpus_tab
+        from scanpath_studio.analysis import aggregation
+        from scanpath_studio.ui import corpus_tab
 
         self._attach(monkeypatch, trials=self._trials(), texts=self._texts())
         for col in ("trialmeta:qa_condition", "textmeta:genre"):
@@ -807,7 +813,8 @@ class TestCorpusGroupingByTrialAndTextAttributes:
 
     def test_it_combines_with_a_reader_field_and_a_frame_column(self, monkeypatch):
         """A filter set ANDs its constraints, whichever table each came from."""
-        from scanpath_studio import aggregation, corpus_tab
+        from scanpath_studio.analysis import aggregation
+        from scanpath_studio.ui import corpus_tab
 
         readers = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "p2"], "l1": ["Hebrew", "English"]}),
@@ -840,7 +847,7 @@ class TestCorpusGroupingByTrialAndTextAttributes:
         assert aggregation.apply_group(self.FIX, spec).empty
 
     def test_the_picker_offers_every_grain_and_marks_each(self, monkeypatch):
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         readers = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "p2"], "l1": ["Hebrew", "English"]}),
@@ -872,7 +879,7 @@ class TestCorpusGroupingByTrialAndTextAttributes:
     def test_a_trial_cohort_needs_no_resolving(self):
         """Its readings are the reading key every table carries, so the
         per-reading resolution leaves it as it is and nothing is missing."""
-        from scanpath_studio import aggregation
+        from scanpath_studio.analysis import aggregation
 
         pairs = {("participant_id", "trial_id"): [("p1", "t1")]}
         resolved = aggregation.resolve_group_spec(pairs, self.FIX, self.FIX)
@@ -895,13 +902,13 @@ class TestTheExportOptOut:
         )
 
     def test_none_ships_every_field(self):
-        from scanpath_studio.export import _selected_metadata
+        from scanpath_studio.figures.export import _selected_metadata
 
         frame = self._frame()
         assert _selected_metadata(frame, None, md.Grain.PARTICIPANT) is frame
 
     def test_a_selection_keeps_the_id_and_those_fields_only(self):
-        from scanpath_studio.export import _selected_metadata
+        from scanpath_studio.figures.export import _selected_metadata
 
         out = _selected_metadata(
             self._frame(), ("native_language",), md.Grain.PARTICIPANT
@@ -911,13 +918,13 @@ class TestTheExportOptOut:
     def test_clearing_every_field_leaves_the_table_out(self):
         """Not "ship a bare list of reader ids" — that is the one thing an
         opt-out must not do."""
-        from scanpath_studio.export import _selected_metadata
+        from scanpath_studio.figures.export import _selected_metadata
 
         assert _selected_metadata(self._frame(), (), md.Grain.PARTICIPANT) is None
 
     def test_an_unknown_field_name_is_ignored_not_an_error(self):
         """A saved selection can outlive the table it named."""
-        from scanpath_studio.export import _selected_metadata
+        from scanpath_studio.figures.export import _selected_metadata
 
         out = _selected_metadata(
             self._frame(), ("age", "shoe_size"), md.Grain.PARTICIPANT
@@ -929,7 +936,11 @@ class TestTheExportOptOut:
         import zipfile
 
         from scanpath_studio import api
-        from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
+        from scanpath_studio.figures.export import (
+            ExportOptions,
+            ExportRequest,
+            bulk_export,
+        )
 
         words, fixations = api.load_sample_data(names="canonical")[:2]
         combos = (
@@ -999,7 +1010,7 @@ class TestGroupingEndToEnd:
     def test_a_reader_attribute_appears_in_the_group_field_picker(self):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.constants import VIEW_CORPUS
+        from scanpath_studio.shared.constants import VIEW_CORPUS
         from tests.conftest import APP_SCRIPT, pin_view
 
         at = AppTest.from_file(APP_SCRIPT)
@@ -1046,7 +1057,7 @@ class TestGroupingEndToEnd:
         from streamlit.testing.v1 import AppTest
 
         from scanpath_studio import api
-        from scanpath_studio.constants import VIEW_CORPUS
+        from scanpath_studio.shared.constants import VIEW_CORPUS
         from tests.conftest import APP_SCRIPT, pin_view
 
         _words, fixations = api.load_sample_data(names="canonical")
@@ -1104,7 +1115,7 @@ class TestTheWizardStep:
 
     @staticmethod
     def _uploaded(monkeypatch):
-        from scanpath_studio import uploads
+        from scanpath_studio.ui import uploads
 
         words = pd.DataFrame(
             {
@@ -1144,7 +1155,7 @@ class TestTheWizardStep:
     def test_the_step_renders_the_attach_panel(self, monkeypatch):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app, wizard_shell
+        from scanpath_studio.ui import app, wizard_shell
         from tests.conftest import APP_SCRIPT
 
         self._uploaded(monkeypatch)
@@ -1184,7 +1195,7 @@ class TestTheWizardStep:
         so this is a crash test, not a cosmetic one."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
         from tests.conftest import (
             APP_SCRIPT,
             answer_setup_step,
@@ -1380,7 +1391,7 @@ class TestTablesBelongToADataset:
         assert md.active(md.Grain.PARTICIPANT).source_name == "a.csv"
         assert md.active(md.Grain.PARTICIPANT, "cmp").source_name == "b.csv"
         assert md.active(md.Grain.TRIAL, "cmp") is None
-        from scanpath_studio.session_keys import SAME_DATASET
+        from scanpath_studio.shared.session_keys import SAME_DATASET
 
         session["cmp_dataset"] = SAME_DATASET
         assert md.active(md.Grain.PARTICIPANT, "cmp").source_name == "a.csv"
@@ -1390,7 +1401,7 @@ class TestTablesBelongToADataset:
         a field only B's dataset has survives a run without B's popover."""
         import streamlit as st
 
-        from scanpath_studio.trial_filters_ui import metadata_fields
+        from scanpath_studio.ui.trial_filters_ui import metadata_fields
 
         session = {}
         md.activate_dataset(session, "B")

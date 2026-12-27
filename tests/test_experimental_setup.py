@@ -14,7 +14,7 @@ import math
 
 import pytest
 
-from scanpath_studio.experimental_setup import (
+from scanpath_studio.dataio.experimental_setup import (
     Provenance,
     SetupSnapshot,
     dpi_from_width,

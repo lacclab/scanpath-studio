@@ -20,10 +20,12 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, plots, rail_settings, tabs
-from scanpath_studio import code_snippet as cs
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.plots import _image_to_data_uri, png_pixel_size
+from scanpath_studio import api, cli
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures import plots, rail_settings
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.plots import _image_to_data_uri, png_pixel_size
+from scanpath_studio.ui import tabs
 from tests.conftest import APP_SCRIPT, editor_key
 
 #: Two demo readings of different texts — so of different pages.
@@ -490,8 +492,8 @@ def every_page(tmp_path: Path) -> Path:
 
 def _share_code_panel():
     """The Share subtab's code block, for the bundled demo."""
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _render_code_snippet_body
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _render_code_snippet_body
 
     _render_code_snippet_body(DEMO_CHOICE)
 
@@ -516,7 +518,7 @@ class TestShareCode:
         assert "background_image=" in code
 
     def test_a_folders_page_comes_with_the_folder(self, every_page):
-        from scanpath_studio.constants import (
+        from scanpath_studio.shared.constants import (
             DATASET_STIMULUS_IMAGES_KEY,
             DEFAULT_STIMULUS_IMAGE_PATTERN,
             DEMO_CHOICE,

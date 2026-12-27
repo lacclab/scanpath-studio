@@ -11,8 +11,8 @@ from __future__ import annotations
 import pandas as pd
 
 from scanpath_studio import api
-from scanpath_studio import metadata as md
-from scanpath_studio.data import (
+from scanpath_studio.dataio import metadata as md
+from scanpath_studio.dataio.data import (
     compose_id,
     mapping_value_preview,
     trial_id_series,

@@ -12,10 +12,10 @@ import pytest
 from PIL import Image
 
 from scanpath_studio import __release__
-from scanpath_studio.citation import FORMATS, cite, file_metadata
-from scanpath_studio.constants import CITATION
-from scanpath_studio.corpora import CITATIONS
-from scanpath_studio.file_citation import stamp
+from scanpath_studio.dataio.corpora import CITATIONS
+from scanpath_studio.figures.file_citation import stamp
+from scanpath_studio.shared.citation import FORMATS, cite, file_metadata
+from scanpath_studio.shared.constants import CITATION
 
 DOI = CITATION["doi"]
 
@@ -225,8 +225,8 @@ if (note.textContent) throw new Error(note.textContent);
 def _browser_save(tmp_path, fmt: str, image: str) -> bytes:
     import base64
 
-    from scanpath_studio import tabs
-    from scanpath_studio.file_citation import png_text_chunks, svg_metadata
+    from scanpath_studio.figures.file_citation import png_text_chunks, svg_metadata
+    from scanpath_studio.ui import tabs
 
     module = tmp_path / "component.mjs"
     module.write_text(tabs._IMAGE_DOWNLOAD_JS, encoding="utf-8")
@@ -284,7 +284,7 @@ def test_the_browser_svg_carries_the_citation(tmp_path):
 
 def test_save_figure_stamps_every_format(tmp_path, figure):
     from scanpath_studio import api
-    from scanpath_studio.animation_export import chrome_available
+    from scanpath_studio.figures.animation_export import chrome_available
 
     html = api.save_figure(figure, tmp_path / "f.html").read_text(encoding="utf-8")
     assert '<meta name="generator"' in html
@@ -317,7 +317,7 @@ def test_save_figure_stamps_every_format(tmp_path, figure):
     ],
 )
 def test_citation_key_names_the_public_corpus(source, corpus):
-    from scanpath_studio.corpora import citation_key
+    from scanpath_studio.dataio.corpora import citation_key
 
     assert citation_key(source) == corpus
 
@@ -327,8 +327,8 @@ def test_an_upload_named_as_the_sample_data_is_not_cited_as_onestop(name):
     """The Cite button cites the sample data's corpus by the picker's token,
     so a dataset of the user's that holds the sample data's shown name is
     their own, with nothing to cite until they give it a reference."""
-    from scanpath_studio import dataset_credit
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.dataio import dataset_credit
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     state = {"data_source_choice": name, "_datasets": {name: {}}}
     assert dataset_credit.references(state) == []
@@ -342,7 +342,7 @@ def test_an_upload_named_as_the_sample_data_is_not_cited_as_onestop(name):
 def _cite_button_app():
     import streamlit as st
 
-    from scanpath_studio.cite_button import render_cite_button
+    from scanpath_studio.ui.cite_button import render_cite_button
 
     render_cite_button(st, key="t")
 

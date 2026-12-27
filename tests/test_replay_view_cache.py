@@ -17,7 +17,8 @@ import re
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots, tabs
+from scanpath_studio.figures import plots
+from scanpath_studio.ui import tabs
 from tests.conftest import page_shows
 
 

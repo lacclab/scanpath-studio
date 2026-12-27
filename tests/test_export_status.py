@@ -12,15 +12,15 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio import animation_export, export
-from scanpath_studio.export import ExportOptions
-from scanpath_studio.export_status import (
+from scanpath_studio.figures import animation_export, export
+from scanpath_studio.figures.export import ExportOptions
+from scanpath_studio.figures.export_status import (
     ExportStage,
     ExportStatus,
     emit_status,
     export_signature,
 )
-from scanpath_studio.file_citation import png_text_chunks, svg_metadata
+from scanpath_studio.figures.file_citation import png_text_chunks, svg_metadata
 
 
 def _figure(value: int = 1) -> go.Figure:
@@ -348,7 +348,7 @@ def test_bulk_status_includes_invisible_zip_finalization():
 def _static_export_app():
     import plotly.graph_objects as go
 
-    from scanpath_studio.tabs import _render_save_plot_button
+    from scanpath_studio.ui.tabs import _render_save_plot_button
 
     fig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))
     fig.update_layout(width=640, height=480)
@@ -367,7 +367,7 @@ def _download_buttons(at):
 
 def _record_image_downloads(monkeypatch) -> list[dict]:
     """Stand in for the browser-side image button, keeping what it was given."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     calls: list[dict] = []
 
@@ -388,7 +388,7 @@ def _static_export_run(fmt: str):
 @pytest.mark.parametrize(("fmt", "scale"), [("PNG", 3), ("SVG", 1)])
 def test_png_and_svg_are_saved_by_the_browser(monkeypatch, fmt, scale):
     """Drawn from the plot on screen — no server render, no Chrome needed."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     def must_not_render(*args, **kwargs):
         raise AssertionError("the figure rendered on the server")
@@ -425,7 +425,7 @@ def test_png_and_svg_are_saved_by_the_browser(monkeypatch, fmt, scale):
 )
 def test_self_contained_html_is_asked_only_for_html(monkeypatch, fmt, shown):
     """The *Self-contained HTML* checkbox sits under the format, only for HTML."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     _record_image_downloads(monkeypatch)
     monkeypatch.setattr(tabs, "chrome_available", lambda: True)
@@ -449,7 +449,7 @@ def test_the_browser_image_button_mounts():
 
 def test_pdf_downloads_in_one_click(monkeypatch):
     """One download button, no Render step, and nothing renders per rerun."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     def must_not_render(*args, **kwargs):
         raise AssertionError("the figure rendered during a script run")
@@ -472,7 +472,7 @@ def test_pdf_downloads_in_one_click(monkeypatch):
 def _true_scale_chart_app():
     import plotly.graph_objects as go
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     fig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))
     fig.update_layout(width=640, height=480)
@@ -485,7 +485,7 @@ def test_the_plot_camera_saves_the_export_png(monkeypatch):
     import re
 
     AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     embedded: list[str] = []
     monkeypatch.setattr(
@@ -510,7 +510,7 @@ def test_the_plot_camera_saves_the_export_png(monkeypatch):
 def _unnamed_true_scale_chart_app():
     import plotly.graph_objects as go
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     fig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))
     fig.update_layout(width=640, height=480)
@@ -523,7 +523,7 @@ def test_an_unnamed_chart_keeps_plotlys_file_name(monkeypatch):
     import re
 
     AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     embedded: list[str] = []
     monkeypatch.setattr(
@@ -546,7 +546,7 @@ def test_an_unnamed_chart_keeps_plotlys_file_name(monkeypatch):
     ("fmt", "scale"), [("PNG", 3), ("SVG", 1), ("PDF", 1)], ids=["png", "svg", "pdf"]
 )
 def test_static_download_data_renders_on_call(monkeypatch, fmt, scale):
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     calls = []
 
@@ -565,7 +565,7 @@ def test_static_download_data_renders_on_call(monkeypatch, fmt, scale):
 
 
 def test_static_formats_keep_a_choice_and_restore_it(monkeypatch):
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     monkeypatch.setattr(tabs, "chrome_available", lambda: True)
     at = _static_export_run("SVG")
@@ -590,7 +590,7 @@ def test_tiff_captures_print_size_and_citation_for_the_download(
 ):
     from PIL import Image
 
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     calls = []
 
@@ -623,7 +623,7 @@ def test_tiff_captures_print_size_and_citation_for_the_download(
 
 
 def test_html_download_data_is_a_standalone_page():
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     html = tabs._figure_download_data(
         _figure(), "HTML", canvas_width=640, canvas_height=480
@@ -633,7 +633,7 @@ def test_html_download_data_is_a_standalone_page():
 
 
 def test_self_contained_html_embeds_the_library_and_requests_no_host():
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     html = tabs._figure_download_data(
         _figure(), "HTML", canvas_width=640, canvas_height=480, self_contained=True
@@ -646,7 +646,7 @@ def test_self_contained_html_embeds_the_library_and_requests_no_host():
 
 @pytest.mark.parametrize("fmt", ["PDF", "TIFF"])
 def test_without_a_browser_warns_once_and_disables_download(monkeypatch, fmt):
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     monkeypatch.setattr(tabs, "chrome_available", lambda: False)
     at = _static_export_run(fmt)
@@ -661,7 +661,7 @@ def test_without_a_browser_warns_once_and_disables_download(monkeypatch, fmt):
 def _animation_export_app():
     import plotly.graph_objects as go
 
-    from scanpath_studio.tabs import _render_animation_export, _ReplayView
+    from scanpath_studio.ui.tabs import _render_animation_export, _ReplayView
 
     fig = go.Figure(
         go.Scatter(x=[0, 1], y=[0, 1]),
@@ -676,7 +676,7 @@ def _animation_export_app():
 def _animation_clip_app():
     import plotly.graph_objects as go
 
-    from scanpath_studio.tabs import _render_animation_export, _ReplayView
+    from scanpath_studio.ui.tabs import _render_animation_export, _ReplayView
 
     # Three frames whose clock says the replay lasts 10 s of reading at ×2 —
     # what `make_scanpath_animation` stamps.
@@ -705,7 +705,7 @@ def _unloaded_replay_export_app():
 
     import plotly.graph_objects as go
 
-    from scanpath_studio.tabs import _render_animation_export, _ReplayView
+    from scanpath_studio.ui.tabs import _render_animation_export, _ReplayView
 
     fig = go.Figure(
         go.Scatter(x=[0, 1], y=[0, 1]),
@@ -743,7 +743,7 @@ def test_the_export_panel_does_not_load_the_replay_on_a_rerun(monkeypatch, fmt):
     # works from the cached view — frame count, clip length, size, signature —
     # and loads the figure only on a click that exports it.
     AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     monkeypatch.setattr(tabs, "chrome_available", lambda: True)
     at = AppTest.from_function(_unloaded_replay_export_app)
@@ -761,7 +761,7 @@ def test_the_clip_lasts_what_the_figures_own_replay_does(monkeypatch):
     # on its own, from fixations the builder's Hide flags had not dropped yet,
     # would let a clip outlast the replay it was made from.
     AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     monkeypatch.setattr(tabs, "chrome_available", lambda: True)
     at = AppTest.from_function(_animation_clip_app)
@@ -774,7 +774,7 @@ def test_the_clip_lasts_what_the_figures_own_replay_does(monkeypatch):
 
 def test_animation_html_is_built_on_click_not_per_rerun(monkeypatch):
     AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     def must_not_serialize(fig):
         raise AssertionError("the animation HTML was built during a script run")
@@ -788,7 +788,7 @@ def test_animation_html_is_built_on_click_not_per_rerun(monkeypatch):
 
 
 def test_animation_html_carries_the_replay_player():
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     fig = go.Figure(
         go.Scatter(x=[0, 1], y=[0, 1]),

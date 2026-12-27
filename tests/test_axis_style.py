@@ -5,7 +5,7 @@ from __future__ import annotations
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio.axis_style import (
+from scanpath_studio.figures.axis_style import (
     ABOVE_TITLE_NAME,
     AxisText,
     style_axes,

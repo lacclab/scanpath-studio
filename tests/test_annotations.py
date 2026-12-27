@@ -7,9 +7,8 @@ import json
 import pandas as pd
 import pytest
 
-import scanpath_studio.annotations as annotations_mod
-from scanpath_studio import annotations_ui
-from scanpath_studio.annotations import (
+import scanpath_studio.dataio.annotations as annotations_mod
+from scanpath_studio.dataio.annotations import (
     deserialize,
     is_empty_entry,
     records_to_store,
@@ -17,6 +16,7 @@ from scanpath_studio.annotations import (
     serialize,
     store_to_records,
 )
+from scanpath_studio.ui import annotations_ui
 
 
 @pytest.mark.parametrize("mode", ["essentials", "full"])
@@ -24,7 +24,7 @@ def test_empty_annotations_only_explains_the_route_when_the_button_is_hidden(mod
     from streamlit.testing.v1 import AppTest
 
     def app():
-        from scanpath_studio.annotations_ui import render_dataset_annotations
+        from scanpath_studio.ui.annotations_ui import render_dataset_annotations
 
         render_dataset_annotations([], dataset_name="Study")
 
@@ -320,7 +320,7 @@ class TestPerDatasetStore:
         assert session[annotations_mod.OWNER_KEY] == "A"
 
     def test_pending_token_matches_metadata(self):
-        from scanpath_studio import metadata
+        from scanpath_studio.dataio import metadata
 
         assert annotations_mod.PENDING_DATASET == metadata.PENDING_DATASET
 
@@ -336,7 +336,7 @@ class TestPerDatasetStore:
     def test_compare_b_reads_its_own_datasets_store(self, monkeypatch):
         """Compare's B filters (the ``cmp`` prefix) narrow by B's dataset."""
 
-        from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+        from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
 
         session: dict = {}
         annotations_mod.activate_dataset(session, "B")
@@ -357,14 +357,15 @@ class TestPerDatasetStore:
             )
             == []
         )
-        from scanpath_studio.session_keys import SAME_DATASET
+        from scanpath_studio.shared.session_keys import SAME_DATASET
 
         session[COMPARE_SOURCE_STATE_KEY] = SAME_DATASET
         assert "A tag" in annotations_mod.known_tags("cmp")
 
     def test_compare_constants_match_their_owners(self):
         """Not imported (both owners import the store), so pinned here."""
-        from scanpath_studio import data_source, dataset_store, tabs
+        from scanpath_studio.dataio import dataset_store
+        from scanpath_studio.ui import data_source, tabs
 
         assert dataset_store.COMPARE_SAME_DATASET == data_source.THIS_DATASET
         assert dataset_store.COMPARE_PREFIX == tabs._COMPARE_FILTER_PREFIX
@@ -697,8 +698,8 @@ class TestAnnotationsFile:
 def _bad_import_app():
     import streamlit as st
 
-    import scanpath_studio.annotations as ann
-    import scanpath_studio.annotations_ui as ann_ui
+    import scanpath_studio.dataio.annotations as ann
+    import scanpath_studio.ui.annotations_ui as ann_ui
 
     class _Upload:
         def getvalue(self) -> bytes:
@@ -717,8 +718,8 @@ def _review_import_app():
 
     import streamlit as st
 
-    import scanpath_studio.annotations as ann
-    import scanpath_studio.annotations_ui as ann_ui
+    import scanpath_studio.dataio.annotations as ann
+    import scanpath_studio.ui.annotations_ui as ann_ui
 
     trials = frozenset({("01", "trial"), ("01", "new")})
     ann.activate_dataset(st.session_state, "uploaded-id")
@@ -816,7 +817,7 @@ def test_importing_a_malformed_file_reports_it_and_keeps_the_store(payload):
 
 
 def _parent_screen_app():
-    import scanpath_studio.annotations_ui as ann_ui
+    import scanpath_studio.ui.annotations_ui as ann_ui
 
     ann_ui.render_trial_annotations("p", "t", screen_id="parent", bare=True)
 
@@ -824,7 +825,7 @@ def _parent_screen_app():
 def _colliding_ids_app():
     import streamlit as st
 
-    import scanpath_studio.annotations_ui as ann_ui
+    import scanpath_studio.ui.annotations_ui as ann_ui
 
     pick = st.selectbox("Reading", ["one", "two"])
     ann_ui.render_trial_annotations(
@@ -875,8 +876,8 @@ class TestEditorKeysAreTheStoreKeys:
 def _two_readings_app():
     import streamlit as st
 
-    import scanpath_studio.annotations as ann
-    import scanpath_studio.annotations_ui as ann_ui
+    import scanpath_studio.dataio.annotations as ann
+    import scanpath_studio.ui.annotations_ui as ann_ui
 
     ann.activate_dataset(st.session_state, "Pilot")
     pick = st.selectbox("Reading", ["one", "two"])
@@ -961,7 +962,7 @@ def _open_row_app():
     """Click row ``_row`` of the Annotations table's **Open** column."""
     import streamlit as st
 
-    import scanpath_studio.annotations_ui as ann_ui
+    import scanpath_studio.ui.annotations_ui as ann_ui
 
     records = [
         {"participant_id": "p", "trial_id": "t", "screen_id": "s2"},
@@ -990,7 +991,7 @@ class TestOpenAnAnnotatedReading:
         return at.session_state
 
     def test_a_screen_annotation_opens_its_trial_and_screen(self):
-        from scanpath_studio.url_state import PENDING_TRIAL_KEY
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 
         state = self._click(0)
         assert state[PENDING_TRIAL_KEY] == {
@@ -1001,7 +1002,7 @@ class TestOpenAnAnnotatedReading:
         assert state["main_nav"] == "Scanpath Visualization"
 
     def test_a_trial_the_filters_hide_is_explained_not_opened(self):
-        from scanpath_studio.url_state import PENDING_TRIAL_KEY
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 
         state = self._click(1)
         assert PENDING_TRIAL_KEY not in state
@@ -1009,7 +1010,7 @@ class TestOpenAnAnnotatedReading:
         assert "the trial filters hide it" in state["_dataset_annotations_note"]
 
     def test_a_trial_the_dataset_has_not_loaded_is_explained(self):
-        from scanpath_studio.url_state import PENDING_TRIAL_KEY
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 
         state = self._click(2)
         assert PENDING_TRIAL_KEY not in state

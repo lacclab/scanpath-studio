@@ -15,9 +15,9 @@ import re
 
 import pytest
 
-from scanpath_studio.constants import SUBTAB_STIMULUS
-from scanpath_studio.constants import SYNTHETIC_CHOICE as SYNTHETIC_SOURCE
-from scanpath_studio.trial_picker import TRIAL_SORT_DEFAULT
+from scanpath_studio.shared.constants import SUBTAB_STIMULUS
+from scanpath_studio.shared.constants import SYNTHETIC_CHOICE as SYNTHETIC_SOURCE
+from scanpath_studio.ui.trial_picker import TRIAL_SORT_DEFAULT
 from tests.conftest import (
     APP_SCRIPT,
     SUBTAB_EXPORT,
@@ -126,12 +126,12 @@ def test_bundle_progress_counts_finished_readings_once_until_compression():
     def app(compress):
         import streamlit as st
 
-        from scanpath_studio.export_status import (
+        from scanpath_studio.figures.export_status import (
             ExportStage,
             ExportStatus,
             progress_caption,
         )
-        from scanpath_studio.export_ui import ExportIndicator
+        from scanpath_studio.ui.export_ui import ExportIndicator
 
         report = ExportIndicator(st.empty(), progress_caption).update
         report(ExportStatus(ExportStage.PREPARING, "Preparing…"))
@@ -165,9 +165,9 @@ def test_clip_progress_replaces_the_spinner_until_encoding():
     def app(stage):
         import streamlit as st
 
-        from scanpath_studio.export_status import ExportStage, ExportStatus
-        from scanpath_studio.export_ui import ExportIndicator
-        from scanpath_studio.tabs import _clip_progress_caption
+        from scanpath_studio.figures.export_status import ExportStage, ExportStatus
+        from scanpath_studio.ui.export_ui import ExportIndicator
+        from scanpath_studio.ui.tabs import _clip_progress_caption
 
         report = ExportIndicator(st.empty(), _clip_progress_caption).update
         report(ExportStatus(ExportStage.PREPARING, "Preparing…"))
@@ -201,8 +201,8 @@ def test_clip_progress_replaces_the_spinner_until_encoding():
 def test_the_replay_clip_renders(monkeypatch):
     """The replay's GIF, rendered by a stand-in for Chrome: the progress, the
     cached clip and its download."""
-    from scanpath_studio import tabs
-    from scanpath_studio.export_status import ExportStage, ExportStatus
+    from scanpath_studio.figures.export_status import ExportStage, ExportStatus
+    from scanpath_studio.ui import tabs
 
     def render(fig, *, status_callback, **_options):
         status_callback(ExportStatus(ExportStage.RASTERIZING, "Drawing", 1, 4))

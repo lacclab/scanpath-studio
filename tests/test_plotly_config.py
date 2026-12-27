@@ -17,8 +17,9 @@ from pathlib import Path
 
 import plotly.graph_objects as go
 
-from scanpath_studio import api, tabs
-from scanpath_studio.figure_style import PLOTLY_CONFIG
+from scanpath_studio import api
+from scanpath_studio.figures.figure_style import PLOTLY_CONFIG
+from scanpath_studio.ui import tabs
 
 ROOT = Path(__file__).resolve().parents[1]
 _OFF = re.compile(r'"showSendToCloud":\s*false')
@@ -92,7 +93,7 @@ def test_every_figure_call_passes_a_config():
     cover the latter's contents.
     """
     missing = []
-    for path in sorted((ROOT / "scanpath_studio").glob("*.py")):
+    for path in sorted((ROOT / "scanpath_studio").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):

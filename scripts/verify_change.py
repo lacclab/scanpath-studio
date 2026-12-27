@@ -6,9 +6,9 @@ check, so a change is seen *working*, not only compiling. A feature option is
 checked on all four surfaces by passing its spelling on each:
 
     uv run --extra test python scripts/verify_change.py \\
-        --check-option order_label_position=below \\
-        --render-args "--order-label-position below" \\
-        --api-kwargs '{"order_label_position": "below"}'
+        --check-option fixation_index_position=below \\
+        --render-args "--fixation-index-position below" \\
+        --api-kwargs '{"fixation_index_position": "below"}'
 
 Without options it checks the defaults: the three views draw without an
 exception, ``render --sample`` writes a figure, and ``plot_scanpath`` builds

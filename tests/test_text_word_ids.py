@@ -81,12 +81,14 @@ def _fixations(ids, *, trial="t1", reader="r1", **extra):
     )
 
 
-def _load(words, fixations, *, word_schema=None, fix_schema=None, names="canonical"):
+def _load(
+    words, fixations, *, word_schema=None, fixation_schema=None, names="canonical"
+):
     return api.load_scanpath_data(
         words,
         fixations,
         word_schema=word_schema or WORD_SCHEMA,
-        fix_schema=fix_schema or FIX_SCHEMA,
+        fixation_schema=fixation_schema or FIX_SCHEMA,
         names=names,
     )
 
@@ -308,7 +310,7 @@ class TestPlacingTheFixations:
             raw_words,
             raw_fix,
             word_schema={**WORD_SCHEMA, "screen_id": "page"},
-            fix_schema={**FIX_SCHEMA, "screen_id": "page"},
+            fixation_schema={**FIX_SCHEMA, "screen_id": "page"},
         )
         assert fixations["x"].tolist() == [125.0, 25.0]
         assert fixations["y"].tolist() == [10.0, 210.0]
@@ -317,7 +319,7 @@ class TestPlacingTheFixations:
         _words_out, fixations = _quiet_load(
             _words(),
             _fixations(["big_2", "world_3"], fx=[110.0, 230.0], fy=[5.0, 5.0]),
-            fix_schema={**FIX_SCHEMA, "x": "fx", "y": "fy"},
+            fixation_schema={**FIX_SCHEMA, "x": "fx", "y": "fy"},
         )
         assert fixations["x"].tolist() == [110.0, 230.0]
         assert fixations["word_id"].tolist() == [2.0, 3.0]
@@ -344,7 +346,7 @@ class TestTextAgainstNumbers:
             words, fixations = _load(
                 _words(),
                 _fixations([3, 1], fx=[125.0, 225.0], fy=[5.0, 5.0]),
-                fix_schema={**FIX_SCHEMA, "x": "fx", "y": "fy"},
+                fixation_schema={**FIX_SCHEMA, "x": "fx", "y": "fy"},
             )
         assert fixations["word_id"].isna().all()
         assigned = measures.assign_fixations_to_words(fixations, words)
@@ -355,7 +357,7 @@ class TestTextAgainstNumbers:
             words, fixations = _load(
                 _words((1, 2, 3)),
                 _fixations(["w3", "w1"], fx=[225.0, 25.0], fy=[5.0, 5.0]),
-                fix_schema={**FIX_SCHEMA, "x": "fx", "y": "fy"},
+                fixation_schema={**FIX_SCHEMA, "x": "fx", "y": "fy"},
             )
         assert fixations["word_id"].isna().all()
         assigned = measures.assign_fixations_to_words(fixations, words)
@@ -374,7 +376,9 @@ class TestTextAgainstNumbers:
     def test_text_fixation_ids_with_no_words_table_are_refused(self):
         with pytest.raises(data_module.UnplacedFixationsError, match="no Words"):
             api.load_scanpath_data(
-                fixations=_fixations(["w1"]), fix_schema=FIX_SCHEMA, names="canonical"
+                fixations=_fixations(["w1"]),
+                fixation_schema=FIX_SCHEMA,
+                names="canonical",
             )
 
 
@@ -406,7 +410,7 @@ class TestConsumersLineUp:
         values, *_ = plots._comparison_word_heatmap_data(
             [(words, fixations)],
             metric="count",
-            heatmap_range=None,
+            heatmap_color_range=None,
             heatmap_norm="Linear",
         )
         box_keys = set(plots._word_id_keys(words["word_id"]))
@@ -491,13 +495,15 @@ class TestLoadingItAgain:
 
         words, fixations = _quiet_load(_words(), _fixations(["world_3", "big_2"]))
         word_schema = _remap_proposed(WORD_SCHEMA, words.columns, _WORD_REMAP_CANON)
-        fix_schema = _remap_proposed(FIX_SCHEMA, fixations.columns, _FIX_REMAP_CANON)
-        assert word_schema["word_id"] == fix_schema["word_id"] == WORD_KEY
+        fixation_schema = _remap_proposed(
+            FIX_SCHEMA, fixations.columns, _FIX_REMAP_CANON
+        )
+        assert word_schema["word_id"] == fixation_schema["word_id"] == WORD_KEY
         remapped_words = data_module.remap_normalized_frame(
             words, word_schema, kind="words"
         ).frame
         remapped_fix = data_module.remap_normalized_frame(
-            fixations, fix_schema, kind="fixations"
+            fixations, fixation_schema, kind="fixations"
         ).frame
         words_again, fixations_again = harmonize_frames(remapped_words, remapped_fix)
         assert words_again["word_id"].tolist() == words["word_id"].tolist()
@@ -533,7 +539,7 @@ class TestLoadingItAgain:
             fixations=_fixations(
                 [1, 2], fx=[10.0, 20.0], fy=[0.0, 0.0], lbl=["w1", "w2"]
             ),
-            fix_schema={**FIX_SCHEMA, "x": "fx", "y": "fy"},
+            fixation_schema={**FIX_SCHEMA, "x": "fx", "y": "fy"},
             keep_columns=["lbl"],
             names="canonical",
         ).fixations
@@ -613,7 +619,9 @@ class TestNumericIdsAreUnchanged:
                 TableKind.WORDS, raw_words, data_module.propose_word_schema(raw_words)
             ).frame,
             normalize(
-                TableKind.FIXATIONS, raw_fix, data_module.propose_fix_schema(raw_fix)
+                TableKind.FIXATIONS,
+                raw_fix,
+                data_module.propose_fixation_schema(raw_fix),
             ).frame,
         )
         assert WORD_KEY not in words.columns and WORD_KEY not in fixations.columns
@@ -646,7 +654,7 @@ class TestTheCommandLine:
             str(fix_csv),
             "--word-schema",
             json.dumps(WORD_SCHEMA),
-            "--fix-schema",
+            "--fixation-schema",
             json.dumps(FIX_SCHEMA),
         ]
 
@@ -662,7 +670,7 @@ class TestTheCommandLine:
             cli.main([*args, "-o", str(tmp_path / "out.html")])
         said = str(raised.value)
         assert "the Word IDs are text (e.g. 'w1')" in said
-        assert "--fix-schema" in said
+        assert "--fixation-schema" in said
 
 
 def test_explicit_word_order_preserves_numeric_ids_for_matching_and_round_trips():
@@ -750,7 +758,7 @@ def test_explicit_row_order_is_local_to_the_reading_and_screen():
         pd.concat(rows),
         pd.concat(gaze),
         word_schema={**WORD_SCHEMA, "screen_id": "page", "word_order": "@rows"},
-        fix_schema={**FIX_SCHEMA, "screen_id": "page"},
+        fixation_schema={**FIX_SCHEMA, "screen_id": "page"},
     )
     assert words["word_order"].tolist() == [1, 2, 3] * 3
     assert fixations["word_id"].tolist() == [1, 2, 3] * 3

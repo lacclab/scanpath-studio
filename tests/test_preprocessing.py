@@ -98,7 +98,7 @@ def test_recorded_blink_neighbours_are_soft_excluded(
 def test_text_blink_flags_read_as_flags():
     """An export writing its flags as text ("." for missing) marks only the
     rows that say yes, not every row holding some text."""
-    from scanpath_studio.dataio.data import normalize, propose_fix_schema
+    from scanpath_studio.dataio.data import normalize, propose_fixation_schema
     from scanpath_studio.dataio.data_fields import TableKind
 
     raw = pd.DataFrame(
@@ -111,7 +111,7 @@ def test_text_blink_flags_read_as_flags():
             "blink_before": [".", "0", "1"],
         }
     )
-    fixations = normalize(TableKind.FIXATIONS, raw, propose_fix_schema(raw)).frame
+    fixations = normalize(TableKind.FIXATIONS, raw, propose_fixation_schema(raw)).frame
     processed, _ = preprocess_fixations(
         fixations,
         pd.DataFrame(),
@@ -189,7 +189,7 @@ def test_data_viewer_blink_around_places_the_blink():
         blink_flags,
         near_blink,
         normalize,
-        propose_fix_schema,
+        propose_fixation_schema,
     )
     from scanpath_studio.dataio.data_fields import TableKind
 
@@ -205,7 +205,7 @@ def test_data_viewer_blink_around_places_the_blink():
             "CURRENT_FIX_BLINK_AROUND": ["NONE", "AFTER", "BOTH", "BEFORE", "."],
         }
     )
-    fixations = normalize(TableKind.FIXATIONS, raw, propose_fix_schema(raw)).frame
+    fixations = normalize(TableKind.FIXATIONS, raw, propose_fixation_schema(raw)).frame
     assert (
         fixations["blink_around"].tolist() == raw["CURRENT_FIX_BLINK_AROUND"].tolist()
     )
@@ -304,7 +304,7 @@ def test_new_word_measures_include_landing_second_pass_and_regression_count(
     fixations = pd.concat([normalized_fixations_df, revisit], ignore_index=True)
     measured = compute_per_word_measures(fixations, normalized_words_df)
     first = measured.set_index("word_id").loc[1]
-    assert first["number_of_regressions_in"] == 1
+    assert first["regression_in_count"] == 1
     assert first["second_pass_duration_ms"] == 150
     assert np.isfinite(first["initial_landing_position"])
 

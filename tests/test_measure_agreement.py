@@ -22,12 +22,12 @@ EXACT = ("FFD", "FPRT", "RPD", "TFD", "fixation count", "skip")
 # script, so that one the script stops dropping is caught: the report's own
 # value would then be scored against itself.
 SCORED = (
-    "first_fixation_ms",
+    "first_fixation_duration_ms",
     "first_pass_gaze_duration_ms",
     "regression_path_duration_ms",
     "total_fixation_duration_ms",
     "n_fixations",
-    "skip_flag",
+    "first_pass_skip_flag",
     "regression_in_flag",
     "regression_out_flag",
 )

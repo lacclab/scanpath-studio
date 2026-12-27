@@ -32,14 +32,14 @@
    "marker_size_scale": "log",
    "saccade_color": "#123456",
    "saccade_opacity": 0.5,
+   "show_fixation_index": true,
    "show_fixations": true,
    "show_heatmap": true,
-   "show_order": true,
    "show_raw_gaze": true,
    "show_saccade_arrows": true,
    "show_saccades": true,
-   "show_word_labels": true,
-   "show_words": true
+   "show_text": true,
+   "show_word_boxes": true
   }
  }
 }

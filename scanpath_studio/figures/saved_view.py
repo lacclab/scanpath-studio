@@ -295,9 +295,9 @@ class SavedView(ViewRequest):
                     {
                         f"{key}{suffix}": placement[key]
                         for key in (
-                            "background_image",
-                            "background_image_size",
-                            "background_image_origin",
+                            "stimulus_image",
+                            "stimulus_image_size",
+                            "stimulus_image_origin",
                         )
                     }
                 )
@@ -506,7 +506,7 @@ def extra_scanpaths(
                 screen=reading.screen,
                 style=style or None,
                 label=reading.label,
-                fix_index_range=reading.window,
+                fixation_index_range=reading.window,
                 fixation_flags=cast("dict[str, object] | None", flags),
             )
         )
@@ -596,7 +596,7 @@ def _saved_styles(styles: object, mode: Mode, flags: object) -> dict[str, object
                 for name, rule in style["fixation_flags"].items()
             }
         if mode.animates:
-            style.pop("saccade_classes", None)
+            style.pop("saccade_types", None)
         if side == "style_b" and mode.animates and "fixation_flags" in style:
             options["fixation_flags_b"] = style["fixation_flags"]
         options[side] = style
@@ -650,7 +650,7 @@ def _saved_options(
             shown = options.get(f"show_{key}", True) is not False
             result[key] = (result.get(key) or None) if shown else ""
     if not options.get("show_stimulus", True):
-        result.update(show_word_labels=False, show_stimulus_image=False)
+        result.update(show_text=False, show_stimulus_image=False)
     result.update(
         {
             side: style
@@ -824,10 +824,10 @@ def read_view(
         illustration_label=str(options.get("illustration_label", "auto")).lower(),
         title=str(text.get("title") or ""),
         caption=str(text.get("caption") or ""),
-        fix_index_range=_window(selection),
+        fixation_index_range=_window(selection),
         # A captured comparison has two independent sliders. A single
         # reading promoted to a comparison keeps the API’s shared window.
-        fix_index_range_b="all"
+        fixation_index_range_b="all"
         if mode is Mode.COMPARISON
         and recorded_mode.compares
         and original_b is not None

@@ -43,7 +43,7 @@ scanpath instead.
 
 The app guesses columns from their names. Pick the right one under
 :material/database: **Data Management** → **Current dataset** → :material/edit:
-**Edit dataset**, or pass `word_schema` / `fix_schema` to
+**Edit dataset**, or pass `word_schema` / `fixation_schema` to
 [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data].
 
 ### Can I load only one table?

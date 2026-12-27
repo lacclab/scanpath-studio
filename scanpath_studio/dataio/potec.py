@@ -437,7 +437,7 @@ def normalize_potec(
         words=words_raw,
         fixations=fixations_raw,
         word_schema=dict(POTEC_WORD_SCHEMA),
-        fix_schema=dict(
+        fixation_schema=dict(
             POTEC_FIX_SCHEMA,
             word_id=(
                 "word_index_in_text"

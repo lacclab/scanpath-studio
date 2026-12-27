@@ -67,7 +67,7 @@ def draw(data: sps.ScanpathData, participant: str, trial: str) -> str:
         trial=trial,
         screen="Paragraph",
         canvas_size=(WIDTH, HEIGHT),
-        show_words=True,
+        show_word_boxes=True,
         show_saccades=False,
         show_plot_frame=False,
     )

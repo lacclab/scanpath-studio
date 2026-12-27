@@ -20,7 +20,11 @@ def mixed_script_figure():
         names="canonical",
     )
     figure = api.plot_scanpath(
-        words, fixations, canvas_size=(800, 250), show_word_labels=True, show_words=True
+        words,
+        fixations,
+        canvas_size=(800, 250),
+        show_text=True,
+        show_word_boxes=True,
     )
     return figure, words, fixations
 

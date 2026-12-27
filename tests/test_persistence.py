@@ -1871,9 +1871,9 @@ class TestAMalformedCacheNeverStopsTheApp:
             self._manifest(
                 session={
                     "global_fixation_opacity": 7,
-                    "global_background_image_opacity": -1,
+                    "global_stimulus_image_opacity": -1,
                     "global_marker_size_range": "abc",
-                    "global_order_font_color": "zzz",
+                    "global_fixation_index_font_color": "zzz",
                     "global_canvas_width": "wide",
                     "global_show_heatmap": "yes",
                     "global_heatmap_style": "Bogus",
@@ -1889,10 +1889,10 @@ class TestAMalformedCacheNeverStopsTheApp:
         session = {}
         assert restore_state(session, tmp_path)
         assert session["global_fixation_opacity"] == 1.0
-        assert session["global_background_image_opacity"] == 0.1
+        assert session["global_stimulus_image_opacity"] == 0.1
         for dropped in (
             "global_marker_size_range",
-            "global_order_font_color",
+            "global_fixation_index_font_color",
             "global_canvas_width",
             "global_show_heatmap",
             "global_heatmap_style",
@@ -1936,7 +1936,10 @@ class TestAMalformedCacheNeverStopsTheApp:
         old = {
             "global_show_fix": False,
             "global_anim_autoplay": False,
-            "global_heatmap_color_range": [10.0, 50.0],
+            "global_heatmap_range": [10.0, 50.0],
+            "global_show_words": False,
+            "cmp1_fix_color": "#040506",
+            "cmp1_opacity": 0.4,
             "global_show_compare_legend": False,
             "global_saccade_class_color_skip": "#010203",
         }
@@ -1949,7 +1952,10 @@ class TestAMalformedCacheNeverStopsTheApp:
         new = {
             "global_show_fixations": False,
             "global_autoplay": False,
-            "global_heatmap_range": (10.0, 50.0),
+            "global_heatmap_color_range": (10.0, 50.0),
+            "global_show_word_boxes": False,
+            "cmp1_fixation_color": "#040506",
+            "cmp1_fixation_opacity": 0.4,
             "global_show_legend": False,
             "global_saccade_color_skip": "#010203",
         }
@@ -2827,7 +2833,7 @@ class TestEachCachedDatasetRestoresOnItsOwn:
         session = {
             "_datasets": {"good": _dataset(), "damaged": _dataset()},
             "global_show_heatmap": True,
-            DESIGN_PRESETS: {"Mine": {"global_show_words": False}},
+            DESIGN_PRESETS: {"Mine": {"global_show_word_boxes": False}},
         }
         note = {"star": False, "tags": [], "note": "mine"}
         annotations_mod.activate_dataset(session, "good")

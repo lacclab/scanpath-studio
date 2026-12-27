@@ -590,10 +590,10 @@ def capture_sentence_schematic(page: Page) -> None:
             # (keeping their own x), saccades arced over the text.
             "snap_fixations": 1,
             "saccade_render_mode": "Arc",
-            "show_order": 1,
-            "critical_span_style": "Mark text",
+            "show_fixation_index": 1,
+            "highlight_style": "Mark text",
             "highlight_column": "is_in_aspan",
-            "show_words": 1,
+            "show_word_boxes": 1,
             "show_labels": 1,
             "show_fixations": 1,
             "show_saccades": 1,

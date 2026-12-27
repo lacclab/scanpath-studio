@@ -239,12 +239,12 @@ def test_comparison_panels_use_the_candidate_words_and_keep_text_visible():
 
     settings = _comparison_panel_settings(
         {
-            "show_word_labels": True,
+            "show_text": True,
             "color_by": None,
             "fixation_color": "#123456",
         }
     )
-    assert settings["show_word_labels"] is True
+    assert settings["show_text"] is True
     assert settings["color_by"] is None
     assert settings["fixation_color"] == "#123456"
 
@@ -944,7 +944,9 @@ def _wordless_api_frames():
         }
     )
     schema = dict(participant="reader", trial="item", word_id="word", duration="dur")
-    return api.load_scanpath_data(None, fixations, fix_schema=schema, names="canonical")
+    return api.load_scanpath_data(
+        None, fixations, fixation_schema=schema, names="canonical"
+    )
 
 
 def test_the_api_draws_a_fixations_only_dataset_on_a_reading_chart():

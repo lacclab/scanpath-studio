@@ -40,7 +40,7 @@ def _frames(owner: str) -> tuple[pd.DataFrame, pd.DataFrame]:
             "participant_id": ["p_adv", "p_ele"],
             "trial_id": ["adv", "ele"],
             "word_id": [0, 0],
-            "first_fixation_ms": [100, 300],
+            "first_fixation_duration_ms": [100, 300],
         }
     )
     fixations = pd.DataFrame(
@@ -358,7 +358,7 @@ import pandas as pd
 from scanpath_studio.ui import corpus_tab, tabs
 
 corpus_tab.render_group_comparison_tab(corpus_tab.CorpusContext(
-    pd.DataFrame({"first_fixation_ms": [100.0, None, 300.0]}),
+    pd.DataFrame({"first_fixation_duration_ms": [100.0, None, 300.0]}),
     pd.DataFrame(), {}, 700, 460, 14, "Arial",
 ))
 """

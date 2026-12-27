@@ -67,7 +67,7 @@ READER_B, TRIAL_B = "l7_183", "l7_183_2_2_2_Adv"
     "windows",
     [
         {"fix_range": "3,10", "cmp_b_fix_range": "3,10"},
-        {"v": "2", "fix_index_range": "3,10", "fix_index_range_b": "3,10"},
+        {"v": "2", "fixation_index_range": "3,10", "fixation_index_range_b": "3,10"},
     ],
 )
 def test_a_demo_compare_link_naming_no_screens_opens_both_paragraphs(windows):

@@ -107,7 +107,7 @@ class TestCombineDatasets:
         words, fixations = combine_datasets(
             {
                 "A": (
-                    _words(["p1"], first_fixation_ms=[150.0]),
+                    _words(["p1"], first_fixation_duration_ms=[150.0]),
                     _fixations(["p1"]),
                 ),
                 "B": (_words(["q1"]), pd.DataFrame()),

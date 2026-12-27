@@ -24,7 +24,7 @@ from scanpath_studio.dataio import dataset_overview, metadata
 from scanpath_studio.dataio.data import (
     frame_fingerprint,
     normalize,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_word_schema,
 )
 from scanpath_studio.dataio.data_fields import TableKind
@@ -59,7 +59,7 @@ def _made_up_study() -> Frames:
     fixations = normalize(
         TableKind.FIXATIONS,
         fixations_raw,
-        propose_fix_schema(fixations_raw),
+        propose_fixation_schema(fixations_raw),
         keep_columns=None,
     ).frame
     return words, fixations, made_up_study.read_table("raw_gaze")

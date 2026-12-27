@@ -64,7 +64,7 @@ class Shape:
                 self.words,
                 self.fixations,
                 word_schema=self.schemas.get("word_schema"),
-                fix_schema=self.schemas.get("fix_schema"),
+                fixation_schema=self.schemas.get("fixation_schema"),
                 names="canonical",
             )
         raw_gaze = (
@@ -211,7 +211,7 @@ def _text_word_ids() -> Shape:
                 "height": "height",
                 "measure_tfd": "dwell",
             },
-            "fix_schema": common | {"word_id": "fix_ia", "duration": "duration"},
+            "fixation_schema": common | {"word_id": "fix_ia", "duration": "duration"},
         },
         readings={("r1", "t1"): 3},
         fixation_x=(25.0, 225.0, 125.0),
@@ -260,7 +260,7 @@ def _composite_trial_id() -> Shape:
             "word_schema": api.propose_schema(words, "words")
             | trial
             | {"measure_tfd": "dwell_time"},
-            "fix_schema": api.propose_schema(fixations, "fixations") | trial,
+            "fixation_schema": api.propose_schema(fixations, "fixations") | trial,
         },
         readings={("r1", "block\\_A_B"): 1, ("r1", "block_A\\_B"): 1},
         figures=2,
@@ -368,7 +368,7 @@ def _render(shape: Shape, tmp_path: Path, *extra: str) -> None:
     argv = ["render"]
     for name, flag, schema_flag, option in (
         ("words", "--words", "--word-schema", "word_schema"),
-        ("fixations", "--fixations", "--fix-schema", "fix_schema"),
+        ("fixations", "--fixations", "--fixation-schema", "fixation_schema"),
         ("raw_gaze", "--raw-gaze", None, None),
     ):
         frame = getattr(shape, name)

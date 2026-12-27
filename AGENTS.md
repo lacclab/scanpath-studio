@@ -200,7 +200,6 @@ scanpath_studio/
 ├─ figures/            figures, replays, their settings and export
 │  ├─ presets.py         stock views, palettes and the saved-design file used by the rail and recovery
 │  ├─ link_defaults.py   the settings a Share link leaves out, by version (link_defaults.json), and how a link is shortened and filled in
-│  ├─ link_names.py      released link param spellings and the session key each option's control is held under
 │  ├─ settings_kinds.py  what each saved setting is (toggle, colour, choice, bounded number…): its link encoding, link reading, clamping, stored-value checks
 │  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords, dataset slugs and reading IDs → link params
 │  ├─ plot_config.py     the settings-file serializer shared by Share and the export bundle
@@ -245,6 +244,7 @@ scanpath_studio/
 │  ├─ authored_trials.py multi-trial drafts
 │  └─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place
 ├─ shared/             helpers and constants every folder may import
+│  ├─ link_names.py      released and former names of options and link params, and the session key each option's control is held under
 │  ├─ session_keys.py    the session keys / URL params that are a wire format, as constants
 │  ├─ progress.py        a Streamlit-free progress + cancel hook for loaders and builders
 │  ├─ constants.py       column names, experimental-feature gates, upload limits, citation metadata,
@@ -293,7 +293,7 @@ After `data.normalize`:
 
 - **Words**: `participant_id`, `trial_id`, `text_id` (`unique_*` variants kept
   when present), `word_id`, `text`, `line_idx`, `x`, `y`, `width`, `height`.
-  Plus EyeLink IA columns (`IA_*` renamed to `first_fixation_ms`, etc.) and
+  Plus EyeLink IA columns (`IA_*` renamed to `first_fixation_duration_ms`, etc.) and
   linguistic features when shipped.
 - **Multipart words** additionally carry `screen_id`, positive 1-based
   `screen_index`, and optional per-screen `canvas_width` / `canvas_height`.
@@ -329,10 +329,10 @@ After `data.normalize`:
 
 ### Reading measures
 
-`measures.py` computes, per (participant, trial, word): `first_fixation_ms`
+`measures.py` computes, per (participant, trial, word): `first_fixation_duration_ms`
 (FFD), `first_pass_gaze_duration_ms` (FPRT), `regression_path_duration_ms`
 (RPD / go-past), `total_fixation_duration_ms` (TFD), `n_fixations`,
-`skip_flag` (first pass), `total_skip_flag` (never fixated),
+`first_pass_skip_flag` (first pass), `total_skip_flag` (never fixated),
 `regression_in_flag`, `regression_out_flag`, `first_fix_x/y`, plus
 landing position/distance, regression-in count, second-pass duration and
 single-fixation duration. Every definition follows EyeLink's `IA_*` meaning;

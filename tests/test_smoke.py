@@ -25,7 +25,7 @@ from scanpath_studio.figures.plots import (
     make_scanpath_animation,
     make_scanpath_figure,
 )
-from tests.conftest import infer_fix_schema, infer_word_schema
+from tests.conftest import infer_fixation_schema, infer_word_schema
 
 
 @pytest.fixture(scope="module")
@@ -36,12 +36,12 @@ def normalized_demo():
     assert not fixations_raw.empty, "Sample fixations file missing"
 
     word_schema = infer_word_schema(words_raw)
-    fix_schema = infer_fix_schema(fixations_raw)
+    fixation_schema = infer_fixation_schema(fixations_raw)
     assert word_schema is not None, "Schema inference failed for sample IA"
-    assert fix_schema is not None, "Schema inference failed for sample fixations"
+    assert fixation_schema is not None, "Schema inference failed for sample fixations"
 
     words = normalize(TableKind.WORDS, words_raw, word_schema).frame
-    fixations = normalize(TableKind.FIXATIONS, fixations_raw, fix_schema).frame
+    fixations = normalize(TableKind.FIXATIONS, fixations_raw, fixation_schema).frame
     return words, fixations
 
 
@@ -166,21 +166,21 @@ class TestPipelineFigures:
             font_family="monospace",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#111111",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#111111",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         # One marker per fixation, at its recorded position.
         fixation_trace = next(t for t in fig.data if t.name == "Fixations")
@@ -218,21 +218,21 @@ class TestPipelineFigures:
             font_family="monospace",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#111111",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#111111",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         # Expect (in any order): saccades trace (1) + fixations trace (1) + optional word labels.
         # Never one-per-saccade.
@@ -266,7 +266,7 @@ class TestPipelineFigures:
             canvas_width=1024,
             canvas_height=600,
             base_font_size=14,
-            show_words=True,
+            show_word_boxes=True,
             show_heatmap=True,
         )
         if compare:
@@ -723,7 +723,7 @@ class TestPerWordMetricsOnSample:
         canonical_present = any(
             c in metrics.columns
             for c in [
-                "first_fixation_ms",
+                "first_fixation_duration_ms",
                 "first_pass_gaze_duration_ms",
                 "total_fixation_duration_ms",
             ]

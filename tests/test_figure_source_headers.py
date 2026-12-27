@@ -38,7 +38,7 @@ def _table():
 
 
 def test_source_named_frames_remain_plottable_after_a_merge():
-    loaded = api.load_scanpath_data(fixations=_table(), fix_schema=_FIX)
+    loaded = api.load_scanpath_data(fixations=_table(), fixation_schema=_FIX)
     fixes = loaded.fixations.merge(
         pd.DataFrame({"P": ["p"], "group": ["early"]}), on="P"
     )
@@ -63,7 +63,7 @@ def test_source_named_frames_remain_plottable_after_a_merge():
 
 def test_partial_maps_keep_the_samples_own_headers():
     loaded = api.load_scanpath_data(
-        fixations=_table(), fix_schema=_FIX, names="canonical"
+        fixations=_table(), fixation_schema=_FIX, names="canonical"
     )
     raw = api.load_raw_gaze(
         _table().rename(columns={"FX": "GX", "FY": "GY"}), raw_gaze_schema=_GAZE

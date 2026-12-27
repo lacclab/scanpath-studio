@@ -179,20 +179,20 @@ def test_a_layer_rows_menu_offers_show_only_while_the_switch_is_live(state):
 def test_the_saccade_menu_sets_the_rails_saccade_filter(state, which, classes):
     state[data_panel._SACCADE_MENU_LIVE_KEY] = True
     _menu(state, action="saccades", which=which)
-    assert state.get("global_saccade_classes") == classes
+    assert state.get("global_saccade_types") == classes
 
 
 def test_show_regressions_puts_them_back_in_the_rails_order(state):
-    state["global_saccade_classes"] = ["skip", "forward"]
+    state["global_saccade_types"] = ["skip", "forward"]
     state[data_panel._SACCADE_MENU_LIVE_KEY] = True
     _menu(state, action="saccades", which="show_regressions")
-    assert state["global_saccade_classes"] == ["forward", "skip", "regression"]
+    assert state["global_saccade_types"] == ["forward", "skip", "regression"]
 
 
 def test_a_saccade_pick_is_ignored_once_the_figure_offers_none(state):
     state[data_panel._SACCADE_MENU_LIVE_KEY] = False
     _menu(state, action="saccades", which="only_regressions")
-    assert "global_saccade_classes" not in state
+    assert "global_saccade_types" not in state
 
 
 def test_saccade_lines_get_a_menu_only_on_screen_axes(state):
@@ -203,7 +203,7 @@ def test_saccade_lines_get_a_menu_only_on_screen_axes(state):
 
 
 def test_the_saccade_menu_names_the_filter_state(state):
-    state["global_saccade_classes"] = ["regression"]
+    state["global_saccade_types"] = ["regression"]
     menu = data_panel._menu_saccades(spatial=True)
     assert menu["filtered"] and menu["regressions"] and menu["only_regressions"]
 

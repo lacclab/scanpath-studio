@@ -87,13 +87,13 @@ hand. Check it:
 ```python
 words, fixations = <corpus>.<corpus>_raw_frames("data/<Corpus>")
 assert data.validate_word_schema(data.propose_word_schema(words)) == []
-assert data.validate_fix_schema(data.propose_fix_schema(fixations)) == []
+assert data.validate_fixation_schema(data.propose_fixation_schema(fixations)) == []
 ```
 
 If a column can't be guessed, add its name to the field's `candidates` in
 `data_fields.py` instead of renaming it in your loader. That fixes it for every
 corpus that uses the same convention. When the column names can't give the
-right mapping, give the `PublicCorpus` `schemas=(word_schema, fix_schema)`, and
+right mapping, give the `PublicCorpus` `schemas=(word_schema, fixation_schema)`, and
 the app maps through your dicts instead.
 
 **3. Register any extra column you add.** Normalization builds a new frame and

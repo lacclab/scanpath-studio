@@ -676,7 +676,7 @@ def plot_controls(d: Demo) -> None:
         hold=0.5,
     )
     d.click(
-        page.locator('[class*="st-key-_global_show_order_"] label'),
+        page.locator('[class*="st-key-_global_show_fixation_index_"] label'),
         "fixation order",
         hold=0.4,
     )

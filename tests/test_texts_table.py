@@ -1,5 +1,5 @@
 """The Texts table's word count and word-feature means, over every screen of
-a text or one of them (Data Management → Tables → Texts, `api.texts_table`,
+a text or one of them (Data Management → Tables → Texts, `api.list_texts`,
 `scanpath-studio texts`)."""
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def test_a_screen_on_words_without_screens_is_refused():
 def test_the_made_up_study_s_passages(capsys):
     """The passages alone, without their questions: 33 to 51 words."""
     words, fixations = made_up_study.load()
-    table = sps.texts_table(words, fixations, screen="passage")
+    table = sps.list_texts(words, fixations, screen="passage")
     counts = dict(zip(table["Text ID"], table["# Words"], strict=True))
     assert counts == {"fisherman": 33, "maps": 46, "bees": 48, "ferry": 51}
     assert table["# Participants"].eq(6).all()
@@ -106,7 +106,7 @@ def test_the_cli_refuses_fixations_beside_a_bundled_dataset():
 
 
 @pytest.mark.timeout(400)
-def test_the_texts_table_counts_the_screen_picked():
+def test_the_list_texts_counts_the_screen_picked():
     from scanpath_studio.shared.constants import DATA_INSPECTION_KEY
     from scanpath_studio.ui.data_page import TEXTS_SCREEN_KEY
     from tests.conftest import APP_SCRIPT, pin_data_view

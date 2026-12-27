@@ -179,8 +179,8 @@ class Measure:
         return f"{self.label} ({self.unit})" if self.unit else self.label
 
 
-#: Whether a word was never fixated, in any pass. ``skip_flag`` is narrower: it
-#: also marks a word first reached by a regression.
+#: Whether a word was never fixated, in any pass. ``first_pass_skip_flag`` is
+#: narrower: it also marks a word first reached by a regression.
 TOTAL_SKIP = "total_skip_flag"
 
 #: Every measure, keyed by its picker key — insertion order is the picker
@@ -208,7 +208,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
                 "ffd",
                 "First fixation duration — FFD",
                 TableKind.WORDS,
-                "first_fixation_ms",
+                "first_fixation_duration_ms",
                 "ms",
                 short="FFD",
                 name="First fixation duration, ms",
@@ -216,6 +216,7 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
                     "IA_FIRST_FIXATION_DURATION",
                     "first_fixation_duration",
                     "FFD",
+                    "first_fixation_ms",
                 ),
                 unfixated_blank=True,
             ),
@@ -265,12 +266,12 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
                 "skip",
                 "Skip rate",
                 TableKind.WORDS,
-                "skip_flag",
+                "first_pass_skip_flag",
                 "",
                 is_rate=True,
                 short="Skip",
                 name="Skipped in first pass (0/1)",
-                candidates=("IA_SKIP", "skip_flag", "skipped"),
+                candidates=("IA_SKIP", "first_pass_skip_flag", "skipped", "skip_flag"),
             ),
             # Never a field of its own on the mapping form: it follows from the
             # fixation count (`measures.never_fixated`).
@@ -333,14 +334,14 @@ MEASURES: Mapping[str, Measure] = MappingProxyType(
                 "reg_in_count",
                 "Regressions into word",
                 TableKind.WORDS,
-                "number_of_regressions_in",
+                "regression_in_count",
                 "",
                 short="Regressions in (n)",
                 name="Number of regressions into the word",
                 candidates=(
                     "IA_REGRESSION_IN_COUNT",
-                    "number_of_regressions_in",
                     "regression_in_count",
+                    "number_of_regressions_in",
                 ),
             ),
             Measure(
@@ -1104,7 +1105,7 @@ TIME_UNITS: Mapping[str, str] = MappingProxyType(
 )
 #: A time field's unit is stored in the column mapping beside it, under its
 #: key plus this suffix (``duration_unit``), so it is saved, shared and passed
-#: to ``api.load_scanpath_data`` / ``render --fix-schema`` with the mapping.
+#: to ``api.load_scanpath_data`` / ``render --fixation-schema`` with the mapping.
 UNIT_SUFFIX = "_unit"
 
 

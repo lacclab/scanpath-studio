@@ -168,12 +168,12 @@ def test_outline_and_word_only_controls_follow_the_current_marks():
         global_show_stimulus=False,
     )
     assert at.color_picker(key=editor_key(at, "global_fixation_outline_color")).disabled
-    assert at.checkbox(key=editor_key(at, "global_show_word_labels")).disabled
+    assert at.checkbox(key=editor_key(at, "global_show_text")).disabled
     assert at.checkbox(key=editor_key(at, "global_scale_text_to_boxes")).disabled
     assert next(w for w in at.multiselect if w.label == "Fields on a word").disabled
     assert not at.number_input(key=editor_key(at, "global_base_font_size")).disabled
     at.toggle(key=editor_key(at, "global_show_stimulus")).set_value(True).run()
-    assert at.checkbox(key=editor_key(at, "global_show_word_labels")).value
+    assert at.checkbox(key=editor_key(at, "global_show_text")).value
     assert not next(w for w in at.multiselect if w.label == "Fields on a word").disabled
 
 
@@ -183,7 +183,7 @@ def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():
     at.session_state["global_x_field"] = "order_in_trial"
     at.session_state["cmp1_marker_size_range"] = (5, 30)
     at.session_state["plot_menu_legends"] = True
-    at.session_state["global_duration_size_legend"] = True
+    at.session_state["global_show_duration_size_legend"] = True
     at.run()
     assert not at.exception
     view = next(w for w in at.segmented_control if w.label == "Layout")
@@ -193,7 +193,7 @@ def test_numeric_compare_keeps_its_overlay_and_disables_a_mismatched_size_key():
     assert at.segmented_control(key=editor_key(at, "single_compare_stimulus")).disabled
     assert widget_named(at.checkbox, "Fixation sizes").disabled
     assert widget_named(at.selectbox, "Fixation sizes legend position").disabled
-    assert at.session_state["global_duration_size_legend"]
+    assert at.session_state["global_show_duration_size_legend"]
     at.selectbox(key=editor_key(at, "global_x_field")).set_value("x").run()
     assert not at.exception
     assert (

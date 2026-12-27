@@ -54,21 +54,21 @@ def _scanpath_kwargs(**overrides):
         font_family="Arial",
         x_field="x",
         y_field="y",
-        show_words=True,
-        show_word_labels=True,
+        show_word_boxes=True,
+        show_text=True,
         show_fixations=True,
-        show_order=False,
+        show_fixation_index=False,
         show_saccades=True,
         show_heatmap=False,
         color_by="duration_ms",
         heatmap_metric=None,
         marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#000000",
+        fixation_index_font_size=10,
+        fixation_index_font_color="#000000",
         show_fixation_colorbar=False,
         show_heatmap_colorbar=False,
         fixation_color_range=None,
-        heatmap_range=None,
+        heatmap_color_range=None,
     )
     base.update(overrides)
     return base
@@ -241,7 +241,7 @@ class TestSaccadeColorByType:
             normalized_fixations_df,
             **_scanpath_kwargs(
                 saccade_color_mode="By type",
-                saccade_class_colors={**SACCADE_CLASS_COLORS, "forward": "#abcdef"},
+                saccade_type_colors={**SACCADE_CLASS_COLORS, "forward": "#abcdef"},
             ),
         )
         fwd = [
@@ -288,7 +288,7 @@ class TestSaccadeColorByType:
             **_scanpath_kwargs(
                 saccade_color="#ff0000",  # uniform colour, must NOT leak to "other"
                 saccade_color_mode="By type",
-                saccade_class_colors=ui_palette,
+                saccade_type_colors=ui_palette,
             ),
         )
         other = [
@@ -316,8 +316,8 @@ class TestHeatmapNormalization:
 
     def _heat_kwargs(self, style, norm):
         return _scanpath_kwargs(
-            show_words=False,
-            show_word_labels=False,
+            show_word_boxes=False,
+            show_text=False,
             show_fixations=False,
             show_saccades=False,
             show_heatmap=True,
@@ -366,8 +366,8 @@ class TestHeatmapNormalization:
             normalized_words_df.iloc[0:0],
             normalized_fixations_df,
             **_scanpath_kwargs(
-                show_words=False,
-                show_word_labels=False,
+                show_word_boxes=False,
+                show_text=False,
                 show_fixations=False,
                 show_saccades=False,
                 show_heatmap=True,
@@ -469,7 +469,7 @@ class TestHeatmapNormalization:
         assert heat.zmax == bar.marker.cmax == np.nanmax(heat.z)
 
     def test_word_box_range_endpoints_transform_with_values(self):
-        # The core contract: under Log the raw-unit heatmap_range keeps its
+        # The core contract: under Log the raw-unit heatmap_color_range keeps its
         # meaning because the endpoints are transformed alongside the values. So a
         # word AT an endpoint maps to the same colour under Linear and Log (both
         # land at colour position 0 or 1), while a mid-range word is compressed.
@@ -503,15 +503,18 @@ class TestHeatmapNormalization:
                 words,
                 fix,
                 **_scanpath_kwargs(
-                    show_words=False,
-                    show_word_labels=False,
+                    show_word_boxes=False,
+                    show_text=False,
                     show_fixations=False,
                     show_saccades=False,
                     show_heatmap=True,
                     heatmap_style="Word boxes",
                     heatmap_norm=norm,
                     heatmap_metric="duration_ms",
-                    heatmap_range=(100.0, 1000.0),  # value 100 → pos 0, 1000 → pos 1
+                    heatmap_color_range=(
+                        100.0,
+                        1000.0,
+                    ),  # value 100 → pos 0, 1000 → pos 1
                 ),
             )
             return [s.fillcolor for s in fig.layout.shapes if s.layer == "below"]
@@ -543,8 +546,8 @@ class TestHeatmapNormalization:
             empty_words,
             fix,
             **_scanpath_kwargs(
-                show_words=False,
-                show_word_labels=False,
+                show_word_boxes=False,
+                show_text=False,
                 show_fixations=False,
                 show_saccades=False,
                 show_heatmap=True,
@@ -617,10 +620,10 @@ class TestLinearReadingView:
 
     def _kwargs(self, **over):
         return _scanpath_kwargs(
-            show_words=False,
-            show_word_labels=False,
+            show_word_boxes=False,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=True,
             show_heatmap=False,
             **over,
@@ -921,7 +924,7 @@ class TestBuildWordBoxes:
             canvas_width=800,
             canvas_height=600,
             base_font_size=12,
-            show_words=True,
+            show_word_boxes=True,
             word_box_color="#123456",
             word_box_fill_color="#abcdef",
             word_box_fill_opacity=0.0,
@@ -946,21 +949,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         cropped = make_scanpath_figure(
             normalized_words_df, normalized_fixations_df, **common
@@ -991,21 +994,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         assert isinstance(fig, go.Figure)
         # The figure shrinks to the data's aspect ratio (see fit_display_size);
@@ -1025,21 +1028,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=True,
             color_by="duration_ms",
             heatmap_metric="duration_ms",
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=True,
             show_heatmap_colorbar=True,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         # The word-box heatmap tints each fixated word's box, beneath the data.
         heat = [s for s in fig.layout.shapes if s.name == "__sps_layer:heatmap"]
@@ -1072,22 +1075,22 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=True,
             heatmap_style="Smoothed",
             color_by="duration_ms",
             heatmap_metric="duration_ms",
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         assert any(isinstance(t, go.Heatmap) for t in fig.data)
 
@@ -1104,22 +1107,22 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=True,
             show_saccade_arrows=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         arrow_traces = [
             t
@@ -1143,21 +1146,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         boxes = [s for s in fig.layout.shapes if s.name == "__sps_layer:word_boxes"]
         assert sorted((s.x0, s.x1) for s in boxes) == [
@@ -1189,21 +1192,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
             raw_gaze=raw_gaze,
             show_raw_gaze=True,
         )
@@ -1225,21 +1228,21 @@ class TestMakeScanpathFigure:
             font_family="Arial",
             x_field="timestamp_ms",
             y_field="duration_ms",
-            show_words=False,
-            show_word_labels=False,
+            show_word_boxes=False,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         (fixations,) = fig.data
         assert list(fixations.x) == [0, 200, 450]
@@ -1266,13 +1269,13 @@ class TestMakeScanpathAnimation:
             base_font_size=12,
             font_family="Arial",
             playback_speed=1.0,
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_saccades=True,
-            show_order=True,
+            show_fixation_index=True,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
         )
         assert isinstance(fig, go.Figure)
         assert hasattr(fig, "frames")
@@ -1458,7 +1461,7 @@ class TestMakeScanpathAnimation:
             assert trail["text"] == base["text"]
             assert trail["opacity"] == base["opacity"]
 
-    def test_make_scanpath_animation_background_image_layer(
+    def test_make_scanpath_animation_stimulus_image_layer(
         self, tmp_path, normalized_words_df, normalized_fixations_df
     ):
         # The stimulus-image background must show in the animated
@@ -1473,9 +1476,9 @@ class TestMakeScanpathAnimation:
             canvas_height=1080,
             base_font_size=12,
             font_family="Arial",
-            background_image=str(p),
-            background_image_size=(1310, 991),
-            background_image_origin=(305.0, 44.5),
+            stimulus_image=str(p),
+            stimulus_image_size=(1310, 991),
+            stimulus_image_origin=(305.0, 44.5),
         )
         assert len(fig.layout.images) == 1
         im = fig.layout.images[0]
@@ -1484,7 +1487,7 @@ class TestMakeScanpathAnimation:
         assert str(im.source).startswith("data:image/png;base64,")
         assert 1 <= len(fig.frames) <= _ANIM_MAX_FRAMES
 
-    def test_make_scanpath_animation_background_image_dual_overlay(
+    def test_make_scanpath_animation_stimulus_image_dual_overlay(
         self, tmp_path, normalized_words_df, normalized_fixations_df
     ):
         # Compare + Animate is an overlay on the same axes, so the stimulus image
@@ -1500,9 +1503,9 @@ class TestMakeScanpathAnimation:
             canvas_height=1080,
             base_font_size=12,
             font_family="Arial",
-            background_image=str(p),
-            background_image_size=(1310, 991),
-            background_image_origin=(305.0, 44.5),
+            stimulus_image=str(p),
+            stimulus_image_size=(1310, 991),
+            stimulus_image_origin=(305.0, 44.5),
         )
         assert len(fig.layout.images) == 1
         im = fig.layout.images[0]
@@ -1655,7 +1658,7 @@ class TestMakeScanpathAnimation:
             canvas_height=600,
             base_font_size=12,
             font_family="Arial",
-            show_order=True,
+            show_fixation_index=True,
         )
         # 0 = word labels, 1 = trail (markers, hover only), 2 = order numbers.
         order = fig.data[2]
@@ -1854,9 +1857,9 @@ class TestStimulusImageOpacity:
             normalized_words_df,
             normalized_fixations_df,
             **_scanpath_kwargs(
-                background_image=str(p),
-                background_image_size=(1310, 991),
-                background_image_opacity=0.35,
+                stimulus_image=str(p),
+                stimulus_image_size=(1310, 991),
+                stimulus_image_opacity=0.35,
             ),
         )
         assert len(fig.layout.images) == 1
@@ -1870,9 +1873,7 @@ class TestStimulusImageOpacity:
         fig = make_scanpath_figure(
             normalized_words_df,
             normalized_fixations_df,
-            **_scanpath_kwargs(
-                background_image=str(p), background_image_size=(1310, 991)
-            ),
+            **_scanpath_kwargs(stimulus_image=str(p), stimulus_image_size=(1310, 991)),
         )
         assert fig.layout.images[0].opacity == 1.0
 
@@ -1888,9 +1889,9 @@ class TestStimulusImageOpacity:
             canvas_height=1080,
             base_font_size=12,
             font_family="Arial",
-            background_image=str(p),
-            background_image_size=(1310, 991),
-            background_image_opacity=0.5,
+            stimulus_image=str(p),
+            stimulus_image_size=(1310, 991),
+            stimulus_image_opacity=0.5,
         )
         assert fig.layout.images[0].opacity == 0.5
 
@@ -1906,9 +1907,9 @@ class TestStimulusImageOpacity:
             normalized_words_df,
             normalized_fixations_df,
             **_scanpath_kwargs(
-                background_image=data_uri,
-                background_image_size=(1920, 1080),
-                background_image_opacity=0.8,
+                stimulus_image=data_uri,
+                stimulus_image_size=(1920, 1080),
+                stimulus_image_opacity=0.8,
             ),
         )
         assert str(fig.layout.images[0].source).startswith("data:image/png")
@@ -1925,15 +1926,15 @@ class TestSplitScanpathLayers:
             words,
             fixations,
             **_scanpath_kwargs(
-                show_word_labels=True,
-                show_order=True,
+                show_text=True,
+                show_fixation_index=True,
                 show_saccade_arrows=True,
                 show_heatmap=True,
                 heatmap_style="Word boxes",
                 heatmap_metric="duration_ms",
-                background_image=str(p),
-                background_image_size=(1310, 991),
-                duration_size_legend=True,
+                stimulus_image=str(p),
+                stimulus_image_size=(1310, 991),
+                show_duration_size_legend=True,
             ),
         )
 
@@ -2403,7 +2404,7 @@ class TestAnimationPlaybackTiming:
             canvas_height=600,
             base_font_size=12,
             font_family="Arial",
-            show_order=True,
+            show_fixation_index=True,
         )
         play_btn = fig.layout.updatemenus[0].buttons[0]
         assert play_btn.args[1]["transition"]["duration"] == 0
@@ -2473,7 +2474,7 @@ class TestMakeComparisonFigure:
             canvas_height=600,
             font_family="Arial",
             base_font_size=12,
-            style_a={"fix_color": "#123456", "hollow": True},
+            style_a={"fixation_color": "#123456", "hollow_fixations": True},
             style_b={"saccade_color": "#abcdef", "saccade_style": "dash"},
         )
         marker_traces = [t for t in fig.data if t.mode and "markers" in t.mode]
@@ -2510,8 +2511,8 @@ class TestMakeComparisonFigure:
             canvas_height=600,
             font_family="Arial",
             base_font_size=12,
-            style_a={"opacity": 0.3},
-            style_b={"opacity": 1.0},
+            style_a={"fixation_opacity": 0.3},
+            style_b={"fixation_opacity": 1.0},
         )
         marker_traces = [t for t in fig.data if t.mode and "markers" in t.mode]
         assert marker_traces[0].marker.opacity == 0.3
@@ -2545,12 +2546,12 @@ class TestMakeComparisonFigure:
                 canvas_height=600,
                 base_font_size=12,
                 layout=layout,
-                style_a={"opacity": "abc"},
+                style_a={"fixation_opacity": "abc"},
                 show_fixations=show_fixations,
             )
 
         for show_fixations in (False, True):
-            with pytest.raises(ValueError, match="style_a opacity.*abc"):
+            with pytest.raises(ValueError, match="style_a fixation_opacity.*abc"):
                 build(show_fixations=show_fixations)
 
     @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
@@ -2677,21 +2678,21 @@ class TestPlotEnhancements:
             font_family="Arial",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         kwargs.update(overrides)
         return make_scanpath_figure(words, fixations, **kwargs)
@@ -2797,7 +2798,7 @@ class TestPlotEnhancements:
         fig = self._figure(
             synthetic_words_df,
             synthetic_fixations_df,
-            show_word_labels=True,
+            show_text=True,
             text_color="#0a0b0c",
         )
         words = next(t for t in fig.data if t.name == "words")
@@ -2822,7 +2823,7 @@ class TestPlotEnhancements:
         fig = self._figure(
             rtl_words,
             synthetic_fixations_df.iloc[[0]],
-            show_word_labels=True,
+            show_text=True,
         )
         trace = next(t for t in fig.data if t.name == "words")
         x0, _, x1, _ = word_box_bounds(rtl_words)
@@ -2844,7 +2845,7 @@ class TestPlotEnhancements:
         fig = self._figure(
             synthetic_words_df,
             synthetic_fixations_df,
-            show_word_labels=True,
+            show_text=True,
         )
         trace = next(t for t in fig.data if t.name == "words")
         x0, _, x1, _ = word_box_bounds(synthetic_words_df)
@@ -2900,21 +2901,21 @@ class TestTrueToScaleText:
             font_family="monospace",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=False,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=False,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#000000",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#000000",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         kwargs.update(overrides)
         return make_scanpath_figure(words, fixations, **kwargs)
@@ -3213,9 +3214,7 @@ class TestBackgroundImageLayer:
         fig = make_scanpath_figure(
             normalized_words_df,
             normalized_fixations_df,
-            **_scanpath_kwargs(
-                background_image=str(p), background_image_size=(1310, 991)
-            ),
+            **_scanpath_kwargs(stimulus_image=str(p), stimulus_image_size=(1310, 991)),
         )
         assert len(fig.layout.images) == 1
         im = fig.layout.images[0]
@@ -3234,9 +3233,9 @@ class TestBackgroundImageLayer:
             normalized_words_df,
             normalized_fixations_df,
             **_scanpath_kwargs(
-                background_image=str(p),
-                background_image_size=(1310, 991),
-                background_image_origin=(305.0, 44.5),
+                stimulus_image=str(p),
+                stimulus_image_size=(1310, 991),
+                stimulus_image_origin=(305.0, 44.5),
             ),
         )
         im = fig.layout.images[0]
@@ -3253,7 +3252,7 @@ class TestBackgroundImageLayer:
                 make_scanpath_figure(
                     normalized_words_df,
                     normalized_fixations_df,
-                    **_scanpath_kwargs(background_image=str(p)),
+                    **_scanpath_kwargs(stimulus_image=str(p)),
                 ).layout.images
             )
             == 0
@@ -3265,8 +3264,8 @@ class TestBackgroundImageLayer:
                     normalized_words_df,
                     normalized_fixations_df,
                     **_scanpath_kwargs(
-                        background_image=str(tmp_path / "nope.png"),
-                        background_image_size=(10, 10),
+                        stimulus_image=str(tmp_path / "nope.png"),
+                        stimulus_image_size=(10, 10),
                     ),
                 ).layout.images
             )
@@ -3393,7 +3392,9 @@ class TestNonFiniteValues:
     def test_a_word_box_at_infinity_is_not_drawn(self):
         words, fixations = self._frames()
         words.loc[1, "width"] = float("inf")
-        fig = make_scanpath_figure(words, fixations, show_words=True, **self._SETTINGS)
+        fig = make_scanpath_figure(
+            words, fixations, show_word_boxes=True, **self._SETTINGS
+        )
         boxes = [s for s in fig.layout.shapes if (s.name or "").endswith("word_boxes")]
         assert len(boxes) == 2
         assert all(pd.notna(s.x1) for s in boxes)
@@ -3714,8 +3715,8 @@ def test_custom_span_flags(flags):
         fixations,
         "p",
         "t",
-        show_words=False,
-        critical_span_style="Mark border",
+        show_word_boxes=False,
+        highlight_style="Mark border",
         highlight_column="answer_span",
     )
     assert [
@@ -3727,7 +3728,7 @@ def test_custom_span_flags(flags):
         canvas_width=500,
         canvas_height=400,
         base_font_size=16,
-        critical_span_style="Mark text",
+        highlight_style="Mark text",
         highlight_column="answer_span",
     )
     assert list(plots._marked_words(words, settings)) == [False, True, False]

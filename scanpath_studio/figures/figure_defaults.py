@@ -55,7 +55,7 @@ EXTRA_SCANPATH_FIELDS = frozenset(
         "labels_extra",
         "styles_extra",
         "canvases_extra",
-        "background_images_extra",
+        "stimulus_images_extra",
         "fixation_flags_extra",
     }
 )
@@ -83,11 +83,11 @@ CANONICAL_FIGURE_DEFAULTS: dict[str, Any] = FigureSettings.defaults(
     for option in FIELDS
     if not isinstance(option, Context) and option.name != "show_raw_gaze"
 ) | dict(
-    show_words=False,
-    show_order=False,
+    show_word_boxes=False,
+    show_fixation_index=False,
     show_heatmap=False,
     heatmap_metric="duration_ms",
-    saccade_classes=list(SACCADE_CLASS_ORDER),
+    saccade_types=list(SACCADE_CLASS_ORDER),
     background_color=DEFAULT_BACKGROUND_COLOR,
     fit_to_monitor=True,
     # The A/B legend is on, as in the app.
@@ -172,7 +172,7 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict[str, 
     """List figure options and their default values.
 
     The defaults follow the app's Scanpath design. Some accepted keywords affect
-    only certain views. For example, ``order_font_color`` sets the fixation index
+    only certain views. For example, ``fixation_index_font_color`` sets the fixation index
     color for a single scanpath. With two scanpaths, each index takes its
     scanpath's fixation color. The *Figure options* table lists the views and
     matching ``render`` flags.

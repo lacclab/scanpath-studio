@@ -176,14 +176,14 @@ def test_bundle_matches_the_standalone_image_and_illustration_label(
     )
     settings = {
         "show_stimulus_image": True,
-        "background_image_opacity": 0.4,
+        "stimulus_image_opacity": 0.4,
         "illustration_reasons": ["custom"] if explicit else [],
     }
     if explicit:
         settings.update(
-            background_image=str(image),
-            background_image_size=(44, 55),
-            background_image_origin=(7, 8),
+            stimulus_image=str(image),
+            stimulus_image_size=(44, 55),
+            stimulus_image_origin=(7, 8),
         )
     expected = sps.plot_scanpath(
         words,
@@ -343,7 +343,7 @@ def test_a_bundle_named_as_a_saved_dataset_of_yours_cites_no_corpus(
             "table_format is .csv., .parquet. or .both.; got .xlsx.",
         ),
         (replace(_HTML_AND_FIXATIONS, png_scale=8), "png_scale is 1 to 4"),
-        (replace(_HTML_AND_FIXATIONS, print_dpi=10), "print_dpi is 50 to 1200"),
+        (replace(_HTML_AND_FIXATIONS, dpi=10), "dpi is 50 to 1200"),
         (replace(_HTML_AND_FIXATIONS, metadata_fields=("group",)), "no participant"),
     ],
 )
@@ -619,7 +619,7 @@ def test_composite_trial_ids_keep_their_fixations_after_reload(tmp_path, combine
     schema = api.propose_schema(raw, "fixations")
     schema["trial"] = ["text_id", "TRIAL_INDEX"]
     words, fixations = api.load_scanpath_data(
-        None, raw, fix_schema=schema, names="canonical"
+        None, raw, fixation_schema=schema, names="canonical"
     )
     options = sps.ExportOptions(
         include_png=False,

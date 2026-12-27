@@ -289,12 +289,12 @@ def comparison_palette_style(name: str, idx: int) -> dict[str, Any]:
     grey = _PRINT_GREYS[idx % len(_PRINT_GREYS)]
     color = grey if printing else compare_palette_color(idx)
     return {
-        "fix_color": color,
+        "fixation_color": color,
         "saccade_color": color,
         "saccade_style": _PRINT_DASHES[idx % len(_PRINT_DASHES)]
         if printing
         else "solid",
-        "hollow": printing and idx % 2 == 1,
+        "hollow_fixations": printing and idx % 2 == 1,
     }
 
 
@@ -304,7 +304,7 @@ _PRINT_DASHES = ("solid", "dash", "dot", "dashdot")
 
 
 #: Each comparison scanpath's default marker alpha, shared the same way: the
-#: rail seeds ``cmp{idx}_opacity`` from it (``controls._seed_compare_styles``)
+#: rail seeds ``cmp{idx}_fixation_opacity`` from it (``controls._seed_compare_styles``)
 #: and the builder falls back to it (``plots.comparison_scanpath_style``), so
 #: a headless ``compare_scanpaths`` / ``render --compare-participant …`` draws the app's
 #: default. 0.7 matches the single-trial default, so overlaps show through.
@@ -590,7 +590,7 @@ PALETTES: dict[str, dict[str, Any]] = {
         "fixation_colorscale": DEFAULT_FIXATION_COLORSCALE,
         "heatmap_colorscale": DEFAULT_HEATMAP_COLORSCALE,
         "saccade_color": SACCADE_COLOR,
-        "saccade_class_colors": dict(SACCADE_CLASS_COLORS),
+        "saccade_type_colors": dict(SACCADE_CLASS_COLORS),
         "word_label_color": WORD_LABEL_COLOR,
         "highlight_text_color": HIGHLIGHTED_TEXT_COLOR,
         "background_color": DEFAULT_BACKGROUND_COLOR,
@@ -603,7 +603,7 @@ PALETTES: dict[str, dict[str, Any]] = {
         "fixation_colorscale": "Greys",
         "heatmap_colorscale": "Greys",
         "saccade_color": "#7a7a7a",
-        "saccade_class_colors": {
+        "saccade_type_colors": {
             # Ordered by lightness, darkest = the thing you're looking for.
             "forward": "#a6a6a6",
             "skip": "#8a8a8a",
@@ -625,7 +625,7 @@ PALETTES: dict[str, dict[str, Any]] = {
         "fixation_colorscale": "Cividis",
         "heatmap_colorscale": "Cividis",
         "saccade_color": "#cc0000",
-        "saccade_class_colors": {
+        "saccade_type_colors": {
             # Each at least 4.5:1 on white, and light or dark as well as hued:
             # with red-green deficiency a dark green and a dark red are one
             # brown, a dark teal and a bright red are not.
@@ -660,12 +660,12 @@ def palette_tile_key(name: str) -> str:
 def palette_settings(name: str) -> dict[str, Any]:
     """Figure-kwarg colour settings for palette ``name`` (falls back to Default).
 
-    Returns a fresh dict (nested ``saccade_class_colors`` copied too), so callers
+    Returns a fresh dict (nested ``saccade_type_colors`` copied too), so callers
     can mutate the result without corrupting the registry.
     """
     entry = PALETTES.get(name) or PALETTES[DEFAULT_PALETTE]
     settings = {k: v for k, v in entry.items() if k != "description"}
-    settings["saccade_class_colors"] = dict(settings["saccade_class_colors"])
+    settings["saccade_type_colors"] = dict(settings["saccade_type_colors"])
     return settings
 
 

@@ -1354,7 +1354,7 @@ def _turn_order_labels_on_off_and_on(page, click, chart):
     _settle(page)
     editor.get_by_role("tab", name="Layers", exact=True).click()
     click("plot_menu_fix")
-    page.locator('[class*="st-key-_global_show_order_"] label').click()
+    page.locator('[class*="st-key-_global_show_fixation_index_"] label').click()
     _settle(page)
     # Closing a layer menu reruns the app, which can redraw the figure's
     # frame under a read of it.
@@ -1369,7 +1369,7 @@ def _turn_order_labels_on_off_and_on(page, click, chart):
     click("viz_undo")
     assert chart()["mode"] == "markers"
     click("plot_menu_fix")
-    page.locator('[class*="st-key-_global_show_order_"] label').click()
+    page.locator('[class*="st-key-_global_show_fixation_index_"] label').click()
     _settle(page)
     page.keyboard.press("Escape")
     _settle(page)

@@ -22,7 +22,7 @@ _EVERY_LAYER = (
     "global_show_saccades",
     "global_show_heatmap",
     "global_show_raw_gaze",
-    "global_show_order",
+    "global_show_fixation_index",
     "global_show_stimulus_image",
     "global_show_coordinate_grid",
 )
@@ -69,14 +69,14 @@ _PRINT = "the Export subtab's print size"
 
 #: Clamped keys the test's runs do not draw as a slider or number box, with why.
 _NOT_DRAWN_HERE: dict[str, str] = {
-    "cmp0_box_fill_opacity": _SHADOW,
-    "cmp0_box_line_opacity": _SHADOW,
-    "cmp1_box_fill_opacity": _SHADOW,
-    "cmp1_box_line_opacity": _SHADOW,
-    "cmp2_box_fill_opacity": _SHADOW,
-    "cmp2_box_line_opacity": _SHADOW,
-    "cmp3_box_fill_opacity": _SHADOW,
-    "cmp3_box_line_opacity": _SHADOW,
+    "cmp0_word_box_fill_opacity": _SHADOW,
+    "cmp0_word_box_line_opacity": _SHADOW,
+    "cmp1_word_box_fill_opacity": _SHADOW,
+    "cmp1_word_box_line_opacity": _SHADOW,
+    "cmp2_word_box_fill_opacity": _SHADOW,
+    "cmp2_word_box_line_opacity": _SHADOW,
+    "cmp3_word_box_fill_opacity": _SHADOW,
+    "cmp3_word_box_line_opacity": _SHADOW,
     "global_heatmap_sigma_px": _SHADOW,
     "export_figure_dpi": _PRINT,
     "multi_n_cols": "the Comparisons subtab's Columns, drawn only on that subtab",

@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key
 
-IMAGE, WORDS = "global_show_stimulus_image", "global_show_word_labels"
+IMAGE, WORDS = "global_show_stimulus_image", "global_show_text"
 
 
 def _open(**params: str) -> AppTest:
@@ -112,7 +112,7 @@ def test_a_preset_saved_on_an_answer_screen_leaves_the_image_out():
 
         st.session_state.update(
             global_show_stimulus_image=True,
-            global_show_word_labels=False,
+            global_show_text=False,
             _original_screen_shown=True,
         )
         controls.save_design_preset("mine")

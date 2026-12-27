@@ -161,15 +161,15 @@ def _full_config() -> dict:
             "heatmap_style": "Smoothed",
             "show_fixation_colorbar": True,
             "fixation_range": [150.0, 250.0],
-            "heatmap_range": [120.0, 280.0],
+            "heatmap_color_range": [120.0, 280.0],
             "fixation_colorscale": "Viridis",
             "heatmap_colorscale": "Plasma",
         },
         "sizing": {
             "marker_size_range": [10, 30],
-            "order_font_size": 40,
-            "order_font_color": "#aa0000",
-            "order_label_position": "below",
+            "fixation_index_font_size": 40,
+            "fixation_index_font_color": "#aa0000",
+            "fixation_index_position": "below",
             "base_font_size": 28,
         },
     }
@@ -180,10 +180,10 @@ class TestPlotConfigRestore:
     def test_round_trip_sets_all_widget_state(self):
         ss = _run(_restore_app, _config=_full_config()).session_state
         # layers
-        assert ss["global_show_words"] is False
+        assert ss["global_show_word_boxes"] is False
         assert ss["global_show_heatmap"] is False
         assert ss["global_show_saccade_arrows"] is True
-        assert ss["global_show_order"] is False
+        assert ss["global_show_fixation_index"] is False
         assert ss["global_show_stimulus_image"] is True  # round-trips like raw_gaze
         assert ss["global_autoplay"] is False  # autoplay round-trips
         # coloring
@@ -194,12 +194,12 @@ class TestPlotConfigRestore:
         assert ss["global_fixation_colorscale"] == "Viridis"
         assert ss["global_heatmap_colorscale"] == "Plasma"
         assert ss["global_fixation_color_range"] == (150.0, 250.0)
-        assert ss["global_heatmap_range"] == (120.0, 280.0)
+        assert ss["global_heatmap_color_range"] == (120.0, 280.0)
         # sizing
         assert ss["global_marker_size_range"] == (10, 30)
-        assert ss["global_order_font_size"] == 40
-        assert ss["global_order_font_color"] == "#aa0000"
-        assert ss["global_order_label_position"] == "below"
+        assert ss["global_fixation_index_font_size"] == 40
+        assert ss["global_fixation_index_font_color"] == "#aa0000"
+        assert ss["global_fixation_index_position"] == "below"
         assert ss["global_base_font_size"] == 28
         # canvas / axes
         assert ss["global_canvas_width"] == 1920
@@ -242,8 +242,8 @@ class TestPlotConfigRestore:
             saccade_style="Dashed",
             saccade_width=4.0,
             saccade_color_mode="By type",
-            saccade_type_legend=False,
-            saccade_class_colors={"regression": "#010203"},
+            show_saccade_type_legend=False,
+            saccade_type_colors={"regression": "#010203"},
             hollow_fixations=True,
             fixation_colorbar_orientation="Horizontal",
             heatmap_colorbar_orientation="Horizontal",
@@ -259,7 +259,7 @@ class TestPlotConfigRestore:
             "text_color": "#010203",
         }
         config["highlighting"] = {
-            "critical_span_style": "Mark border",
+            "highlight_style": "Mark border",
             "fixation_flags": {
                 "short": {
                     "mode": "Hide",
@@ -277,24 +277,24 @@ class TestPlotConfigRestore:
             },
             "highlight_text_color": "#fedcba",
             "background_color": "#222222",
-            "span_border_color": "#0a0b0c",
+            "highlight_border_color": "#0a0b0c",
         }
         config["compare"] = [
             {
-                "fix_color": "#111111",
+                "fixation_color": "#111111",
                 "saccade_color": "#222222",
                 "saccade_style": "Dotted",
                 "saccade_width": 3.5,
                 "marker_size_range": [6, 18],
-                "hollow": True,
+                "hollow_fixations": True,
             },
             {
-                "fix_color": "#333333",
+                "fixation_color": "#333333",
                 "saccade_color": "#444444",
                 "saccade_style": "Solid",
                 "saccade_width": 1.5,
                 "marker_size_range": [9, 21],
-                "hollow": False,
+                "hollow_fixations": False,
             },
         ]
         config["annotations"] = [
@@ -312,7 +312,7 @@ class TestPlotConfigRestore:
         assert ss["global_scale_text_to_boxes"] is False
         assert ss["global_line_spacing"] == 2.5
         assert ss["global_font_family"] == "Courier New"
-        assert ss["global_critical_span_style"] == "Mark border"
+        assert ss["global_highlight_style"] == "Mark border"
         assert ss["global_fixclass_oob_mode"] == "Highlight"
         assert ss["global_fixclass_short_mode"] == "Hide"
         assert ss["global_fixclass_short_threshold_ms"] == 70
@@ -320,12 +320,12 @@ class TestPlotConfigRestore:
         assert ss["global_saccade_width"] == 4.0
         assert ss["global_saccade_render_mode"] == "Arc"
         assert ss["global_fixation_snap_to_line"] is True
-        assert ss["global_background_image_opacity"] == 0.4
+        assert ss["global_stimulus_image_opacity"] == 0.4
         assert ss["global_stimulus_image_offset_x"] == 25.0
         assert ss["global_stimulus_image_offset_y"] == -40.0
         assert ss["global_stimulus_image_scale"] == 1.5
         assert ss["global_saccade_color_mode"] == "By type"
-        assert ss["global_saccade_type_legend"] is False
+        assert ss["global_show_saccade_type_legend"] is False
         assert ss["global_saccade_color_regression"] == "#010203"
         assert ss["global_hollow_fixations"] is True
         assert ss["global_text_color"] == "#010203"
@@ -337,18 +337,18 @@ class TestPlotConfigRestore:
         assert ss["global_fixation_colorbar_tickangle"] == 45
         assert ss["global_fixation_colorbar_tickfont_size"] == 14
         assert ss["global_fixclass_oob_symbol"] == "star"
-        assert ss["global_span_border_color"] == "#0a0b0c"
+        assert ss["global_highlight_border_color"] == "#0a0b0c"
         # Per-scanpath comparison styling round-trips (raw widget values).
-        assert ss["cmp0_fix_color"] == "#111111"
+        assert ss["cmp0_fixation_color"] == "#111111"
         assert ss["cmp0_saccade_color"] == "#222222"
         assert ss["cmp0_saccade_style"] == "Dotted"
         assert ss["cmp0_saccade_width"] == 3.5
         assert ss["cmp0_marker_size_range"] == (6, 18)
-        assert ss["cmp0_hollow"] is True
-        assert ss["cmp1_fix_color"] == "#333333"
+        assert ss["cmp0_hollow_fixations"] is True
+        assert ss["cmp1_fixation_color"] == "#333333"
         assert ss["cmp1_saccade_style"] == "Solid"
         assert ss["cmp1_saccade_width"] == 1.5
-        assert ss["cmp1_hollow"] is False
+        assert ss["cmp1_hollow_fixations"] is False
         assert "trial_annotations" not in ss
 
     def test_invalid_fields_are_skipped_not_applied(self):
@@ -429,7 +429,7 @@ class TestPlotConfigRestore:
         }
         ss = _run(_restore_app, _config=config).session_state  # must not raise
         # good fields still applied
-        assert ss["global_show_words"] is False
+        assert ss["global_show_word_boxes"] is False
         assert ss["global_heatmap_style"] == "Smoothed"
         # malformed numerics skipped, not applied
         for key in (
@@ -596,10 +596,10 @@ def test_build_studio_config_includes_provenance_and_round_trips():
     from scanpath_studio.ui.tabs import _build_studio_config
 
     figure_settings = {
-        "show_words": True,
-        "show_word_labels": True,
+        "show_word_boxes": True,
+        "show_text": True,
         "show_fixations": True,
-        "show_order": False,
+        "show_fixation_index": False,
         "show_saccades": True,
         "show_saccade_arrows": True,
         "show_heatmap": False,
@@ -610,15 +610,15 @@ def test_build_studio_config_includes_provenance_and_round_trips():
         "show_fixation_colorbar": False,
         "show_heatmap_colorbar": True,
         "fixation_color_range": None,
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "fixation_colorscale": "Blues",
         "heatmap_colorscale": "Oranges",
         "marker_size_range": (8, 24),
-        "order_font_size": 14,
-        "order_font_color": "#111111",
+        "fixation_index_font_size": 14,
+        "fixation_index_font_color": "#111111",
         "scale_text_to_boxes": True,
         "line_spacing": 3.0,
-        "critical_span_style": "Mark border",
+        "highlight_style": "Mark border",
         "fixation_flags": {
             "short": {"mode": "Off", "threshold_ms": 80},
             "long": {"mode": "Off", "threshold_ms": 800},
@@ -628,7 +628,7 @@ def test_build_studio_config_includes_provenance_and_round_trips():
         "background_color": "#222222",
         "text_color": "#010203",
         "saccade_color": "#6f42c1",
-        "span_border_color": "#0a0b0c",
+        "highlight_border_color": "#0a0b0c",
         "fixation_colorbar_orientation": "Horizontal",
         "fixation_colorbar_tickangle": 30,
         "fixation_colorbar_tickfont_size": 14,
@@ -638,18 +638,18 @@ def test_build_studio_config_includes_provenance_and_round_trips():
     }
     compare_styles = [
         {
-            "fix_color": "#111111",
+            "fixation_color": "#111111",
             "saccade_color": "#222222",
             "saccade_style": "Dotted",
             "marker_size_range": [6, 18],
-            "hollow": True,
+            "hollow_fixations": True,
         },
         {
-            "fix_color": "#333333",
+            "fixation_color": "#333333",
             "saccade_color": "#444444",
             "saccade_style": "Solid",
             "marker_size_range": [9, 21],
-            "hollow": False,
+            "hollow_fixations": False,
         },
     ]
     cfg = _build_studio_config(
@@ -665,7 +665,7 @@ def test_build_studio_config_includes_provenance_and_round_trips():
             "saccade_style": "Dotted",
             "saccade_width": 6.0,
             "saccade_color_mode": "By type",
-            "saccade_class_colors": {"regression": "#010203"},
+            "saccade_type_colors": {"regression": "#010203"},
             "saccade_render_mode": "Arc",
             "fixation_snap_to_line": True,
             "fixation_snap_position": 0.25,
@@ -700,7 +700,7 @@ def test_build_studio_config_includes_provenance_and_round_trips():
     assert cfg["settings"]["saccade_style"] == "Dotted"
     assert cfg["settings"]["saccade_width"] == 6.0
     assert cfg["settings"]["saccade_color_mode"] == "By type"
-    assert cfg["settings"]["saccade_class_colors"]["regression"] == "#010203"
+    assert cfg["settings"]["saccade_type_colors"]["regression"] == "#010203"
     assert cfg["settings"]["saccade_render_mode"] == "Arc"
     assert cfg["settings"]["fixation_snap_to_line"] is True
     assert cfg["settings"]["fixation_snap_position"] == 0.25
@@ -722,9 +722,9 @@ def test_build_studio_config_includes_provenance_and_round_trips():
         "symbol": "star",
         "color": "#d62728",
     }
-    assert cfg["settings"]["span_border_color"] == "#0a0b0c"
-    assert cfg["compare"][0]["fix_color"] == "#111111"
-    assert cfg["compare"][0]["hollow"] is True
+    assert cfg["settings"]["highlight_border_color"] == "#0a0b0c"
+    assert cfg["compare"][0]["fixation_color"] == "#111111"
+    assert cfg["compare"][0]["hollow_fixations"] is True
     assert cfg["compare"][1]["saccade_style"] == "Solid"
     for gone in (
         "annotations",
@@ -931,7 +931,7 @@ class TestConfigMigration:
         config = _full_config()
         assert "schema" not in config
         ss = _run(_restore_app, _config=config).session_state
-        assert ss["global_show_words"] is False
+        assert ss["global_show_word_boxes"] is False
         assert ss["global_color_by"] == "pass_index"
         assert ss["_applied"] > 0
 
@@ -960,10 +960,10 @@ class TestConfigMigration:
 def _minimal_figure_settings(**extra) -> dict:
     """The keys `_build_studio_config` indexes without a default."""
     return {
-        "show_words": True,
-        "show_word_labels": True,
+        "show_word_boxes": True,
+        "show_text": True,
         "show_fixations": True,
-        "show_order": True,
+        "show_fixation_index": True,
         "show_saccades": True,
         "show_heatmap": False,
         "show_raw_gaze": False,
@@ -971,12 +971,12 @@ def _minimal_figure_settings(**extra) -> dict:
         "show_fixation_colorbar": False,
         "show_heatmap_colorbar": True,
         "fixation_color_range": None,
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "fixation_colorscale": "Blues",
         "heatmap_colorscale": "Greens",
         "marker_size_range": (8, 24),
-        "order_font_size": 12,
-        "order_font_color": "#000000",
+        "fixation_index_font_size": 12,
+        "fixation_index_font_color": "#000000",
         **extra,
     }
 
@@ -1096,7 +1096,7 @@ class TestSavedStateCoverage:
         )
         config = at.session_state["_config"]
         assert {"selection", "experimental_setup", "settings"} <= set(config)
-        assert {"show_words", "color_by"} <= config["settings"].keys()
+        assert {"show_word_boxes", "color_by"} <= config["settings"].keys()
         text = json.dumps(config, default=str)
         assert "reader_in_a_filter" not in text
         assert "participant_from_a_mapping" not in text
@@ -1157,7 +1157,7 @@ def test_the_recovery_cache_keeps_compare_mode_and_the_replay_speed(tmp_path):
         "single_compare_layout": "Side by side",
         "single_compare_stimulus": "A",
         "single_playback_speed": 2.0,
-        "cmp0_fix_color": "#111111",
+        "cmp0_fixation_color": "#111111",
         "cmp1_marker_size_range": (6, 18),
         "cmp1_label_pattern": "B!",
     }
@@ -1231,20 +1231,20 @@ def test_sparse_file_can_reset_both_tooltip_field_lists():
 def test_restore_empty_class_filters_on_each_reading():
     cfg = {
         "schema": 11,
-        "settings": {"saccade_classes": []},
-        "compare": [{}, {"saccade_classes": ["regression"]}],
+        "settings": {"saccade_types": []},
+        "compare": [{}, {"saccade_types": ["regression"]}],
     }
     at = _run(_restore_app, _config=cfg)
-    assert at.session_state["global_saccade_classes"] == ["none"]
-    assert at.session_state["cmp1_saccade_classes"] == ["regression"]
-    cfg["settings"]["saccade_classes"], cfg["compare"][1]["saccade_classes"] = (
+    assert at.session_state["global_saccade_types"] == ["none"]
+    assert at.session_state["cmp1_saccade_types"] == ["regression"]
+    cfg["settings"]["saccade_types"], cfg["compare"][1]["saccade_types"] = (
         ["forward"],
         [],
     )
     at.session_state["_config"] = cfg
     at.run()
-    assert at.session_state["global_saccade_classes"] == ["forward"]
-    assert at.session_state["cmp1_saccade_classes"] == ["none"]
+    assert at.session_state["global_saccade_types"] == ["forward"]
+    assert at.session_state["cmp1_saccade_types"] == ["none"]
 
 
 @pytest.mark.parametrize(

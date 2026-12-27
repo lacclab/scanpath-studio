@@ -6,9 +6,11 @@ kept in ``link_defaults.json`` under the names links use, so a link keeps
 opening the figure it was made from after a later release changes a default.
 
 The first version is written in full, and each later one says only what
-changed. A version is never edited once it is on main, where the online app
-writes it into links (`tests/test_wire_golden.py` holds the released links to
-what they opened); ``scripts/capture_golden.py --link-defaults`` adds the next one.
+changed. A param a version names by its former name is read as its current one
+(`link_names.RENAMED_PARAMS`). A version is never edited once it is on main,
+where the online app writes it into links (`tests/test_wire_golden.py` holds
+the released links to what they opened); ``scripts/capture_golden.py
+--link-defaults`` adds the next one.
 
 Some defaults are left out of a complete link too, because they matter only
 beside something else it names: a comparison's styles and the assumed
@@ -28,6 +30,7 @@ from types import MappingProxyType
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
+from ..shared.link_names import RENAMED_PARAMS, renamed
 from ..shared.session_keys import (
     COMPARE_EXTRA_PARAMS,
     COMPARE_EXTRA_STYLE_PARAMS,
@@ -56,7 +59,21 @@ def versions() -> tuple[Mapping[str, Any], ...]:
         .joinpath(FILE_NAME)
         .read_text(encoding="utf-8")
     )
-    return tuple(json.loads(text))
+    return tuple(_current_names(version) for version in json.loads(text))
+
+
+def _current_names(version: Mapping[str, Any]) -> dict[str, Any]:
+    """A stored version with its params under the names links use now."""
+    out = dict(version)
+    for part in _PARAMS:
+        if part in out:
+            out[part] = renamed(out[part], RENAMED_PARAMS)
+    if "palettes" in out:
+        out["palettes"] = {
+            name: renamed(params, RENAMED_PARAMS)
+            for name, params in out["palettes"].items()
+        }
+    return out
 
 
 def latest_version() -> int:

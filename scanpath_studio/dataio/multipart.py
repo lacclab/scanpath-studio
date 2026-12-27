@@ -592,7 +592,7 @@ def _manifest_trials(
     else:
         trials = manifest
     if not isinstance(trials, Sequence) or isinstance(trials, (str, bytes)):
-        raise ValueError("trial_parts_manifest must contain a 'trials' list.")
+        raise ValueError("trial_screens_manifest must contain a 'trials' list.")
     return list(trials)
 
 
@@ -652,14 +652,14 @@ def _assign_manifest_part(
             out.loc[mask, column] = part[column]
 
 
-def apply_trial_parts_manifest(
+def apply_trial_screens_manifest(
     normalized: pd.DataFrame,
     source: pd.DataFrame,
     manifest: Mapping[str, Any] | Sequence[Mapping[str, Any]],
     *,
     kind: str,
 ) -> pd.DataFrame:
-    """Attach a nested trial-parts manifest to a normalized report.
+    """Attach a nested trial-screens manifest to a normalized report.
 
     Each part declares ``screen_id``, optional ``screen_index``/canvas size, and
     a source-row selector under ``words`` or ``fixations``. Example::

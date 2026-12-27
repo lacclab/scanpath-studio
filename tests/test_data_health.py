@@ -414,7 +414,7 @@ class TestDurationMissingMark:
             _FIX_REMAP_CANON,
             _remap_proposed,
         )
-        from tests.conftest import infer_fix_schema
+        from tests.conftest import infer_fixation_schema
 
         raw = pd.DataFrame(
             {
@@ -431,7 +431,7 @@ class TestDurationMissingMark:
             fixations=raw, names="canonical", keep_columns=["alt"]
         ).fixations
         schema = _remap_proposed(
-            infer_fix_schema(raw), stored.columns, _FIX_REMAP_CANON
+            infer_fixation_schema(raw), stored.columns, _FIX_REMAP_CANON
         )
         return stored, schema
 

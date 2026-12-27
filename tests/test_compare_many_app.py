@@ -260,38 +260,38 @@ def test_c_and_d_wear_their_own_styles_and_names(monkeypatch):
     at = _open(
         {
             **FOUR,
-            "cmp_c_fix_color": "#112233",
+            "cmp_c_fixation_color": "#112233",
             "cmp_c_saccade_style": "Dashed",
             "cmp_c_label_pattern": "Third {trial_id}",
-            "cmp_d_opacity": "0.25",
+            "cmp_d_fixation_opacity": "0.25",
         }
     )
     settings = calls[-1]
     style_c, style_d = settings.styles_extra
-    assert style_c["fix_color"] == "#112233"
+    assert style_c["fixation_color"] == "#112233"
     assert style_c["saccade_style"] == "dash"
-    assert style_d["opacity"] == 0.25
+    assert style_d["fixation_opacity"] == 0.25
     assert settings.trial_labels[2] == f"Third {C[1]}"
 
     state = at.session_state[SNIPPET_STATE_KEY]
-    assert state.compare.extras[0].style["fix_color"] == "#112233"
+    assert state.compare.extras[0].style["fixation_color"] == "#112233"
     assert state.compare.extras[0].label == f"Third {C[1]}"
     from scanpath_studio.figures import code_snippet as cs
 
     demo = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
     python = cs.python_snippet(demo, state)
-    assert "'fix_color': '#112233'" in python
-    assert "'opacity': 0.25" in python
+    assert "'fixation_color': '#112233'" in python
+    assert "'fixation_opacity': 0.25" in python
     argv = cs.cli_snippet(demo, state)[0]
-    assert "--style-c" in argv and "fix_color=#112233" in argv
-    assert "--style-d opacity=0.25" in argv
+    assert "--style-c" in argv and "fixation_color=#112233" in argv
+    assert "--style-d fixation_opacity=0.25" in argv
 
     # The link carries them beside `compare2` / `compare3`.
     from urllib.parse import parse_qs
 
     query = parse_qs(at.session_state["_share_query_current"][0])
-    assert query["cmp_c_fix_color"] == ["#112233"]
-    assert query["cmp_d_opacity"] == ["0.25"]
+    assert query["cmp_c_fixation_color"] == ["#112233"]
+    assert query["cmp_d_fixation_opacity"] == ["0.25"]
 
 
 def test_the_replay_wears_c_and_ds_styles(monkeypatch):
@@ -308,7 +308,7 @@ def test_the_replay_wears_c_and_ds_styles(monkeypatch):
     style_c, style_d = kwargs["settings"].styles_extra
     assert style_d["saccade_color"] == "#445566"
     # The replay draws no word boxes or heatmap of its own per reading.
-    assert "box_color" not in style_c
+    assert "word_box_color" not in style_c
 
 
 def test_a_new_c_starts_in_the_palettes_colours():
@@ -321,8 +321,8 @@ def test_a_new_c_starts_in_the_palettes_colours():
     at = _open({**query, "palette": "Print / grayscale"})
     at.button(key="compare_extra_add").click().run()
     assert (
-        at.session_state["cmp2_fix_color"]
-        == comparison_palette_style("Print / grayscale", 2)["fix_color"]
+        at.session_state["cmp2_fixation_color"]
+        == comparison_palette_style("Print / grayscale", 2)["fixation_color"]
     )
 
 
@@ -345,14 +345,14 @@ def test_c_and_d_have_their_own_filters_and_window(monkeypatch):
         {
             **FOUR,
             "cmp_c_fixclass_short_mode": "Hide",
-            "cmp_c_saccade_classes": "regression",
-            "fix_index_range_c": f"{window[0]},{window[1]}",
+            "cmp_c_saccade_types": "regression",
+            "fixation_index_range_c": f"{window[0]},{window[1]}",
         }
     )
     args, kwargs = calls[-1]
     style_c, style_d = kwargs["settings"].styles_extra
     assert style_c["fixation_flags"]["short"]["mode"] == "Hide"
-    assert style_c["saccade_classes"] == ["regression"]
+    assert style_c["saccade_types"] == ["regression"]
     assert style_d["fixation_flags"]["short"]["mode"] == "Off"
     fixations = args[1]
     drawn_c = fixations[
@@ -368,17 +368,17 @@ def test_c_and_d_have_their_own_filters_and_window(monkeypatch):
     from scanpath_studio.figures import code_snippet as cs
 
     demo = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
-    assert f"fix_index_range={window}" in cs.python_snippet(demo, state)
+    assert f"fixation_index_range={window}" in cs.python_snippet(demo, state)
     argv = cs.cli_snippet(demo, state)[0]
-    assert f"--fix-index-range-c {window[0]}:{window[1]}" in argv
-    assert "--saccade-classes-c regression" in argv
+    assert f"--fixation-index-range-c {window[0]}:{window[1]}" in argv
+    assert "--saccade-types-c regression" in argv
     assert "--fixation-flags-c" in argv
     from urllib.parse import parse_qs
 
     query = parse_qs(at.session_state["_share_query_current"][0])
-    assert query["fix_index_range_c"] == [f"{window[0]},{window[1]}"]
+    assert query["fixation_index_range_c"] == [f"{window[0]},{window[1]}"]
     assert query["cmp_c_fixclass_short_mode"] == ["Hide"]
-    assert "fix_index_range_d" not in query
+    assert "fixation_index_range_d" not in query
 
 
 def test_the_replay_takes_c_and_ds_flags(monkeypatch):
@@ -435,7 +435,7 @@ def test_the_settings_file_gives_a_lone_d_its_own_window():
 
 def test_removing_c_moves_ds_own_settings_up():
     at = _open(FOUR)
-    at.session_state["cmp3_fix_color"] = "#123456"
+    at.session_state["cmp3_fixation_color"] = "#123456"
     at.session_state["cmp3_fixclass_short_mode"] = "Hide"
     at.run()
     at.button(key="compare_extra_remove_2").click().run()
@@ -444,7 +444,7 @@ def test_removing_c_moves_ds_own_settings_up():
     assert url_state.parse_compare_value(
         at.session_state[compare_extra_key(2, "trial")]
     ) == tuple(D)
-    assert at.session_state["cmp2_fix_color"] == "#123456"
+    assert at.session_state["cmp2_fixation_color"] == "#123456"
     assert at.session_state["cmp2_fixclass_short_mode"] == "Hide"
 
 
@@ -552,21 +552,21 @@ def test_removing_b_moves_c_and_d_up():
     """B's ✕ hands B's place to C, with C's reading, styles and filters, and
     C's to D."""
     at = _open(FOUR)
-    at.session_state["cmp2_fix_color"] = "#123456"
+    at.session_state["cmp2_fixation_color"] = "#123456"
     at.session_state["cmp2filter_participants"] = [C[0]]
-    at.session_state["cmp3_fix_color"] = "#abcdef"
+    at.session_state["cmp3_fixation_color"] = "#abcdef"
     at.run()
     at.button(key="compare_remove_b").click().run()
     assert not at.exception, at.exception
     assert at.session_state["single_compare_toggle"]
     assert at.session_state[COMPARE_EXTRA_COUNT] == 1
     assert at.session_state["_compare_selected_identity"] == tuple(C)
-    assert at.session_state["cmp1_fix_color"] == "#123456"
+    assert at.session_state["cmp1_fixation_color"] == "#123456"
     assert at.session_state["cmpfilter_participants"] == [C[0]]
     assert url_state.parse_compare_value(
         at.session_state[compare_extra_key(2, "trial")]
     ) == tuple(D)
-    assert at.session_state["cmp2_fix_color"] == "#abcdef"
+    assert at.session_state["cmp2_fixation_color"] == "#abcdef"
     # D brought no filter of its own along to C.
     assert not at.session_state["cmp2filter_participants"]
     b = at.session_state["_share_selection"]["compare"]

@@ -159,7 +159,7 @@ def warning_text(
     if side not in tuple("ABCD"[: len(pages)]):
         side = "A" if replay else "all readings"
     sources = []
-    if (settings.show_words or settings.show_word_labels) and any(
+    if (settings.show_word_boxes or settings.show_text) and any(
         words is not None and not words.empty and side in (letter, "all readings")
         for letter, (words, _) in zip("ABCD", pages)
     ):
@@ -171,7 +171,7 @@ def warning_text(
             if words is not None and not words.empty:
                 sources.append(f"Heatmap boxes from {letter}")
                 break
-    if settings.background_image and settings.background_image.startswith("data:"):
+    if settings.stimulus_image and settings.stimulus_image.startswith("data:"):
         sources.append("Custom background")
     return " · ".join([reason, *sources, "Compare positions only."])
 

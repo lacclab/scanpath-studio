@@ -16,7 +16,7 @@ def test_layers_pair_named_menus_with_their_own_visibility_switches():
         ("fix", "global_show_fixations", "Fixations"),
         ("sac", "global_show_saccades", "Saccades"),
         ("stim", "global_show_stimulus", "Stimulus"),
-        ("boxes", "global_show_words", "Word boxes"),
+        ("boxes", "global_show_word_boxes", "Word boxes"),
         ("heatmap", "global_show_heatmap", "Heatmap"),
         ("rawgaze", "global_show_raw_gaze", "Raw gaze"),
     ):

@@ -1158,7 +1158,7 @@ These change how an installed or self-hosted copy behaves. Set them before start
 | `SCANPATH_DATA_ROOT`           | keeps every folder path inside this one                                                                                                 |
 | `SCANPATH_OPEN_EMPTY`          | `1` starts a session with no dataset open, as an installed copy does; `0` opens the default dataset, as the online app does             |
 | `SCANPATH_PUBLIC_DATASETS`     | `0` hides the Public datasets source                                                                                                    |
-| `SCANPATH_MAX_UPLOAD_MB`       | a lower per-file upload limit, in MB                                                                                                    |
+| `SCANPATH_MAX_UPLOAD_MB`       | a lower per-file upload limit, in MB; a zip counts as its tables' unzipped size                                                         |
 | `SCANPATH_ZIP_MAX_MEMBER_GB`   | the largest file a zip may unpack to (default 32)                                                                                       |
 | `SCANPATH_ZIP_MAX_TOTAL_GB`    | the most a whole zip may unpack to (default 64)                                                                                         |
 | `SCANPATH_ZIP_MAX_RATIO`       | how far a large zip may expand before it is refused (default 200×)                                                                      |

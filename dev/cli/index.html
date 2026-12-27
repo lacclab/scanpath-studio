@@ -3965,6 +3965,10 @@ all samples in <code>--raw-gaze-color</code>.</p>
 </code></pre></div>
 <p>To plot the same reading's pupil area over its recorded clock, use
 <code>--x-field timestamp_ms --y-field pupil_area</code> with <code>--sample-raw-gaze</code>.</p>
+<p>To follow the samples through the text by word number, use
+<code>--x-field @elapsed_seconds --y-field word_id</code>. Each sample is on the word
+whose box it falls in, also when your Raw gaze table has a Word ID column.
+Samples outside every word box are not drawn.</p>
 <p>When <code>--raw-gaze</code> is the only input, it is the dataset. <code>--list-trials</code> lists
 its trials, and <code>render</code> draws the chosen trial's samples as recorded. Use <code>--animate</code> for timestamped samples or choose a static plot to inspect samples recorded without timestamps.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>--list-trials
@@ -5197,7 +5201,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--x-field</code></td>
 <td><code>FIELD</code></td>
 <td>—</td>
-<td>Horizontal axis of the static chart (default: x). Choose a numeric fixation field, @elapsed_seconds from the first recorded fixation, or a raw sample field such as timestamp_ms, sample_index, pupil_area or pupil_diameter.</td>
+<td>Horizontal axis of the static chart (default: x). Choose a numeric fixation field, @elapsed_seconds from the first recorded fixation, or a raw sample field such as timestamp_ms, sample_index, pupil_area or pupil_diameter. word_id places both fixations and raw samples by word number: a raw sample, or a fixation without a Word ID, is on the word whose box it falls in.</td>
 </tr>
 <tr>
 <td><code>--y-field</code></td>

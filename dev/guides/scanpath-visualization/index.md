@@ -61,7 +61,7 @@ Inspect a scanpath here
 
 Hover over a fixation to read its details. Use **+** to zoom in, then drag to move around the passage. Choose **↻** to reset the zoom.
 
-**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The line steps through the reading: it stays flat for as long as each fixation lasts, then jumps to the next fixation, so a forward saccade is a rise and a regression or return sweep a drop. Choose **Animation** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
+**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The line steps through the reading: it stays flat for as long as each fixation lasts, then jumps to the next fixation, so a forward saccade is a rise and a regression or return sweep a drop. To chart word numbers instead of pixels, open **Axes** and set **Axis layout** to **Word number over time**. With **Raw gaze** on, each gaze sample is drawn on the word whose box it falls in, and so is each fixation your data gives no Word ID. Those outside every word box are not drawn, and a note under the figure counts them. Choose **Animation** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
 
 | Section                  | What it controls                                                                                                      |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |

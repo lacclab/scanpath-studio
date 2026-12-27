@@ -2752,6 +2752,7 @@
 <li>A replay with estimated start times can leave a pause between fixations (Playback settings → Fixation gap), and a note under it says how its timing was estimated. On every surface: <code>fixation_gap_ms</code> in a link, a settings file and Python, <code>--fixation-gap-ms</code> on the command line.</li>
 <li>Export → Export bundle has Code for this bundle: the Python or command-line code that exports the same trials, figures and tables. <code>bundle_code()</code> and <code>scanpath-studio export --print-code</code> write it without the app.</li>
 <li><code>export_bundle</code> takes <code>scope=SomeTrials([...])</code> and <code>scanpath-studio export</code> takes <code>--trials PARTICIPANT:TRIAL ...</code> to export the trials you list.</li>
+<li>Raw gaze samples can be charted by word number: Axes &gt; Axis layout has Word number over time, and <code>word_id</code> works as an axis field for samples in links, <code>render</code> and the Python API; each sample is on the word whose box it falls in, and samples outside every word box are counted under the figure and not drawn.</li>
 </ul>
 <h3 id="exec-21--changed">Changed<a class="headerlink" href="#exec-21--changed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2847,6 +2848,7 @@
 <li>Estimated fixation start times are used only to play a replay: the data panel's Onset column is blank where the data has none, a saccade next to such a fixation has a blank duration instead of 0 ms, and <em>NLD vs time</em> in Comparisons leaves out trials without a recorded start time for every fixation and says so.</li>
 <li>A table without fixation start times no longer takes another start time for them, such as the trial's (<code>TRIAL_START_TIME</code>), which made its replay show every fixation at once, or a saccade's (<code>NEXT_SAC_START_TIME</code>).</li>
 <li><code>scanpath-studio render --print-code</code> writes the flags that say how your files are read (such as <code>--missing-code</code>, <code>--delimiter</code>, <code>--keep-columns</code>, <code>--setup-file</code> and <code>--screen-size</code>) into the code. It left them out.</li>
+<li>A chart by word number places fixations imported without a Word ID by the word box they fall in, instead of drawing an empty chart.</li>
 </ul>
 <h2 id="exec-21--release-v0530">Release v0.53.0<a class="headerlink" href="#exec-21--release-v0530" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--feature-highlights">Feature highlights<a class="headerlink" href="#exec-21--feature-highlights" title="Permanent link">&para;</a></h3>

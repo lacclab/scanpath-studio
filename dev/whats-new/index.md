@@ -56,6 +56,7 @@
 - A replay with estimated start times can leave a pause between fixations (Playback settings → Fixation gap), and a note under it says how its timing was estimated. On every surface: `fixation_gap_ms` in a link, a settings file and Python, `--fixation-gap-ms` on the command line.
 - Export → Export bundle has Code for this bundle: the Python or command-line code that exports the same trials, figures and tables. `bundle_code()` and `scanpath-studio export --print-code` write it without the app.
 - `export_bundle` takes `scope=SomeTrials([...])` and `scanpath-studio export` takes `--trials PARTICIPANT:TRIAL ...` to export the trials you list.
+- Raw gaze samples can be charted by word number: Axes > Axis layout has Word number over time, and `word_id` works as an axis field for samples in links, `render` and the Python API; each sample is on the word whose box it falls in, and samples outside every word box are counted under the figure and not drawn.
 
 ### Changed
 
@@ -151,6 +152,7 @@
 - Estimated fixation start times are used only to play a replay: the data panel's Onset column is blank where the data has none, a saccade next to such a fixation has a blank duration instead of 0 ms, and *NLD vs time* in Comparisons leaves out trials without a recorded start time for every fixation and says so.
 - A table without fixation start times no longer takes another start time for them, such as the trial's (`TRIAL_START_TIME`), which made its replay show every fixation at once, or a saccade's (`NEXT_SAC_START_TIME`).
 - `scanpath-studio render --print-code` writes the flags that say how your files are read (such as `--missing-code`, `--delimiter`, `--keep-columns`, `--setup-file` and `--screen-size`) into the code. It left them out.
+- A chart by word number places fixations imported without a Word ID by the word box they fall in, instead of drawing an empty chart.
 
 ## Release v0.53.0
 

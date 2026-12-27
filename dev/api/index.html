@@ -5824,7 +5824,9 @@ draw, under the fixations: one row per eye-tracker sample, with a participant, a
 trial, <code>x</code> / <code>y</code> and usually a timestamp. Optional fields include the
 tracked eye, pupil area and pupil diameter in the recording's own units.
 <code>plot_scanpath</code> keeps the selected reading's samples. Use
-<code>x_field="timestamp_ms", y_field="pupil_area"</code> to inspect pupil area over time.</p>
+<code>x_field="timestamp_ms", y_field="pupil_area"</code> to inspect pupil area over time,
+and <code>y_field="word_id"</code> for the word whose box each sample falls in, whatever Word ID
+the table names. Samples outside every word box are not drawn.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -7646,6 +7648,9 @@ own column names, as <code>load_scanpath_data</code> returns them by default, ar
 through the map they carry. Use <code>x_field="@elapsed_seconds"</code> with
 <code>y_field="x"</code> or <code>"y"</code> to draw fixation durations against time since the
 reading's first recorded onset. Selecting a screen or index window keeps that origin.
+<code>y_field="word_id"</code> charts the word number of fixations and raw gaze samples alike:
+a fixation is on the word its Word ID names, and a gaze sample, or a fixation without
+a Word ID, on the word whose box it falls in.
 <code>reverse_x_axis=True</code> / <code>reverse_y_axis=True</code> run a chart's axis the other
 way, such as the first fixation at the top of <code>y_field="order_in_trial"</code>; the
 screen view (<code>x</code> by <code>y</code>) keeps the stimulus as it was shown.</p>
@@ -10595,7 +10600,7 @@ subset), or <code>"comparison"</code> for
 <tr>
 <td><code>x_field</code><br><code>--x-field</code></td>
 <td><code>'x'</code></td>
-<td>Horizontal axis of the static chart. Choose a numeric fixation field, @elapsed_seconds from the first recorded fixation, or a raw sample field such as timestamp_ms, sample_index, pupil_area or pupil_diameter.<br><em>Single plot, Compare.</em></td>
+<td>Horizontal axis of the static chart. Choose a numeric fixation field, @elapsed_seconds from the first recorded fixation, or a raw sample field such as timestamp_ms, sample_index, pupil_area or pupil_diameter. word_id places both fixations and raw samples by word number: a raw sample, or a fixation without a Word ID, is on the word whose box it falls in.<br><em>Single plot, Compare.</em></td>
 </tr>
 <tr>
 <td><code>y_field</code><br><code>--y-field</code></td>

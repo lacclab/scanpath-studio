@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import Any, cast
+from typing import Any
 
 import pandas as pd
 
@@ -30,7 +30,7 @@ class AuthoredTrial:
     """An editable reading. Fixation and word IDs are local to this reading."""
 
     text: str
-    layout: dict[str, int]
+    layout: dict[str, Any]
     events: pd.DataFrame
     trial_id: str = DEFAULT_READING["trial_id"]
     participant_id: str = DEFAULT_READING["participant_id"]
@@ -40,7 +40,7 @@ class AuthoredTrial:
 
     def words(self) -> pd.DataFrame:
         """Lay out this reading before assigning its dataset identifiers."""
-        return layout_text(self.text, **cast("dict[str, Any]", self.layout))
+        return layout_text(self.text, **self.layout)
 
 
 _IDS = tuple(DEFAULT_READING)

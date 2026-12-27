@@ -1,0 +1,1 @@
+Drawing editor: dragging a fixation always moves it, also after a pause or while the change before is still being saved, and quick clicks no longer lose one another's change; a handle beside the selected fixation now sets its duration, instead of holding the marker and dragging.

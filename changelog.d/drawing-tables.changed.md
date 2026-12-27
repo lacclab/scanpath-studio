@@ -1,0 +1,1 @@
+Drawing editor: one pair of tables beside the canvas, which can be hidden, edits every fixation's order, position and duration and the edges of every word's box; the table and fields below the canvas are gone. Positions set on the canvas are whole pixels; one typed in a table can have a decimal.

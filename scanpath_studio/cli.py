@@ -1870,22 +1870,24 @@ def _add_size_flags(viz: argparse._ArgumentGroup) -> None:
         "--width",
         type=int,
         metavar="PX",
-        help="Image width in px for PNG, SVG and PDF (default: the figure's "
-        "size). Use with --height for fixed-size thumbnails.",
+        help="Image width in px for PNG, SVG and PDF: the whole figure is enlarged or "
+        "shrunk to it, text included (default: the figure's size times --scale). The "
+        "height follows unless --height is given.",
     )
     viz.add_argument(
         "--height",
         type=int,
         metavar="PX",
-        help="Image height in px for PNG, SVG and PDF (default: the figure's size).",
+        help="Image height in px for PNG, SVG and PDF, likewise. With a --width that "
+        "makes another shape than the figure's, room is left around the scanpath.",
     )
     viz.add_argument(
         "--scale",
         type=float,
         metavar="X",
         help="Render scale: the pixel-density multiplier for PNG, SVG and PDF "
-        "(default: 2), and the size of a GIF or MP4 against the screen "
-        "(default: 1).",
+        "(default: 2, or 1 with --width or --height), and the size of a GIF or MP4 "
+        "against the screen (default: 1).",
     )
     # The app's Export → Current figure Width + DPI.
     print_width = viz.add_mutually_exclusive_group()

@@ -76,6 +76,7 @@ from scanpath_studio.figures import (
     view_links,
 )
 from scanpath_studio.figures.compared_readings import ComparedReading, ReadingFiles
+from scanpath_studio.figures.export import sized_layout
 from scanpath_studio.figures.export_formats import FORMAT_FIELDS, TABLE_FIELDS
 from scanpath_studio.figures.figure_mode import Mode
 from scanpath_studio.figures.figure_style import (
@@ -854,6 +855,12 @@ def test_settings_migration_is_pure_and_idempotent(config):
             st.text(max_size=30),
             st.booleans(),
             st.lists(st.integers(1, 1000), max_size=5),
+            st.dictionaries(
+                st.integers(1, 9),
+                st.tuples(*[st.floats(1, 1200)] * 4),
+                min_size=1,
+                max_size=3,
+            ),
         ),
         min_size=1,
         max_size=4,
@@ -864,17 +871,22 @@ def test_authored_trials_round_trip_including_unfinished_readings(readings):
     trials = [
         authored_trials.AuthoredTrial(
             text,
-            {**authoring.DEFAULT_LAYOUT, "right_to_left": int(rtl)},
+            {
+                **authoring.DEFAULT_LAYOUT,
+                "right_to_left": int(rtl),
+                authoring.WORD_BOXES: moved,
+            },
             pd.DataFrame({"duration_ms": durations, "x": 210, "y": 40}),
             trial_id=f"trial-{i}",
             text_id=f"text-{i}",
             trial_name=name,
         )
-        for i, (name, text, rtl, durations) in enumerate(readings)
+        for i, (name, text, rtl, durations, moved) in enumerate(readings)
     ]
     payload = authored_trials.trials_json(trials)
     restored = authored_trials.parse_trials(payload)
     assert json.loads(authored_trials.trials_json(restored)) == json.loads(payload)
+    assert [trial.layout for trial in restored] == [trial.layout for trial in trials]
 
 
 # Every versioned JSON file a user holds, as `documents.decode` reads it.
@@ -5255,3 +5267,21 @@ def test_a_combined_screen_never_moves_the_separate_ones_fixations(sizes, span, 
     place = read["timestamp_ms"].div(100).add(1).astype("int64")
     assert read.loc[~on_all, "order_in_trial"].tolist() == place[~on_all].tolist()
     assert read.loc[on_all, "order_in_trial"].tolist() == place[on_all].tolist()
+
+
+@given(
+    figure=st.tuples(st.integers(100, 960), st.integers(100, 690)),
+    width=st.none() | st.integers(1, 10_000),
+    height=st.none() | st.integers(1, 10_000),
+    scale=st.sampled_from([1.0, 1.5, 2.0, 3.0]),
+)
+def test_an_image_has_the_size_asked_for(figure, width, height, scale):
+    assume(width is not None or height is not None)
+    across, down, drawn = sized_layout(figure, width, height, scale)
+    # The figure is never laid out smaller, so its text still fits its boxes.
+    assert across >= figure[0] and down >= figure[1]
+    # The renderer drops the fraction of a pixel.
+    if width is not None:
+        assert math.floor(across * drawn) == math.floor(width * scale)
+    if height is not None:
+        assert math.floor(down * drawn) == math.floor(height * scale)

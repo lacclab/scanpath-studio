@@ -9,16 +9,19 @@ import scanpath_studio as sps
 from scanpath_studio.dataio import sample_store
 from scanpath_studio.dataio.data import load_sample_data
 from scanpath_studio.figures.authoring import (
+    DEFAULT_LAYOUT,
     SAMPLE_PASSAGE,
     apply_authoring_event,
     authored_fixations,
     authoring_json,
     default_events,
+    edit_drawing,
     event_problems,
     layout_problems,
     layout_text,
     parse_authoring_document,
     reconcile_event_table,
+    relayout,
     sample_reading_draft,
     sample_readings,
     unusable_event_rows,
@@ -32,6 +35,9 @@ def test_authored_geometry_uses_word_top_left_and_fixation_centres():
     events = default_events(words)
     assert events.iloc[0]["x"] == words.iloc[0]["x"] + words.iloc[0]["width"] / 2
     assert events.iloc[0]["y"] == words.iloc[0]["y"] + words.iloc[0]["height"] / 2
+    # A center between two pixels goes to the next whole one.
+    between = default_events(words.assign(width=25.0, y=70.4))
+    assert between.iloc[0][["x", "y"]].tolist() == [83, 80]
     assert events["fixation_id"].tolist() == [1, 2]
     assert events["order_in_trial"].tolist() == [1, 2]
 
@@ -126,8 +132,8 @@ def test_blank_xy_uses_the_optional_target_word_centre():
     events = default_events(words)
     events.loc[0, ["x", "y"]] = [None, None]
     fixation = authored_fixations(words, events).iloc[0]
-    assert fixation["x"] == words.iloc[0]["x"] + words.iloc[0]["width"] / 2
-    assert fixation["y"] == words.iloc[0]["y"] + words.iloc[0]["height"] / 2
+    # The word is 65 px wide, so its center is half a pixel to the left.
+    assert fixation[["x", "y"]].tolist() == [103, 86]
 
 
 def test_a_word_number_read_as_text_can_be_reassigned_and_cleared():
@@ -135,9 +141,9 @@ def test_a_word_number_read_as_text_can_be_reassigned_and_cleared():
     events = default_events(words)
     events["word_id"] = events["word_id"].astype(str)
     edit = {"type": "update", "fixation_id": 1}
-    changed, _ = apply_authoring_event(events, {**edit, "word_id": 2})
+    changed = apply_authoring_event(events, {**edit, "word_id": 2})
     assert changed["word_id"].tolist() == [2, 2]
-    cleared, _ = apply_authoring_event(changed, {**edit, "word_id": None})
+    cleared = apply_authoring_event(changed, {**edit, "word_id": None})
     assert pd.isna(cleared.at[0, "word_id"])
     assert cleared[["x", "y"]].equals(events[["x", "y"]])
 
@@ -155,45 +161,172 @@ def test_placing_a_timed_fixation_keeps_its_duration_and_advances_the_clock():
     words = layout_text("")
     events = default_events(words)
     for visit in ({"x": 230, "y": 140, "duration_ms": 410}, {"x": 500, "y": 300}):
-        events, _ = apply_authoring_event(events, {"type": "add", **visit})
+        events = apply_authoring_event(events, {"type": "add", **visit})
     path = authored_fixations(words, events)
     assert path["duration_ms"].tolist() == [410, 220]
     assert path["timestamp_ms"].tolist() == [0, 410]
 
 
-def test_canvas_add_move_reorder_and_delete_use_stable_identity():
+def _apply(events, words, **event):
+    return apply_authoring_event(events, event, words)
+
+
+def test_a_fixation_belongs_to_the_word_it_is_moved_to():
     words = layout_text("alpha beta")
+    beta = {"x": words.x[1] + 5, "y": words.y[1] + 5}
+    events = _apply(default_events(words), words, type="add", x=500, y=300)
+    assert events.iloc[2].fixation_id == 3 and pd.isna(events.iloc[2].word_id)
+    events = _apply(events, words, type="update", fixation_id=3, **beta)
+    assert events.iloc[2][["x", "y", "word_id"]].tolist() == [*beta.values(), 2]
+    # One coordinate typed in the table moves it as well.
+    events = _apply(events, words, type="update", fixation_id=1, x=beta["x"])
+    assert events.iloc[0].word_id == 2
+    # A word picked by hand keeps the fixation where it is, and lasts until it
+    # is moved again.
+    events = _apply(events, words, type="update", fixation_id=3, word_id=1)
+    assert events.iloc[2][["x", "y", "word_id"]].tolist() == [*beta.values(), 1]
+    events = _apply(events, words, type="update", fixation_id=3, duration_ms=90)
+    assert events.iloc[2].word_id == 1
+    events = _apply(events, words, type="update", fixation_id=3, x=0, y=0)
+    assert pd.isna(events.iloc[2].word_id)
+
+
+def test_reordering_and_deleting_keep_the_ids_and_number_the_rest():
+    words = layout_text("alpha beta gamma")
     events = default_events(words)
-    events, selected = apply_authoring_event(
-        events, {"type": "add", "x": 500, "y": 300}
-    )
-    added_id = selected
-    assert added_id == 3
-    assert pd.isna(events.loc[2, "word_id"])
+    events = _apply(events, words, type="update", fixation_id=3, order_in_trial=1)
+    assert events["fixation_id"].tolist() == [3, 1, 2]
+    assert events["order_in_trial"].tolist() == [1, 2, 3]
+    assert authored_fixations(words, events)["word_id"].tolist() == [3, 1, 2]
+    events = _apply(events, words, type="delete", fixation_id=1)
+    assert events["fixation_id"].tolist() == [3, 2]
+    assert events["order_in_trial"].tolist() == [1, 2]
 
-    events, selected = apply_authoring_event(
-        events,
-        {"type": "move", "fixation_id": added_id, "x": 510, "y": 305},
-        selected_fixation_id=selected,
-    )
-    row = events[events["fixation_id"] == added_id].iloc[0]
-    assert row[["x", "y"]].tolist() == [510, 305]
 
-    # A table reorder changes sequence, not identity or selection.
-    events.loc[events["fixation_id"] == added_id, "order_in_trial"] = 1
-    events.loc[events["fixation_id"] == 1, "order_in_trial"] = 3
-    events, selected = reconcile_event_table(events, selected)
-    assert selected == added_id
-    ordered = authored_fixations(words, events)
-    assert int(ordered.iloc[0]["fixation_id"]) == added_id
+@pytest.mark.parametrize(
+    ("event", "why"),
+    [
+        ({"type": "add", "x": 1}, "Y needs to be"),
+        ({"type": "add", "x": 1, "y": 1, "duration_ms": 0}, "above 0 ms"),
+        ({"type": "update", "fixation_id": 1, "x": "left"}, "X needs to be"),
+        ({"type": "update", "fixation_id": 1, "duration_ms": -5}, "above 0 ms"),
+        ({"type": "update", "fixation_id": 1, "order_in_trial": 0}, "no valid order"),
+        ({"type": "update", "fixation_id": 9, "x": 1}, "Fixation 9 no longer"),
+        ({"type": "place_word", "word_id": 9}, "Word 9 no longer"),
+        ({"type": "place_word", "word_id": 1, "x": 1, "y": 1}, "Width needs to be"),
+        ({"type": "paint"}, "Unknown authoring event"),
+    ],
+)
+def test_an_edit_that_makes_no_sense_is_refused(event, why):
+    with pytest.raises(ValueError, match=why):
+        edit_drawing(
+            "alpha", DEFAULT_LAYOUT, default_events(layout_text("alpha")), event
+        )
 
-    events, selected = apply_authoring_event(
-        events,
-        {"type": "delete", "fixation_id": added_id},
-        selected_fixation_id=selected,
+
+def test_a_moved_word_takes_over_the_fixations_under_it():
+    text, layout = "alpha beta gamma", dict(DEFAULT_LAYOUT)
+    words = layout_text(text)
+    # The third fixation was given to "alpha" by hand.
+    events = _apply(
+        default_events(words), words, type="update", fixation_id=3, word_id=1
     )
-    assert added_id not in events["fixation_id"].tolist()
-    assert selected is None
+    to_gamma = {"x": words.x[2], "y": words.y[2], "width": 80, "height": 40}
+    layout, events = edit_drawing(
+        text, layout, events, {"type": "place_word", "word_id": 2, **to_gamma}
+    )
+    moved = layout_text(text, **layout)
+    assert moved.loc[1, list(to_gamma)].tolist() == list(to_gamma.values())
+    assert moved.drop(index=1).equals(words.drop(index=1))
+    # Nothing is under the second any more; no fixation moved.
+    assert events["word_id"].fillna(0).tolist() == [1, 0, 1]
+    assert events["x"].tolist() == default_events(words)["x"].tolist()
+    layout, events = edit_drawing(text, layout, events, {"type": "reset_words"})
+    assert layout == DEFAULT_LAYOUT
+    assert events["word_id"].tolist() == [1, 2, 1]
+
+
+@pytest.mark.parametrize(
+    ("asked", "given"),
+    [
+        ((-50, -5, 65, 32), (0, 0, 65, 32)),
+        ((9999, 9999, 65, 32), (1200 - 65, 480 - 32, 65, 32)),
+        ((40, 50, 1, -3), (40, 50, 8, 8)),
+        ((40, 50, 5000, 5000), (0, 0, 1200, 480)),
+    ],
+)
+def test_a_word_box_stays_on_the_canvas_and_can_be_grabbed(asked, given):
+    text, events = "alpha", default_events(layout_text("alpha"))
+    box = dict(zip(("x", "y", "width", "height"), asked, strict=True))
+    layout, _ = edit_drawing(
+        text, DEFAULT_LAYOUT, events, {"type": "place_word", "word_id": 1, **box}
+    )
+    assert layout["word_boxes"] == {1: given}
+    problems = layout_problems(
+        layout_text(text, **layout), canvas_width=1200, margin=70, word_boxes={1: given}
+    )
+    assert problems == []
+
+
+def test_the_path_can_be_cleared_or_started_over():
+    text, layout = "alpha beta", dict(DEFAULT_LAYOUT)
+    fresh = default_events(layout_text(text))
+    events = _apply(fresh, layout_text(text), type="delete", fixation_id=1)
+    _, again = edit_drawing(text, layout, events, {"type": "one_per_word"})
+    assert again.equals(fresh)
+    after, none = edit_drawing(text, layout, events, {"type": "clear"})
+    assert none.empty and after == layout
+
+
+def test_word_boxes_survive_a_draft_file_and_a_text_edit():
+    layout = {**DEFAULT_LAYOUT, "word_boxes": {2: (300.5, 200.0, 40.0, 60.0)}}
+    events = default_events(layout_text("one two three", **layout))
+    payload = authoring_json("one two three", events, layout=layout)
+    document = parse_authoring_document(payload)
+    assert document.layout == layout
+    draft = json.loads(payload)
+    for words, _ in (
+        sps.load_authored_scanpath(payload),
+        sps.build_authored_scanpath(draft["text"], **draft["layout"]),
+    ):
+        assert words.loc[1, ["x", "y", "width"]].tolist() == [300.5, 200.0, 40.0]
+    # "two" is now the fourth word, and goes with the text if it is deleted.
+    after, _ = relayout(
+        "one two three", layout, "Now then, one TWO, three", layout, events
+    )
+    assert after["word_boxes"] == {4: (300.5, 200.0, 40.0, 60.0)}
+    after, _ = relayout("one two three", layout, "one three", layout, events)
+    assert after == DEFAULT_LAYOUT
+
+
+@pytest.mark.parametrize(
+    "moved",
+    [
+        [1],
+        {"a": [1, 2, 3, 4]},
+        {"1": [1, 2]},
+        {"1": [1, 2, 3, "x"]},
+        {"1": [1, 2, 0, 4]},
+    ],
+)
+def test_a_draft_with_unreadable_word_boxes_is_refused(moved):
+    draft = {"schema": 2, "text": "one", "layout": {"word_boxes": moved}}
+    with pytest.raises(ValueError, match="Word boxes need"):
+        parse_authoring_document(json.dumps(draft))
+
+
+def test_a_text_edit_moves_no_fixation_and_gives_each_the_word_under_it():
+    old, new = "One cat sat down", "Now one cat sat"
+    words = layout_text(old)
+    # The last was given to "cat" by hand.
+    events = _apply(
+        default_events(words), words, type="update", fixation_id=4, word_id=2
+    )
+    _, after = relayout(old, DEFAULT_LAYOUT, new, DEFAULT_LAYOUT, events)
+    assert after.drop(columns="word_id").equals(events.drop(columns="word_id"))
+    assert after["word_id"].tolist() == [1, 2, 3, 3]
+    _, blank = relayout(old, DEFAULT_LAYOUT, "", DEFAULT_LAYOUT, events)
+    assert blank["word_id"].isna().all()
 
 
 def test_duplicate_ids_and_orders_are_rejected_with_actionable_messages():
@@ -253,8 +386,8 @@ def test_integer_coordinates_accept_a_fractional_drag_from_the_canvas():
     document = parse_authoring_document(
         '{"schema":2,"text":"a","fixations":[{"x":20,"y":30}]}'
     )
-    updated, _ = apply_authoring_event(
-        document.events, {"type": "move", "fixation_id": 1, "x": 20.2, "y": 30.7}
+    updated = apply_authoring_event(
+        document.events, {"type": "update", "fixation_id": 1, "x": 20.2, "y": 30.7}
     )
     assert updated.loc[0, ["x", "y"]].tolist() == [20.2, 30.7]
 

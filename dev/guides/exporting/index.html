@@ -2830,7 +2830,10 @@ the other accepted figure settings. For a dataset you imported, replace
 the placeholder file paths with your own.
 <a href="../scanpath-visualization/#render-in-code">Render in code</a> shows a minimal example.</p>
 <p>For a PNG at print size, pass <code>width_mm</code> and <code>dpi</code> to <code>save_figure</code>, or
-<code>--width-mm</code> and <code>--dpi</code> to <code>render</code>. To edit the layers in a vector editor,
+<code>--width-mm</code> and <code>--dpi</code> to <code>render</code>. For a size in pixels, pass <code>width</code>,
+<code>height</code> or both (<code>--width</code>, <code>--height</code>): the whole figure is enlarged or shrunk,
+text included, so <code>width=2560, height=1440</code> draws a 2560 × 1440 screen at its
+own size. To edit the layers in a vector editor,
 save each layer to a separate file with <code>save_figure_layers</code> or
 <code>render --separable-layers</code>. In the app's export bundle, this is
 <strong>Layers as separate files</strong>.</p>

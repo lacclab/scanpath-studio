@@ -1767,10 +1767,10 @@ Parameters:
 
 - **`fig`** (`Figure`) – The figure.
 - **`path`** (`str | Path`) – The file to write: .html (interactive), .png, .svg or .pdf (static), or .gif or .mp4 for a replay from animate_scanpath. All but HTML render through Kaleido; see the export FAQ for its setup. Use .publication.json for an editable recipe or .publication.html for the offline figure editor.
-- **`scale`** (`float | None`, default: `None` ) – The render's scale factor: 2 for a static image and 1 (the on-screen size) for a GIF or MP4 unless given.
-- **`width`** (`int | None`, default: `None` ) – The image width in px, overriding the figure's own. Ignored for .html; a GIF or MP4 refuses it, keeping the replay's own size.
-- **`height`** (`int | None`, default: `None` ) – The image height in px, likewise.
-- **`width_mm`** (`float | None`, default: `None` ) – A PNG's print width in mm, as the app's Export → Current figure sets it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the figure's aspect, with the dpi written into the file. It replaces scale, which is refused beside it.
+- **`scale`** (`float | None`, default: `None` ) – The size of the file against the figure's own: 2 for a static image and 1 (the on-screen size) for a GIF or MP4 unless given. Beside width or height it multiplies them, and is 1 unless given.
+- **`width`** (`int | None`, default: `None` ) – The image width in px. The whole figure is enlarged or shrunk to it, text, markers and lines included: width=2560, height=1440 draws a 2560 x 1440 screen at its own size, if the figure has no title or caption around it. The height follows the figure's shape unless given. Ignored for .html; a GIF or MP4 refuses it, keeping the replay's own size.
+- **`height`** (`int | None`, default: `None` ) – The image height in px, likewise. A width and height of another shape than the figure's leave room around a scanpath, and stretch a chart's axes.
+- **`width_mm`** (`float | None`, default: `None` ) – A PNG's print width in mm, as the app's Export → Current figure sets it: 180 mm at 600 dpi is a 4,252 px wide PNG, its height following the figure's aspect, with the dpi written into the file. It replaces width, height and scale, which are refused beside it.
 - **`width_in`** (`float | None`, default: `None` ) – The same in inches.
 - **`dpi`** (`int | None`, default: `None` ) – The resolution for width_mm / width_in. Default 300.
 - **`proof_width_mm`** (`float | None`, default: `None` ) – Total manuscript width of a split comparison SVG, as in save_panel_proof.

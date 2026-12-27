@@ -3733,7 +3733,7 @@ has a flag.</p>
 </tr>
 <tr>
 <td>size the figure</td>
-<td><code>--width</code>, <code>--height</code>, <code>--scale</code>. For print, <code>--width-mm MM</code> or <code>--width-in IN</code> with <code>--dpi N</code> (default 300)</td>
+<td><code>--width PX</code> and <code>--height PX</code> enlarge or shrink the whole figure, text included: <code>--width 2560</code> writes a PNG 2560 pixels wide. <code>--scale X</code> multiplies the size (default 2, or 1 beside a width or height). For print, <code>--width-mm MM</code> or <code>--width-in IN</code> with <code>--dpi N</code> (default 300)</td>
 </tr>
 <tr>
 <td>add a title and caption</td>
@@ -5594,19 +5594,19 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--width</code></td>
 <td><code>PX</code></td>
 <td>—</td>
-<td>Image width in px for PNG, SVG and PDF (default: the figure's size). Use with <code>--height</code> for fixed-size thumbnails.</td>
+<td>Image width in px for PNG, SVG and PDF: the whole figure is enlarged or shrunk to it, text included (default: the figure's size times <code>--scale</code>). The height follows unless <code>--height</code> is given.</td>
 </tr>
 <tr>
 <td><code>--height</code></td>
 <td><code>PX</code></td>
 <td>—</td>
-<td>Image height in px for PNG, SVG and PDF (default: the figure's size).</td>
+<td>Image height in px for PNG, SVG and PDF, likewise. With a <code>--width</code> that makes another shape than the figure's, room is left around the scanpath.</td>
 </tr>
 <tr>
 <td><code>--scale</code></td>
 <td><code>X</code></td>
 <td>—</td>
-<td>Render scale: the pixel-density multiplier for PNG, SVG and PDF (default: 2), and the size of a GIF or MP4 against the screen (default: 1).</td>
+<td>Render scale: the pixel-density multiplier for PNG, SVG and PDF (default: 2, or 1 with <code>--width</code> or <code>--height</code>), and the size of a GIF or MP4 against the screen (default: 1).</td>
 </tr>
 <tr>
 <td><code>--width-mm</code></td>

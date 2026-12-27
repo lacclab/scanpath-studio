@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import functools
 import json
 import math
@@ -36,6 +37,10 @@ DEFAULT_LAYOUT = {
     "line_height": 58,
     "right_to_left": 0,
 }
+#: The layout setting that holds the words moved by hand, as
+#: ``{word_id: (x, y)}``: each one's box corner in place of the one `layout_text`
+#: gives it. Left out when no word was moved.
+WORD_POSITIONS = "word_positions"
 EVENT_COLUMNS = [
     "fixation_id",
     "order_in_trial",
@@ -52,7 +57,7 @@ class AuthoringDocument:
 
     text: str
     events: pd.DataFrame
-    layout: dict[str, int]
+    layout: dict[str, Any]
     schema: int = AUTHORING_SCHEMA
 
 
@@ -65,14 +70,19 @@ def layout_text(
     word_height: int = 32,
     line_height: int = 58,
     right_to_left: bool = False,
+    word_positions: Mapping[int, tuple[float, float]] | None = None,
 ) -> pd.DataFrame:
     """Lay text into deterministic boxes while preserving explicit line breaks.
 
     Source lines are handled independently. Long lines wrap at ``canvas_width``;
     explicit blank lines still consume a line, so ``line_idx`` mirrors the text a
-    user typed instead of collapsing all whitespace into one paragraph.
+    user typed instead of collapsing all whitespace into one paragraph. A word in
+    ``word_positions`` has its box's top-left corner there instead; it keeps its
+    line, and the other words stay where they are.
     """
     rows: list[dict[str, Any]] = []
+    # A draft file's IDs are JSON keys, so text.
+    moved = {int(word): place for word, place in (word_positions or {}).items()}
     x, y, line = margin, margin, 0
     word_index = 1
     source_lines = str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
@@ -83,6 +93,9 @@ def layout_text(
             width = max(character_width * len(token), character_width * 2)
             if x > margin and x + width > canvas_width - margin:
                 x, y, line = margin, y + line_height, line + 1
+            left, top = moved.get(
+                word_index, (canvas_width - x - width if right_to_left else x, y)
+            )
             rows.append(
                 {
                     **DEFAULT_READING,
@@ -90,8 +103,8 @@ def layout_text(
                     "text": token,
                     "line_idx": float(line),
                     # Canonical word geometry is box top-left + width/height.
-                    "x": float(canvas_width - x - width if right_to_left else x),
-                    "y": float(y),
+                    "x": float(left),
+                    "y": float(top),
                     "width": float(width),
                     "height": float(word_height),
                 }
@@ -115,7 +128,7 @@ def layout_text(
     )
 
 
-def canvas_size(words: pd.DataFrame, layout: Mapping[str, int]) -> tuple[int, int]:
+def canvas_size(words: pd.DataFrame, layout: Mapping[str, Any]) -> tuple[int, int]:
     height = 480
     if not words.empty:
         height = max(
@@ -135,13 +148,21 @@ def is_authored(*frames: pd.DataFrame | None) -> bool:
 
 
 def layout_problems(
-    words: pd.DataFrame, *, canvas_width: int, margin: int
+    words: pd.DataFrame,
+    *,
+    canvas_width: int,
+    margin: int,
+    word_positions: Mapping[int, tuple[float, float]] | None = None,
 ) -> list[str]:
-    """Describe geometry that cannot fit inside the configured horizontal bounds."""
+    """Describe geometry that cannot fit inside the configured horizontal bounds:
+    the margins, or the canvas for a word moved by hand."""
     if words.empty:
         return []
+    bound = (
+        words["word_id"].isin(list(word_positions or {})).map({True: 0}).fillna(margin)
+    )
     overflow = words[
-        (words["x"] < margin) | (words["x"] + words["width"] > canvas_width - margin)
+        (words["x"] < bound) | (words["x"] + words["width"] > canvas_width - bound)
     ]
     if overflow.empty:
         return []
@@ -170,7 +191,7 @@ def default_events(words: pd.DataFrame) -> pd.DataFrame:
 
 def sample_draft(
     source: str = MANUAL_SAMPLE_CHOICE,
-) -> tuple[str, dict[str, int], pd.DataFrame]:
+) -> tuple[str, dict[str, Any], pd.DataFrame]:
     """A fresh editable draft for the selected bundled drawing."""
     if source == HEBREW_SAMPLE_CHOICE:
         text = "החתול ישב\nעל השטיח."
@@ -253,7 +274,7 @@ def _screen_boxes(words: pd.DataFrame) -> tuple[np.ndarray, ...]:
 
 def _passage_layout(
     text: str, words: pd.DataFrame
-) -> tuple[dict[str, int], pd.DataFrame]:
+) -> tuple[dict[str, Any], pd.DataFrame]:
     """The drawing's settings for a passage of the Sample data, and its words
     laid out with them: the screen's letter width and line pitch, on a canvas
     as wide as the longest line and a margin each side, so that no line wraps.
@@ -289,7 +310,7 @@ def _passage_layout(
 
 def sample_reading_draft(
     participant_id: str, trial_id: str
-) -> tuple[str, dict[str, int], pd.DataFrame]:
+) -> tuple[str, dict[str, Any], pd.DataFrame]:
     """One Sample data reading's paragraph as an editable drawing.
 
     The text keeps the experiment's own lines, in its letter width and line
@@ -331,7 +352,7 @@ def _moved_with_words(
     words: pd.DataFrame,
     drawn: pd.DataFrame,
     fixations: pd.DataFrame,
-    layout: Mapping[str, int],
+    layout: Mapping[str, Any],
 ) -> pd.DataFrame:
     """The reader's fixations as events on the ``drawn`` words, each moved as
     far as the word it is on, or the nearest one."""
@@ -389,7 +410,7 @@ def _event_records(events: pd.DataFrame) -> list[dict[str, Any]]:
 
 
 def event_target_word(event: Mapping[str, Any]) -> int | None:
-    """Return an optional target word; spatial X/Y remain independently valid."""
+    """Return an optional word; spatial X/Y remain independently valid."""
     return _positive_int(event.get("word_id"))
 
 
@@ -465,8 +486,7 @@ def event_records_frame(records: object) -> pd.DataFrame:
             raise ValueError(
                 f"Authored fixations need numbers or blanks in {key}."
             ) from exc
-    frame, _ = reconcile_event_table(frame)
-    return frame
+    return reconcile_event_table(frame)
 
 
 def _structural_problems(frame: pd.DataFrame) -> list[str]:
@@ -501,206 +521,278 @@ def event_problems(words: pd.DataFrame, events: pd.DataFrame | None) -> list[str
     if unusable:
         listed = ", ".join(str(number) for number in unusable[:10])
         suffix = f" (+{len(unusable) - 10} more)" if len(unusable) > 10 else ""
-        problems.append(
-            f"No X/Y and no valid target word, so not drawn: row {listed}{suffix}."
-        )
+        problems.append(f"No position, so not drawn: row {listed}{suffix}.")
     return problems
 
 
-def reconcile_event_table(
-    events: pd.DataFrame | None, selected_fixation_id: int | None = None
-) -> tuple[pd.DataFrame, int | None]:
-    """Normalize table edits and preserve selection by stable fixation id."""
+def off_canvas_problems(events: pd.DataFrame, canvas: tuple[int, int]) -> list[str]:
+    """Name the fixations outside the ``(width, height)`` canvas, which only the
+    table can bring back."""
+    x, y = (pd.to_numeric(events[axis], errors="coerce") for axis in ("x", "y"))
+    outside = events[(x < 0) | (x > canvas[0]) | (y < 0) | (y > canvas[1])]
+    if outside.empty:
+        return []
+    listed = ", ".join(str(int(n)) for n in outside["order_in_trial"].head(10))
+    suffix = f" (+{len(outside) - 10} more)" if len(outside) > 10 else ""
+    return [
+        f"Outside the canvas: fixation {listed}{suffix}. "
+        "Change its X or Y under **Fixations** to bring it back."
+    ]
+
+
+def reconcile_event_table(events: pd.DataFrame | None) -> pd.DataFrame:
+    """Normalize an event table, refusing one whose IDs or order clash."""
     frame = normalize_event_table(events)
     problems = _structural_problems(frame)
     if problems:
         raise ValueError(" ".join(problems))
-    ids = {_positive_int(value) for value in frame["fixation_id"]}
-    selected = selected_fixation_id if selected_fixation_id in ids else None
-    return frame, selected
+    return frame
 
 
-def _add_fixation(frame: pd.DataFrame, event: Mapping[str, Any]) -> int:
-    """Append the fixation an ``add`` event places, in place; its new id."""
-    x, y = _number(event.get("x")), _number(event.get("y"))
-    if x is None or y is None:
-        raise ValueError("A new fixation needs finite X and Y coordinates.")
-    duration = _number(event.get("duration_ms", DEFAULT_DURATION_MS))
-    if duration is None or duration <= 0:
-        raise ValueError("A new fixation needs a positive duration.")
-    existing_ids = [_positive_int(value) or 0 for value in frame["fixation_id"]]
-    existing_orders = [_positive_int(value) or 0 for value in frame["order_in_trial"]]
-    fixation_id = max(existing_ids, default=0) + 1
+def word_at(words: pd.DataFrame, x: float, y: float) -> int | None:
+    """The ID of the word whose box holds the point, or ``None`` off every box."""
+    if words.empty:
+        return None
+    inside = words[
+        (words["x"] <= x)
+        & (x < words["x"] + words["width"])
+        & (words["y"] <= y)
+        & (y < words["y"] + words["height"])
+    ]
+    return None if inside.empty else int(inside["word_id"].iloc[0])
+
+
+def place_on_words(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
+    """``events`` with each blank X or Y filled in from the center of the row's
+    word, as `authored_fixations` draws it. A row without one stays blank."""
+    frame = normalize_event_table(events)
+    frame[["x", "y"]] = frame[["x", "y"]].apply(pd.to_numeric, errors="coerce")
+    if words.empty or not frame[["x", "y"]].isna().any(axis=None):
+        return frame
+    boxes = words.set_index(words["word_id"].astype(int))
+    targets = pd.to_numeric(frame["word_id"], errors="coerce")
+    for start, size in (("x", "width"), ("y", "height")):
+        frame[start] = frame[start].fillna(targets.map(boxes[start] + boxes[size] / 2))
+    return frame
+
+
+def _positive_int_field(event: Mapping[str, Any], field: str) -> int:
+    value = _positive_int(event.get(field))
+    if value is None:
+        raise ValueError(f"The edit has no valid {field.replace('_', ' ')}.")
+    return value
+
+
+def _finite_field(event: Mapping[str, Any], field: str) -> float:
+    value = _number(event.get(field))
+    if value is None:
+        raise ValueError(f"{field.upper()} needs to be a number.")
+    return value
+
+
+def _duration_field(event: Mapping[str, Any]) -> float:
+    value = _number(event.get("duration_ms", DEFAULT_DURATION_MS))
+    if value is None or value <= 0:
+        raise ValueError("The duration needs to be above 0 ms.")
+    return value
+
+
+def _renumber(frame: pd.DataFrame) -> pd.DataFrame:
+    """``frame`` with its rows in reading order, numbered from 1."""
+    orders = frame["order_in_trial"].map(_positive_int)
+    frame = frame.loc[orders.sort_values(kind="stable").index].reset_index(drop=True)
+    frame["order_in_trial"] = range(1, len(frame) + 1)
+    return frame
+
+
+def _add_fixation(
+    frame: pd.DataFrame, words: pd.DataFrame, event: Mapping[str, Any]
+) -> pd.DataFrame:
+    x, y = _finite_field(event, "x"), _finite_field(event, "y")
+    ids = [_positive_int(value) or 0 for value in frame["fixation_id"]]
+    orders = [_positive_int(value) or 0 for value in frame["order_in_trial"]]
     frame.loc[len(frame)] = {
-        "fixation_id": fixation_id,
-        "order_in_trial": max(existing_orders, default=0) + 1,
-        "word_id": event_target_word(event) or np.nan,
+        "fixation_id": max(ids, default=0) + 1,
+        "order_in_trial": max(orders, default=0) + 1,
+        "word_id": word_at(words, x, y) or np.nan,
         "x": x,
         "y": y,
-        "duration_ms": duration,
+        "duration_ms": _duration_field(event),
     }
-    return fixation_id
+    return frame
 
 
-def _edit_fixation(
-    frame: pd.DataFrame,
-    event: Mapping[str, Any],
-    action: str,
-    fixation_id: int | None,
-) -> None:
-    """Write a ``move`` or ``update`` event's fields onto its fixation, in
-    place; a missing or unknown fixation id raises."""
-    if fixation_id is None:
-        raise ValueError("The canvas edit has no valid fixation id.")
-    matches = frame.index[
-        frame["fixation_id"].map(_positive_int).eq(fixation_id)
-    ].tolist()
-    if not matches:
+def _reorder(frame: pd.DataFrame, row: int, order: int) -> pd.DataFrame:
+    """Move the fixation at ``row`` to place ``order`` in the reading, and the
+    ones between along by one."""
+    orders = frame["order_in_trial"].map(_positive_int)
+    rows = [i for i in orders.sort_values(kind="stable").index if i != row]
+    rows.insert(order - 1, row)
+    frame = frame.loc[rows].reset_index(drop=True)
+    frame["order_in_trial"] = range(1, len(frame) + 1)
+    return frame
+
+
+def _update_fixation(
+    frame: pd.DataFrame, words: pd.DataFrame, event: Mapping[str, Any]
+) -> pd.DataFrame:
+    fixation_id = _positive_int_field(event, "fixation_id")
+    matches = frame.index[frame["fixation_id"].map(_positive_int).eq(fixation_id)]
+    if matches.empty:
         raise ValueError(f"Fixation {fixation_id} no longer exists.")
-    allowed = (
-        {"x", "y"}
-        if action == "move"
-        else {
-            "x",
-            "y",
-            "word_id",
-            "duration_ms",
-            "order_in_trial",
-        }
-    )
-    for field in allowed:
-        if field in event:
-            # Draft files can store numbers as strings. A numeric edit from
-            # the canvas needs a column that also accepts a cleared target.
-            if field in {"x", "y", "duration_ms", "word_id"}:
-                frame[field] = pd.to_numeric(frame[field], errors="coerce").astype(
-                    float
-                )
-            frame.at[matches[0], field] = event[field]
+    row = int(matches[0])
+    # Draft files can store numbers as strings, and a word can be blank.
+    for field in ("x", "y", "word_id", "duration_ms"):
+        frame[field] = pd.to_numeric(frame[field], errors="coerce").astype(float)
+    moved = [field for field in ("x", "y") if field in event]
+    for field in moved:
+        frame.at[row, field] = _finite_field(event, field)
+    if "duration_ms" in event:
+        frame.at[row, "duration_ms"] = _duration_field(event)
+    if "word_id" in event:
+        frame.at[row, "word_id"] = event_target_word(event) or np.nan
+    elif moved:
+        x, y = _number(frame.at[row, "x"]), _number(frame.at[row, "y"])
+        if x is not None and y is not None:
+            frame.at[row, "word_id"] = word_at(words, x, y) or np.nan
+    if "order_in_trial" in event:
+        frame = _reorder(frame, row, _positive_int_field(event, "order_in_trial"))
+    return frame
 
 
 def apply_authoring_event(
     events: pd.DataFrame | None,
     event: Mapping[str, Any],
-    *,
-    selected_fixation_id: int | None = None,
-) -> tuple[pd.DataFrame, int | None]:
-    """Apply one compact canvas event keyed by stable ``fixation_id``."""
-    frame, selected = reconcile_event_table(events, selected_fixation_id)
-    action = str(event.get("type", ""))
-    fixation_id = _positive_int(event.get("fixation_id"))
+    words: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Apply one edit of the fixations, keyed by the stable ``fixation_id``.
+
+    ``add`` places a fixation at ``x``, ``y``; ``update`` writes the fields the
+    event names; ``delete`` removes one. A fixation placed or moved belongs to the
+    word of ``words`` under it, or to none; an ``update`` that names a
+    ``word_id`` keeps that one instead. A new ``order_in_trial`` moves the
+    fixation there and renumbers the others."""
+    frame = reconcile_event_table(events)
+    words = layout_text("") if words is None else words
+    action = event.get("type")
     if action == "add":
-        selected = _add_fixation(frame, event)
-    elif action in {"move", "update"}:
-        _edit_fixation(frame, event, action, fixation_id)
-        selected = fixation_id
+        frame = _add_fixation(frame, words, event)
+    elif action == "update":
+        frame = _update_fixation(frame, words, event)
     elif action == "delete":
-        if fixation_id is not None:
-            frame = frame[
-                ~frame["fixation_id"].map(_positive_int).eq(fixation_id)
-            ].reset_index(drop=True)
-        selected = None if selected == fixation_id else selected
-    elif action == "select":
-        selected = fixation_id
+        fixation_id = _positive_int_field(event, "fixation_id")
+        frame = _renumber(
+            frame[~frame["fixation_id"].map(_positive_int).eq(fixation_id)]
+        )
     else:
         raise ValueError(f"Unknown authoring event: {action or '(blank)'}.")
-    return reconcile_event_table(frame, selected)
+    return reconcile_event_table(frame)
 
 
-def _word_key(text: object) -> str:
-    """A word as a target names it: letters and digits, case folded — so a
-    punctuation or capitalisation fix leaves the target where it was."""
-    return "".join(char for char in str(text).casefold() if char.isalnum())
-
-
-def _target_keys(words: pd.DataFrame) -> dict[int, str]:
-    if words.empty:
-        return {}
-    return {
-        int(word_id): _word_key(text)
-        for word_id, text in zip(words["word_id"], words["text"], strict=True)
-    }
-
-
-def follow_target_words(
-    old_words: pd.DataFrame,
-    new_words: pd.DataFrame,
+def _follow_words(
+    before: pd.DataFrame,
+    after: pd.DataFrame,
     events: pd.DataFrame,
-    stale: Mapping[int, tuple[int, str]],
+    numbers: Mapping[int, int],
 ) -> pd.DataFrame:
-    """Follow unique words through insertions. Leave ambiguous targets for review.
+    """``events`` on the words as they are ``after`` an edit moved, renamed or
+    removed some. No fixation moves. One that belonged to the word under it
+    belongs to the word under it now. One assigned to another word by hand keeps
+    that word under its new number in ``numbers``, or takes the one under it when
+    the word is gone."""
+    frame = normalize_event_table(events)
+    known = set() if before.empty else set(before["word_id"].astype(int))
+    words: list[float] = []
+    for event in _event_records(frame):
+        word = event_target_word(event)
+        word = word if word in known else None
+        x, y = _number(event.get("x")), _number(event.get("y"))
+        placed = x is not None and y is not None
+        under = word_at(before, x, y) if placed else None
+        if word == under or (word is not None and word not in numbers):
+            word = word_at(after, x, y) if placed else None
+        elif word is not None:
+            word = numbers[word]
+        words.append(np.nan if word is None else word)
+    frame["word_id"] = pd.Series(words, index=frame.index, dtype=float)
+    return frame
 
-    Previously flagged rows still refer to an earlier draft. Never retarget
-    them by looking up a different word that inherited the same position.
-    """
-    from collections import Counter
 
-    before, after = _target_keys(old_words), _target_keys(new_words)
-    old_counts, new_counts = Counter(before.values()), Counter(after.values())
-    unique = {
-        key: number
-        for number, key in after.items()
-        if key and old_counts[key] == new_counts[key] == 1
+def relayout(
+    text: str,
+    layout: Mapping[str, Any],
+    new_text: str,
+    new_layout: Mapping[str, Any],
+    events: pd.DataFrame,
+) -> tuple[dict[str, Any], pd.DataFrame]:
+    """The ``(layout, events)`` of a drawing whose text or layout was edited.
+
+    Every fixation stays where it is (`_follow_words`). A word moved by hand
+    stays where it was put for as long as the text still has it."""
+    before = layout_text(text, **layout)
+    old_tokens, new_tokens = (re.findall(r"\S+", t) for t in (text, new_text))
+    matcher = difflib.SequenceMatcher(
+        None, *([_word_key(t) for t in ts] for ts in (old_tokens, new_tokens)), False
+    )
+    numbers = {
+        block.a + step + 1: block.b + step + 1
+        for block in matcher.get_matching_blocks()
+        for step in range(block.size)
     }
-    moves = {
-        number: unique[key]
-        for number, key in before.items()
-        if key in unique and unique[key] != number
+    settings = {k: v for k, v in new_layout.items() if k != WORD_POSITIONS}
+    moved = {
+        numbers[word]: position
+        for word, position in new_layout.get(WORD_POSITIONS, {}).items()
+        if word in numbers
     }
-    moved = events["word_id"].map(moves)
-    changed = moved.notna() & ~events["fixation_id"].isin(stale)
-    if not changed.any():
-        return events
-    result = events.copy()
-    result.loc[changed, "word_id"] = moved[changed].astype(int)
-    return result
+    if moved:
+        settings[WORD_POSITIONS] = moved
+    after = layout_text(new_text, **settings)
+    return settings, _follow_words(before, after, events, numbers)
 
 
-def stale_target_words(
-    old_words: pd.DataFrame, new_words: pd.DataFrame, events: pd.DataFrame | None
-) -> dict[int, tuple[int, str]]:
-    """The fixations whose target word a text edit removed or replaced, as
-    ``{fixation_id: (word_id, the word it named)}``.
+def edit_drawing(
+    text: str,
+    layout: Mapping[str, Any],
+    events: pd.DataFrame,
+    event: Mapping[str, Any],
+) -> tuple[dict[str, Any], pd.DataFrame]:
+    """The ``(layout, events)`` of a drawing after one edit made on its canvas
+    or in its tables: a fixation's (`apply_authoring_event`), ``move_word`` to
+    ``x``, ``y``, or ``reset_words``, which puts every word back in its line."""
+    settings = dict(layout)
+    words = layout_text(text, **settings)
+    action = event.get("type")
+    if action not in {"move_word", "reset_words"}:
+        return settings, apply_authoring_event(events, event, words)
+    moved = dict(settings.pop(WORD_POSITIONS, {}))
+    if action == "reset_words":
+        moved = {}
+    else:
+        word_id = _positive_int_field(event, "word_id")
+        match = words[words["word_id"].eq(word_id)]
+        if match.empty:
+            raise ValueError(f"Word {word_id} no longer exists.")
+        # A word off the canvas could not be dragged back.
+        width, height = canvas_size(words, layout)
+        room_x = max(0.0, width - float(match["width"].iloc[0]))
+        room_y = max(0.0, height - float(match["height"].iloc[0]))
+        moved[word_id] = (
+            min(max(_finite_field(event, "x"), 0.0), room_x),
+            min(max(_finite_field(event, "y"), 0.0), room_y),
+        )
+    if moved:
+        settings[WORD_POSITIONS] = moved
+    after = layout_text(text, **settings)
+    same = {int(word): int(word) for word in words["word_id"]}
+    return settings, _follow_words(words, after, events, same)
 
-    Editing the stimulus keeps every authored fixation as it is — X/Y, order,
-    duration and id. Only the optional target word can go out of date: its id
-    may no longer exist, or now name a different word. Those are reported, not
-    changed; a punctuation or capitalisation fix to the word is not a change.
-    :func:`unresolved_targets` says which are still out of date later on.
-    """
-    if events is None or events.empty:
-        return {}
-    before, after = _target_keys(old_words), _target_keys(new_words)
-    stale: dict[int, tuple[int, str]] = {}
-    for event in _event_records(normalize_event_table(events)):
-        word_id = event_target_word(event)
-        fixation_id = _positive_int(event.get("fixation_id"))
-        if word_id is None or fixation_id is None or word_id not in before:
-            continue
-        if after.get(word_id) != before[word_id]:
-            stale[fixation_id] = (word_id, before[word_id])
-    return stale
 
-
-def unresolved_targets(
-    stale: Mapping[int, tuple[int, str]], words: pd.DataFrame, events: pd.DataFrame
-) -> dict[int, int]:
-    """``{fixation_id: word_id}`` for the entries of :func:`stale_target_words`
-    that are still out of date: the fixation exists, still targets that word id,
-    and the text there is still not the word it named. Changing or clearing the
-    target, deleting the fixation or undoing the text edit resolves one."""
-    if not stale or events is None or events.empty:
-        return {}
-    current = _target_keys(words)
-    targets = {
-        _positive_int(event.get("fixation_id")): event_target_word(event)
-        for event in _event_records(normalize_event_table(events))
-    }
-    return {
-        fixation_id: word_id
-        for fixation_id, (word_id, named) in stale.items()
-        if targets.get(fixation_id) == word_id and current.get(word_id) != named
-    }
+def _word_key(text: str) -> str:
+    """A word as an edit recognizes it: letters and digits, case folded, so a
+    punctuation or capitalisation fix leaves it the same word. A token with
+    neither is itself."""
+    return "".join(char for char in text.casefold() if char.isalnum()) or text
 
 
 def unusable_event_rows(words: pd.DataFrame, events: pd.DataFrame) -> list[int]:
@@ -740,7 +832,7 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
     ]
     if events is None or events.empty:
         return pd.DataFrame(columns=columns)
-    frame, _ = reconcile_event_table(events)
+    frame = reconcile_event_table(events)
     centers = pd.DataFrame(columns=["x", "y"])
     if not words.empty:
         centers = words.set_index(words["word_id"].astype(int))[
@@ -822,7 +914,7 @@ def authoring_json(
     text: str,
     events: pd.DataFrame,
     *,
-    layout: Mapping[str, int] | None = None,
+    layout: Mapping[str, Any] | None = None,
 ) -> str:
     """Serialize a schema-2 source document for portable save/restore."""
     body = drawing_body(text, events, layout=layout)
@@ -830,12 +922,13 @@ def authoring_json(
 
 
 def drawing_body(
-    text: str, events: pd.DataFrame, *, layout: Mapping[str, int] | None
+    text: str, events: pd.DataFrame, *, layout: Mapping[str, Any] | None
 ) -> Document:
     """One editable drawing, shared by single-trial and dataset drafts."""
     layout_value = {**DEFAULT_LAYOUT, **dict(layout or {})}
-    if not layout_value.get("right_to_left"):
-        layout_value.pop("right_to_left", None)
+    for optional in ("right_to_left", WORD_POSITIONS):
+        if not layout_value.get(optional):
+            layout_value.pop(optional, None)
     return {"text": text, "layout": layout_value, "fixations": _json_records(events)}
 
 
@@ -865,6 +958,25 @@ def read_draft(payload: str, fmt: DocumentFormat) -> Document:
     return decode(fmt, value)
 
 
+def _word_positions(value: object) -> dict[int, tuple[float, float]]:
+    """The moved words of a draft or a link, whose JSON names each by a string."""
+    if value is None:
+        return {}
+    problem = "Moved words need a word number and an X and Y each."
+    if not isinstance(value, dict):
+        raise ValueError(problem)
+    moved = {}
+    for key, position in value.items():
+        word_id = _positive_int(key)
+        if word_id is None or not isinstance(position, list) or len(position) != 2:
+            raise ValueError(problem)
+        x, y = _number(position[0]), _number(position[1])
+        if x is None or y is None:
+            raise ValueError(problem)
+        moved[word_id] = (x, y)
+    return moved
+
+
 def parse_drawing_body(value: Mapping[str, object]) -> AuthoringDocument:
     """Validate one drawing, including its layout and fixation table."""
     text = value.get("text")
@@ -877,13 +989,15 @@ def parse_drawing_body(value: Mapping[str, object]) -> AuthoringDocument:
     layout = value.get("layout", {})
     if not isinstance(layout, dict):
         raise ValueError("The draft file's layout must be an object.")
-    unknown = sorted(set(layout) - set(DEFAULT_LAYOUT))
+    unknown = sorted(set(layout) - {*DEFAULT_LAYOUT, WORD_POSITIONS})
     if unknown:
         raise ValueError(f"Unknown authoring layout option: {', '.join(unknown)}.")
     try:
-        normalized_layout = {
+        normalized_layout: dict[str, Any] = {
             key: int({**DEFAULT_LAYOUT, **layout}[key]) for key in DEFAULT_LAYOUT
         }
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("Authoring layout values must be whole numbers.") from exc
+    if moved := _word_positions(layout.get(WORD_POSITIONS)):
+        normalized_layout[WORD_POSITIONS] = moved
     return AuthoringDocument(text, frame, normalized_layout)

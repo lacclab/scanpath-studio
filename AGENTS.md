@@ -123,8 +123,8 @@ scanpath_studio/
 │  │                     the controls of `publication.py` and `panel_proof.py`
 │  ├─ phrases_ui.py      the phrase underlines' controls
 │  ├─ authoring_component.py, drawing_trials.py
-│  │                     the drawing canvas, and the editor's per-trial history and navigation
-│  ├─ authoring_panel.py the drawing editor's linked Fixations and Words tables
+│  │                     the drawing canvas and its tables (in `assets/authoring/*.js`), and the
+│  │                     editor's per-trial history, details and navigation
 │  └─ cite_button.py     the Cite popover under every figure, replay and bundle download
 ├─ dataio/             loading, mapping, public datasets, metadata, annotations
 │  ├─ dataset_overview.py Streamlit-free: what the Data page summarises (Statistics counts and spreads,

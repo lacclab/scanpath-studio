@@ -1,0 +1,1 @@
+Drawing editor: a fixation counts towards the word it lies on and changes word as you move it, until you choose another word in the table (this was the "target word", which stayed behind when the fixation moved).

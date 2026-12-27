@@ -2,8 +2,7 @@
 edit can be undone one step.
 
 Changing the stimulus keeps the fixations — id, X/Y, order and duration —
-rather than replacing them with one default fixation per word, and only a
-target word the edit changed is flagged. Regeneration is an explicit
+rather than replacing them with one default fixation per word. Regeneration is an explicit
 action, and the draft it (or a deletion, a move, a restored file) replaced is
 one click away. The editable draft also downloads as a draft file that
 loads back on the screen and through the API.
@@ -14,14 +13,12 @@ from __future__ import annotations
 import json
 
 import pandas as pd
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api, cli
 from scanpath_studio.figures.authoring import (
-    layout_text,
     parse_authoring_document,
-    stale_target_words,
-    unresolved_targets,
 )
 from tests.conftest import editor_key
 
@@ -30,23 +27,42 @@ def authoring_app():
     import streamlit as st
 
     from scanpath_studio.shared.constants import AUTHOR_CHOICE
-    from scanpath_studio.ui.app import render_authoring_source
+    from scanpath_studio.ui.app import _apply_author_edits, render_authoring_source
 
-    st.session_state.setdefault("data_source_choice", AUTHOR_CHOICE)
+    source = st.session_state.setdefault("data_source_choice", AUTHOR_CHOICE)
+    # What the browser sends reaches the app in a callback, before the run.
+    if sent := st.session_state.pop("probe_edits", None):
+        _apply_author_edits(source, sent)
     _words, fixations = render_authoring_source()
     st.session_state["author_probe_fixations"] = fixations
+
+
+def send_edits(at: AppTest, *edits: dict, first: int | None = None) -> None:
+    """Have the next run get ``edits`` from the canvas, numbered on from the
+    last one it applied."""
+    canvas = at.session_state["_author_canvas"]
+    first = canvas.applied + 1 if first is None else first
+    at.session_state["probe_edits"] = {
+        "document": canvas.document,
+        "edits": [{**edit, "number": n} for n, edit in enumerate(edits, first)],
+    }
+
+
+def drafted(at: AppTest) -> pd.DataFrame:
+    """The fixations of the draft on screen."""
+    drafts = at.session_state["_manual_scanpath_drafts"]
+    return drafts[at.session_state["data_source_choice"]][2]
 
 
 def _custom_draft() -> AppTest:
     at = AppTest.from_function(authoring_app, default_timeout=30).run()
     at.text_area(key=editor_key(at, "author_text")).set_value("Read it twice.").run()
     _button(at, "Add one fixation per word").click().run()
-    events = at.session_state["_authored_events_frame"].head(2).copy()
-    events.loc[0, ["x", "duration_ms"]] = [777.0, 987.0]
-    at.session_state["_authored_events_frame"] = events
-    revision = "_author_events_editor_revision"
-    current = at.session_state[revision] if revision in at.session_state else 0
-    at.session_state[revision] = current + 1
+    send_edits(
+        at,
+        {"type": "delete", "fixation_id": 3},
+        {"type": "update", "fixation_id": 1, "x": 777, "duration_ms": 987},
+    )
     return at.run()
 
 
@@ -69,33 +85,115 @@ def test_a_punctuation_edit_keeps_every_authored_fixation():
     assert not at.exception
     assert _fixations(at) == before
     assert before[0]["x"] == 777.0 and before[0]["duration_ms"] == 987.0
-    assert not any("target word" in w.value for w in at.warning)
 
 
-def test_a_reflow_flags_stale_targets_instead_of_moving_anything():
+def test_an_edit_sent_again_is_applied_once():
+    """The browser repeats what no run has answered, so a run cut short by the
+    next click loses nothing, and an answered edit is not made twice."""
+    at = _custom_draft()
+    place = {"type": "add", "x": 10, "y": 20, "duration_ms": 300}
+    first = at.session_state["_author_canvas"].applied + 1
+    send_edits(at, place)
+    at.run()
+    send_edits(at, place, {**place, "x": 30}, first=first)
+    at.run()
+    assert drafted(at)["x"].tolist()[2:] == [10, 30]
+    _button(at, "Undo").click().run()
+    assert drafted(at)["x"].tolist()[2:] == [10]
+    # An edit of the drawing that was open before is not for this one.
+    send_edits(at, place)
+    at.session_state["_author_canvas"].document += 1
+    at.run()
+    assert len(drafted(at)) == 3
+
+
+def test_an_edit_that_cannot_be_made_says_why_and_changes_nothing():
     at = _custom_draft()
     before = _fixations(at)
-    at.text_area(key=editor_key(at, "author_text")).set_value(
-        "Something else entirely"
-    ).run()
+    send_edits(at, {"type": "update", "fixation_id": 1, "duration_ms": -1})
+    at.run()
+    assert "above 0 ms" in at.error[0].value
     assert _fixations(at) == before
-    warning = next(w.value for w in at.warning if "target word" in w.value)
-    assert "fixation ID 1 → word 1" in warning and "fixation ID 2 → word 2" in warning
-    _button(at, "Clear those target words").click().run()
-    assert at.session_state["_authored_events_frame"]["word_id"].isna().all()
-    assert not any("target word" in w.value for w in at.warning)
-    assert _fixations(at) == before
+    at.run()
+    assert not at.error
 
 
-def test_putting_the_text_back_resolves_the_flag():
+def test_an_edit_whose_callback_was_cut_short_is_applied_by_the_next_run():
+    from types import SimpleNamespace
+
+    from scanpath_studio.ui import app, authoring_component
+
     at = _custom_draft()
-    original = at.text_area(key=editor_key(at, "author_text")).value
-    at.text_area(key=editor_key(at, "author_text")).set_value(
-        "Something else entirely"
-    ).run()
-    assert any("target word" in w.value for w in at.warning)
-    at.text_area(key=editor_key(at, "author_text")).set_value(original).run()
-    assert not any("target word" in w.value for w in at.warning)
+    canvas = at.session_state["_author_canvas"]
+    edit = {"type": "delete", "fixation_id": 1, "number": canvas.applied + 1}
+    sent = {"document": canvas.document, "edits": [edit]}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(authoring_component, "sent_edits", lambda: sent)
+        at.run()
+        assert drafted(at)["fixation_id"].tolist() == [2]
+        # A button pressed right after it finds it made: Undo takes it back.
+        edit["number"] += 1
+        edit["fixation_id"] = 2
+        _button(at, "Undo").click().run()
+    assert drafted(at)["fixation_id"].tolist() == [2]
+    assert not _button(at, "Redo").disabled
+
+    # Undo, too, is one step wherever the next click falls: the text box catches
+    # up with the draft, not the draft with the text box.
+    text = at.text_area(key=editor_key(at, "author_text"))
+    text.set_value("Read it").run()
+    state = at.session_state
+    drafts, (undo, redo) = (
+        state["_manual_scanpath_drafts"],
+        state["_author_history"][state["data_source_choice"]],
+    )
+    book = app._AuthorDraft(
+        state["data_source_choice"], drafts, undo, redo, state["_author_canvas"]
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(app, "_AuthorDraft", SimpleNamespace(read=lambda _: book))
+        app._step_author_history(book.source)
+    at.run()
+    assert at.text_area(key=editor_key(at, "author_text")).value == "Read it twice."
+    assert len(redo) == 1
+
+
+def test_a_fixation_left_outside_the_canvas_is_called_out():
+    at = _custom_draft()
+    send_edits(at, {"type": "update", "fixation_id": 2, "y": 900})
+    at.run()
+    assert "Outside the canvas: fixation 2." in at.warning[0].value
+
+
+def test_a_moved_word_is_saved_and_undone_with_the_draft():
+    at = _custom_draft()
+    send_edits(at, {"type": "move_word", "word_id": 2, "x": 400, "y": 300})
+    at.run()
+    _button(at, "Undo").click().run()
+    assert "word_positions" not in _layout(at)
+    _button(at, "Redo").click().run()
+    assert _layout(at)["word_positions"] == {2: (400.0, 300.0)}
+    _button(at, "Save dataset").click().run()
+    [saved] = at.session_state["_datasets"].values()
+    assert saved["words"].loc[1, ["x", "y"]].tolist() == [400, 300]
+    assert parse_authoring_document(saved["authoring"]).layout["word_positions"]
+
+
+def _layout(at: AppTest) -> dict:
+    drafts = at.session_state["_manual_scanpath_drafts"]
+    return drafts[at.session_state["data_source_choice"]][1]
+
+
+def test_new_text_moves_no_fixation_and_undo_brings_both_back():
+    at = _custom_draft()
+    before, words = _fixations(at), drafted(at)["word_id"].fillna(0).tolist()
+    text = at.text_area(key=editor_key(at, "author_text"))
+    text.set_value("Something else entirely").run()
+    assert _fixations(at) == before
+    assert not at.warning
+    _button(at, "Undo").click().run()
+    assert at.text_area(key=editor_key(at, "author_text")).value == "Read it twice."
+    assert drafted(at)["word_id"].fillna(0).tolist() == words
 
 
 def test_reset_is_explicit_and_restore_brings_the_draft_back():
@@ -109,41 +207,6 @@ def test_reset_is_explicit_and_restore_brings_the_draft_back():
     # Redo reapplies the reset.
     _button(at, "Redo").click().run()
     assert _fixations(at) == reset
-
-
-def test_redo_and_undo_restore_target_warnings_with_the_draft():
-    at = _custom_draft()
-    original = at.text_area(key=editor_key(at, "author_text")).value
-    at.text_area(key=editor_key(at, "author_text")).set_value(
-        "Different words here"
-    ).run()
-    warning = next(w.value for w in at.warning if "target word" in w.value)
-    _button(at, "Undo").click().run()
-    assert at.text_area(key=editor_key(at, "author_text")).value == original
-    _button(at, "Redo").click().run()
-    assert any(w.value == warning for w in at.warning)
-    _button(at, "Clear those target words").click().run()
-    _button(at, "Undo").click().run()
-    assert any(w.value == warning for w in at.warning)
-
-
-def test_stale_targets_ignore_punctuation_and_case():
-    old = layout_text("The cat sat.")
-    events = pd.DataFrame(
-        {
-            "fixation_id": [1, 2, 3],
-            "order_in_trial": [1, 2, 3],
-            "word_id": [1, 2, 3],
-            "x": [1.0, 2.0, 3.0],
-            "y": [1.0, 1.0, 1.0],
-            "duration_ms": [200, 200, 200],
-        }
-    )
-    assert stale_target_words(old, layout_text("the cat sat!"), events) == {}
-    stale = stale_target_words(old, layout_text("The dog"), events)
-    assert stale == {2: (2, "cat"), 3: (3, "sat")}
-    assert unresolved_targets(stale, layout_text("The dog"), events) == {2: 2, 3: 3}
-    assert unresolved_targets(stale, old, events) == {}
 
 
 def test_save_uses_edits_submitted_with_the_button():
@@ -194,15 +257,3 @@ def test_the_downloaded_file_round_trips(tmp_path, monkeypatch):
     out = tmp_path / "authored.html"
     cli.main(["render", "--authoring", str(path), "-o", str(out)])
     assert out.stat().st_size > 0
-
-
-def test_draft_follows_unique_words_only():
-    from scanpath_studio.figures.authoring import default_events, follow_target_words
-
-    old = layout_text("One cat and another cat")
-    new = layout_text("Now one cat and another cat")
-    events = default_events(old)
-    updated = follow_target_words(old, new, events, {3: (3, "stale")})
-    assert updated["word_id"].tolist() == [2, 2, 3, 5, 5]
-    assert events["word_id"].tolist() == [1, 2, 3, 4, 5]
-    assert events.drop(columns="word_id").equals(updated.drop(columns="word_id"))

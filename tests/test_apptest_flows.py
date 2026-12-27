@@ -54,6 +54,7 @@ from tests.conftest import (
     pin_view,
     widget_named,
 )
+from tests.test_authoring_drafts import drafted
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -1407,7 +1408,7 @@ class TestAddDatasetMenu:
         assert at.session_state["data_source_choice"] == AUTHOR_CHOICE
         text = at.text_area(key=editor_key(at, "author_text")).value
         assert text.startswith("Poland didn't have")
-        assert len(at.session_state["_authored_events_frame"]) == 81
+        assert len(drafted(at)) == 81
 
     def test_draw_this_reading_belongs_to_the_sample_data(self):
         at = _boot(synthetic=True)
@@ -1440,7 +1441,7 @@ class TestAddDatasetMenu:
 
         def check_without_fixations(text):
             assert passage() == text
-            assert at.session_state["_authored_events_frame"].empty
+            assert drafted(at).empty
             assert widget_named(at.button, "Save dataset").disabled
 
         check_without_fixations("")
@@ -1455,13 +1456,13 @@ class TestAddDatasetMenu:
         check_without_fixations(sentence)
 
         click("Add one fixation per word")
-        drawn = at.session_state["_authored_events_frame"].copy()
+        drawn = drafted(at).copy()
         assert drawn["word_id"].tolist() == list(range(1, len(sentence.split()) + 1))
         assert not widget_named(at.button, "Save dataset").disabled
         click("Clear fixations")
         check_without_fixations(sentence)
         click("Undo")
-        pd.testing.assert_frame_equal(at.session_state["_authored_events_frame"], drawn)
+        pd.testing.assert_frame_equal(drafted(at), drawn)
         assert not widget_named(at.button, "Save dataset").disabled
         click("Redo")
         check_without_fixations(sentence)
@@ -1492,7 +1493,7 @@ class TestAddDatasetMenu:
         assert at.session_state["data_source_choice"] == AUTHOR_CHOICE
         assert not any("Plot controls" in h.value for h in at.subheader)
         assert not any(s.label.startswith("Select trial") for s in at.selectbox)
-        authored = at.session_state["_authored_events_frame"].copy()
+        authored = drafted(at).copy()
         at.text_area(key=editor_key(at, "author_text")).set_value(
             "A small manual trial."
         ).run(timeout=60)
@@ -1505,7 +1506,7 @@ class TestAddDatasetMenu:
             == "A small manual trial."
         )
         # Editing the text keeps the authored fixations rather than reseeding.
-        kept = at.session_state["_authored_events_frame"]
+        kept = drafted(at)
         assert kept[["fixation_id", "x", "y"]].equals(
             authored[["fixation_id", "x", "y"]]
         )
@@ -1574,98 +1575,34 @@ class TestAddDatasetMenu:
 
 @pytest.mark.timeout(180)
 class TestAuthoringEditorFlow:
-    """The ✏️ Draw a scanpath grid, driven the way a browser drives it.
+    """The ✏️ Draw a scanpath editor inside the whole app."""
 
-    ``st.data_editor`` keeps its edits as a *delta* against the frame it was
-    handed, and the browser re-sends that delta on every rerun. Feeding the
-    editor's return value back in as the next run's input would apply the
-    delta twice; after a row deletion the frame would also pick up a gapped
-    index, which ``num_rows="dynamic"`` cannot add rows to. From there edits
-    would land on the wrong rows and rows would disappear. The base frame must
-    stay stable and range-indexed no matter how many reruns a live edit
-    survives.
-    """
-
-    #: One edit, one added row and one deletion — what the browser holds after a
-    #: user has been working in the grid for a moment.
-    _DELTA = {
-        "edited_rows": {0: {"duration_ms": 999}},
-        "added_rows": [{"word_id": 2, "x": 100.0, "y": 100.0, "duration_ms": 300}],
-        "deleted_rows": [1],
-    }
-
-    def _author(self) -> AppTest:
-        at = AppTest.from_file(APP_SCRIPT)
+    def test_canvas_edits_reach_the_draft_and_survive_reruns(self):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
         at.session_state["data_source_choice"] = AUTHOR_CHOICE
-        at.run(timeout=60)
-        at.text_area(key=editor_key(at, "author_text")).set_value(
-            "Reading unfolds through several words."
-        ).run()
-        at.button(key=f"author_reset_fixations_{AUTHOR_CHOICE}").click().run()
-        return at
-
-    @staticmethod
-    def _editor_key(at: AppTest) -> str:
-        revision = int(at.session_state["_author_events_editor_revision"])
-        return f"author_events_editor_{revision}"
-
-    def test_the_editor_base_survives_repeated_reruns_with_a_live_edit(self):
-        at = self._author()
-        _clean(at, "authoring source:")
-        base = at.session_state["_authored_events_frame"]
-        original = base.copy()
-
-        for _ in range(4):
-            at.session_state[self._editor_key(at)] = dict(self._DELTA)
-            at = at.run(timeout=60)
-            _clean(at, "after an authoring edit:")
-            base = at.session_state["_authored_events_frame"]
-            # A gapped index is the failure mode: it disables row-adding and
-            # misaligns every subsequent edit.
-            assert list(base.index) == list(range(len(base)))
-            pd.testing.assert_frame_equal(base, original)
-
-    def test_a_new_stimulus_keeps_the_fixations(self):
-        """New text re-lays the words but keeps every authored fixation; the
-        targets it left out of date are flagged, and one per word is an
-        explicit reset."""
-        at = self._author()
-        before = at.session_state["_authored_events_frame"].copy()
+        at.run()
+        text = at.text_area(key=editor_key(at, "author_text"))
+        text.set_value("Reading unfolds through several words.").run()
+        widget_named(at.button, "Add one fixation per word").click().run()
+        _clean(at, "after adding fixations:")
+        placed = drafted(at).copy()
         at.session_state["author_text"] = "one two three"
-        at = at.run(timeout=60)
-        after = at.session_state["_authored_events_frame"]
-        assert after[["fixation_id", "x", "y", "duration_ms"]].equals(
-            before[["fixation_id", "x", "y", "duration_ms"]]
-        )
-        assert any("target word" in str(w.value) for w in at.warning)
-        widget_named(at.button, "Reset to one fixation per word").click().run(
-            timeout=60
-        )
+        at.run()
+        _clean(at, "with a new stimulus:")
+        kept = ["fixation_id", "x", "y", "duration_ms"]
+        assert drafted(at)[kept].equals(placed[kept])
+        assert not at.warning
+        widget_named(at.button, "Reset to one fixation per word").click().run()
         _clean(at, "after resetting the fixations:")
-        after = at.session_state["_authored_events_frame"]
-        assert len(after) == 3
-        assert list(after.index) == [0, 1, 2]
-        geometry_tables = [
-            frame
-            for frame in at.dataframe
-            if {"text", "word_id", "line_idx", "x", "y", "width", "height"}
-            <= set(frame.value.columns)
-        ]
-        assert geometry_tables, "parsed word geometry preview is missing"
-        assert geometry_tables[0].value["text"].tolist() == ["one", "two", "three"]
+        assert drafted(at)["word_id"].tolist() == [1, 2, 3]
+        for _ in range(2):
+            at.run()
+            assert drafted(at)["word_id"].tolist() == [1, 2, 3]
 
-    def test_a_row_with_neither_xy_nor_valid_target_is_called_out(self):
-        at = self._author()
-        at.session_state[self._editor_key(at)] = {
-            "edited_rows": {1: {"word_id": 999, "x": None, "y": None}},
-            "added_rows": [],
-            "deleted_rows": [],
-        }
-        at = at.run(timeout=60)
-        _clean(at, "with an unusable authoring row:")
-        warnings = " ".join(str(w.value) for w in at.warning)
-        assert "No X/Y" in warnings, "an undrawable row was dropped without saying so"
-        assert "row 2" in warnings
+    def test_a_fixation_without_a_position_is_called_out(self):
+        at = self._linked('[{"word_id": 1}, {"word_id": 999}]')
+        _clean(at, "with an undrawable fixation:")
+        assert "not drawn: row 2" in " ".join(str(w.value) for w in at.warning)
 
     def _linked(self, events: str) -> AppTest:
         at = AppTest.from_file(APP_SCRIPT)
@@ -1685,7 +1622,7 @@ class TestAuthoringEditorFlow:
     def test_valid_authored_link_events_survive_the_first_render(self):
         at = self._linked('[{"word_id": 2, "x": 123, "y": 45, "duration_ms": 456}]')
         _clean(at, "with a valid authored link:")
-        events = at.session_state["_authored_events_frame"]
+        events = drafted(at)
         assert events[["word_id", "x", "y", "duration_ms"]].to_dict("records") == [
             {"word_id": 2, "x": 123, "y": 45, "duration_ms": 456}
         ]

@@ -484,9 +484,9 @@ load_sample_data(*, names=NAMES_SOURCE)
 
 Load the sample data, normalized and ready to plot.
 
-Two participants, twelve trials each, every one with fixations. Each trial has the screens its reader saw (`screen_id`: Title on an article's first paragraph, Question_Preview, Paragraph, Questions, Answers, Feedback), each with the experiment's stimulus image. The frames carry the recording's screen (2560×1440), so `plot_scanpath` draws them on it without a `canvas_size`, as `scanpath-studio render --sample` does. The readings are a subset of OneStop Eye Movements (Berzak et al., 2025), the corpus to cite for them.
+Four participants, 36 trials, two readers for each text, every trial with fixations. Each trial has the screens its reader saw (`screen_id`: Title on an article's first paragraph, Question_Preview for the readers who saw the question first, Paragraph, Questions, Answers, Feedback), each with the experiment's stimulus image. One more, QA, is the question and the answers as one screen: the question appeared first and the answers joined it. Its rows are the Questions and Answers rows again, so `combined_screen` is True on them: leave them out of anything that adds screens up. The answers' letters, a) to d), are only in the image, so draw an answer screen with `show_stimulus_image=True, show_word_labels=False`. The frames carry the recording's screen (2560×1440), so `plot_scanpath` draws them on it without a `canvas_size`, as `scanpath-studio render --sample` does. The readings are a subset of OneStop Eye Movements (Berzak et al., 2025), the corpus to cite for them.
 
-The package does not ship the sample data: the first call downloads it (about 7 MB, once; see download_sample_data), so it needs an internet connection.
+The package does not ship the sample data: the first call downloads it (about 13 MB, once; see download_sample_data), so it needs an internet connection.
 
 Parameters:
 
@@ -532,7 +532,7 @@ download_sample_data()
 
 Download the sample data unless it is already here; the folder holding it.
 
-The sample data, the subset of OneStop Eye Movements that load_sample_data and load_sample_raw_gaze read, is not shipped in the package. Both download it on first use; call this to fetch it ahead of time, before working offline, say. It downloads one archive (about 7 MB) from Scanpath Studio's GitHub releases, checks it against the size and SHA-256 this version pins, and unpacks it into a folder of its own under the download folder the public datasets use: `SCANPATH_STUDIO_DOWNLOAD_DIR` when set, else `data` under the per-user data folder (`SCANPATH_STUDIO_DATA_HOME`, else `~/.local/share/scanpath-studio`, or `%LOCALAPPDATA%\scanpath-studio` on Windows). Nothing is downloaded when the files are already there, or when the package holds them, as a source checkout does.
+The sample data, the subset of OneStop Eye Movements that load_sample_data and load_sample_raw_gaze read, is not shipped in the package. Both download it on first use; call this to fetch it ahead of time, before working offline, say. It downloads one archive (about 13 MB) from Scanpath Studio's GitHub releases, checks it against the size and SHA-256 this version pins, and unpacks it into a folder of its own under the download folder the public datasets use: `SCANPATH_STUDIO_DOWNLOAD_DIR` when set, else `data` under the per-user data folder (`SCANPATH_STUDIO_DATA_HOME`, else `~/.local/share/scanpath-studio`, or `%LOCALAPPDATA%\scanpath-studio` on Windows). Nothing is downloaded when the files are already there, or when the package holds them, as a source checkout does.
 
 Returns:
 

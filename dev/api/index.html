@@ -6321,15 +6321,21 @@ missing from either side.</p>
     <div class="doc doc-contents first">
 
         <p>Load the sample data, normalized and ready to plot.</p>
-<p>Two participants, twelve trials each, every one with fixations. Each trial has
-the screens its reader saw (<code>screen_id</code>: Title on an article's first paragraph,
-Question_Preview, Paragraph, Questions, Answers, Feedback), each with the
-experiment's stimulus image. The frames carry the recording's screen (2560×1440),
+<p>Four participants, 36 trials, two readers for each text, every trial with
+fixations. Each trial has the screens its reader saw (<code>screen_id</code>: Title on an
+article's first paragraph, Question_Preview for the readers who saw the question
+first, Paragraph, Questions, Answers, Feedback), each with the experiment's
+stimulus image. One more, QA, is the question and the answers as one screen: the
+question appeared first and the answers joined it. Its rows are the Questions and
+Answers rows again, so <code>combined_screen</code> is True on them: leave them out of
+anything that adds screens up. The answers' letters, a) to d), are only in the
+image, so draw an answer screen with <code>show_stimulus_image=True,
+show_word_labels=False</code>. The frames carry the recording's screen (2560×1440),
 so <code>plot_scanpath</code> draws them on it without a <code>canvas_size</code>, as
 <code>scanpath-studio render --sample</code> does. The readings are a subset of OneStop
 Eye Movements (Berzak et al., 2025), the corpus to cite for them.</p>
 <p>The package does not ship the sample data: the first call downloads it
-(about 7 MB, once; see
+(about 13 MB, once; see
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;download_sample_data&lt;/span&gt;" href="#scanpath_studio.dataio.datasets.download_sample_data"><code>download_sample_data</code></a>),
 so it needs an internet connection.</p>
 
@@ -6467,7 +6473,7 @@ call downloads the sample data.</p>
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_sample_raw_gaze&lt;/span&gt;" href="#scanpath_studio.api.load_sample_raw_gaze"><code>load_sample_raw_gaze</code></a> read,
 is not shipped in the package. Both download it on first use; call this to
 fetch it ahead of time, before working offline, say. It downloads one
-archive (about 7 MB) from Scanpath Studio's GitHub releases, checks it
+archive (about 13 MB) from Scanpath Studio's GitHub releases, checks it
 against the size and SHA-256 this version pins, and unpacks it into a
 folder of its own under the download folder the public datasets use:
 <code>SCANPATH_STUDIO_DOWNLOAD_DIR</code> when set, else <code>data</code> under the per-user

@@ -25,6 +25,7 @@
 - OneStop's text, in the sample data and in the public dataset, is drawn at the height where the experiment showed it, instead of up to 8 px above.
 - On a dark background, legends, axis labels, color bar labels and a replay's time are drawn in a light color, unless you chose a color for them.
 - Reset and the preset tiles go back to the dataset's own font, text size and screen instead of the app's defaults.
+- The Custom tile and your saved presets no longer draw a dataset on another one's screen size, and Custom carries over only the font, text size and colors you changed yourself.
 
 ## Release v0.54.0
 

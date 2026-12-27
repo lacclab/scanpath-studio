@@ -2,6 +2,10 @@
 
 ## In development
 
+### Added
+
+- A Words table can say how high on the screen each line of text stood, in a `stimulus_baseline_px` column, and the text is drawn there; OneStop declares it, so its exported Words tables have the column too.
+
 ### Changed
 
 - An app served online now counts a zip by its unzipped size: past the server's upload limit it is refused with a message instead of crashing the app, and past 25 MB it asks before loading.
@@ -12,6 +16,7 @@
 ### Fixed
 
 - Near a blink (Filters & highlights) now catches the fixations beside a blink, not only the blink row itself, and works with a Data Viewer fixation report: its CURRENT_FIX_BLINK_AROUND column is recognized, and the import screen keeps blink columns unless you remove them. Excluding blink-adjacent fixations and the saccade table use the same rule, which keeps the two eyes apart, so their numbers can change for a table with blinks.
+- OneStop's text, in the sample data and in the public dataset, is drawn at the height where the experiment showed it, instead of up to 8 px above.
 
 ## Release v0.54.0
 

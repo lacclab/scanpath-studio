@@ -2242,7 +2242,7 @@ load_participant_metadata(table, *, id_column=None, participants=None)
 
 Load a participant-level metadata table: one row per participant.
 
-Nothing is broadcast onto the words or fixations frames. Use `scanpath_studio.metadata.project` to attach chosen columns to a per-trial frame, or `.values_for(pid)` for one participant.
+Nothing is broadcast onto the words or fixations frames. Use `scanpath_studio.dataio.metadata.project` to attach chosen columns to a per-trial frame, or `.values_for(pid)` for one participant.
 
 Parameters:
 
@@ -5734,9 +5734,9 @@ This uses the app’s aggregation and trend builder.
 ```
 import scanpath_studio as sps
 
-from scanpath_studio.aggregation import metric_by_trial_index
-from scanpath_studio.corpus_figures import make_trend_figure
-from scanpath_studio.data import derive_trial_index
+from scanpath_studio.analysis.aggregation import metric_by_trial_index
+from scanpath_studio.dataio.data import derive_trial_index
+from scanpath_studio.figures.corpus_figures import make_trend_figure
 
 words, fixations = sps.load_sample_data(names="canonical")
 reader = words[
@@ -5845,7 +5845,7 @@ scanpath-studio render --words words.csv --fixations fixations.csv \
 ```
 import scanpath_studio as sps
 
-from scanpath_studio.synthetic import make_synthetic_words
+from scanpath_studio.dataio.synthetic import make_synthetic_words
 
 words = make_synthetic_words()
 fixations = words[["participant_id", "trial_id", "text_id", "word_id"]].copy()
@@ -5986,7 +5986,7 @@ scanpath-studio render --words words.csv --fixations fixations.csv \
 ```
 import scanpath_studio as sps
 
-from scanpath_studio.synthetic import make_synthetic_words
+from scanpath_studio.dataio.synthetic import make_synthetic_words
 
 words = make_synthetic_words()
 fixations = words[["participant_id", "trial_id", "text_id", "word_id"]].copy()
@@ -6392,6 +6392,7 @@ Developed with AI assistance. Cross-check results before publishing.
 ### Changed
 
 - An app served online now counts a zip by its unzipped size: past the server's upload limit it is refused with a message instead of crashing the app, and past 25 MB it asks before loading.
+- The Python package's code is now sorted into folders. `import scanpath_studio as sps` and the command line work as before, but a script that imports an inner module needs the new place in that line (`from scanpath_studio.figures.export import ExportOptions`, or simply `sps.ExportOptions`). That includes code copied earlier from Share → Code for the synthetic trial, or for a comparison with a dataset recorded on another screen: copy it again. The app no longer writes such imports.
 - On a server with its own upload limit, such as the online demo, the limit now covers all the files of a dataset together instead of each file.
 
 ## Release v0.54.0

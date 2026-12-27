@@ -27,7 +27,7 @@ scanpath-studio render --words words.csv --fixations fixations.csv \
 ```
 import scanpath_studio as sps
 
-from scanpath_studio.synthetic import make_synthetic_words
+from scanpath_studio.dataio.synthetic import make_synthetic_words
 
 words = make_synthetic_words()
 fixations = words[["participant_id", "trial_id", "text_id", "word_id"]].copy()

@@ -19,9 +19,9 @@ This uses the app’s aggregation and trend builder.
 ```
 import scanpath_studio as sps
 
-from scanpath_studio.aggregation import metric_by_trial_index
-from scanpath_studio.corpus_figures import make_trend_figure
-from scanpath_studio.data import derive_trial_index
+from scanpath_studio.analysis.aggregation import metric_by_trial_index
+from scanpath_studio.dataio.data import derive_trial_index
+from scanpath_studio.figures.corpus_figures import make_trend_figure
 
 words, fixations = sps.load_sample_data(names="canonical")
 reader = words[

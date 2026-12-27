@@ -395,7 +395,7 @@ load_participant_metadata(table, *, id_column=None, participants=None)
 
 Load a participant-level metadata table: one row per participant.
 
-Nothing is broadcast onto the words or fixations frames. Use `scanpath_studio.metadata.project` to attach chosen columns to a per-trial frame, or `.values_for(pid)` for one participant.
+Nothing is broadcast onto the words or fixations frames. Use `scanpath_studio.dataio.metadata.project` to attach chosen columns to a per-trial frame, or `.values_for(pid)` for one participant.
 
 Parameters:
 

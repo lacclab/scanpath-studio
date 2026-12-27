@@ -278,6 +278,43 @@ def test_the_demos_lines_stand_where_the_experiments_images_show_them():
         assert np.argmin(np.diff(rows, append=0)) == 11, (path, baseline)
 
 
+def test_the_demos_words_stand_where_the_experiments_images_show_them():
+    """The font draws a letter the same way everywhere, so its ink starts the same
+    distance into its 19 px cell in every word: the words' declared middles put
+    each first letter, and each last one, where the images have it."""
+    import numpy as np
+    from PIL import Image
+
+    from scanpath_studio import api
+
+    words = api.load_sample_data(names="canonical").words
+    columns = ["image_path", "x", "y", "width", "height", "text"]
+    words = words.drop_duplicates(columns)
+    starts, ends = {}, {}
+    for (path, image_x, image_y), screen in words.groupby(
+        ["image_path", "image_x", "image_y"]
+    ):
+        with Image.open(path) as image:
+            ink = 255 - np.asarray(image.convert("RGB")).min(axis=2).astype(int)
+        for word in screen.itertuples():
+            text = str(word.text)
+            half = 19 * len(text) / 2
+            top = max(int(word.y - image_y), 0)
+            rows = slice(top, int(word.y + word.height - image_y))
+            # From a pixel left of the letters' cells to one right of them.
+            left = int(word.stimulus_center_px - half - image_x) - 1
+            letters = ink[rows, max(left, 0) : left + 19 * len(text) + 2]
+            inked = np.flatnonzero(letters.any(axis=0)) + max(left, 0) - left - 1
+            bold = word.stimulus_font_weight
+            starts.setdefault((text[0], bold), set()).add(int(inked[0]))
+            ends.setdefault((text[-1], bold), set()).add(
+                int(inked[-1]) - 19 * len(text)
+            )
+    assert len(starts) > 40
+    assert {key: seen for key, seen in starts.items() if len(seen) > 1} == {}
+    assert {key: seen for key, seen in ends.items() if len(seen) > 1} == {}
+
+
 def test_the_demos_title_screen_is_labelled_in_bold_as_its_image_is():
     """OneStop drew the article title in bold and every other screen in
     regular weight; the labels follow, on every surface that draws them."""

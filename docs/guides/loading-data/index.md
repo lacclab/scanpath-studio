@@ -244,10 +244,12 @@ then matches both IDs.
   weight such as `700`, or `bold` / `normal`). The weight is read per word, so
   one bold screen, such as OneStop's article title, is labelled in bold.
 - Each word is drawn in the middle of its interest area. If the experiment
-  placed its lines elsewhere, add a Words column `stimulus_baseline_px`: the
-  height of the line that the word's letters stand on, in screen pixels from
-  the top of the screen. A word with no value, or with a value outside its
-  interest area, stays in the middle.
+  placed its text elsewhere, add one or both of these Words columns.
+  `stimulus_baseline_px` is the height of the line that the word's letters stand
+  on, in screen pixels from the top of the screen. `stimulus_center_px` is the
+  middle of the word's letters, in screen pixels from the left; in a table with
+  one row per character, give every row the middle of its whole word. A word with
+  no value, or with a value outside its interest area, stays in the middle.
 - Words tables with one box per character, as in Chinese or Japanese: turn on
   **Merge character boxes into word boxes**. The import screen suggests it
   when a word's rows are at different positions. On a dataset that kept a

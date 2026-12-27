@@ -52,6 +52,8 @@ from ..shared.constants import (
     BOTH_EYES,
     BYTES_PER_MB,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
+    ONESTOP_CELL_PX,
+    ONESTOP_FEEDBACK_CENTER_PX,
     ONESTOP_FIRST_BASELINE_PX,
     ONESTOP_FONT_FAMILY,
     ONESTOP_FONT_PX,
@@ -1193,14 +1195,16 @@ def _col_tokens(name: object) -> list[str]:
 
 #: The Words columns that declare how the stimulus was drawn, normalized: its
 #: typeface (`with_stimulus_font`, `with_onestop_title_weight`), the height of
-#: its lines (`with_onestop_baselines`) and its reading direction
-#: (``right_to_left``, which is not a decorated ``left`` or ``right`` box edge).
+#: its lines (`with_onestop_baselines`), the middle of its words
+#: (`with_onestop_centers`) and its reading direction (``right_to_left``, which is
+#: not a decorated ``left`` or ``right`` box edge).
 _STIMULUS_DRAWING_COLUMNS = frozenset(
     {
         "stimulusfontpx",
         "stimulusfontfamily",
         "stimulusfontweight",
         "stimulusbaselinepx",
+        "stimuluscenterpx",
         "righttoleft",
     }
 )
@@ -6618,10 +6622,11 @@ def read_sample_tables(
 
 
 def with_onestop_font(words: pd.DataFrame) -> pd.DataFrame:
-    """OneStop's words, declaring the font its experiment drew them in and the
-    baseline each one stood on."""
+    """OneStop's words, declaring the font its experiment drew them in and where
+    each one stood: its baseline and its middle."""
     words = with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
-    return with_onestop_baselines(with_onestop_title_weight(words))
+    words = with_onestop_baselines(with_onestop_title_weight(words))
+    return with_onestop_centers(words)
 
 
 #: The screen OneStop's experiment drew in bold: the article's title.
@@ -6662,6 +6667,31 @@ def with_onestop_baselines(words: pd.DataFrame) -> pd.DataFrame:
     words["stimulus_baseline_px"] = (
         ONESTOP_FIRST_BASELINE_PX + line.round() * ONESTOP_LINE_PITCH_PX
     )
+    return words
+
+
+def with_onestop_centers(words: pd.DataFrame) -> pd.DataFrame:
+    """OneStop's words declaring the middle of each one's letters
+    (``stimulus_center_px``, screen px from the left).
+
+    An interest area leaves the same space on both sides of its word, but the
+    experiment started every word on a whole pixel. So where the two sides
+    share an odd number of pixels, the word is half a pixel right of the area's
+    middle. The feedback word is placed by its ink instead
+    (`ONESTOP_FEEDBACK_CENTER_PX`). Words without an EyeLink report's area edges
+    and labels are returned as they are."""
+    if words.empty or not {"IA_LEFT", "IA_RIGHT", "IA_LABEL"} <= set(words.columns):
+        return words
+    words = words.copy()
+    left = pd.to_numeric(words["IA_LEFT"], errors="coerce")
+    right = pd.to_numeric(words["IA_RIGHT"], errors="coerce")
+    letters = words["IA_LABEL"].astype(str).str.len() * ONESTOP_CELL_PX
+    center = left + np.ceil((right - left - letters) / 2) + letters / 2
+    if "part" in words.columns:
+        feedback = words["part"].astype(str).eq("Feedback")
+        from_middle = words["IA_LABEL"].map(ONESTOP_FEEDBACK_CENTER_PX).fillna(0.0)
+        center = center.where(~feedback, (left + right) / 2 + from_middle)
+    words["stimulus_center_px"] = center
     return words
 
 
@@ -9008,6 +9038,8 @@ WORD_OPTIONAL_FIELDS = [
     ("stimulus_font_weight", "stimulus_font_weight", "passthrough", "meta"),
     # The height each word's baseline was drawn at, in screen px from the top.
     ("stimulus_baseline_px", "stimulus_baseline_px", "numeric", "meta"),
+    # The middle of each word's letters, in screen px from the left.
+    ("stimulus_center_px", "stimulus_center_px", "numeric", "meta"),
     ("genre", "genre", "string", "meta"),
     *_STUDY_DESIGN_FIELDS,
     # Multipart screens: what a screen *is* (`reading` / `question` on

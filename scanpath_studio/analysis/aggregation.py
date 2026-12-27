@@ -937,6 +937,7 @@ _DRAWN_WORD_COLUMNS = (
     "stimulus_font_family",
     "stimulus_font_weight",
     "stimulus_baseline_px",
+    "stimulus_center_px",
 )
 
 

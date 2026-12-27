@@ -22,6 +22,7 @@ from scanpath_studio.figures.plots import (
     _saccade_arrow_markers,
     _width_fit_font,
     _word_label_font_px,
+    _word_label_x,
     _word_label_y,
     animation_player_post_script,
     animation_timeline_summary,
@@ -2850,9 +2851,9 @@ class TestPlotEnhancements:
         assert list(trace.x) == pytest.approx(list((x0 + x1) / 2.0))
 
     def test_labels_on_a_tiling_corpus_are_centred_in_the_box(self):
-        """On the demo each box runs on across the space after its word, and the
-        label is centred in that box — 'Robert', 358 → 491, at 424.5 — not on its
-        glyph run (415), which would draw it flush left."""
+        """On the demo the boxes meet in the middle of the space between two words,
+        and a label is centred in its box — 'Robert', 358 → 491, at 424.5 — not on
+        its glyph run from the box's edge (415), which would draw it flush left."""
         from scanpath_studio import api
         from scanpath_studio.analysis.measures import word_box_bounds
         from scanpath_studio.figures import plots
@@ -2864,6 +2865,8 @@ class TestPlotEnhancements:
             & (words["trial_id"] == first_trial["trial_id"])
             & (words["screen_id"] == "Paragraph")
         ]
+        # The box alone, without the middle that OneStop declares for each word.
+        trial = trial.drop(columns="stimulus_center_px")
         fig = go.Figure()
         settings = plots.FigureSettings(
             canvas_width=1920, canvas_height=1080, base_font_size=12, font_family="mono"
@@ -3606,6 +3609,27 @@ class TestDeclaredBaseline:
         words = self._word(stimulus_baseline_px=[declared])
         assert _word_label_y(words, 32.0).tolist() == [157.0]
         assert _word_label_y(self._word(), 32.0, drop_em=0.15).tolist() == [161.8]
+
+
+class TestDeclaredCenter:
+    """A word that declares the middle its letters had is centred there."""
+
+    @staticmethod
+    def _word(**extra):
+        box = {"x": [100.0], "y": [0.0], "width": [57.0], "height": [114.0]}
+        return pd.DataFrame({**box, "text": ["to"], **extra})
+
+    @pytest.mark.parametrize("center", [100.0, 129.0, 157.0])
+    def test_the_label_is_centred_on_the_declared_middle(self, center):
+        words = self._word(stimulus_center_px=[center])
+        assert _word_label_x(words).tolist() == [center]
+
+    @pytest.mark.parametrize("declared", [None, "", 99.0, 158.0])
+    def test_without_a_middle_inside_its_box_a_word_stays_in_the_box_middle(
+        self, declared
+    ):
+        words = self._word(stimulus_center_px=[declared])
+        assert _word_label_x(words).tolist() == [128.5]
 
 
 class TestDeclaredStimulusFont:

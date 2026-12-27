@@ -1244,8 +1244,24 @@ def _regular_padded_boxes(
 
 
 def _word_label_x(words: pd.DataFrame) -> np.ndarray:
-    """Where each word label is centred: its box's middle — except a line's
-    first word in a padded monospace layout.
+    """Where each word label is centred: the middle its letters are declared to
+    have had (``stimulus_center_px``), when that is inside the word's box; else
+    as its box says (`_boxed_label_x`)."""
+    from ..analysis.measures import word_box_bounds
+
+    label_x = _boxed_label_x(words)
+    if "stimulus_center_px" not in words.columns:
+        return label_x
+    left, _, right, _ = word_box_bounds(words)
+    center = pd.to_numeric(words["stimulus_center_px"], errors="coerce").to_numpy(
+        dtype=float
+    )
+    return np.where((center >= left) & (center <= right), center, label_x)
+
+
+def _boxed_label_x(words: pd.DataFrame) -> np.ndarray:
+    """Where a word's box puts its label: centred on the box's middle — except a
+    line's first word in a padded monospace layout.
 
     There the box carries only the right half of the padding (the line starts
     at the text), so the word sat flush with the box's left edge in the
@@ -4434,10 +4450,10 @@ def _word_label_traces(
     font_px: float,
     px_per_unit: float = 1.0,
 ) -> list[go.Scatter]:
-    """The reading text's traces: each word centred in its box, or on the
-    baseline it declares (`_word_label_y`), with the word hover, at ``font_px``
-    screen px (``px_per_unit`` screen px per data unit), styled by the figure's
-    text, highlight, hover and redaction settings.
+    """The reading text's traces: each word centred in its box, or where
+    it declares it stood (`_word_label_x`, `_word_label_y`), with the word hover,
+    at ``font_px`` screen px (``px_per_unit`` screen px per data unit), styled by
+    the figure's text, highlight, hover and redaction settings.
 
     ``redact_text`` draws a solid block over each word's letters instead
     (`_redaction_traces`; the caller has masked the text with
@@ -4463,10 +4479,11 @@ def _word_label_traces(
             label_color = np.where(
                 picked, settings.selected_word_color, label_color
             ).tolist()
-    # The label is centred in its word's box, as the data defines it
-    # (`_word_label_x`: a padded layout's line-start word sits flush left, as it
-    # was shown). Never centre it on the glyph run instead: on a tiling corpus
-    # (the box carries the following space) that draws every word flush left.
+    # The label is centred in its word's box, as the data defines it, or on the
+    # middle the word declares (`_word_label_x`: a padded layout's line-start word
+    # sits flush left, as it was shown). Never centre it on the glyph run
+    # instead: on a tiling corpus (the box carries the following space) that
+    # draws every word flush left.
     # Centred text needs no LTR/RTL anchor; the Unicode direction isolates stay —
     # they are about *shaping* mixed Hebrew/Arabic + punctuation, not placement.
     rtl = _word_label_rtl(words)

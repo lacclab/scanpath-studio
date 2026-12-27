@@ -155,12 +155,12 @@ def test_the_snap_protected_keys_are_the_ones_the_snap_writes():
     """The reader names these to `seed_canvas_state`; a snap key it does not
     know would still overwrite a linked value on the recipient's first run."""
     from scanpath_studio.shared.constants import SETUP_OVERRIDE_SESSION_KEYS
-    from scanpath_studio.ui import app, url_state
+    from scanpath_studio.ui import dataset_setup, url_state
 
     assert url_state._SOURCE_SNAPPED_KEYS == {
         "global_canvas_width",
         "global_canvas_height",
-        *app._FONT_SNAP_KEYS,
+        *dataset_setup.FONT_SNAP_KEYS,
         # A recording setup the recipient saved for the dataset applies on
         # the same first seeding.
         *SETUP_OVERRIDE_SESSION_KEYS,

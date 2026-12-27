@@ -547,7 +547,7 @@ def test_the_scanpath_view_says_when_the_data_checks_fail_badly():
     (notice,) = [
         w.value for w in at.warning if "Values in this dataset look wrong" in w.value
     ]
-    assert "**Fixations lasting 0 ms or less**: 3,009 of 3,020 fixation rows." in (
+    assert "**Fixations lasting 0 ms or less**: 6,017 of 6,040 fixation rows." in (
         notice
     )
     (open_checks,) = [b for b in at.button if b.key == "data_health_notice_open"]

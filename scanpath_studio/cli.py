@@ -1203,9 +1203,9 @@ def _add_input_flags(src: argparse._ArgumentGroup) -> None:
     src.add_argument(
         "--sample",
         action="store_true",
-        help="Use the sample data, from OneStop: 2 participants, 12 trials each, "
+        help="Use the sample data, from OneStop: 36 trials by 4 participants, "
         "every screen of a trial from title to feedback (--list-trials shows "
-        "them; --screen picks one). The first use downloads it (about 7 MB).",
+        "them; --screen picks one). The first use downloads it (about 13 MB).",
     )
     src.add_argument(
         "--authoring",
@@ -5751,7 +5751,7 @@ def _draft_parser() -> argparse.ArgumentParser:
         metavar=("PARTICIPANT", "TRIAL"),
         required=True,
         help="The Sample data reading, as `render --sample --list-trials` names "
-        "it. The first use downloads the data (about 7 MB).",
+        "it. The first use downloads the data (about 13 MB).",
     )
     parser.add_argument(
         "-o",

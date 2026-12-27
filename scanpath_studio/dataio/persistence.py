@@ -114,6 +114,7 @@ from ..shared.session_keys import (
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
     MULTI_N_COLS,
+    ORIGINAL_SCREEN_SHOWN,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_STATE_KEYS,
     SELECTION_STATE_KEYS,
@@ -297,6 +298,7 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     # A screen the restored trial does not have falls back to its first.
     SINGLE_SCREEN_ID,
     SINGLE_COMPARE_SCREEN_ID,
+    ORIGINAL_SCREEN_SHOWN,
     # Scanpaths C and D: how many, and each one's dataset, trial and screen.
     *COMPARE_EXTRA_STATE_KEYS,
     *compare_state_keys(0),
@@ -340,6 +342,7 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     # relaunch must not snap a font the user changed back to the corpus'.
     "_font_seeded_for",
     "_font_snap_restore",
+    "_font_snap_values",
     # What the empty Scanpath view seeded: restored with the settings it
     # describes, so the first dataset after a relaunch still seeds them anew.
     EMPTY_VIEW_SEEDED_KEY,
@@ -3056,6 +3059,7 @@ def _leave_dataset_values(values: dict[str, Any], token: str) -> None:
     font_for = values.get("_font_seeded_for")
     if isinstance(font_for, list | tuple) and font_for and font_for[0] == token:
         values.pop("_font_seeded_for", None)
+        values.pop("_font_snap_values", None)
         stashed = values.pop("_font_snap_restore", None)
         for key, value in _as_mapping(stashed or {}).items():
             if value is None:

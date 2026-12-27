@@ -1,6 +1,6 @@
 """Where the sample data's files are, and the archive they are downloaded from.
 
-The sample data is a small subset of OneStop Eye Movements: two readers' Words
+The sample data is a small subset of OneStop Eye Movements: four readers' Words
 and Fixations tables, their recorded raw gaze and the experiment's stimulus
 images. The repository keeps it under ``sample_data/``, where the tests, the
 docs build and the hosted app read it, but the package does not ship it: a
@@ -37,9 +37,9 @@ from ..shared.constants import DOWNLOAD_DIR_ENV, PACKAGE_NAME
 #: The GitHub release that carries the archive, and the folder a downloaded
 #: copy is kept in. A tag of its own, not a ``v*`` release tag: the asset's URL
 #: stays the same across app releases, and only new sample data needs a new
-#: tag (``sample-data-v2``), whose copy then sits beside the old one rather
+#: tag (``sample-data-v<N>``), whose copy then sits beside the old one rather
 #: than replacing a folder an older install still reads.
-ARCHIVE_TAG = "sample-data-v1"
+ARCHIVE_TAG = "sample-data-v2"
 ARCHIVE_NAME = f"scanpath-studio-{ARCHIVE_TAG}.zip"
 ARCHIVE_URL = (
     "https://github.com/lacclab/scanpath-studio/releases/download/"
@@ -48,8 +48,8 @@ ARCHIVE_URL = (
 #: The archive's SHA-256 and size in bytes. A download that differs in either
 #: is refused, one that runs past the size as soon as it does, so the URL can
 #: only ever deliver these files.
-ARCHIVE_SHA256 = "4151b1da83065c88c8c10da7577dbf7065574dda568972bae2a0378f7a8975a7"
-ARCHIVE_SIZE = 7_394_857
+ARCHIVE_SHA256 = "7fcb338f1739f1eac5ff3d6b8121cc4e5f812ad8125144d0eccfa2e464b9a9d9"
+ARCHIVE_SIZE = 13_409_713
 
 #: The subset's files under its folder, as globs. The mixed-script tables and
 #: the ``coauthor/`` example in ``sample_data/`` are not OneStop's and ship in

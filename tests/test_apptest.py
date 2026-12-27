@@ -2758,7 +2758,7 @@ class TestSampleReading:
         from scanpath_studio.ui import app, data_source
         from tests.conftest import edit_builtin_mapping
 
-        screen_columns = ["part", "screen_index"]
+        screen_columns = ["part", "screen_index", "combined_screen"]
         paragraphs = tuple(
             frame[frame["part"].eq("Paragraph")].drop(columns=screen_columns)
             for frame in data.load_sample_data()
@@ -3940,7 +3940,7 @@ class TestCorpusAnalysisTab:
         (chart,) = at.get("plotly_chart")
         layout = json.loads(chart.proto.spec)["layout"]
         assert "Mean across participants, SEM band" in layout["title"]["text"]
-        assert "Title · 6 words" in layout["title"]["text"]
+        assert "Title · 8 words" in layout["title"]["text"]
         assert not any("words on this screen" in c for c in captions)
         assert layout["yaxis"]["title"]["text"] in chart.proto.alt
         assert not any("Each word's value is the mean" in c for c in captions)

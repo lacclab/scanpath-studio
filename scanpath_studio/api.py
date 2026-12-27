@@ -1546,16 +1546,22 @@ def _load_metadata(
 def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
     """Load the sample data, normalized and ready to plot.
 
-    Two participants, twelve trials each, every one with fixations. Each trial has
-    the screens its reader saw (``screen_id``: Title on an article's first paragraph,
-    Question_Preview, Paragraph, Questions, Answers, Feedback), each with the
-    experiment's stimulus image. The frames carry the recording's screen (2560×1440),
+    Four participants, 36 trials, two readers for each text, every trial with
+    fixations. Each trial has the screens its reader saw (``screen_id``: Title on an
+    article's first paragraph, Question_Preview for the readers who saw the question
+    first, Paragraph, Questions, Answers, Feedback), each with the experiment's
+    stimulus image. One more, QA, is the question and the answers as one screen: the
+    question appeared first and the answers joined it. Its rows are the Questions and
+    Answers rows again, so ``combined_screen`` is True on them: leave them out of
+    anything that adds screens up. The answers' letters, a) to d), are only in the
+    image, so draw an answer screen with ``show_stimulus_image=True,
+    show_word_labels=False``. The frames carry the recording's screen (2560×1440),
     so ``plot_scanpath`` draws them on it without a ``canvas_size``, as
     ``scanpath-studio render --sample`` does. The readings are a subset of OneStop
     Eye Movements (Berzak et al., 2025), the corpus to cite for them.
 
     The package does not ship the sample data: the first call downloads it
-    (about 7 MB, once; see
+    (about 13 MB, once; see
     [`download_sample_data`][scanpath_studio.dataio.datasets.download_sample_data]),
     so it needs an internet connection.
 

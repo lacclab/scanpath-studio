@@ -2859,10 +2859,9 @@ class TestPlotEnhancements:
         from scanpath_studio.figures import plots
 
         words, _ = api.load_sample_data(names="canonical")
-        first_trial = words.iloc[0][["participant_id", "trial_id"]]
         trial = words[
-            (words["participant_id"] == first_trial["participant_id"])
-            & (words["trial_id"] == first_trial["trial_id"])
+            (words["participant_id"] == "l37_273")
+            & (words["trial_id"] == "l37_273_2_2_1_Adv")
             & (words["screen_id"] == "Paragraph")
         ]
         # The box alone, without the middle that OneStop declares for each word.

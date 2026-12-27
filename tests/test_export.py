@@ -2624,3 +2624,43 @@ def test_a_bundle_marks_only_the_reading_the_items_are_in(
     marked = {where for where, view in saved.items() if view["selected_fixations"]}
     assert len(saved) == len(minimal_combos) > len(marked) == 1
     assert drawn == marked
+
+
+def test_a_bundle_draws_the_answer_screens_on_their_original_image(base_settings):
+    from scanpath_studio.api import load_sample_data
+
+    trial = "l57_288_1_2_6_Adv"
+    words, fixations = (
+        frame[frame["trial_id"].eq(trial)]
+        for frame in load_sample_data(names="canonical")
+    )
+    content, progress = bulk_export(
+        ExportRequest(
+            words[["participant_id", "trial_id"]].drop_duplicates(),
+            words,
+            fixations,
+            canvas_width=2560,
+            canvas_height=1440,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings=base_settings
+            | {
+                "show_stimulus_image": False,
+                "show_word_labels": True,
+                "original_image_screens": ["Answers", "QA"],
+            },
+        ),
+        ExportOptions(include_png=False, include_svg=False, include_html=True),
+    )
+    assert progress.errors == []
+    with zipfile.ZipFile(io.BytesIO(content)) as bundle:
+        on_image = {
+            name: b'"images":[' in page
+            for name in bundle.namelist()
+            if name.endswith(".html") and (page := bundle.read(name))
+        }
+    assert len(on_image) == 6
+    assert sum(on_image.values()) == 2
+    assert all(v == ("Answers" in k or "QA" in k) for k, v in on_image.items())

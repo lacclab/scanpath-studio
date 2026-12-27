@@ -29,6 +29,7 @@ import pytest
 from scanpath_studio.analysis.measures import classify_saccades
 from scanpath_studio.dataio.data import load_sample_data, normalize
 from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.multipart import counted_once
 from scanpath_studio.figures.figure_style import SACCADE_CLASS_ORDER
 from scanpath_studio.figures.plots import make_scanpath_figure
 from tests.conftest import infer_fix_schema, infer_word_schema
@@ -52,7 +53,7 @@ def trial():
     filter: the classes that matter here (regression, return sweep) only occur in
     a real multi-line scanpath.
     """
-    words_raw, fixations_raw = load_sample_data()
+    words_raw, fixations_raw = map(counted_once, load_sample_data())
     word_schema = infer_word_schema(words_raw)
     fix_schema = infer_fix_schema(fixations_raw)
     assert word_schema is not None and fix_schema is not None

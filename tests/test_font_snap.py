@@ -196,19 +196,19 @@ class TestTheSnapIsWireFormat:
         """All three keys ride the share link and the saved config, so a leaked
         font would outlive the session that caused it."""
         from scanpath_studio.shared import session_keys as sk
-        from scanpath_studio.ui.app import _FONT_SNAP_KEYS
+        from scanpath_studio.ui.dataset_setup import FONT_SNAP_KEYS
 
         wire = set(sk.SHARE_PARAMS.values()) | set(sk.PLOT_CONFIG_STATE_KEYS)
-        assert set(_FONT_SNAP_KEYS) <= wire, set(_FONT_SNAP_KEYS) - wire
+        assert set(FONT_SNAP_KEYS) <= wire, set(FONT_SNAP_KEYS) - wire
 
     def test_the_stash_key_is_not(self):
         """It is bookkeeping about a snap, not a setting — it must never travel."""
         from scanpath_studio.shared import session_keys as sk
-        from scanpath_studio.ui.app import _FONT_SNAP_RESTORE_KEY
+        from scanpath_studio.ui.dataset_setup import FONT_SNAP_RESTORE_KEY
 
-        assert _FONT_SNAP_RESTORE_KEY.startswith("_")
-        assert _FONT_SNAP_RESTORE_KEY not in set(sk.SHARE_PARAMS.values())
-        assert _FONT_SNAP_RESTORE_KEY not in set(sk.PLOT_CONFIG_STATE_KEYS)
+        assert FONT_SNAP_RESTORE_KEY.startswith("_")
+        assert FONT_SNAP_RESTORE_KEY not in set(sk.SHARE_PARAMS.values())
+        assert FONT_SNAP_RESTORE_KEY not in set(sk.PLOT_CONFIG_STATE_KEYS)
 
 
 class TestAnAddedDatasetsFont:

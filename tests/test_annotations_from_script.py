@@ -46,7 +46,9 @@ def sample():
 
     Multi-screen datasets have their own tests below."""
     return tuple(
-        frame[frame["part"].eq("Paragraph")].drop(columns=["part", "screen_index"])
+        frame[frame["part"].eq("Paragraph")].drop(
+            columns=["part", "screen_index", "combined_screen"]
+        )
         for frame in read_sample_tables()
     )
 

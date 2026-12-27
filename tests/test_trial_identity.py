@@ -278,7 +278,7 @@ def test_data_inspection_reports_the_verdict():
     assert any("Trial identity" in part for part in parts), parts
     assert sum("current mapping" in c.value for c in at.caption) == 1
     assert any(
-        "Checked 124 screens across 24 trials. No signs of merged readings were found"
+        "Checked 216 screens across 36 trials. No signs of merged readings were found"
         in s.value
         for s in at.success
     )

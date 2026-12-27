@@ -383,7 +383,8 @@ class TestTheBundledDemoAgreesWithEyeLink:
         """`CURRENT_FIX_INTEREST_AREA_ID` is EyeLink's own assignment against the
         same rectangles, including fixations on shared edges, on every screen.
         A fixation the report cuts to 0 ms, starting as its interest period
-        ends, has no interest area in EyeLink's report wherever it lands."""
+        ends, has no interest area in EyeLink's report wherever it lands: here one
+        on an Answers screen, and so on the combined one."""
         words, fix = demo
         eyelink = pd.to_numeric(fix["word_id"], errors="coerce")
         ours = pd.to_numeric(
@@ -391,7 +392,7 @@ class TestTheBundledDemoAgreesWithEyeLink:
             errors="coerce",
         )
         cut = fix["duration_ms"] <= 0
-        assert cut.sum() == 1 and eyelink[cut].isna().all()
+        assert cut.sum() == 2 and eyelink[cut].isna().all()
         eyelink, ours = eyelink[~cut], ours[~cut]
         assigned = eyelink.notna()
         assert assigned.any() and (~assigned).any()

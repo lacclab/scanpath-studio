@@ -75,7 +75,7 @@ on your first visit. An installed copy (the desktop app or `scanpath-studio`)
 opens with no dataset, and the Scanpath View shows **Open your recordings**
 where the scanpath would be: choose **Import files** to add your own
 tables or **Draw a scanpath** to place fixations by hand. To look around first,
-choose **Sample data** (downloaded once, about 7 MB) or **Dataset library** on
+choose **Sample data** (downloaded once, about 13 MB) or **Dataset library** on
 the line below them. After that, the app reopens the
 dataset you last had open.
 
@@ -103,7 +103,7 @@ Choose a reading in the sample data to explore and save as an interactive figure
 
     In the :material/route: **Scanpath View**, choose **Sample data** in **Select dataset**
     (or on **Open your recordings** in an installed copy, which downloads it the
-    first time, about 7 MB).
+    first time, about 13 MB).
     Then choose a reading in **Select trial**.
 
 - **2 · Choose a view**

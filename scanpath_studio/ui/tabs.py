@@ -240,6 +240,7 @@ from scanpath_studio.shared.session_keys import (
     EXPORT_FIGURE_WIDTH_UNIT,
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
+    ORIGINAL_SCREEN_SHOWN,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_STATE_KEYS,
     SINGLE_ANIMATE,
@@ -248,6 +249,7 @@ from scanpath_studio.shared.session_keys import (
     SINGLE_COMPARE_STIMULUS,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_EYE,
+    SINGLE_SCREEN_ID,
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
     TRIAL_SUMMARY_FIELDS,
@@ -396,7 +398,7 @@ from ..dataio.annotation_highlights import with_annotated_rows, without_idle_rul
 from ..dataio.annotations import store_for_prefix
 from ..dataio.data import trial_filter_conflict_note
 from ..dataio.item_annotations import own_columns
-from . import export_ui
+from . import export_ui, original_screen
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -430,6 +432,13 @@ def _step_screen(key_prefix: str, options: tuple[str, ...], delta: int) -> None:
     current = str(st.session_state.get(id_key, options[0]))
     position = options.index(current) if current in options else 0
     st.session_state[id_key] = options[max(0, min(len(options) - 1, position + delta))]
+    _screen_moved(key_prefix)
+
+
+def _screen_moved(key_prefix: str) -> None:
+    """Fit the stimulus to the screen the main scanpath is on now."""
+    if key_prefix == "single":
+        original_screen.settle(st.session_state.get(SINGLE_SCREEN_ID))
 
 
 def _demo_opening_screen(key_prefix: str) -> str | None:
@@ -484,12 +493,17 @@ def _render_screen_navigator(
         # A linked B still waiting for its dataset keeps the screen it names.
         if id_key != SINGLE_COMPARE_SCREEN_ID or not _compared_reading_waits():
             st.session_state.pop(id_key, None)
+        _screen_moved(key_prefix)
         return None
     options = tuple(catalog[SCREEN_ID].astype(str))
     current = st.session_state.get(id_key)
     if current not in options:
         opening = _demo_opening_screen(key_prefix)
         st.session_state[id_key] = opening if opening in options else options[0]
+        _screen_moved(key_prefix)
+    elif st.session_state.get(ORIGINAL_SCREEN_SHOWN):
+        # Another dataset can have a screen of the same name.
+        _screen_moved(key_prefix)
     labels = {
         str(
             row.screen_id
@@ -527,6 +541,7 @@ def _render_screen_navigator(
         options=options,
         vocabulary=tuple(labels.items()),
         key=id_key,
+        on_change=partial(_screen_moved, key_prefix),
         format_func=labels.__getitem__,
         help="Which screen of this trial to draw. The trial stays selected.",
     )

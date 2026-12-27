@@ -11,8 +11,9 @@ from __future__ import annotations
 import pytest
 import streamlit as st
 
-from scanpath_studio import readings, trial_picker
-from scanpath_studio.session_keys import PENDING_COMPARE_STATE_KEY
+from scanpath_studio.dataio import readings
+from scanpath_studio.shared.session_keys import PENDING_COMPARE_STATE_KEY
+from scanpath_studio.ui import trial_picker
 from tests.conftest import editor_key
 
 
@@ -325,7 +326,7 @@ class TestTheLinkedStepEndToEnd:
         at.checkbox(key=editor_key(at, trial_picker.COMPARE_STEP_LINK_KEY)).set_value(
             True
         ).run(timeout=90)
-        from scanpath_studio.tabs import _CMP_SORT_DEFAULT
+        from scanpath_studio.ui.tabs import _CMP_SORT_DEFAULT
 
         assert at.session_state["single_compare_order"] == _CMP_SORT_DEFAULT
 

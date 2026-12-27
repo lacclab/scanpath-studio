@@ -29,7 +29,7 @@ import plotly.graph_objects as go
 import pytest
 
 import scanpath_studio.api as sps
-from scanpath_studio import plots
+from scanpath_studio.figures import plots
 from tests.element_tree import write_snapshot
 
 #: Two readers of one text, and the same two readers' readings of another.
@@ -368,7 +368,9 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         d, raw_gaze=d.gaze_unbroken(), gaze_history="trail"
     ),
     "replay_estimated_clock": lambda d: _replay(
-        d, frames=(d.words, d.fixations.assign(_timestamp_synthesized=True))
+        d,
+        frames=(d.words, d.fixations.assign(_timestamp_synthesized=True)),
+        estimate_onsets=True,
     ),
     "replay_no_saccades_flag_without_hits": lambda d: _replay(
         d,

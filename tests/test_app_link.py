@@ -15,11 +15,14 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 
 import scanpath_studio.api as sps
-from scanpath_studio import cli, code_snippet, persistence, url_state, view_links
-from scanpath_studio.code_snippet import _comparable
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.link_defaults import expand
-from scanpath_studio.view_request import ViewRequest
+from scanpath_studio import cli
+from scanpath_studio.dataio import persistence
+from scanpath_studio.figures import code_snippet, view_links
+from scanpath_studio.figures.code_snippet import _comparable
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.link_defaults import expand
+from scanpath_studio.figures.view_request import ViewRequest
+from scanpath_studio.ui import tabs, url_state
 from tests.conftest import APP_SCRIPT
 from tests.test_render_every_option import NON_DEFAULT
 
@@ -49,7 +52,8 @@ def _rail_figure(query: dict, monkeypatch) -> tuple[dict, dict, dict]:
     view turns them into the builder's keywords."""
     import streamlit as st
 
-    from scanpath_studio import controls, rail_settings
+    from scanpath_studio.figures import rail_settings
+    from scanpath_studio.ui import controls
 
     words, fixations = sps.load_sample_data(names="canonical")
     first = fixations.iloc[0]
@@ -81,8 +85,8 @@ def _flags(figure: dict) -> dict:
 def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatch):
     """Every option a link carries reaches the figure the app builds as the
     value the script gave it."""
-    from scanpath_studio.plots import normalize_legend_layout
-    from scanpath_studio.selection import included_selection
+    from scanpath_studio.dataio.selection import included_selection
+    from scanpath_studio.figures.plots import normalize_legend_layout
 
     options = dict(LINKED)
     # Two spellings of the colour field: each on its own.
@@ -327,6 +331,8 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "estimate_onsets",
+        "fixation_gap_ms",
         "heatmap_range",
         "highlight_tags",
         "highlight_text_color",
@@ -356,6 +362,9 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "--trail-fixations",
         "--trail-length",
         "1",
+        "--estimate-onsets",
+        "--fixation-gap-ms",
+        "30",
     ]
     cli.main(
         ["open", "D", "-p", "p", "-t", "t", "--print", *_render_flags(options), *replay]
@@ -380,6 +389,8 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
             fade_opacity=0.5,
             trail_fixations=True,
             trail_length=1,
+            estimate_onsets=True,
+            fixation_gap_ms=30,
         )
     )
 
@@ -553,7 +564,7 @@ def test_the_saved_names_reach_the_link(cache_dir):
     the link finds it by that name."""
     import json
 
-    from scanpath_studio.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
 
     words, fixations = sps.load_sample_data(names="canonical")
     sps.add_dataset("Pilot 3", words, fixations, select=False)
@@ -612,7 +623,8 @@ def test_ready_requires_streamlit_health_body(monkeypatch, status, body, ready):
 
 
 def test_script_corpus_names_cover_the_live_registry():
-    from scanpath_studio import corpora, dataset_registry
+    from scanpath_studio.dataio import corpora
+    from scanpath_studio.ui import dataset_registry
 
     assert corpora.PUBLIC_DATASET_NAMES == {
         label: spec["short"]
@@ -764,7 +776,7 @@ def test_one_changed_setting_opens_alike_from_every_form(
     """A session with one setting off its default: the Python code sets what
     Share writes for it, and the command sets what the Python code does, but for
     what the panel says it can't."""
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     changed = view_links.options_state({name: LINKED[name]}) if name else {}
     state = {**controls.fresh_settings(), **changed}
@@ -795,7 +807,7 @@ def test_one_changed_setting_opens_alike_from_every_form(
 def test_a_value_left_under_a_switched_off_layer_does_not_switch_it_on(
     monkeypatch, capsys
 ):
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     state = {
         **controls.fresh_settings(),
@@ -810,7 +822,7 @@ def test_a_value_left_under_a_switched_off_layer_does_not_switch_it_on(
 
 
 def test_a_stimulus_switched_off_takes_its_layers_with_it(monkeypatch):
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     state = {
         **controls.fresh_settings(),
@@ -825,7 +837,7 @@ def test_a_stimulus_switched_off_takes_its_layers_with_it(monkeypatch):
 def test_every_setting_of_a_link_is_written_named_or_page_chrome():
     """A new link setting reaches the code that opens the app, or the note on
     what the code leaves out."""
-    from scanpath_studio.settings_kinds import LINK_FIELDS
+    from scanpath_studio.figures.settings_kinds import LINK_FIELDS
 
     written = {
         *view_links._SAME_VALUE.values(),
@@ -886,8 +898,8 @@ def test_every_built_in_dataset_has_a_name_the_code_can_open(monkeypatch):
     """The name the code gives a source is one `app_link` reads as that source."""
     import streamlit as st
 
-    from scanpath_studio.constants import AUTHOR_CHOICE
-    from scanpath_studio.dataset_registry import public_dataset_registry
+    from scanpath_studio.shared.constants import AUTHOR_CHOICE
+    from scanpath_studio.ui.dataset_registry import public_dataset_registry
 
     monkeypatch.setattr(st, "session_state", {})
     for choice in {*view_links.SHAREABLE_SOURCES, *public_dataset_registry()}:
@@ -911,6 +923,18 @@ def share_app(monkeypatch):
     at.session_state["share_section"] = url_state.SHARE_CODE
     at.session_state["snippet_purpose"] = url_state.SNIPPET_APP
     return at
+
+
+def test_the_code_asks_for_the_replay_the_still_figure_stands_in_for(
+    share_app, monkeypatch
+):
+    monkeypatch.setattr(tabs, "_estimate_prompt", lambda _readings: "Ask first.")
+    share_app.session_state["single_animate"] = True
+    at = share_app.run()
+    assert not at.exception, at.exception
+    assert any(w.value == "Ask first." for w in at.warning)
+    code = at.session_state["_app_code_current"]
+    assert "animate=True" in code.python and "--animate" in code.cli
 
 
 @pytest.mark.timeout(300)
@@ -954,7 +978,7 @@ def test_the_share_subtab_writes_the_code_for_the_open_view(share_app, capsys):
 def _share_panel():
     import streamlit as st
 
-    from scanpath_studio.url_state import _render_code_snippet_body
+    from scanpath_studio.ui.url_state import _render_code_snippet_body
 
     _render_code_snippet_body(st.session_state["choice"])
 
@@ -1018,7 +1042,7 @@ def test_a_comparisons_view_is_named_by_its_match():
 
 
 def test_an_unsaved_drawing_has_no_name_to_open():
-    from scanpath_studio.constants import AUTHOR_CHOICE
+    from scanpath_studio.shared.constants import AUTHOR_CHOICE
 
     at, notes = _app_code_panel(AUTHOR_CHOICE, ViewRequest(participant="p", trial="t"))
     assert "Save this drawing" in notes

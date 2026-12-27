@@ -6,9 +6,9 @@ from html.parser import HTMLParser
 
 import pytest
 
-from scanpath_studio import loading
-from scanpath_studio.constants import SELECTOR_ROW_FLOORS_REM, SELECTOR_ROW_GRID
-from scanpath_studio.progress import Snapshot
+from scanpath_studio.shared.constants import SELECTOR_ROW_FLOORS_REM, SELECTOR_ROW_GRID
+from scanpath_studio.shared.progress import Snapshot
+from scanpath_studio.ui import loading
 
 
 class _LiveRegions(HTMLParser):

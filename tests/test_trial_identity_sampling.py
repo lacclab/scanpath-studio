@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from scanpath_studio.data import diagnose_trial_identity, trial_identity_warning
+from scanpath_studio.dataio.data import diagnose_trial_identity, trial_identity_warning
 
 TRIALS = 60
 

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from scanpath_studio.model_scanpaths import MODEL_PROFILES, generate_model_scanpath
-from scanpath_studio.similarity import (
+from scanpath_studio.analysis.model_scanpaths import (
+    MODEL_PROFILES,
+    generate_model_scanpath,
+)
+from scanpath_studio.analysis.similarity import (
     METRICS,
     aoi_sequence,
     compute_similarity_table,

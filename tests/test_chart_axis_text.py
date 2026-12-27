@@ -17,11 +17,12 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from scanpath_studio import api, cli, rail_settings, saved_view
-from scanpath_studio.axis_style import ABOVE_TITLE_NAME
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.settings_kinds import read_link_value
-from scanpath_studio.view_links import options_state
+from scanpath_studio import api, cli
+from scanpath_studio.figures import rail_settings, saved_view
+from scanpath_studio.figures.axis_style import ABOVE_TITLE_NAME
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.settings_kinds import read_link_value
+from scanpath_studio.figures.view_links import options_state
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -231,7 +232,7 @@ class TestTheSettingsFile:
         assert options["x_tick_step"] is None
 
     def test_an_exported_figures_file_keeps_a_hidden_title(self):
-        from scanpath_studio.plot_config import render_plot_config
+        from scanpath_studio.figures.plot_config import render_plot_config
 
         config = render_plot_config(
             {**PANEL, "chart_x_range": [-0.05, 3.05]},

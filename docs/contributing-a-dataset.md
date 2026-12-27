@@ -33,9 +33,9 @@ the user it is one row in the Dataset library and one `load_*` function.
 
 ## The three files you touch
 
-1. **`scanpath_studio/<corpus>.py`**, a new file with the corpus' loader and its
+1. **`scanpath_studio/dataio/<corpus>.py`**, a new file with the corpus' loader and its
    description, a `PublicCorpus`.
-2. **`corpora.py`**: add it to `CORPORA`.
+2. **`dataio/corpora.py`**: add it to `CORPORA`.
 3. **`__init__.py`**: export `load_<corpus>`, in `__all__` and
    `_DATASET_EXPORTS`.
 
@@ -160,7 +160,7 @@ The `PublicCorpus` at the end of the module says the rest:
 )
 ```
 
-[`corpus_spec.py`](https://github.com/lacclab/scanpath-studio/blob/main/scanpath_studio/corpus_spec.py)
+[`corpus_spec.py`](https://github.com/lacclab/scanpath-studio/blob/main/scanpath_studio/dataio/corpus_spec.py)
 documents every field. The ones that need care:
 
 - **`published_counts` describes the corpus as published.** Say in

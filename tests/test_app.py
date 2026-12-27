@@ -6,17 +6,20 @@ from urllib.parse import parse_qs, urlsplit
 import pandas as pd
 import pytest
 
-from scanpath_studio import app as app_module
-from scanpath_studio import dataset_registry, uploads
-from scanpath_studio.app import (
+from scanpath_studio.dataio.data import compute_canvas_size
+from scanpath_studio.dataio.readings import compute_trial_stats, reading_key
+from scanpath_studio.shared.constants import HEBREW_SAMPLE_CHOICE
+from scanpath_studio.ui import app as app_module
+from scanpath_studio.ui import dataset_registry, uploads
+from scanpath_studio.ui.app import (
     DEMO_CHOICE,
     UPLOAD_CHOICE,
 )
-from scanpath_studio.constants import HEBREW_SAMPLE_CHOICE
-from scanpath_studio.data import compute_canvas_size
-from scanpath_studio.readings import compute_trial_stats, reading_key
-from scanpath_studio.trial_picker import build_combo_options, build_comparison_options
-from scanpath_studio.url_state import (
+from scanpath_studio.ui.trial_picker import (
+    build_combo_options,
+    build_comparison_options,
+)
+from scanpath_studio.ui.url_state import (
     _build_share_query,
     apply_url_preset,
     apply_url_trial_selection,
@@ -222,7 +225,7 @@ def fake_st(monkeypatch):
     # The share/deep-link helpers live in url_state; patch its module-level
     # `st` (and app's and the dataset registry's, for the callers there) so the
     # link logic runs headless.
-    from scanpath_studio import url_state as url_state_module
+    from scanpath_studio.ui import url_state as url_state_module
 
     monkeypatch.setattr(app_module, "st", fake)
     monkeypatch.setattr(dataset_registry, "st", fake)
@@ -234,7 +237,11 @@ def fake_st(monkeypatch):
 def test_named_drawing_keeps_gaze_and_respects_screen_edits(
     fake_st, width, expected_height
 ):
-    from scanpath_studio.authoring import authoring_json, layout_text, sample_draft
+    from scanpath_studio.figures.authoring import (
+        authoring_json,
+        layout_text,
+        sample_draft,
+    )
 
     text, layout, events = sample_draft()
     original_gaze = pd.DataFrame({"x": [17]})
@@ -339,9 +346,9 @@ class TestBuildShareQuery:
     def test_print_comparison_round_trips_both_readers_styles(
         self, fake_st, use_palette_styles
     ):
-        from scanpath_studio.compared_readings import ComparedReading
-        from scanpath_studio.controls import compare_style_defaults
-        from scanpath_studio.presets import palette_state
+        from scanpath_studio.figures.compared_readings import ComparedReading
+        from scanpath_studio.figures.presets import palette_state
+        from scanpath_studio.ui.controls import compare_style_defaults
 
         palette = "Print / grayscale"
         styles = palette_state(palette, include_compare=True)
@@ -367,9 +374,9 @@ class TestBuildShareQuery:
             assert fake_st.session_state[key] == value
 
     def test_renamed_drawing_shares_its_display_name_and_portable_draft(self, fake_st):
-        from scanpath_studio.authoring import authoring_json, sample_draft
-        from scanpath_studio.constants import DATASET_ALIASES_KEY
-        from scanpath_studio.url_state import _snippet_source
+        from scanpath_studio.figures.authoring import authoring_json, sample_draft
+        from scanpath_studio.shared.constants import DATASET_ALIASES_KEY
+        from scanpath_studio.ui.url_state import _snippet_source
 
         text, layout, events = sample_draft()
         key = "original-name"
@@ -396,7 +403,7 @@ class TestBuildShareQuery:
         ],
     )
     def test_manual_sample_link_is_scoped_to_the_sample(self, fake_st, source, token):
-        from scanpath_studio.authoring import (
+        from scanpath_studio.figures.authoring import (
             DEFAULT_LAYOUT,
             default_events,
             layout_text,
@@ -458,7 +465,7 @@ class TestBuildShareQuery:
     ):
         """B's ids travel in one `compare=` value, so a colon inside one must
         not move the split."""
-        from scanpath_studio.url_state import PENDING_COMPARE_STATE_KEY
+        from scanpath_studio.ui.url_state import PENDING_COMPARE_STATE_KEY
 
         compare = {"participant_id": participant, "trial_id": trial}
         fake_st.session_state = {
@@ -476,7 +483,7 @@ class TestBuildShareQuery:
         assert fake_st.session_state.get("single_compare_screen_id") == screen
 
     def test_an_older_compare_link_still_restores(self, fake_st):
-        from scanpath_studio.url_state import PENDING_COMPARE_STATE_KEY
+        from scanpath_studio.ui.url_state import PENDING_COMPARE_STATE_KEY
 
         fake_st.query_params = {"compare": "p2:t2"}
         apply_url_preset()
@@ -602,7 +609,7 @@ class TestBuildShareQuery:
 
     def test_a_onestop_regime_shares_as_its_own_token(self, fake_st):
         # Each OneStop regime is its own dataset and its own token.
-        from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
+        from scanpath_studio.shared.constants import ONESTOP_REGIME_CHOICES
 
         fake_st.session_state = {
             "_share_selection": {"participant_id": "p1", "trial_id": "t1"},
@@ -667,14 +674,14 @@ class TestExplicitReaderIsBinding:
     )
 
     def test_a_filtered_out_reader_is_not_substituted(self, fake_st):
-        from scanpath_studio.url_state import _restore_selection
+        from scanpath_studio.ui.url_state import _restore_selection
 
         selection = {"participant_id": "requested-reader", "trial_id": "trial-1"}
         assert _restore_selection(selection, self._COMBOS) is False
         assert "single_trial_id" not in fake_st.session_state
 
     def test_a_participant_free_request_takes_a_unique_trial(self, fake_st):
-        from scanpath_studio.url_state import _restore_selection
+        from scanpath_studio.ui.url_state import _restore_selection
 
         assert _restore_selection({"trial_id": "trial-1"}, self._COMBOS) is True
         assert fake_st.session_state["single_trial_id"] == reading_key(
@@ -682,7 +689,7 @@ class TestExplicitReaderIsBinding:
         )
 
     def test_the_in_app_open_says_why_it_could_not_navigate(self, fake_st):
-        from scanpath_studio.url_state import (
+        from scanpath_studio.ui.url_state import (
             PENDING_TRIAL_KEY,
             apply_pending_trial_selection,
         )
@@ -702,7 +709,7 @@ class TestExplicitReaderIsBinding:
         assert "single_trial_id" not in fake_st.session_state
 
     def test_the_in_app_open_still_opens_a_reading_in_the_pool(self, fake_st):
-        from scanpath_studio.url_state import (
+        from scanpath_studio.ui.url_state import (
             PENDING_TRIAL_KEY,
             apply_pending_trial_selection,
         )
@@ -939,7 +946,7 @@ class TestResolveDataDir:
         package = tmp_path / "site-packages" / "scanpath_studio"
         package.mkdir(parents=True)
         monkeypatch.setattr(
-            dataset_registry, "__file__", str(package / "dataset_registry.py")
+            dataset_registry, "__file__", str(package / "ui" / "dataset_registry.py")
         )
         monkeypatch.setenv("SCANPATH_STUDIO_DATA_HOME", str(tmp_path / "home"))
         assert dataset_registry.resolve_data_dir("data/OneStop") == str(
@@ -956,7 +963,7 @@ class TestResolveDataDir:
     def test_a_source_checkout_still_anchors_to_the_repo(self):
         from pathlib import Path
 
-        repo = Path(app_module.__file__).resolve().parent.parent
+        repo = Path(app_module.__file__).resolve().parents[2]
         assert (repo / "pyproject.toml").is_file()
         assert dataset_registry._project_root() == repo
 
@@ -981,7 +988,8 @@ def test_every_view_installs_every_page_script_from_one_carrier(view):
     No other frame carries any of them."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import constants, page_scripts
+    from scanpath_studio.shared import constants
+    from scanpath_studio.ui import page_scripts
     from tests.conftest import APP_SCRIPT, iframe_sources, pin_view
 
     views = {
@@ -1012,7 +1020,7 @@ class TestConvertPairReportsItsParts:
 
     def _convert(self) -> None:
         """The app's uncached conversion of a (words, fixations) pair."""
-        from scanpath_studio import data as data_module
+        from scanpath_studio.dataio import data as data_module
         from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
         words = make_synthetic_words()
@@ -1027,7 +1035,7 @@ class TestConvertPairReportsItsParts:
         )
 
     def test_the_final_snapshot_is_done_equals_total_equals_three(self):
-        from scanpath_studio import progress
+        from scanpath_studio.shared import progress
 
         with progress.task(("t", "normalize-parts"), title="Normalizing") as task:
             self._convert()
@@ -1035,7 +1043,7 @@ class TestConvertPairReportsItsParts:
         assert snap.done == snap.total == 3
 
     def test_cancelling_first_raises_cancelled(self):
-        from scanpath_studio import progress
+        from scanpath_studio.shared import progress
 
         key = ("t", "normalize-parts-cancel")
         with progress.task(key, title="Normalizing"):
@@ -1056,8 +1064,8 @@ def test_a_commercial_font_is_named_without_a_link():
 def test_upload_caches_get_a_table_kind_as_its_plain_name():
     """Streamlit hashes a `TableKind` member and its name to different keys, so
     the upload caches are always handed the name: one upload, one entry."""
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.uploads import _cache_kind
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.ui.uploads import _cache_kind
 
     for kind in (TableKind.WORDS, "words"):
         assert type(_cache_kind(kind)) is str

@@ -15,7 +15,7 @@ from streamlit.testing.v1 import AppTest
 
 import scanpath_studio as sps
 from scanpath_studio import cli
-from scanpath_studio import code_snippet as cs
+from scanpath_studio.figures import code_snippet as cs
 from tests.conftest import APP_SCRIPT, pin_data_view
 from tests.multipleye_fixtures import MONITOR, OFF_X, mpe_upload_frames
 from tests.test_multipleye_enrichment import READER_A, build_multipleye_tree
@@ -25,7 +25,7 @@ pytestmark = pytest.mark.timeout(180)
 
 def _wizard(monkeypatch, *, local: bool, source: str | None = None) -> AppTest:
     monkeypatch.setenv("SCANPATH_LOCAL_FS", "1" if local else "0")
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
     at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
@@ -39,7 +39,7 @@ def _wizard(monkeypatch, *, local: bool, source: str | None = None) -> AppTest:
 
 
 def _uploads(monkeypatch, frames: dict) -> None:
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     monkeypatch.setattr(
         uploads,
@@ -78,8 +78,8 @@ class TestFromAFolder:
         assert payload["source_recipe"]["multipleye"] == {"root": str(session_set)}
         # The session set's own reading measures come along, as they do from
         # `load_multipleye`, so Corpus Analysis has them.
-        from scanpath_studio.data import brought_reading_measures
-        from scanpath_studio.datasets import load_multipleye
+        from scanpath_studio.dataio.data import brought_reading_measures
+        from scanpath_studio.dataio.datasets import load_multipleye
 
         api_words, _ = load_multipleye(session_set, names="canonical")
         brought = brought_reading_measures(payload["words"])
@@ -246,8 +246,8 @@ def test_recording_setup_takes_each_value_the_config_gives():
     and a new session set clears what the previous one set."""
     import streamlit as st
 
-    from scanpath_studio import wizard
-    from scanpath_studio.datasets import MultiplEYEScreen
+    from scanpath_studio.dataio.datasets import MultiplEYEScreen
+    from scanpath_studio.ui import wizard
 
     st.session_state.clear()
     wizard._apply_multipleye_screen(
@@ -283,7 +283,7 @@ class TestCliAndApi:
     def test_load_multipleye_resolves_from_the_package_but_is_not_listed(self):
         """Experimental: reachable as ``sps.load_multipleye``, not advertised."""
         assert "load_multipleye" not in sps.__all__
-        assert sps.load_multipleye.__module__ == "scanpath_studio.datasets"
+        assert sps.load_multipleye.__module__ == "scanpath_studio.dataio.datasets"
 
     def test_render_lists_and_draws_a_session_set(self, session_set, tmp_path, capsys):
         cli.main(["render", "--multipleye", str(session_set), "--list-trials"])
@@ -329,7 +329,7 @@ class TestTheFolderReadIsCachedHonestly:
     def test_the_signature_sees_a_new_trial_file_and_an_edited_config(
         self, session_set
     ):
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
         from tests.multipleye_fixtures import write_screen_config
 
         before = wizard._multipleye_folder_signature(str(session_set))
@@ -346,7 +346,7 @@ class TestTheFolderReadIsCachedHonestly:
     ):
         import shutil
 
-        from scanpath_studio import datasets
+        from scanpath_studio.dataio import datasets
 
         shutil.rmtree(session_set / "stimuli_Demo" / "aoi_stimuli_demo")
         read = []
@@ -362,7 +362,7 @@ class TestWhatTheOtherSurfacesSay:
     def test_a_share_link_says_to_add_the_session_set_again(self, monkeypatch):
         """A MultiplEYE dataset has no mapping to send; the recipient adds the
         same session set the same way."""
-        from scanpath_studio import url_state
+        from scanpath_studio.ui import url_state
         from tests.test_app import _FakeSt
 
         fake = _FakeSt()
@@ -389,7 +389,7 @@ class TestWhatTheOtherSurfacesSay:
     def test_edit_dataset_offers_no_setup_file_for_a_session_set(
         self, monkeypatch, session_set
     ):
-        from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
+        from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
 
         at = _wizard(monkeypatch, local=True)
         at.session_state["wizard_dataset_name"] = "Zurich demo"
@@ -429,7 +429,7 @@ def test_labels_in_a_cjk_font_sit_on_the_stimulus_text():
     font's are left at their box's middle."""
     import plotly.graph_objects as go
 
-    from scanpath_studio import plots
+    from scanpath_studio.figures import plots
 
     words = pd.DataFrame(
         {"text": ["月球", "Moon"], "x": [0.0, 100.0], "y": [10.0, 10.0]}
@@ -458,7 +458,7 @@ def test_adjacent_full_width_marks_keep_their_width():
     """A browser trims the space between two full-width marks side by side,
     so a centred label would slide off the stimulus text; a word joiner
     between them keeps each mark its em, and nothing else changes."""
-    from scanpath_studio import plots
+    from scanpath_studio.figures import plots
 
     wj = "⁠"
     assert plots._keep_punctuation_width("光秒），或约") == f"光秒）{wj}，或约"

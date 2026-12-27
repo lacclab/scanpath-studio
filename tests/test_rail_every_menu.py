@@ -17,7 +17,7 @@ import json
 
 import pytest
 
-from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figures.figure_mode import Mode
 from tests.element_tree import nodes, snapshot, write_snapshot
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -155,8 +155,8 @@ def _gaze(participant: str):
 def _rail_app():
     import streamlit as st
 
-    from scanpath_studio import controls
-    from scanpath_studio.figure_mode import Mode
+    from scanpath_studio.figures.figure_mode import Mode
+    from scanpath_studio.ui import controls
     from tests.test_rail_every_menu import CASES, _gaze
     from tests.test_rail_mode_choices import _pair
 

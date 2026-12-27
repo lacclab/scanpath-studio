@@ -17,9 +17,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from scanpath_studio import data as data_module
-from scanpath_studio import uploads
-from scanpath_studio.data import (
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio.data import (
     READ_NOTES_ATTR,
     ReadPlan,
     TableReadError,
@@ -30,6 +29,7 @@ from scanpath_studio.data import (
     read_table_columns,
     read_tables,
 )
+from scanpath_studio.ui import uploads
 
 HEADER = ["participant", "trial", "x", "y", "duration"]
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x07\x80" + bytes(64)
@@ -370,7 +370,7 @@ class TestOverlongRowsAreFoundByTheReadItself:
         assert frame["trial"].tolist() == ["t1", "t2"]
 
     def test_the_scan_is_a_checkpoint_a_cancel_stops(self):
-        from scanpath_studio import progress
+        from scanpath_studio.shared import progress
 
         body = _semicolon_table("p1;t1;1;2;3;4")
         with progress.task(("scan-test", id(body)), title="Reading") as task:
@@ -526,7 +526,7 @@ class TestTheUploadBoxSaysIt:
 
             import streamlit as st
 
-            from scanpath_studio import uploads
+            from scanpath_studio.ui import uploads
 
             class Upload(io.BytesIO):
                 size = len(body)
@@ -596,7 +596,7 @@ class TestTheUploadBoxSaysIt:
 
 class TestMetadataSlotsSayItTheSameWay:
     def test_an_unreadable_file(self):
-        from scanpath_studio.metadata_editor import (
+        from scanpath_studio.ui.metadata_editor import (
             _MetadataReadError,
             _read_metadata_uploads,
         )
@@ -608,7 +608,7 @@ class TestMetadataSlotsSayItTheSameWay:
         )
 
     def test_a_header_only_file(self):
-        from scanpath_studio.metadata_editor import (
+        from scanpath_studio.ui.metadata_editor import (
             _MetadataReadError,
             _read_metadata_uploads,
         )
@@ -627,7 +627,7 @@ class TestAddDatasetSaysWhyItIsOff:
     def test_header_only_uploads(self, monkeypatch):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
         from tests.conftest import APP_SCRIPT
 
         header_only = pd.DataFrame(columns=HEADER)
@@ -659,7 +659,7 @@ class TestWizardWording:
     """The labels and the setup guide name the same things the same way."""
 
     def test_every_recording_setup_line_says_i_know_it(self):
-        from scanpath_studio.wizard import (
+        from scanpath_studio.ui.wizard import (
             _FONT_KNOW,
             _GEOM_KNOW,
             _SCREEN_KNOW,
@@ -671,7 +671,7 @@ class TestWizardWording:
             assert _SETUP_CHOICE_LABELS[answer] == "I know it"
 
     def test_the_guide_names_the_fields_as_the_screen_does(self):
-        from scanpath_studio.tour import SETUP_GUIDE
+        from scanpath_studio.ui.tour import SETUP_GUIDE
 
         bodies = " ".join(step.body for step in SETUP_GUIDE.steps)
         assert "**Name**" in bodies
@@ -683,8 +683,8 @@ class TestWizardWording:
         """Read by people with intermediate English: no idioms. The backup
         reminder's link text is checked where it is drawn, in
         test_backup_reminder.py."""
-        from scanpath_studio import wizard
-        from scanpath_studio.tour import SETUP_GUIDE
+        from scanpath_studio.ui import wizard
+        from scanpath_studio.ui.tour import SETUP_GUIDE
 
         bodies = " ".join(step.body for step in SETUP_GUIDE.steps)
         for idiom in ("dive in", "Follow along", "Say how you know", "drawn to"):
@@ -695,8 +695,8 @@ class TestWizardWording:
         """The Words mapping has a field called *Skip* (``IA_SKIP``)."""
         from unittest.mock import patch
 
-        from scanpath_studio import tour
-        from scanpath_studio.data_fields import BROUGHT_MEASURES
+        from scanpath_studio.dataio.data_fields import BROUGHT_MEASURES
+        from scanpath_studio.ui import tour
 
         assert any(m.short == "Skip" for m in BROUGHT_MEASURES)
         labels: list[str] = []
@@ -718,7 +718,7 @@ class TestWizardWording:
     def test_the_add_screen_titles_the_name_field(self):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
         from tests.conftest import APP_SCRIPT
 
         at = AppTest.from_file(APP_SCRIPT)
@@ -734,14 +734,14 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
     @staticmethod
     def _names(schema):
         """What normalizing one row under ``schema`` read each column from."""
-        from scanpath_studio import data
-        from scanpath_studio.data_fields import TableKind
+        from scanpath_studio.dataio import data
+        from scanpath_studio.dataio.data_fields import TableKind
 
         raw = pd.DataFrame({column: [1] for column in schema.values()})
         return data.normalize(TableKind.WORDS, raw, schema).names
 
     def test_a_box_added_from_edges(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             box_edges_note,
         )
 
@@ -762,7 +762,7 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
         )
 
     def test_a_box_added_as_origin_and_size_says_nothing(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             box_edges_note,
         )
 

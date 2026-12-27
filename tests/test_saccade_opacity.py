@@ -12,7 +12,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots
+from scanpath_studio.figures import plots
 from tests.conftest import editor_key
 from tests.test_rail_mode_choices import _frames, _rail, _static
 
@@ -122,8 +122,8 @@ def test_the_rail_row_drives_the_figure():
 @pytest.mark.parametrize("opacity", [0.0, 0.05, 1.0])
 def test_api_cli_rail_and_saved_file_support_the_same_opacity_interval(opacity):
     from scanpath_studio import api, cli
-    from scanpath_studio.figure_fields import MARK_OPACITIES
-    from scanpath_studio.settings_kinds import BOUNDS
+    from scanpath_studio.figures.figure_fields import MARK_OPACITIES
+    from scanpath_studio.figures.settings_kinds import BOUNDS
     from tests.test_plot_config_restore import _restore_app, _run
 
     both = {name: opacity for name in MARK_OPACITIES}

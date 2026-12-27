@@ -11,7 +11,7 @@ def main(argv: list[str] | None = None) -> None:
 
         print(__version__)
     elif args == ["version"]:
-        from .build_info import version_report
+        from .shared.build_info import version_report
 
         print(version_report())
     else:

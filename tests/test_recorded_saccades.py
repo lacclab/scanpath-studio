@@ -14,11 +14,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, eyelink
-from scanpath_studio.constants import RECORDED_SACCADE_COLUMNS
-from scanpath_studio.data import normalize
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.preprocessing import saccade_table
+from scanpath_studio import api
+from scanpath_studio.analysis.preprocessing import saccade_table
+from scanpath_studio.dataio import eyelink
+from scanpath_studio.dataio.data import normalize
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.shared.constants import RECORDED_SACCADE_COLUMNS
 from tests.conftest import infer_fix_schema
 from tests.eyelink_fixtures import write_experiment
 

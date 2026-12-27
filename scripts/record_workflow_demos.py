@@ -52,7 +52,7 @@ from record_app_demo import (
 from record_app_demo import PARK as APP_DEMO_PARK
 from record_app_demo import VIEWPORT as APP_DEMO_VIEWPORT
 
-from scanpath_studio.tour import TOUR_OPTOUT_COOKIE
+from scanpath_studio.ui.tour import TOUR_OPTOUT_COOKIE
 
 ROOT = Path(__file__).resolve().parent.parent
 URL = os.environ.get("DEMO_APP_URL")
@@ -640,11 +640,15 @@ def add_your_data(d: Demo) -> None:
     # text fitted to its boxes); the demo was shown on a 2560×1440 screen.
     d.click(_button(page, "Common 2560×1440"), "screen 2560×1440", hold=0.6)
     d.click(_button(page, "Add dataset"), "Add dataset", hold=0.4)
-    # Up to the new row in the datasets table and its summary, rather than the
-    # download folder below them (which names a path on this machine).
-    d.scroll(-380)
-    d.pause(1.8)
-    d.click(_nav(page, "Scanpath"), "Scanpath", hold=0.6)
+    # The Dataset added dialog covers the page, header included, so the way on
+    # is its own button.
+    d.pause(1.4)
+    d.click(
+        page.locator(".st-key-dataset_added_open button").first,
+        "Open in Scanpath View",
+        hold=0.6,
+    )
+    page.locator(".st-key-tour_grp_trial_picker").first.wait_for()
     d.settle(quiet=1.2)
     d.pause(1.6)
     d.finish("Your data, mapped and on screen")
@@ -758,6 +762,8 @@ def corpus_analysis(d: Demo) -> None:
         "select a text",
     )
     d.click(_button(page, "Open word profile"), "word profile", hold=1.0)
+    # The passage, rather than the text's shortest screen.
+    d.choose("Screen", "Paragraph", "Paragraph screen", hold=0.8)
     d.open(_button(page, "Chart settings"))
     d.choose("View", "Measure on the stimulus", "on the stimulus", hold=0.8)
     page.locator(".st-key-dl_ptext4_downloads").wait_for()

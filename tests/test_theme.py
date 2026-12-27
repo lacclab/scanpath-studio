@@ -17,7 +17,7 @@ import streamlit.config as st_config
 import streamlit.web.cli as st_cli
 
 from scanpath_studio import cli
-from scanpath_studio.styles import APP_THEME, APP_THEME_DARK, get_app_css
+from scanpath_studio.ui.styles import APP_THEME, APP_THEME_DARK, get_app_css
 
 _CONFIG_TOML = Path(__file__).resolve().parents[1] / ".streamlit" / "config.toml"
 
@@ -101,7 +101,7 @@ def test_launch_app_respects_user_theme_override(monkeypatch):
 
 
 def test_config_toml_matches_the_upload_cap_constant():
-    from scanpath_studio.constants import UPLOAD_MAX_SIZE_MB
+    from scanpath_studio.shared.constants import UPLOAD_MAX_SIZE_MB
 
     server = tomllib.loads(_CONFIG_TOML.read_text(encoding="utf-8"))["server"]
     assert server["maxUploadSize"] == UPLOAD_MAX_SIZE_MB
@@ -109,7 +109,7 @@ def test_config_toml_matches_the_upload_cap_constant():
 
 def test_the_cap_is_well_above_streamlits_default():
     """The point of the setting: 200 MB is Streamlit's default, not a choice."""
-    from scanpath_studio.constants import UPLOAD_MAX_SIZE_MB
+    from scanpath_studio.shared.constants import UPLOAD_MAX_SIZE_MB
 
     assert UPLOAD_MAX_SIZE_MB >= 1000, "an eye-tracking export routinely exceeds 1 GB"
 
@@ -123,7 +123,7 @@ def test_max_upload_flag_is_a_valid_config_option():
 
 
 def test_launch_app_injects_the_upload_cap(monkeypatch):
-    from scanpath_studio.constants import UPLOAD_MAX_SIZE_MB
+    from scanpath_studio.shared.constants import UPLOAD_MAX_SIZE_MB
 
     argv = _run_launch(monkeypatch, [])
     assert f"--server.maxUploadSize={UPLOAD_MAX_SIZE_MB}" in argv
@@ -143,7 +143,7 @@ def test_wordmark_has_a_transparent_dark_variant():
     as the fallback."""
     from PIL import Image
 
-    from scanpath_studio import app as app_mod
+    from scanpath_studio.ui import app as app_mod
 
     for path in (app_mod.LOGO_PATH, app_mod.LOGO_DARK_PATH):
         with Image.open(path) as im:

@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from scanpath_studio import __release__
-from scanpath_studio.constants import CITATION, CITATION_AUTHORS
+from scanpath_studio.shared.constants import CITATION, CITATION_AUTHORS
 
 CFF_PATH = Path(__file__).resolve().parent.parent / "CITATION.cff"
 
@@ -87,8 +87,8 @@ def test_about_shows_the_docs_bibtex(monkeypatch):
     """❓ Help → About prints exactly the entry the docs' *Cite* section does."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
-    from scanpath_studio.citation import software_apa
+    from scanpath_studio.shared.citation import software_apa
+    from scanpath_studio.ui import app
 
     sys.path.insert(0, str(CFF_PATH.parent / "scripts"))
     import docs_support
@@ -110,6 +110,6 @@ def test_about_shows_the_docs_bibtex(monkeypatch):
 
 
 def _about_script():
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     app._about_dialog()

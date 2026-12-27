@@ -14,6 +14,7 @@ import re
 import sys
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +22,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import docs_support  # noqa: E402
 
-from scanpath_studio import api, cli, tour  # noqa: E402
+from scanpath_studio import api, cli  # noqa: E402
+from scanpath_studio.ui import tour  # noqa: E402
 
 
 def test_whats_new_uses_fragments_only_in_dev(monkeypatch):
@@ -261,7 +263,7 @@ def test_an_embedded_replay_carries_the_replay_player():
     import json
 
     from scanpath_studio import api
-    from scanpath_studio.plots import animation_player_post_script, replay_page
+    from scanpath_studio.figures.plots import animation_player_post_script, replay_page
 
     words, fixations = api.load_sample_data(names="canonical")
     pid, tid = api.list_trials(words, fixations).iloc[0]
@@ -282,3 +284,72 @@ def test_an_embedded_replay_carries_the_replay_player():
     # The page draws a figure before it is on screen, so a replay waits for ▶.
     assert replay.layout.meta["scanpath_autoplay"] is True
     assert payload(replay)["layout"]["meta"]["scanpath_autoplay"] is False
+
+
+def _names_by_field(table: str) -> dict[str, list[str]]:
+    """Each mapping key of a rendered table, with the names in its own row."""
+    return {
+        key: re.findall(r"`([^`]+)`", names)
+        for key, names in re.findall(r"<br>`(\w+)` \| [^|]+ \| (.*) \|", table)
+    }
+
+
+def test_the_column_names_page_lists_every_name_the_import_tries():
+    from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS
+    from scanpath_studio.dataio.data_fields import FIELDS
+    from scanpath_studio.dataio.metadata import ID_CANDIDATES
+
+    page = (ROOT / "docs/guides/loading-data/column-names.md").read_text("utf-8")
+    groups = re.findall(r'column_names_table\("(\w+)"\)', page)
+    tables = {group: docs_support.column_names_table(group) for group in groups}
+    for table, fields in FIELDS.items():
+        listed = _names_by_field(tables["shared"] + tables["measures"] + tables[table])
+        for field in fields:
+            assert set(field.candidates) <= set(listed[field.key]), (table, field.key)
+    for names in ID_CANDIDATES.values():
+        assert all(f"`{name}`" in tables["metadata"] for name in names)
+    for source, _name, _kind, category in FIX_OPTIONAL_FIELDS:
+        if category == "fixation":
+            assert f"`{source}`" in tables["extra_fixations"]
+
+
+def test_the_column_names_page_lists_the_names_with_rules_of_their_own():
+    fixations = _names_by_field(docs_support.column_names_table("fixations"))
+    words = _names_by_field(docs_support.column_names_table("words"))
+    assert fixations["timestamp"][-1] == "timestamp"
+    assert fixations["duration"][-3:] == ["length", "count_in_trial", "start_time"]
+    assert words["word_id"][0] == fixations["word_id"][0] == "word_key"
+
+
+def test_the_first_extra_fixation_column_listed_is_the_one_read():
+    from scanpath_studio.dataio.data import FIX_OPTIONAL_FIELDS, _apply_optional_fields
+
+    rows = docs_support.column_names_table("extra_fixations").splitlines()
+    pass_names = next(row for row in rows if row.startswith("| Reading pass |"))
+    names = re.findall(r"`([^`]+)`", pass_names)
+    assert len(names) > 1
+    source = pd.DataFrame({name: [place] for place, name in enumerate(names)})
+    read = pd.DataFrame(index=source.index)
+    _apply_optional_fields(read, source, FIX_OPTIONAL_FIELDS, None, {})
+    assert read["pass_index"].tolist() == [0]
+
+
+def test_a_field_missing_from_the_import_screen_says_so():
+    shared = docs_support.column_names_table("shared")
+    fixations = docs_support.column_names_table("fixations")
+    (canvas,) = [row for row in shared.splitlines() if "`canvas_width` |" in row]
+    (screen,) = [row for row in shared.splitlines() if "<br>`screen_index` |" in row]
+    (clock,) = [r for r in fixations.splitlines() if "<br>`screen_timestamp` |" in r]
+    assert "not on the import screen" in canvas
+    assert "for Raw gaze only" in screen
+    assert "command line only" in clock
+
+
+def test_a_field_that_can_stand_in_for_another_is_marked_so():
+    fixations = docs_support.column_names_table("fixations")
+    words = docs_support.column_names_table("words")
+    assert "<br>`x` | One set |" in fixations
+    assert "<br>`word_id` | One set |" in fixations
+    assert "<br>`duration` | No |" in fixations
+    assert "<br>`word_id` | Yes |" in words
+    assert "<br>`left` | One set |" in words

@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import plots, rail_settings
-from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figures import plots, rail_settings
+from scanpath_studio.figures.figure_mode import Mode
 from tests.conftest import editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -63,7 +63,7 @@ def _frames():
 def _rail_app():
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
     from tests.test_rail_mode_choices import _frames
 
     words, fixations = _frames()
@@ -463,7 +463,7 @@ def test_the_color_bar_show_box_drives_the_bar_for_a_numeric_column():
 
 
 def test_color_by_offers_retained_numeric_columns_after_the_familiar_ones():
-    from scanpath_studio.controls import color_field_options
+    from scanpath_studio.ui.controls import color_field_options
 
     _, fixations = _frames()
     fixations = fixations.assign(saccade_ok=True, label=["a", "b", "c", "d"])
@@ -479,7 +479,7 @@ def test_color_by_offers_retained_numeric_columns_after_the_familiar_ones():
 
 
 def test_the_rail_offers_and_draws_a_retained_column_by_its_own_name():
-    from scanpath_studio import column_names as cn
+    from scanpath_studio.dataio import column_names as cn
 
     names = cn.ColumnNames({"pupil_size": cn.SourceName(("PUPIL_DIAMETER",))})
     at = _rail(
@@ -502,9 +502,10 @@ def _share_app():
 
     import streamlit as st
 
-    from scanpath_studio import api, controls
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query, apply_url_preset
+    from scanpath_studio import api
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui import controls
+    from scanpath_studio.ui.url_state import _build_share_query, apply_url_preset
 
     apply_url_preset()
     # The rail works in the canonical names the app normalizes to.
@@ -549,7 +550,7 @@ def _write_tables(tmp_path):
 
 def test_the_api_cli_and_snippet_colour_by_a_retained_column(tmp_path, monkeypatch):
     from scanpath_studio import api, cli
-    from scanpath_studio import code_snippet as cs
+    from scanpath_studio.figures import code_snippet as cs
 
     monkeypatch.chdir(tmp_path)  # the snippet saves its figure where it runs
     words_csv, fixations_csv = _write_tables(tmp_path)

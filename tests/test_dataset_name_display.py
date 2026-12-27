@@ -15,8 +15,8 @@ import re
 import pandas as pd
 import pytest
 
-from scanpath_studio.constants import DATASET_NAME_MAX_CHARS
-from scanpath_studio.icons import md_literal
+from scanpath_studio.shared.constants import DATASET_NAME_MAX_CHARS
+from scanpath_studio.shared.icons import md_literal
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -63,14 +63,14 @@ def test_a_leading_list_marker_is_not_a_list():
 
 
 def test_the_added_toast_names_the_dataset_literally():
-    from scanpath_studio.app import dataset_added_message
+    from scanpath_studio.ui.app import dataset_added_message
 
     message = dataset_added_message(HOSTILE, None, None)
     assert message == f"**{md_literal(HOSTILE)}** added."
 
 
 def test_a_missing_link_dataset_is_named_literally():
-    from scanpath_studio.url_state import missing_dataset_message
+    from scanpath_studio.ui.url_state import missing_dataset_message
 
     message = missing_dataset_message(HOSTILE, "p:1", "$t$")
     assert md_literal(HOSTILE) in message
@@ -80,7 +80,7 @@ def test_a_missing_link_dataset_is_named_literally():
 
 
 def test_short_name():
-    from scanpath_studio.dataset_table import short_name
+    from scanpath_studio.ui.dataset_table import short_name
 
     assert short_name("Dataset 1") == "Dataset 1"
     long = "x" * 5000
@@ -107,7 +107,7 @@ def _name_cells(at) -> list[str]:
 def test_the_dataset_table_shows_a_name_as_typed():
     """A name stored with markdown in it, and one 5,000 characters long from
     before the limit, both load and are drawn as their own text."""
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
 
     words, fixations = load_synthetic_data()
     long_name = "L" * 5000
@@ -148,7 +148,7 @@ def test_the_dataset_table_shows_a_name_as_typed():
 
 @pytest.mark.timeout(180)
 def test_the_name_fields_stop_at_the_limit():
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     pin_data_view(at)

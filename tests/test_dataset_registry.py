@@ -19,9 +19,9 @@ from unittest.mock import patch
 import pytest
 import streamlit as st
 
-from scanpath_studio import dataset_registry as registry
-from scanpath_studio.constants import BUILTIN_SHOWN_NAMES
-from scanpath_studio.corpora import LINK_TOKENS
+from scanpath_studio.dataio.corpora import LINK_TOKENS
+from scanpath_studio.shared.constants import BUILTIN_SHOWN_NAMES
+from scanpath_studio.ui import dataset_registry as registry
 
 GOLDEN = Path(__file__).parent / "fixtures" / "dataset_registry.json"
 

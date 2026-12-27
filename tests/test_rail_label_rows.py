@@ -33,7 +33,7 @@ COLLAPSED = LabelVisibility.LabelVisibilityOptions.COLLAPSED
 
 def _row_app():
     """One converted control, standing in for every rail row."""
-    from scanpath_studio.rail_form import current_form
+    from scanpath_studio.ui.rail_form import current_form
 
     current_form().field(
         "selectbox",
@@ -47,7 +47,7 @@ def _row_app():
 
 def _plain_row_app():
     """A control with no help — no tooltip affordance to add."""
-    from scanpath_studio.rail_form import current_form
+    from scanpath_studio.ui.rail_form import current_form
 
     current_form().field(
         "selectbox", "Marker shape", options=["circle"], key="global_x"
@@ -56,7 +56,7 @@ def _plain_row_app():
 
 def _unsafe_row_app():
     """A label and a help string that would be markup if left unescaped."""
-    from scanpath_studio.rail_form import current_form
+    from scanpath_studio.ui.rail_form import current_form
 
     current_form().field(
         "selectbox",
@@ -69,7 +69,7 @@ def _unsafe_row_app():
 
 def _gated_row_app():
     """A control greyed by the mode gate, whose help is therefore two paragraphs."""
-    from scanpath_studio.rail_form import current_form, gated_help
+    from scanpath_studio.ui.rail_form import current_form, gated_help
 
     current_form().field(
         "selectbox",
@@ -86,8 +86,8 @@ def _gated_row_app():
 
 def _slider_app():
     """The slider + typed box, in its `label | slider | box` form."""
-    from scanpath_studio.controls import numeric_slider
-    from scanpath_studio.rail_form import SLIDER_W, current_form
+    from scanpath_studio.ui.controls import numeric_slider
+    from scanpath_studio.ui.rail_form import SLIDER_W, current_form
 
     numeric_slider(
         current_form().row("Opacity", "Fixation marker opacity.", split=SLIDER_W),
@@ -277,7 +277,7 @@ def test_a_tooltip_with_no_room_below_opens_upward(tmp_path):
     The page script `field_tip_placement.js` marks such a title `sps-tip-up`
     on hover or focus, and the stylesheet draws that tooltip above the title
     instead (`test_the_stylesheet_opens_a_marked_tooltip_upward`)."""
-    from scanpath_studio import page_scripts
+    from scanpath_studio.ui import page_scripts
 
     placement = page_scripts.load("field_tip_placement")
     assert placement in page_scripts.always_on()
@@ -292,7 +292,7 @@ def test_a_tooltip_with_no_room_below_opens_upward(tmp_path):
 
 def test_the_stylesheet_opens_a_marked_tooltip_upward():
     """A title the page script marks `sps-tip-up` draws its tooltip above it."""
-    from scanpath_studio.styles import get_app_css
+    from scanpath_studio.ui.styles import get_app_css
 
     css = " ".join(get_app_css().split())
     assert (

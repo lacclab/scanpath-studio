@@ -9,8 +9,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.data import count_trials, diagnose_filters, filter_trials
-from scanpath_studio.trial_filters import (
+from scanpath_studio.dataio.data import count_trials, diagnose_filters, filter_trials
+from scanpath_studio.dataio.trial_filters import (
     Annotation,
     Membership,
     Participants,
@@ -138,7 +138,7 @@ class TestClearOneTrialFilter:
     def test_drops_only_the_named_key(self):
         import streamlit as st
 
-        from scanpath_studio.trial_filters_ui import clear_trial_filter
+        from scanpath_studio.ui.trial_filters_ui import clear_trial_filter
 
         st.session_state["filter_participants"] = ["p1"]
         st.session_state["filter_difficulty_level"] = ["Adv"]
@@ -152,7 +152,7 @@ class TestClearOneTrialFilter:
         assert "_trial_filters" not in st.session_state
 
     def test_an_absent_key_is_not_an_error(self):
-        from scanpath_studio.trial_filters_ui import clear_trial_filter
+        from scanpath_studio.ui.trial_filters_ui import clear_trial_filter
 
         clear_trial_filter("filter_never_set")  # must not raise
 
@@ -164,7 +164,7 @@ class TestClearOneTrialFilter:
         the pool on the same run rather than one run late."""
         import streamlit as st
 
-        from scanpath_studio.trial_filters_ui import clear_trial_filter
+        from scanpath_studio.ui.trial_filters_ui import clear_trial_filter
 
         for key in list(st.session_state):
             del st.session_state[key]
@@ -187,7 +187,7 @@ class TestClearOneTrialFilter:
         again from the widgets; without them it reads them as no filter."""
         import streamlit as st
 
-        from scanpath_studio.trial_filters_ui import read_trial_filters
+        from scanpath_studio.ui.trial_filters_ui import read_trial_filters
 
         for key in list(st.session_state):
             del st.session_state[key]
@@ -207,7 +207,7 @@ class TestFilterResetKeys:
     def test_the_text_filter_carries_its_widget_key_not_its_column(self):
         import streamlit as st
 
-        from scanpath_studio.trial_filters_ui import _compute_trial_filters
+        from scanpath_studio.ui.trial_filters_ui import _compute_trial_filters
 
         st.session_state.clear()
         fixations = pd.DataFrame(
@@ -232,7 +232,7 @@ class TestFilterResetKeys:
     def test_each_diagnosis_step_clears_the_keys_its_filter_carries(self):
         import streamlit as st
 
-        from scanpath_studio.app import _filter_diagnosis_steps
+        from scanpath_studio.ui.app import _filter_diagnosis_steps
 
         st.session_state.clear()
         steps = _filter_diagnosis_steps(
@@ -265,7 +265,7 @@ class TestClearTrialFilters:
     def test_drops_every_filter_key_and_the_derived_results(self):
         import streamlit as st
 
-        from scanpath_studio.trial_filters_ui import clear_trial_filters
+        from scanpath_studio.ui.trial_filters_ui import clear_trial_filters
 
         st.session_state["filter_participants"] = ["p1"]
         st.session_state["filter_difficulty_level"] = ["Adv"]
@@ -288,7 +288,7 @@ class TestDatasetUnavailableState:
     def test_missing_download_corpus_offers_the_download_inline(self):
         import streamlit as st
 
-        from scanpath_studio import dataset_registry
+        from scanpath_studio.ui import dataset_registry
 
         st.session_state.pop(dataset_registry.UNAVAILABLE_KEY, None)
         ready = dataset_registry._dataset_access_status(
@@ -309,7 +309,7 @@ class TestDatasetUnavailableState:
     def test_a_present_corpus_records_nothing(self):
         import streamlit as st
 
-        from scanpath_studio import dataset_registry
+        from scanpath_studio.ui import dataset_registry
 
         st.session_state.pop(dataset_registry.UNAVAILABLE_KEY, None)
         assert (
@@ -328,7 +328,7 @@ class TestDatasetUnavailableState:
         demo."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app, dataset_registry
+        from scanpath_studio.ui import app, dataset_registry
         from tests.conftest import APP_SCRIPT
 
         def missing_note(at) -> bool:
@@ -366,7 +366,7 @@ class TestADeadEndStillShowsTheWayOut:
     def test_a_broken_mapping_leaves_the_datasets_table_and_no_spinner(self):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.constants import VIEW_DATA
+        from scanpath_studio.shared.constants import VIEW_DATA
         from tests.conftest import APP_SCRIPT, pin_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
@@ -377,7 +377,7 @@ class TestADeadEndStillShowsTheWayOut:
         at.run()
         assert not at.exception, at.exception
         assert not [i for i in at.info if i.value.startswith("Loading")]
-        from scanpath_studio.app import DATASET_TABLE_ROWS_KEY
+        from scanpath_studio.ui.app import DATASET_TABLE_ROWS_KEY
 
         # The table's rows, by value (it is not a dataframe).
         assert at.session_state[DATASET_TABLE_ROWS_KEY]
@@ -390,8 +390,8 @@ def test_a_relative_data_directory_names_the_folder_it_downloads_to():
     `%LOCALAPPDATA%`), and unnamed, the finished download would look lost."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app, dataset_registry
-    from scanpath_studio.constants import VIEW_DATA
+    from scanpath_studio.shared.constants import VIEW_DATA
+    from scanpath_studio.ui import app, dataset_registry
     from tests.conftest import APP_SCRIPT, pin_view
 
     relative = "no_such_dir_ux184/PoTeC"
@@ -422,7 +422,7 @@ class TestAMissingCorpusShownAsTheDemo:
     def _open_missing_potec(self, monkeypatch, tmp_path, *, local_fs: bool):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app, dataset_registry
+        from scanpath_studio.ui import app, dataset_registry
         from tests.conftest import APP_SCRIPT
 
         monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "1" if local_fs else "0")
@@ -451,7 +451,7 @@ class TestAMissingCorpusShownAsTheDemo:
     def test_a_server_that_cannot_download_switches_to_the_demo(
         self, monkeypatch, tmp_path
     ):
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         at = self._open_missing_potec(monkeypatch, tmp_path, local_fs=False)
         assert at.session_state["data_source_choice"] == app.DEMO_CHOICE
@@ -476,7 +476,7 @@ class TestAMissingCorpusShownAsTheDemo:
         assert not self._notice(at)
 
     def test_the_notice_goes_with_the_demo(self, monkeypatch, tmp_path):
-        from scanpath_studio import dataset_registry
+        from scanpath_studio.ui import dataset_registry
 
         at = self._open_missing_potec(monkeypatch, tmp_path, local_fs=False)
         assert self._notice(at)

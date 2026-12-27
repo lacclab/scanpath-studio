@@ -10,19 +10,21 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, chart_axes, data
-from scanpath_studio.constants import SUBTAB_EXPORT
-from scanpath_studio.controls import numeric_field_options
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-from scanpath_studio.mapping_ui import (
+from scanpath_studio import api
+from scanpath_studio.dataio import data
+from scanpath_studio.dataio.synthetic import (
+    example_import_tables,
+    make_multipart_synthetic_data,
+)
+from scanpath_studio.figures import chart_axes
+from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.figures.plots import make_scanpath_figure, split_scanpath_layers
+from scanpath_studio.shared.constants import SUBTAB_EXPORT
+from scanpath_studio.ui.controls import numeric_field_options
+from scanpath_studio.ui.mapping_ui import (
     BOX_FORMAT_EDGES,
     BOX_FORMAT_ORIGIN,
     _default_box_format,
-)
-from scanpath_studio.plots import make_scanpath_figure, split_scanpath_layers
-from scanpath_studio.synthetic import (
-    example_import_tables,
-    make_multipart_synthetic_data,
 )
 from tests.conftest import APP_SCRIPT, editor_key
 
@@ -131,7 +133,7 @@ def test_captions_and_charts_require_drawable_samples_and_a_measured_elapsed_ori
 def test_pupil_preset_enables_recorded_samples_and_round_trips_through_settings(
     monkeypatch,
 ):
-    from scanpath_studio import url_state
+    from scanpath_studio.ui import url_state
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
     next(box for box in at.selectbox if box.label == "Axis layout").set_value(
@@ -182,7 +184,7 @@ def test_fixations_say_why_they_grey_on_axes_they_lack():
 def test_fixation_index_by_word_number_preset():
     """The preset puts the word each fixation landed on along X and the
     fixation's place in the reading up Y."""
-    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60).run()
     at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
@@ -212,7 +214,7 @@ def test_fixation_index_by_word_number_preset():
 def test_gaze_over_time_keeps_its_small_onset_markers_in_compare():
     """Each reading draws its own marker size in Compare, so the view sets
     both: a large duration-scaled marker would hide a short fixation's bar."""
-    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+    from scanpath_studio.figures.code_snippet import SNIPPET_STATE_KEY
 
     def sizes():
         figure = at.session_state[SNIPPET_STATE_KEY]
@@ -252,10 +254,12 @@ def test_legacy_counter_stays_estimated_on_a_replay_window_and_later_screen():
         timestamp_ms=[0, 1, 2], duration_ms=[100, 200, 300], order_in_trial=[1, 2, 3]
     )
     assert "timestamp_ms" not in data.shareable_frame(fix)
-    window = api.animate_scanpath(words, fix, fix_index_range=(2, 3))
+    window = api.animate_scanpath(
+        words, fix, fix_index_range=(2, 3), estimate_onsets=True
+    )
     assert window.layout.meta["scanpath_frame_times_ms"][-1] == 500
     fix = fix.assign(screen_id=["first", "next", "next"], screen_index=[1, 2, 2])
-    later = api.animate_scanpath(None, fix, screen="next")
+    later = api.animate_scanpath(None, fix, screen="next", estimate_onsets=True)
     assert later.layout.meta["scanpath_frame_times_ms"][-1] == 500
     assert data.TIMESTAMP_SYNTHESIZED not in fix
 
@@ -444,8 +448,8 @@ def test_private_link_fingerprint_keeps_value_types():
 
 
 def test_rejected_private_link_keeps_recovered_view_and_settings(tmp_path, monkeypatch):
-    from scanpath_studio import persistence
-    from scanpath_studio.menu import VIEW_DATA
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.ui.menu import VIEW_DATA
 
     monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
     monkeypatch.setattr(

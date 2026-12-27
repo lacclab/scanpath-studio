@@ -15,9 +15,9 @@ import pytest
 
 import scanpath_studio as sps_root
 import scanpath_studio.api as sps
-from scanpath_studio import eyelink, metadata, persistence
-from scanpath_studio.constants import DATASET_DESCRIPTIONS_KEY
-from scanpath_studio.experimental_setup import SetupSnapshot
+from scanpath_studio.dataio import eyelink, metadata, persistence
+from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+from scanpath_studio.shared.constants import DATASET_DESCRIPTIONS_KEY
 from tests.conftest import APP_SCRIPT, editor_key
 from tests.eyelink_fixtures import write_experiment
 
@@ -218,7 +218,7 @@ def test_trial_metadata_restored_in_app(cache_dir, study):
     filters offer the TRIAL_VAR ``condition``."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.trial_filters_ui import metadata_filter_key
+    from scanpath_studio.ui.trial_filters_ui import metadata_filter_key
 
     sps.add_eyelink_dataset("Pilot EDF", study)
     at = AppTest.from_file(APP_SCRIPT)

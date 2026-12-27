@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.export_status import (
+from scanpath_studio.figures.export_status import (
     ExportStage,
     ExportStatus,
     format_duration,

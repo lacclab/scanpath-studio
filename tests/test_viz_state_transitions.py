@@ -7,7 +7,8 @@ from copy import deepcopy
 import pandas as pd
 import pytest
 
-from scanpath_studio import controls, presets, tabs
+from scanpath_studio.figures import presets
+from scanpath_studio.ui import controls, tabs
 from tests.conftest import APP_SCRIPT, editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -338,7 +339,7 @@ def test_every_page_path_the_figure_embeds_is_stamped_in_its_key():
     `_figure_input_key` stamps; a new one must be added there."""
     from dataclasses import fields
 
-    from scanpath_studio.plots import FigureSettings
+    from scanpath_studio.figures.plots import FigureSettings
 
     paths = {
         f.name

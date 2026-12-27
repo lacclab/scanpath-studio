@@ -158,7 +158,7 @@ include = ["scanpath_studio", "scanpath_studio.*"]
     # because only this list ships — a logo outside it would leave every
     # pip-installed copy with an empty header.
     "assets/*.png",
-    "link_defaults.json",
+    "figures/link_defaults.json",
     "assets/authoring/*.js",
     "publication_assets/*.html",
     "publication_assets/*.css",
@@ -345,8 +345,8 @@ source = ["scanpath_studio", "desktop_update"]
 # regenerate the bundled demo. Testing them would mean mocking the file layout
 # they exist to walk, which pins the mock rather than the script.
 omit = [
-    "scanpath_studio/onestop_shard.py",
-    "scanpath_studio/update_sample_data.py",
+    "scanpath_studio/dataio/onestop_shard.py",
+    "scanpath_studio/dataio/update_sample_data.py",
 ]
 # Measure with `sys.monitoring` (PEP 669) rather than `sys.settrace`. Coverage.py
 # only makes it the default from Python 3.14, and on the 3.12 that CI's test
@@ -383,11 +383,11 @@ exclude_also = [
 # functions whose mutants run, and the test selection the files that test them.
 source_paths = ["scanpath_studio"]
 only_mutate = [
-    "scanpath_studio/documents.py",
-    "scanpath_studio/measures.py",
-    "scanpath_studio/data.py",
-    "scanpath_studio/settings_kinds.py",
-    "scanpath_studio/url_state.py",
+    "scanpath_studio/shared/documents.py",
+    "scanpath_studio/analysis/measures.py",
+    "scanpath_studio/dataio/data.py",
+    "scanpath_studio/figures/settings_kinds.py",
+    "scanpath_studio/ui/url_state.py",
 ]
 # pytest.ini puts desktop/ on the path; conftest loads streamlit_app.py.
 also_copy = ["pytest.ini", "desktop", "streamlit_app.py"]

@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     correct_word_id_offset,
     detect_word_id_offset,
     harmonize_frames,

@@ -12,12 +12,12 @@ move points at nothing.
 from __future__ import annotations
 
 import ast
-import importlib
 import re
 import subprocess
 from pathlib import Path
 
 import scanpath_studio
+from tests.package_modules import MODULE_FILES, load
 
 ROOT = Path(scanpath_studio.__file__).parent.parent
 
@@ -30,7 +30,7 @@ def _mapped() -> set[str]:
 
 
 def test_every_module_is_on_the_map():
-    modules = {path.name for path in (ROOT / "scanpath_studio").glob("*.py")}
+    modules = {path.name for path in MODULE_FILES.values()}
     missing = sorted(modules - _mapped())
     assert not missing, (
         f"add these to AGENTS.md's module map, with what each holds: {missing}"
@@ -38,21 +38,38 @@ def test_every_module_is_on_the_map():
 
 
 def test_every_name_on_the_map_is_a_module():
-    modules = {path.name for path in (ROOT / "scanpath_studio").glob("*.py")}
+    modules = {path.name for path in MODULE_FILES.values()}
     stale = sorted(_mapped() - modules)
     assert not stale, f"AGENTS.md's module map names files that are gone: {stale}"
 
 
 def _rule_paths(text: str) -> set[str]:
     header = text.split("---", 2)[1]
-    return set(re.findall(r'"scanpath_studio/([^"]+)"', header))
+    return {
+        path.rpartition("/")[2]
+        for path in re.findall(r'"scanpath_studio/([^"]+)"', header)
+    }
+
+
+def test_every_path_in_a_rules_header_matches_a_file():
+    stale = [
+        f"{rule.name}: {path}"
+        for rule in sorted((ROOT / ".claude" / "rules").glob("*.md"))
+        for path in re.findall(
+            r'^  - "([^"]+)"',
+            rule.read_text(encoding="utf-8").split("---", 2)[1],
+            re.MULTILINE,
+        )
+        if not any(ROOT.glob(path))
+    ]
+    assert not stale, f"these load for no file: {stale}"
 
 
 def test_every_rule_loads_for_the_modules_it_names():
     """A rule in `.claude/rules/` loads only for the files its `paths:` header
     lists, so a module the rule names (`data.pick_column`, `plots.py`) must be
     among them, or editing that module never shows the rule."""
-    modules = {path.stem for path in (ROOT / "scanpath_studio").glob("*.py")}
+    modules = set(MODULE_FILES)
     gaps = {}
     for rule in sorted((ROOT / ".claude" / "rules").glob("*.md")):
         text = rule.read_text(encoding="utf-8")
@@ -176,7 +193,7 @@ def _has(target: object, name: str) -> bool:
 
 def _resolves(module: str, parts: list[str], modules: set[str]) -> bool:
     if module in modules:
-        target: object = importlib.import_module(f"scanpath_studio.{module}")
+        target: object = load(module)
         for part in parts:
             if not _has(target, part):
                 return False
@@ -204,7 +221,7 @@ def test_every_code_name_in_the_guides_exists():
     """`module.name` in the agent guides and the review checklist names
     something that module holds (or re-exports), so a rename that leaves a
     guide behind fails here rather than misleading the next reader."""
-    modules = {path.stem for path in (ROOT / "scanpath_studio").glob("*.py")}
+    modules = set(MODULE_FILES)
     stale = {}
     for path in _guide_files():
         missing = _unresolved(path.read_text(encoding="utf-8"), modules)

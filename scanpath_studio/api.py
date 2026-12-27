@@ -66,15 +66,10 @@ for _name in (
 ):
     logging.getLogger(_name).addFilter(_streamlit_message)
 
-from . import atomic_write, chart_axes, corpus_style  # noqa: E402
-from . import column_names as _cn  # noqa: E402
-from . import data as _data  # noqa: E402
-from . import export as _export  # noqa: E402
-from . import export_formats as _export_formats  # noqa: E402
-from . import text_files as _text_files  # noqa: E402
-from .authoring import is_authored  # noqa: E402
-from .build_info import BuildInfo  # noqa: E402
-from .caller_frames import (  # noqa: E402
+from .dataio import column_names as _cn  # noqa: E402
+from .dataio import data as _data  # noqa: E402
+from .dataio import text_files as _text_files  # noqa: E402
+from .dataio.caller_frames import (  # noqa: E402
     TableLike,  # noqa: F401 - public table input alias
     TablesLike,
     as_dataframe,
@@ -89,30 +84,8 @@ from .caller_frames import (  # noqa: E402
     resolve_trial,
     select_part,
 )
-from .column_names import ColumnNames  # noqa: E402
-from .compared_readings import (  # noqa: E402
-    ComparedReading,
-    CompareScanpath,
-    ReadingFiles,
-)
-from .constants import (  # noqa: E402
-    DEFAULT_STIMULUS_IMAGE_PATTERN,
-    EXPERIMENTAL_ENV_VAR,
-    RECORDED_SACCADE_ENDS,
-    carries_recorded_saccades,
-    computed_measures_enabled,
-    data_checks_enabled,
-    drift_correction_enabled,
-)
-from .corpus_figures import (  # noqa: E402
-    OVERVIEW_SPREADS,
-    make_corpus_overview_figure,
-    make_difference_profile_figure,
-    make_distribution_figure,
-    make_feature_scatter_figure,
-    make_word_profile_figure,
-)
-from .data_fields import (  # noqa: E402
+from .dataio.column_names import ColumnNames  # noqa: E402
+from .dataio.data_fields import (  # noqa: E402
     ALTERNATIVES,
     DELIMITER_KEY,
     DROP_REPEATED_KEY,
@@ -128,9 +101,9 @@ from .data_fields import (  # noqa: E402
     TableName,
     column_fields,
 )
-from .data_fields import FIELDS as DATA_FIELDS  # noqa: E402
-from .data_fields import Field as DataField  # noqa: E402
-from .derive_rules import (  # noqa: E402
+from .dataio.data_fields import FIELDS as DATA_FIELDS  # noqa: E402
+from .dataio.data_fields import Field as DataField  # noqa: E402
+from .dataio.derive_rules import (  # noqa: E402
     Derivation,
     Derived,
     DeriveLike,
@@ -139,53 +112,11 @@ from .derive_rules import (  # noqa: E402
     derived_schema,
     parse_derive,
 )
-from .experimental_setup import Provenance, SetupSnapshot  # noqa: E402
-from .export import ExportOptions, annotate_figure, figure_text_style  # noqa: E402
+from .dataio.experimental_setup import Provenance, SetupSnapshot  # noqa: E402
 
 # Re-exported: the experimental EyeLink import (`constants.eyelink_import_enabled`).
-from .eyelink import import_eyelink, load_eyelink  # noqa: E402, F401
-from .figure_defaults import (  # noqa: E402
-    ANIMATION_FIGURE_PARAMS,
-    CANONICAL_FIGURE_DEFAULTS,
-    COMPARISON_FIGURE_PARAMS,
-    STATIC_FIGURE_PARAMS,
-    animation_defaults,
-    check_colorscales,
-    expand_palette,
-    figure_options,
-    resolve_palette,
-)
-from .figure_fields import (  # noqa: E402
-    ComparisonWindow,
-    comparison_window,
-    fixation_window,
-    parse,
-    parse_all,
-)
-from .figure_mode import Mode  # noqa: E402
-from .figure_output import (  # noqa: E402
-    FigureOutput,
-    Image,
-    Interactive,
-    PanelProof,
-    PrintImage,
-    Publication,
-    Sizes,
-    Video,
-    figure_output,
-)
-from .figure_style import (  # noqa: E402
-    CHART_FONT_FAMILY,
-    COMPARE_SIDE_LETTERS,
-    FONT_FAMILY,
-    MAX_COMPARE_SCANPATHS,
-    PLOTLY_CONFIG,
-    UNIFORM_COLOR_FIELD,
-    comparison_palette_style,
-)
-from .file_citation import stamp_file  # noqa: E402
-from .file_lock import file_lock  # noqa: E402
-from .item_annotations import (  # noqa: E402
+from .dataio.eyelink import import_eyelink, load_eyelink  # noqa: E402, F401
+from .dataio.item_annotations import (  # noqa: E402
     ANNOTATED_COLUMNS,
     FIXATIONS,
     WORDS,
@@ -194,7 +125,7 @@ from .item_annotations import (  # noqa: E402
     highlighted_kinds,
     with_columns,
 )
-from .multipart import (  # noqa: E402
+from .dataio.multipart import (  # noqa: E402
     SCREEN_ID,
     SCREEN_INDEX,
     DatasetCanvas,
@@ -207,11 +138,87 @@ from .multipart import (  # noqa: E402
 
 # Re-exported: what `add_dataset` and `remove_dataset` raise for a name that
 # is already saved, or that is not.
-from .persistence import (  # noqa: E402, F401
+from .dataio.persistence import (  # noqa: E402, F401
     StoredDatasetExistsError,
     StoredDatasetNotFoundError,
 )
-from .plots import (  # noqa: E402
+from .dataio.readings import fixation_range  # noqa: E402
+from .dataio.setup_file import ImportSetup, SetupFileLike, read_setup_file  # noqa: E402
+from .dataio.source_tables import (  # noqa: E402
+    AGGREGATE_STEP,
+    KEPT_UPLOAD_KEY,
+    KeptFile,
+    KeptTable,
+    KeptUpload,
+    file_columns,
+    kept_for_copies,
+    new_token,
+    pack_files,
+    read_as_text,
+    recorded_lines,
+)
+from .dataio.table_cleaning import as_setting, without_codes  # noqa: E402
+from .dataio.table_cleaning import missing_codes as read_codes  # noqa: E402
+from .dataio.text_files import TextFormat  # noqa: E402
+from .figures import chart_axes, corpus_style  # noqa: E402
+from .figures import export as _export  # noqa: E402
+from .figures import export_formats as _export_formats  # noqa: E402
+from .figures.authoring import is_authored  # noqa: E402
+from .figures.compared_readings import (  # noqa: E402
+    ComparedReading,
+    CompareScanpath,
+    ReadingFiles,
+)
+from .figures.corpus_figures import (  # noqa: E402
+    OVERVIEW_SPREADS,
+    make_corpus_overview_figure,
+    make_difference_profile_figure,
+    make_distribution_figure,
+    make_feature_scatter_figure,
+    make_word_profile_figure,
+)
+from .figures.export import ExportOptions, annotate_figure, figure_text_style  # noqa: E402
+from .figures.figure_defaults import (  # noqa: E402
+    ANIMATION_FIGURE_PARAMS,
+    CANONICAL_FIGURE_DEFAULTS,
+    COMPARISON_FIGURE_PARAMS,
+    STATIC_FIGURE_PARAMS,
+    animation_defaults,
+    check_colorscales,
+    expand_palette,
+    figure_options,
+    resolve_palette,
+)
+from .figures.figure_fields import (  # noqa: E402
+    ComparisonWindow,
+    comparison_window,
+    fixation_window,
+    parse,
+    parse_all,
+)
+from .figures.figure_mode import Mode  # noqa: E402
+from .figures.figure_output import (  # noqa: E402
+    FigureOutput,
+    Image,
+    Interactive,
+    PanelProof,
+    PrintImage,
+    Publication,
+    Sizes,
+    Video,
+    figure_output,
+)
+from .figures.figure_style import (  # noqa: E402
+    CHART_FONT_FAMILY,
+    COMPARE_SIDE_LETTERS,
+    FONT_FAMILY,
+    MAX_COMPARE_SCANPATHS,
+    PLOTLY_CONFIG,
+    UNIFORM_COLOR_FIELD,
+    comparison_palette_style,
+)
+from .figures.file_citation import stamp_file  # noqa: E402
+from .figures.plots import (  # noqa: E402
     SCANPATH_LAYER_ORDER,
     FigureSettings,
     add_illustration_label,
@@ -226,38 +233,32 @@ from .plots import (  # noqa: E402
     split_scanpath_layers,
     tagged_trace_layer,
 )
-from .readings import fixation_range  # noqa: E402
-from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
-from .setup_file import ImportSetup, SetupFileLike, read_setup_file  # noqa: E402
-from .source_tables import (  # noqa: E402
-    AGGREGATE_STEP,
-    KEPT_UPLOAD_KEY,
-    KeptFile,
-    KeptTable,
-    KeptUpload,
-    file_columns,
-    kept_for_copies,
-    new_token,
-    pack_files,
-    read_as_text,
-    recorded_lines,
+from .figures.replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
+from .shared import atomic_write  # noqa: E402
+from .shared.build_info import BuildInfo  # noqa: E402
+from .shared.constants import (  # noqa: E402
+    DEFAULT_STIMULUS_IMAGE_PATTERN,
+    EXPERIMENTAL_ENV_VAR,
+    RECORDED_SACCADE_ENDS,
+    carries_recorded_saccades,
+    computed_measures_enabled,
+    data_checks_enabled,
+    drift_correction_enabled,
 )
-from .table_cleaning import as_setting, without_codes  # noqa: E402
-from .table_cleaning import missing_codes as read_codes  # noqa: E402
-from .text_files import TextFormat  # noqa: E402
-from .updates import UpdateCheck  # noqa: E402
+from .shared.file_lock import file_lock  # noqa: E402
+from .shared.updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
-    from .data_health import HealthFinding
-    from .metadata import (
+    from .dataio.data_health import HealthFinding
+    from .dataio.metadata import (
         Grain,
         MetadataTable,
         ParticipantMetadata,
         TextMetadata,
         TrialMetadata,
     )
-    from .saved_view import SavedView
-    from .view_request import Comparison
+    from .figures.saved_view import SavedView
+    from .figures.view_request import Comparison
 
 
 def build_authored_scanpath(
@@ -279,7 +280,7 @@ def build_authored_scanpath(
     Returns:
         The ``(words, fixations)`` frames, ready to plot.
     """
-    from .authoring import (
+    from .figures.authoring import (
         AUTHORED_ATTR,
         DEFAULT_LAYOUT,
         authored_fixations,
@@ -319,8 +320,8 @@ def example_reading_draft(participant_id: str, trial_id: str) -> str:
     Raises:
         ValueError: The Example study has no such reading.
     """
-    from .authoring import authoring_json
-    from .authoring import example_reading_draft as _draft
+    from .figures.authoring import authoring_json
+    from .figures.authoring import example_reading_draft as _draft
 
     text, layout, events = _draft(participant_id, trial_id)
     return authoring_json(text, events, layout=layout)
@@ -342,7 +343,7 @@ def load_authored_scanpath(
         The ``(words, fixations)`` frames. Each trial's timestamps start at zero.
         The optional ``trial_name`` and ``condition`` columns appear when supplied.
     """
-    from .authored_trials import parse_trials, trial_canvas, trial_frames
+    from .figures.authored_trials import parse_trials, trial_canvas, trial_frames
 
     raw = str(source)
     if raw.lstrip().startswith("{"):
@@ -750,7 +751,7 @@ class ScanpathData(tuple[pd.DataFrame, pd.DataFrame]):
         Load with `include_source_cells=True` to keep original inputs and row numbers.
         The report describes file records after parsing, with the header excluded.
         """
-        from .fixation_source import explain
+        from .dataio.fixation_source import explain
 
         words = _cn.to_canonical_frame(self.words)
         fixations = _cn.to_canonical_frame(self.fixations)
@@ -1071,7 +1072,7 @@ def load_scanpath_data(
         for table, names_map in pair.names.items()
     }
     if not include_source_cells:
-        from .fixation_source import without_source_cells
+        from .dataio.fixation_source import without_source_cells
 
         fixations_frame = without_source_cells(fixations_frame)
     if names == NAMES_SOURCE:
@@ -1374,7 +1375,7 @@ def load_participant_metadata(
     """Load a participant-level metadata table: one row per participant.
 
     Nothing is broadcast onto the words or fixations frames. Use
-    `scanpath_studio.metadata.project` to attach chosen columns to a per-trial frame, or
+    `scanpath_studio.dataio.metadata.project` to attach chosen columns to a per-trial frame, or
     ``.values_for(pid)`` for one participant.
 
     Args:
@@ -1399,7 +1400,7 @@ def load_participant_metadata(
         meta.names  # ('native_language', 'age')
         ```
     """
-    from .metadata import Grain
+    from .dataio.metadata import Grain
 
     return _load_metadata(
         Grain.PARTICIPANT, table, id_column=id_column, against=participants
@@ -1444,7 +1445,7 @@ def load_trial_metadata(
         meta.names  # ('list_name', 'comprehension_score')
         ```
     """
-    from .metadata import Grain
+    from .dataio.metadata import Grain
 
     return _load_metadata(
         Grain.TRIAL,
@@ -1487,7 +1488,7 @@ def load_text_metadata(
         meta.names  # ('genre', 'difficulty')
         ```
     """
-    from .metadata import Grain
+    from .dataio.metadata import Grain
 
     return _load_metadata(Grain.TEXT, table, id_column=id_column, against=texts)
 
@@ -1506,7 +1507,7 @@ def _load_metadata(
     ``against`` is the data to validate the join against — a normalized frame,
     whose ``grain`` ids are read off it, or the ids themselves.
     """
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     frame = as_dataframe(
         table,
@@ -1550,7 +1551,7 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
 
     The package does not ship the sample data: the first call downloads it
     (about 7 MB, once; see
-    [`download_sample_data`][scanpath_studio.datasets.download_sample_data]),
+    [`download_sample_data`][scanpath_studio.dataio.datasets.download_sample_data]),
     so it needs an internet connection.
 
     Args:
@@ -1565,8 +1566,8 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
     Raises:
         OSError: The sample data is not downloaded yet and the download failed.
     """
-    from .code_snippet import SOURCE_DEMO, source_canvas
-    from .datasets import download_sample_data
+    from .dataio.datasets import download_sample_data
+    from .figures.code_snippet import SOURCE_DEMO, source_canvas
 
     data = load_scanpath_data(
         *_data.read_sample_tables(download_sample_data()), names=names
@@ -1635,7 +1636,9 @@ def load_raw_gaze(
     trial, ``x`` / ``y`` and usually a timestamp. Optional fields include the
     tracked eye, pupil area and pupil diameter in the recording's own units.
     ``plot_scanpath`` keeps the selected reading's samples. Use
-    ``x_field="timestamp_ms", y_field="pupil_area"`` to inspect pupil area over time.
+    ``x_field="timestamp_ms", y_field="pupil_area"`` to inspect pupil area over time,
+    and ``y_field="word_id"`` for the word whose box each sample falls in, whatever Word ID
+    the table names. Samples outside every word box are not drawn.
 
     Args:
         table: A DataFrame, path, glob or list of paths, as
@@ -1789,8 +1792,8 @@ def load_sample_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
     Raises:
         OSError: The sample data is not downloaded yet and the download failed.
     """
-    from .code_snippet import SOURCE_DEMO, source_canvas
-    from .datasets import download_sample_data
+    from .dataio.datasets import download_sample_data
+    from .figures.code_snippet import SOURCE_DEMO, source_canvas
 
     samples = load_raw_gaze(
         _data.read_sample_raw_gaze(download_sample_data()), names=names
@@ -1831,8 +1834,8 @@ def load_example_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
         fig = sps.plot_scanpath(words, fixations, "p04", "fisherman", screen="passage")
         ```
     """
-    from .code_snippet import SOURCE_EXAMPLE, source_canvas
-    from .example_study import read_table
+    from .dataio.example_study import read_table
+    from .figures.code_snippet import SOURCE_EXAMPLE, source_canvas
 
     data = load_scanpath_data(read_table("words"), read_table("fixations"), names=names)
     screen = source_canvas(SOURCE_EXAMPLE)
@@ -1859,8 +1862,8 @@ def load_example_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
     Returns:
         The normalized samples.
     """
-    from .code_snippet import SOURCE_EXAMPLE, source_canvas
-    from .example_study import read_table
+    from .dataio.example_study import read_table
+    from .figures.code_snippet import SOURCE_EXAMPLE, source_canvas
 
     samples = load_raw_gaze(read_table("raw_gaze"), names=names)
     samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_EXAMPLE)
@@ -1920,7 +1923,7 @@ def check_data_health(
             "check_data_health is experimental and off by default. Set "
             f"{EXPERIMENTAL_ENV_VAR}=1 to use it anyway."
         )
-    from .data_health import findings_frame
+    from .dataio.data_health import findings_frame
 
     return findings_frame(_health_findings(words, fixations, raw_gaze))
 
@@ -1935,7 +1938,7 @@ def _health_findings(
     these; :func:`check_data_health` tabulates them."""
     from dataclasses import replace
 
-    from .data_health import check_data_health as _check
+    from .dataio.data_health import check_data_health as _check
 
     named = {}
     for table, frame in (
@@ -2018,8 +2021,8 @@ def texts_table(
     without that screen keeps its row, with no words. ``fixations`` and
     ``raw_gaze`` add the texts that only they name and count the readers.
     """
-    from .dataset_overview import Recordings, ids_from_data, stimuli_table
-    from .metadata import recording_keys
+    from .dataio.dataset_overview import Recordings, ids_from_data, stimuli_table
+    from .dataio.metadata import recording_keys
 
     words, _word_names = named_in(words, "words", optional=True)
     if fixations is None:
@@ -2042,7 +2045,7 @@ def trial_summary(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
 
     Experimental: raises unless ``SCANPATH_EXPERIMENTAL=1``."""
     _require_computed_measures("trial_summary")
-    from .aggregation import summary_inputs, trial_summary_table
+    from .analysis.aggregation import summary_inputs, trial_summary_table
 
     words, word_names = named_in(words, "words", optional=True)
     fixations, fix_names = named_in(fixations, "fixations", optional=True)
@@ -2060,7 +2063,7 @@ def reader_summary(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
 
     Experimental: raises unless ``SCANPATH_EXPERIMENTAL=1``."""
     _require_computed_measures("reader_summary")
-    from .aggregation import reader_summary_table, summary_inputs
+    from .analysis.aggregation import reader_summary_table, summary_inputs
 
     words, word_names = named_in(words, "words", optional=True)
     fixations, fix_names = named_in(fixations, "fixations", optional=True)
@@ -2089,8 +2092,8 @@ def preprocess_data(
     if not enabled:
         return words, fixations, pd.DataFrame()
 
-    from .measures import assign_fixations_to_words, enrich_fixations
-    from .preprocessing import preprocess_fixations
+    from .analysis.measures import assign_fixations_to_words, enrich_fixations
+    from .analysis.preprocessing import preprocess_fixations
 
     given_words = words
     words, _word_names = named_in(words, "words", optional=True)
@@ -2141,7 +2144,7 @@ def analysis_tables(
     builds them (`aggregation.derived_tables`).
     """
     _require_computed_measures("analysis_tables")
-    from .aggregation import derived_tables
+    from .analysis.aggregation import derived_tables
 
     words, word_names = named_in(words, "words", optional=True)
     fixations, fix_names = named_in(fixations, "fixations", optional=True)
@@ -2191,7 +2194,7 @@ def alignment_sensitivity(
             "drift correction is not fully integrated yet). Set "
             f"{EXPERIMENTAL_ENV_VAR}=1 to enable it."
         )
-    from .preprocessing import measure_sensitivity
+    from .analysis.preprocessing import measure_sensitivity
 
     words, word_names = named_in(words, "words")
     fixations, fix_names = named_in(fixations, "fixations")
@@ -2308,7 +2311,7 @@ def run_analysis_recipe(
         )
         ```
     """
-    from .analysis_recipe import analysis_recipe_table
+    from .analysis.analysis_recipe import analysis_recipe_table
 
     if isinstance(recipe, (str, Path)):
         recipe = json.loads(Path(recipe).read_bytes())
@@ -2412,7 +2415,7 @@ def combine_datasets(datasets: Mapping[str, DatasetLike]) -> ScanpathData:
         words.groupby("dataset")["total_fixation_duration_ms"].mean()
         ```
     """
-    from .aggregation import combine_datasets as combine
+    from .analysis.aggregation import combine_datasets as combine
 
     tables = _canonical_datasets(datasets) or {}
     return ScanpathData(*combine(tables))
@@ -2443,7 +2446,7 @@ def plot_analysis_recipe(
             `plot_corpus_figure` does not take, or the table lacks the figure's
             columns.
     """
-    from .analysis_recipe import read_recipe_table, recipe_figure
+    from .analysis.analysis_recipe import read_recipe_table, recipe_figure
 
     if isinstance(recipe, (str, Path)):
         recipe = json.loads(Path(recipe).read_bytes())
@@ -2972,7 +2975,7 @@ def _check_picked_items(
 ) -> None:
     """Raise when ``selected_fixations`` or ``selected_words`` names an item
     the reading does not have. An empty table is not checked."""
-    from .selection import fixation_names, names_of_words, picked_names
+    from .dataio.selection import fixation_names, names_of_words, picked_names
 
     if not (overrides.get("selected_fixations") or overrides.get("selected_words")):
         return
@@ -3025,7 +3028,7 @@ def _apply_drift_correction(
             f"drift correction is not fully integrated yet). Set "
             f"{EXPERIMENTAL_ENV_VAR}=1 to enable it, or pass drift_correction=None."
         )
-    from . import alignment as _alignment  # local: pulls in scipy
+    from .analysis import alignment as _alignment  # local: pulls in scipy
 
     name = str(method).lower()
     if name not in _alignment.ALGORITHMS:
@@ -3046,6 +3049,29 @@ def _apply_drift_correction(
         settings["show_connectors"] = True
         settings["connector_y"] = original_y
     return corrected
+
+
+def _check_samples_on_words(
+    settings: FigureSettings,
+    readings: Iterable[tuple[pd.DataFrame | None, pd.DataFrame]],
+) -> None:
+    """Warn that a word-number axis leaves out the samples of a reading without
+    word boxes to place them by. ``readings`` are each one's samples and words."""
+    drawn = settings.show_raw_gaze and (
+        chart_axes.WORD_NUMBER in (settings.x_field, settings.y_field)
+    )
+    if not drawn or not any(
+        samples is not None
+        and not samples.empty
+        and not chart_axes.placeable_on_words(samples, words)
+        for samples, words in readings
+    ):
+        return
+    warnings.warn(
+        "word_id puts a raw gaze sample on the word whose box it falls in. A "
+        "reading here has no word boxes for its samples, so they are not drawn.",
+        stacklevel=3,
+    )
 
 
 def _check_recorded_saccades(settings: FigureSettings, fixations: pd.DataFrame) -> None:
@@ -3118,7 +3144,7 @@ def _declared_font_family(words: pd.DataFrame | None, font_family: str | None) -
     as the app's font control snaps to it."""
     if font_family is not None:
         return font_family
-    from .data import declared_font_family
+    from .dataio.data import declared_font_family
 
     return declared_font_family(words) or FONT_FAMILY
 
@@ -3164,7 +3190,7 @@ def figure_from_settings(
     """
     from dataclasses import replace
 
-    from .saved_view import read_view
+    from .figures.saved_view import read_view
 
     requested_mode = overrides.pop("mode", None)
     view = read_view(
@@ -3212,7 +3238,7 @@ def figure_from_settings(
         overrides=overrides,
     )
     if not report.empty:
-        from .preprocessing import annotate_report, report_row
+        from .analysis.preprocessing import annotate_report, report_row
 
         pid, tid = resolve_trial(
             words,
@@ -3294,7 +3320,7 @@ def _draw_saved_view(
     extra_tables: Mapping[str, Mapping[str, Any]],
     overrides: dict[str, Any],
 ) -> go.Figure:
-    from .saved_view import drawable_extras
+    from .figures.saved_view import drawable_extras
 
     options: dict[str, Any] = dict(view.call_arguments(explicit=False))
     if isinstance(view.canvas, DatasetCanvas):
@@ -3399,7 +3425,7 @@ def _saved_extra_options(
     """Add a saved comparison's drawable scanpaths C and D (``extras``) to
     ``options``, each on the tables its dataset was given (``extra_tables``,
     by letter)."""
-    from .saved_view import extra_scanpaths
+    from .figures.saved_view import extra_scanpaths
 
     if extras:
         options["extra_scanpaths"] = [
@@ -3443,6 +3469,9 @@ def plot_scanpath(
     through the map they carry. Use ``x_field="@elapsed_seconds"`` with
     ``y_field="x"`` or ``"y"`` to draw fixation durations against time since the
     reading's first recorded onset. Selecting a screen or index window keeps that origin.
+    ``y_field="word_id"`` charts the word number of fixations and raw gaze samples alike:
+    a fixation is on the word its Word ID names, and a gaze sample, or a fixation without
+    a Word ID, on the word whose box it falls in.
     ``reverse_x_axis=True`` / ``reverse_y_axis=True`` run a chart's axis the other
     way, such as the first fixation at the top of ``y_field="order_in_trial"``; the
     screen view (``x`` by ``y``) keeps the stimulus as it was shown.
@@ -3578,7 +3607,7 @@ def plot_scanpath(
     settings = _figure_kwargs(figure_overrides)
     label_mode = _label_mode(illustration_label)
     if "illustration_reasons" not in figure_overrides:
-        from .illustration import illustration_reasons, resolve_label_reasons
+        from .analysis.illustration import illustration_reasons, resolve_label_reasons
 
         settings["illustration_reasons"] = resolve_label_reasons(
             label_mode,
@@ -3631,6 +3660,7 @@ def plot_scanpath(
     )
     if "saccade_source" in figure_overrides:
         _check_recorded_saccades(render_settings, trial_fixations)
+    _check_samples_on_words(render_settings, [(raw_gaze, trial_words)])
     fig = make_scanpath_figure(
         trial_words,
         trial_fixations,
@@ -3837,6 +3867,8 @@ def animate_scanpath(
         ValueError: An option the replay does not take (the message names the valid
             ones), a style naming ``saccade_classes`` (the replay has no saccade-class
             filter), or B frames holding several trials without ``trial_b``.
+        MissingOnsetsError: Some fixation has no recorded start time and
+            ``estimate_onsets`` is off. A ``ValueError``.
         IncomparableScreensError: B's dataset has a different canvas from A's. A
             ``ValueError``.
     """
@@ -4236,7 +4268,7 @@ class _ReplayB:
 
     def qualified(self, dataset: str) -> Self:
         """B with its participant IDs prefixed by its ``dataset``'s name."""
-        from .readings import qualify_for_compare
+        from .dataio.readings import qualify_for_compare
 
         words, fixations = (
             None if frame is None else qualify_for_compare(frame, dataset)
@@ -4394,7 +4426,7 @@ def _render_replay_labels(
     """Fill in a saved `ReplayLabel` (``label_a`` / ``label_b``) for the
     reading it labels as drawn: its ids, frames, requested screen and
     window."""
-    from .saved_view import ReplayLabel
+    from .figures.saved_view import ReplayLabel
 
     reading_a, reading_b = readings
     for key, ids, tables, page, window in (
@@ -4446,7 +4478,7 @@ def _replay_illustration_reasons(
     """The co-animation's Illustration label reasons under ``label_mode``:
     each reading's flags and window against its whole range, and whether any
     of ``frames`` is made up."""
-    from .illustration import illustration_reasons, resolve_label_reasons
+    from .analysis.illustration import illustration_reasons, resolve_label_reasons
 
     reading_a, reading_b = readings
     reasons = illustration_reasons(
@@ -4652,7 +4684,7 @@ def _refuse_co_animation_across_screens(
     off its data (``frames_b``: its words and fixations) when the caller did not
     state it. ``side`` is the reading's letter, C or D for a later one.
     """
-    from .experimental_setup import IncomparableScreensError, setups_comparable
+    from .dataio.experimental_setup import IncomparableScreensError, setups_comparable
 
     words_b, fixations_b = frames_b
     setup_param = _reading_params(
@@ -4813,7 +4845,7 @@ def _windowed_extra(
         pid, tid = (str(value) for value in extra.trial)
         fixations = _apply_fix_index_range(fixations, window, pid, tid)
     if qualify and extra.dataset is not None:
-        from .readings import qualify_for_compare
+        from .dataio.readings import qualify_for_compare
 
         fixations = qualify_for_compare(fixations, extra.dataset)
         if words is not None:
@@ -5373,6 +5405,9 @@ def compare_scanpaths(
             *(r.fixations for r in readings[1:] if r.cross),
         ),
     )
+    _check_samples_on_words(
+        render_settings, [(r.trial_raw, r.trial_words) for r in readings]
+    )
     if reasons is None:
         reasons = _compare_illustration_reasons(
             render_settings, label_mode, readings, drift_correction
@@ -5472,7 +5507,7 @@ def _merged_compare_frames(
     readings: Sequence[_CompareReading],
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]:
     """Keep each occurrence in its own slot for every layer."""
-    from .readings import comparison_frame
+    from .dataio.readings import comparison_frame
 
     samples = [r.trial_raw for r in readings]
     return (
@@ -5489,8 +5524,8 @@ def _compare_illustration_reasons(
     drift_correction: str | None,
 ) -> list[str]:
     """Use each drawn path's own effective filter and actual fixation range."""
-    from .illustration import illustration_reasons, resolve_label_reasons
-    from .plots import scanpath_styles
+    from .analysis.illustration import illustration_reasons, resolve_label_reasons
+    from .figures.plots import scanpath_styles
 
     styles = scanpath_styles(settings, len(readings))
     return resolve_label_reasons(
@@ -5767,7 +5802,7 @@ def _resolve_later_screen(
 
 def _gate_compare_overlay(reading: _CompareReading, screen_a: _ScreenA) -> None:
     """Refuse an overlay of ``reading`` on a screen of another size than A's."""
-    from .experimental_setup import IncomparableScreensError, setups_comparable
+    from .dataio.experimental_setup import IncomparableScreensError, setups_comparable
 
     comparable, note = setups_comparable(
         screen_a.setup, cast("SetupSnapshot", reading.resolved)
@@ -5807,7 +5842,7 @@ def _finish_compare_reading(
 ) -> None:
     """Namespace, window, drift-correct and place ``reading``'s frames as the
     figure draws them."""
-    from .readings import qualified_participant, qualify_for_compare
+    from .dataio.readings import qualified_participant, qualify_for_compare
 
     if reading.cross:
         dataset = cast("str", reading.dataset)
@@ -5840,7 +5875,7 @@ def _finish_compare_reading(
                 f"{EXPERIMENTAL_ENV_VAR}=1 to enable it, or pass "
                 "drift_correction=None."
             )
-        from .alignment import correct
+        from .analysis.alignment import correct
 
         reading.trial_fix, _ = correct(
             reading.trial_fix, reading.trial_words, drift_correction
@@ -5895,7 +5930,7 @@ def publication_figure(
     Use the returned recipe with save_publication or open its JSON in Prepare figure.
     The recipe includes the plotted data and embedded images.
     """
-    from .publication import project, source
+    from .figures.publication import project, source
 
     def kind(fig: go.Figure) -> str:
         meta = fig.layout.meta or {}
@@ -5925,7 +5960,7 @@ def publication_figure(
 
 def save_publication(recipe: dict[str, Any], path: str | Path) -> Path:
     """Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4."""
-    from .publication import save
+    from .figures.publication import save
 
     return save(recipe, path)
 
@@ -5936,7 +5971,7 @@ def save_panel_proof(fig: go.Figure, path: str | Path, *, width_mm: float) -> Pa
     Both readings must have matching screen dimensions. The panel order, letters,
     shared scales, legends and relative size of the stimulus come from `compare_scanpaths`.
     """
-    from .panel_proof import svg
+    from .figures.panel_proof import svg
 
     path = Path(path)
     if path.suffix.lower() != ".svg":
@@ -6063,7 +6098,7 @@ def _write_figure(fig: go.Figure, staged: Path, spec: FigureOutput) -> None:
             _export.set_png_dpi(staged, dpi)
             stamp_file(staged)
         case Video(fmt=fmt, scale=scale, frame_cap=cap):
-            from .animation_export import export_animation
+            from .figures.animation_export import export_animation
 
             staged.write_bytes(
                 export_animation(fig, fmt=fmt, scale=scale, max_frames=cap)
@@ -6074,7 +6109,7 @@ def _write_figure(fig: go.Figure, staged: Path, spec: FigureOutput) -> None:
             assert_never(spec)
     if isinstance(spec, Image | PrintImage) and spec.compact:
         # Last, over the finished file: it keeps the dpi and the citation.
-        from .export_png import compact_png as compress
+        from .figures.export_png import compact_png as compress
 
         staged.write_bytes(compress(staged.read_bytes()))
 
@@ -6289,7 +6324,7 @@ def export_bundle(
         path: The ``.zip`` file to write. An existing file is replaced only once
             the new bundle is complete.
         options: What goes in, as an
-            [`ExportOptions`][scanpath_studio.export.ExportOptions]: the figure
+            [`ExportOptions`][scanpath_studio.figures.export.ExportOptions]: the figure
             formats, tables, file names, trials and screens. Left out, a PNG
             and an SVG of every trial's figure and its settings file.
         raw_gaze: Samples from [`load_raw_gaze`][scanpath_studio.api.load_raw_gaze],
@@ -6333,7 +6368,7 @@ def export_bundle(
 
     Raises:
         TypeError: An unknown keyword, or an ``options.scope`` that is none of
-            the four.
+            the five.
         ValueError: Options the app's panel would not offer or the data can't
             satisfy: a bundle with nothing in it, a scale, resolution or print
             width out of range, a file name pattern that names no trial field,
@@ -6420,7 +6455,7 @@ def export_bundle(
         settings.setdefault(
             "show_raw_gaze", not illustration or illustration_shows_raw_gaze(fixations)
         )
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     tables = _metadata_by_grain(metadata)
     _check_metadata_fields(options, tables)
@@ -6521,6 +6556,15 @@ def _write_bundle(
             "These trials map no Text ID (their text ids are "
             "only trial ids), so the bundle can't be scoped by text."
         )
+    if isinstance(options.scope, _export.SomeTrials) and (
+        missing := options.scope.missing_from(request.combos)
+    ):
+        more = len(missing) - 3
+        raise ValueError(
+            f"SomeTrials names trials the data does not have: "
+            f"{', '.join(map(str, missing[:3]))}"
+            f"{f' and {more} more' if more > 0 else ''}."
+        )
     if _export.scoped_trials(request.combos, options.scope).empty:
         raise ValueError(f"No trial matches the bundle's scope, {options.scope}.")
     with TemporaryDirectory(dir=path.parent, prefix=".scanpath-bundle-") as stage:
@@ -6553,16 +6597,6 @@ def _bundle_options(
             "options.include_annotations writes annotations.json: pass "
             "annotations= too."
         )
-    if not (
-        options.needs_figure()
-        or options.include_plot_config
-        or options.include_annotations
-        or options.any_table()
-    ):
-        raise ValueError(
-            "The options ask for no figure, settings file, table or annotations: "
-            "the bundle would be empty."
-        )
     if options.include_analysis_family:
         _require_computed_measures("options.include_analysis_family")
     if options.scope == _export.AllTrials():
@@ -6572,12 +6606,21 @@ def _bundle_options(
 
 def _check_bundle_option_values(options: ExportOptions) -> None:
     """Refuse a value of ``options`` the app's panel would not offer: a scope
-    that is not one, a string for a tuple of names, an unknown table format,
-    or a scale, resolution or print width out of range."""
+    that is not one or names no trial, nothing to write, a string for a tuple
+    of names, an unknown table format, or a scale, resolution or print width
+    out of range."""
     if not isinstance(options.scope, _export.Scope):
         raise TypeError(
             "options.scope is AllTrials(), OneTrial(participant, trial), "
-            f"OneParticipant(participant) or OneText(text); got {options.scope!r}."
+            "OneParticipant(participant), OneText(text) or SomeTrials(trials); "
+            f"got {options.scope!r}."
+        )
+    if options.scope == _export.SomeTrials(()):
+        raise ValueError("options.scope is SomeTrials([]), which names no trial.")
+    if not options.writes_anything():
+        raise ValueError(
+            "The options ask for no figure, settings file, table or annotations: "
+            "the bundle would be empty."
         )
     for name in (
         "screens",
@@ -6609,7 +6652,7 @@ def _bundle_annotations(annotations: object) -> list[dict[str, Any]] | None:
     `write_annotations` reads them, or ``None`` for no ``annotations.json``."""
     if annotations is None:
         return None
-    from .annotations import store_to_records
+    from .dataio.annotations import store_to_records
 
     return store_to_records(_annotation_entries(annotations)[0])
 
@@ -6618,7 +6661,7 @@ def _check_metadata_fields(
     options: ExportOptions, tables: dict[Grain, MetadataTable]
 ) -> None:
     """Refuse a metadata field the options name that its table lacks."""
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     for grain in _metadata.Grain:
         fields = options.metadata_fields_for(grain)
@@ -6658,8 +6701,8 @@ def _bundle_trials(
 ) -> pd.DataFrame:
     """The trial list the app's bundle starts from: every trial any table has,
     in the trial picker's order, with the metadata fields joined on."""
-    from . import metadata as _metadata
-    from .readings import bundle_readings
+    from .dataio import metadata as _metadata
+    from .dataio.readings import bundle_readings
 
     combos = bundle_readings(fixations, words, raw_gaze)
     readings = (
@@ -6687,8 +6730,9 @@ def _bundle_canvas(
     return int(canvas_size[0]), int(canvas_size[1])
 
 
-#: What ``figure_code``'s ``compare_source_options`` takes: B's table paths,
-#: their mappings and the rules deriving columns from their file names, as
+#: What ``figure_code``'s ``compare_source_options`` takes (and the
+#: ``source_options`` of each of its ``compare_extras``): B's table paths, their
+#: mappings and the rules deriving columns from their file names, as
 #: ``source_options`` takes A's.
 _COMPARE_SOURCE_KEYS = (
     "words",
@@ -6701,25 +6745,54 @@ _COMPARE_SOURCE_KEYS = (
 )
 
 
-def _snippet_compare_tables(
-    options: dict[str, Any] | None, dataset: str, *, a_has_raw_gaze: bool
-) -> tuple[str, dict[str, Any]]:
-    """``(dataset, fields)``: B's dataset name and its `ReadingFiles` fields
-    (with ``primary_raw_gaze``, the `Comparison`'s) from ``figure_code``'s
-    ``compare_source_options``.
+def _named_loader(loader: str, options: dict[str, Any], param: str) -> ReadingFiles:
+    """The `ReadingFiles` of a built-in or public dataset, which ``param`` names
+    by ``source`` as ``figure_code`` names A's, with its loader's options."""
+    from .figures.code_snippet import dataset_loaders
 
-    Tables given with no ``dataset`` are a second dataset all the same, named as
+    loaders = dataset_loaders()
+    if not isinstance(loader, str) or loader not in loaders:
+        raise ValueError(
+            f"{param}['source'] must be one of {', '.join(loaders)}; got {loader!r}."
+        )
+    unknown = sorted(set(options) - set(loaders[loader]))
+    if unknown:
+        takes = ", ".join(loaders[loader]) or "no other option"
+        raise ValueError(
+            f"{param} with source={loader!r} takes {takes}; got "
+            f"{', '.join(map(repr, unknown))}."
+        )
+    return ReadingFiles(
+        loader=loader,
+        loader_options=options,
+        # The sample data and the example study have samples of their own.
+        raw_gaze=() if loader in ("demo", "example") else None,
+    )
+
+
+def _snippet_compare_tables(
+    options: Mapping[str, Any] | None,
+    dataset: str,
+    *,
+    letter: str = "B",
+    param: str = "compare_source_options",
+) -> tuple[str, ReadingFiles]:
+    """``(dataset, files)``: the dataset name and `ReadingFiles` of scanpath
+    ``letter`` from ``figure_code``'s ``param``.
+
+    Tables given with no ``dataset`` are another dataset all the same, named as
     ``render --compare-words`` names it. A table left out keeps its placeholder,
-    so a mapping alone still maps it, and a raw-gaze mapping alone loads B's
-    samples from theirs. ``a_has_raw_gaze`` says whether A has samples of its own
-    to load beside B's."""
+    so a mapping alone still maps it, and a raw-gaze mapping alone loads the
+    reading's samples from theirs."""
     options = dict(options or {})
     if not options:
-        return dataset, {}
+        return dataset, ReadingFiles()
+    if (loader := options.pop("source", None)) is not None:
+        return dataset or f"Dataset {letter}", _named_loader(loader, options, param)
     unknown = sorted(set(options) - set(_COMPARE_SOURCE_KEYS))
     if unknown:
         raise ValueError(
-            f"compare_source_options takes {', '.join(_COMPARE_SOURCE_KEYS)}; got "
+            f"{param} takes source or {', '.join(_COMPARE_SOURCE_KEYS)}; got "
             f"{', '.join(map(repr, unknown))}."
         )
 
@@ -6744,11 +6817,117 @@ def _snippet_compare_tables(
         fields["derive"] = tuple(rules)
     if options.get("raw_gaze") or options.get("raw_gaze_schema"):
         fields["samples_only"] = not (fields["words"] or fields["fixations"])
-        fields["raw_gaze"] = paths("raw_gaze")  # () keeps B's placeholder
-        fields["primary_raw_gaze"] = a_has_raw_gaze
-    from .code_snippet import DEFAULT_DATASET_B
+        fields["raw_gaze"] = paths("raw_gaze")  # () keeps the placeholder
+    return dataset or f"Dataset {letter}", ReadingFiles(**fields)
 
-    return dataset or DEFAULT_DATASET_B, fields
+
+#: What each of ``figure_code``'s ``compare_extras`` takes beside its
+#: ``trial``: a `CompareScanpath`'s fields, with the paths its tables are read
+#: from in place of the frames, and a screen size in place of its setup.
+_COMPARE_EXTRA_KEYS = (
+    "trial",
+    "screen",
+    "label",
+    "style",
+    "fix_index_range",
+    "fixation_flags",
+    "dataset",
+    "canvas",
+    "source_options",
+)
+
+
+def _snippet_extra(
+    extra: Mapping[str, Any] | tuple[str, str], position: int
+) -> ComparedReading:
+    """One of ``figure_code``'s ``compare_extras``, C then D by ``position``,
+    as the reading a recipe names."""
+    param = f"compare_extras[{position}]"
+    given = dict(extra) if isinstance(extra, Mapping) else {"trial": extra}
+    unknown = sorted(set(given) - set(_COMPARE_EXTRA_KEYS), key=str)
+    if unknown:
+        raise ValueError(
+            f"{param} takes {', '.join(_COMPARE_EXTRA_KEYS)}; got "
+            f"{', '.join(map(repr, unknown))}."
+        )
+    participant, trial = _trial_pair(given.get("trial"), f"{param}['trial']")
+    slot = position + 2
+    dataset, files = _snippet_compare_tables(
+        given.get("source_options"),
+        str(given.get("dataset") or ""),
+        letter=COMPARE_SIDE_LETTERS[slot],
+        param=f"{param}['source_options']",
+    )
+    canvas = given.get("canvas")
+    if canvas and not dataset:
+        raise ValueError(
+            f"{param}['canvas'] is the screen of a dataset of its own, so it "
+            "needs 'dataset' or 'source_options'."
+        )
+    style = given.get("style")
+    if (flags := given.get("fixation_flags")) is not None:
+        style = {**(style or {}), "fixation_flags": flags}
+    (style,) = parse_all({"styles_extra": (style,)})["styles_extra"]
+    screen, label = given.get("screen"), given.get("label")
+    return ComparedReading(
+        participant=participant,
+        trial=trial,
+        screen=str(screen) if screen else None,
+        dataset=dataset or None,
+        canvas=_snippet_canvas(canvas, files),
+        window=_requested_window(given.get("fix_index_range")),
+        slot=slot,
+        label=str(label) if label else None,
+        style=style,
+        files=files,
+    )
+
+
+def _snippet_canvas(
+    canvas: tuple[int, int] | None, files: ReadingFiles
+) -> tuple[int, int] | None:
+    """The screen of a reading of another dataset: the one given, else the one
+    its dataset was recorded on, when ``figure_code`` names it by ``source``."""
+    from .figures.code_snippet import source_canvas
+
+    canvas = canvas or source_canvas(files.loader)
+    return (int(canvas[0]), int(canvas[1])) if canvas else None
+
+
+def _only_needed_samples(files: ReadingFiles) -> ReadingFiles:
+    """``files`` without samples that lie beside words or fixations, which a
+    figure draws only when asked to."""
+    return files if files.samples_only else replace(files, raw_gaze=None)
+
+
+def _a_draws_samples(
+    source: str,
+    source_options: Mapping[str, Any] | None,
+    others: Iterable[ReadingFiles],
+    *,
+    only_needed: bool,
+) -> bool:
+    """Whether a comparison's raw-gaze layer loads A's samples too.
+
+    Another dataset's samples alone do not say that A has any, and with
+    ``only_needed`` A's are drawn only when they are all it has."""
+    if only_needed:
+        return source == "raw_gaze"
+    return (
+        source in ("demo", "example")
+        or bool((source_options or {}).get("raw_gaze"))
+        or all(files.raw_gaze is None for files in others)
+    )
+
+
+def _snippet_extras(
+    extras: Sequence[Mapping[str, Any] | tuple[str, str]],
+) -> tuple[ComparedReading, ...]:
+    """``figure_code``'s ``compare_extras`` as the readings C and D."""
+    most = MAX_COMPARE_SCANPATHS - 2
+    if len(extras) > most:
+        raise ValueError(f"compare_extras takes at most {most}; got {len(extras)}.")
+    return tuple(_snippet_extra(extra, i) for i, extra in enumerate(extras))
 
 
 def figure_code(
@@ -6767,6 +6946,7 @@ def figure_code(
     compare_canvas: tuple[int, int] | None = None,
     compare_labels: tuple[str, str] | None = None,
     compare_source_options: dict[str, Any] | None = None,
+    compare_extras: Sequence[Mapping[str, Any] | tuple[str, str]] = (),
     canvas_size: tuple[int, int] | None = None,
     base_font_size: int = 16,
     font_family: str | None = None,
@@ -6833,8 +7013,23 @@ def figure_code(
             ``"word_schema"`` / ``"fix_schema"`` / ``"raw_gaze_schema"`` mappings
             (``--compare-word-schema`` and its siblings), and ``"derive"``, the
             rules that make columns from B's file names (``derive=`` in its
-            loads, ``--compare-derive``). Without ``compare_dataset``, B is named
-            ``"Dataset B"``, as ``render`` names it.
+            loads, ``--compare-derive``). For a built-in or public dataset, give
+            ``"source"`` and its loader's options instead, as for A
+            (``{"source": "potec", "root": …}``); the command still reads B from
+            tables, so it keeps the placeholders. Without ``compare_dataset``, B is
+            named ``"Dataset B"``, as ``render`` names it.
+        compare_extras: Scanpaths C and D (at most two), drawn or co-animated after B
+            (``extra_scanpaths=``, ``--compare-extra``). Each is a ``(participant,
+            trial)`` pair, or a dict with that pair under ``"trial"`` and any of
+            ``"screen"``, ``"label"``, ``"style"``, ``"fix_index_range"`` and
+            ``"fixation_flags"``, as
+            [`CompareScanpath`][scanpath_studio.api.CompareScanpath] takes them. For
+            one of another dataset, ``"dataset"`` names it, ``"canvas"`` is its screen
+            and ``"source_options"`` says how its tables load, as ``compare_dataset``,
+            ``compare_canvas`` and ``compare_source_options`` do for B (repeat B's to
+            take C from B's dataset). A comparison draws one recorded as raw gaze
+            alone unless ``show_raw_gaze=False``; other samples need
+            ``show_raw_gaze=True``.
         canvas_size: The monitor size. Defaults to the screen ``render`` assumes for the
             source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the
             same figure.
@@ -6870,8 +7065,9 @@ def figure_code(
             ``render --print-code`` writes to stderr say it.
 
     Raises:
-        ValueError: An unknown ``flavor``, or a key ``compare_source_options`` does
-            not take.
+        ValueError: An unknown ``flavor``, a key ``compare_source_options`` or one of
+            ``compare_extras`` does not take, or ``compare_extras`` for a figure that
+            draws no B.
         TypeError: An option the builder does not take.
 
     Examples:
@@ -6886,7 +7082,7 @@ def figure_code(
         )
         ```
     """
-    from . import code_snippet as _snippet
+    from .figures import code_snippet as _snippet
 
     if flavor not in ("python", "cli", "both"):
         raise ValueError(f"flavor must be 'python', 'cli' or 'both', got {flavor!r}.")
@@ -6895,18 +7091,32 @@ def figure_code(
         set(figure_options(kind)) | {"palette"},
         "figure_code",
     )
-    compare_dataset, compare_tables = _snippet_compare_tables(
-        compare_source_options,
-        compare_dataset,
-        a_has_raw_gaze=source in ("demo", "example")
-        or bool((source_options or {}).get("raw_gaze")),
+    compare_dataset, files_b = _snippet_compare_tables(
+        compare_source_options, compare_dataset
     )
+    extras = _snippet_extras(compare_extras)
+    # `compare_scanpaths` draws the samples of a C or D that has nothing else,
+    # unless told not to.
+    draws_extra_samples = (
+        kind == "comparison"
+        and "show_raw_gaze" not in figure_overrides
+        and any(extra.files.samples_only for extra in extras)
+    )
+    if draws_extra_samples:
+        figure_overrides["show_raw_gaze"] = True
+        files_b, *files_extra = map(
+            _only_needed_samples, (files_b, *(extra.files for extra in extras))
+        )
+        extras = tuple(
+            replace(extra, files=files)
+            for extra, files in zip(extras, files_extra, strict=True)
+        )
+    palette = figure_overrides.get("palette")
     if canvas_size is None:
         # `render` snaps these sources to their recorded screen while
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
         canvas_size = _snippet.source_canvas(source)
-    primary_raw_gaze = compare_tables.pop("primary_raw_gaze", True)
     target = (
         _snippet.Comparison(
             b=ComparedReading(
@@ -6914,13 +7124,12 @@ def figure_code(
                 trial=str(compare[1]) if compare is not None else "",
                 screen=None if compare_screen is None else str(compare_screen),
                 dataset=str(compare_dataset) or None,
-                canvas=(
-                    (int(compare_canvas[0]), int(compare_canvas[1]))
-                    if compare_canvas and compare_dataset
-                    else None
-                ),
-                files=ReadingFiles(**compare_tables),
+                canvas=_snippet_canvas(compare_canvas, files_b)
+                if compare_dataset
+                else None,
+                files=files_b,
             ),
+            extras=extras,
             layout=compare_layout,
             compare_stimulus=compare_stimulus,
             labels=(
@@ -6928,7 +7137,13 @@ def figure_code(
                 if compare_labels
                 else None
             ),
-            primary_raw_gaze=primary_raw_gaze,
+            primary_raw_gaze=_a_draws_samples(
+                source,
+                source_options,
+                (files_b, *(extra.files for extra in extras)),
+                only_needed=draws_extra_samples,
+            ),
+            palette=resolve_palette(palette) if extras and palette else None,
         )
         if compare is not None or kind == "comparison"
         else None
@@ -6936,6 +7151,11 @@ def figure_code(
     mode = Mode.from_builder(
         kind, second_reading=target is not None and bool(target.b.trial)
     )
+    if extras and not mode.compares:
+        raise ValueError(
+            "compare_extras adds scanpaths C and D after B, so it needs "
+            'kind="comparison", or kind="animation" with B in compare=.'
+        )
     settings = figure_options(mode.builder) | expand_palette(
         figure_overrides, comparing=mode.compares
     )
@@ -6989,6 +7209,130 @@ def figure_code(
     return f"{code.python}\n\n{cli}{notes}"
 
 
+def bundle_code(
+    *,
+    source: str = "demo",
+    source_options: dict[str, Any] | None = None,
+    options: ExportOptions | None = None,
+    canvas_size: tuple[int, int] | None = None,
+    base_font_size: int = 16,
+    font_family: str | None = None,
+    metadata: Mapping[str, str | Path] | None = None,
+    annotations: str | Path | None = None,
+    illustration: bool = False,
+    illustration_label: str = "auto",
+    flavor: str = "python",
+    explicit: bool = False,
+    output: str = "scanpath_export.zip",
+    **figure_overrides: Any,  # noqa: ANN401 — figure options take values of many types
+) -> str:
+    """Write the API or CLI code that exports many trials' figures.
+
+    The headless form of **Code for this bundle** in the app's
+    :material/file_export: **Export** → **Export bundle**, and
+    [`figure_code`][scanpath_studio.api.figure_code] for more than one figure. It
+    returns the code of an [`export_bundle`][scanpath_studio.api.export_bundle]
+    call, or of the ``scanpath-studio export`` command, with the choices that
+    differ from the defaults.
+
+    Args:
+        source: How the data is loaded, as
+            [`figure_code`][scanpath_studio.api.figure_code] takes it.
+        source_options: That loader's arguments, likewise.
+        options: What goes in the bundle, as ``export_bundle`` takes it.
+        canvas_size: As ``export_bundle`` takes it.
+        base_font_size: As ``export_bundle`` takes it.
+        font_family: As ``export_bundle`` takes it.
+        metadata: The metadata tables' files, by kind: ``{"participant": path,
+            "trial": path, "text": path}``.
+        annotations: The annotations file, as ``export_bundle`` takes it.
+        illustration: As ``export_bundle`` takes it.
+        illustration_label: As ``export_bundle`` takes it.
+        flavor: ``"python"``, ``"cli"``, or ``"both"`` (separated by a blank line).
+        explicit: Write every option at its current value, not only the ones that
+            differ from the defaults.
+        output: The ZIP the code writes.
+        **figure_overrides: The figure options, as ``export_bundle`` takes them.
+            ``show_raw_gaze=True`` loads and draws the raw gaze, as it does
+            unasked for ``source="raw_gaze"``.
+
+    Returns:
+        The code. What it can't name or do follows as ``# Note:`` comments.
+
+    Raises:
+        TypeError: An option ``export_bundle`` does not take.
+        ValueError: An unknown ``flavor`` or kind of metadata, or ``options``
+            that ``export_bundle`` refuses.
+
+    Examples:
+        ```python
+        print(
+            sps.bundle_code(
+                options=sps.ExportOptions(scope=sps.OneParticipant("l7_183")),
+                show_heatmap=True,
+            )
+        )
+        ```
+    """
+    from .dataio.metadata import Grain
+    from .figures import bundle_snippet as _bundle
+    from .figures import code_snippet as _snippet
+
+    if flavor not in ("python", "cli", "both"):
+        raise ValueError(f"flavor must be 'python', 'cli' or 'both', got {flavor!r}.")
+    if options is None:
+        options = ExportOptions(include_annotations=annotations is not None)
+    _check_bundle_option_values(options)
+    figure_overrides = _bundle_figure_overrides(
+        figure_overrides, illustration=illustration
+    )
+    _label_mode(illustration_label)
+    files = metadata or {}
+    if unknown := sorted(set(files) - {str(grain) for grain in Grain}):
+        raise ValueError(
+            f"metadata takes {', '.join(Grain)}; got {', '.join(unknown)}."
+        )
+    for grain in Grain:
+        if options.metadata_fields_for(grain) and grain not in files:
+            raise ValueError(
+                f"The options pick {grain} metadata fields, but no {grain} "
+                "metadata table was given."
+            )
+    if source == _snippet.SOURCE_RAW_GAZE:
+        figure_overrides.setdefault("show_raw_gaze", True)
+    code = _bundle.bundle_code(
+        _snippet.SnippetSource(
+            kind=source, label=source, options=dict(source_options or {})
+        ),
+        _snippet.ViewRequest(
+            settings=figure_options("static") | expand_palette(figure_overrides),
+            canvas=canvas_size,
+            base_font_size=base_font_size,
+            font_family=font_family or "",
+            font_named=font_family is not None,
+            illustration_label=illustration_label,
+        ),
+        options,
+        _bundle.BundleFiles(
+            metadata={
+                grain: _bundle.MetadataFile((str(files[grain]),))
+                for grain in Grain
+                if grain in files
+            },
+            annotations=None if annotations is None else str(annotations),
+        ),
+        explicit=explicit,
+        output=output,
+    )
+    notes = "".join(f"\n# Note: {note}" for note in code.caveats)
+    cli = code.cli
+    if code.cli_unsupported:
+        cli += "\n# No `export` flag for: " + ", ".join(code.cli_unsupported)
+    parts = {"python": [code.python], "cli": [cli.lstrip()]}
+    blocks = parts.get(flavor) or [*parts["python"], *parts["cli"]]
+    return "\n\n".join(blocks) + notes
+
+
 def cache_status() -> dict[str, Any]:
     """Describe the recovery cache a local run keeps, without launching the app.
 
@@ -7013,7 +7357,7 @@ def cache_status() -> dict[str, Any]:
         The status, as a dict with the keys above. Delete the cache with
             [`clear_cache`][scanpath_studio.api.clear_cache].
     """
-    from .persistence import cache_status as _cache_status
+    from .dataio.persistence import cache_status as _cache_status
 
     return _cache_status(url="http://localhost")
 
@@ -7030,7 +7374,7 @@ def clear_cache() -> dict[str, Any]:
         The cache's status afterwards, as
             [`cache_status`][scanpath_studio.api.cache_status] gives it.
     """
-    from .persistence import clear_local_state
+    from .dataio.persistence import clear_local_state
 
     clear_local_state()
     return cache_status()
@@ -7162,7 +7506,7 @@ def add_dataset(
         that is already open right away: changes made in it after the dataset was
         added are not saved, as when two tabs change the same saved work.
     """
-    from . import persistence as _persistence
+    from .dataio import persistence as _persistence
 
     _check_add_arguments(
         (words, fixations, raw_gaze), canvas_size=canvas_size, setup=setup
@@ -7328,7 +7672,7 @@ def _check_add_arguments(
     setup: SetupSnapshot | None,
 ) -> None:
     """Refuse what ``add_dataset`` cannot save, before reading any table."""
-    from . import persistence as _persistence
+    from .dataio import persistence as _persistence
 
     if not _persistence.persistence_enabled("http://localhost"):
         raise RuntimeError(
@@ -7450,7 +7794,7 @@ def _trial_metadata_payload(
     trial_metadata: TrialMetadata | pd.DataFrame | bool | None,
 ) -> dict[str, Any] | None:
     """``trial_metadata`` as the payload the app saves a trial table under."""
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     if trial_metadata is None:
         return None
@@ -7520,7 +7864,7 @@ def add_eyelink_dataset(
             has no raw gaze in the study, or as ``add_dataset`` raises.
         FileNotFoundError: ``study_dir`` is not a study folder.
     """
-    from . import eyelink as _eyelink
+    from .dataio import eyelink as _eyelink
 
     _eyelink.require_enabled("add_eyelink_dataset")
     study_dir = Path(study_dir).resolve()
@@ -7615,7 +7959,7 @@ def remove_dataset(name: str, *, missing_ok: bool = False) -> bool:
         sps.remove_dataset("Pilot 3")
         ```
     """
-    from . import persistence as _persistence
+    from .dataio import persistence as _persistence
 
     if not _persistence.persistence_enabled("http://localhost"):
         raise RuntimeError(
@@ -7659,7 +8003,7 @@ def _annotation_entries(annotations: object) -> tuple[dict[Any, Any], tuple[str,
     """What ``write_annotations`` was given, as `annotations.frame_entries` /
     `record_entries` read it, and the `annotations.PARTS` it speaks for: a
     table one of them, a file's records all."""
-    import scanpath_studio.annotations as _annotations
+    import scanpath_studio.dataio.annotations as _annotations
 
     def table_entries(
         table: pd.DataFrame,
@@ -7691,14 +8035,14 @@ def _builtin_frames(token: str) -> tuple[pd.DataFrame, pd.DataFrame] | None:
     on first use) and the synthetic trial's. A public corpus is not loaded (it
     may not be downloaded, and is large), and a hand-drawn sample's readings
     are whatever the app's editor made of it, so those give ``None``."""
-    from .constants import DEMO_CHOICE, EXAMPLE_CHOICE, SYNTHETIC_CHOICE
+    from .shared.constants import DEMO_CHOICE, EXAMPLE_CHOICE, SYNTHETIC_CHOICE
 
     if token == DEMO_CHOICE:
         words, fixations = load_sample_data(names=NAMES_CANONICAL)
     elif token == EXAMPLE_CHOICE:
         words, fixations = load_example_data(names=NAMES_CANONICAL)
     elif token == SYNTHETIC_CHOICE:
-        from .synthetic import load_synthetic_data
+        from .dataio.synthetic import load_synthetic_data
 
         words, fixations = load_scanpath_data(
             *load_synthetic_data(), names=NAMES_CANONICAL
@@ -7757,8 +8101,8 @@ def read_annotations(dataset: str, table: str = "trials") -> pd.DataFrame:
         to_check = fixations[fixations["flagged"]]
         ```
     """
-    from . import persistence as _persistence
-    from .annotations import PARTS, TRIALS, store_to_frame
+    from .dataio import persistence as _persistence
+    from .dataio.annotations import PARTS, TRIALS, store_to_frame
 
     if table not in PARTS:
         raise ValueError(f"table must be one of {', '.join(PARTS)}, not {table!r}.")
@@ -7818,7 +8162,8 @@ def write_annotations(
             [`read_annotations`][scanpath_studio.api.read_annotations] returns.
             Rows on the same reading or item add their tags together. Or the app's
             exported ``annotations.json``: its records, the parsed file, or the
-            path to it, where two records on one reading must agree. A path
+            path to it, where two records on one reading must agree and
+            ``favorite`` can stand for the file's ``star``. A path
             ending in ``.csv`` is read as a table.
         mode: ``"merge"`` (the default) or ``"replace"``.
 
@@ -7856,7 +8201,7 @@ def write_annotations(
         print(result.written, "readings tagged;", len(result.unknown), "not found")
         ```
     """
-    from . import persistence as _persistence
+    from .dataio import persistence as _persistence
 
     if mode not in ("merge", "replace"):
         raise ValueError(f"mode must be 'merge' or 'replace', not {mode!r}.")
@@ -8031,7 +8376,7 @@ def app_link(
             and the replay's ``anim_grid_step_ms``, ``anim_max_frames``,
             ``grow_fixations``, ``fade_fixations``, ``grow_start``,
             ``fade_opacity``, ``trail_fixations``, ``trail_length``,
-            ``playback_speed`` and ``autoplay``. ``None`` leaves the app's own
+            ``estimate_onsets``, ``fixation_gap_ms``, ``playback_speed`` and ``autoplay``. ``None`` leaves the app's own
             value, except where it is a choice of its own (``heatmap_metric``
             counts fixations, ``fixation_flags`` turns them off). A link carries
             no file, so ``background_image`` and its size and origin are
@@ -8056,9 +8401,9 @@ def app_link(
         import webbrowser; webbrowser.open(url)
         ```
     """
-    from . import persistence as _persistence
-    from .view_links import LinkSource, link_query, local_url, reading_id
-    from .view_request import ViewRequest
+    from .dataio import persistence as _persistence
+    from .figures.view_links import LinkSource, link_query, local_url, reading_id
+    from .figures.view_request import ViewRequest
 
     options = (
         {**ILLUSTRATION_PRESET, **figure_options}
@@ -8138,7 +8483,7 @@ def version_info() -> BuildInfo:
     Returns:
         The build, as a `BuildInfo`. Its ``describe()`` says it in a sentence.
     """
-    from .build_info import build_info
+    from .shared.build_info import build_info
 
     return build_info()
 
@@ -8166,7 +8511,7 @@ def check_for_updates(timeout: float = 5.0) -> UpdateCheck:
     Returns:
         The answer, as an `UpdateCheck`.
     """
-    from .updates import check_for_updates as _check
+    from .shared.updates import check_for_updates as _check
 
     return _check(timeout)
 
@@ -8197,6 +8542,6 @@ def cite(format: str = "bibtex", corpus: str | None = None) -> str:
     Raises:
         ValueError: For an unknown ``format`` or ``corpus``.
     """
-    from .citation import cite as _cite
+    from .shared.citation import cite as _cite
 
     return _cite(format, corpus)

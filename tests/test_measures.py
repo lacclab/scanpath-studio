@@ -1,4 +1,4 @@
-"""Tests for scanpath_studio.measures."""
+"""Tests for scanpath_studio.analysis.measures."""
 
 from __future__ import annotations
 
@@ -6,14 +6,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.measures import (
+from scanpath_studio.analysis.measures import (
     assign_fixation_lines,
     assign_fixations_to_words,
     classify_saccades,
     compute_per_word_measures,
     enrich_fixations,
 )
+from scanpath_studio.dataio.data_fields import TableKind
 
 
 @pytest.fixture
@@ -72,7 +72,7 @@ class TestAssignFixationsToWords:
         where the mapped id could not be used, or whose flag is blank, is
         placed from the boxes, also after a trial with no words. A given id
         is kept, flagged or not."""
-        from scanpath_studio.data import FIX_WORD_ID_MAPPED
+        from scanpath_studio.dataio.data import FIX_WORD_ID_MAPPED
 
         fix = _make_fixations(
             [
@@ -401,7 +401,7 @@ class TestEyeLinkAmplitudesStayInDegrees:
     ``saccade_amplitude``."""
 
     def test_normalization_gives_each_source_column_its_own_name(self):
-        from scanpath_studio import data as data_mod
+        from scanpath_studio.dataio import data as data_mod
         from tests.conftest import infer_fix_schema
 
         raw = pd.DataFrame(
@@ -471,7 +471,7 @@ class TestWithinWordLetterScale:
         )
 
     def test_the_advance_is_constant_across_word_lengths(self):
-        from scanpath_studio.measures import word_char_advance
+        from scanpath_studio.analysis.measures import word_char_advance
 
         layout = self._tiling_layout(advance=20.0)
         assert word_char_advance(layout) == pytest.approx([20.0, 20.0, 20.0])
@@ -480,7 +480,7 @@ class TestWithinWordLetterScale:
         """The correction is conditional — a layout with real gaps between the
         boxes is already glyph-tight, and dividing by ``n + 1`` there would
         introduce the very error this fixes."""
-        from scanpath_studio.measures import word_char_advance
+        from scanpath_studio.analysis.measures import word_char_advance
 
         # 80px boxes at 100px pitch: 20px gaps, so no trailing padding.
         assert word_char_advance(four_word_layout) == pytest.approx(
@@ -538,7 +538,7 @@ class TestWithinWordLetterScale:
         `aggregation.landing_positions`, which measures across the glyph run on
         both sides.
         """
-        from scanpath_studio import aggregation
+        from scanpath_studio.analysis import aggregation
 
         advance = 20.0
         layout = self._tiling_layout(advance)
@@ -559,7 +559,7 @@ class TestWithinWordLetterScale:
     def test_the_landing_fraction_agrees_with_the_letter_position(self):
         """``aggregation.landing_positions`` and ``initial_landing_position`` are
         the same quantity in different units, so they must agree."""
-        from scanpath_studio import aggregation
+        from scanpath_studio.analysis import aggregation
 
         advance = 20.0
         layout = self._tiling_layout(advance)
@@ -720,7 +720,7 @@ def test_partial_duration_is_unknown_not_a_shorter_total(four_word_layout):
 
 
 def test_assignment_across_public_frames(four_word_layout):
-    from scanpath_studio.data import FIX_WORD_ID_MAPPED, shareable_frame
+    from scanpath_studio.dataio.data import FIX_WORD_ID_MAPPED, shareable_frame
 
     fix = _make_fixations([(140, 70, 10, 0)]).assign(word_id=np.nan)
     for supplied in (True, False):
@@ -731,7 +731,7 @@ def test_assignment_across_public_frames(four_word_layout):
 
 
 def test_endpoint_distance_and_reported_amplitude_have_distinct_origins():
-    from scanpath_studio.data import PLACED_COORDINATES
+    from scanpath_studio.dataio.data import PLACED_COORDINATES
 
     fix = _make_fixations(
         [(0, 0, 30, 0), (3, 4, 30, 50), (8, 4, 30, 100), (12, 4, 30, 150)]

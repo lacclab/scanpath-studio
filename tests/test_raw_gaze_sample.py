@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.update_sample_data import (
+from scanpath_studio.dataio.update_sample_data import (
     DEFAULT_OUTPUT_DIR,
     extract_raw_gaze,
     without_lost_pupil,

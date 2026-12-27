@@ -17,18 +17,18 @@ from unittest import mock
 import pandas as pd
 import pytest
 
-from scanpath_studio import controls, dialogs, trial_filters_ui, uploads
-from scanpath_studio import menu as menu_mod
-from scanpath_studio.constants import (
+from scanpath_studio.dataio.data import read_sample_raw_gaze
+from scanpath_studio.shared.constants import (
     DATASET_NAME_MAX_CHARS,
     DEMO_CHOICE,
     ONESTOP_REGIME_CHOICES,
     POTEC_CHOICE,
 )
-from scanpath_studio.data import read_sample_raw_gaze
-from scanpath_studio.icons import ICONS
-from scanpath_studio.session_keys import CorpusSection
-from scanpath_studio.wizard import _SCREEN_KNOW, _SETUP_MODE_KEYS
+from scanpath_studio.shared.icons import ICONS
+from scanpath_studio.shared.session_keys import CorpusSection
+from scanpath_studio.ui import controls, dialogs, trial_filters_ui, uploads
+from scanpath_studio.ui import menu as menu_mod
+from scanpath_studio.ui.wizard import _SCREEN_KNOW, _SETUP_MODE_KEYS
 from tests.conftest import (
     APP_SCRIPT,
     SUBTAB_COMPARISONS,
@@ -58,7 +58,7 @@ SYNTHETIC_SOURCE = "Synthetic test trial"
 
 def edit_row_key(token: str) -> str:
     """The ✏️ Edit button on ``token``'s row of 📂 Available datasets."""
-    from scanpath_studio.app import _dataset_row_slug
+    from scanpath_studio.ui.app import _dataset_row_slug
 
     return f"dataset_row_edit_{_dataset_row_slug(token)}"
 
@@ -122,7 +122,7 @@ class TestAppLaunches:
         `st.logo` writes into Streamlit's header strip, which `AppTest` does not
         expose (it has no `.logo`), so the element itself is browser-verified.
         """
-        from scanpath_studio import app as app_mod
+        from scanpath_studio.ui import app as app_mod
 
         assert app_mod.LOGO_PATH.is_file(), (
             f"the wordmark must live inside the package (looked in "
@@ -171,7 +171,7 @@ class TestAppLaunches:
         Its blocks live where each is used — Debug in ❓ Help, the recovery
         status on the Data page, the settings file in Share → File.
         """
-        from scanpath_studio import menu
+        from scanpath_studio.ui import menu
 
         assert not hasattr(menu, "_ACTION_PAGES")
         at = _make_apptest()
@@ -189,7 +189,7 @@ class TestAppLaunches:
         render. With `key=DEBUG_STATE_KEY`, dismissing the modal would turn
         debug mode back off.
         """
-        from scanpath_studio.debug_log import DEBUG_STATE_KEY
+        from scanpath_studio.ui.debug_log import DEBUG_STATE_KEY
 
         at = _make_apptest()
         at.session_state[DEBUG_STATE_KEY] = True
@@ -314,7 +314,7 @@ class TestAppLaunches:
         )
         # The keys a trial change's loading card listens on (the page's own
         # script, `trial_loading.js`, configured by `loading.trial_loading_config`).
-        from scanpath_studio import loading
+        from scanpath_studio.ui import loading
 
         assert {"single_prev_trial", "single_next_trial"} <= set(
             loading.TRIAL_STEP_KEYS
@@ -527,7 +527,8 @@ class TestSingleReportDatasets:
     def _run_with_demo_override(self, monkeypatch, make_frames):
         import pandas as pd
 
-        from scanpath_studio import data, data_source
+        from scanpath_studio.dataio import data
+        from scanpath_studio.ui import data_source
 
         words_raw, fix_raw = data.load_sample_data()
         words_raw = words_raw[words_raw["participant_id"] == "l37_273"]
@@ -562,15 +563,15 @@ class TestLazySubtabs:
     """
 
     def test_closed_subtabs_do_not_run_their_bodies(self, monkeypatch):
-        import scanpath_studio.app
-        from scanpath_studio import comparisons_tab
-        from scanpath_studio import tabs as tabs_module
+        import scanpath_studio.ui.app
+        from scanpath_studio.ui import comparisons_tab
+        from scanpath_studio.ui import tabs as tabs_module
 
         ran: list[str] = []
         for module, name in (
             (comparisons_tab, "render_multiple_comparison_tab"),
             (comparisons_tab, "render_alignment_comparison_tab"),
-            (scanpath_studio.app, "render_data_tables"),
+            (scanpath_studio.ui.app, "render_data_tables"),
             (tabs_module, "_render_view_export"),
         ):
             real = getattr(module, name)
@@ -652,7 +653,7 @@ class TestDataInspectionTab:
         # Top-level navigation is Streamlit's own top nav — `st.navigation(
         # position="top")` — not a radio. `main_nav` is the mirror every other
         # reader (the tour, persistence) consults.
-        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
+        from scanpath_studio.shared.constants import VIEW_CORPUS, VIEW_SCANPATH
 
         at = _make_apptest(synthetic=True)
         at.run(timeout=60)
@@ -683,8 +684,8 @@ class TestDataInspectionTab:
         and the nav would bounce straight back. The reconciler compares against
         what it last mirrored itself; this pins it.
         """
-        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
-        from scanpath_studio.menu import _MIRROR_KEY, _NAV_PAGES, render_nav
+        from scanpath_studio.shared.constants import VIEW_CORPUS, VIEW_SCANPATH
+        from scanpath_studio.ui.menu import _MIRROR_KEY, _NAV_PAGES, render_nav
 
         class _FakePage:
             def __init__(self, title):
@@ -723,12 +724,12 @@ class TestDataInspectionTab:
         (`_HELP_PAGES`), which are actions rather than views — nothing
         navigates to one and stays.
         """
-        from scanpath_studio.constants import (
+        from scanpath_studio.shared.constants import (
             VIEW_CORPUS,
             VIEW_DATA,
             VIEW_SCANPATH,
         )
-        from scanpath_studio.menu import _HELP_PAGES, _NAV_PAGES
+        from scanpath_studio.ui.menu import _HELP_PAGES, _NAV_PAGES
 
         assert list(_NAV_PAGES) == [
             VIEW_SCANPATH,
@@ -778,7 +779,7 @@ class TestLeavingTheWizard:
         widget `persist_state` cannot save) would lose its files before the
         question could be asked. The nav highlight is therefore allowed to sit on
         the view the user clicked while the page under it asks."""
-        from scanpath_studio.constants import VIEW_SCANPATH
+        from scanpath_studio.shared.constants import VIEW_SCANPATH
 
         at = self._in_wizard()
         at.session_state["main_nav"] = VIEW_SCANPATH
@@ -826,7 +827,7 @@ class TestLeavingTheWizard:
         # A *different* view is a new question. Which view the stay recorded
         # depends on whether AppTest remembers the page a run finished on
         # (Corpus Analysis) or not (Scanpath), so ask from the other of the two.
-        from scanpath_studio.constants import WIZARD_STAY_KEY
+        from scanpath_studio.shared.constants import WIZARD_STAY_KEY
 
         stayed = at.session_state[WIZARD_STAY_KEY]
         other = "Scanpath" if "Corpus" in str(stayed) else "Corpus Analysis"
@@ -901,7 +902,7 @@ class TestDatasetTable:
         import pandas as pd
 
         from scanpath_studio import api
-        from scanpath_studio.data import load_sample_data
+        from scanpath_studio.dataio.data import load_sample_data
 
         words, fixations = api.load_scanpath_data(
             *load_sample_data(), names="canonical"
@@ -927,7 +928,7 @@ class TestDatasetTable:
         """The table's rows, by value — `app.DATASET_TABLE_ROWS_KEY`'s records."""
         import pandas as pd
 
-        from scanpath_studio.app import DATASET_TABLE_ROWS_KEY
+        from scanpath_studio.ui.app import DATASET_TABLE_ROWS_KEY
 
         records = at.session_state[DATASET_TABLE_ROWS_KEY]
         assert records, "dataset table not rendered on the Data page"
@@ -942,7 +943,7 @@ class TestDatasetTable:
 
     @staticmethod
     def _slug(token):
-        from scanpath_studio.app import _dataset_row_slug
+        from scanpath_studio.ui.app import _dataset_row_slug
 
         return _dataset_row_slug(token)
 
@@ -951,7 +952,10 @@ class TestDatasetTable:
         return edit_row_key(token)
 
     def test_editing_a_library_row_opens_a_focused_editor(self):
-        from scanpath_studio.constants import DATA_EDITOR_KEY, DATASET_EDITOR_OPEN_KEY
+        from scanpath_studio.shared.constants import (
+            DATA_EDITOR_KEY,
+            DATASET_EDITOR_OPEN_KEY,
+        )
 
         at = self._at()
         self._click(at, self._edit(self.NAME))
@@ -962,7 +966,10 @@ class TestDatasetTable:
         assert not any(getattr(w, "key", None) == "data_identity" for w in at.main)
 
     def test_opening_another_row_closes_an_untouched_editor(self):
-        from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY, DEMO_CHOICE
+        from scanpath_studio.shared.constants import (
+            DATASET_EDITOR_OPEN_KEY,
+            DEMO_CHOICE,
+        )
 
         at = self._at()
         self._click(at, self._edit(self.NAME))
@@ -1024,13 +1031,13 @@ class TestDatasetTable:
         assert "add_data_btn" in keys
         assert "data_open_public_dataset_btn" in keys
         # Marked Beta, with as many corpora as the library has rows.
-        from scanpath_studio.dataset_registry import public_catalogue
+        from scanpath_studio.ui.dataset_registry import public_catalogue
 
         corpora = f"{len(public_catalogue())} corpora so far"
         assert any(corpora in caption.value for caption in at.caption)
 
     def test_no_cell_ever_reads_none_or_nan(self):
-        from scanpath_studio.app import DATASET_TABLE_ROWS_KEY
+        from scanpath_studio.ui.app import DATASET_TABLE_ROWS_KEY
 
         at = self._at()
         for record in at.session_state[DATASET_TABLE_ROWS_KEY]:
@@ -1062,7 +1069,7 @@ class TestDatasetTable:
         """On the hosted demo, clicking a public corpus that isn't on the server
         leaves the open dataset alone and says where the corpus does open,
         rather than opening the bundled demo in its place."""
-        from scanpath_studio import potec
+        from scanpath_studio.dataio import potec
 
         monkeypatch.setattr(potec, "potec_present", lambda root: False)
         monkeypatch.setenv("SCANPATH_LOCAL_FS", "0")
@@ -1074,7 +1081,7 @@ class TestDatasetTable:
         assert any("desktop app" in str(m.value) for m in at.markdown)
 
     def test_a_local_install_still_opens_a_corpus_it_can_download(self, monkeypatch):
-        from scanpath_studio import potec
+        from scanpath_studio.dataio import potec
 
         monkeypatch.setattr(potec, "potec_present", lambda root: False)
         at = self._at()
@@ -1085,7 +1092,7 @@ class TestDatasetTable:
 
     def test_a_sorted_table_opens_the_row_that_was_clicked(self):
         """The row controls are keyed by dataset, so a sort cannot shift them."""
-        from scanpath_studio.app import _DATASET_TABLE_SORT_KEY
+        from scanpath_studio.ui.app import _DATASET_TABLE_SORT_KEY
 
         at = self._at()
         self._click(at, "dataset_sort_participants")
@@ -1101,7 +1108,7 @@ class TestDatasetTable:
     def test_the_remove_confirmation_counts_the_annotations_it_takes(self):
         """It counts the annotations that leave with the upload, rather than
         promising they leave whatever the count."""
-        from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
+        from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
 
         at = self._at()
         rows = at.session_state["_datasets"][self.NAME]["fixations"]
@@ -1123,7 +1130,7 @@ class TestDatasetTable:
         """Renaming is the editor's **Name** field. An upload's editor
         widgets are keyed by its name, so the rename waits for ✅ Save changes —
         and until then it is an unsaved change, which ✕ Cancel asks about."""
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             EDITOR_NAME_FIELD_KEY,
         )
 
@@ -1146,9 +1153,12 @@ class TestDatasetTable:
     def test_a_built_in_datasets_name_is_an_alias_set_by_save(self):
         """Its name and description wait for ✅ Save changes like the rest of
         the edit."""
-        from scanpath_studio.app import DATASET_ALIASES_KEY, _description_field_key
-        from scanpath_studio.constants import DATASET_DESCRIPTIONS_KEY, DEMO_CHOICE
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.shared.constants import (
+            DATASET_DESCRIPTIONS_KEY,
+            DEMO_CHOICE,
+        )
+        from scanpath_studio.ui.app import DATASET_ALIASES_KEY, _description_field_key
+        from scanpath_studio.ui.dataset_editor import (
             EDITOR_NAME_FIELD_KEY,
         )
 
@@ -1194,7 +1204,7 @@ class TestDatasetTable:
         assert self.NAME in at.session_state["_datasets"]
 
     def test_edit_on_its_row_opens_the_editor(self):
-        from scanpath_studio.app import DATASET_EDITOR_OPEN_KEY
+        from scanpath_studio.ui.app import DATASET_EDITOR_OPEN_KEY
 
         at = self._at()
         self._click(at, self._edit(self.NAME))
@@ -1202,7 +1212,7 @@ class TestDatasetTable:
         assert at.session_state[DATASET_EDITOR_OPEN_KEY] is True
         assert at.session_state["data_source_choice"] == self.NAME
         # The description is edited on this screen.
-        from scanpath_studio.app import _description_field_key
+        from scanpath_studio.ui.app import _description_field_key
 
         assert [
             t
@@ -1211,7 +1221,7 @@ class TestDatasetTable:
         ]
 
     def test_edit_on_another_row_opens_that_dataset_and_its_editor(self):
-        from scanpath_studio.app import DATASET_EDITOR_OPEN_KEY, FOCUS_MAPPING_KEY
+        from scanpath_studio.ui.app import DATASET_EDITOR_OPEN_KEY, FOCUS_MAPPING_KEY
 
         at = self._at()
         self._click(at, self._edit(DEMO_CHOICE))
@@ -1223,9 +1233,9 @@ class TestDatasetTable:
     def test_edit_on_another_row_asks_before_leaving_an_unsaved_edit(self):
         """The open editor's *Leave without saving?* comes first; ✕ Leave then
         opens the other dataset with its editor raised."""
-        from scanpath_studio import app as app_mod
-        from scanpath_studio.app import DATASET_EDITOR_OPEN_KEY, FOCUS_MAPPING_KEY
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui import app as app_mod
+        from scanpath_studio.ui.app import DATASET_EDITOR_OPEN_KEY, FOCUS_MAPPING_KEY
+        from scanpath_studio.ui.dataset_editor import (
             EDITOR_NAME_FIELD_KEY,
         )
 
@@ -1262,8 +1272,8 @@ class TestDatasetTable:
         changes, which stores it in the descriptions
         dict the recovery cache persists — not on the upload's entry, whose
         every non-frame field is part of the cache's dataset identity."""
-        from scanpath_studio.app import _description_field_key
-        from scanpath_studio.constants import DATASET_DESCRIPTIONS_KEY
+        from scanpath_studio.shared.constants import DATASET_DESCRIPTIONS_KEY
+        from scanpath_studio.ui.app import _description_field_key
 
         at = self._at()
         self._click(at, self._edit(self.NAME))
@@ -1285,7 +1295,7 @@ class TestDatasetTable:
         """The store is the dataset's own, so the tab lists all of it
         — an entry on a trial the dataset has not loaded is flagged in the
         *In dataset* column, not hidden (it would be out of reach otherwise)."""
-        from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
+        from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
 
         at = self._at()
         rows = at.session_state["_datasets"][self.NAME]["fixations"]
@@ -1318,8 +1328,8 @@ class TestDatasetTable:
         import pandas as pd
 
         from scanpath_studio import api
-        from scanpath_studio.app import DATASET_SEARCH_KEY
-        from scanpath_studio.data import load_sample_data
+        from scanpath_studio.dataio.data import load_sample_data
+        from scanpath_studio.ui.app import DATASET_SEARCH_KEY
 
         at = self._at()
         assert at.text_input(key=editor_key(at, DATASET_SEARCH_KEY))
@@ -1355,7 +1365,7 @@ class TestDatasetTable:
         place, and the table must not count those demo rows as PoTeC's
         *loaded* figures — or remember them. The row keeps its published
         figures, with *Not downloaded* as a state of its own."""
-        from scanpath_studio import potec
+        from scanpath_studio.dataio import potec
 
         monkeypatch.setattr(potec, "potec_present", lambda root: False)
         token = "PoTeC — Potsdam Textbook Corpus"
@@ -1371,7 +1381,7 @@ class TestDatasetTable:
         assert row["Participants"] == 75
 
     def _status_with(self, monkeypatch, *, opened: str, present: bool) -> str:
-        from scanpath_studio import potec
+        from scanpath_studio.dataio import potec
 
         monkeypatch.setattr(potec, "potec_present", lambda root: present)
         at = AppTest.from_file(APP_SCRIPT)
@@ -1386,7 +1396,7 @@ class TestDatasetTable:
     def test_a_missing_corpus_says_so_whether_or_not_it_is_open(self, monkeypatch):
         """Status says whether the corpus' files are there, not where its
         remembered counts came from — the same way whichever dataset is open."""
-        from scanpath_studio.constants import DEMO_CHOICE
+        from scanpath_studio.shared.constants import DEMO_CHOICE
 
         closed = self._status_with(monkeypatch, opened=DEMO_CHOICE, present=False)
         opened = self._status_with(monkeypatch, opened=self.POTEC, present=False)
@@ -1395,7 +1405,7 @@ class TestDatasetTable:
     def test_a_corpus_whose_files_are_here_is_available_before_it_is_opened(
         self, monkeypatch
     ):
-        from scanpath_studio.constants import DEMO_CHOICE
+        from scanpath_studio.shared.constants import DEMO_CHOICE
 
         assert self._status_with(monkeypatch, opened=DEMO_CHOICE, present=True) == (
             "Available"
@@ -1403,7 +1413,7 @@ class TestDatasetTable:
 
     def test_the_open_dataset_says_one_sentence_and_its_home_page(self):
         """An unavailable PoTeC keeps its home page and identifies the demo recordings on display."""
-        from scanpath_studio import potec
+        from scanpath_studio.dataio import potec
 
         token = "PoTeC — Potsdam Textbook Corpus"
         at = AppTest.from_file(APP_SCRIPT)
@@ -1457,7 +1467,7 @@ class TestDatasetRename:
         _session["data_source_choice"] = names[0]
 
     def test_rename_keeps_the_store_and_selection(self, _session):
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         self._store(_session, self.NAME)
         assert wizard.rename_dataset(self.NAME, "Reading study 2026") == (
@@ -1469,7 +1479,7 @@ class TestDatasetRename:
         assert wizard.app.dataset_display_name(self.NAME) == "Reading study 2026"
 
     def test_a_taken_name_is_suffixed(self, _session):
-        from scanpath_studio import wizard
+        from scanpath_studio.ui import wizard
 
         self._store(_session, self.NAME, "Other corpus")
         assert wizard.rename_dataset(self.NAME, "Other corpus") == "Other corpus (2)"
@@ -1481,8 +1491,8 @@ class TestDatasetRename:
 
     def test_the_compare_dataset_follows_the_rename(self, _session):
         """Compare's scanpath B names its corpus by the same string."""
-        from scanpath_studio import wizard
-        from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+        from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
+        from scanpath_studio.ui import wizard
 
         self._store(_session, self.NAME)
         _session[COMPARE_SOURCE_STATE_KEY] = self.NAME
@@ -1493,8 +1503,9 @@ class TestDatasetRename:
     def test_the_description_follows_the_rename_and_leaves_with_the_dataset(
         self, _session
     ):
-        from scanpath_studio import persistence, wizard
-        from scanpath_studio.constants import DATASET_DESCRIPTIONS_KEY
+        from scanpath_studio.dataio import persistence
+        from scanpath_studio.shared.constants import DATASET_DESCRIPTIONS_KEY
+        from scanpath_studio.ui import wizard
 
         self._store(_session, self.NAME)
         _session[DATASET_DESCRIPTIONS_KEY] = {self.NAME: "A pilot."}
@@ -1510,9 +1521,9 @@ class TestDatasetRename:
         """The confirmation says the annotations leave with the upload, and
         they do: all of its own go — and none of another dataset's, even on a
         trial with the same ids."""
-        import scanpath_studio.annotations as annotations_mod
-        from scanpath_studio import wizard
-        from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
+        import scanpath_studio.dataio.annotations as annotations_mod
+        from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
+        from scanpath_studio.ui import wizard
 
         self._store(_session, self.NAME, "Other")
         note = {"star": False, "tags": [], "note": "n"}
@@ -1533,9 +1544,9 @@ class TestDatasetRename:
 
     def test_a_renamed_upload_keeps_its_annotations(self, _session):
         """The store is keyed by the dataset's name, so it moves."""
-        import scanpath_studio.annotations as annotations_mod
-        from scanpath_studio import wizard
-        from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
+        import scanpath_studio.dataio.annotations as annotations_mod
+        from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
+        from scanpath_studio.ui import wizard
 
         self._store(_session, self.NAME, "Other")
         annotations_mod.activate_dataset(_session, self.NAME)
@@ -1552,8 +1563,8 @@ class TestDatasetRename:
     def test_a_built_in_source_label_cannot_be_shadowed(self, _session):
         """A stored dataset named exactly like a built-in source would put a
         duplicate option in the picker and hijack that source's load branch."""
-        from scanpath_studio import wizard
-        from scanpath_studio.constants import DEMO_CHOICE
+        from scanpath_studio.shared.constants import DEMO_CHOICE
+        from scanpath_studio.ui import wizard
 
         self._store(_session, self.NAME)
         wizard.rename_dataset(self.NAME, DEMO_CHOICE)
@@ -1564,7 +1575,8 @@ class TestDatasetRename:
     def test_every_built_in_source_label_is_reserved(self, _session):
         """Derived from the picker's own tokens and the corpus registry, not a
         hand list: a new built-in must not be nameable by an upload either."""
-        from scanpath_studio import app, constants, dataset_registry, wizard
+        from scanpath_studio.shared import constants
+        from scanpath_studio.ui import app, dataset_registry, wizard
 
         choices = {
             value
@@ -1578,8 +1590,8 @@ class TestDatasetRename:
 
     def test_a_name_holding_another_datasets_annotations_is_taken(self, _session):
         """A stale store under a name must never be inherited."""
-        import scanpath_studio.annotations as annotations_mod
-        from scanpath_studio import wizard
+        import scanpath_studio.dataio.annotations as annotations_mod
+        from scanpath_studio.ui import wizard
 
         _session[annotations_mod.DATASET_STORE_KEY] = {
             "Pilot": {("p1", "t1"): {"star": True, "tags": [], "note": ""}}
@@ -1593,8 +1605,8 @@ class TestDatasetRename:
     ):
         """When a corpus isn't on disk the demo is shown in its place,
         so a star made there is on the demo's trials and filed as the demo's."""
-        import scanpath_studio.annotations as annotations_mod
-        from scanpath_studio import app, dataset_registry
+        import scanpath_studio.dataio.annotations as annotations_mod
+        from scanpath_studio.ui import app, dataset_registry
 
         corpus = "Some corpus"
         annotations_mod.activate_dataset(_session, app.DEMO_CHOICE)
@@ -1628,8 +1640,8 @@ class TestDatasetRename:
         """A cache's unassigned entries are adopted only once the load has said
         what is shown: a corpus that isn't there is shown as the demo, so the
         demo takes them, not the corpus' name."""
-        import scanpath_studio.annotations as annotations_mod
-        from scanpath_studio import app, dataset_registry
+        import scanpath_studio.dataio.annotations as annotations_mod
+        from scanpath_studio.ui import app, dataset_registry
 
         corpus = "Some corpus"
         orphans = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
@@ -1647,8 +1659,8 @@ class TestDatasetRename:
         assert app._annotations_dataset(corpus) == app.DEMO_CHOICE
 
     def test_a_freed_label_can_be_used_by_a_new_upload(self, _session):
-        from scanpath_studio import wizard
-        from scanpath_studio.dataset_identity import dataset_share_id
+        from scanpath_studio.dataio.dataset_identity import dataset_share_id
+        from scanpath_studio.ui import wizard
 
         self._store(_session, self.NAME)
         original_id = dataset_share_id(_session, self.NAME)
@@ -1663,8 +1675,8 @@ class TestDatasetRename:
     def test_saving_an_authored_draft_takes_its_annotations(self, _session):
         """The draft's annotations were made on the scanpath being
         saved, so they move to the saved dataset's name."""
-        import scanpath_studio.annotations as annotations_mod
-        from scanpath_studio import app
+        import scanpath_studio.dataio.annotations as annotations_mod
+        from scanpath_studio.ui import app
 
         _session["data_source_choice"] = app.AUTHOR_CHOICE
         annotations_mod.activate_dataset(_session, app.AUTHOR_CHOICE)
@@ -1686,7 +1698,7 @@ class TestDatasetRename:
         import pandas as pd
 
         from scanpath_studio import api
-        from scanpath_studio.data import load_sample_data
+        from scanpath_studio.dataio.data import load_sample_data
 
         words, fixations = api.load_scanpath_data(
             *load_sample_data(), names="canonical"
@@ -1728,7 +1740,7 @@ class TestBuiltInRecordingSetupOverride:
         self._run(at)
 
     def _overrides(self, at) -> dict:
-        from scanpath_studio.constants import DATASET_SETUP_OVERRIDES_KEY
+        from scanpath_studio.shared.constants import DATASET_SETUP_OVERRIDES_KEY
 
         try:
             return dict(at.session_state[DATASET_SETUP_OVERRIDES_KEY] or {})
@@ -1738,8 +1750,8 @@ class TestBuiltInRecordingSetupOverride:
     def test_save_reads_a_setup_change_made_with_the_click(self):
         """✅ Save changes keeps a Recording setup change that reaches the app
         in the same message as the click."""
-        from scanpath_studio.constants import DEMO_CHOICE
-        from scanpath_studio.wizard import _GEOM_KNOW
+        from scanpath_studio.shared.constants import DEMO_CHOICE
+        from scanpath_studio.ui.wizard import _GEOM_KNOW
 
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = DEMO_CHOICE
@@ -1755,8 +1767,8 @@ class TestBuiltInRecordingSetupOverride:
         )
 
     def test_save_cancel_switch_and_reset(self):
-        from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
-        from scanpath_studio.wizard import _GEOM_KNOW
+        from scanpath_studio.shared.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+        from scanpath_studio.ui.wizard import _GEOM_KNOW
 
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = DEMO_CHOICE
@@ -1850,7 +1862,7 @@ class TestBuiltInEditorSavesItsMapping:
     KEY = "col_map_fix_timestamp"
 
     def _editing(self):
-        from scanpath_studio.constants import DEMO_CHOICE
+        from scanpath_studio.shared.constants import DEMO_CHOICE
 
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = DEMO_CHOICE
@@ -1894,7 +1906,7 @@ class TestBuiltInEditorSavesItsMapping:
         """✕ Cancel's restore, driven directly: the Leave button sits in a
         dialog, whose return-value click AppTest does not replay. The restore
         is parked for the next run, which applies it before the panels draw."""
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         state = {"col_map_fix_timestamp": "CURRENT_FIX_START", "other": 1}
         monkeypatch.setattr(app.st, "session_state", state)
@@ -1935,7 +1947,7 @@ class TestUnmappedRawDataView:
     def test_raw_data_shown_when_mapping_incomplete(self, monkeypatch):
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         # A words table whose columns match neither a word id nor box
         # coordinates. Injected through the per-table upload seam (AppTest
@@ -1976,7 +1988,8 @@ class TestUnmappedRawDataView:
         """A public corpus whose files are here is offered in the flat source
         picker like any other dataset (its own tagged entry); one that isn't
         is not, and is found in the Dataset library instead."""
-        from scanpath_studio import dataset_registry, onestop, potec
+        from scanpath_studio.dataio import onestop, potec
+        from scanpath_studio.ui import dataset_registry
 
         monkeypatch.delenv("SCANPATH_PUBLIC_DATASETS", raising=False)
         monkeypatch.setattr(potec, "potec_present", lambda root: True)
@@ -1996,7 +2009,7 @@ class TestUnmappedRawDataView:
 
     def test_public_datasets_hidden_when_disabled(self, monkeypatch):
         """Setting SCANPATH_PUBLIC_DATASETS=0 hides the public corpora."""
-        from scanpath_studio import dataset_registry
+        from scanpath_studio.ui import dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "0")
         at = _make_apptest(synthetic=True)
@@ -2016,7 +2029,8 @@ class TestUnmappedRawDataView:
         on the default."""
         import pandas as pd
 
-        from scanpath_studio import dataset_registry, potec
+        from scanpath_studio.dataio import potec
+        from scanpath_studio.ui import dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2076,7 +2090,8 @@ class TestUnmappedRawDataView:
         """
         import pandas as pd
 
-        from scanpath_studio import app, dataset_registry, potec
+        from scanpath_studio.dataio import potec
+        from scanpath_studio.ui import app, dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2151,7 +2166,7 @@ class TestUnmappedRawDataView:
         and a found/missing status (Download for the downloadable corpora), then
         a graceful fall back to the demo. Exercises the real loaders (not the
         monkeypatched ones the other tests use)."""
-        from scanpath_studio import app, dataset_registry
+        from scanpath_studio.ui import app, dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         # Point every corpus' default data directory at an empty tmp path so the
@@ -2188,7 +2203,7 @@ class TestUnmappedRawDataView:
         not survive a switch to a different one."""
         import pandas as pd
 
-        from scanpath_studio import app, dataset_registry
+        from scanpath_studio.ui import app, dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2265,7 +2280,7 @@ class TestUnmappedRawDataView:
         the scanpath would render off-scale."""
         import pandas as pd
 
-        from scanpath_studio import app, dataset_registry
+        from scanpath_studio.ui import app, dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2331,7 +2346,7 @@ class TestUnmappedRawDataView:
         into one stimulus-level trial."""
         import pandas as pd
 
-        from scanpath_studio import dataset_registry
+        from scanpath_studio.ui import dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         # PoTeC-shaped frames: trial == text_id (so its auto-mapping picks text_id).
@@ -2426,7 +2441,7 @@ class TestGroupedUploadMapping:
     def test_upload_renders_all_three_mapping_panels(self, monkeypatch):
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         # Inject the bundled raw frames through the per-table upload seam.
         sample_words, sample_fix = app.load_sample_data()
@@ -2467,7 +2482,7 @@ class TestGroupedUploadMapping:
         # side becomes a canonical empty frame and the app still renders.
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         sample_words, _ = app.load_sample_data()
         monkeypatch.setattr(
@@ -2503,7 +2518,7 @@ class TestGroupedUploadMapping:
         # the gaze instead of falling back to the demo or halting on "no data".
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         sample_rg = read_sample_raw_gaze().head(100)
         monkeypatch.setattr(
@@ -2540,8 +2555,8 @@ def _box_mapping_script():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.data import propose_word_schema
-    from scanpath_studio.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
+    from scanpath_studio.dataio.data import propose_word_schema
+    from scanpath_studio.ui.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame(
         {
@@ -2568,7 +2583,7 @@ class TestColumnMappingBoxWidget:
     still returns all eight box keys (the inactive four set to None)."""
 
     def test_edges_default_and_full_mapping(self):
-        from scanpath_studio.mapping_ui import BOX_FORMAT_EDGES
+        from scanpath_studio.ui.mapping_ui import BOX_FORMAT_EDGES
 
         at = AppTest.from_function(_box_mapping_script).run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -2588,7 +2603,7 @@ class TestColumnMappingBoxWidget:
         assert mapping["width"] is None and mapping["height"] is None
 
     def test_switching_to_origin_drops_edge_columns(self):
-        from scanpath_studio.mapping_ui import BOX_FORMAT_ORIGIN
+        from scanpath_studio.ui.mapping_ui import BOX_FORMAT_ORIGIN
 
         at = AppTest.from_function(_box_mapping_script).run(timeout=30)
         box_radio = next(
@@ -2625,7 +2640,11 @@ class TestSampleReading:
 
     @pytest.mark.parametrize("start", ["data", "corpus"])
     def test_replaying_a_sample_from_another_view_returns_to_that_view(self, start):
-        from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
+        from scanpath_studio.shared.constants import (
+            VIEW_CORPUS,
+            VIEW_DATA,
+            VIEW_SCANPATH,
+        )
 
         view = VIEW_DATA if start == "data" else VIEW_CORPUS
         at = _make_apptest()
@@ -2673,7 +2692,7 @@ class TestSampleReading:
         assert at.session_state["single_animate"] == (start == "saccades_only")
 
     def test_switching_datasets_ends_the_sample_guide(self):
-        from scanpath_studio.constants import EXAMPLE_CHOICE
+        from scanpath_studio.shared.constants import EXAMPLE_CHOICE
 
         at = _make_apptest().run(timeout=45)
         at.button(key="sample_invitation_replay").click().run(timeout=45)
@@ -2713,9 +2732,10 @@ class TestSampleReading:
         read as single-screen data, without raw gaze."""
         import pandas as pd
 
-        from scanpath_studio import app, data, data_source
-        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
-        from scanpath_studio.readings import reading_key
+        from scanpath_studio.dataio import data
+        from scanpath_studio.dataio.readings import reading_key
+        from scanpath_studio.shared.constants import VIEW_CORPUS, VIEW_SCANPATH
+        from scanpath_studio.ui import app, data_source
         from tests.conftest import edit_builtin_mapping
 
         screen_columns = ["part", "screen_index"]
@@ -2769,8 +2789,8 @@ class TestSampleReading:
     def test_the_offscreen_replay_uses_fixations_on_the_selected_screen(
         self, screen, expected
     ):
-        from scanpath_studio import tour
-        from scanpath_studio.synthetic import make_multipart_synthetic_data
+        from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+        from scanpath_studio.ui import tour
 
         words, fixations = make_multipart_synthetic_data()
         combos = words[["participant_id", "trial_id"]].drop_duplicates()
@@ -2797,7 +2817,7 @@ class TestSetupWizard:
     def _inject(monkeypatch):
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         raw_words = pd.DataFrame(
             {
@@ -2983,9 +3003,9 @@ class TestSetupWizard:
         closed the editor leaves nothing that saves the next edit on its own:
         the click records nothing with the editor closed, and a request left
         over is dropped while the editor is off screen."""
-        from scanpath_studio import tabs
-        from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
+        from scanpath_studio.ui import tabs
+        from scanpath_studio.ui.dataset_editor import (
             REMAP_SAVE_KEY,
             request_remap_save,
         )
@@ -3026,9 +3046,9 @@ class TestSetupWizard:
         it back, or every trial loses its word boxes and its text."""
         import pandas as pd
 
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-        from scanpath_studio.readings import extract_trial
+        from scanpath_studio.dataio.readings import extract_trial
+        from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
+        from scanpath_studio.ui import app
 
         raw_words = pd.DataFrame(
             {
@@ -3258,7 +3278,7 @@ class TestSetupWizard:
         (an info note when the tables still overlap, not a single green count)."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         # Words cover t1,t2,t3; fixations only t1,t2 — overlapping but unequal.
         raw_words = pd.DataFrame(
@@ -3309,7 +3329,7 @@ class TestSetupWizard:
         error), the wizard warns rather than just noting differing coverage."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         raw_words = pd.DataFrame(
             {
@@ -3356,7 +3376,7 @@ class TestSetupWizard:
         table keyed by `unique_paragraph_id` with no reader."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         raw_words = pd.DataFrame(
             {
@@ -3456,7 +3476,7 @@ class TestSetupWizard:
         """
         import pandas as pd
 
-        from scanpath_studio import app, mapping_ui
+        from scanpath_studio.ui import app, mapping_ui
 
         # No participant/trial/x/y the schema can auto-detect.
         raw_gaze = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
@@ -3524,7 +3544,7 @@ class TestSetupWizard:
         uploaded (there is nothing to add yet, not something missing)."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         sample_words, sample_fix = app.load_sample_data()
         frames = {
@@ -3564,7 +3584,7 @@ class TestSetupWizard:
         back out."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         # A participant- and a text-level id present → unified default composes
         # them (a composite trial id).
@@ -3733,7 +3753,7 @@ class TestCorpusAnalysisTab:
     def test_only_the_open_subtab_runs(self, monkeypatch):
         """Only the open subtab runs: the hidden Per sentence table must not
         run on every Corpus rerun."""
-        from scanpath_studio import corpus_tab
+        from scanpath_studio.ui import corpus_tab
 
         calls = []
         real = corpus_tab._render_per_sentence_tab
@@ -3802,7 +3822,7 @@ class TestCorpusAnalysisTab:
         import pandas as pd
 
         from scanpath_studio import api
-        from scanpath_studio.data import load_sample_data
+        from scanpath_studio.dataio.data import load_sample_data
         from tests.conftest import demo_text_slice
 
         # A new dataset misses every cache: two readings keep each view's
@@ -3872,7 +3892,7 @@ class TestCorpusAnalysisTab:
         assert picker.label == "Reading measure"
         diff = next(m for m in at.metric if m.label == "Difference (A − B)")
         assert "-" not in diff.value, diff.value
-        from scanpath_studio.corpus_tab import _fmt_stat
+        from scanpath_studio.ui.corpus_tab import _fmt_stat
 
         assert _fmt_stat(-10.75) == "\N{MINUS SIGN}10.75"
         charts = [json.loads(c.proto.spec) for c in at.get("plotly_chart")]
@@ -3988,7 +4008,7 @@ class TestNavRegressions:
     def test_share_offers_link_code_and_file(self):
         """🔗 Share is one switch — Link · Code · File — and File holds the
         settings file."""
-        from scanpath_studio.url_state import SHARE_LINK, SHARE_SECTION_KEY
+        from scanpath_studio.ui.url_state import SHARE_LINK, SHARE_SECTION_KEY
 
         at = _make_apptest(synthetic=True)
         at.session_state[SUBTAB_KEY] = SUBTAB_SHARE
@@ -4037,7 +4057,7 @@ class TestGenericFilenamePowers:
     def test_regex_derive_exposes_columns_and_aggregate_toggle(self, monkeypatch):
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         # A char-level words table + fixations, both keyed only by filename.
         words = pd.DataFrame(
@@ -4101,7 +4121,7 @@ class TestGenericFilenamePowers:
         their uploads have run."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         fix = pd.DataFrame(
             {
@@ -4145,7 +4165,7 @@ class TestGenericFilenamePowers:
         own columns from the ones made from its name."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         gaze = pd.DataFrame(
             {
@@ -4213,7 +4233,8 @@ class TestGenericFilenamePowers:
         The derived table is reused until the table or the settings change."""
         import pandas as pd
 
-        from scanpath_studio import app, source_tables
+        from scanpath_studio.dataio import source_tables
+        from scanpath_studio.ui import app
 
         gaze = pd.DataFrame(
             {
@@ -4274,7 +4295,7 @@ class TestGenericFilenamePowers:
         # stored dataset holds one box per word (4 char rows → 2 word boxes).
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         words = pd.DataFrame(
             {
@@ -4319,7 +4340,7 @@ class TestGenericFilenamePowers:
         # box per shared word_idx once the "AOI block" field is mapped.
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         words = pd.DataFrame(
             {
@@ -4373,7 +4394,7 @@ class TestGenericFilenamePowers:
         import numpy as np
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         frames = {
             "col_map_words": pd.DataFrame(
@@ -4712,7 +4733,7 @@ class TestOpenTrialFromCorpusTable:
     """
 
     def test_a_parked_request_lands_on_the_trial_and_the_scanpath_view(self):
-        from scanpath_studio.url_state import PENDING_TRIAL_KEY
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 
         at = _make_apptest()
         at.run(timeout=60)
@@ -4741,7 +4762,7 @@ class TestOpenTrialFromCorpusTable:
     def test_a_reader_outside_the_pool_is_reported_not_substituted(self):
         """Open on a reading whose reader is not in the pool stays put and says
         why, rather than landing on another reader's trial of the same id."""
-        from scanpath_studio.url_state import PENDING_TRIAL_KEY
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 
         at = _make_apptest()
         at.run(timeout=60)
@@ -4765,10 +4786,10 @@ class TestOpenTrialFromCorpusTable:
         on that screen of the trial, and the table offers the button."""
         import pandas as pd
 
-        from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
-        from scanpath_studio.constants import VIEW_DATA
-        from scanpath_studio.synthetic import make_multipart_synthetic_data
-        from scanpath_studio.url_state import PENDING_TRIAL_KEY
+        from scanpath_studio.dataio.annotations import ANNOTATIONS_STATE_KEY
+        from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
+        from scanpath_studio.shared.constants import VIEW_DATA
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 
         words, fixations = make_multipart_synthetic_data()
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
@@ -4828,7 +4849,7 @@ class TestLazySubtabBodiesStillRender:
     """
 
     def test_line_assignment_grid_renders_every_algorithm(self):
-        from scanpath_studio.alignment import ALGORITHMS
+        from scanpath_studio.analysis.alignment import ALGORITHMS
 
         at = _make_apptest()
         at.run(timeout=120)
@@ -4914,7 +4935,7 @@ class TestAnimationExportRasterBranch:
 
     def test_it_warns_before_a_render_that_can_only_fail(self, monkeypatch):
         """The pre-flight: no Chrome, no raster export — say so up front."""
-        from scanpath_studio import tabs as tabs_module
+        from scanpath_studio.ui import tabs as tabs_module
 
         monkeypatch.setattr(tabs_module, "chrome_available", lambda: False)
         at = _make_apptest(synthetic=True)
@@ -4928,8 +4949,8 @@ class TestAnimationExportRasterBranch:
 
     def test_a_render_failure_is_reported_rather_than_raised(self, monkeypatch):
         """A Kaleido failure must surface as an app message, not a traceback."""
-        from scanpath_studio import tabs as tabs_module
-        from scanpath_studio.animation_export import AnimationExportError
+        from scanpath_studio.figures.animation_export import AnimationExportError
+        from scanpath_studio.ui import tabs as tabs_module
 
         monkeypatch.setattr(tabs_module, "chrome_available", lambda: True)
 
@@ -4966,7 +4987,7 @@ class TestPendingTrialRequestDoesNotLinger:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.url_state import (
+            from scanpath_studio.ui.url_state import (
                 PENDING_TRIAL_KEY,
                 apply_pending_trial_selection,
             )
@@ -4978,7 +4999,7 @@ class TestPendingTrialRequestDoesNotLinger:
             apply_pending_trial_selection(pd.DataFrame())
             st.write("kept")
 
-        from scanpath_studio.url_state import PENDING_TRIAL_KEY
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 
         at = AppTest.from_function(_app)
         at.run(timeout=30)
@@ -4990,7 +5011,7 @@ class TestPendingTrialRequestDoesNotLinger:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.url_state import (
+            from scanpath_studio.ui.url_state import (
                 PENDING_TRIAL_KEY,
                 apply_pending_trial_selection,
             )
@@ -5005,7 +5026,7 @@ class TestPendingTrialRequestDoesNotLinger:
             apply_pending_trial_selection(combos)
             st.write(PENDING_TRIAL_KEY in st.session_state)
 
-        from scanpath_studio.url_state import PENDING_TRIAL_KEY
+        from scanpath_studio.ui.url_state import PENDING_TRIAL_KEY
 
         at = AppTest.from_function(_app)
         at.run(timeout=30)
@@ -5140,7 +5161,7 @@ class TestRecordingSetupGate(TestSetupWizard):
         assert entry["setup"]["provenance"]["screen"] == "estimated"
         assert entry["setup"]["provenance"]["geometry"] == "skipped"
         # A skipped geometry group must not leave a derived number behind.
-        from scanpath_studio.experimental_setup import SetupSnapshot
+        from scanpath_studio.dataio.experimental_setup import SetupSnapshot
 
         assert SetupSnapshot.from_dict(entry["setup"]).px_per_degree is None
 
@@ -5150,8 +5171,8 @@ class TestRecordingSetupGate(TestSetupWizard):
         its raw `IA_LEFT` / `CURRENT_FIX_X` columns would give; and ✅ Save
         changes with nothing touched on ✏️ Edit dataset keeps the saved screen
         rather than writing a fresh estimate over it."""
-        from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-        from scanpath_studio.data import compute_canvas_size
+        from scanpath_studio.dataio.data import compute_canvas_size
+        from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
 
         app = self._inject(monkeypatch)
         at = _make_apptest()
@@ -5199,7 +5220,7 @@ class TestMetadataBelongsToItsDataset:
 
     @staticmethod
     def _attached(at):
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         try:
             return at.session_state[md.SESSION_KEY]
@@ -5209,8 +5230,8 @@ class TestMetadataBelongsToItsDataset:
     def test_a_table_stays_with_the_dataset_it_was_attached_to(self):
         import pandas as pd
 
-        from scanpath_studio import app
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
+        from scanpath_studio.ui import app
 
         at = _make_apptest(synthetic=True)
         at.run(timeout=60)
@@ -5266,7 +5287,7 @@ class TestAnnotationsBelongToTheirDataset:
         import pandas as pd
 
         from scanpath_studio import api
-        from scanpath_studio.data import load_sample_data
+        from scanpath_studio.dataio.data import load_sample_data
 
         words, fixations = api.load_scanpath_data(
             *load_sample_data(), names="canonical"
@@ -5290,7 +5311,7 @@ class TestAnnotationsBelongToTheirDataset:
 
     @staticmethod
     def _carry(at) -> dict:
-        import scanpath_studio.annotations as annotations_mod
+        import scanpath_studio.dataio.annotations as annotations_mod
 
         keys = (
             annotations_mod.ANNOTATIONS_STATE_KEY,
@@ -5313,8 +5334,8 @@ class TestAnnotationsBelongToTheirDataset:
         return [c for c in at.checkbox if c.key and c.key.startswith("annotrial_star_")]
 
     def test_a_star_on_one_dataset_is_not_on_another_with_the_same_ids(self):
-        import scanpath_studio.annotations as annotations_mod
-        from scanpath_studio.app import DEMO_CHOICE
+        import scanpath_studio.dataio.annotations as annotations_mod
+        from scanpath_studio.ui.app import DEMO_CHOICE
 
         at = self._at()
         assert at.session_state[annotations_mod.OWNER_KEY] == self.NAME
@@ -5347,7 +5368,7 @@ def test_column_detection_runs_once_per_table_not_on_every_rerun(monkeypatch):
     """Auto-detecting the mapping reads every value of the box columns,
     ~1.4 s on OneStop's IA report, and the answer depends only on the table — so
     a rerun that changes a plot setting must not work it out again."""
-    from scanpath_studio import app
+    from scanpath_studio.ui import app
 
     calls = {"words": 0, "fixations": 0}
     real_words, real_fix = app.propose_word_schema, app.propose_fix_schema

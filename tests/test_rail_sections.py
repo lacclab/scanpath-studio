@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import controls
+from scanpath_studio.ui import controls
 from tests.conftest import APP_SCRIPT
 
 

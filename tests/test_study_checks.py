@@ -7,10 +7,11 @@ import weakref
 import pandas as pd
 import pytest
 
-from scanpath_studio import aggregation as agg
-from scanpath_studio import cohort_audit, dataset_editor, readings, study_checks
-from scanpath_studio.data import filter_to_keys
-from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio.analysis import aggregation as agg
+from scanpath_studio.dataio import cohort_audit, readings, study_checks
+from scanpath_studio.dataio.data import filter_to_keys
+from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
+from scanpath_studio.ui import dataset_editor
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -59,7 +60,7 @@ def test_distribution_chart_labels_follow_normalization(section, compare, normal
 
 
 def test_insufficient_word_breaks_profile_and_uncertainty_band():
-    from scanpath_studio.corpus_figures import make_word_profile_figure
+    from scanpath_studio.figures.corpus_figures import make_word_profile_figure
 
     table = pd.DataFrame(
         {
@@ -88,7 +89,8 @@ def test_insufficient_word_breaks_profile_and_uncertainty_band():
 def test_containment_tiles_and_short_only_flags(monkeypatch):
     import numpy as np
 
-    from scanpath_studio import measures, plots
+    from scanpath_studio.analysis import measures
+    from scanpath_studio.figures import plots
 
     boxes = pd.DataFrame({"x": np.arange(4500), "y": 0.0, "width": 1.0, "height": 1.0})
     fix = pd.DataFrame(
@@ -190,7 +192,8 @@ def test_the_open_inclusion_report_is_reused_until_what_it_reads_changes(
 ):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import api, app
+    from scanpath_studio import api
+    from scanpath_studio.ui import app
 
     app._c_inclusion_report.clear()
     reports = []
@@ -298,7 +301,8 @@ def test_within_reader_differences_exclude_unpaired_readers_only_from_the_averag
 
 
 def test_small_layout_shift_preserves_spelling_but_warns_on_overlay():
-    from scanpath_studio import overlay, phrases
+    from scanpath_studio.dataio import phrases
+    from scanpath_studio.figures import overlay
 
     a = pd.DataFrame(
         [
@@ -388,7 +392,7 @@ def test_trial_index_is_reused_and_released_with_its_source():
 
 
 def test_copies_with_one_assigned_fingerprint_share_one_trial_index():
-    from scanpath_studio.data import assign_fingerprint
+    from scanpath_studio.dataio.data import assign_fingerprint
 
     frame = pd.DataFrame(
         {"participant_id": ["p", "p"], "trial_id": ["b", "a"], "value": [10, 1]}
@@ -410,8 +414,12 @@ def test_copies_with_one_assigned_fingerprint_share_one_trial_index():
 def test_a_trial_slice_is_named_by_its_source_and_reading(monkeypatch):
     """A rerun slices the reading again, so hashing the slice to key a cache
     would cost a full pass over its samples every time."""
-    from scanpath_studio import data
-    from scanpath_studio.data import Assigned, assign_fingerprint, frame_fingerprint
+    from scanpath_studio.dataio import data
+    from scanpath_studio.dataio.data import (
+        Assigned,
+        assign_fingerprint,
+        frame_fingerprint,
+    )
 
     frame = pd.DataFrame(
         {"participant_id": ["p", "p", "q"], "trial_id": ["a", "a", "a"], "x": [1, 2, 3]}

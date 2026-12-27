@@ -1,1 +1,0 @@
-Highlight words can mark the words a reader never fixated: choose Never fixated (`total_skip_flag`), offered whenever the Words table has a fixation count or total fixation duration. It also works in links, `render --highlight-column total_skip_flag` and Python, and Corpus Analysis shows it as Total skip rate.

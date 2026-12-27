@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.plots import (
+from scanpath_studio.figures.plots import (
     FigureSettings,
     _fixation_order_labels,
     make_comparison_figure,

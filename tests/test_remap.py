@@ -11,16 +11,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import dataset_editor
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     compute_canvas_size,
     compute_keep_columns,
     dropped_columns,
     normalize,
     remap_normalized_frame,
 )
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.source_tables import KEPT_UPLOAD_KEY
+from scanpath_studio.ui import dataset_editor
 from tests.conftest import editor_key
 
 
@@ -391,7 +391,7 @@ class TestRemapOneStopShaped:
 def test_remap_proposed_always_seeds_text_id():
     """The editor must seed text_id even when the stored schema had no explicit
     text_id key — the normalized frame always has a text_id column to preserve."""
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.dataset_editor import (
         _FIX_REMAP_CANON,
         _remap_proposed,
     )
@@ -436,7 +436,7 @@ class TestStimulusLevelWordsRemap:
 
     def _stored(self):
         """The frames a finished upload stores: normalized, then harmonized."""
-        from scanpath_studio.data import harmonize_frames
+        from scanpath_studio.dataio.data import harmonize_frames
 
         raw_w, raw_f = self._raw()
         return harmonize_frames(
@@ -471,8 +471,8 @@ class TestStimulusLevelWordsRemap:
 
     def _save(self, words, fixations):
         """What ✅ Save changes does to an untouched mapping."""
-        from scanpath_studio.data import harmonize_frames
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.dataio.data import harmonize_frames
+        from scanpath_studio.ui.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
@@ -496,7 +496,7 @@ class TestStimulusLevelWordsRemap:
         )
 
     def test_every_reader_keeps_their_boxes_after_a_save(self):
-        from scanpath_studio.readings import extract_trial
+        from scanpath_studio.dataio.readings import extract_trial
 
         words, fixations = self._stored()
         before = self._boxes(words)
@@ -535,7 +535,7 @@ class TestStimulusLevelWordsRemap:
         return problems, st.session_state["_datasets"]["study"]
 
     def _entry_and_pending(self, words, fixations):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
@@ -601,7 +601,7 @@ class TestStimulusLevelWordsRemap:
         the entry is saved under the name its widgets were keyed by."""
         import streamlit as st
 
-        from scanpath_studio import dataset_editor, tabs
+        from scanpath_studio.ui import dataset_editor, tabs
 
         words, fixations = self._stored()
         entry, pending = self._entry_and_pending(words, fixations)
@@ -623,8 +623,8 @@ class TestStimulusLevelWordsRemap:
         the added table with the words itself. Harmonizing the words against
         the (still empty) fixations *first* would stamp them with the synthetic
         reader and leave nothing to broadcast onto the added readers."""
-        from scanpath_studio.data import harmonize_frames
-        from scanpath_studio.readings import extract_trial
+        from scanpath_studio.dataio.data import harmonize_frames
+        from scanpath_studio.dataio.readings import extract_trial
 
         words_only, _empty = harmonize_frames(
             normalize(
@@ -693,7 +693,7 @@ class TestStimulusLevelWordsRemap:
         assert problems and "words" in problems
         # Refused by the join itself (`StimulusJoinError`, via
         # `uploads.mapping_failure_problem`), not by a later "no boxes" check.
-        from scanpath_studio.uploads import MAPPING_FAILURE_LEAD
+        from scanpath_studio.ui.uploads import MAPPING_FAILURE_LEAD
 
         (problem,) = problems["words"]
         assert problem.startswith(MAPPING_FAILURE_LEAD)
@@ -707,13 +707,13 @@ class TestStimulusLevelWordsRemap:
         trial id. The save must collapse them back to one copy
         per *text*, or changing the fixations' Trial ID pick finds every text
         naming several trials and refuses a dataset that still joins."""
-        from scanpath_studio.data import harmonize_frames
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.dataio.data import harmonize_frames
+        from scanpath_studio.dataio.readings import extract_trial
+        from scanpath_studio.ui.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
         )
-        from scanpath_studio.readings import extract_trial
 
         word_schema = {**self._WORD_SCHEMA, "trial": "text", "text_id": "text"}
         fix_schema = {**self._FIX_SCHEMA, "text_id": "text"}
@@ -786,7 +786,7 @@ class TestStimulusLevelWordsRemap:
     def test_per_reader_aoi_tables_are_untouched(self):
         """The ordinary shape — a Participant mapped on the words — takes the
         same save and comes back identical."""
-        from scanpath_studio.data import harmonize_frames
+        from scanpath_studio.dataio.data import harmonize_frames
 
         raw_w = pd.DataFrame(
             {
@@ -862,7 +862,12 @@ def kept_table(table: str, raw: pd.DataFrame, *, keep=()):
     """``raw`` written to a CSV file and kept as ➕ Add dataset keeps an
     upload, keeping the columns in ``keep`` beyond its mapping (``None``:
     every recognized optional field, as ``api.add_dataset`` keeps)."""
-    from scanpath_studio.source_tables import KeptFile, KeptTable, new_token, pack_files
+    from scanpath_studio.dataio.source_tables import (
+        KeptFile,
+        KeptTable,
+        new_token,
+        pack_files,
+    )
 
     return KeptTable(
         token=new_token(),
@@ -891,7 +896,7 @@ def kept_upload_entry(raws: dict, schemas: dict, *, keep=()) -> dict:
 def kept_tables_entry(tables: dict, schemas: dict) -> dict:
     """A dataset entry as ➕ Add dataset stores it from the kept ``tables``,
     read and converted under ``schemas``."""
-    from scanpath_studio.source_tables import (
+    from scanpath_studio.dataio.source_tables import (
         KeptUpload,
         convert,
         read_kept,
@@ -1010,7 +1015,7 @@ class TestEditingADatasetThatKeptItsUpload:
         """The copy is the same object after ✅ Save changes, so the recovery
         cache never writes its files again; the character-box switch makes a
         copy of the same files."""
-        from scanpath_studio.source_tables import kept_upload
+        from scanpath_studio.dataio.source_tables import kept_upload
 
         raw_w, raw_f = self._raw()
         entry = self._entry(words=raw_w, fixations=raw_f)
@@ -1030,7 +1035,7 @@ class TestEditingADatasetThatKeptItsUpload:
         Words table's boxes from now on."""
         import streamlit as st
 
-        from scanpath_studio.source_tables import AGGREGATE_STEP, kept_upload
+        from scanpath_studio.dataio.source_tables import AGGREGATE_STEP, kept_upload
 
         raw_w, raw_f = self._raw()
         entry = self._entry(words=raw_w, fixations=raw_f)
@@ -1049,7 +1054,7 @@ class TestEditingADatasetThatKeptItsUpload:
         assert saved["source_recipe"]["steps"] == [AGGREGATE_STEP]
 
     def test_a_table_added_on_the_edit_screen_is_kept_with_the_others(self):
-        from scanpath_studio.source_tables import kept_upload
+        from scanpath_studio.dataio.source_tables import kept_upload
 
         raw_w, raw_f = self._raw()
         entry = self._entry(words=raw_w)
@@ -1085,7 +1090,7 @@ class TestEditingADatasetThatKeptItsUpload:
     def test_a_table_added_without_its_files_costs_the_copy(self):
         """A copy without one of the dataset's tables would convert to a
         dataset without it, so the dataset is edited from its frames next."""
-        from scanpath_studio.source_tables import kept_upload
+        from scanpath_studio.dataio.source_tables import kept_upload
 
         raw_w, raw_f = self._raw()
         problems, saved = self._apply(
@@ -1099,7 +1104,7 @@ class TestEditingADatasetThatKeptItsUpload:
         assert not saved["fixations"].empty
 
     def test_a_dataset_stored_without_its_upload_is_re_derived_as_before(self):
-        from scanpath_studio.source_tables import KEPT_UPLOAD_KEY, kept_upload
+        from scanpath_studio.dataio.source_tables import KEPT_UPLOAD_KEY, kept_upload
 
         raw_w, raw_f = self._raw()
         entry = self._entry(words=raw_w, fixations=raw_f)
@@ -1119,9 +1124,9 @@ class TestEditingADatasetThatKeptItsUpload:
         holds none of the copy's values, only how to read its files."""
         import json
 
-        from scanpath_studio import persistence
-        from scanpath_studio.data import share_dataset_fingerprint
-        from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
+        from scanpath_studio.dataio import persistence
+        from scanpath_studio.dataio.data import share_dataset_fingerprint
+        from scanpath_studio.dataio.source_tables import KEPT_UPLOAD_KEY
 
         raw_w, raw_f = self._raw()
         entry = self._entry(words=raw_w, fixations=raw_f)
@@ -1214,9 +1219,9 @@ def _add_screen(monkeypatch, uploads=None):
     before ✅ Add dataset."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
-    from scanpath_studio import uploads as uploads_mod
-    from scanpath_studio.data import adopt_source
+    from scanpath_studio.dataio.data import adopt_source
+    from scanpath_studio.ui import app
+    from scanpath_studio.ui import uploads as uploads_mod
     from tests.conftest import APP_SCRIPT, answer_setup_step
 
     if uploads is None:
@@ -1260,7 +1265,7 @@ def test_a_rerun_of_the_add_screen_plans_no_read_for_the_copy(monkeypatch):
     (`test_the_copy_is_held_compressed_until_the_cache_saves_it`)."""
     import sys
 
-    from scanpath_studio import data
+    from scanpath_studio.dataio import data
 
     at = _add_screen(monkeypatch)
     # The fields' first picks read the files again, under the picked columns.
@@ -1303,7 +1308,7 @@ def test_the_copy_is_held_compressed_until_the_cache_saves_it(monkeypatch):
     compressed, under a loading card that counts them, and reading them gives
     back the bytes uploaded. The copy records the columns the add read as
     text: the ids auto-detection proposed, and the word text."""
-    from scanpath_studio import progress
+    from scanpath_studio.shared import progress
 
     reported: list = []
     report = progress.report
@@ -1429,7 +1434,7 @@ def test_raw_gaze_fields_that_come_to_hold_the_proposed_ids_read_nothing_again(
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import uploads
+    from scanpath_studio.ui import uploads
 
     gaze = pd.DataFrame(
         {
@@ -1452,7 +1457,7 @@ def test_raw_gaze_fields_that_come_to_hold_the_proposed_ids_read_nothing_again(
     def screen():
         import streamlit as st
 
-        from scanpath_studio import uploads
+        from scanpath_studio.ui import uploads
 
         uploads._read_upload(
             st.session_state["upload"],
@@ -1524,7 +1529,7 @@ def test_turning_the_character_box_merge_on_is_a_change_to_save():
     alone makes the editor's changes unsaved."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.dataset_editor import (
         aggregate_key,
     )
 
@@ -1544,8 +1549,8 @@ def test_a_rerun_with_the_counts_shown_hashes_no_table(monkeypatch):
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import data
-    from scanpath_studio import metadata as md
+    from scanpath_studio.dataio import data
+    from scanpath_studio.dataio import metadata as md
 
     at = AppTest.from_function(_named_kept_upload_editor_app, default_timeout=60)
     at.session_state[md.SESSION_KEY] = SimpleNamespace(
@@ -1576,8 +1581,8 @@ def test_a_rerun_with_the_counts_shown_hashes_no_table(monkeypatch):
 
 def _held_conversions(at) -> int:
     """How many conversions `frame_cache` holds in ``at``'s session."""
-    from scanpath_studio.data import _FRAME_CACHE_KEY
-    from scanpath_studio.source_tables import Converted
+    from scanpath_studio.dataio.data import _FRAME_CACHE_KEY
+    from scanpath_studio.dataio.source_tables import Converted
 
     store = at.session_state[_FRAME_CACHE_KEY]
     held = [
@@ -1596,7 +1601,7 @@ def _held_conversions(at) -> int:
 def _counting_copy_work(monkeypatch) -> dict:
     """Count, in ``tabs``, the reads of a copy's first rows and of all of
     it, the conversions and the reading pairs."""
-    from scanpath_studio import dataset_editor
+    from scanpath_studio.ui import dataset_editor
 
     calls = {"head": 0, "full": 0, "convert": 0, "pairs": 0}
     read = dataset_editor.read_kept_table
@@ -1662,7 +1667,7 @@ def test_the_editor_reads_heads_and_the_counts_read_each_plan_once(monkeypatch):
 
 def _full_reads(monkeypatch) -> list:
     """The tables of a copy read in full from now on, in order."""
-    from scanpath_studio import dataset_editor
+    from scanpath_studio.ui import dataset_editor
 
     full: list = []
     read = dataset_editor.read_kept_table
@@ -1741,7 +1746,7 @@ def test_a_screen_saved_as_an_estimate_is_estimated_again_on_request(monkeypatch
     full until *Re-estimate* is clicked."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.experimental_setup import SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
 
     Kept = TestEditingADatasetThatKeptItsUpload
     entry = Kept()._entry(words=Kept._raw()[0], fixations=Kept._raw()[1])
@@ -1770,7 +1775,7 @@ def test_a_re_estimate_that_changes_nothing_says_so():
     matches, with the size, where the button was."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.experimental_setup import SetupSnapshot
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
 
     Kept = TestEditingADatasetThatKeptItsUpload
     entry = Kept()._entry(words=Kept._raw()[0], fixations=Kept._raw()[1])
@@ -1793,7 +1798,7 @@ def test_counts_of_a_mapping_no_longer_picked_are_let_go():
     request for them: the next change asks again."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.dataset_editor import (
         _PREVIEW_CENSUS_KEY,
     )
 
@@ -1818,7 +1823,7 @@ def test_a_save_that_changes_no_mapping_keeps_the_frames_and_the_copy(monkeypatc
     converted again."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import dataset_editor
+    from scanpath_studio.ui import dataset_editor
 
     calls = {"read": 0, "convert": 0}
 
@@ -1861,8 +1866,8 @@ def test_a_copy_that_may_read_again_is_set_aside_not_dropped(monkeypatch):
     files again."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import dataset_editor
-    from scanpath_studio.source_tables import kept_upload
+    from scanpath_studio.dataio.source_tables import kept_upload
+    from scanpath_studio.ui import dataset_editor
 
     tries = {"n": 0}
 
@@ -1889,7 +1894,7 @@ def test_a_cache_file_that_does_not_decode_is_damaged(tmp_path, damage):
     """A copy's cache file whose Parquet footer no longer decodes, or that
     holds other columns, is damaged — never an error that may pass. One that
     is gone says so."""
-    from scanpath_studio.source_tables import (
+    from scanpath_studio.dataio.source_tables import (
         DamagedCopy,
         KeptFile,
         load_files,
@@ -1918,7 +1923,7 @@ def test_a_setup_only_save_keeps_a_copy_set_aside(monkeypatch):
     aside, keeps the frames and the copy."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import dataset_editor
+    from scanpath_studio.ui import dataset_editor
 
     def out_of_memory(*_args, **_kwargs):
         raise MemoryError
@@ -1947,8 +1952,9 @@ def test_raw_gaze_an_edit_maps_as_saved_is_neither_read_nor_converted(monkeypatc
     themselves."""
     from dataclasses import replace
 
-    from scanpath_studio import dataset_editor, source_tables
-    from scanpath_studio.source_tables import DeriveLine, kept_upload
+    from scanpath_studio.dataio import source_tables
+    from scanpath_studio.dataio.source_tables import DeriveLine, kept_upload
+    from scanpath_studio.ui import dataset_editor
 
     Kept = TestEditingADatasetThatKeptItsUpload
     raw_w, raw_f = Kept._raw()
@@ -2018,7 +2024,7 @@ def _fixations_past_a_mebibyte(name: str):
     note of line breaks."""
     from dataclasses import replace
 
-    from scanpath_studio.source_tables import KeptFile, pack_files
+    from scanpath_studio.dataio.source_tables import KeptFile, pack_files
 
     rows = pd.concat(
         [TestEditingADatasetThatKeptItsUpload._raw()[1]] * 6000, ignore_index=True
@@ -2038,7 +2044,7 @@ def test_a_head_read_is_the_first_rows_of_the_full_read(name):
     """A copy's first rows are read by the parser stopping after them, so a
     UTF-16 export and quoted fields holding line breaks read as in the full
     read, however far past a mebibyte the file runs."""
-    from scanpath_studio.source_tables import HEAD_ROWS, read_kept_table
+    from scanpath_studio.dataio.source_tables import HEAD_ROWS, read_kept_table
 
     table = _fixations_past_a_mebibyte(name)
     schema = TestEditingADatasetThatKeptItsUpload._FIXATIONS
@@ -2053,7 +2059,7 @@ def _past_the_first_rows(layout: str):
     import zipfile
     from dataclasses import replace
 
-    from scanpath_studio.source_tables import (
+    from scanpath_studio.dataio.source_tables import (
         KeptFile,
         KeptTable,
         PackedFile,
@@ -2131,7 +2137,7 @@ def test_a_head_read_reads_no_further_than_its_rows(layout):
     record too long), it is a zip of several files or of UTF-16 text, or it is
     a Feather file. None of these files has rows past the head that change
     how it reads, which a head cannot see (`read_kept_table`)."""
-    from scanpath_studio.source_tables import HEAD_ROWS, read_kept_table
+    from scanpath_studio.dataio.source_tables import HEAD_ROWS, read_kept_table
 
     whole, damaged = _past_the_first_rows(layout)
     schema = TestEditingADatasetThatKeptItsUpload._FIXATIONS
@@ -2144,7 +2150,7 @@ def test_a_head_of_several_files_labels_its_rows_as_the_full_read():
     """Files that share a name, as ``scanpath-studio add`` reads them from
     their folders: the first rows carry the first file's label among them
     all, as ✅ Save changes reads it."""
-    from scanpath_studio.source_tables import (
+    from scanpath_studio.dataio.source_tables import (
         KeptFile,
         KeptTable,
         file_columns,
@@ -2180,7 +2186,8 @@ def test_a_head_read_shows_its_card_as_it_starts(monkeypatch):
     nothing."""
     import streamlit as st
 
-    from scanpath_studio import dataset_editor, progress
+    from scanpath_studio.shared import progress
+    from scanpath_studio.ui import dataset_editor
 
     done: list = []
     read = dataset_editor.read_kept_table
@@ -2203,7 +2210,7 @@ def test_a_utf16_export_opens_the_editor_on_its_copy():
     editor on its copy, which is not set aside."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.dataset_editor import (
         _KEPT_SET_ASIDE_KEY,
     )
 
@@ -2231,7 +2238,7 @@ def test_a_column_only_a_later_file_holds_can_be_picked():
     file holds keeps the pick."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.source_tables import (
+    from scanpath_studio.dataio.source_tables import (
         KeptFile,
         KeptTable,
         file_columns,
@@ -2281,7 +2288,11 @@ def test_a_copy_whose_bytes_do_not_decompress_is_damaged():
     whole or, for the first rows, as they decompress."""
     from dataclasses import replace
 
-    from scanpath_studio.source_tables import DamagedCopy, PackedFile, read_kept_table
+    from scanpath_studio.dataio.source_tables import (
+        DamagedCopy,
+        PackedFile,
+        read_kept_table,
+    )
 
     damaged = PackedFile("fixations.csv", b"not compressed", 100)
     with pytest.raises(DamagedCopy):
@@ -2297,11 +2308,11 @@ def test_the_files_are_read_for_the_mapping_the_fields_hold():
     spelled as ✅ Save changes saves it, so Save finds that read."""
     import streamlit as st
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.dataset_editor import (
         _edited_schemas,
         _editor_read_schema,
     )
-    from scanpath_studio.mapping_ui import NONE_OPTION
+    from scanpath_studio.ui.mapping_ui import NONE_OPTION
 
     Kept = TestEditingADatasetThatKeptItsUpload
     raw_w, raw_f = Kept._raw()
@@ -2324,8 +2335,8 @@ def _kept_upload_editor_app():
     of its files: the ``study`` dataset the test seeds, else one built here."""
     import streamlit as st
 
-    from scanpath_studio.app import _edit_open_dataset
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.app import _edit_open_dataset
+    from scanpath_studio.ui.dataset_editor import (
         _render_remap_editor,
         render_dataset_editor_footer,
     )
@@ -2352,7 +2363,7 @@ def _named_kept_upload_editor_app():
     adding a dataset or restoring it names them."""
     import streamlit as st
 
-    from scanpath_studio.data import assign_new
+    from scanpath_studio.dataio.data import assign_new
     from tests.test_remap import _kept_upload_editor_app
 
     for stored in (st.session_state.get("_datasets") or {}).values():
@@ -2417,10 +2428,10 @@ def _setup_file_editor_app():
     setup file lands in ``config``. ``_choose_alt_x`` maps X to a kept column."""
     import streamlit as st
 
-    from scanpath_studio.app import _edit_open_dataset
-    from scanpath_studio.data import harmonize_frames, normalize
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.dataio.data import harmonize_frames, normalize
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.ui.app import _edit_open_dataset
+    from scanpath_studio.ui.dataset_editor import (
         _editor_setup_config,
         _render_remap_editor,
     )
@@ -2463,7 +2474,7 @@ def _setup_file_footer_app():
     """That editor with its footer under it, as the ✏️ Edit dataset screen ends."""
     import streamlit as st
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.dataset_editor import (
         render_dataset_editor_footer,
     )
     from tests.test_remap import _setup_file_editor_app
@@ -2477,13 +2488,13 @@ def _setup_file_restore_app():
     real ``column_mapping_ui`` for each table, its mapping in ``restored``."""
     import streamlit as st
 
-    from scanpath_studio.data import propose_fix_schema, propose_word_schema
-    from scanpath_studio.mapping_ui import (
+    from scanpath_studio.dataio.data import propose_fix_schema, propose_word_schema
+    from scanpath_studio.ui.mapping_ui import (
         FIX_FIELD_SPECS,
         WORD_FIELD_SPECS,
         column_mapping_ui,
     )
-    from scanpath_studio.url_state import seed_column_mapping
+    from scanpath_studio.ui.url_state import seed_column_mapping
     from tests.test_remap import _setup_file_raw_tables
 
     if "restored" not in st.session_state:
@@ -2521,7 +2532,7 @@ class TestEditorSetupExport:
         return normalize(TableKind(table), raw, schema).names.to_payload()
 
     def test_a_stored_table_is_written_in_its_files_column_names(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             _setup_file_mapping,
         )
 
@@ -2587,7 +2598,7 @@ class TestEditorSetupExport:
     def test_a_table_being_added_uses_the_add_screens_keys(self):
         """Its widgets carry an ``_add`` suffix in the editor; the file must
         not, or the add screen restores nothing for it."""
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             _setup_file_mapping,
         )
 
@@ -2603,7 +2614,7 @@ class TestEditorSetupExport:
         assert notes == []
 
     def test_what_a_restore_cannot_reproduce_is_said(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             _setup_file_mapping,
         )
 
@@ -2674,7 +2685,7 @@ class TestEditorSetupExport:
         rows line up; what a restore cannot reproduce is said beside it."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.wizard import FOOTER_ROW_W
+        from scanpath_studio.ui.wizard import FOOTER_ROW_W
         from tests.conftest import find_keyed, page_nodes
 
         at = AppTest.from_function(_setup_file_footer_app, default_timeout=30).run()
@@ -2776,8 +2787,8 @@ class TestStimulusProvenanceOnRemap:
     ):
         """Load the pair as the wizard stores it, then press ✅ Save changes with
         the editor's own proposals (optionally re-picking one Trial ID)."""
-        from scanpath_studio.data import harmonize_frames
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.dataio.data import harmonize_frames
+        from scanpath_studio.ui.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
@@ -2812,7 +2823,7 @@ class TestStimulusProvenanceOnRemap:
 
     @staticmethod
     def _cells(words, reader, trial, column="text"):
-        from scanpath_studio.readings import extract_trial
+        from scanpath_studio.dataio.readings import extract_trial
 
         return extract_trial(words, reader, trial)[column].tolist()
 
@@ -2921,13 +2932,17 @@ class TestLegacyStoredRepeats:
     """A stored base link lets a remap recover the copied stimulus."""
 
     def test_two_saves_keep_every_readings_boxes(self):
-        from scanpath_studio.data import AOI_TRIAL_ID, BASE_TRIAL_ID, harmonize_frames
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.dataio.data import (
+            AOI_TRIAL_ID,
+            BASE_TRIAL_ID,
+            harmonize_frames,
+        )
+        from scanpath_studio.dataio.readings import extract_trial
+        from scanpath_studio.ui.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
         )
-        from scanpath_studio.readings import extract_trial
 
         word_schema = {
             "trial": "tr",
@@ -3053,7 +3068,7 @@ class TestEditorEstimateUsesPendingMapping:
         assert at.session_state["_remap_pending_setup"]["canvas_width"] == 500
 
     def test_a_table_being_added_counts_towards_the_estimate(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             _pending_canvas_estimate,
         )
 
@@ -3143,7 +3158,7 @@ class TestPendingChangePreview:
     request."""
 
     def test_an_untouched_mapping_previews_nothing(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             pending_value_changes,
         )
 
@@ -3151,7 +3166,7 @@ class TestPendingChangePreview:
         assert pending_value_changes(fixations, dict(_IDENTITY_PICKS)) == []
 
     def test_a_changed_pick_shows_rows_now_and_after(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             pending_value_changes,
         )
 
@@ -3165,7 +3180,7 @@ class TestPendingChangePreview:
         assert rows["x"]["after"][:2] == ["110", "120"]
 
     def test_the_census_counts_merged_readings_and_broken_joins(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             pending_census,
         )
 
@@ -3211,12 +3226,12 @@ def test_a_reading_the_edited_mapping_leaves_out_lists_its_annotations():
     """Converted from the copy under each mapping, a reading whose every row
     the edited one leaves out is listed, with the annotations losing it; one
     that keeps some rows keeps its reading."""
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.dataio.source_tables import Converted
+    from scanpath_studio.ui.dataset_editor import (
         converted_reading_pairs,
         reading_changes,
         reading_keys,
     )
-    from scanpath_studio.source_tables import Converted
 
     def converted(fixations: pd.DataFrame) -> Converted:
         return Converted(pd.DataFrame(), fixations, pd.DataFrame(), {}, None, ())
@@ -3244,7 +3259,7 @@ def test_a_save_that_leaves_a_screen_without_fixations_says_so_on_the_page():
 
     import streamlit as st
 
-    from scanpath_studio import dataset_editor
+    from scanpath_studio.ui import dataset_editor
 
     raw_w = pd.DataFrame(
         {

@@ -39,7 +39,8 @@ A shared deployment should use these settings:
   the bind address later changes.
 - **Cap uploads on a memory-limited host** with `SCANPATH_MAX_UPLOAD_MB`
   (on Streamlit Community Cloud, as a root-level secret). The browser enforces
-  that cap; the server enforces only `server.maxUploadSize`.
+  that cap on each file as sent, and the app on a dataset's files together, with
+  a zip counted unzipped; the server itself enforces only `server.maxUploadSize`.
 - **Hide Streamlit's table download** with `client.disableDataExport = true`
   if the raw tables should not leave the server.
 - **Restart the server, or use Streamlit's Clear cache, after working with a

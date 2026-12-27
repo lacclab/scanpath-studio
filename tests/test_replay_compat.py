@@ -10,7 +10,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, cli, controls, url_state
+from scanpath_studio import api, cli
+from scanpath_studio.ui import controls, url_state
 from tests.conftest import editor_key
 
 
@@ -91,7 +92,7 @@ def test_a_saccades_only_replay_file_stays_saccades_only():
 
 
 def test_the_api_refuses_a_replay_with_nothing_to_draw():
-    from scanpath_studio.synthetic import load_synthetic_data
+    from scanpath_studio.dataio.synthetic import load_synthetic_data
 
     words, fixations = load_synthetic_data()
     pid, tid = fixations.iloc[0][["participant_id", "trial_id"]]

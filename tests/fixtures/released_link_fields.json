@@ -48,7 +48,8 @@
     "word_box_fill_opacity": "global_word_box_fill_opacity",
     "word_box_line_opacity": "global_word_box_line_opacity",
     "x_tick_step": "global_x_tick_step",
-    "y_tick_step": "global_y_tick_step"
+    "y_tick_step": "global_y_tick_step",
+    "raw_gaze_colorbar_length": "global_raw_gaze_colorbar_length"
   },
   "FLOAT_RANGE": {
     "chart_x_range": "global_chart_x_range",
@@ -76,6 +77,7 @@
     "fixation_colorbar_thickness": "global_fixation_colorbar_thickness",
     "fixation_colorbar_tickangle": "global_fixation_colorbar_tickangle",
     "fixation_colorbar_tickfont_size": "global_fixation_colorbar_tickfont_size",
+    "fixation_gap_ms": "global_fixation_gap_ms",
     "fixclass_long_threshold_ms": "global_fixclass_long_threshold_ms",
     "fixclass_short_threshold_ms": "global_fixclass_short_threshold_ms",
     "gaze_trail_ms": "global_gaze_trail_ms",
@@ -85,7 +87,10 @@
     "order_font_size": "global_order_font_size",
     "title_font_size": "global_title_font_size",
     "trail_length": "global_trail_length",
-    "match_columns": "multi_n_cols"
+    "match_columns": "multi_n_cols",
+    "raw_gaze_colorbar_tickangle": "global_raw_gaze_colorbar_tickangle",
+    "raw_gaze_colorbar_tickfont_size": "global_raw_gaze_colorbar_tickfont_size",
+    "raw_gaze_colorbar_thickness": "global_raw_gaze_colorbar_thickness"
   },
   "INT_RANGE": {
     "cmp_a_marker_size_range": "cmp0_marker_size_range",
@@ -112,6 +117,7 @@
     "coordinate_grid_auto": "global_coordinate_grid_auto",
     "crop_margin_auto": "global_crop_margin_auto",
     "duration_size_legend": "global_duration_size_legend",
+    "estimate_onsets": "global_estimate_onsets",
     "fit_to_monitor": "global_fit_to_monitor",
     "fix_range_all_trials": "single_fix_range_all_trials",
     "fixation_colorbar_length_auto": "global_fixation_colorbar_length_auto",
@@ -154,7 +160,9 @@
     "show_y_axis_title": "global_show_y_axis_title",
     "snap_fixations": "global_fixation_snap_to_line",
     "trail_fixations": "global_trail_fixations",
-    "use_stimulus_font_pt": "global_use_stimulus_font_pt"
+    "use_stimulus_font_pt": "global_use_stimulus_font_pt",
+    "show_raw_gaze_colorbar": "global_show_raw_gaze_colorbar",
+    "raw_gaze_colorbar_length_auto": "global_raw_gaze_colorbar_length_auto"
   },
   "VALUE": {
     "align_algorithm": "global_align_algorithm",
@@ -299,6 +307,7 @@
     "y_axis_title": "global_y_axis_title",
     "y_axis_title_position": "global_y_axis_title_position",
     "y_field": "global_y_field",
-    "y_tick_suffix": "global_y_tick_suffix"
+    "y_tick_suffix": "global_y_tick_suffix",
+    "raw_gaze_colorbar_orientation": "global_raw_gaze_colorbar_orientation"
   }
 }

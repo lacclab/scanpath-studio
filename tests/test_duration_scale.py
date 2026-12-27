@@ -25,13 +25,13 @@ from streamlit.testing.v1 import AppTest
 
 import scanpath_studio as sps
 from scanpath_studio import api, cli
-from scanpath_studio import export as export_mod
-from scanpath_studio.figure_style import (
+from scanpath_studio.figures import export as export_mod
+from scanpath_studio.figures.figure_style import (
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_MARKER_SIZE_SCALE,
 )
-from scanpath_studio.plots import compute_marker_sizes
+from scanpath_studio.figures.plots import compute_marker_sizes
 
 LO_SIZE, HI_SIZE = DEFAULT_MARKER_SIZE_RANGE
 
@@ -379,7 +379,10 @@ def _illustration_stamp(fig):
 
 
 def test_the_illustration_stamp_sits_above_the_key(sample, contrasting_trials):
-    from scanpath_studio.plots import _add_duration_size_key, add_illustration_label
+    from scanpath_studio.figures.plots import (
+        _add_duration_size_key,
+        add_illustration_label,
+    )
 
     words, fixations = sample
     pid, tid = contrasting_trials[0]
@@ -408,8 +411,8 @@ def test_the_illustration_stamp_sits_above_the_key(sample, contrasting_trials):
 
 
 def test_a_design_file_is_read_as_written_and_an_older_one_refused():
-    from scanpath_studio import presets
-    from scanpath_studio.documents import DocumentError
+    from scanpath_studio.figures import presets
+    from scanpath_studio.shared.documents import DocumentError
 
     current = presets.designs_to_json({"New": {"global_show_fixations": True}})
     assert json.loads(current)["schema"] == presets.DESIGNS_FILE_SCHEMA == 2
@@ -427,8 +430,9 @@ def test_a_design_file_is_read_as_written_and_an_older_one_refused():
 
 
 def test_a_current_sparse_design_keeps_its_scale_through_recovery(tmp_path):
-    from scanpath_studio import persistence, presets
-    from scanpath_studio.session_keys import DESIGN_PRESETS
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.figures import presets
+    from scanpath_studio.shared.session_keys import DESIGN_PRESETS
 
     library = {"Sparse": {"global_fixation_color": "#123456"}}
     session = {
@@ -443,8 +447,8 @@ def test_a_current_sparse_design_keeps_its_scale_through_recovery(tmp_path):
 def test_a_cached_session_without_the_scale_gets_the_current_default():
     """A session or design saved without a scale gains none, so it opens on
     the current default; one saved with a scale keeps it."""
-    from scanpath_studio.persistence import _restorable_session
-    from scanpath_studio.session_keys import DESIGN_PRESETS
+    from scanpath_studio.dataio.persistence import _restorable_session
+    from scanpath_studio.shared.session_keys import DESIGN_PRESETS
 
     restored = _restorable_session(
         {
@@ -465,7 +469,7 @@ def test_a_cached_session_without_the_scale_gets_the_current_default():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import apply_url_preset
+    from scanpath_studio.ui.url_state import apply_url_preset
 
     apply_url_preset()
     st.session_state["_seen"] = {
@@ -535,8 +539,8 @@ def _round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _build_share_query, apply_url_preset
+    from scanpath_studio.shared.constants import DEMO_CHOICE
+    from scanpath_studio.ui.url_state import _build_share_query, apply_url_preset
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     st.session_state["global_show_fixations"] = True

@@ -11,8 +11,9 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, chart_axes, cli
-from scanpath_studio.constants import SAMPLE_INDEX
+from scanpath_studio import api, cli
+from scanpath_studio.figures import chart_axes
+from scanpath_studio.shared.constants import SAMPLE_INDEX
 
 TRIAL = ("l37_273", "l37_273_2_2_2_Adv")
 OTHER = ("l7_183", "l7_183_2_2_2_Adv")
@@ -122,7 +123,7 @@ def test_a_chart_field_the_reading_lacks_falls_back_with_its_pair():
     not horizontal position against itself."""
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     words, fixations = api.load_sample_data(names="canonical")
     samples = api.load_sample_raw_gaze(names="canonical")

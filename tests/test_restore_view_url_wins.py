@@ -7,9 +7,9 @@ import pytest
 from streamlit.navigation.page import calc_hash
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import persistence
-from scanpath_studio.menu import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
-from scanpath_studio.persistence import restore_local_state, save_state
+from scanpath_studio.dataio import persistence
+from scanpath_studio.dataio.persistence import restore_local_state, save_state
+from scanpath_studio.ui.menu import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
 from tests.conftest import APP_SCRIPT, NAV_KEY
 
 URL = "http://localhost:8501"

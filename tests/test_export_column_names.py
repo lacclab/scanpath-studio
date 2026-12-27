@@ -11,9 +11,9 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio import column_names as cn
-from scanpath_studio.column_names import ColumnNames, SourceName
-from scanpath_studio.export import (
+from scanpath_studio.dataio import column_names as cn
+from scanpath_studio.dataio.column_names import ColumnNames, SourceName
+from scanpath_studio.figures.export import (
     ExportOptions,
     ExportRequest,
     bulk_export,
@@ -257,8 +257,8 @@ def test_an_alias_whose_values_differ_is_kept():
 
 
 def test_a_kept_unique_text_id_is_the_users_own_column():
-    from scanpath_studio import data
-    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.dataio import data
+    from scanpath_studio.dataio.data_fields import TableKind
 
     raw = pd.DataFrame(
         {
@@ -297,7 +297,7 @@ class TestRewrites:
         assert names.with_rewrites("words", [("fixations", "word_id", " − 1")]) == names
 
     def test_harmonizing_reports_a_shifted_word_id(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         words = pd.DataFrame(
             {
@@ -330,7 +330,7 @@ class TestRewrites:
         }
 
     def test_the_demo_preserves_the_recorded_word_id_header(self):
-        from scanpath_studio.data_source import Demo, _comparison_frames
+        from scanpath_studio.ui.data_source import Demo, _comparison_frames
 
         *_frames, payloads = _comparison_frames(Demo())
         payload = payloads["fixations"]
@@ -340,7 +340,7 @@ class TestRewrites:
 
 
 def test_csv_dictionary_uses_the_written_types_units_and_missing_convention(tmp_path):
-    from scanpath_studio.export import bulk_export
+    from scanpath_studio.figures.export import bulk_export
 
     fixations = pd.DataFrame(
         {

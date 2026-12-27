@@ -60,7 +60,7 @@ Other software in the desktop app
   The licenses/ folder beside this file in the desktop app has the license
   texts of Python and of the libraries inside the app.
 
-Vertical drift-correction algorithms (scanpath_studio/alignment.py)
+Vertical drift-correction algorithms (scanpath_studio/analysis/alignment.py)
 
   The ten vertical drift-correction / line-assignment algorithms (attach, chain,
   cluster, compare, merge, regress, segment, split, stretch, warp) are a native
@@ -136,7 +136,8 @@ Bundled demo corpus (scanpath_studio/sample_data/)
   sample-data-v<N> release), and the same licenses apply to that copy.
 
   paper/static_views/ holds one more OneStop recording, of a question screen,
-  under the same two licenses. It is only in the source repository.
+  and paper/corpus_texts/ the recordings of four question screens, under the
+  same two licenses. They are only in the source repository.
 
   Screenshots and videos of the app in the source repository and on the
   documentation site show passages of the same corpus, whose texts are under the

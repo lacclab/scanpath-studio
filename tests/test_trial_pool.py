@@ -18,10 +18,10 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.data import names_readings, trial_pool
-from scanpath_studio.data_fields import TableKind
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
-from scanpath_studio.trial_picker import build_combo_options_for, combo_source
+from scanpath_studio.dataio.data import names_readings, trial_pool
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.ui.trial_picker import build_combo_options_for, combo_source
 from tests.conftest import APP_SCRIPT, editor_key, picked_trial_id, picker_trial_id
 
 WORD_SCHEMA = {
@@ -191,7 +191,9 @@ class TestEachTrialPlots:
 
     def test_a_replay_with_a_words_only_b_replays_a_with_a_warning(self, mixed):
         with pytest.warns(UserWarning, match="only scanpath A is replayed"):
-            fig = api.animate_scanpath(*mixed, "p", "both", trial_b=("p", "words_only"))
+            fig = api.animate_scanpath(
+                *mixed, "p", "both", trial_b=("p", "words_only"), estimate_onsets=True
+            )
         assert fig.frames
 
 
@@ -226,7 +228,7 @@ class TestStimulusLevelWords:
         assert _listed(combos) == [("r1", "A"), ("r2", "A")]
 
     def test_before_the_broadcast_it_names_no_reading(self):
-        from scanpath_studio.data import normalize
+        from scanpath_studio.dataio.data import normalize
 
         words = normalize(
             TableKind.WORDS,

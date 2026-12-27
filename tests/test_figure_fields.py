@@ -11,8 +11,8 @@ from typing import ClassVar
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.code_snippet import FIELD_FLAGS, field_flag
-from scanpath_studio.figure_fields import (
+from scanpath_studio.figures.code_snippet import FIELD_FLAGS, field_flag
+from scanpath_studio.figures.figure_fields import (
     BY_NAME,
     FIELDS,
     INDEX_LABEL_OPTIONS,
@@ -218,7 +218,7 @@ def test_a_flag_outside_the_fields_bounds_is_refused_quoting_what_was_typed(caps
         ("coordinate_grid_font_size", (6, 36)),
         *(
             (f"{bar}_colorbar_{name}", limits)
-            for bar in ("heatmap", "fixation")
+            for bar in ("heatmap", "fixation", "raw_gaze")
             for name, limits in (
                 ("tickangle", (-90, 90)),
                 ("thickness", (4, 40)),
@@ -228,7 +228,7 @@ def test_a_flag_outside_the_fields_bounds_is_refused_quoting_what_was_typed(caps
     ],
 )
 def test_scripts_and_links_enforce_the_published_ranges(field, limits):
-    from scanpath_studio.settings_kinds import read_link_value
+    from scanpath_studio.figures.settings_kinds import read_link_value
 
     lo, hi = limits
     link_key = (

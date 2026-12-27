@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import persistence
-from scanpath_studio import session_keys as sk
+from scanpath_studio.dataio import persistence
+from scanpath_studio.shared import session_keys as sk
 
 
 def test_every_link_setting_is_in_the_settings_file():

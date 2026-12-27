@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import eyelink
+from scanpath_studio.dataio import eyelink
 from tests.eyelink_fixtures import EXPECTED, write_experiment
 
 

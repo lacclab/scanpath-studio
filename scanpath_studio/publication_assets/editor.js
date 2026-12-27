@@ -672,7 +672,7 @@ function eventControls(p) {
             " ms from the first displayed fixation" +
             (e.recorded
               ? " (recorded onsets)."
-              : " (estimated from displayed durations).")
+              : " (estimated).")
         ),
       button("Pin fixation " + e.index, () => pin(e, "Fixation " + e.index)),
       Number.isFinite(e.onset) &&
@@ -775,7 +775,7 @@ function replayControls(p, s) {
       update();
     });
   const estimated = s.figure.layout?.meta?.scanpath_fixation_steps?.some(
-    (r) => r.recorded === false
+    (r) => r.recorded === false || Array.isArray(r.recorded)
   );
   section(
     "Clip interval",
@@ -793,7 +793,7 @@ function replayControls(p, s) {
         "–" +
         fmt(times[end] / 1000) +
         " s from replay start" +
-        (estimated ? " · estimated clock from fixation durations" : "")
+        (estimated ? " · estimated clock" : "")
     )
   );
   const slider = node("input");

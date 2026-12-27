@@ -9,18 +9,13 @@ import pytest
 import streamlit
 
 import scanpath_studio as sps
-from scanpath_studio import (
-    alignment,
-    api,
-    caller_frames,
-    constants,
-    controls,
-    figure_defaults,
-    figure_style,
-    plots,
-    rail_settings,
-)
-from scanpath_studio import data as data_module
+from scanpath_studio import api
+from scanpath_studio.analysis import alignment
+from scanpath_studio.dataio import caller_frames
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.figures import figure_defaults, figure_style, plots, rail_settings
+from scanpath_studio.shared import constants
+from scanpath_studio.ui import controls
 from tests.synthetic_data import (
     EXPECTED,
     make_synthetic_fixations,
@@ -568,9 +563,12 @@ def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
     [(0, 3), (1.5, 3), (True, 3), (1, float("inf")), ("1.0000000000000000001", 3)],
 )
 def test_fixation_window_requires_positive_whole_indices(sample, bad):
-    from scanpath_studio import view_links
-    from scanpath_studio.session_keys import COMPARE_FIX_RANGE_PARAM, FIX_RANGE_PARAM
-    from scanpath_studio.settings_kinds import read_link_value
+    from scanpath_studio.figures import view_links
+    from scanpath_studio.figures.settings_kinds import read_link_value
+    from scanpath_studio.shared.session_keys import (
+        COMPARE_FIX_RANGE_PARAM,
+        FIX_RANGE_PARAM,
+    )
 
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -610,7 +608,7 @@ def test_plot_scanpath_rejects_unnormalized_raw_gaze(sample):
 def test_an_unset_fixation_opacity_draws_the_default_in_both_builders(sample):
     """``fixation_opacity=None`` is the option's default in the static figure
     and in the replay alike."""
-    from scanpath_studio.figure_style import DEFAULT_FIXATION_OPACITY
+    from scanpath_studio.figures.figure_style import DEFAULT_FIXATION_OPACITY
 
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
@@ -1032,7 +1030,7 @@ def test_animate_scanpath_no_autoplay_saves_paused(sample, tmp_path):
 
 def test_compute_word_metrics_matches_the_hand_traced_trial():
     """Every measure the API returns on the synthetic ground-truth trial, against
-    the values hand-traced in scanpath_studio/synthetic.py."""
+    the values hand-traced in scanpath_studio/dataio/synthetic.py."""
     words = make_synthetic_words()
     fixations = make_synthetic_fixations()
     metrics = sps.compute_word_metrics(words, fixations).set_index("word_id")
@@ -1096,7 +1094,7 @@ def test_analysis_tables_exposes_complete_family(sample):
 def test_analysis_tables_computes_no_reading_measures(sample):
     """`word_measures` is the words table as it came — the
     measures the dataset brought — and a words table with none leaves it out."""
-    from scanpath_studio.data import READING_MEASURE_COLUMNS
+    from scanpath_studio.dataio.data import READING_MEASURE_COLUMNS
     from tests.conftest import demo_text_slice
 
     words, fixations = demo_text_slice(*sample)
@@ -1111,8 +1109,8 @@ def test_analysis_tables_summaries_match_the_data_page(sample, brought):
     page build the same summaries, from the per-word measures (brought or
     computed): a words table that brought no measures still gives each reader
     a skip and a regression-in rate, and question accuracy is kept."""
-    from scanpath_studio.data import READING_MEASURE_COLUMNS, frame_fingerprint
-    from scanpath_studio.data_page import (
+    from scanpath_studio.dataio.data import READING_MEASURE_COLUMNS, frame_fingerprint
+    from scanpath_studio.ui.data_page import (
         _c_derived_tables,
     )
     from tests.conftest import demo_text_slice
@@ -1188,7 +1186,9 @@ def test_save_figure_forwards_size(tmp_path, monkeypatch):
         captured.update(kwargs)
         return b"raster"
 
-    monkeypatch.setattr("scanpath_studio.export.render_static_figure_bytes", raster)
+    monkeypatch.setattr(
+        "scanpath_studio.figures.export.render_static_figure_bytes", raster
+    )
     sps.save_figure(fig, tmp_path / "fig.png", scale=1, width=900, height=600)
     assert captured == {"scale": 1, "width": 900, "height": 600}
 
@@ -1199,7 +1199,7 @@ def test_save_figure_reports_installed_renderer_readiness_separately(
     import kaleido
     import plotly.graph_objects as go
 
-    from scanpath_studio import animation_export
+    from scanpath_studio.figures import animation_export
 
     destination = tmp_path / "figure.svg"
     monkeypatch.setattr(animation_export, "chrome_available", lambda: False)
@@ -1359,7 +1359,7 @@ def test_a_failed_layer_export_leaves_no_empty_folder(tmp_path, monkeypatch):
 def test_a_palette_is_found_by_any_of_its_names(spelling):
     """A palette is found by its name (US spelling) or short name, any case."""
     from scanpath_studio.api import resolve_palette
-    from scanpath_studio.figure_style import PALETTES
+    from scanpath_studio.figures.figure_style import PALETTES
 
     name = resolve_palette(spelling)
     assert name in PALETTES and "print" in name.lower()

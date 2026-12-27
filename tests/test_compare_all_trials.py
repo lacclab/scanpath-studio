@@ -10,7 +10,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import readings, trial_picker
+from scanpath_studio.dataio import readings
+from scanpath_studio.ui import trial_picker
 from tests.conftest import editor_key
 
 _COMBOS = pd.DataFrame(

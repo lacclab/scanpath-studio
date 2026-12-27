@@ -6,10 +6,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, chart_axes, data, data_panel, overlay, plots, tabs
-from scanpath_studio.aggregation import MEASURES, cohort_word_profile
-from scanpath_studio.corpus_figures import make_word_profile_figure
-from scanpath_studio.viz_history import Design, Edit
+from scanpath_studio import api
+from scanpath_studio.analysis.aggregation import MEASURES, cohort_word_profile
+from scanpath_studio.dataio import data
+from scanpath_studio.figures import chart_axes, overlay, plots
+from scanpath_studio.figures.corpus_figures import make_word_profile_figure
+from scanpath_studio.ui import data_panel, tabs
+from scanpath_studio.ui.viz_history import Design, Edit
 from tests.test_api_compare import _fixations, _words
 
 

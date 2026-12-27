@@ -24,7 +24,7 @@ from functools import partial
 
 import streamlit as st
 
-from scanpath_studio import controls
+from scanpath_studio.ui import controls
 
 
 class _FakeColumn:
@@ -149,7 +149,7 @@ def test_range_callback_ignores_a_partly_drawn_pair() -> None:
 
 
 def test_previous_readings_endpoint_is_retired_before_the_new_slider_draws():
-    from scanpath_studio.widget_model import widget_render
+    from scanpath_studio.ui.widget_model import widget_render
 
     key = "single_fix_range"
     st.session_state[key] = (1, 9)

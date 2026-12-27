@@ -18,7 +18,7 @@ AppTest = streamlit_testing.AppTest
 def _rows_app():
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio.ui import controls
 
     with st.popover("Word boxes"):
         controls._render_compare_box_groups("fill help")

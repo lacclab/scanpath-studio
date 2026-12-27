@@ -15,9 +15,10 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, export
-from scanpath_studio.constants import EXPERIMENTAL_ENV_VAR, SAMPLE_DATA_NAME
-from scanpath_studio.experimental_setup import SetupSnapshot
+from scanpath_studio import api, cli
+from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+from scanpath_studio.figures import export
+from scanpath_studio.shared.constants import EXPERIMENTAL_ENV_VAR, SAMPLE_DATA_NAME
 
 #: The demo's first reader, and the screen of each trial its paragraph is on.
 _READER = "l7_183"
@@ -58,7 +59,7 @@ def test_export_bundle_writes_what_bulk_export_builds(tmp_path):
     """The script's ZIP is the writer's own for the request the app makes of
     the same frames: every trial any table has, in the trial picker's order, on
     the recorded screen, the tables under the dataset's column names."""
-    from scanpath_studio.trial_picker import build_combo_options_for, combo_source
+    from scanpath_studio.ui.trial_picker import build_combo_options_for, combo_source
 
     data = sps.load_sample_data(names="canonical")
     words, fixations = data
@@ -297,8 +298,8 @@ def test_a_bundle_named_as_a_saved_dataset_of_yours_cites_no_corpus(
     """A dataset saved on this computer under the sample data's name, before
     the name was reserved, is the user's own: a script's bundle naming it
     cites only the software."""
-    from scanpath_studio import persistence
-    from scanpath_studio.documents import envelope
+    from scanpath_studio.dataio import persistence
+    from scanpath_studio.shared.documents import envelope
 
     root = tmp_path / "cache"
     root.mkdir()
@@ -518,7 +519,7 @@ def test_the_export_command_leaves_out_the_drift_correction(
 def test_a_bundle_hashes_each_of_the_callers_tables_once(tmp_path, monkeypatch):
     """Every reading is sliced out of the caller's own tables, which nothing
     registered: each is hashed once for the bundle, not again per reading."""
-    from scanpath_studio import data as data_module
+    from scanpath_studio.dataio import data as data_module
 
     words, fixations = (frame.copy() for frame in sps.load_sample_data())
     hashed: list[int] = []
@@ -541,7 +542,7 @@ def test_a_bundle_hashes_each_of_the_callers_tables_once(tmp_path, monkeypatch):
 def test_a_bundle_by_text_is_refused_when_text_ids_are_only_trial_ids(tmp_path):
     """Without a mapped Text ID each reading's text id is its own trial id, so
     the API and ``export --text`` refuse, as the app's Export does."""
-    from scanpath_studio.data import TEXT_ID_MAPPED
+    from scanpath_studio.dataio.data import TEXT_ID_MAPPED
 
     words, fixations = sps.load_sample_data(names="canonical")
     unmapped = [frame.assign(**{TEXT_ID_MAPPED: False}) for frame in (words, fixations)]
@@ -558,7 +559,7 @@ def test_a_bundle_by_text_is_refused_when_text_ids_are_only_trial_ids(tmp_path):
 def test_each_input_fixation_is_exported_once(tmp_path, combine, multipart, second):
     from collections import Counter
 
-    from scanpath_studio.trial_picker import build_combo_options_for
+    from scanpath_studio.ui.trial_picker import build_combo_options_for
 
     raw = pd.DataFrame(
         dict(

@@ -14,8 +14,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import data as data_module
-from scanpath_studio.data import (
+from scanpath_studio.dataio import data as data_module
+from scanpath_studio.dataio.data import (
     WORD_OPTIONAL_FIELDS,
     ReadPlan,
     plan_table_read,
@@ -23,7 +23,7 @@ from scanpath_studio.data import (
     read_table,
     read_table_columns,
 )
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.data_fields import TableKind
 
 CORE = {
     "RECORDING_SESSION_LABEL": ["p1"],
@@ -253,7 +253,7 @@ class TestWordTextIsReadVerbatim:
         self._assert_read_as_planned(data_module._read_delimited(stream, "\t", plan))
 
     def test_a_hand_mapped_text_column_is_the_one_kept(self):
-        from scanpath_studio.uploads import upload_read_plan
+        from scanpath_studio.ui.uploads import upload_read_plan
 
         header = [*self._table().columns, "word_form"]
         plan = upload_read_plan(header, "words", text_column="word_form")
@@ -412,7 +412,7 @@ class TestFilesTheReadersUsedToRefuse:
 
             import streamlit as st
 
-            from scanpath_studio import uploads
+            from scanpath_studio.ui import uploads
 
             class Upload(io.BytesIO):
                 name, size, file_id = "empty.csv", 0, "empty"
@@ -544,6 +544,34 @@ class TestACommentPreambleAboveTheHeader:
             path, path.name, limit=data_module._HEADER_MAX_BYTES
         )
         assert len(source.getvalue()) <= data_module._HEADER_MAX_BYTES
+
+    @pytest.mark.parametrize("upload", [False, True], ids=["path", "upload"])
+    @pytest.mark.parametrize("bom", ["", "\ufeff"], ids=["plain", "bom"])
+    def test_the_first_rows_are_read_without_the_rest(self, tmp_path, upload, bom):
+        import tracemalloc
+
+        path = tmp_path / "fixations.txt"
+        rows = "".join(f"{i}\t{i}\t{i}\n" for i in range(800_000))
+        path.write_text(bom + self.PREAMBLE + "id\tx\ty\n" + rows, encoding="utf-8")
+        size = path.stat().st_size
+        with open(path, "rb") as file:
+            tracemalloc.start()
+            try:
+                frame = read_table(file if upload else path, nrows=200)
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            assert not file.closed
+        assert frame["x"].tolist() == list(range(200))
+        assert peak < size / 2
+
+    def test_an_encoding_fallback_reads_from_the_header_again(self, tmp_path):
+        path = tmp_path / "fixations.txt"
+        # Far enough down that the stream has moved on when it is met.
+        table = "id\tname\n" + "0\tSmith\n" * 50_000 + "1\tM\u00fcller\n"
+        path.write_bytes((self.PREAMBLE + table).encode("cp1252"))
+        names = read_table(path)["name"].tolist()
+        assert (len(names), names[0], names[-1]) == (50_001, "Smith", "M\u00fcller")
 
 
 class TestATrailingDelimiter:

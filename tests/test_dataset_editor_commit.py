@@ -17,8 +17,8 @@ def _probe_entry(kind: str = "fixations") -> dict:
     """The stored Probe dataset: Fixations, and Words too for ``"words"``."""
     import pandas as pd
 
-    from scanpath_studio.data import normalize
-    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.dataio.data import normalize
+    from scanpath_studio.dataio.data_fields import TableKind
 
     fix_raw = pd.DataFrame(
         {
@@ -86,12 +86,12 @@ def _probe_entry(kind: str = "fixations") -> dict:
 def _editor_app(kind: str = "fixations") -> None:
     import streamlit as st
 
-    from scanpath_studio.app import (
+    from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
+    from scanpath_studio.ui.app import (
         _edit_open_dataset,
         close_dataset_editor,
     )
-    from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.dataset_editor import (
         _apply_remap,
         _render_remap_editor,
     )
@@ -118,7 +118,7 @@ def _close_and_reopen(at: AppTest) -> AppTest:
 
 
 def test_saving_a_changed_mapping_requests_a_trial_identity_check():
-    from scanpath_studio import dialogs
+    from scanpath_studio.ui import dialogs
     from tests.conftest import armed_dialog
 
     at = AppTest.from_function(_editor_app).run()
@@ -208,7 +208,7 @@ class TestCancelledMappingDoesNotReturn:
         assert not at.session_state["_remap_dirty"]
 
     def test_touch_marks_from_a_cancelled_edit_are_dropped(self):
-        from scanpath_studio.mapping_ui import TOUCHED_FIELDS_KEY
+        from scanpath_studio.ui.mapping_ui import TOUCHED_FIELDS_KEY
 
         at = AppTest.from_function(_editor_app).run()
         at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
@@ -224,9 +224,9 @@ def _invalid_mapping_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.data import normalize
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.dataio.data import normalize
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.ui.dataset_editor import (
         _apply_remap,
         render_dataset_editor_footer,
     )
@@ -351,10 +351,10 @@ def _missing_table_app(table_key: str, content: bytes, file_name: str) -> None:
     import streamlit as st
     from streamlit.delta_generator import DeltaGenerator
 
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.ui.dataset_editor import (
         _render_missing_table_uploads,
     )
-    from scanpath_studio.uploads import _read_upload
+    from scanpath_studio.ui.uploads import _read_upload
 
     class Upload(io.BytesIO):
         name = file_name
@@ -456,11 +456,11 @@ def _raw_gaze_app(content: bytes) -> None:
     import streamlit as st
     from streamlit.delta_generator import DeltaGenerator
 
-    from scanpath_studio.app import _edit_open_dataset, close_dataset_editor
-    from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-    from scanpath_studio.data import normalize
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.dataio.data import normalize
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.shared.constants import DATASET_EDITOR_OPEN_KEY
+    from scanpath_studio.ui.app import _edit_open_dataset, close_dataset_editor
+    from scanpath_studio.ui.dataset_editor import (
         _apply_remap,
         _render_remap_editor,
     )
@@ -575,7 +575,7 @@ class TestAnExistingDatasetGainsRawGaze:
     def test_screens_have_to_match_on_a_multipart_dataset(self):
         import pandas as pd
 
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             raw_gaze_identity_problem,
         )
 
@@ -599,7 +599,7 @@ class TestNameDescriptionAndMetadataWaitForSave:
 
     @staticmethod
     def _session(monkeypatch) -> dict:
-        from scanpath_studio import app
+        from scanpath_studio.ui import app
 
         state: dict = {}
         monkeypatch.setattr(app.st, "session_state", state)
@@ -609,13 +609,13 @@ class TestNameDescriptionAndMetadataWaitForSave:
     def _table(ids):
         import pandas as pd
 
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         raw = pd.DataFrame({"participant_id": ids, "age": [30] * len(ids)})
         return raw, md.Grain.PARTICIPANT.build(raw, "participant_id")
 
     def _attach(self, state, ids, file_sig):
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
 
         raw, table = self._table(ids)
         state[md.SESSION_KEY] = table
@@ -625,8 +625,8 @@ class TestNameDescriptionAndMetadataWaitForSave:
         return table
 
     def test_a_table_attached_during_a_cancelled_edit_is_detached(self, monkeypatch):
-        from scanpath_studio import app
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         state[md.OWNER_KEY] = "Probe"
@@ -641,8 +641,8 @@ class TestNameDescriptionAndMetadataWaitForSave:
         assert "participant_metadata_upload" not in state
 
     def test_a_table_replaced_during_a_cancelled_edit_comes_back(self, monkeypatch):
-        from scanpath_studio import app
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         state[md.OWNER_KEY] = "Probe"
@@ -658,8 +658,8 @@ class TestNameDescriptionAndMetadataWaitForSave:
         assert "participant_metadata_upload" not in state
 
     def test_an_untouched_table_is_left_alone(self, monkeypatch):
-        from scanpath_studio import app
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         state[md.OWNER_KEY] = "Probe"
@@ -675,8 +675,8 @@ class TestNameDescriptionAndMetadataWaitForSave:
         assert state["participant_metadata_upload"] is upload
 
     def test_save_keeps_what_is_attached(self, monkeypatch):
-        from scanpath_studio import app
-        from scanpath_studio import metadata as md
+        from scanpath_studio.dataio import metadata as md
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         state[md.OWNER_KEY] = "Probe"
@@ -690,7 +690,8 @@ class TestNameDescriptionAndMetadataWaitForSave:
     def test_a_dataset_credit_can_be_committed_cleared_or_cancelled(
         self, monkeypatch, tmp_path
     ):
-        from scanpath_studio import app, dataset_credit, persistence
+        from scanpath_studio.dataio import dataset_credit, persistence
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         state["_datasets"] = {"Probe": {}}
@@ -717,8 +718,8 @@ class TestNameDescriptionAndMetadataWaitForSave:
         assert "Probe" not in state[dataset_credit.STORE_KEY]
 
     def test_a_description_is_a_draft_until_save(self, monkeypatch):
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_DESCRIPTIONS_KEY
+        from scanpath_studio.shared.constants import DATASET_DESCRIPTIONS_KEY
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         state["_datasets"] = {"Probe": {}}
@@ -731,8 +732,8 @@ class TestNameDescriptionAndMetadataWaitForSave:
         assert app._description_field_key("Probe") not in state
 
     def test_a_cancelled_description_is_dropped(self, monkeypatch):
-        from scanpath_studio import app
-        from scanpath_studio.constants import DATASET_DESCRIPTIONS_KEY
+        from scanpath_studio.shared.constants import DATASET_DESCRIPTIONS_KEY
+        from scanpath_studio.ui import app
 
         state = self._session(monkeypatch)
         app.hold_editor_staging("Probe")
@@ -779,7 +780,7 @@ class TestAStoredWordBoxCannotBeMappedAsEdges:
     *Origin + size*."""
 
     def test_the_format_radio_is_disabled_on_origin_and_size(self):
-        from scanpath_studio.dataset_editor import (
+        from scanpath_studio.ui.dataset_editor import (
             STORED_BOX_FORMAT_REASON,
         )
 
@@ -822,7 +823,7 @@ def _metadata_upload_app(live, grain="trial"):
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import metadata_editor as editor
+    from scanpath_studio.ui import metadata_editor as editor
 
     readings = pd.DataFrame(
         {"participant_id": ["p"], "trial_id": ["t"], "text_id": ["a"]}
@@ -835,7 +836,7 @@ def _metadata_upload_app(live, grain="trial"):
 
 @pytest.mark.parametrize("grain", ["participant", "trial", "text"])
 def test_removing_a_wizard_upload_excludes_it_from_the_saved_dataset(grain):
-    from scanpath_studio import metadata as md
+    from scanpath_studio.dataio import metadata as md
 
     at = AppTest.from_function(_metadata_upload_app, args=(False, grain)).run()
     contents = f"{grain}_id,genre\nt,fiction\n".encode()
@@ -852,7 +853,7 @@ def test_removing_a_wizard_upload_excludes_it_from_the_saved_dataset(grain):
 
 @pytest.mark.parametrize("live", [False, True])
 def test_trial_metadata_can_be_keyed_by_participant_without_losing_leading_zeros(live):
-    from scanpath_studio import metadata as md
+    from scanpath_studio.dataio import metadata as md
 
     at = AppTest.from_function(_metadata_upload_app, args=(live,)).run()
     at.file_uploader[0].upload(
@@ -883,7 +884,7 @@ def test_trial_metadata_can_be_keyed_by_participant_without_losing_leading_zeros
 
 
 def test_replacing_a_metadata_upload_drops_the_previous_mapping():
-    from scanpath_studio import metadata as md
+    from scanpath_studio.dataio import metadata as md
 
     at = AppTest.from_function(_metadata_upload_app, args=(True,)).run()
     at.file_uploader[0].upload("first.csv", b"trial_id,previous\nt,old\n").run()
@@ -906,7 +907,7 @@ def test_replacing_a_metadata_upload_drops_the_previous_mapping():
 
 
 def test_temporarily_clearing_a_metadata_id_preserves_the_chosen_fields():
-    from scanpath_studio import metadata as md
+    from scanpath_studio.dataio import metadata as md
 
     at = AppTest.from_function(_metadata_upload_app, args=(False,)).run()
     at.file_uploader[0].upload(
@@ -934,7 +935,7 @@ def test_temporarily_clearing_a_metadata_id_preserves_the_chosen_fields():
 def test_metadata_saved_from_the_submitted_files_and_choices(action, save_first):
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio import metadata as md
+    from scanpath_studio.dataio import metadata as md
 
     at = AppTest.from_function(_metadata_upload_app, args=(False,)).run()
     edits = []
@@ -991,7 +992,7 @@ def test_a_multipart_metadata_upload_saves_the_same_reader_ids_as_its_preview(
 ):
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio import metadata as md
+    from scanpath_studio.dataio import metadata as md
 
     at = AppTest.from_function(_metadata_upload_app, args=(False, "participant")).run()
     if replacing:
@@ -1056,7 +1057,7 @@ def _added_words_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.dataset_editor import _render_remap_fields
+    from scanpath_studio.ui.dataset_editor import _render_remap_fields
     from tests.test_dataset_editor_commit import _probe_entry
 
     st.session_state["_datasets"] = {"Probe": _probe_entry()}
@@ -1094,9 +1095,9 @@ def test_editing_a_stored_dataset_keeps_the_event_type_it_was_read_with():
     files' same rows."""
     import pandas as pd
 
-    from scanpath_studio.data import normalize
-    from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.dataset_editor import (
+    from scanpath_studio.dataio.data import normalize
+    from scanpath_studio.dataio.data_fields import TableKind
+    from scanpath_studio.ui.dataset_editor import (
         _FIX_REMAP_CANON,
         _remap_proposed,
         _remapped_entry,
@@ -1139,7 +1140,7 @@ def test_editing_a_stored_dataset_keeps_the_event_type_it_was_read_with():
 def test_a_changed_screen_scales_positions_read_as_fractions():
     import pandas as pd
 
-    from scanpath_studio.dataset_editor import _rescaled
+    from scanpath_studio.ui.dataset_editor import _rescaled
 
     frame = pd.DataFrame({"x": [640.0, 1280.0], "y": [720.0, 360.0]})
     out = _rescaled(frame, {"screen_size": [2560, 1440]}, {"screen_size": "1920x1080"})

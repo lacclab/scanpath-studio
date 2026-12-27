@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from scanpath_studio import cli, eyelink, persistence
+from scanpath_studio import cli
+from scanpath_studio.dataio import eyelink, persistence
 from tests.eyelink_fixtures import write_experiment
 from tests.test_eyelink_study import CORRUPT_LINE
 

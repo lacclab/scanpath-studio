@@ -17,8 +17,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import data_fields
-from scanpath_studio import metadata as md
+from scanpath_studio.dataio import data_fields
+from scanpath_studio.dataio import metadata as md
 
 
 def _combos():

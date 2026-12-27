@@ -11,8 +11,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.export import pattern_fields
-from scanpath_studio.synthetic import PARTICIPANT, TRIAL
+from scanpath_studio.dataio.synthetic import PARTICIPANT, TRIAL
+from scanpath_studio.figures.export import pattern_fields
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -57,7 +57,7 @@ def test_the_preview_counts_the_fixations_in_the_window():
 
 def test_the_rail_asks_the_figures_fields_with_live_settings(monkeypatch):
     """The figure renders with the trial's `combos` row; so does the rail."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     seen = []
     original = tabs._title_caption_fields

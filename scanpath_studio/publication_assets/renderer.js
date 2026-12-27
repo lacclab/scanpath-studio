@@ -279,7 +279,11 @@ function printable(source, p) {
         ...heat.marker,
         cmin: low,
         cmax: high,
-        colorscale: scale,
+        colorscale: scaleAsDrawn(
+          scale,
+          shapes[0]?.opacity ?? 1,
+          lo.plot_bgcolor
+        ),
         showscale: !doc.heat.shared,
         colorbar: {
           ...heat.marker.colorbar,
@@ -300,6 +304,27 @@ function printable(source, p) {
       autosize: false,
     },
   };
+}
+// A color bar is drawn opaque, so its colors are mixed with the paper as the
+// see-through word boxes are (`plots._colorscale_as_drawn`).
+function scaleAsDrawn(scale, opacity, paper) {
+  ctx.save();
+  const stops = scale.map(([at, css]) => {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 1, 1);
+    if (paper) {
+      ctx.fillStyle = paper;
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = css;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return [at, `rgb(${r},${g},${b})`];
+  });
+  ctx.restore();
+  return stops;
 }
 function sampleColor(scale, x) {
   const index = scale.findIndex((v) => v[0] >= x),
@@ -448,6 +473,7 @@ async function capture(source, p) {
             match?.[1] ??
             (/^\d+$/.test(tr.text?.[j]) ? tr.text[j] : null);
           const onset = tr.meta?.publication_onset?.[j];
+          const recorded = tr.meta?.publication_recorded_clock;
           if (order != null)
             events.push({
               x,
@@ -456,7 +482,7 @@ async function capture(source, p) {
               key: tr.meta?.publication_event?.[j] ?? String(order),
               onset,
               spatial: tr.meta?.publication_spatial ?? !!(xa.scaleanchor || ya.scaleanchor),
-              recorded: tr.meta?.publication_recorded_clock,
+              recorded: Array.isArray(recorded) ? recorded[j] : recorded,
               axis: [
                 tr.xaxis + tr.yaxis,
                 tr.meta?.publication_reading || tr.legendgroup,

@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api
-from scanpath_studio.data import (
+from scanpath_studio.dataio.data import (
     TEXT_ID_MAPPED,
     distinct_key_codes,
     filter_trials,
@@ -25,7 +25,7 @@ from scanpath_studio.data import (
     trial_filter_conflict_note,
     vouch_for_frames,
 )
-from scanpath_studio.trial_filters import Membership, TrialFilters
+from scanpath_studio.dataio.trial_filters import Membership, TrialFilters
 from tests.conftest import APP_SCRIPT, editor_key
 
 
@@ -204,7 +204,7 @@ class TestReadingCodes:
             assert list(distinct_key_codes(frame)[1]) == [("x", "1"), ("y", "1")]
 
     def test_a_hold_leaves_no_codes_behind(self):
-        from scanpath_studio import data
+        from scanpath_studio.dataio import data
 
         frame = pd.DataFrame({"participant_id": ["a", "b"], "trial_id": ["1", "1"]})
         with frames_held(frame):
@@ -362,7 +362,7 @@ class TestTheApp:
 def test_compare_uses_its_own_condition_fields(primary_fields):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+    from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
     from tests.conftest import rendered_keys
 
     def dataset(fields, levels=None):
@@ -406,7 +406,7 @@ def test_compare_uses_its_own_condition_fields(primary_fields):
 def test_condition_choices_follow_the_dataset_on_either_side(primary, configured):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+    from scanpath_studio.shared.session_keys import COMPARE_SOURCE_STATE_KEY
     from tests.conftest import rendered_keys
 
     words, fixations = _loaded(LEVELS)

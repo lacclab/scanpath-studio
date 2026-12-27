@@ -25,11 +25,11 @@ import shlex
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio import code_snippet as cs
-from scanpath_studio.compared_readings import ComparedReading
-from scanpath_studio.figure_fields import drawn_in
-from scanpath_studio.figure_mode import Mode
-from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
+from scanpath_studio.figures import code_snippet as cs
+from scanpath_studio.figures.compared_readings import ComparedReading
+from scanpath_studio.figures.figure_fields import drawn_in
+from scanpath_studio.figures.figure_mode import Mode
+from scanpath_studio.figures.figure_style import SACCADE_CLASS_COLORS
 
 #: A 1x1 PNG, for the stimulus-image flags.
 _PNG_1x1 = bytes.fromhex(
@@ -172,6 +172,12 @@ NON_DEFAULT = {
     "raw_gaze_color": "#666666",
     "raw_gaze_marker_size": 3.0,
     "raw_gaze_opacity": 0.4,
+    "show_raw_gaze_colorbar": False,
+    "raw_gaze_colorbar_orientation": "Horizontal",
+    "raw_gaze_colorbar_tickangle": 45,
+    "raw_gaze_colorbar_tickfont_size": 11,
+    "raw_gaze_colorbar_thickness": 18,
+    "raw_gaze_colorbar_length": 0.6,
     "word_box_color": "#777777",
     "word_box_fill_color": "#888888",
     "word_box_fill_opacity": 0.3,
@@ -194,6 +200,8 @@ NON_DEFAULT = {
     "y_range": (50.0, 600.0),
     "trail_fixations": True,
     "trail_length": 1,
+    "estimate_onsets": True,
+    "fixation_gap_ms": 30,
     # The comparison's (and the co-animation's).
     "show_legend": False,  # on by default
     "compare_stimulus": "b",
@@ -288,7 +296,7 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
     assert "--palette" not in command
     assert "--text-color '#333333'" in command
 
-    from scanpath_studio.figure_style import palette_settings
+    from scanpath_studio.figures.figure_style import palette_settings
 
     greyscale = palette_settings("Print / grayscale")
     settings = {
@@ -417,6 +425,18 @@ _COMPARE = ["--compare-participant", OTHER[0], "--compare-trial", OTHER[1]]
             "heatmap_colorbar_tickfont_size",
             14,
         ),
+        (["--no-raw-gaze-colorbar"], "show_raw_gaze_colorbar", False),
+        (
+            ["--raw-gaze-colorbar-orientation", "horizontal"],
+            "raw_gaze_colorbar_orientation",
+            "Horizontal",
+        ),
+        (["--raw-gaze-colorbar-tickangle", "-30"], "raw_gaze_colorbar_tickangle", -30),
+        (
+            ["--raw-gaze-colorbar-tickfont-size", "14"],
+            "raw_gaze_colorbar_tickfont_size",
+            14,
+        ),
         (
             ["--raw-gaze-color-mode", "one-color"],
             "raw_gaze_color_mode",
@@ -461,8 +481,6 @@ _LAYERS_ON = {
     "show_saccades": True,
     "show_plot_frame": True,
     "critical_span_style": "Mark text",
-    # A smoothed heatmap scales to its own peak, so its range is not written.
-    "heatmap_style": api.figure_options("static")["heatmap_style"],
 }
 
 
@@ -797,6 +815,9 @@ STATIC_FLAGS = [
     "30",
     "--heatmap-colorbar-tickfont-size",
     "14",
+    "--no-raw-gaze-colorbar",
+    "--raw-gaze-colorbar-orientation",
+    "horizontal",
     "--saccade-color-by-direction",
     "--saccade-type-color",
     "regression=#abcdef",
@@ -810,6 +831,7 @@ def test_every_new_static_option_round_trips(monkeypatch, capsys):
         "--no-fit-to-monitor",
         "--no-show-fixation-colorbar",
         "--no-show-heatmap-colorbar",
+        "--no-show-raw-gaze-colorbar",
     ):
         assert flag in printed
     assert "Raw gaze" in {trace.name for trace in first.data}
@@ -973,7 +995,7 @@ def test_a_co_animation_keeps_the_single_style_when_a_filter_can_hide_all_of_b(
 
 
 def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_style():
-    from scanpath_studio.synthetic import make_multipart_synthetic_data
+    from scanpath_studio.dataio.synthetic import make_multipart_synthetic_data
 
     words, fixations = api.load_scanpath_data(
         *make_multipart_synthetic_data(), names="canonical"
@@ -1007,7 +1029,7 @@ def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_styl
 def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
     """A palette with one class colour changed: the command spells the
     colours out, and `render` draws the same figure from it."""
-    from scanpath_studio.figure_style import palette_settings
+    from scanpath_studio.figures.figure_style import palette_settings
 
     palette = palette_settings("High contrast")
     classes = {**palette["saccade_class_colors"], "regression": "#abcdef"}

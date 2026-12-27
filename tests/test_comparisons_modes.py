@@ -14,12 +14,12 @@ from typing import Any, NamedTuple
 
 import pytest
 
-from scanpath_studio.constants import (
+from scanpath_studio.shared.constants import (
     EXPERIMENTAL_ENV_VAR,
     SUBTAB_COMPARISONS,
     SUBTAB_LINE_ASSIGNMENT,
 )
-from scanpath_studio.session_keys import MULTI_VIEW, MULTI_VIEW_OVERLAY
+from scanpath_studio.shared.session_keys import MULTI_VIEW, MULTI_VIEW_OVERLAY
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY
 from tests.element_tree import snapshot, write_snapshot
 
@@ -137,7 +137,7 @@ def test_grid_cells_take_the_height_of_the_cropped_panels(monkeypatch):
     """An axis range that crops each panel to the text block shortens the
     grid's cells to match, so no band of the full screen's height is left
     under each row."""
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     caps: dict[str, list[int]] = {}
 
@@ -171,7 +171,7 @@ def test_a_panel_s_cap_follows_its_own_aspect():
     a tall one a tall cap; the grid gives each row its tallest panel's."""
     import plotly.graph_objects as go
 
-    from scanpath_studio import comparisons_tab
+    from scanpath_studio.ui import comparisons_tab
 
     short = go.Figure(layout={"width": 960, "height": 80})
     tall = go.Figure(layout={"width": 960, "height": 400})

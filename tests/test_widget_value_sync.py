@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import controls
+from scanpath_studio.ui import controls
 from tests.conftest import APP_SCRIPT, editor_key, saved_keys
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -45,8 +45,8 @@ def _late_mount_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import _seed_viz_state
-    from scanpath_studio.widget_model import edit_model
+    from scanpath_studio.ui.controls import _seed_viz_state
+    from scanpath_studio.ui.widget_model import edit_model
 
     run = st.session_state.get("_run", 0) + 1
     st.session_state["_run"] = run
@@ -106,17 +106,13 @@ def _saved_widgets():
     so ``f"{key_prefix}_scale"`` does not match ``global_marker_size_scale``. A
     key computed at run time names none it can be checked against."""
     import ast
-    import importlib
-    import pkgutil
     import re
-    from pathlib import Path
 
-    import scanpath_studio
+    from tests.package_modules import MODULE_FILES, load
 
     saved = saved_keys()
-    package = Path(scanpath_studio.__file__).parent
-    for info in pkgutil.iter_modules([str(package)]):
-        tree = ast.parse((package / f"{info.name}.py").read_text(encoding="utf-8"))
+    for module_name, path in MODULE_FILES.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         module = None
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
@@ -156,9 +152,7 @@ def _saved_widgets():
                 keys = {k for k in saved if re.fullmatch(pattern, k)}
             elif isinstance(key, (ast.Name, ast.Attribute)):
                 # Imported only when needed: a module constant names the key.
-                module = module or importlib.import_module(
-                    f"scanpath_studio.{info.name}"
-                )
+                module = module or load(module_name)
                 value = module
                 for part in ast.unparse(key).split("."):
                     value = getattr(value, part, None)
@@ -166,7 +160,7 @@ def _saved_widgets():
             else:
                 keys = set()
             if keys:
-                yield f"{info.name}:{node.lineno} {name}", keys
+                yield f"{module_name}:{node.lineno} {name}", keys
 
 
 def test_saved_keys_are_independent_of_native_widget_lifetimes():
@@ -180,7 +174,7 @@ def _pin_app():
     """``seed_default`` keeps an existing value and fills in a missing one."""
     import streamlit as st
 
-    from scanpath_studio.controls import seed_default
+    from scanpath_studio.ui.controls import seed_default
 
     st.session_state["k"] = "kept"
     seed_default("k", "fallback")
@@ -271,7 +265,7 @@ def test_a_rerun_with_animate_on_does_not_rebuild_the_replay(monkeypatch):
     """A click while 🎬 Animate is on must not rebuild every frame of the replay
     (~3 s on the demo, 22 s at the finest smoothness) — nor may moving the
     playback speed or flipping Autoplay, which only re-time the frames."""
-    from scanpath_studio import tabs
+    from scanpath_studio.ui import tabs
 
     calls = []
     real = tabs.build_scanpath_replay
@@ -306,7 +300,7 @@ def test_seeded_highlight_column_follows_the_dataset(monkeypatch):
     import pandas as pd
     import streamlit
 
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.shared.constants import DEMO_CHOICE
 
     fixations = pd.DataFrame({"x": [1.0], "y": [2.0], "duration_ms": [200.0]})
     demo = pd.DataFrame(

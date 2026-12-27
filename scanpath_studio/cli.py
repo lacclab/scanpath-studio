@@ -39,8 +39,13 @@ from urllib.parse import unquote
 import pandas as pd
 
 from . import __version__
-from . import column_names as _cn
-from .code_snippet import (
+from .dataio import column_names as _cn
+from .dataio.corpora import CORPORA
+from .dataio.corpus_spec import NamedReadings, PublicCorpus
+from .dataio.data_fields import column_fields
+from .dataio.multipart import DatasetCanvas
+from .dataio.selection import read_names
+from .figures.code_snippet import (
     FIELD_FLAGS,
     SOURCE_DEMO,
     SOURCE_EXAMPLE,
@@ -50,23 +55,15 @@ from .code_snippet import (
     option_flags,
     source_canvas,
 )
-from .compared_readings import ComparedReading, ReadingFiles
-from .constants import (
-    DEFAULT_STIMULUS_IMAGE_PATTERN,
-    EXAMPLE_NAME,
-    SAMPLE_DATA_NAME,
-    drift_correction_enabled,
-    eyelink_import_enabled,
-    multipleye_format_enabled,
-    parse_switch,
+from .figures.compared_readings import (
+    ComparedReading,
+    ReadingFiles,
+    parse_compare_value,
 )
-from .corpora import CORPORA
-from .corpus_spec import NamedReadings, PublicCorpus
-from .data_fields import column_fields
-from .export_formats import TABLE_FORMATS
-from .figure_defaults import expand_palette, figure_options, resolve_palette
-from .figure_fields import BY_NAME as FIELDS_BY_NAME
-from .figure_fields import (
+from .figures.export_formats import FORMAT_FIELDS, TABLE_FIELDS, TABLE_FORMATS
+from .figures.figure_defaults import expand_palette, figure_options, resolve_palette
+from .figures.figure_fields import BY_NAME as FIELDS_BY_NAME
+from .figures.figure_fields import (
     REPLAY,
     STYLE_KEY_FIELDS,
     Choice,
@@ -83,12 +80,12 @@ from .figure_fields import (
     cli_choice,
     fixation_window,
 )
-from .figure_fields import choice as field_choice
-from .figure_fields import help_text as field_help
-from .figure_fields import parse as parse_field
-from .figure_fields import parse_text as parse_field_text
-from .figure_mode import Mode
-from .figure_output import (
+from .figures.figure_fields import choice as field_choice
+from .figures.figure_fields import help_text as field_help
+from .figures.figure_fields import parse as parse_field
+from .figures.figure_fields import parse_text as parse_field_text
+from .figures.figure_mode import Mode
+from .figures.figure_output import (
     FigureOutput,
     Interactive,
     PanelProof,
@@ -97,7 +94,7 @@ from .figure_output import (
     Video,
     figure_output,
 )
-from .figure_style import (
+from .figures.figure_style import (
     DEFAULT_FIXATION_COLOR,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
@@ -110,10 +107,17 @@ from .figure_style import (
     SACCADE_DASH_OPTIONS,
     palette_settings,
 )
-from .multipart import DatasetCanvas
-from .selection import read_names
-from .session_keys import SELECTION_STATE_KEYS
-from .settings_kinds import HEX_COLOR
+from .figures.settings_kinds import HEX_COLOR
+from .shared.constants import (
+    DEFAULT_STIMULUS_IMAGE_PATTERN,
+    EXAMPLE_NAME,
+    SAMPLE_DATA_NAME,
+    drift_correction_enabled,
+    eyelink_import_enabled,
+    multipleye_format_enabled,
+    parse_switch,
+)
+from .shared.session_keys import SELECTION_STATE_KEYS
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -121,16 +125,16 @@ if TYPE_CHECKING:
     import plotly.graph_objects as go
 
     from .api import ScanpathData
-    from .code_snippet import ReproductionCode
-    from .compared_readings import CompareScanpath
-    from .data_health import HealthFinding
-    from .experimental_setup import SetupSnapshot
-    from .export import ExportOptions
-    from .eyelink import StudyReport
-    from .metadata import JoinReport
-    from .saved_view import SavedView
-    from .setup_file import ImportSetup
-    from .view_request import Comparison
+    from .dataio.data_health import HealthFinding
+    from .dataio.experimental_setup import SetupSnapshot
+    from .dataio.eyelink import StudyReport
+    from .dataio.metadata import JoinReport
+    from .dataio.setup_file import ImportSetup
+    from .figures.code_snippet import ReproductionCode
+    from .figures.compared_readings import CompareScanpath
+    from .figures.export import ExportOptions
+    from .figures.saved_view import SavedView
+    from .figures.view_request import Comparison
 
 
 def _spell_color(argv: list[str]) -> list[str]:
@@ -225,7 +229,7 @@ def _drift_algorithm(value: str) -> str:
     ``ArgumentTypeError``, so argparse exits non-zero listing the valid ones
     instead of forwarding the string to the API.
     """
-    from .alignment import ALGORITHMS
+    from .analysis.alignment import ALGORITHMS
 
     name = str(value).strip().lower()
     if name not in ALGORITHMS:
@@ -358,7 +362,7 @@ def _fill_color(value: str) -> str:
     :func:`_colorscale_name`. The fill is drawn at its own opacity, so it needs
     a color with RGB channels to put that alpha on; a name such as ``red``
     would otherwise fail only once the figure was being built."""
-    from .plots import color_with_alpha
+    from .figures.plots import color_with_alpha
 
     try:
         color_with_alpha(value, 1.0)
@@ -414,6 +418,7 @@ _SWITCH_OFF = {
     "show_raw_gaze": ("--no-raw-gaze",),
     "show_fixation_colorbar": ("--no-fixation-colorbar",),
     "show_heatmap_colorbar": ("--no-heatmap-colorbar",),
+    "show_raw_gaze_colorbar": ("--no-raw-gaze-colorbar",),
     "show_plot_frame": ("--no-plot-frame",),
     "fit_to_monitor": ("--crop-to-data", "--no-full-monitor"),
     "show_color_legend": ("--no-color-legend",),
@@ -712,7 +717,7 @@ def _add_setup_file_flags(group: argparse._ActionsContainer) -> None:
 
 def _setup_file_flag(value: str) -> ImportSetup:
     """``--setup-file``: the setup it names, read once."""
-    from .setup_file import read_setup_file
+    from .dataio.setup_file import read_setup_file
 
     try:
         return read_setup_file(value)
@@ -772,7 +777,7 @@ def _setup_canvas(args: argparse.Namespace) -> tuple[int, int] | None:
 
 def _derive_flag(value: str) -> str | dict[str, object]:
     """One ``--derive``: a bare regex, or a JSON rule."""
-    from .derive_rules import parse_derive
+    from .dataio.derive_rules import parse_derive
 
     rule: object = value
     if value.lstrip().startswith("{"):
@@ -812,7 +817,7 @@ def _add_eye_flag(group: argparse._ActionsContainer) -> None:
 def _chosen_eye(args: argparse.Namespace, *frames: pd.DataFrame | None) -> str | None:
     """``--eye`` as ``L`` / ``R``, or ``None`` when it keeps every eye; an eye
     that no table records ends the run."""
-    from .data import eyes_in
+    from .dataio.data import eyes_in
 
     eye = _named_eye(cast("str | None", getattr(args, "eye", None)))
     if eye is not None and not any(eye in eyes_in(frame) for frame in frames):
@@ -826,7 +831,7 @@ def _chosen_eye(args: argparse.Namespace, *frames: pd.DataFrame | None) -> str |
 
 def _named_eye(eye: str | None) -> str | None:
     """``--eye`` as ``L`` / ``R``, or ``None`` for every eye (``data.eye_named``)."""
-    from .data import eye_named
+    from .dataio.data import eye_named
 
     try:
         return eye_named(eye)
@@ -837,7 +842,7 @@ def _named_eye(eye: str | None) -> str | None:
 def _of_eye(frame: pd.DataFrame, eye: str) -> pd.DataFrame:
     """``frame``'s rows of ``eye``, or all of them when it records no such
     eye (one table can hold an eye the other lacks)."""
-    from .data import choose_eye
+    from .dataio.data import choose_eye
 
     return choose_eye(frame, eye)
 
@@ -927,7 +932,7 @@ def _load_error_message(
     of the tables that failed: :data:`_COMPARE_SCHEMA_FLAGS` for the second
     comparison dataset's."""
     from .api import SchemaError
-    from .data import StimulusJoinError, UnplacedFixationsError
+    from .dataio.data import StimulusJoinError, UnplacedFixationsError
 
     if isinstance(exc, UnplacedFixationsError):
         # The fix is the fixations' mapping — X and Y, on this command line.
@@ -974,7 +979,7 @@ def _theme_cli_flags() -> list[str]:
     ``pip``-installed console script) misses the bundled config and renders the
     default red accent. Passing the theme explicitly makes every launch path
     match. Values live in ``styles`` (kept in sync with the config file)."""
-    from .styles import APP_THEME, APP_THEME_DARK
+    from .ui.styles import APP_THEME, APP_THEME_DARK
 
     flags = [f"--theme.{key}={value}" for key, value in APP_THEME.items()]
     flags += [f"--theme.dark.{key}={value}" for key, value in APP_THEME_DARK.items()]
@@ -995,7 +1000,7 @@ def _max_upload_cli_flags(extra_args: list[str]) -> list[str]:
     passed to the server as well, so the cap the upload boxes show is one the
     server enforces rather than only the browser.
     """
-    from .constants import UPLOAD_MAX_SIZE_MB, configured_upload_limit_mb
+    from .shared.constants import UPLOAD_MAX_SIZE_MB, configured_upload_limit_mb
 
     if any(str(arg).startswith("--server.maxUploadSize") for arg in extra_args):
         return []
@@ -1048,7 +1053,7 @@ def _bind_cli_flags(extra_args: list[str]) -> list[str]:
 
 def _consume_download_dir(extra_args: list[str]) -> list[str]:
     """Strip ``--download-dir DIR`` / ``--download-dir=DIR`` into its env var."""
-    from .constants import DOWNLOAD_DIR_ENV
+    from .shared.constants import DOWNLOAD_DIR_ENV
 
     rest: list[str] = []
     args = iter(extra_args)
@@ -1073,7 +1078,7 @@ def launch_app(extra_args: list[str]) -> None:
     # otherwise reach `streamlit run` as an unknown flag) and set the env var the
     # app reads, so one launch runs without the on-device recovery cache.
     if "--no-persist" in extra_args:
-        from .persistence import PERSIST_ENV_VAR
+        from .dataio.persistence import PERSIST_ENV_VAR
 
         extra_args = [arg for arg in extra_args if arg != "--no-persist"]
         os.environ[PERSIST_ENV_VAR] = "0"
@@ -1617,7 +1622,7 @@ def _add_drift_flags(viz: argparse._ArgumentGroup) -> None:
     # carries the attributes below via `set_defaults`, so no downstream branch
     # needs to know whether the flag exists.
     if drift_correction_enabled():
-        from .alignment import ALGORITHMS
+        from .analysis.alignment import ALGORITHMS
 
         viz.add_argument(
             "--drift-correction",
@@ -1868,6 +1873,15 @@ def _add_raw_gaze_flags(viz: argparse._ArgumentGroup) -> None:
         "raw_gaze_opacity",
         "show_raw_gaze_legend",
     )
+    _add_field_flag(viz, "show_raw_gaze_colorbar")
+    _add_field_flags(
+        viz,
+        "raw_gaze_colorbar_orientation",
+        "raw_gaze_colorbar_tickangle",
+        "raw_gaze_colorbar_tickfont_size",
+        "raw_gaze_colorbar_thickness",
+        "raw_gaze_colorbar_length",
+    )
 
 
 def _add_size_flags(viz: argparse._ArgumentGroup) -> None:
@@ -1998,6 +2012,8 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "fade_opacity",
         "trail_fixations",
         "trail_length",
+        "estimate_onsets",
+        "fixation_gap_ms",
         "anim_grid_step_ms",
         "anim_max_frames",
     )
@@ -2595,7 +2611,6 @@ def _comparison_extras(args: argparse.Namespace) -> tuple[ComparedReading, ...]:
         )
     if not _check_extra_flags(args, values, screens):
         return ()
-    from .compared_readings import parse_compare_value
 
     extras: list[ComparedReading] = []
     for position, value in enumerate(values):
@@ -2618,7 +2633,7 @@ def _check_extra_flags(
 ) -> bool:
     """Stop on ``--compare-extra`` flags that do not fit together; ``False``
     when none adds a scanpath."""
-    from .figure_style import MAX_COMPARE_SCANPATHS
+    from .figures.figure_style import MAX_COMPARE_SCANPATHS
 
     _refuse_orphan_extra_flags(args, len(values))
     if not values:
@@ -2766,10 +2781,11 @@ def _with_extra_dataset(
                 f"--compare-fixations-{letter}."
             )
         return reading
+    screen = _parse_canvas(canvas, f"--compare-canvas-{letter}") or reading.canvas
     return replace(
         reading,
         dataset=name or reading.dataset or f"Dataset {reading.letter}",
-        canvas=_parse_canvas(canvas, f"--compare-canvas-{letter}") or reading.canvas,
+        canvas=screen,
         files=ReadingFiles(
             words=words,
             fixations=fixations,
@@ -2777,6 +2793,7 @@ def _with_extra_dataset(
             schemas=schemas,
             derive=derive,
             samples_only=bool(samples and not (words or fixations)),
+            screen_size=screen or _screen_size(args),
         ),
     )
 
@@ -2784,7 +2801,7 @@ def _with_extra_dataset(
 def _extra_scanpaths(args: argparse.Namespace) -> list[CompareScanpath]:
     """`extra_scanpaths` for `compare_scanpaths` / `animate_scanpath`, each
     of C and D of another dataset with that dataset's tables."""
-    from .saved_view import extra_scanpaths
+    from .figures.saved_view import extra_scanpaths
 
     readings = args.compare_extras
     scanpaths = extra_scanpaths(
@@ -2944,7 +2961,7 @@ def _report_render_metadata(
 ) -> None:
     """Check metadata against all loaded readings and print the requested trial list."""
     from . import api
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     Grain = _metadata.Grain
     readings = _metadata.recording_keys(fixations, words, raw_gaze)
@@ -3149,7 +3166,7 @@ def _compare_setup_snapshot(canvas: tuple[Any, ...] | None) -> SetupSnapshot | N
     would be a claim the caller never made. A stated canvas is a known screen:
     ``MEASURED``.
     """
-    from .experimental_setup import SetupSnapshot
+    from .dataio.experimental_setup import SetupSnapshot
 
     return (
         None if isinstance(canvas, DatasetCanvas) else SetupSnapshot.from_canvas(canvas)
@@ -3282,7 +3299,7 @@ def _parse_legend_layout(specs: list[str]) -> dict[str, Any]:
     One ``KIND=SPEC`` per flag; SPEC is ``plots.parse_legend_spec``'s spelling,
     the one the ``legend_<kind>`` link parameters use too.
     """
-    from .plots import normalize_legend_layout, parse_legend_spec
+    from .figures.plots import normalize_legend_layout, parse_legend_spec
 
     layout: dict[str, Any] = {}
     for spec in specs:
@@ -3376,7 +3393,7 @@ def _snippet_source_from_args(args: argparse.Namespace) -> SnippetSource:
 
 def _snippet_data_source(args: argparse.Namespace) -> SnippetSource:
     """`_snippet_source_from_args` before the stimulus-image folder."""
-    from . import code_snippet as cs
+    from .figures import code_snippet as cs
 
     if (source := _corpus_snippet_source(args)) is not None:
         return source
@@ -3393,6 +3410,7 @@ def _snippet_data_source(args: argparse.Namespace) -> SnippetSource:
             options={
                 "raw_gaze": list(args.raw_gaze),
                 **({"derive": list(derive)} if (derive := args.derive) else {}),
+                "reading": _files_reading(args),
             },
         )
     return cs.SnippetSource(kind=cs.SOURCE_DEMO, label=SAMPLE_DATA_NAME)
@@ -3410,7 +3428,7 @@ def _corpus_flags(args: argparse.Namespace, corpus: PublicCorpus) -> dict[str, A
 def _corpus_snippet_source(args: argparse.Namespace) -> SnippetSource | None:
     """The snippet source for a draft or a public corpus, or ``None`` for the
     other inputs. ``--eyelink-study`` has no loader a snippet reads."""
-    from . import code_snippet as cs
+    from .figures import code_snippet as cs
 
     if args.authoring:
         return cs.SnippetSource(
@@ -3439,7 +3457,7 @@ def _corpus_snippet_source(args: argparse.Namespace) -> SnippetSource | None:
 
 def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
     """The snippet source for ``--words`` / ``--fixations`` files."""
-    from . import code_snippet as cs
+    from .figures import code_snippet as cs
 
     options: dict[str, object] = {
         "words": list(args.words or []),
@@ -3456,7 +3474,27 @@ def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
             options[option] = schema
     if derive := getattr(args, "derive", None):
         options["derive"] = list(derive)
+    if args.keep_columns:
+        options["keep_columns"] = list(args.keep_columns)
+    options["reading"] = _files_reading(args)
     return cs.SnippetSource(kind=cs.SOURCE_FILES, label="files", options=options)
+
+
+def _files_reading(args: argparse.Namespace) -> dict[str, object]:
+    """How ``--print-code``'s code reads your own files, as the loaders'
+    keywords: what this invocation asked for, the defaults aside."""
+    reading = {
+        "setup_file": args.setup_file and args.setup_file.path,
+        "merge_character_boxes": args.merge_character_boxes,
+        **_file_format_options(args),
+        "screen_size": _screen_size(args),
+    }
+    # ``header`` is on unless its flag turns it off.
+    return {
+        name: value
+        for name, value in reading.items()
+        if (value is False if name == "header" else value)
+    }
 
 
 def _print_reproduction_code(
@@ -3477,7 +3515,7 @@ def _print_reproduction_code(
     ``args``. ``--palette`` is expanded first, exactly as ``api`` expands it, or
     the snippet would name a preset the figure had already resolved away.
     """
-    from . import code_snippet as cs
+    from .figures import code_snippet as cs
 
     settings = _snippet_settings(args, mode, overrides, raw_gaze=raw_gaze)
     compare = _snippet_comparison(args, raw_gaze=raw_gaze) if mode.compares else None
@@ -3567,7 +3605,7 @@ def _snippet_settings(
 def _snippet_comparison(args: argparse.Namespace, *, raw_gaze: bool) -> Comparison:
     """The comparison the printed snippet draws: B as this invocation read it,
     and C and D."""
-    from . import code_snippet as cs
+    from .figures import code_snippet as cs
 
     compare_participant, compare_trial = args.compare_ids
     second = bool(args.compare_words or args.compare_fixations or args.compare_raw_gaze)
@@ -3609,6 +3647,7 @@ def _snippet_b_files(args: argparse.Namespace) -> ReadingFiles:
         # The mappings and derive rules this run read B's tables with.
         schemas=_compare_schemas(args),
         derive=tuple(args.compare_derive or ()),
+        screen_size=_compare_screen_size(args),
     )
 
 
@@ -3672,7 +3711,9 @@ def _snippet_source_with_inputs(args: argparse.Namespace) -> SnippetSource:
     return source
 
 
-def _print_code_blocks(flavor: str, code: ReproductionCode) -> None:
+def _print_code_blocks(
+    flavor: str, code: ReproductionCode, command: str = "render"
+) -> None:
     """Print the ``--print-code`` flavor's blocks, and the snippet's caveats."""
     blocks = []
     if flavor in ("python", "both"):
@@ -3680,7 +3721,7 @@ def _print_code_blocks(flavor: str, code: ReproductionCode) -> None:
     if flavor in ("cli", "both"):
         cli = code.cli
         if code.cli_unsupported:
-            cli += "\n# No `render` flag for: " + ", ".join(code.cli_unsupported)
+            cli += f"\n# No `{command}` flag for: " + ", ".join(code.cli_unsupported)
         blocks.append(cli)
     # stdout, not stderr: this is the requested output, and it has to survive a
     # `> recipe.py` redirect while the progress lines stay on the terminal.
@@ -3714,7 +3755,7 @@ def _load_multipleye_render(
     that session is read. Returns ``(data, participant)`` — the loaded frames
     and the session id as the export spells it.
     """
-    from .datasets import load_multipleye, multipleye_inventory
+    from .dataio.datasets import load_multipleye, multipleye_inventory
 
     sessions, _ = multipleye_inventory(root)
     if not sessions:
@@ -3748,7 +3789,7 @@ def _load_eyelink_render(
     boxes) is left out, as `api.add_eyelink_dataset` leaves it out. Returns
     ``(words, fixations, display)``."""
     from . import api
-    from .eyelink import load_eyelink, shared_screens, study_participants
+    from .dataio.eyelink import load_eyelink, shared_screens, study_participants
 
     if participant is None:
         # One reading is drawn, so one participant is loaded: the first, or
@@ -3936,8 +3977,8 @@ def _saved_render_args(
 ) -> tuple[argparse.Namespace, SavedView | None]:
     """``argv`` parsed over the ``--settings`` file's view, and that view;
     ``None`` without one. A flag on the line wins over the file."""
-    from .code_snippet import kept_columns
-    from .saved_view import read_view
+    from .figures.code_snippet import kept_columns
+    from .figures.saved_view import read_view
 
     args = parser.parse_args(argv)
     if args.settings is None:
@@ -4222,7 +4263,7 @@ def _render_own_tables(
         # Raw gaze alone. The two frames are the empty canonical
         # ones `load_scanpath_data` returns for a table it is not given;
         # `render` loads the samples with every other raw-gaze input.
-        from .data import empty_fixations_frame, empty_words_frame
+        from .dataio.data import empty_fixations_frame, empty_words_frame
 
         return empty_words_frame(), empty_fixations_frame(), {}, None
     try:
@@ -4739,7 +4780,8 @@ def _list_render_input(run: _RenderRun) -> bool:
 
 def _print_render_parts(run: _RenderRun) -> None:
     """``--list-parts``: each multipart trial's screens, in order."""
-    from . import api, caller_frames
+    from . import api
+    from .dataio import caller_frames
 
     args = run.args
     parts = api.list_parts(
@@ -4763,7 +4805,7 @@ def _print_render_parts(run: _RenderRun) -> None:
 
 def _resolve_render_reading(run: _RenderRun) -> None:
     """The participant and trial to draw, into ``run``, and say which."""
-    from . import caller_frames
+    from .dataio import caller_frames
 
     args, fixations = run.args, run.fixations
     try:
@@ -4814,7 +4856,7 @@ def _apply_saved_view(run: _RenderRun) -> None:
     saved_view = run.saved_view
     if saved_view is None:
         return
-    from .preprocessing import report_row
+    from .analysis.preprocessing import report_row
 
     args = run.args
     saved_view = replace(
@@ -4873,7 +4915,7 @@ def _stimulus_image_overrides(
 
     Image stimulus background. make_scanpath_figure only draws the image when
     a size is known, so default to the PNG's own pixel size, then the canvas."""
-    from .plots import png_pixel_size
+    from .figures.plots import png_pixel_size
 
     _require_image(args.stimulus_image, "--stimulus-image")
     overrides: dict[str, Any] = {"background_image": args.stimulus_image}
@@ -4946,7 +4988,7 @@ def _stimulus_image_b_overrides(
 ) -> dict[str, Any]:
     """``--stimulus-image-b`` as B's background-image options, sized like
     ``--stimulus-image`` (then by ``--compare-canvas``)."""
-    from .plots import png_pixel_size
+    from .figures.plots import png_pixel_size
 
     _require_image(args.stimulus_image_b, "--stimulus-image-b")
     overrides: dict[str, Any] = {"background_image_b": args.stimulus_image_b}
@@ -4997,7 +5039,7 @@ def _draw_and_write(
     try:
         fig, figures = _build_render_figure(run, overrides, common)
         if run.report is not None:
-            from .preprocessing import annotate_report
+            from .analysis.preprocessing import annotate_report
 
             for target_figure in figures.values() if figures is not None else (fig,):
                 annotate_report(target_figure, run.report)
@@ -5100,12 +5142,13 @@ def _render_replay(
 
     args = run.args
     animation_options = _replay_options(run, overrides, common)
-    if args.all_screens:
-        figures = _render_screens(run, animation_options)
-        return next(iter(figures.values())), figures
-    from .experimental_setup import IncomparableScreensError
+    from .dataio.experimental_setup import IncomparableScreensError
+    from .figures.plots import MissingOnsetsError
 
     try:
+        if args.all_screens:
+            figures = _render_screens(run, animation_options)
+            return next(iter(figures.values())), figures
         fig = api.animate_scanpath(
             run.words,
             run.fixations,
@@ -5124,6 +5167,12 @@ def _render_replay(
             "needs one screen too. Drop --animate and pass "
             "--compare-layout side-by-side (or stacked) to compare "
             "them in separate panels." + _inferred_screen_hint(args, run.canvas)
+        ) from None
+    except MissingOnsetsError as exc:
+        raise SystemExit(
+            f"{exc.reason} Pass --estimate-onsets to replay them at start times "
+            "estimated from the durations and the recorded start times, or drop "
+            "--animate."
         ) from None
     return fig, None
 
@@ -5235,7 +5284,7 @@ def _render_comparison(
 ) -> go.Figure:
     """The comparison of A with B (and C and D) as one static figure."""
     from . import api
-    from .experimental_setup import IncomparableScreensError
+    from .dataio.experimental_setup import IncomparableScreensError
 
     args = run.args
     compare_participant, compare_trial = args.compare_ids
@@ -5517,8 +5566,8 @@ def analyze(argv: list[str]) -> None:
     # stands unless preprocessing actually ran.
     if not qa.empty:
         tables["cleaning_qa"] = qa
-    from .data import shareable_frame
-    from .export import strip_local_paths
+    from .dataio.data import shareable_frame
+    from .figures.export import strip_local_paths
 
     destination = Path(args.output_dir)
     destination.mkdir(parents=True, exist_ok=True)
@@ -5751,10 +5800,10 @@ def _input_tables(args: argparse.Namespace) -> tuple[Any, Any, Any]:
     """The Words, Fixations and raw gaze a command reads: a built-in
     dataset's own tables (``--sample``, ``--example``), or the paths given.
     ``--sample`` downloads the sample data on first use."""
-    from . import data
+    from .dataio import data
 
     if args.sample:
-        from .datasets import download_sample_data
+        from .dataio.datasets import download_sample_data
 
         try:
             sample = download_sample_data()
@@ -5762,7 +5811,7 @@ def _input_tables(args: argparse.Namespace) -> tuple[Any, Any, Any]:
             raise SystemExit(str(exc)) from None
         return (*data.read_sample_tables(sample), data.read_sample_raw_gaze(sample))
     if args.example:
-        from . import example_study
+        from .dataio import example_study
 
         return example_study.read_tables()
     return args.words, args.fixations, args.raw_gaze
@@ -5829,7 +5878,7 @@ def recipe(argv: list[str]) -> None:
             "to use your own."
         )
     from . import api
-    from .analysis_recipe import load_recipe_sources
+    from .analysis.analysis_recipe import load_recipe_sources
 
     try:
         saved = json.loads(Path(args.recipe).read_bytes())
@@ -5870,7 +5919,7 @@ def _recipe_compared_dataset(
 ) -> dict[str, Any] | None:
     """The other dataset a recipe's groups were drawn from, read from the
     ``--compare-*`` flags, or ``None`` for a recipe that compares none."""
-    from .analysis_recipe import compared_dataset_names, load_recipe_sources
+    from .analysis.analysis_recipe import compared_dataset_names, load_recipe_sources
 
     given = args.compare_sample or args.compare_example or args.compare_words
     if not given:
@@ -6223,7 +6272,7 @@ def _corpus_table(path: str, kind: str, series_col: str) -> pd.DataFrame:
     """The `corpus` command's CSV, an overview's group IDs read as text."""
     try:
         if kind == "overview":
-            from .data import ReadPlan, read_table
+            from .dataio.data import ReadPlan, read_table
 
             return read_table(path, plan=ReadPlan(identity=(series_col,)))
         return pd.read_csv(path)
@@ -6245,7 +6294,7 @@ def corpus(argv: list[str]) -> None:
     # reads, an output extension save_figure doesn't write.
     try:
         if args.recipe:
-            from .analysis_recipe import read_recipe_table, recipe_figure
+            from .analysis.analysis_recipe import read_recipe_table, recipe_figure
 
             saved = json.loads(Path(args.recipe).read_bytes())
             table, figure = recipe_figure(saved, read_recipe_table(saved, args.input))
@@ -6475,7 +6524,7 @@ def import_eyelink(argv: list[str]) -> None:
         print(f"[{done}/{total}] {pid}", file=sys.stderr)
 
     if args.raw_gaze and args.workers is None:
-        from .eyelink import default_workers
+        from .dataio.eyelink import default_workers
 
         workers = default_workers(raw_gaze=True)
         print(
@@ -6857,8 +6906,9 @@ def _open_link_options(
 def _warn_unsaved_dataset(name: str) -> None:
     """Say so when no dataset saved on this computer is called ``name`` and the
     app has none itself: it would open on a missing one."""
-    from . import api, persistence
-    from .view_links import builtin_source_params
+    from . import api
+    from .dataio import persistence
+    from .figures.view_links import builtin_source_params
 
     if builtin_source_params(name.strip(), persistence.stored_dataset_aliases()):
         return
@@ -6903,6 +6953,8 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "fade_fixations",
         "fade_opacity",
         "fix_index_range",
+        "estimate_onsets",
+        "fixation_gap_ms",
         "gaze_history",
         "gaze_trail_ms",
         *SELECTION_STATE_KEYS,
@@ -6938,27 +6990,16 @@ _EXPORT_RENAMED_FLAGS = {
     "--scale": "--png-scale",
     "--width-in": "--width-mm",
 }
-#: ``--formats``' words, as `ExportOptions` fields.
-_EXPORT_FORMATS = {
-    "png": "include_png",
-    "tiff": "include_tiff",
-    "svg": "include_svg",
-    "pdf": "include_pdf",
-    "html": "include_html",
-}
 
 
 def _export_tables() -> dict[str, str]:
     """``--tables``' words, as `ExportOptions` fields: the app's computed
     measures only while they are enabled."""
-    tables = {
-        "fixations": "include_fixations",
-        "raw-gaze": "include_raw_gaze",
-        "word-measures": "include_measures",
+    return {
+        word: field
+        for word, field in TABLE_FIELDS.items()
+        if word != "computed-measures" or _computed_measures_on()
     }
-    if _computed_measures_on():
-        tables["computed-measures"] = "include_analysis_family"
-    return tables
 
 
 def _export_parser() -> argparse.ArgumentParser:
@@ -7014,6 +7055,10 @@ def _export_parser() -> argparse.ArgumentParser:
             for action in viz._group_actions
             if action.dest in _EXPORT_SKIPPED_FLAGS
         },
+        # render's other inputs, which `_snippet_source_with_inputs` reads.
+        **dict.fromkeys(
+            ("authoring", "multipleye", "settings", *(c.key for c in CORPORA))
+        ),
         _render_only=sorted(
             flag
             for action in render._actions
@@ -7088,6 +7133,14 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     )
     scope.add_argument("--text", help="Only the readings of this text.")
     scope.add_argument(
+        "--trials",
+        action="extend",
+        nargs="+",
+        metavar="PARTICIPANT:TRIAL",
+        help="Only these trials, each its participant and trial IDs with a colon "
+        "between them (a colon inside the participant ID is written '\\:').",
+    )
+    scope.add_argument(
         "--screens",
         metavar="LIST",
         help="Only these screens of a multipart trial, comma-separated screen "
@@ -7147,6 +7200,20 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
         help="Embed the plotting library in each HTML figure, so it opens "
         "offline (about 4.8 MB more each).",
     )
+    code = parser.add_argument_group("code")
+    code.add_argument(
+        "--print-code",
+        choices=["python", "cli", "both"],
+        metavar="FLAVOR",
+        help="Print the Python or CLI code that writes this bundle (python, cli "
+        "or both), then write it as usual.",
+    )
+    code.add_argument(
+        "--print-code-explicit",
+        action="store_true",
+        help="With --print-code: write every option, including the ones at their "
+        "defaults.",
+    )
 
 
 def _bounded(
@@ -7201,14 +7268,25 @@ def _export_metadata_flags(group: argparse._ArgumentGroup) -> None:
 
 def _export_options(args: argparse.Namespace) -> ExportOptions:
     """The bundle `export`'s flags ask for."""
-    from .export import AllTrials, ExportOptions, OneParticipant, OneText, OneTrial
+    from .figures.export import (
+        AllTrials,
+        ExportOptions,
+        OneParticipant,
+        OneText,
+        OneTrial,
+        SomeTrials,
+    )
 
     if args.trial and not args.participant:
         raise SystemExit("-t/--trial names a trial of one participant: pass -p too.")
     if args.text and args.participant:
         raise SystemExit("--text and -p/--participant pick trials two ways: pass one.")
+    if args.trials and (args.text or args.participant):
+        raise SystemExit("--trials picks the trials alone: leave out -p and --text.")
     scope = (
-        OneText(args.text)
+        SomeTrials(_listed_trials(args.trials))
+        if args.trials
+        else OneText(args.text)
         if args.text
         else OneTrial(args.participant, args.trial)
         if args.trial
@@ -7217,7 +7295,7 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         else AllTrials()
     )
     return ExportOptions(
-        **_export_choices(args.formats, _EXPORT_FORMATS, "--formats"),
+        **_export_choices(args.formats, FORMAT_FIELDS, "--formats"),
         **_export_choices(args.tables or "", _export_tables(), "--tables"),
         include_annotations=args.annotations is not None,
         include_plot_config=args.include_plot_config,
@@ -7247,6 +7325,17 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         print_width_mm=args.print_width_mm,
         print_dpi=args.print_dpi,
     )
+
+
+def _listed_trials(values: list[str]) -> tuple[tuple[str, str], ...]:
+    """``--trials``' ``PARTICIPANT:TRIAL`` values as id pairs."""
+    pairs = []
+    for value in values:
+        pair = parse_compare_value(value)
+        if pair is None:
+            raise SystemExit(f"--trials expects PARTICIPANT:TRIAL, got {value!r}.")
+        pairs.append(pair)
+    return tuple(pairs)
 
 
 def _export_choices(value: str, fields: Mapping[str, str], flag: str) -> dict[str, Any]:
@@ -7395,7 +7484,7 @@ def _export_metadata(
     """The metadata tables `export`'s flags name, checked against every
     reading the tables hold."""
     from . import api
-    from . import metadata as _metadata
+    from .dataio import metadata as _metadata
 
     readings = _metadata.recording_keys(
         *(None if frame is None else _cn.to_canonical_frame(frame) for frame in frames)
@@ -7465,6 +7554,23 @@ def export(argv: list[str]) -> None:
 
     from . import api
 
+    if args.print_code:
+        described = options
+        if raw_gaze is None and options.include_raw_gaze:
+            # The table asked for has nothing to list. A bundle of it alone
+            # still names it, as `export_bundle` refuses to write nothing.
+            without = replace(options, include_raw_gaze=False)
+            if without.writes_anything():
+                described = without
+        shows_samples = raw_gaze is not None and (
+            not args.illustration or api.illustration_shows_raw_gaze(fixations)
+        )
+        _print_bundle_code(
+            args,
+            described,
+            loads_samples=raw_gaze is not None,
+            shows_samples=shows_samples,
+        )
     with warnings.catch_warnings():
         # Failed figures end the command with an error, once the bundle that
         # lists them is written.
@@ -7488,6 +7594,61 @@ def export(argv: list[str]) -> None:
         except (TypeError, ValueError, OSError, api._BundleFailureWarning) as exc:
             raise SystemExit(str(exc)) from exc
     print(f"Wrote {path}", file=sys.stderr)
+
+
+def _print_bundle_code(
+    args: argparse.Namespace,
+    options: ExportOptions,
+    *,
+    loads_samples: bool,
+    shows_samples: bool,
+) -> None:
+    """Print the code that writes the bundle this invocation writes, from the
+    options and the figure settings it hands to `api.export_bundle`.
+
+    ``loads_samples`` says whether it read a raw-gaze table, and
+    ``shows_samples`` whether the figures draw it when no flag says so."""
+    from .dataio.metadata import Grain
+    from .figures import bundle_snippet
+    from .figures import code_snippet as cs
+
+    settings = {
+        **figure_options("static"),
+        "show_raw_gaze": shows_samples,
+        **expand_palette(_figure_overrides(args)),
+    }
+    state = cs.ViewRequest(
+        settings=settings,
+        canvas=_parse_canvas(args.canvas) or _setup_canvas(args),
+        base_font_size=args.font_size or 16,
+        font_family=args.font_family or "",
+        font_named=args.font_family is not None,
+        eye=_named_eye(args.eye),
+        illustration_label=str(args.illustration_label or "auto").lower(),
+    )
+    files = bundle_snippet.BundleFiles(
+        metadata={
+            grain: bundle_snippet.MetadataFile(
+                tuple(paths),
+                participant_column=args.trial_metadata_reader_column
+                if grain is Grain.TRIAL
+                else None,
+            )
+            for grain in Grain
+            if (paths := getattr(args, f"{grain}_metadata"))
+        },
+        annotations=args.annotations,
+        samples=loads_samples,
+    )
+    code = bundle_snippet.bundle_code(
+        _snippet_source_with_inputs(args),
+        state,
+        options,
+        files,
+        explicit=args.print_code_explicit,
+        output=args.output,
+    )
+    _print_code_blocks(args.print_code, code, command="export")
 
 
 def _annotations_parser() -> argparse.ArgumentParser:
@@ -7571,9 +7732,10 @@ def _write_annotations_file(
 ) -> tuple[str, str]:
     """Write ``name``'s annotations to ``path``: ``(what was written, the
     dataset's shown name)``."""
-    import scanpath_studio.annotations as annotations_mod
+    import scanpath_studio.dataio.annotations as annotations_mod
 
-    from . import api, persistence
+    from . import api
+    from .dataio import persistence
 
     shown, store, multipart = persistence.stored_annotations(name)
     if path.suffix.lower() == ".json":
@@ -7706,8 +7868,8 @@ def cache(argv: list[str]) -> None:
     # import, and must be imported before `persistence` pulls in `data`, whose
     # decorators fire them.
     from . import api  # noqa: F401
-    from .persistence import PERSIST_ENV_VAR, cache_status, clear_local_state
-    from .persistence import human_size as _human_size
+    from .dataio.persistence import PERSIST_ENV_VAR, cache_status, clear_local_state
+    from .dataio.persistence import human_size as _human_size
 
     # A local run is what this cache belongs to, so report enablement for one
     # (the env override still wins) rather than for the CLI process itself.
@@ -7807,12 +7969,12 @@ def version(argv: list[str]) -> None:
     Exits 1 only when the check itself could not be made.
     """
     args = _version_parser().parse_args(argv)
-    from .build_info import version_report
+    from .shared.build_info import version_report
 
     print(version_report())
     if not args.check:
         return
-    from .updates import check_for_updates
+    from .shared.updates import check_for_updates
 
     result = check_for_updates(args.timeout)
     if result.status == "error":
@@ -7830,8 +7992,8 @@ def version(argv: list[str]) -> None:
 
 def _cite_parser() -> argparse.ArgumentParser:
     """The `cite` parser (see `_analyze_parser`)."""
-    from .citation import FORMATS
-    from .corpora import CITATIONS
+    from .dataio.corpora import CITATIONS
+    from .shared.citation import FORMATS
 
     parser = _ShortErrorParser(
         prog="scanpath-studio cite",
@@ -7857,7 +8019,7 @@ def _cite_parser() -> argparse.ArgumentParser:
 def cite(argv: list[str]) -> None:
     """Print the citation (``api.cite``) in the format asked for."""
     args = _cite_parser().parse_args(argv)
-    from .citation import cite as _cite
+    from .shared.citation import cite as _cite
 
     print(_cite(args.format, args.corpus))
 
@@ -8134,7 +8296,7 @@ def _publication(argv: list[str]) -> None:
 
 
 def _analyze_command(argv: list[str]) -> None:
-    from .constants import EXPERIMENTAL_ENV_VAR
+    from .shared.constants import EXPERIMENTAL_ENV_VAR
 
     if not _computed_measures_on():
         raise SystemExit(
@@ -8146,7 +8308,7 @@ def _analyze_command(argv: list[str]) -> None:
 
 
 def _check_command(argv: list[str]) -> None:
-    from .constants import EXPERIMENTAL_ENV_VAR
+    from .shared.constants import EXPERIMENTAL_ENV_VAR
 
     if not _data_checks_on():
         raise SystemExit(
@@ -8157,7 +8319,7 @@ def _check_command(argv: list[str]) -> None:
 
 
 def _import_eyelink_command(argv: list[str]) -> None:
-    from . import eyelink
+    from .dataio import eyelink
 
     try:
         eyelink.require_enabled("`import-eyelink`")
@@ -8173,13 +8335,13 @@ def _always() -> bool:
 
 def _computed_measures_on() -> bool:
     # Looked up on each call, so a test that switches the gate is seen.
-    from .constants import computed_measures_enabled
+    from .shared.constants import computed_measures_enabled
 
     return computed_measures_enabled()
 
 
 def _data_checks_on() -> bool:
-    from .constants import data_checks_enabled
+    from .shared.constants import data_checks_enabled
 
     return data_checks_enabled()
 

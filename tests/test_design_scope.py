@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import context_menu, controls, presets
-from scanpath_studio import session_keys as sk
+from scanpath_studio.figures import presets
+from scanpath_studio.shared import session_keys as sk
+from scanpath_studio.ui import context_menu, controls
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -60,7 +61,8 @@ def _app():
     render the real rail for the first demo trial and publish its keys."""
     import streamlit as st
 
-    from scanpath_studio import api, controls
+    from scanpath_studio import api
+    from scanpath_studio.ui import controls
 
     action = st.session_state.pop("_action", None)
     if action:

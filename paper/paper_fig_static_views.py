@@ -19,8 +19,8 @@ from matplotlib.font_manager import FontProperties
 from paper_fig_workflow import WIDTH, _carlito, _figures_dir, _panel_page
 
 import scanpath_studio as sps
-from scanpath_studio.animation_export import KALEIDO_LOCK, chromium_browser_path
-from scanpath_studio.file_citation import stamp
+from scanpath_studio.figures.animation_export import KALEIDO_LOCK, chromium_browser_path
+from scanpath_studio.figures.file_citation import stamp
 
 DATA = Path(__file__).resolve().parent / "static_views"
 INK, FRAME, MARK = "#111111", (0.71, 0.71, 0.71), (0.35, 0.35, 0.35)

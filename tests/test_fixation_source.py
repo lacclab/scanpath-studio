@@ -6,8 +6,11 @@ import zipfile
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, data, export, fixation_source, preprocessing
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio import api
+from scanpath_studio.analysis import preprocessing
+from scanpath_studio.dataio import data, fixation_source
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.figures import export
 from tests.conftest import infer_fix_schema
 
 
@@ -169,8 +172,8 @@ def test_duplicate_filenames_are_distinct_even_with_filtered_records():
     import numpy as np
     import pandas as pd
 
-    from scanpath_studio import fixation_source as src
-    from scanpath_studio.data import shareable_frame
+    from scanpath_studio.dataio import fixation_source as src
+    from scanpath_studio.dataio.data import shareable_frame
 
     raw = pd.DataFrame({"x": [1, 2, 3, 4]})
     raw.attrs[src.FILE_SPANS] = (("a.csv", 2), ("a.csv", 2))

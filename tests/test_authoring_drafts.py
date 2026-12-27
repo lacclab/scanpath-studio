@@ -17,7 +17,7 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api, cli
-from scanpath_studio.authoring import (
+from scanpath_studio.figures.authoring import (
     layout_text,
     parse_authoring_document,
     stale_target_words,
@@ -29,8 +29,8 @@ from tests.conftest import editor_key
 def authoring_app():
     import streamlit as st
 
-    from scanpath_studio.app import render_authoring_source
-    from scanpath_studio.constants import AUTHOR_CHOICE
+    from scanpath_studio.shared.constants import AUTHOR_CHOICE
+    from scanpath_studio.ui.app import render_authoring_source
 
     st.session_state.setdefault("data_source_choice", AUTHOR_CHOICE)
     _words, fixations = render_authoring_source()
@@ -197,7 +197,7 @@ def test_the_downloaded_file_round_trips(tmp_path, monkeypatch):
 
 
 def test_draft_follows_unique_words_only():
-    from scanpath_studio.authoring import default_events, follow_target_words
+    from scanpath_studio.figures.authoring import default_events, follow_target_words
 
     old = layout_text("One cat and another cat")
     new = layout_text("Now one cat and another cat")

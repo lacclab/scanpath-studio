@@ -6,9 +6,9 @@ from copy import deepcopy
 
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import app, dataset_editor, wizard
-from scanpath_studio.column_names import CONVERTED, ColumnNames, SourceName
-from scanpath_studio.data_fields import TableKind
+from scanpath_studio.dataio.column_names import CONVERTED, ColumnNames, SourceName
+from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.ui import app, dataset_editor, wizard
 from tests.conftest import (
     APP_SCRIPT,
     answer_setup_step,

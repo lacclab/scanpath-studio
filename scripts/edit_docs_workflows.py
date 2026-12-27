@@ -48,10 +48,6 @@ FONT_FILE = next(
 # (source, start, duration, caption); time ranges omit the source clips' extra
 # trial steps, replay-speed adjustment, and click-count closing cards.
 EDITS = {
-    "home-replay": [
-        ("replay", 0, 4.8, "Replay the reading"),
-        ("replay", 9, 4, "Follow the fixation sequence"),
-    ],
     "home-filter-annotate": [
         ("trial-filtering", 7.2, 8.6, "Filter by condition and reader"),
         ("favorites", 0.5, 6.6, "Star and tag readings for follow-up"),

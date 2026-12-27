@@ -11,6 +11,7 @@ from ..shared.session_keys import (
     COMPARE_EXTRA_FIX_RANGES,
     COMPARE_FIX_RANGE_PARAM,
     FIX_RANGE_PARAM,
+    ORIGINAL_SCREEN_SHOWN,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_FIX_RANGE,
 )
@@ -140,6 +141,7 @@ class Edit:
         if label := self._layout_label(action, target, redo=redo):
             return label
         changed = dict.fromkeys([*self.before, *self.after])
+        changed.pop(ORIGINAL_SCREEN_SHOWN, None)  # Not a setting of its own.
         keys = [key for key in changed if not key.startswith("?")] or list(changed)
         if not keys:
             return f"{action} plot change"

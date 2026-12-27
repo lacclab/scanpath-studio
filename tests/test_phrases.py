@@ -3,8 +3,8 @@
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api
 from scanpath_studio.dataio.phrases import passage_key, selected_interval
+from tests import made_up_study
 
 
 def _passage():
@@ -50,7 +50,7 @@ def test_marks_follow_word_keys_across_readers_and_layouts_only():
 
 
 def test_ferry_mark_follows_the_same_words_on_the_same_screen():
-    words, _ = api.load_example_data(names="canonical")
+    words, _ = made_up_study.load(names="canonical")
     keys = []
     for reader in ("p01", "p02"):
 

@@ -6,7 +6,7 @@ To add one, write its module (`corpus_spec` says what it holds) and list it in
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from types import MappingProxyType
 
 from ..shared.citation import CorpusCitation
@@ -87,3 +87,10 @@ def citation_key(source: str | None) -> str | None:
     if (found := find_dataset(source)) is not None:
         return _citation_of(*found)[0]
     return next((corpus.key for corpus in CORPORA if source in corpus.also_from), None)
+
+
+def in_text_citation(sources: Iterable[str]) -> str:
+    """How a sentence cites ``sources`` (``Berzak et al., 2025``), each paper
+    once, and ``""`` for none. The sources are tokens, as in `citation_key`."""
+    keys = [key for source in sources if (key := citation_key(source)) is not None]
+    return "; ".join(dict.fromkeys(CITATIONS[key].in_text() for key in keys))

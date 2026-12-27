@@ -601,6 +601,14 @@ class TestWordBoxAggregate:
         )
         assert list(out["value"]) == [300.0, 800.0, 150.0]
 
+    def test_it_keeps_how_the_stimulus_drew_each_word(self):
+        words = _tidy_words().assign(
+            stimulus_font_px=32.0, stimulus_font_weight=700, stimulus_baseline_px=217.0
+        )
+        out = word_box_aggregate(words, "text_id", "A", MEASURES["tfd"])
+        assert out["stimulus_baseline_px"].eq(217.0).all()
+        assert out["stimulus_font_weight"].eq(700).all()
+
     def test_rate_measure_becomes_a_share(self):
         out = word_box_aggregate(_tidy_words(), "text_id", "A", MEASURES["skip"])
         # Word 2 skipped by p1 only → 0.5; the others by nobody → 0.0.
@@ -1714,8 +1722,8 @@ def test_aoi_only_cohorts_count_their_readers():
     assert not at.exception, at.exception
     assert any(
         c.value.startswith(
-            f"**Group A ({md_literal('difficulty_level = Adv')})**: 2 participants · "
-            f"**Group B ({md_literal('difficulty_level = Ele')})**: 2 participants · **2 in both**"
+            f"**Group A ({md_literal('difficulty_level = Adv')})**: 4 participants · "
+            f"**Group B ({md_literal('difficulty_level = Ele')})**: 4 participants · **4 in both**"
         )
         for c in at.caption
     )
@@ -2073,6 +2081,10 @@ def test_corpus_analysis_summaries_are_the_data_pages(enriched):
     words, fixations = api.load_sample_data(names="canonical")
     words = words.drop(columns=[c for c in words.columns if "skip" in c.lower()])
     expected = agg.derived_tables(words, fixations)
+    # A downloaded table marks the combined screens; the page's pool has none.
+    expected["sentence_measures"] = expected["sentence_measures"].drop(
+        columns="combined_screen"
+    )
     shown = (
         corpus_tab._enriched_corpus_fixations(fixations, words)
         if enriched

@@ -218,7 +218,7 @@ def test_the_open_inclusion_report_is_reused_until_what_it_reads_changes(
     at.run()
     assert not at.exception
     assert len(reports) == 1
-    assert reports[-1][0]["readings"].tolist() == [24, 12, 12]
+    assert reports[-1][0]["readings"].tolist() == [36, 12, 24]
     at.run()
     assert len(reports) == 1  # A rerun reads the cached report.
 
@@ -227,12 +227,12 @@ def test_the_open_inclusion_report_is_reused_until_what_it_reads_changes(
     star = {"star": True, "tags": [], "note": ""}
     at.session_state["trial_annotations"] = {first: star}
     at.checkbox(key=editor_key(at, "filter_favorites")).check().run()
-    assert reports[-1][0]["readings"].tolist() == [24, 1, 23]
+    assert reports[-1][0]["readings"].tolist() == [36, 1, 35]
     at.session_state["trial_annotations"] = {first: star, other: star}
     at.run()
     assert not at.exception
     reasons = reports[-1][1].set_index(["participant_id", "trial_id"])
-    assert reports[-1][0]["readings"].tolist() == [24, 1, 23]
+    assert reports[-1][0]["readings"].tolist() == [36, 1, 35]
     assert reasons.loc[other, "exclusion_reasons"] == "Participant (1 selected)"
 
 

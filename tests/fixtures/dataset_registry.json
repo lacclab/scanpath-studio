@@ -67,20 +67,20 @@
  "datasets": {
   "Bundled demo": {
    "about": {
-    "description": "24 readings by 2 native English speakers of the same 12 paragraphs from 2 Guardian articles, with fixations, word boxes, stimulus images and 1,000 Hz raw gaze for every screen, a subset of OneStop Eye Movements.",
+    "description": "36 readings by 4 native English speakers, two for each of 18 paragraphs from 3 Guardian articles, with fixations, word boxes, stimulus images and 1,000 Hz raw gaze for every screen, a subset of OneStop Eye Movements.",
     "language": "English (L1)",
     "link": "https://github.com/lacclab/OneStop-Eye-Movements",
     "published_counts": {
-     "Fixations": 3020,
-     "Gaze points": 640441,
-     "Participants": 2,
-     "Screens": 124,
-     "Texts": 12,
-     "Trials": 24,
-     "Words": 4004
+     "Fixations": 4828,
+     "Gaze points": 1033062,
+     "Participants": 4,
+     "Screens": 180,
+     "Texts": 18,
+     "Trials": 36,
+     "Words": 6024
     },
     "published_counts_source": "Counted from the files bundled with this release of the package.",
-    "reading_note": "Each reading keeps every screen the reader saw, from the article's title to the answer feedback, each with the experiment's own stimulus image. Raw gaze comes from the original recordings for every screen. Gaps mark samples without a recorded position."
+    "reading_note": "Each reading keeps every screen the reader saw, from the article's title to the answer feedback, each with the experiment's own stimulus image. The QA screen is the question and the answers as one: the question appeared first and the answers joined it. Its fixations and words are also on the Questions and Answers screens, so the counts leave it out. Raw gaze comes from the original recordings for every screen. Gaps mark samples without a recorded position."
    },
    "display_name": "Sample data",
    "picker_name": "Sample data"
@@ -218,25 +218,6 @@
    },
    "display_name": "Synthetic test trial",
    "picker_name": "Synthetic test trial"
-  },
-  "builtin:example_study": {
-   "about": {
-    "description": "Generated readings by six fictional readers, three with English as their first language (L1) and three with English as their second (L2), of three short English texts and one Hebrew text, read for comprehension or skimmed.",
-    "language": "English, Hebrew",
-    "published_counts": {
-     "Fixations": 1247,
-     "Gaze points": 152314,
-     "Participants": 6,
-     "Screens": 48,
-     "Texts": 4,
-     "Trials": 24,
-     "Words": 1434
-    },
-    "published_counts_source": "Counted from the files bundled with this release of the package.",
-    "reading_note": "Nothing in it was recorded: the app generates every fixation and gaze sample, for trying the app out, so it shows no real person's eye movements. Every trial has a passage screen and a question screen, with gaze sampled at 500 Hz; one reading (p01, ferry) has a blink and one (p05, maps) drifts down the screen."
-   },
-   "display_name": "Example study",
-   "picker_name": "Example study"
   },
   "builtin:manual_sample_he": {
    "about": {

@@ -38,7 +38,7 @@ def test_scanpath_view_names_active_filters_and_clears_them():
     )
     assert not at.exception, at.exception
     (line,) = _scope(at)
-    assert "12 of 24 trials" in line
+    assert "12 of 36 trials" in line
     assert md_literal("Participant: l7_183") in line
 
     stale = at.multiselect(key=editor_key(at, "filter_participants"))._widget_state

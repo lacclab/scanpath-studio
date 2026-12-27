@@ -315,7 +315,6 @@ STREAMLIT_FREE = frozenset(
         "datasets",
         "derive_rules",
         "documents",
-        "example_study",
         "experimental_setup",
         "export",
         "export_archive",

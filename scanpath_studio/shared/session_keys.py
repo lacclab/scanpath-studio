@@ -521,6 +521,9 @@ MATCH_SHARE_STATE_KEY = "_match_share"
 SINGLE_COMPARE_SCREEN_ID = "single_compare_screen_id"
 #: Scanpath A's screen of a multipart trial (`tabs._render_screen_navigator`).
 SINGLE_SCREEN_ID = "single_screen_id"
+#: True while the app shows a sample data answer screen on its original image,
+#: False once the reader changed that themselves (`ui.original_screen`).
+ORIGINAL_SCREEN_SHOWN = "_original_screen_shown"
 #: How many scanpaths Compare draws after B (0 to 2): C, then D.
 COMPARE_EXTRA_COUNT = "single_compare_extra_count"
 #: Compare's slots after B, numbered as the ``cmp{idx}_*`` styles are: 2 is C,

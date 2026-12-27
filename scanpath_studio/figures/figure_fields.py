@@ -1082,7 +1082,8 @@ FIELDS: tuple[Field, ...] = (
         "font_color",
         help="Color of the figure's own text: a chart's axis titles and tick "
         "labels, legends and color bars "
-        f"(default: {DEFAULT_FONT_COLOR}, with black legends).",
+        f"(default: {DEFAULT_FONT_COLOR}, with black legends; light on a dark "
+        "background).",
         metavar="COLOR",
     ),
     Switch(

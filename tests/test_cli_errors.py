@@ -180,7 +180,7 @@ def test_list_trials_says_trials_and_shows_the_text_id(capsys, monkeypatch):
     monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
     cli.main(["render", "--sample", "--list-trials"])
     captured = capsys.readouterr()
-    assert captured.err.startswith("24 trials.")
+    assert captured.err.startswith("36 trials.")
     assert "combo" not in captured.err + captured.out
     header = captured.out.splitlines()[0].split()
     assert header == ["participant_id", "unique_trial_id", "unique_paragraph_id"]

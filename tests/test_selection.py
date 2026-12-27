@@ -23,6 +23,7 @@ from scanpath_studio.shared.session_keys import (
     SINGLE_TRIAL_ID,
 )
 from scanpath_studio.ui import data_panel
+from tests import made_up_study
 from tests import wire_golden as g
 from tests.conftest import APP_SCRIPT
 
@@ -377,7 +378,8 @@ def test_a_replay_marks_no_picked_word():
 
 def _open_link(**params) -> AppTest:
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
-    link = {"source": "example", "participant": "p01", "selected_fixations": "2,3"}
+    made_up_study.open_in(at)
+    link = {"participant": "p01", "selected_fixations": "2,3"}
     for name, value in (link | params).items():
         at.query_params[name] = value
     at.run()

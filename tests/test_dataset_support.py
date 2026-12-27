@@ -1041,7 +1041,7 @@ def test_onestop_parts_are_screens_of_one_trial(onestop_offline, tmp_path):
 
 
 def test_onestop_qa_deduplicates(tmp_path):
-    """QA repeats rows with the same IA_ID; the loader drops exact duplicates so
+    """QA repeats rows with the same IA_ID; the loader keeps the first of each so
     word ids stay unique per trial."""
     ia = pd.DataFrame(
         {
@@ -1076,7 +1076,7 @@ def test_onestop_qa_deduplicates(tmp_path):
         "fixations_QA.csv",
     )
     words, _ = onestop.onestop_raw_frames(tmp_path, regime="ordinary", parts=["QA"])
-    # The exact-duplicate IA_ID=1 row is gone → 2 unique words.
+    # The second IA_ID=1 row is gone → 2 unique words.
     assert len(words) == 2
     assert list(words["IA_ID"]) == [1, 2]
 

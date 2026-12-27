@@ -74,7 +74,7 @@ from scanpath_studio.dataio.column_names import (
     active_all,
 )
 from scanpath_studio.dataio.column_names import active as active_names
-from scanpath_studio.dataio.corpora import LINK_TOKENS
+from scanpath_studio.dataio.corpora import LINK_TOKENS, in_text_citation
 from scanpath_studio.dataio.data import (
     TRIAL_IDENTITY_SAMPLE,
     TrialIdentityReport,
@@ -90,12 +90,12 @@ from scanpath_studio.dataio.data import (
     empty_words_frame,
     filter_to_keys,
     filter_trials,
+    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     hashable_key,
     load_sample_data,
     normalize,
-    normalized_example_raw_gaze,
     normalized_sample_raw_gaze,
     onestop_data_dir,
     onestop_full_bundle_exists,
@@ -107,6 +107,7 @@ from scanpath_studio.dataio.data import (
     propose_word_schema,
     raw_gaze_trial_keys,
     read_table,
+    separate_screens_cached,
     set_digest,
     stimulus_image_source,
     text_ids,
@@ -131,7 +132,7 @@ from scanpath_studio.dataio.experimental_setup import (
     font_size_px,
     stimulus_font_css,
 )
-from scanpath_studio.dataio.multipart import screen_rows
+from scanpath_studio.dataio.multipart import counted_once, screen_rows
 from scanpath_studio.dataio.persistence import (
     PERSIST_ENV_VAR,
     SAVE_CONFLICT_KEY,
@@ -171,7 +172,10 @@ from scanpath_studio.figures.figure_style import (
     FONT_FAMILY,
 )
 from scanpath_studio.figures.rail_settings import build_figure_settings
-from scanpath_studio.figures.view_links import BUILTIN_LINK_SOURCES
+from scanpath_studio.figures.view_links import (
+    BUILTIN_LINK_SOURCES,
+    REMOVED_LINK_SOURCES,
+)
 from scanpath_studio.shared import progress
 from scanpath_studio.shared import updates as update_check
 from scanpath_studio.shared.build_info import (
@@ -205,7 +209,6 @@ from scanpath_studio.shared.constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     DEMO_CHOICE,
     DOWNLOAD_DIR_KEY,
-    EXAMPLE_CHOICE,
     FOCUS_MAPPING_KEY,
     MANUAL_SAMPLE_CHOICES,
     NO_DATASET_CHOICE,
@@ -214,6 +217,7 @@ from scanpath_studio.shared.constants import (
     RAW_GAZE_LINK_FOR_KEY,
     RAW_GAZE_SEEDED_FOR_KEY,
     RAW_GAZE_SNAP_RESTORE_KEY,
+    SAMPLE_DATA_NAME,
     SETUP_OVERRIDE_FOR_KEY,
     SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
@@ -326,9 +330,13 @@ from scanpath_studio.ui.dataset_registry import (
     public_catalogue,
     public_dataset_registry,
     public_datasets_enabled,
+    sample_data_download_button,
     sample_data_offline_hint,
 )
 from scanpath_studio.ui.dataset_setup import (
+    FONT_SNAP_KEYS,
+    FONT_SNAP_RESTORE_KEY,
+    FONT_SNAP_VALUES_KEY,
     SETUP_DEFAULTS,
     active_setup_snapshot,
     apply_dataset_values,
@@ -2108,18 +2116,6 @@ def _load_public_dataset(
     return cast("tuple[pd.DataFrame, pd.DataFrame]", spec["loader"](location_host))
 
 
-#: The font controls a declared stimulus typeface overwrites, and where
-#: `seed_canvas_state` parks their pre-snap values so leaving that corpus can put
-#: them back. All are wire format (share link + saved config), which is why
-#: leaking one across a source switch outlives the session that caused it. The
-#: base size is not one: it is the axis, legend and hover text, the user's own.
-_FONT_SNAP_KEYS = (
-    "global_font_family",
-    "global_scale_text_to_boxes",
-    "global_use_stimulus_font_pt",
-)
-_FONT_SNAP_RESTORE_KEY = "_font_snap_restore"
-
 #: The raw-gaze layer's per-dataset default follows the font snap's
 #: shape: `constants.RAW_GAZE_SEEDED_FOR_KEY` records the dataset it was
 #: last decided for, and `constants.RAW_GAZE_SNAP_RESTORE_KEY` the value it
@@ -2329,7 +2325,6 @@ def _cached_trial_identity_report(
 
 def load_words_and_fixations(
     source: data_source.Demo
-    | data_source.Example
     | data_source.Synthetic
     | data_source.Public
     | data_source.ServerBundle,
@@ -3065,10 +3060,6 @@ def _render_offpage_setup_notice(*, data_view: bool) -> None:
     )
 
 
-#: The built-in datasets that ship raw gaze, by what a warning calls them.
-_BUNDLED_RAW_GAZE = {DEMO_CHOICE: "sample data", EXAMPLE_CHOICE: "example study"}
-
-
 def load_raw_gaze_data(
     data_choice: str,
     *,
@@ -3117,17 +3108,12 @@ def load_raw_gaze_data(
     # rows — re-reading and re-normalizing it on every rerun would cost ~1.4 s
     # per click at 1M rows. `frame_cache` keeps the result while its inputs
     # hold and hands back the same object, as for the corpus.
-    if data_choice in _BUNDLED_RAW_GAZE:
-        name = _BUNDLED_RAW_GAZE[data_choice]
-        raw_gaze_df, raw_gaze_schema, raw_gaze_names = (
-            normalized_sample_raw_gaze()
-            if data_choice == DEMO_CHOICE
-            else normalized_example_raw_gaze()
-        )
+    if data_choice == DEMO_CHOICE:
+        raw_gaze_df, raw_gaze_schema, raw_gaze_names = normalized_sample_raw_gaze()
         if raw_gaze_schema:
             uploads.stash_active_mapping("raw_gaze", raw_gaze_schema, raw_gaze_names)
         elif raw_gaze_names is not None:
-            warn.warning(f"The {name}'s raw-gaze samples couldn't be read.")
+            warn.warning("The sample data's raw-gaze samples couldn't be read.")
     else:
         uploaded_raw_gaze = cfg.file_uploader(
             "Raw gaze table (optional)",
@@ -3197,7 +3183,6 @@ def load_raw_gaze_data(
 BUILTIN_SOURCE_CHOICES = (
     ONESTOP_CHOICE,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     *MANUAL_SAMPLE_CHOICES,
     SYNTHETIC_CHOICE,
     AUTHOR_CHOICE,
@@ -3224,7 +3209,7 @@ def _private_and_sample_entries(
     """The picker's entries before the public corpora, and each one's kind tag.
 
     Returns ``(entries, kinds)``: the OneStop bundle when its folder is set,
-    the bundled examples, the hand-drawn samples, the synthetic source while
+    the sample data, the hand-drawn samples, the synthetic source while
     debugging or selected, the manual draft once opened, then the ``uploaded``
     datasets.
     """
@@ -3233,9 +3218,8 @@ def _private_and_sample_entries(
     if onestop_data_dir() is not None:
         entries.append(ONESTOP_CHOICE)
         kinds[ONESTOP_CHOICE] = "🔒"
-    for builtin in (EXAMPLE_CHOICE, DEMO_CHOICE):
-        entries.append(builtin)
-        kinds[builtin] = "🧪"
+    entries.append(DEMO_CHOICE)
+    kinds[DEMO_CHOICE] = "🧪"
     for sample in _hand_drawn_samples_listed():
         entries.append(sample)
         kinds[sample] = "✏️"
@@ -3334,15 +3318,6 @@ def resolve_data_source() -> str:
     entries = [token for token in entries if token not in hidden]
     library = [token for token in library if token not in hidden]
     kinds = {token: kind for token, kind in kinds.items() if token in library}
-    if not entries:
-        # Never strand the app without a loadable source. This can only happen
-        # after the user has removed every row one by one in the same session.
-        fallback = _builtin_default()
-        hidden.discard(fallback)
-        st.session_state[HIDDEN_DATASETS_KEY] = sorted(hidden)
-        entries = [fallback]
-        library = [fallback, *library]
-        kinds[fallback] = "🧪"
 
     # Heal a stale/invalid selection (e.g. a removed dataset) so the picker never
     # errors on an option that is no longer in the list.
@@ -3350,6 +3325,15 @@ def resolve_data_source() -> str:
     if stale not in entries:
         st.session_state["data_source_choice"] = _healed_choice(stale, entries)
     choice = st.session_state["data_source_choice"]
+    if not entries and choice != NO_DATASET_CHOICE:
+        # Nothing is on this computer: `_default_source` opened the sample
+        # data, whose page offers the download, so the picker lists it, even
+        # when the user removed every row in this session.
+        hidden.discard(choice)
+        st.session_state[HIDDEN_DATASETS_KEY] = sorted(hidden)
+        entries = [choice]
+        library = list(dict.fromkeys([choice, *library]))
+        kinds[choice] = "🧪"
 
     # Publish what the main-view picker renders from. It runs inside the tab,
     # after this; recomputing the list there would duplicate the registry /
@@ -3380,8 +3364,7 @@ def _drop_unselected(entries: list[str], only_selected: set[str]) -> list[str]:
 
 def _hand_drawn_samples_listed() -> list[str]:
     """The hand-drawn samples on the dataset lists: one while it is open (an
-    old link) or holds an edit of this session's. Drawing starts from an
-    Example study reading instead."""
+    old link) or holds an edit of this session's."""
     drafts = st.session_state.get("_manual_scanpath_drafts", {})
     selected = st.session_state.get("data_source_choice")
     return [
@@ -3414,12 +3397,6 @@ def _sample_data_listed() -> bool:
     )
 
 
-def _builtin_default() -> str:
-    """The built-in dataset a session falls back on: the sample data once it
-    is on this computer, else the example study."""
-    return DEMO_CHOICE if _sample_data_listed() else EXAMPLE_CHOICE
-
-
 def fallback_source() -> str:
     """Where leaving something with no source to go back to lands: what a
     fresh session opens — no dataset on the user's own computer
@@ -3428,7 +3405,7 @@ def fallback_source() -> str:
     if opens_empty():
         return NO_DATASET_CHOICE
     entries: list[str] = list(st.session_state.get("_data_source_entries") or ())
-    return _default_source(entries) if entries else _builtin_default()
+    return _default_source(entries)
 
 
 def _healed_choice(stale: str, entries: list[str]) -> str:
@@ -3448,10 +3425,12 @@ def _healed_choice(stale: str, entries: list[str]) -> str:
 def _default_source(entries: list[str]) -> str:
     """The dataset a session without a selection opens on: the server's
     OneStop bundle, else the sample data once it is on this computer, else the
-    example study, else the first one listed. The example study is listed
-    above the sample data without being the default while both are here."""
-    defaults = (ONESTOP_CHOICE, DEMO_CHOICE, EXAMPLE_CHOICE)
-    return next((token for token in defaults if token in entries), entries[0])
+    first one listed. With none, the sample data, whose page offers the
+    download."""
+    for token in (ONESTOP_CHOICE, DEMO_CHOICE):
+        if token in entries:
+            return token
+    return entries[0] if entries else DEMO_CHOICE
 
 
 def _list_public_datasets(
@@ -3751,22 +3730,22 @@ def _save_authored_dataset(
     st.session_state["setup_complete"] = True
 
 
-def _example_reading_choice() -> tuple[str, str]:
-    """The Example study reading to draw: the one selected in the Scanpath
-    View, else the study's first."""
-    from scanpath_studio.figures.authoring import example_readings
+def _sample_reading_choice() -> tuple[str, str]:
+    """The Sample data reading to draw: the one selected in the Scanpath View,
+    else the data's first."""
+    from scanpath_studio.figures.authoring import sample_readings
 
-    readings = example_readings()
+    readings = sample_readings()
     participant, trial = split_reading_key(st.session_state.get(SINGLE_TRIAL_ID))
     if (str(participant), str(trial)) in readings:
         return str(participant), str(trial)
     return readings[0]
 
 
-def _draw_example_reading() -> None:
-    """**Draw this reading**: the drawing editor, holding the selected Example
-    study reading. The draft it replaces is a step back in the editor's Undo."""
-    from scanpath_studio.figures.authoring import example_reading_draft
+def _draw_sample_reading() -> None:
+    """**Draw this reading**: the drawing editor, holding the selected Sample
+    data reading. The draft it replaces is a step back in the editor's Undo."""
+    from scanpath_studio.figures.authoring import sample_reading_draft
 
     drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
     if (previous := drafts.get(AUTHOR_CHOICE)) is not None:
@@ -3778,32 +3757,38 @@ def _draw_example_reading() -> None:
         # As the editor records a step: a new step ends the redo trail.
         redo.clear()
         del undo[:-30]
-    drafts[AUTHOR_CHOICE] = example_reading_draft(*_example_reading_choice())
+    drafts[AUTHOR_CHOICE] = sample_reading_draft(*_sample_reading_choice())
     st.session_state.get("_author_draft_flags", {}).pop(AUTHOR_CHOICE, None)
     # The editor loads the draft when it next opens.
     st.session_state.pop("_author_editor_source", None)
     enter_manual_dataset()
 
 
-def _start_author_from_example(source: str) -> None:
-    """**Use this reading** in the drawing editor: the chosen Example study
+def _start_author_from_sample(source: str) -> None:
+    """**Use this reading** in the drawing editor: the chosen Sample data
     reading replaces the draft, which Undo brings back."""
-    from scanpath_studio.figures.authoring import example_reading_draft
+    from scanpath_studio.figures.authoring import sample_reading_draft
 
-    chosen = st.session_state.get(f"author_example_reading_{source}")
+    chosen = st.session_state.get(f"author_sample_reading_{source}")
     if not chosen:
         return
     participant, trial = split_reading_key(chosen)
-    _load_author_draft(source, example_reading_draft(str(participant), str(trial)))
+    _load_author_draft(source, sample_reading_draft(str(participant), str(trial)))
+
+
+def list_dataset_again(token: str) -> None:
+    """Put a built-in dataset the user removed this session back on the lists,
+    so that a button that opens it does."""
+    hidden = list(st.session_state.get(HIDDEN_DATASETS_KEY) or [])
+    if token in hidden:
+        hidden.remove(token)
+        st.session_state[HIDDEN_DATASETS_KEY] = hidden
 
 
 def enter_manual_dataset() -> None:
     """Open (or resume) the manual editor through the ordinary source switch."""
     _remember_authoring_return()
-    hidden = list(st.session_state.get(HIDDEN_DATASETS_KEY) or [])
-    if AUTHOR_CHOICE in hidden:
-        hidden.remove(AUTHOR_CHOICE)
-        st.session_state[HIDDEN_DATASETS_KEY] = hidden
+    list_dataset_again(AUTHOR_CHOICE)
     st.session_state["_pending_source_choice"] = AUTHOR_CHOICE
     st.session_state["main_nav"] = VIEW_SCANPATH
 
@@ -3829,24 +3814,30 @@ def render_draw_button(key: str, *, stretch: bool = True) -> None:
     )
 
 
+def _can_draw_reading(token: str | None) -> bool:
+    """Whether ``token`` is the Sample data, on this computer."""
+    return token == DEMO_CHOICE and sample_store.sample_folder() is not None
+
+
 def _show_draw_this_reading(current: str | None) -> bool:
     """Only Scanpath View's dataset picker has a trial beside it."""
     return bool(
-        current == EXAMPLE_CHOICE and st.session_state.get("main_nav") == VIEW_SCANPATH
+        _can_draw_reading(current) and st.session_state.get("main_nav") == VIEW_SCANPATH
     )
 
 
-def _draw_example_button(actions: DeltaGenerator | None = None) -> None:
-    """Draw the selected Example study reading from + or Current dataset."""
+def _draw_sample_button(actions: DeltaGenerator | None = None) -> None:
+    """Draw the selected Sample data reading from + or Current dataset."""
     (actions if actions is not None else st).button(
         "Draw this reading",
         icon=ICONS["author"],
-        key="data_draw_example_reading"
+        key="data_draw_sample_reading"
         if actions is not None
-        else "draw_example_reading",
-        on_click=_draw_example_reading,
-        help="Edit this passage and its fixations. Undo brings back your previous "
-        "draft. Saving creates a new dataset and leaves the Example study unchanged.",
+        else "draw_sample_reading",
+        on_click=_draw_sample_reading,
+        help="Edit a copy of this trial's paragraph and its fixations. Undo brings "
+        f"back your previous draft. Saving creates a new dataset and leaves the "
+        f"{SAMPLE_DATA_NAME} unchanged.",
         width="content" if actions is not None else "stretch",
     )
 
@@ -3914,7 +3905,9 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
     from scanpath_studio.ui.wizard import enter_add_data_wizard
 
     entries = list(st.session_state.get("_data_source_entries") or [])
-    if not entries:
+    # With no dataset open and none on this computer, the picker says so.
+    empty = st.session_state.get("data_source_choice") == NO_DATASET_CHOICE
+    if not entries and not empty:
         return
     kinds: dict[str, str] = dict(st.session_state.get("_data_source_kinds") or {})
     uploaded = list(st.session_state.get("_data_source_uploaded") or [])
@@ -3954,7 +3947,6 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
     # With no dataset open the picker shows its placeholder, and picking any
     # entry opens it. Its value is set to None rather than dropped: a dropped
     # key leaves the browser showing the dataset just closed.
-    empty = current == NO_DATASET_CHOICE
     if empty:
         st.session_state["data_source_picker"] = None
     box.selectbox(
@@ -3965,6 +3957,7 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
         format_func=_entry_label,
         key="data_source_picker",
         on_change=_on_data_source_pick,
+        disabled=not entries,
     )
     # The menu opens as wide as the longest dataset name.
     widen_menu("data_source_picker", [_entry_label(entry) for entry in entries])
@@ -4004,7 +3997,7 @@ def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
     ):
         render_draw_button("add_manual_dataset_btn")
         if _show_draw_this_reading(current):
-            _draw_example_button()
+            _draw_sample_button()
         st.button(
             "Import files",
             icon=ICONS["upload"],
@@ -4038,7 +4031,7 @@ def _render_dataset_menu(host: DeltaGenerator, *, current: str | None) -> None:
 
     drawing = None
     if _show_draw_this_reading(current):
-        drawing = context_menu.Item("draw", "Draw this reading", _draw_example_reading)
+        drawing = context_menu.Item("draw", "Draw this reading", _draw_sample_reading)
     elif current and _is_drawing(current):
         drawing = context_menu.Item(
             "edit", "Edit drawing", partial(_edit_authored_scanpath, current)
@@ -4253,9 +4246,11 @@ def _dataset_counts(
     one's counts.
     """
 
-    words = _words if _words is not None else pd.DataFrame()
-    fixations = _fixations if _fixations is not None else pd.DataFrame()
-    raw_gaze = _raw_gaze if _raw_gaze is not None else pd.DataFrame()
+    # A combined screen's rows are on the separate screens too.
+    words, fixations, raw_gaze = (
+        counted_once(frame) if frame is not None else pd.DataFrame()
+        for frame in (_words, _fixations, _raw_gaze)
+    )
     frames = (fixations, words, raw_gaze)
 
     def _union_unique(
@@ -4371,6 +4366,11 @@ def _delete_confirmation_dialog(
             "this session? Its data files are not deleted."
         )
     remaining = [entry for entry in available if entry != token]
+    if not owned and not opens_empty():
+        # Such a session always has a dataset open, so one that can be opened
+        # as it is must stay: a public one not downloaded yet doesn't count.
+        listed = st.session_state.get("_data_source_entries") or ()
+        remaining = remaining if any(e in listed for e in remaining) else []
     yes, no = st.columns(2)
     if yes.button(
         "Remove",
@@ -4391,7 +4391,11 @@ def _delete_confirmation_dialog(
             hidden.add(token)
             st.session_state[HIDDEN_DATASETS_KEY] = sorted(hidden)
             if st.session_state.get("data_source_choice") == token:
-                st.session_state["_pending_source_choice"] = remaining[0]
+                # One already on this computer, if there is one.
+                listed = st.session_state.get("_data_source_entries") or ()
+                st.session_state["_pending_source_choice"] = next(
+                    (entry for entry in remaining if entry in listed), remaining[0]
+                )
         st.rerun(scope="app")
     if not remaining:
         st.caption("At least one dataset must remain available.")
@@ -4730,10 +4734,9 @@ def _render_dataset_overview(token: str, *, registry: dict[str, Any]) -> None:
     Only what a new reader can use: the description (its first sentence,
     unless the user wrote it), the corpus' home page on the same line, and —
     only where it changes how a figure is read — one ``reading_note`` (PoTeC's
-    reconstructed positions, the demo's raw-gaze coverage, the example study's
-    generated readings). Maintainer provenance, such as how each published
-    figure was counted, stays out; the table's count headers say whether a
-    row's numbers are published or loaded.
+    reconstructed positions, the demo's raw-gaze coverage). Maintainer
+    provenance, such as how each published figure was counted, stays out; the
+    table's count headers say whether a row's numbers are published or loaded.
 
     Editing it is the ✏️ on the dataset's row.
     """
@@ -4822,8 +4825,8 @@ def render_dataset_inspection_head(token: str) -> None:
                 on_click=_edit_open_dataset,
                 args=(token,),
             )
-        if token == EXAMPLE_CHOICE:
-            _draw_example_button(actions)
+        if _can_draw_reading(token):
+            _draw_sample_button(actions)
         if _stored_authoring(token):
             actions.button(
                 "Dataset settings",
@@ -5456,12 +5459,12 @@ _DATASET_TABLE_SORT_KEY = "_dataset_table_sort"
 DATASET_SEARCH_KEY = "dataset_table_search"
 DATASET_KIND_FILTER_KEY = "dataset_table_kinds"
 _DATASET_SORTABLE = ("Kind", "Dataset", *DATASET_COUNT_FIELDS, "Status")
-#: Cell widths, in px, shared by the header and every row so the columns line
-#: up. The name takes whatever is left (`width="stretch"`, with a CSS minimum).
+#: Cell widths, in px, shared by the header and every row so the columns line up.
 _DATASET_KIND_W = 92
 #: The name has a width of its own, so Status sits right after it and
 #: the free space goes between Status and the counts (`head.space("stretch")`).
-_DATASET_NAME_W = 280
+#: It fits the sample data's name, its citation and the Current badge on a line.
+_DATASET_NAME_W = 312
 _DATASET_COUNT_W = 96
 _DATASET_STATUS_W = 196  # fits the "Opens in the desktop app" badge
 #: ✏️ Edit and 🗑 Remove, each an icon of `_DATASET_ICON_W`.
@@ -5575,6 +5578,8 @@ def _dataset_table_rows(
                 or token in stored_uploads
                 or token in st.session_state.get(LOADED_THIS_SESSION_KEY, ()),
                 order=len(rows),
+                # An added dataset is the user's own, whatever its name.
+                citation="" if token in stored_uploads else in_text_citation((token,)),
             )
         )
     return rows
@@ -5642,6 +5647,7 @@ def _corpus_row(
         members=tuple(members),
         current=next((m for m in members if m in (active, stood_in_for)), ""),
         search_names=tuple(search_names),
+        citation=in_text_citation(members),
     )
 
 
@@ -6019,10 +6025,6 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
     # a long one shortened in the help text (the cell clamps it with CSS and
     # carries the whole name as its tooltip).
     named = md_literal(row.name)
-    if row.token == EXAMPLE_CHOICE:
-        named += " · simulated readers"
-    elif row.token == DEMO_CHOICE:
-        named += " · recorded gaze"
     short = md_literal(dataset_table.short_name(row.name))
     line = grid.container(
         # The open row's key carries `current`, which is what the tint keys on.
@@ -6056,8 +6058,13 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
         if row.status
         else ""
     )
+    citation = (
+        f' <span class="sps-ds-cite">({html.escape(row.citation)})</span>'
+        if row.citation
+        else ""
+    )
     name.markdown(
-        f'<span class="sps-ds-name" title="{html.escape(row.name)}">{named}</span>{mobile_status}',
+        f'<span class="sps-ds-name" title="{html.escape(row.name)}">{named}{citation}</span>{mobile_status}',
         unsafe_allow_html=True,
         width="content",
     )
@@ -6339,10 +6346,10 @@ def _snap_font_to_source(
             # back on the way out — so it is stashed as absent, and leaving the
             # corpus restores the factory value rather than the corpus' font.
             st.session_state.setdefault(
-                _FONT_SNAP_RESTORE_KEY,
+                FONT_SNAP_RESTORE_KEY,
                 {
                     key: None if key in from_link else st.session_state.get(key)
-                    for key in _FONT_SNAP_KEYS
+                    for key in FONT_SNAP_KEYS
                 },
             )
             # The base size is left alone: it is the axis, legend and hover
@@ -6355,12 +6362,12 @@ def _snap_font_to_source(
             }
             if font_css:
                 snapped["global_font_family"] = font_css
+            st.session_state[FONT_SNAP_VALUES_KEY] = snapped
             for key, value in snapped.items():
                 if key not in from_link:
                     st.session_state[key] = value
-        elif (
-            stashed := st.session_state.pop(_FONT_SNAP_RESTORE_KEY, None)
-        ) is not None:
+        elif (stashed := st.session_state.pop(FONT_SNAP_RESTORE_KEY, None)) is not None:
+            st.session_state.pop(FONT_SNAP_VALUES_KEY, None)
             for key, value in stashed.items():
                 if value is None:
                     # Absent before the snap — drop it so the `defaults` pin a
@@ -6542,7 +6549,7 @@ def seed_canvas_state(
     override_token = setup_override_token(data_choice)
     applied_for = st.session_state.get(SETUP_OVERRIDE_FOR_KEY)
     if applied_for is not None and applied_for != override_token:
-        restore_setup_override_stash()
+        restore_setup_override_stash(from_link)
     if monitor_is_authoritative and st.session_state.get("_canvas_seeded_for") != (
         source_key
     ):
@@ -6939,16 +6946,21 @@ def render_canvas_controls(
 # -----------------------------------------------------------------------------
 
 
-def _render_example_reading_starter(source: str) -> None:
-    """Pick an Example study reading to draw on: its passage, laid out as the
-    reader saw it, with their fixations."""
-    from scanpath_studio.figures.authoring import example_readings
+def _render_sample_reading_starter(source: str) -> None:
+    """Pick a Sample data reading to draw on: its paragraph, in the lines the
+    reader saw, with their fixations. Before the data is on this computer, its
+    download."""
+    from scanpath_studio.figures.authoring import sample_readings
 
     readings = {
-        reading_key(participant, trial): f"{trial} [{participant}]"
-        for participant, trial in example_readings()
+        reading_key(participant, trial): f"{participant} · "
+        + trial.removeprefix(f"{participant}_")
+        for participant, trial in sample_readings()
     }
-    key = f"author_example_reading_{source}"
+    if not readings:
+        sample_data_download_button(st.container(), key=f"author_sample_{source}")
+        return
+    key = f"author_sample_reading_{source}"
     st.session_state.setdefault(key, next(iter(readings)))
     row = st.container(horizontal=True, vertical_alignment="bottom")
     row.selectbox(
@@ -6959,10 +6971,10 @@ def _render_example_reading_starter(source: str) -> None:
     )
     row.button(
         "Use this reading",
-        key=f"author_use_example_reading_{source}",
-        on_click=_start_author_from_example,
+        key=f"author_use_sample_reading_{source}",
+        on_click=_start_author_from_sample,
         args=(source,),
-        help="Replace the text and the fixations with this reading's passage. "
+        help="Replace the text and the fixations with this reading's paragraph. "
         "Undo brings your draft back.",
     )
 
@@ -7036,13 +7048,14 @@ def _render_author_header(source: str, *, named: bool, display_name: str) -> Non
 
 
 def _render_author_starters(source: str) -> None:
-    """Open a complete drawing from the study or a file."""
-    with st.expander("Start from an Example study reading", icon=ICONS["demo"]):
+    """Open a complete drawing from the Sample data or a file."""
+    with st.expander(f"Start from a {SAMPLE_DATA_NAME} reading", icon=ICONS["demo"]):
         st.caption(
-            "Load a passage with a fictional reader's fixations. "
-            "Undo brings back your drawing."
+            "Load a paragraph with a reader's fixations, to edit as a drawing. "
+            f"The {SAMPLE_DATA_NAME} stays as it is, and Undo brings back your "
+            "drawing."
         )
-        _render_example_reading_starter(source)
+        _render_sample_reading_starter(source)
     with st.expander("Load a saved draft", icon=ICONS["upload"]):
         st.file_uploader(
             "Draft file (JSON)",
@@ -7607,7 +7620,11 @@ def _author_save_panel(
 def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     """The drawing editor. Only the active reading owns the canvas and row editor."""
     from scanpath_studio.figures.authored_trials import trial_frames
-    from scanpath_studio.figures.authoring import authored_fixations, canvas_size
+    from scanpath_studio.figures.authoring import (
+        authored_fixations,
+        canvas_size,
+        letter_scale,
+    )
     from scanpath_studio.ui.authoring_component import render_authoring_canvas
 
     source = st.session_state.get("data_source_choice", AUTHOR_CHOICE)
@@ -7666,6 +7683,7 @@ def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             editable=events_valid,
             canvas_id=f"{source}_{st.session_state.get('_author_canvas_revision', 0)}",
             right_to_left=bool(layout["right_to_left"]),
+            letter_scale=letter_scale(layout["character_width"]),
             inspected_word_id=authoring_panel.inspected_word(),
             reveal_selection=authoring_panel.reveal_selection(),
         )
@@ -8269,6 +8287,12 @@ def _linked_source_choice(
         return None
     if url_source == CORPUS_SOURCE_TOKEN:
         return _corpus_link_choice(page_notices)
+    if removed := REMOVED_LINK_SOURCES.get(url_source or ""):
+        page_notices.warning(
+            f"This link opens the {removed}, which is no longer part of the "
+            "app. The link's view settings still apply to whatever you open."
+        )
+        return None
     token_choice = _source_token_choice(url_source)
     if token_choice is not None:
         return _seed_source_choice(token_choice)
@@ -8410,6 +8434,11 @@ def _render_corpus_view_without_data(
     )
 
 
+#: The `frame_cache` slots of Corpus Analysis' words and fixations without
+#: their combined screens. Only that view reads them, so the others empty them.
+_SEPARATE_SCREEN_SLOTS = ("separate_words", "separate_fixations")
+
+
 def _render_corpus_view(view: _ViewInputs) -> None:
     """The Corpus Analysis view, with its dataset picker and pool bar."""
     # Corpus Analysis has no trial-picker row, so the dataset picker
@@ -8449,11 +8478,22 @@ def _render_corpus_view(view: _ViewInputs) -> None:
             "source": source_token,
         },
     }
+    # Charts over many readings pool their screens, so each fixation and word is
+    # in the pool once. No loading card of its own: opening one would take down
+    # the view switch's skeleton before the page is drawn.
+    pool_words, pool_fixations = (
+        separate_screens_cached(frame, slot=slot)
+        for frame, slot in zip(
+            (view.words_filtered, view.fixations_filtered),
+            _SEPARATE_SCREEN_SLOTS,
+            strict=True,
+        )
+    )
     with st.container(key="tutorial_corpus_analysis"):
         render_corpus_analysis_tab(
             CorpusContext(
-                words=view.words_filtered,
-                fixations=view.fixations_filtered,
+                words=pool_words,
+                fixations=pool_fixations,
                 viz_settings=view.viz_settings,
                 canvas_width=view.canvas_width,
                 canvas_height=view.canvas_height,
@@ -8609,15 +8649,14 @@ class _BuiltinTables(NamedTuple):
 
 def _load_builtin_source(
     source: data_source.Demo
-    | data_source.Example
     | data_source.Synthetic
     | data_source.Public
     | data_source.ServerBundle,
     load: _BuiltinLoad,
 ) -> _BuiltinTables:
-    """Load a built-in source (demo, example, synthetic, OneStop, public) and
+    """Load a built-in source (demo, synthetic, OneStop, public) and
     normalize it with its auto-detected or declared mapping."""
-    # Built-in sources (demo / example / synthetic / OneStop / public) auto-detect
+    # Built-in sources (demo / synthetic / OneStop / public) auto-detect
     # their mapping, so they skip the wizard entirely. Drop any wizard filter
     # fields left over from a prior upload so the funnel falls back to the
     # built-in default conditions for these sources.
@@ -9395,6 +9434,9 @@ class _AppRun:
         if pool is None:
             return
         view = self._view_inputs(dataset, pool)
+        if self.data_view or self.active_view != VIEW_CORPUS:
+            for slot in _SEPARATE_SCREEN_SLOTS:
+                forget_frame_cache(slot)
         if self.data_view:
             self._draw_data_page(dataset, pool, view)
         elif self.active_view == VIEW_CORPUS:
@@ -9997,13 +10039,12 @@ class _AppRun:
     def _load_builtin(
         self,
         source: data_source.Demo
-        | data_source.Example
         | data_source.Synthetic
         | data_source.Public
         | data_source.ServerBundle,
         participant: str | None,
     ) -> _LoadedTables:
-        """A built-in source's tables (demo, example, synthetic, OneStop, public)."""
+        """A built-in source's tables (demo, synthetic, OneStop, public)."""
         slots = self.slots
         builtin = _load_builtin_source(
             source,

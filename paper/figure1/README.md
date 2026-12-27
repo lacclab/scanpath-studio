@@ -45,8 +45,8 @@ In Python: `figure_from_settings(words, fixations, "sentence/settings/scanpath.j
 
 ## Corpus Analysis panels
 
-`texts/` holds the passage rows of the example study's Words and Fixations
-tables, without the comprehension questions. The texts are named Text 1 to
+`texts/` holds the passage rows of a made-up study's Words and Fixations tables
+(`tests/fixtures/made_up_study`), without the comprehension questions. The texts are named Text 1 to
 Text 4 and the reader groups are Native and Non-native.
 Each recipe includes the panel's **Chart layout**. To save a recipe, open
 **Table and downloads** in Texts or **Download results** in Groups, then

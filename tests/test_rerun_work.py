@@ -54,7 +54,6 @@ from scanpath_studio.shared.constants import (
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
-    EXAMPLE_CHOICE,
     VIEW_CORPUS,
     VIEW_DATA,
     VIEW_SCANPATH,
@@ -74,6 +73,7 @@ from scanpath_studio.ui import (
 from scanpath_studio.ui.corpus_datasets import _filter_key
 from scanpath_studio.ui.trial_filters_ui import metadata_filter_key
 from scanpath_studio.ui.url_state import SHARE_CODE, SNIPPET_APP
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 from tests.package_modules import load
 
@@ -130,12 +130,12 @@ FIGURE_WORK = [
     (plots, "make_comparison_figure"),
 ]
 #: The most rows a figure builder's tables, or the data work it does, may hold:
-#: a few trials' worth, far below the bundled demo's whole corpus (1,894
-#: fixations, 2,614 words).
+#: a few trials' worth, far below the bundled demo's whole corpus (3,046
+#: fixations, 3,786 words).
 TRIAL_ROWS = 1000
 #: The most gaze samples a builder may be handed: Compare's two readings (the
-#: demo's longest has about 25,500), far below the demo's 401,200.
-TRIAL_SAMPLES = 60_000
+#: demo's longest has about 31,700), far below the demo's 654,967.
+TRIAL_SAMPLES = 65_000
 
 
 _WORDS, _FIXATIONS = api.load_sample_data(names="canonical")
@@ -371,17 +371,17 @@ VIEWS = {
         )
         for part in ("fixations", "words")
     },
-    # The example study: its own samples, its design's groups, and as B.
-    "example · scanpath · raw gaze": (
+    # The made-up study: its own samples, its design's groups, and as B.
+    "study · scanpath · raw gaze": (
         VIEW_SCANPATH,
-        {"data_source_choice": EXAMPLE_CHOICE, "global_show_raw_gaze": True},
+        {"data_source_choice": made_up_study.NAME, "global_show_raw_gaze": True},
     ),
     # Fixations and samples by word number, which the word boxes give them.
     **{
-        f"example · {name} · by word number": (
+        f"study · {name} · by word number": (
             VIEW_SCANPATH,
             {
-                "data_source_choice": EXAMPLE_CHOICE,
+                "data_source_choice": made_up_study.NAME,
                 "single_animate": False,
                 "global_x_field": "timestamp_ms",
                 "global_y_field": "word_id",
@@ -395,21 +395,21 @@ VIEWS = {
             "Comparisons": {"single_subtab": _subtab("Comparisons")},
         }.items()
     },
-    "example · corpus · Groups": (
+    "study · corpus · Groups": (
         VIEW_CORPUS,
-        {"data_source_choice": EXAMPLE_CHOICE, CORPUS_SUBTAB: "Groups"},
+        {"data_source_choice": made_up_study.NAME, CORPUS_SUBTAB: "Groups"},
     ),
-    # Groups with the example study stacked beside the sample data.
+    # Groups with the made-up study stacked beside the sample data.
     **{
         f"corpus · datasets · {name}": (
             VIEW_CORPUS,
             {CORPUS_SUBTAB: "Groups"},
             {
-                "corpus_compared_datasets": [EXAMPLE_CHOICE],
+                "corpus_compared_datasets": [made_up_study.NAME],
                 "cmp_mode": "Split a field",
                 "cmp_field": "dataset",
                 "cmp_a": ["Sample data"],
-                "cmp_b": ["Example study"],
+                "cmp_b": [made_up_study.NAME],
                 **then,
             },
         )
@@ -420,18 +420,18 @@ VIEWS = {
             (
                 "filtered",
                 {
-                    _filter_key(EXAMPLE_CHOICE, "condition"): ["Reading"],
-                    _filter_key(EXAMPLE_CHOICE, "trial_index"): (1, 3),
+                    _filter_key(made_up_study.NAME, "condition"): ["Reading"],
+                    _filter_key(made_up_study.NAME, "trial_index"): (1, 3),
                 },
             ),
         )
     },
-    "compare · raw gaze · B the example": (
+    "compare · raw gaze · B the study": (
         VIEW_SCANPATH,
         {
             "single_compare_toggle": True,
             "global_show_raw_gaze": True,
-            COMPARE_SOURCE_STATE_KEY: EXAMPLE_CHOICE,
+            COMPARE_SOURCE_STATE_KEY: made_up_study.NAME,
         },
     ),
 }
@@ -594,6 +594,7 @@ def work(monkeypatch) -> Work:
 
 def _drawn(view: str, state: dict, then: dict | None = None) -> AppTest:
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    made_up_study.open_in(at, select=False)
     for key, value in state.items():
         at.session_state[key] = value
     pin_view(at, view)
@@ -685,7 +686,7 @@ def test_a_rerun_in_an_installed_copy_does_no_work(view, installed, work):
     """The demo read from a downloaded copy, and before the download the demo's
     empty tables with the offer to fetch them: a rerun does no work in either.
     The demo is opened as a link or a restored session opens it: a fresh
-    session without it opens the example study."""
+    session without it opens the user's own dataset."""
     at = _rerun_does_no_work(view, work, {"data_source_choice": DEMO_CHOICE})
     offered = "sample data hasn't been downloaded yet" in " ".join(
         m.value for m in at.markdown
@@ -1066,8 +1067,19 @@ def test_the_compared_datasets_are_let_go_once_none_is_picked():
     reruns while a dataset is compared, and dropped once none is."""
     from scanpath_studio.dataio.data import _FRAME_CACHE_KEY
 
+    # The sample data is the dataset added here: only a built-in dataset's
+    # tables are kept in a slot of their own.
     page, state, then = VIEWS["corpus · datasets · Group means"]
-    at = _drawn(page, state, then)
+    at = _drawn(
+        page,
+        {**state, "data_source_choice": made_up_study.NAME},
+        {
+            **then,
+            "corpus_compared_datasets": [DEMO_CHOICE],
+            "cmp_a": [made_up_study.NAME],
+            "cmp_b": ["Sample data"],
+        },
+    )
     slots = (
         "corpus_compared_pool",
         "corpus_compared_source",

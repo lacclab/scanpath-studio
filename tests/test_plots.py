@@ -22,6 +22,7 @@ from scanpath_studio.figures.plots import (
     _saccade_arrow_markers,
     _width_fit_font,
     _word_label_font_px,
+    _word_label_y,
     animation_player_post_script,
     animation_timeline_summary,
     build_critical_span_overlay,
@@ -2857,10 +2858,9 @@ class TestPlotEnhancements:
         from scanpath_studio.figures import plots
 
         words, _ = api.load_sample_data(names="canonical")
-        first_trial = words.iloc[0][["participant_id", "trial_id"]]
         trial = words[
-            (words["participant_id"] == first_trial["participant_id"])
-            & (words["trial_id"] == first_trial["trial_id"])
+            (words["participant_id"] == "l37_273")
+            & (words["trial_id"] == "l37_273_2_2_1_Adv")
             & (words["screen_id"] == "Paragraph")
         ]
         fig = go.Figure()
@@ -3580,6 +3580,31 @@ class TestDeclaredFontWeight:
             700,
             400,
         )
+
+
+class TestDeclaredBaseline:
+    """A word that declares the baseline it was drawn on stands there."""
+
+    @staticmethod
+    def _word(**extra):
+        box = {"x": [0.0], "y": [100.0], "width": [50.0], "height": [114.0]}
+        return pd.DataFrame({**box, **extra})
+
+    def test_the_letters_stand_on_the_declared_line(self):
+        # Plotly puts the baseline a quarter em below a "middle center" anchor.
+        label_y = _word_label_y(self._word(stimulus_baseline_px=[167.0]), 32.0)
+        assert label_y.tolist() == [159.0]
+
+    def test_letters_may_end_where_their_box_does(self):
+        assert _word_label_y(
+            self._word(stimulus_baseline_px=[214.0]), 32.0
+        ).tolist() == [206.0]
+
+    @pytest.mark.parametrize("declared", [None, "", 99.0, 215.0])
+    def test_without_a_line_inside_its_box_a_word_stays_in_the_middle(self, declared):
+        words = self._word(stimulus_baseline_px=[declared])
+        assert _word_label_y(words, 32.0).tolist() == [157.0]
+        assert _word_label_y(self._word(), 32.0, drop_em=0.15).tolist() == [161.8]
 
 
 class TestDeclaredStimulusFont:

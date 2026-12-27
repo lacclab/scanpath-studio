@@ -22,12 +22,20 @@ from ..shared.constants import WORD_KEY
 from . import metadata
 from .data import (
     participant_placeholders,
+    separate_screens,
     shareable_frame,
     text_ids,
     trial_keys,
     trial_part_catalog,
 )
-from .multipart import SCREEN_ID, SCREEN_INDEX
+from .multipart import (
+    PART_KEY,
+    SCREEN_ID,
+    SCREEN_INDEX,
+    combined_rows,
+    counted_once,
+    screens_in_order,
+)
 from .readings import safe_summary
 
 
@@ -37,6 +45,11 @@ class Recordings(NamedTuple):
     words: pd.DataFrame
     fixations: pd.DataFrame
     raw_gaze: pd.DataFrame | None = None
+
+    def counted_once(self) -> Recordings:
+        """The tables without their combined screens (`multipart.counted_once`)."""
+        gaze = None if self.raw_gaze is None else counted_once(self.raw_gaze)
+        return Recordings(counted_once(self.words), counted_once(self.fixations), gaze)
 
 
 def part_catalog_for_display(
@@ -243,8 +256,10 @@ def ids_from_data(
     ``kind`` is ``"participant"``, ``"trial"`` or ``"text"``. ``reading_texts``
     is each reading's text (`metadata.recording_keys` of ``tables``), and
     ``passages`` builds the Texts table's passages from it
-    (:func:`stimuli_table` on the words when not given).
+    (:func:`stimuli_table` on the words when not given). A combined screen's
+    rows are on the separate screens too, so they are not counted.
     """
+    tables = tables.counted_once()
     reading_texts = reading_texts.dropna(subset=[_XID])
     if kind == "participant":
         return _participant_ids(tables, reading_texts)
@@ -337,16 +352,14 @@ def _lower_first(label: str) -> str:
 
 
 def text_screens(words: pd.DataFrame) -> list[str]:
-    """The screens the texts' words are on, in reading order (the earliest
-    ``screen_index`` of each); none for a dataset without screens."""
+    """The screens the texts' words are on, in reading order
+    (`multipart.screens_in_order`); none for a dataset without screens."""
     if SCREEN_ID not in words.columns:
         return []
     screens = words[SCREEN_ID].dropna().astype(str)
     if SCREEN_INDEX not in words.columns:
         return list(dict.fromkeys(screens))
-    order = pd.to_numeric(words.loc[screens.index, SCREEN_INDEX], errors="coerce")
-    first = order.groupby(screens).min()
-    return list(first.sort_values(kind="stable", na_position="last").index)
+    return screens_in_order(screens, words.loc[screens.index, SCREEN_INDEX])
 
 
 def stimuli_table(
@@ -388,12 +401,13 @@ def stimuli_table(
     ``screen`` keeps one screen of each text, such as its passage without
     the question after it: *# Words*, the means and the text are that
     screen's, and a text without it has no row. A screen none of the words
-    are on is refused.
+    are on is refused. A combined screen (`multipart.COMBINED_SCREEN`) shows
+    words of the separate screens again, so it is read only as ``screen``.
     """
     empty = pd.DataFrame(columns=["Text ID", "# Words", "Text"])
     if words.empty or "text_id" not in words.columns or "text" not in words.columns:
         return empty
-    words = _one_screen(words, screen)
+    words = counted_once(words) if screen is None else _one_screen(words, screen)
     if words.empty:
         return empty
     means = text_feature_columns(words)
@@ -414,7 +428,7 @@ def stimuli_table(
     word_key = ["text_id", *([SCREEN_ID] if multipart else [])]
     sub = _distinct_words(sub, word_key, reading)
 
-    screen_sort = ["_screen_order", SCREEN_ID] if multipart else []
+    screen_sort = ["_screen_order", "_screen_last", SCREEN_ID] if multipart else []
     sort_cols = (
         ["text_id"]
         + screen_sort
@@ -547,17 +561,17 @@ def _passage_words(
 
 def _add_screen_order(sub: pd.DataFrame) -> None:
     """Give every row of a multipart text its screen's place in the text, as
-    a ``_screen_order`` column added to ``sub``."""
+    ``_screen_order`` and ``_screen_last`` columns added to ``sub``: the earliest
+    and the latest any reader had it, as `multipart.screens_in_order` sorts them."""
     sub[SCREEN_ID] = sub[SCREEN_ID].astype("string").fillna("")
-    # One position per screen of a text: the earliest any reader had it.
     position = (
         pd.to_numeric(sub[SCREEN_INDEX], errors="coerce")
         if SCREEN_INDEX in sub.columns
         else pd.Series(np.nan, index=sub.index)
     )
-    sub["_screen_order"] = position.groupby(
-        [sub["text_id"], sub[SCREEN_ID]], dropna=False
-    ).transform("min")
+    screens = position.groupby([sub["text_id"], sub[SCREEN_ID]], dropna=False)
+    sub["_screen_order"] = screens.transform("min")
+    sub["_screen_last"] = screens.transform("max")
 
 
 def _distinct_words(
@@ -759,7 +773,18 @@ def _reader_versions(
 def dataset_statistics(
     words: pd.DataFrame, fixations: pd.DataFrame, raw_gaze: pd.DataFrame
 ) -> dict[str, Any]:
-    """Compute counts and averages for the same filtered set of readings."""
+    """Compute counts and averages for the same filtered set of readings.
+
+    A combined screen's rows are on the separate screens too, so they are left
+    out; ``n_combined_screens`` says how many such screens there are."""
+    every = (words, fixations, raw_gaze)
+    words, fixations, raw_gaze = (separate_screens(frame) for frame in every)
+    left_out: set[tuple[object, ...]] = set()
+    for whole, kept in zip(every, (words, fixations, raw_gaze), strict=True):
+        if len(kept) < len(whole):
+            parts = whole.loc[combined_rows(whole), list(PART_KEY)].drop_duplicates()
+            left_out.update(parts.itertuples(index=False, name=None))
+    n_combined = len(left_out)
     frames = {"fixations": fixations, "words": words, "raw_gaze": raw_gaze}
     keys = {table: trial_keys(frame) for table, frame in frames.items()}
     trials = set.union(*keys.values())
@@ -788,6 +813,7 @@ def dataset_statistics(
     return {
         "parts": parts,
         "screen_error": screen_error,
+        "n_combined_screens": n_combined,
         "n_participants": None if trials and per_reader.empty else len(per_reader),
         "n_trials": len(trials),
         "n_texts": len(text_ids(words, fixations, raw_gaze)),

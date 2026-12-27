@@ -21,23 +21,24 @@ open. The Scanpath View shows its usual page with **Select dataset** reading
 *No dataset open*, and **Open your recordings** where the scanpath would be:
 **Import files** opens the steps under
 [Add your own data](#add-your-own-data), **Draw a scanpath** opens the drawing
-canvas, and the line under them opens **Example study**, **Sample data** or
-**Dataset library**. Once you have datasets of your own, **Your datasets** names
+canvas, and the line under them opens **Sample data** or **Dataset library**. Once you have datasets of your own, **Your datasets** names
 them there, one click each, and **Dataset library** lists every dataset, not
 only the public ones. Once you open a dataset, the app reopens it the next time
 it starts. A link opens the dataset it names, and the online app opens the
 sample data.
 
-- **Example study** is generated data by six fictional readers. No real person's eye movements are in it; the app makes it up, the same way every time, so you can try every page on a small complete study. Three readers have English as their first language (L1) and three as their second (L2). Each reads four short texts, three in English and one in Hebrew that reads right to left, either for comprehension or skimming. Each reading is a passage screen followed by a question screen on a 1920×1080 screen, with 500 Hz gaze samples. One reading has a blink and another drifts slowly down the screen. The columns `reader_group`, `condition`, `text_title` and `text_language` carry the design, and the Words table brings its own reading measures. A link opens it with `?source=example`, the CLI with `--example` and Python with [`load_example_data`][scanpath_studio.api.load_example_data].
-- **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](public-datasets.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 7 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
-- To edit an **Example study** reading, select it in Scanpath View and choose
+- **Sample data** includes 36 readings by four L1 English readers, two for each of 18 paragraphs, from [OneStop](public-datasets.md). Two readers read the same 12 paragraphs; the other two read the same 6, one of them after a preview of the question and one without it. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview (for those who had one), the paragraph, the question, the answers and the feedback. The **QA** screen shows the question and the answers as the reader met them: the question appeared first and the answers joined it on the same display. Its fixations are on the Questions and Answers screens too, so Corpus Analysis and the dataset counts leave the QA screen out. Each screen has the experiment's own stimulus image, placed where the experiment drew it. In the app, the Answers and QA screens open on that image, because it shows the letters a) to d) beside the answers, which the word boxes leave out; switch it under **Stimulus**. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 13 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
+- To draw on a **Sample data** reading, select it in Scanpath View and choose
   **+ → Draw this reading**. The same action appears beside the dataset name in
-  **Data Management**. The editor opens the passage with the reader's fixations.
-  You can change the text, move a fixation or add a visit. **Save dataset**
-  creates a dataset of your own. In the drawing editor, **Start from an
-  Example study reading** lets you load another reading.
-  **Undo** brings back the draft it replaced. In Python,
-  [`example_reading_draft`][scanpath_studio.api.example_reading_draft] gives
+  **Data Management**. The drawing editor opens a copy of the trial's paragraph
+  with the reader's fixations. You can change the text, move a fixation or add a
+  visit. **Save dataset** creates a dataset of your own, labelled *synthetic
+  data* in its figures, and leaves the sample data as it was. In the drawing
+  editor, **Start from a Sample data reading** lets you load another reading.
+  **Undo** brings back the draft it replaced. The text and fixations come from
+  [OneStop](public-datasets.md), so cite it when you publish such a drawing. In
+  Python,
+  [`sample_reading_draft`][scanpath_studio.api.sample_reading_draft] gives
   the same draft as JSON, which the CLI's `--authoring` renders.
 - **+** → :material/upload: **Import files**: your own tables.
 - **+** → :material/draw: **Draw a scanpath**: write a text and place its
@@ -242,6 +243,11 @@ then matches both IDs.
   `stimulus_font_family` (a CSS font family) and `stimulus_font_weight` (a CSS
   weight such as `700`, or `bold` / `normal`). The weight is read per word, so
   one bold screen, such as OneStop's article title, is labelled in bold.
+- Each word is drawn in the middle of its interest area. If the experiment
+  placed its lines elsewhere, add a Words column `stimulus_baseline_px`: the
+  height of the line that the word's letters stand on, in screen pixels from
+  the top of the screen. A word with no value, or with a value outside its
+  interest area, stays in the middle.
 - Words tables with one box per character, as in Chinese or Japanese: turn on
   **Merge character boxes into word boxes**. The import screen suggests it
   when a word's rows are at different positions. On a dataset that kept a
@@ -352,14 +358,21 @@ For a walkthrough inside the import wizard, choose **Setup help → Show setup g
 
 1. Choose **+** → :material/upload: **Import files** and name the dataset.
 2. Upload your tables and check the column mapping.
-3. Under **Recording setup**, enter the **Screen**, **Monitor width** and
-   **Text size** if you know them.
+3. Under **Recording setup**, enter the **Screen**, **Monitor width**,
+   **Text size**, **Font** and **Colors** (text and background) if you know
+   them. The dataset's figures then open looking like the stimulus.
 4. Optionally, in the desktop app or a local install, attach the stimulus
    images: type their path in **Image files**, with the part that changes as
    a field name in braces, such as `/path/to/images/{text_id}.png`.
 5. Click :material/check: **Add dataset**, then :material/route: **Open in
    Scanpath View** to see its first trial. You can also open the figure from
    **Data Management → Current dataset**.
+
+The app redraws the text from your Words table, with one font and one text
+color for all words. For stimuli that mix fonts or colors, or that show
+pictures or text without an interest area (such as the labels of answer
+options), use the stimulus images instead. Without a local install, upload an
+image for one screen under **Stimulus → Stimulus image** in the Scanpath View.
 
 When some fixations have no usable position, the import reports how many it can
 plot. This count includes positions recovered from matching word boxes. Review
@@ -617,7 +630,7 @@ question after it. `scanpath-studio texts` and
 [`texts_table`][scanpath_studio.api.texts_table] write the same table:
 
 ```bash
-scanpath-studio texts --example --screen passage -o texts.csv
+scanpath-studio texts --sample --screen Paragraph -o texts.csv
 ```
 
 **Annotations** lists the dataset’s annotations in three tables: **Trials**

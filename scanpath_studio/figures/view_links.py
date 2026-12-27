@@ -31,7 +31,6 @@ from ..shared.constants import (
     AUTHOR_CHOICE,
     BUILTIN_SHOWN_NAMES,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     ONESTOP_CHOICE,
@@ -52,7 +51,6 @@ from ..shared.session_keys import (
 from .figure_fields import BY_NAME, Context
 from .figure_style import (
     BACKGROUND_PRESETS,
-    BG_CUSTOM_CHOICE,
     COLOR_BARS,
     FIXATION_FLAG_CATEGORIES,
     NO_SACCADE_TYPES,
@@ -61,6 +59,7 @@ from .figure_style import (
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
     SACCADE_DASH_OPTIONS,
+    background_state,
 )
 from .settings_kinds import LINK_FIELDS
 from .view_request import LINK_ALIASES, ViewRequest, encode_link
@@ -111,14 +110,7 @@ def _heatmap_metric(value: object) -> dict[str, Any]:
 
 
 def _background_color(value: object) -> dict[str, Any]:
-    color = str(value)
-    preset = next(
-        (name for name, c in BACKGROUND_PRESETS.items() if c.lower() == color.lower()),
-        None,
-    )
-    if preset is not None:
-        return {"global_bg_choice": preset}
-    return {"global_bg_choice": BG_CUSTOM_CHOICE, "global_bg_custom": color}
+    return dict(background_state(str(value)))
 
 
 def _fixation_flags(value: Mapping[str, Mapping[str, Any]] | None) -> dict[str, Any]:
@@ -675,9 +667,11 @@ AUTHORING_LINK_SOURCES = {
 #: them from a link as they are, and Share writes the same tokens.
 BUILTIN_LINK_SOURCES = {
     "demo": DEMO_CHOICE,
-    "example": EXAMPLE_CHOICE,
     "synthetic": SYNTHETIC_CHOICE,
 }
+#: ``?source=`` tokens of datasets the app no longer has, and their names:
+#: a link that names one says so (`app._linked_source_choice`).
+REMOVED_LINK_SOURCES = {"example": "Example study"}
 SHAREABLE_SOURCES = {
     **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
     **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},

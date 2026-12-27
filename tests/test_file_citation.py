@@ -322,6 +322,16 @@ def test_citation_key_names_the_public_corpus(source, corpus):
     assert citation_key(source) == corpus
 
 
+def test_in_text_citation_names_each_paper_once():
+    from scanpath_studio.dataio.corpora import CORPORA, in_text_citation
+
+    onestop = next(corpus for corpus in CORPORA if corpus.key == "onestop")
+    every_variant = [dataset.choice for dataset in onestop.datasets]
+    assert len(every_variant) > 1
+    assert in_text_citation(every_variant) == "Berzak et al., 2025"
+    assert in_text_citation(["Upload tables"]) == ""
+
+
 @pytest.mark.parametrize("name", ["Sample data", "sample data"])
 def test_an_upload_named_as_the_sample_data_is_not_cited_as_onestop(name):
     """The Cite button cites the sample data's corpus by the picker's token,

@@ -457,6 +457,16 @@ BG_CUSTOM_CHOICE = "Custom…"
 #: Every value ``global_bg_choice`` can hold: the presets, then Custom….
 BG_CHOICES = (*BACKGROUND_PRESETS, BG_CUSTOM_CHOICE)
 
+
+def background_state(color: str) -> dict[str, str]:
+    """The session keys that draw the figure on ``color``: the preset it is, or
+    the custom color."""
+    for name, preset in BACKGROUND_PRESETS.items():
+        if preset.lower() == color.lower():
+            return {"global_bg_choice": name}
+    return {"global_bg_choice": BG_CUSTOM_CHOICE, "global_bg_custom": color}
+
+
 #: Pixel positions and sizes beyond this magnitude are on no screen, and the
 #: browser cannot draw them (an SVG transform of ``-1e+300`` is rejected): the
 #: figure treats them as it treats an infinite value, as missing, and the import

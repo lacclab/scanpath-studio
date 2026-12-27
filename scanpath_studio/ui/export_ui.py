@@ -83,7 +83,7 @@ from ..shared.session_keys import (
     SELECTION_STATE_KEYS,
     SINGLE_COMPARE_TOGGLE,
 )
-from . import loading
+from . import loading, original_screen
 from .cite_button import render_cite_button
 from .controls import selected_hover_text
 from .data_source import current_dataset_name, current_dataset_token, uploaded_stimulus
@@ -806,6 +806,14 @@ def bundle_figure_settings(
             if key in viz_settings
         }
     )
+    if original_screen.is_shown():
+        # The app put the open screen on its original image; the bundle does so
+        # for the answer screens and draws the others' words.
+        bulk_settings.update(
+            show_stimulus_image=False,
+            show_word_labels=True,
+            original_image_screens=sorted(original_screen.ANSWER_SCREENS),
+        )
     # The export may include an uploaded page while another screen is open.
     if replacement := uploaded_stimulus():
         target, uri = replacement
@@ -1248,6 +1256,9 @@ def _render_bundle_preview(
 #: What the bundle draws or does that its code leaves out: how the note names
 #: it, and whether these settings have it.
 _CODE_LEFT_OUT: dict[str, Callable[[Mapping[str, Any]], object]] = {
+    "the original image of the answer screens": lambda s: s.get(
+        "original_image_screens"
+    ),
     "the drift correction": lambda s: s.get("align_algorithm", "Off") != "Off",
     "the preprocessing": lambda s: (s.get("preprocessing") or {}).get("enabled"),
     "the uploaded stimulus image": lambda s: (

@@ -1559,22 +1559,6 @@ def test_the_bundled_demo_maps_to_the_demo_loader():
     assert _resolve_source(DEMO_CHOICE).kind == cs.SOURCE_DEMO
 
 
-def test_the_example_study_maps_to_the_example_loader():
-    from scanpath_studio.shared.constants import EXAMPLE_CHOICE
-
-    assert _resolve_source(EXAMPLE_CHOICE).kind == cs.SOURCE_EXAMPLE
-
-
-def test_the_example_studys_raw_gaze_is_its_own():
-    example = cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label="Example study")
-    code = cs.reproduction_code(example, _state(figure={"show_raw_gaze": True}))
-    assert "words, fixations = sps.load_example_data()" in code.python
-    assert "raw_gaze = sps.load_example_raw_gaze()" in code.python
-    assert "--example-raw-gaze" in code.cli
-    assert "--sample" not in code.cli
-    assert not code.caveats and not code.cli_unsupported
-
-
 def test_an_uploaded_dataset_maps_to_the_unnameable_source():
     source = _resolve_source("Some dataset I uploaded")
     assert source.kind == cs.SOURCE_UNKNOWN
@@ -2337,10 +2321,10 @@ def test_a_built_in_b_and_c_load_themselves(monkeypatch, choice):
     assert "words=words_b, fixations=fixations_b" in code.python
 
 
-@pytest.mark.parametrize("source", [cs.SOURCE_DEMO, cs.SOURCE_EXAMPLE])
-def test_a_built_in_datasets_own_samples_are_loaded_by_name(source):
-    """The sample data and the example study bring their raw gaze; only the
-    command line needs a table of it."""
+def test_the_sample_datas_own_samples_are_loaded_by_name():
+    """The sample data brings its raw gaze; only the command line needs a
+    table of it."""
+    source = cs.SOURCE_DEMO
     files = ReadingFiles(loader=source, raw_gaze=())
     state = _state(
         "comparison",
@@ -3265,20 +3249,18 @@ def test_figure_code_loads_c_and_b_from_a_named_dataset():
         compare=("p2", "t2"),
         compare_dataset="PoTeC",
         compare_source_options={"source": "potec", "root": "data/mine"},
-        compare_extras=[
-            {"trial": ("p3", "t3"), "source_options": {"source": "example"}}
-        ],
+        compare_extras=[{"trial": ("p3", "t3"), "source_options": {"source": "demo"}}],
         show_raw_gaze=True,
         flavor="both",
     )
     python, command = code.split("\n\nscanpath-studio render", 1)
     assert "words_b, fixations_b = sps.load_potec(\n    'data/mine'," in python
-    assert "words_c, fixations_c = sps.load_example_data()" in python
-    assert "raw_gaze_c = sps.load_example_raw_gaze()" in python
+    assert "words_c, fixations_c = sps.load_sample_data()" in python
+    assert "raw_gaze_c = sps.load_sample_raw_gaze()" in python
     assert "B_WORDS" not in python
     # Each is on the screen its dataset was recorded on.
     assert "canvas_width=1680,\n    canvas_height=1050," in python
-    assert "canvas_width=1920,\n    canvas_height=1080," in python
+    assert "canvas_width=2560,\n    canvas_height=1440," in python
     assert "--compare-words B_WORDS" in _one_line(command)
     assert "--compare-raw-gaze-c C_RAW_GAZE" in _one_line(command)
 

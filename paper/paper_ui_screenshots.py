@@ -512,7 +512,7 @@ def capture_subtabs(page: Page) -> None:
         page.locator(f'[data-testid="stTab"]:has-text("{label}")').first.click()
         settle(page, quiet=2.0)
         if label == "Comparisons":
-            # The demo has two readers, so *Same text* finds one other
+            # Two of the demo's readers share a text, so *Same text* finds one other
             # reading; the reader's other texts fill the grid's first row.
             # A menu's widget key carries its vocabulary (`_multi_gen_col_<hash>`).
             page.locator('[class*="st-key-_multi_gen_col_"]').first.click()

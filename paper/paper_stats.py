@@ -92,7 +92,7 @@ def validate(
     """Recompute every measure from geometry alone, score it against EyeLink,
     print the scores, and return them: each duration measure's and each
     flag's ``(share that agree exactly, n)``, plus the ``KEY`` of every word
-    whose regression-out flag disagrees."""
+    whose regression-in or regression-out flag disagrees."""
     stripped = words.drop(columns=[c for c in PRECOMPUTED if c in words.columns])
     fx_geo = _measures.assign_fixations_to_words(fixations, stripped, overwrite=True)
     computed = sps.compute_word_metrics(stripped, fx_geo)
@@ -147,11 +147,11 @@ def validate(
         agree = (both[sps_col].astype(float) == both[el_col].astype(float)).mean()
         print(f"{name:15s} agreement={agree:.4f}  n={len(both)}")
         scores[name] = (float(agree), len(both))
+        differ = both[sps_col].astype(float) != both[el_col]
+        scores[f"{name} differs"] = sorted(
+            tuple(row) for row in both.loc[differ, KEY].itertuples(index=False)
+        )
     print(f"{'':15s} (durations compared over n={len(read)} words fixated per both)")
-    differ = both["regression_out_flag_sps"].astype(float) != both["reg_out_el"]
-    scores["regression out differs"] = sorted(
-        tuple(row) for row in both.loc[differ, KEY].itertuples(index=False)
-    )
     return scores
 
 

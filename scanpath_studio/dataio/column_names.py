@@ -129,6 +129,7 @@ _CANONICAL_LABELS: dict[str, str] = {
     SAMPLE_INDEX: "Sample #",
     "participant_id": "Participant",
     "text_id": "Text",
+    "combined_screen": "Combined screen",
     "line_idx": "Line",
     "text": "Word",
     "word_id": "Word #",

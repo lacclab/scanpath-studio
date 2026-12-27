@@ -20,6 +20,7 @@ from urllib.parse import parse_qsl, urlencode
 import pandas as pd
 import streamlit as st
 
+from scanpath_studio.ui import original_screen
 from scanpath_studio.ui.cite_button import render_cite_button
 from scanpath_studio.ui.html_embed import embed_html_iframe
 
@@ -56,7 +57,6 @@ from ..figures.code_snippet import (
     SNIPPET_STATE_KEY,
     SOURCE_AUTHOR,
     SOURCE_DEMO,
-    SOURCE_EXAMPLE,
     SOURCE_ONESTOP,
     SOURCE_SYNTHETIC,
     SOURCE_UNKNOWN,
@@ -83,7 +83,6 @@ from ..figures.compared_readings import (
 )
 from ..figures.figure_mode import Mode
 from ..figures.figure_style import (
-    BACKGROUND_PRESETS,
     COLOR_BARS,
     COLORSCALES,
     COMPARE_SIDE_LETTERS,
@@ -101,6 +100,7 @@ from ..figures.figure_style import (
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
     UNIFORM_COLOR_FIELD,
+    background_state,
     default_word_hover_fields,
 )
 from ..figures.link_defaults import latest_version, link_version, shorten
@@ -139,6 +139,7 @@ from ..figures.view_links import (
     AUTHORING_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
     GATED_URL_PARAMS,
+    REMOVED_LINK_SOURCES,
     SHAREABLE_SOURCES,
     corpus_slugs,
     legend_state,
@@ -155,7 +156,6 @@ from ..shared.constants import (
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     PUBLIC_DATASETS_CHOICE,
@@ -211,6 +211,7 @@ from ..shared.session_keys import (
     MULTI_N_COLS,
     MULTI_VIEW,
     MULTI_VIEW_OVERLAY,
+    ORIGINAL_SCREEN_SHOWN,
     PARAM_CORPUS,
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
@@ -295,7 +296,7 @@ _DESIGN_PARAMS = (
 
 #: The settings a source's own declared monitor or typeface overwrites
 #: the first time that source is seeded (`app.seed_canvas_state`: the canvas
-#: pair, and `app._FONT_SNAP_KEYS`). A link that carries one names it under
+#: pair, and `dataset_setup.FONT_SNAP_KEYS`). A link that carries one names it under
 #: `LINK_SETUP_STATE_KEY`, so the snap keeps the sender's value. A recording
 #: setup the recipient saved for that dataset (`dataset_setup.apply_setup_override`) is
 #: applied on the same first seeding, and keeps a linked value the same way.
@@ -436,12 +437,14 @@ def _seed_linked_extras(qp: Mapping[str, str]) -> None:
 
     Every slot key is written, a slot the link leaves out with nothing, so the
     recovery cache cannot put back the recipient's own C and D into a link's
-    comparison."""
+    comparison. A reading of a dataset the app no longer has ends the list."""
     state = st.session_state
     count = 0
     for slot in COMPARE_EXTRA_SLOTS:
         names = COMPARE_EXTRA_PARAMS[slot]
         ids = parse_compare_value(qp.get(names["trial"])) if count + 2 == slot else None
+        if str(qp.get(names["source"]) or "").lower() in REMOVED_LINK_SOURCES:
+            ids = None
         if ids is None:
             for part in ("dataset", "trial", "screen_id"):
                 state[compare_extra_key(slot, part)] = None
@@ -587,7 +590,7 @@ def apply_url_preset() -> str | None:
 
     URL schema (all params optional):
         ?source=onestop          → force "OneStop (local export)" data source
-                                   (also demo / example / synthetic / upload —
+                                   (also demo / synthetic / upload —
                                    see main())
         ?source=corpus&corpus=potec
                                  → a public corpus: one entry of
@@ -1066,7 +1069,14 @@ def _linked_compare_source_kind(params: Mapping[str, str]) -> str | None:
         or source in LINK_TOKENS
     ):
         return "public"
-    return None
+    return "removed" if _removed_compare_source(params) else None
+
+
+def _removed_compare_source(params: Mapping[str, str]) -> str | None:
+    """The name of scanpath B's dataset when the app no longer has it. A link
+    without `cmp_source` compares within A's own dataset."""
+    token = params.get(COMPARE_SOURCE_PARAM) or params.get("source") or ""
+    return REMOVED_LINK_SOURCES.get(str(token).lower())
 
 
 def _linked_public_comparison(
@@ -1132,7 +1142,8 @@ def _linked_upload_comparison(
 
 
 def resolve_link_compare_source(primary: str | None) -> str | None:
-    """Select a linked upload or public B after the local session is restored."""
+    """Select a linked upload or public B after the local session is restored.
+    Without its dataset, or with one the app no longer has, only A opens."""
     params = st.query_params
     kind = _linked_compare_source_kind(params)
     if kind is None:
@@ -1161,6 +1172,15 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
     notice = None
     if kind == "public":
         token, notice = _linked_public_comparison(source, slug)
+    elif kind == "removed":
+        token = None
+        # A link whose own dataset is gone already says so.
+        if str(params.get("source") or "").lower() not in REMOVED_LINK_SOURCES:
+            notice = (
+                "Only scanpath A is open. The link compares it with a reading of "
+                f"the {_removed_compare_source(params)}, which is no longer part of "
+                "the app."
+            )
     else:
         token, notice = _linked_upload_comparison(name, share_id, digest, primary)
     if token is None:
@@ -1962,7 +1982,6 @@ def _restore_plot_config(
     from scanpath_studio.ui.controls import forget_set_aside_values
 
     forget_set_aside_values()
-
     restore = _RestoreContext(config)
     _restore_layers(restore)
     for name in ("illustration", "preprocessing"):
@@ -2001,6 +2020,8 @@ def _restore_layers(restore: _RestoreContext) -> None:
         or isinstance(mode.get("animate"), bool)
     ):
         clear_replay_layer_restore()
+    if original_screen.SETTINGS & {LAYER_STATE_KEYS.get(name) for name in layers}:
+        original_screen.hand_over()
     for cfg_key, state_key in LAYER_STATE_KEYS.items():
         if cfg_key in layers:
             restore.put(state_key, bool(layers[cfg_key]))
@@ -2404,16 +2425,8 @@ def _restore_highlighting(restore: _RestoreContext) -> None:
                 _restore_fixation_flag(restore, cat, spec)
     bg = highlighting.get("background_color")
     if isinstance(bg, str) and bg:
-        # Map a saved colour back to a preset name, else fall to the custom slot.
-        preset = next(
-            (n for n, v in BACKGROUND_PRESETS.items() if str(v).lower() == bg.lower()),
-            None,
-        )
-        if preset is not None:
-            restore.put("global_bg_choice", preset)
-        else:
-            restore.put("global_bg_choice", "Custom…")
-            restore.put("global_bg_custom", bg)
+        for key, value in background_state(bg).items():
+            restore.put(key, value)
 
 
 def _restore_fixation_flag(
@@ -2989,12 +3002,17 @@ def link_protected_keys() -> frozenset[str]:
     which is the dataset's."""
     params = st.query_params
     if link_version(params) is None:
+        # A link that states the image or the words settles both, so the app's
+        # own switch on an answer screen (`original_screen`) isn't resumed.
+        stated = {LINK_PARAMS.get(name) for name in params}
+        if stated & original_screen.SETTINGS:
+            return original_screen.SETTINGS | {ORIGINAL_SCREEN_SHOWN}
         return frozenset()
     shown = LINK_STATE_KEYS - frozenset(SETUP_PARAMS.values())
     shown -= {*EXPORT_PARAMS.values(), MULTI_N_COLS, SINGLE_DATA_PANEL}
     if COMPARE_PARAM not in params:
         shown -= {key for key in shown if str(key).startswith("cmp")}
-    return shown | _SAVED_MODE_KEYS
+    return shown | _SAVED_MODE_KEYS | {ORIGINAL_SCREEN_SHOWN}
 
 
 def _warn_unknown_link_defaults(qp: Mapping[str, str]) -> None:
@@ -3784,7 +3802,6 @@ def _snippet_source(data_choice: str) -> SnippetSource:
 #: The built-in datasets a snippet loads by name, by their choice.
 _BUILTIN_SNIPPET_SOURCES = {
     DEMO_CHOICE: SOURCE_DEMO,
-    EXAMPLE_CHOICE: SOURCE_EXAMPLE,
     SYNTHETIC_CHOICE: SOURCE_SYNTHETIC,
 }
 
@@ -4112,16 +4129,22 @@ def _app_code_name(data_choice: str) -> str | None:
 def _app_code_options(*, explicit: bool) -> dict[str, Any]:
     """The figure settings as `api.app_link` keywords, read where the Share link
     reads them: those a fresh session would not have, or all of them."""
+    from scanpath_studio.ui.dataset_setup import open_setup_values
+
     state = st.session_state
     options = everything = state_options(state)
     window = chosen_window(state, SINGLE_FIX_RANGE, "full_fix_range")
     if not explicit:
         fresh = fresh_settings(options.get("palette"))
+        # The dataset may open in its own font and colors, so a setting is left
+        # out only when it matches those too.
+        own = open_setup_values()
         options = {
             name: value
             for name, value in options.items()
             if any(
                 not _same_setting(setting, fresh.get(key))
+                or (key in own and not _same_setting(setting, own[key]))
                 for key, setting in options_state({name: value}).items()
             )
         }

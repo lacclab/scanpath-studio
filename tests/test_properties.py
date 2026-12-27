@@ -4948,6 +4948,18 @@ def test_a_saved_setups_mapping_reads_back_as_the_mapping_saved(
     assert setup.saved(TableKind.WORDS) is None
 
 
+_HEX_COLORS = st.from_regex(r"#[0-9a-fA-F]{6}", fullmatch=True)
+
+
+@given(st.none() | st.tuples(_HEX_COLORS, _HEX_COLORS))
+def test_a_recording_setups_colors_read_back_as_saved(colors):
+    from scanpath_studio.dataio.experimental_setup import SetupSnapshot
+
+    text, background = colors or (None, None)
+    setup = SetupSnapshot(text_color=text, background_color=background)
+    assert SetupSnapshot.from_dict(setup.to_dict()) == setup
+
+
 # A dataset's name is typed or read from a UTF-8 file, so it never holds a
 # lone surrogate (Arrow-backed strings can't store one).
 _STACKED_NAME = st.text(
@@ -5199,3 +5211,47 @@ def test_a_damaged_r_file_reads_or_is_refused(name, changes):
     file.name = name
     with contextlib.suppress(RDataError):
         assert read_table(file, kind="fixations").columns.is_unique
+
+
+@settings(deadline=None)
+@given(
+    sizes=st.lists(st.integers(1, 5), min_size=2, max_size=6),
+    span=st.data(),
+    seed=st.randoms(use_true_random=False),
+)
+def test_a_combined_screen_never_moves_the_separate_ones_fixations(sizes, span, seed):
+    """However a trial's screens and the rows' file order fall, the separate
+    screens are numbered as without the combined one, and the combined screen's
+    fixations carry the numbers they have on the screens it shows again."""
+    first = span.draw(st.integers(1, len(sizes) - 1), label="first screen")
+    last = span.draw(st.integers(first + 1, len(sizes)), label="last screen")
+    screens = [index for index, size in enumerate(sizes, 1) for _ in range(size)]
+    apart = pd.DataFrame(
+        {
+            "participant_id": "p1",
+            "trial_id": "t1",
+            "screen_id": [f"s{index}" for index in screens],
+            "screen_index": screens,
+            "x": 10.0,
+            "y": 10.0,
+            "duration_ms": 50.0,
+            "timestamp_ms": [100.0 * place for place in range(len(screens))],
+            "combined_screen": False,
+        }
+    )
+    shown = apart[apart["screen_index"].between(first, last)]
+    again = shown.assign(
+        screen_id="all", screen_index=len(sizes) + 1, combined_screen=True
+    )
+    rows = pd.concat([apart, again], ignore_index=True)
+    order = list(rows.index)
+    seed.shuffle(order)
+    rows = rows.loc[order].reset_index(drop=True)
+
+    schema = data.propose_fix_schema(rows)
+    read = data.normalize(TableKind.FIXATIONS, rows, schema).frame
+
+    on_all = read["screen_id"].eq("all")
+    place = read["timestamp_ms"].div(100).add(1).astype("int64")
+    assert read.loc[~on_all, "order_in_trial"].tolist() == place[~on_all].tolist()
+    assert read.loc[on_all, "order_in_trial"].tolist() == place[on_all].tolist()

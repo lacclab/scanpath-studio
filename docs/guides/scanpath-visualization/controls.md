@@ -42,7 +42,7 @@ the trial summary table with its pencil, which are in Full.
 | --- | --- |
 | **Select dataset** | The dataset the view shows. |
 | :material/add: → :material/draw: **Draw a scanpath** | [Draw a scanpath](../loading-data/index.md#draw-a-scanpath) with or without text. If you closed an unfinished drawing, choose **Resume drawing** here. |
-| :material/add: → :material/draw: **Draw this reading** | Open the selected **Example study** passage and its fixations in the editor. Saving creates your own dataset. |
+| :material/add: → :material/draw: **Draw this reading** | With the **Sample data** open: edit a copy of the selected trial's paragraph and its fixations in the drawing editor. Saving creates your own dataset. |
 | :material/draw: **Edit drawing** | Reopen a hand-drawn scanpath. You can also right-click **Select dataset** to open it. |
 | :material/add: → :material/upload: **Import files** | Upload your own Fixations and Words tables as a new dataset. |
 | **Select trial** | The trial to show. Click it and type to narrow the list. |
@@ -195,9 +195,9 @@ saved:
 | --- | --- |
 | :material/timeline: **Scanpath** / :material/local_fire_department: **Heatmap** / :material/draw: **Illustration** | Ready-made presets: fixations and saccades over the text, a word-box heatmap, or a clean schematic. |
 | :material/show_chart: **Gaze over time** | Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). The line stays flat for each fixation's duration, then jumps to the next fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation. |
-| :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. Before you have edited any setting, or while Custom is already selected, it opens a dialog that points to **Customize** (**Show the settings**, or **Switch to Full** in Essentials) and, in Full with a hand-edited figure selected, offers **Save as a preset**. |
+| :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. On another dataset, that dataset’s own screen stays, and so do its font, text size and colors where you changed none. Before you have edited any setting, or while Custom is already selected, it opens a dialog that points to **Customize** (**Show the settings**, or **Switch to Full** in Essentials) and, in Full with a hand-edited figure selected, offers **Save as a preset**. |
 | :material/palette: **My presets** | Your saved presets. Click one to apply it. Its :material/more_horiz: menu (or a right-click) applies, updates, renames, duplicates, exports or deletes it. |
-| :material/palette: **My presets** → :material/save: | Save the settings on screen as a named preset, to apply again later in one click. |
+| :material/palette: **My presets** → :material/save: | Save the settings on screen as a named preset, to apply again later in one click. A preset includes the font and colors, but never the screen size, which stays the dataset’s own. |
 | :material/palette: **My presets** → **Export** / **Import** | Download your presets as a file, or load a file of presets, to share a look with co-authors or move your presets to another computer. A preset in the file replaces yours of the same name. |
 | **Palette** | Choose **Colorblind-safe**, **Grayscale** for print, or **High contrast**. The swatches preview each palette’s colors. You can still change the color of each layer in its own menu. For a grayscale comparison, A has filled markers and solid lines, and B has hollow markers and dashed lines. |
 
@@ -252,7 +252,7 @@ Click **Saccades** to edit the lines between fixations. The switch shows or hide
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/stimulus.webp" title="Open full size"><img src="../../../assets/screenshots/controls/stimulus.webp" alt="The Stimulus menu" loading="lazy"></a>
 
 
-The **Stimulus** switch draws the text and the stimulus image. The text rows start from the dataset's
+The **Stimulus** switch draws the text and the stimulus image. The text rows, color included, start from the dataset's
 Recording setup. Click **Stimulus** to adjust the text or image for this figure.
 
 | Control | What it does |

@@ -90,13 +90,22 @@ paths:
   until `scripts/build_sample_data_archive.py`'s archive is published under a
   new `sample_store.ARCHIVE_TAG` and its SHA-256 and size are pinned.
 - The demo's `raw_gaze.parquet` (Parquet only: no CSV copy anywhere)
-  carries the two L1 readers' recorded EyeLink gaze positions for every screen
-  of all 24 readings. Extract samples within each screen's interest period in
+  carries the four L1 readers' recorded EyeLink gaze positions for every screen
+  of all 36 readings. Extract samples within each screen's interest period in
   its fixation report and subtract the trial start time to share the fixation
-  clock; the samples carry the screen's `part` and `screen_index`. Keep
+  clock; the samples carry the screen's `part`, `screen_index` and
+  `combined_screen`. Keep
   every recorded tick, including missing x/y values, pupil area in tracker
   units and the tracked eye. A sample without a position has a missing pupil
   value, not EyeLink's 0 (`update_sample_data.without_lost_pupil`).
+
+- **A combined screen repeats other screens' rows.** The demo's `QA` screen is
+  its Questions and Answers screens as one period, so its rows are marked
+  `combined_screen` (`multipart.COMBINED_SCREEN`). Whatever adds up or pools a
+  trial's screens passes its tables through `multipart.counted_once`
+  (`data.separate_screens` in the app, which names the result for the caches).
+  `data._trial_order` numbers a combined screen's fixations from its first
+  one's place in the trial, without moving the separate screens' numbers.
 
 The checklist form of these rules — the diff that triggers each, the check, and
 the bug behind it — is in [`REVIEW.md`](../../REVIEW.md).

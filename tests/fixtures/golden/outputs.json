@@ -48,6 +48,13 @@
       "unit": null
      },
      {
+      "canonical": "combined_screen",
+      "column": "combined_screen",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
       "canonical": "x",
       "column": "CURRENT_FIX_X",
       "identifier": false,
@@ -278,6 +285,13 @@
       "column": "screen_index",
       "identifier": false,
       "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "combined_screen",
+      "column": "combined_screen",
+      "identifier": false,
+      "r_type": "logical",
       "unit": null
      },
      {
@@ -710,6 +724,13 @@
      {
       "canonical": "stimulus_font_weight",
       "column": "stimulus_font_weight",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "stimulus_baseline_px",
+      "column": "stimulus_baseline_px",
       "identifier": false,
       "r_type": "numeric",
       "unit": null
@@ -1236,6 +1257,7 @@
     "unique_paragraph_id",
     "part",
     "screen_index",
+    "combined_screen",
     "CURRENT_FIX_X",
     "CURRENT_FIX_Y",
     "CURRENT_FIX_DURATION",
@@ -1271,6 +1293,7 @@
     "unique_paragraph_id",
     "part",
     "screen_index",
+    "combined_screen",
     "IA_ID",
     "IA_LABEL",
     "line_idx",
@@ -1333,6 +1356,7 @@
     "stimulus_font_px",
     "stimulus_font_family",
     "stimulus_font_weight",
+    "stimulus_baseline_px",
     "total_skip_flag",
     "right_to_left",
     "annotation_flagged",

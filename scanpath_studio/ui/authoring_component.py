@@ -116,13 +116,13 @@ button:disabled,input:disabled,select:disabled {opacity:.55;cursor:default}
 .authoring-canvas:not(.locked) .word-box:hover,
 .word-box:focus-visible {fill:#dceeff;stroke:#185994;stroke-width:2}
 .authoring-canvas:not(.replaying) .word-box.inspected {fill:#dcf5f2;stroke:#00645f;stroke-width:3;stroke-dasharray:6 3}
-.word-label {fill:#182535;font:18px sans-serif;dominant-baseline:middle;pointer-events:none}
+.word-label {fill:#182535;font:calc(18px * var(--letter-scale)) sans-serif;dominant-baseline:middle;pointer-events:none}
 .path {fill:none;stroke:#5a79a5;stroke-width:2;pointer-events:none}
 .fixation {fill:#225b9e;fill-opacity:.85;stroke:white;stroke-width:2}
 .authoring-canvas:not(.replaying) .fixation.inspected {fill:#00645f;stroke:#003b37;stroke-width:3;stroke-dasharray:4 2}
 .authoring-canvas:not(.replaying) .fixation.selected,.fixation.playing {fill:#9e470b;stroke:#172330;stroke-width:3}
 .fixation:focus-visible {stroke:#101722;stroke-width:4}
-.order {fill:white;font:bold 13px sans-serif;dominant-baseline:middle;text-anchor:middle;pointer-events:none}
+.order {fill:white;font:bold calc(13px * var(--letter-scale)) sans-serif;dominant-baseline:middle;text-anchor:middle;pointer-events:none}
 .selection {margin:.5rem 0;gap:.45rem 1rem}
 .selection label {max-width:100%}
 select {max-width:min(15rem,100%);text-overflow:ellipsis}
@@ -214,10 +214,13 @@ export default function (component) {
     const focusedWord = svg.querySelector('.word-box:focus')?.dataset.wordId;
     svg.replaceChildren();
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.style.setProperty('--letter-scale', data.letter_scale);
     const zoomButtons = [...parentElement.querySelectorAll('.zoom button')];
     const viewport = get('.viewport');
     const resize = () => {
-        const value = state.zoom ?? (viewport.clientWidth < 0.7 * width ? '1' : 'fit');
+        // Fit as long as the letters stay readable.
+        const readable = viewport.clientWidth * data.letter_scale >= 0.7 * width;
+        const value = state.zoom ?? (readable ? 'fit' : '1');
         for (const button of zoomButtons)
             button.setAttribute('aria-pressed', button.dataset.zoom === value);
         svg.style.width = value === 'fit' ? '100%' : `${width * Number(value)}px`;
@@ -597,17 +600,24 @@ def render_authoring_canvas(
     editable: bool,
     canvas_id: str,
     right_to_left: bool,
+    letter_scale: float = 1.0,
     inspected_word_id: int | None = None,
     reveal_selection: bool = False,
 ) -> Mapping[str, Any] | None:
-    """Mount the editor and return its compact ``result.event`` trigger value."""
+    """Mount the editor and return its compact ``result.event`` trigger value.
+
+    ``letter_scale`` (`authoring.letter_scale`) sizes the labels and markers to
+    the drawing's letters.
+    """
     from ..figures.plots import compute_marker_sizes
 
     word_fields = ["word_id", "text", "line_idx", "x", "y", "width", "height"]
     event_fields = ["fixation_id", "order_in_trial", "x", "y", "duration_ms", "word_id"]
     rows = events[event_fields].copy()
+    smallest, largest = _DIAMETERS
+    diameters = (letter_scale * smallest, letter_scale * largest)
     rows["diameter"] = (
-        compute_marker_sizes(rows["duration_ms"], size_range=_DIAMETERS, scale="sqrt")
+        compute_marker_sizes(rows["duration_ms"], size_range=diameters, scale="sqrt")
         if not rows.empty
         else []
     )
@@ -620,10 +630,11 @@ def render_authoring_canvas(
             "default_duration_ms": DEFAULT_DURATION_MS,
             "marker_size": {
                 "duration": DEFAULT_MARKER_DURATION_RANGE,
-                "diameter": _DIAMETERS,
+                "diameter": diameters,
             },
             "menu_copy_header": context_menu.MENU_COPY_HEADER,
             "right_to_left": right_to_left,
+            "letter_scale": letter_scale,
             "revision": revision,
             "editable": editable,
             "canvas_width": canvas_width,

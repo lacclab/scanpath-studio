@@ -1,14 +1,17 @@
 """Compare what Scanpath Studio draws with what EyeLink Data Viewer reports.
 
 Reproduces the position check in the manuscript's Technical Validation section.
-The sample data has 24 OneStop trials: two participants read the same 12
-paragraphs and answered a question about each. For every screen of these trials
-(such as the paragraph and the question), the script saves the figure as SVG (a
-text file that lists every drawn shape), reads the coordinates back and compares
-them with Data Viewer's fixation and interest area reports. All distances are in
-screen pixels.
+The sample data has 36 OneStop trials: 18 paragraphs, each read by two of the four
+participants, who then answered a question about it. For every screen of these trials
+(such as the paragraph and the question), the script saves the figure as SVG (a text
+file that lists every drawn shape), reads the coordinates back and compares them with
+Data Viewer's fixation and interest area reports. All distances are in screen pixels.
 
-Nine of the fixations were recorded outside the screen. The SVG lists their
+The sample data also has a QA screen in every trial, which shows the question and its
+answers together. It repeats the positions of the fixations and areas of interest on
+the separate question and answers screens, so it is left out here.
+
+Seventeen of the fixations were recorded outside the screen. The SVG lists their
 positions, so they are compared too, but the edge of the figure hides them.
 
 The reports are the two files that ship in `scanpath_studio/sample_data`. The
@@ -51,8 +54,9 @@ WIDTH = re.compile(r'viewBox="0 0 ([\d.]+)')
 
 
 def read_report(name: str, order: str) -> pd.DataFrame:
-    """Data Viewer's rows for every screen, in the order drawn."""
-    return pd.read_csv(REPORTS / name).sort_values([*SCREEN, order])
+    """Data Viewer's rows for every screen but the QA ones, in the order drawn."""
+    report = pd.read_csv(REPORTS / name)
+    return report[~report["combined_screen"]].sort_values([*SCREEN, order])
 
 
 def drawn_positions(svg: str, shape: re.Pattern[str]) -> np.ndarray:

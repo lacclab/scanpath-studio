@@ -139,8 +139,7 @@ such as a drift correction or fixations you selected in the figure.
 
 The Python code calls [`export_bundle`](../../api.md#export-bundles) and the
 command is [`scanpath-studio export`](../../cli.md#export). The command loads
-the sample data, the example study and your own tables; a public dataset has
-Python code only. To save figures one at a time instead, loop over the trial list.
+the sample data and your own tables; a public dataset has Python code only. To save figures one at a time instead, loop over the trial list.
 
 ??? example "Python: one HTML figure per trial"
 

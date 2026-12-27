@@ -13,7 +13,8 @@ visualization, for reading-research and NLP audiences. It ships as the PyPI
 package `scanpath-studio`, as standalone desktop bundles (`desktop/`), and as a
 hosted demo on Streamlit Community Cloud (`streamlit_app.py` at the repo root).
 
-Demo corpus: 2 participants × 2 articles × {Adv, Ele} from **OneStop Eye
+Demo corpus: 36 trials by 4 participants, two for each of 3 articles, at both
+difficulty levels ({Adv, Ele}), from **OneStop Eye
 Movements** (Berzak, Malmaud, Shubi, Meiri, Lion, Levy, *Scientific Data* 2025;
 [doi:10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2)),
 kept under `scanpath_studio/sample_data/` as CSV and Parquet. Linguistic
@@ -97,6 +98,7 @@ scanpath_studio/
 │  ├─ wizard_shell.py    the wizard's part registry (`STEPS`) and ✏️ Edit dataset's (`EDITOR_STEPS`)
 │  ├─ dataset_table.py   the pure row model behind 📂 Available datasets
 │  ├─ empty_start.py     the desktop's first visit with no dataset open: `opens_empty()` and the "Open your recordings" panel
+│  ├─ original_screen.py the sample data's Answers and QA screens on their original image
 │  ├─ url_state.py       deep links, 🔗 Share (Link · Code · File), settings-file save/restore + migrations
 │  ├─ tour.py            sample invitation, task guides and the optional import walkthrough
 │  ├─ feedback.py        offline troubleshooting, GitHub support links and bug-report details
@@ -181,8 +183,6 @@ scanpath_studio/
 │  ├─ persistence.py     the on-device recovery cache (loopback / desktop only)
 │  ├─ data_health.py     the Data page's *Data checks* (experimental)
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
-│  ├─ example_study.py   the *Example study*'s seeded generator (fictional readers, two groups,
-│  │                     two conditions, a Hebrew text, 500 Hz raw gaze) and its shipped files
 │  ├─ update_sample_data.py, onestop_shard.py
 │  │                     maintainer scripts: regenerate the bundled demo; shard full OneStop
 │  └─ caller_frames.py   table inputs for the API and recipes, normalized checks, the dataset's own column
@@ -297,6 +297,8 @@ After `data.normalize`:
   linguistic features when shipped.
 - **Multipart words** additionally carry `screen_id`, positive 1-based
   `screen_index`, and optional per-screen `canvas_width` / `canvas_height`.
+  `combined_screen` (words, fixations and raw gaze) marks a screen that shows
+  other screens of its trial again; `multipart.counted_once` drops it.
 - **Fixations**: `participant_id`, `trial_id`, `text_id`, `x`, `y`,
   `duration_ms`, `timestamp_ms`, `fixation_id` (synthesized per trial when
   absent), `word_id`, `pass_index`, `saccade_type`, `saccade_amplitude`

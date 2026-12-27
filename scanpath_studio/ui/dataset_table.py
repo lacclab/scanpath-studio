@@ -291,6 +291,8 @@ class DatasetRow:
     empty for a row that is one dataset — and ``current`` the one of them
     that is open, ``""`` when none is. ``search_names`` are the other names a
     search finds the row by: a corpus row's variants and their datasets.
+    ``citation`` is the paper a public dataset comes from, as cited in a
+    sentence, and ``""`` for a dataset with none.
     """
 
     token: str
@@ -308,6 +310,7 @@ class DatasetRow:
     members: tuple[str, ...] = ()
     current: str = ""
     search_names: tuple[str, ...] = ()
+    citation: str = ""
 
     def value(self, count_field: str) -> int | None:
         value = self.counts.get(count_field)

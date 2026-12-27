@@ -52,8 +52,10 @@ from ..shared.constants import (
     BOTH_EYES,
     BYTES_PER_MB,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
+    ONESTOP_FIRST_BASELINE_PX,
     ONESTOP_FONT_FAMILY,
     ONESTOP_FONT_PX,
+    ONESTOP_LINE_PITCH_PX,
     RECORDED_SACCADE_COLUMNS,
     SAMPLE_INDEX,
     SOURCE_FILE_COLUMN,
@@ -101,11 +103,14 @@ from .data_fields import (
 from .multipart import (
     CANVAS_HEIGHT,
     CANVAS_WIDTH,
+    COMBINED_SCREEN,
     PARENT_KEY,
     SCREEN_FIXATION_ID,
     SCREEN_ID,
     SCREEN_INDEX,
     SCREEN_TIMESTAMP,
+    combined_rows,
+    counted_once,
     grouping_columns,
     normalize_screen_identity,
     part_catalog,
@@ -1099,7 +1104,7 @@ def load_onestop_server_bundle(
             # Parse only the columns the mapping + registry keep.
             return stamp_source(
                 (
-                    _with_onestop_font(read_mapped_table(ia_shard, kind="words")),
+                    with_onestop_font(read_mapped_table(ia_shard, kind="words")),
                     read_mapped_table(fix_shard, kind="fixations"),
                 )
             )
@@ -1135,7 +1140,7 @@ def load_onestop_server_bundle(
     # ~25 GB resident before a single measure is computed.
     words = read_mapped_table(ia_path, kind="words")
     fixations = read_mapped_table(fix_path, kind="fixations")
-    return stamp_source((_with_onestop_font(words), fixations))
+    return stamp_source((with_onestop_font(words), fixations))
 
 
 def _column_and_unit(name: object) -> tuple[str, str | None]:
@@ -1189,12 +1194,21 @@ def _col_tokens(name: object) -> list[str]:
     return [tok.lower() for tok in _COL_SEPARATORS.split(text) if tok]
 
 
-#: The Words columns that declare how the stimulus was drawn, normalized: its
-#: typeface (`with_stimulus_font`, `with_onestop_title_weight`) and its reading
-#: direction (``right_to_left``, which is not a decorated ``left`` or ``right``
-#: box edge).
-_STIMULUS_DRAWING_COLUMNS = frozenset(
-    {"stimulusfontpx", "stimulusfontfamily", "stimulusfontweight", "righttoleft"}
+#: Columns that declare something of their own, normalized, so a part of their
+#: name is never taken for a field: how the stimulus was drawn — its typeface
+#: (`with_stimulus_font`, `with_onestop_title_weight`), the height of its lines
+#: (`with_onestop_baselines`) and its reading direction (``right_to_left``, which
+#: is not a decorated ``left`` or ``right`` box edge) — and which screens are
+#: combined ones (`multipart.COMBINED_SCREEN`, a flag and not a screen's name).
+_DECLARING_COLUMNS = frozenset(
+    {
+        "stimulusfontpx",
+        "stimulusfontfamily",
+        "stimulusfontweight",
+        "stimulusbaselinepx",
+        "righttoleft",
+        "combinedscreen",
+    }
 )
 
 
@@ -1236,9 +1250,10 @@ def pick_column(
     none.
 
     A column that declares the stimulus typeface (``stimulus_font_px`` and
-    its siblings) or its direction (``right_to_left``) counts toward that
-    ambiguity but is never the answer: it is its own column, not a decorated
-    ``stimulus`` (a trial or text id) or box edge."""
+    its siblings), its direction (``right_to_left``) or a combined screen
+    (``combined_screen``) counts toward that ambiguity but is never the answer:
+    it is its own column, not a decorated ``stimulus`` (a trial or text id), box
+    edge or screen id."""
     lookup: dict[str, str] = {}
     for col in df.columns:
         lookup.setdefault(_norm_col(col), col)
@@ -1256,7 +1271,7 @@ def pick_column(
     if len(survivors) > 1:
         vocabulary = {tok for name in candidates for tok in _col_tokens(name)}
         survivors = [col for col in survivors if set(_col_tokens(col)) <= vocabulary]
-    if len(survivors) == 1 and _norm_col(survivors[0]) not in _STIMULUS_DRAWING_COLUMNS:
+    if len(survivors) == 1 and _norm_col(survivors[0]) not in _DECLARING_COLUMNS:
         return survivors[0]
     return None
 
@@ -6575,7 +6590,7 @@ def resolve_stimulus_image_paths(
 #: What a read of the sample data says before it is downloaded.
 SAMPLE_DATA_MISSING = (
     "The sample data isn't downloaded yet. `scanpath_studio.download_sample_data()` "
-    "downloads it (about 7 MB), as `load_sample_data()` and `scanpath-studio "
+    "downloads it (about 13 MB), as `load_sample_data()` and `scanpath-studio "
     "render --sample` do on first use."
 )
 
@@ -6606,14 +6621,14 @@ def read_sample_tables(
     fixations = _resolve_sample_image_paths(_load_bundled(folder, "fixations"), folder)
     if words.empty or fixations.empty:
         raise FileNotFoundError(f"The sample data in {folder} is incomplete.")
-    return _with_onestop_font(words), fixations
+    return with_onestop_font(words), fixations
 
 
-def _with_onestop_font(words: pd.DataFrame) -> pd.DataFrame:
-    """OneStop's words, declaring the font its experiment drew them in."""
-    return with_onestop_title_weight(
-        with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
-    )
+def with_onestop_font(words: pd.DataFrame) -> pd.DataFrame:
+    """OneStop's words, declaring the font its experiment drew them in and the
+    baseline each one stood on."""
+    words = with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
+    return with_onestop_baselines(with_onestop_title_weight(words))
 
 
 #: The screen OneStop's experiment drew in bold: the article's title.
@@ -6633,6 +6648,26 @@ def with_onestop_title_weight(words: pd.DataFrame) -> pd.DataFrame:
         words["part"].astype(str).eq(ONESTOP_BOLD_PART),
         FONT_WEIGHT_BOLD,
         FONT_WEIGHT_REGULAR,
+    )
+    return words
+
+
+def with_onestop_baselines(words: pd.DataFrame) -> pd.DataFrame:
+    """OneStop's words declaring the baseline each was drawn on
+    (``stimulus_baseline_px``, screen px from the top).
+
+    The experiment spaced its lines evenly, while the interest areas of a
+    text's first and last lines are cut shorter than the others. So a word's
+    line is the one of the experiment's grid nearest the middle of its area.
+    Words without an EyeLink report's area edges are returned as they are."""
+    if words.empty or not {"IA_TOP", "IA_BOTTOM"} <= set(words.columns):
+        return words
+    words = words.copy()
+    top = pd.to_numeric(words["IA_TOP"], errors="coerce")
+    bottom = pd.to_numeric(words["IA_BOTTOM"], errors="coerce")
+    line = ((top + bottom) / 2 - ONESTOP_FIRST_BASELINE_PX) / ONESTOP_LINE_PITCH_PX
+    words["stimulus_baseline_px"] = (
+        ONESTOP_FIRST_BASELINE_PX + line.round() * ONESTOP_LINE_PITCH_PX
     )
     return words
 
@@ -6684,23 +6719,6 @@ def _load_sample_from(folder: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     return tables
 
 
-@lazy_streamlit.cache_data
-def load_example_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The example study's words and fixations for app sessions, read once per
-    process.
-
-    Raises ``FileNotFoundError``, whose message says how to get them back, when
-    the files are not installed. It draws nothing: Streamlit replays what a
-    cached function drew wherever its result is reused, so the caller reports
-    it (`data_source.Example.load`, Compare's `load_secondary_dataset`)."""
-    from .example_study import read_table
-
-    tables = (read_table("words"), read_table("fixations"))
-    # Labelled with the load, as `_load_sample_from` labels the demo's.
-    stamp_source(tables)
-    return tables
-
-
 def read_sample_raw_gaze(folder: Path | None = None) -> pd.DataFrame:
     """Read the demo's 1 kHz EyeLink positions, timestamps, pupil area and eye,
     from ``folder`` or wherever the sample data is (`read_sample_tables`)."""
@@ -6710,63 +6728,24 @@ def read_sample_raw_gaze(folder: Path | None = None) -> pd.DataFrame:
 def normalized_sample_raw_gaze() -> tuple[
     pd.DataFrame, dict[str, Any] | None, ColumnNames | None
 ]:
-    """The demo samples, their mapping and what each column was read from,
-    shared by both scanpaths (`_normalized_bundled_raw_gaze`)."""
-    return _normalized_bundled_raw_gaze("demo")
-
-
-def normalized_example_raw_gaze() -> tuple[
-    pd.DataFrame, dict[str, Any] | None, ColumnNames | None
-]:
-    """The example study's samples, as :func:`normalized_sample_raw_gaze`
-    gives the demo's."""
-    return _normalized_bundled_raw_gaze("example")
-
-
-def read_example_raw_gaze() -> pd.DataFrame:
-    """Read the example study's generated 500 Hz samples."""
-    from .example_study import read_table
-
-    return read_table("raw_gaze")
-
-
-def _example_folder() -> Path:
-    """The package folder the example study ships in."""
-    return sample_store.package_folder() / "example_study"
-
-
-#: The raw gaze tables of the built-in datasets, by name: where each one's
-#: files are (``None`` while the sample data is not downloaded) and how its
-#: samples are read from there. The example study's always ship in the package.
-_BUNDLED_RAW_GAZE: dict[
-    str, tuple[Callable[[], Path | None], Callable[[Path], pd.DataFrame]]
-] = {
-    "demo": (sample_store.sample_folder, read_sample_raw_gaze),
-    "example": (_example_folder, lambda _folder: read_example_raw_gaze()),
-}
-
-
-def _normalized_bundled_raw_gaze(
-    name: str,
-) -> tuple[pd.DataFrame, dict[str, Any] | None, ColumnNames | None]:
-    """A built-in dataset's samples, their mapping and their column names.
+    """The sample data's samples, their mapping and what each column was read
+    from, shared by both scanpaths.
 
     The samples are read and normalized once per process and folder: they are
     the same file for everyone, and a copy per session would cost each visitor
-    ~54 MB for the demo. Each session gets its own shallow copy of that frame,
-    which shares its buffers, so a column assigned, a value set or ``attrs``
-    edited by one session lands in its copy only (pandas copy-on-write). Every
-    copy carries the shared frame's fingerprint, so caches keyed on it are
-    shared too.
+    ~54 MB. Each session gets its own shallow copy of that frame, which shares
+    its buffers, so a column assigned, a value set or ``attrs`` edited by one
+    session lands in its copy only (pandas copy-on-write). Every copy carries
+    the shared frame's fingerprint, so caches keyed on it are shared too.
 
-    Before the sample data is downloaded, or with no samples installed, the
+    Before the sample data is downloaded, or with no samples in its folder, the
     mapping and the names are ``None``; samples no mapping reads give an empty
     frame, no mapping and empty names.
     """
-    folder = _BUNDLED_RAW_GAZE[name][0]()
+    folder = sample_store.sample_folder()
     if folder is None:
         return pd.DataFrame(), None, None
-    shared, schema, names, ident = _shared_bundled_raw_gaze(name, str(folder))
+    shared, schema, names, ident = _shared_sample_raw_gaze(str(folder))
     if shared.empty or schema is None:
         return pd.DataFrame(), None, names
 
@@ -6777,21 +6756,21 @@ def _normalized_bundled_raw_gaze(
 
     # Kept for the session rather than made per call: the trial index
     # `readings.extract_trial` reads is built once per frame object (~125 ms
-    # on the demo).
-    frame = frame_cache(f"{name}_raw_gaze", ident, own_copy)
+    # on the sample data).
+    frame = frame_cache("demo_raw_gaze", ident, own_copy)
     return frame, dict(schema), names
 
 
 @lazy_streamlit.cache_resource(show_spinner=False)
-def _shared_bundled_raw_gaze(
-    name: str, folder: str
+def _shared_sample_raw_gaze(
+    folder: str,
 ) -> tuple[pd.DataFrame, dict[str, Any] | None, ColumnNames | None, tuple[str, str]]:
-    """The one normalized frame of a built-in dataset's samples per folder,
-    private to `_normalized_bundled_raw_gaze`."""
+    """The one normalized frame of the sample data's samples per folder,
+    private to `normalized_sample_raw_gaze`."""
     # Drawn once per load, so no session hashes 400k rows to look it up.
     ident = ("source", uuid.uuid4().hex)
     try:
-        sample = _BUNDLED_RAW_GAZE[name][1](Path(folder))
+        sample = read_sample_raw_gaze(Path(folder))
     except FileNotFoundError:
         sample = pd.DataFrame()
     if sample.empty:
@@ -6883,15 +6862,17 @@ def choose_eye(frame: pd.DataFrame, eye: str | None) -> pd.DataFrame:
     if letter is None or letter not in eyes_in(frame):
         return frame
     kept = frame[frame["eye"].astype(str).str.strip().eq(letter).to_numpy()].copy()
-    for column, keys in (
-        ("order_in_trial", [c for c in PARENT_KEY if c in kept.columns]),
-        ("order_in_screen", grouping_columns(kept)),
-    ):
-        if column in kept.columns and keys and not kept.empty:
-            # A row with a blank screen ID has no place in a screen; it stays
-            # blank, as the load left it.
-            order = kept.groupby(keys, sort=False)[column].rank(method="first")
-            kept[column] = order if order.isna().any() else order.astype("int64")
+    trial_keys = [c for c in PARENT_KEY if c in kept.columns]
+    if "order_in_trial" in kept.columns and trial_keys and not kept.empty:
+        kept["order_in_trial"] = _trial_order(kept, trial_keys, "order_in_trial")
+    screen_keys = grouping_columns(kept)
+    if "order_in_screen" in kept.columns and screen_keys and not kept.empty:
+        # A row with a blank screen ID has no place in a screen; it stays
+        # blank, as the load left it.
+        order = kept.groupby(screen_keys, sort=False)["order_in_screen"].rank(
+            method="first"
+        )
+        kept["order_in_screen"] = order if order.isna().any() else order.astype("int64")
     return kept
 
 
@@ -8911,11 +8892,10 @@ def derive_trial_index(frame: pd.DataFrame) -> pd.Series:
 
 
 #: A study's design, said on every row of a reading: the reader's group, the
-#: reading's condition, and the text's title and language (the example study's
-#: own columns, `example_study`). Trial-level, so the trial filters, chips and
-#: Corpus Analysis groups offer them. Read as they are, never converted: a
-#: study may code its conditions or groups as numbers, and a filter or a
-#: ``condition == 1`` on them should still see numbers.
+#: reading's condition, and the text's title and language. Trial-level, so the
+#: trial filters, chips and Corpus Analysis groups offer them. Read as they are,
+#: never converted: a study may code its conditions or groups as numbers, and a
+#: filter or a ``condition == 1`` on them should still see numbers.
 _STUDY_DESIGN_FIELDS = (
     ("reader_group", "reader_group", "passthrough", "meta"),
     ("condition", "condition", "passthrough", "meta"),
@@ -9035,6 +9015,8 @@ WORD_OPTIONAL_FIELDS = [
     # bold, or the words "normal" / "bold"): per word, since one screen of a
     # trial can be bold where the rest are not (OneStop's article title).
     ("stimulus_font_weight", "stimulus_font_weight", "passthrough", "meta"),
+    # The height each word's baseline was drawn at, in screen px from the top.
+    ("stimulus_baseline_px", "stimulus_baseline_px", "numeric", "meta"),
     ("genre", "genre", "string", "meta"),
     *_STUDY_DESIGN_FIELDS,
     # Multipart screens: what a screen *is* (`reading` / `question` on
@@ -9356,7 +9338,8 @@ def categorize_columns(
 
     ``mapped`` = source columns the schema references; ``detected_optional`` =
     registry entries present in the frame (each ``{source, dest, category}``);
-    ``unclaimed`` = everything else (offered as filter fields / extra keeps).
+    ``unclaimed`` = everything else (offered as filter fields / extra keeps),
+    but for the combined-screen flag, which every load carries.
 
     A registry column mapped as a *reading measure* is not also a detected
     extra (otherwise `IA_DWELL_TIME` mapped as TFD would be offered again,
@@ -9375,7 +9358,9 @@ def categorize_columns(
             detected.append({"source": src, "dest": dest, "category": category})
     detected_sources = {d["source"] for d in detected}
     unclaimed = [
-        c for c in raw.columns if c not in mapped and c not in detected_sources
+        c
+        for c in raw.columns
+        if c not in mapped and c not in detected_sources and c != COMBINED_SCREEN
     ]
     return {"mapped": mapped, "detected_optional": detected, "unclaimed": unclaimed}
 
@@ -9398,6 +9383,7 @@ def compute_keep_columns(
         "unique_paragraph_id",
         "TRIAL_INDEX",
         "trial_index",
+        COMBINED_SCREEN,
     ):
         keep.add(col)
     for group in (optional_sources, filter_fields, keep_columns):
@@ -9449,6 +9435,9 @@ def _copy_screen_fields(
         and SCREEN_INDEX in source.columns
     ):
         df[SCREEN_INDEX] = _to_number(source[SCREEN_INDEX])
+    # Only a table with screens can have a combined one.
+    if SCREEN_ID in df.columns and COMBINED_SCREEN in source.columns:
+        df[COMBINED_SCREEN] = coerce_flag(source[COMBINED_SCREEN])
     derived = SCREEN_ID in df.columns and SCREEN_INDEX not in df.columns
     df = normalize_screen_identity(df)
     if derived:
@@ -10137,16 +10126,53 @@ def in_fixation_order(frame: pd.DataFrame) -> pd.DataFrame:
 def _event_order(frame: pd.DataFrame, keys: list[str], clock: str) -> pd.Series:
     """Keep tied events stable, and keep file order only in groups with gaps."""
     groups = frame.groupby(keys, sort=False)
-    times = frame[clock]
     order = groups[clock].rank(method="first", na_option="bottom")
-    missing = _missing_times(times)
-    if missing.any():
-        partial = missing.groupby([frame[key] for key in keys], sort=False).transform(
-            "any"
-        )
+    partial = _clock_gaps(frame, keys, clock)
+    if partial.any():
         order = order.where(~partial, groups.cumcount().add(1))
     # A blank screen ID does not start a screen of its own.
     return order if order.isna().any() else order.astype("int64")
+
+
+def _clock_gaps(frame: pd.DataFrame, keys: list[str], clock: str) -> pd.Series:
+    """Which rows are in a ``keys`` group with a missing ``clock`` value."""
+    missing = _missing_times(frame[clock])
+    if not missing.any():
+        return missing
+    return missing.groupby([frame[key] for key in keys], sort=False).transform("any")
+
+
+def _trial_order(frame: pd.DataFrame, keys: list[str], clock: str) -> pd.Series:
+    """Each fixation's place in its trial (the ``keys`` group), from 1.
+
+    A combined screen (`multipart.COMBINED_SCREEN`) holds the separate screens'
+    fixations again, so the separate screens are numbered as if it were not
+    there. Its own run on from the last fixation before it began: the combined
+    question-and-answers screen starts at the question's first number."""
+    combined = combined_rows(frame)
+    if not combined.any():
+        return _event_order(frame, keys, clock)
+    # By position: a caller's row labels can repeat.
+    labels, frame = frame.index, frame.reset_index(drop=True)
+    combined = combined.set_axis(frame.index)
+    apart = ~combined
+    order = pd.Series(0, index=frame.index, dtype="int64")
+    order[apart] = _event_order(frame[apart], keys, clock)
+    screens = [*keys, SCREEN_ID] if SCREEN_ID in frame else keys
+    # Both kinds of screen in time order (file order in a trial with gaps in
+    # its clock), the combined one first where the two start together.
+    placed = frame[keys].assign(
+        _at=frame[clock].where(
+            ~_clock_gaps(frame, keys, clock), _event_order(frame, keys, clock)
+        ),
+        _apart=apart,
+    )
+    placed = placed.sort_values(["_at", "_apart"], kind="stable")
+    before = placed.groupby(keys, sort=False)["_apart"].cumsum().reindex(frame.index)
+    shown = frame.loc[combined, screens].assign(_before=before[combined])
+    offset = shown.groupby(screens, sort=False)["_before"].transform("min")
+    order[combined] = _event_order(frame[combined], screens, clock) + offset
+    return order.set_axis(labels)
 
 
 def _preserve_screen_report(source: pd.DataFrame, target: pd.DataFrame) -> None:
@@ -10268,7 +10294,7 @@ def _normalize_fixations(
     df[TIMESTAMP_SYNTHESIZED] = False if synthesized is None else synthesized
 
     _preserve_screen_report(fixations, df)
-    df["order_in_trial"] = _event_order(df, list(PARENT_KEY), "timestamp_ms")
+    df["order_in_trial"] = _trial_order(df, list(PARENT_KEY), "timestamp_ms")
     if SCREEN_ID in df.columns:
         clock = SCREEN_TIMESTAMP if SCREEN_TIMESTAMP in df else "order_in_trial"
         df["order_in_screen"] = _event_order(df, grouping_columns(df), clock)
@@ -11081,6 +11107,33 @@ def eye_rows_cached(frame: pd.DataFrame, eye: str | None, *, slot: str) -> pd.Da
     chosen = frame_cache(slot, (frame_fingerprint(frame), eye), _build)
     assign_derived(chosen, "choose_eye", frame, eye)
     return chosen
+
+
+def separate_screens(frame: pd.DataFrame) -> pd.DataFrame:
+    """`multipart.counted_once`, named by its source for the caches."""
+    kept = counted_once(frame)
+    assign_derived(kept, "separate_screens", frame)
+    return kept
+
+
+def separate_screens_cached(frame: pd.DataFrame, *, slot: str) -> pd.DataFrame:
+    """`separate_screens` over a pool's table: ``frame`` without its combined
+    screens, worked out once per change of the table.
+
+    As in `eye_rows_cached`, the answer is kept in the `frame_cache` ``slot``
+    and named by its input, so a rerun hands on the same table. A table with no
+    combined screens comes back as it is and empties the slot."""
+    if COMBINED_SCREEN not in frame.columns:
+        forget_frame_cache(slot)
+        return frame
+
+    def _build() -> pd.DataFrame:
+        progress.report()  # a miss is work: a gated card over it may show
+        return separate_screens(frame)
+
+    kept = frame_cache(slot, (frame_fingerprint(frame),), _build)
+    assign_derived(kept, "separate_screens", frame)
+    return kept
 
 
 def filter_to_keys_cached(
@@ -12180,6 +12233,7 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
         # neither column, and their output keeps its shape.
         SCREEN_ID,
         SCREEN_INDEX,
+        COMBINED_SCREEN,
         "word_id",
         "text",
         "line_idx",

@@ -29,6 +29,7 @@ from scanpath_studio.shared.session_keys import CorpusSection
 from scanpath_studio.ui import controls, dialogs, trial_filters_ui, uploads
 from scanpath_studio.ui import menu as menu_mod
 from scanpath_studio.ui.wizard import _SCREEN_KNOW, _SETUP_MODE_KEYS
+from tests import made_up_study
 from tests.conftest import (
     APP_SCRIPT,
     SUBTAB_COMPARISONS,
@@ -1089,6 +1090,23 @@ class TestDatasetTable:
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.session_state["data_source_choice"] == self.POTEC
         assert armed_dialog(at) is None
+
+    def test_a_public_dataset_is_cited_beside_its_name(self):
+        """A dataset of a public corpus names its paper; one you added
+        doesn't."""
+        at = self._at()
+        cells = [m.value for m in at.markdown if "sps-ds-name" in str(m.value)]
+        cited = {
+            name: cite.group(1)
+            if (cite := re.search(r"sps-ds-cite.>\((.*?)\)", c))
+            else ""
+            for c in cells
+            for name in (re.search(r">([^<]*)<", c).group(1).strip(),)
+        }
+        assert cited["Sample data"] == "Berzak et al., 2025"
+        assert cited["OneStop"] == "Berzak et al., 2025"
+        assert cited["PoTeC"] == "Jakobi et al., 2025"
+        assert cited[self.NAME] == ""
 
     def test_a_sorted_table_opens_the_row_that_was_clicked(self):
         """The row controls are keyed by dataset, so a sort cannot shift them."""
@@ -2692,13 +2710,15 @@ class TestSampleReading:
         assert at.session_state["single_animate"] == (start == "saccades_only")
 
     def test_switching_datasets_ends_the_sample_guide(self):
-        from scanpath_studio.shared.constants import EXAMPLE_CHOICE
-
-        at = _make_apptest().run(timeout=45)
+        at = _make_apptest()
+        made_up_study.open_in(at, select=False)
+        at.run(timeout=45)
         at.button(key="sample_invitation_replay").click().run(timeout=45)
-        at.selectbox(key="data_source_picker").select(EXAMPLE_CHOICE).run(timeout=45)
+        at.selectbox(key="data_source_picker").select(made_up_study.NAME).run(
+            timeout=45
+        )
         assert not at.exception, at.exception
-        assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
+        assert at.session_state["data_source_choice"] == made_up_study.NAME
         assert not any(b.key == "tour_sp_next" for b in at.button)
 
     @pytest.mark.parametrize("replaying", [False, True])
@@ -2738,7 +2758,7 @@ class TestSampleReading:
         from scanpath_studio.ui import app, data_source
         from tests.conftest import edit_builtin_mapping
 
-        screen_columns = ["part", "screen_index"]
+        screen_columns = ["part", "screen_index", "combined_screen"]
         paragraphs = tuple(
             frame[frame["part"].eq("Paragraph")].drop(columns=screen_columns)
             for frame in data.load_sample_data()
@@ -3920,7 +3940,7 @@ class TestCorpusAnalysisTab:
         (chart,) = at.get("plotly_chart")
         layout = json.loads(chart.proto.spec)["layout"]
         assert "Mean across participants, SEM band" in layout["title"]["text"]
-        assert "Title · 6 words" in layout["title"]["text"]
+        assert "Title · 8 words" in layout["title"]["text"]
         assert not any("words on this screen" in c for c in captions)
         assert layout["yaxis"]["title"]["text"] in chart.proto.alt
         assert not any("Each word's value is the mean" in c for c in captions)

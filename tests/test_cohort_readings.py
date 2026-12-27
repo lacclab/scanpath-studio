@@ -24,6 +24,7 @@ from scanpath_studio.analysis.aggregation import (
     paired_group_summary,
     resolve_group_spec,
 )
+from scanpath_studio.dataio.multipart import counted_once
 from scanpath_studio.ui import corpus_tab
 from tests.conftest import APP_SCRIPT, editor_key
 
@@ -429,7 +430,7 @@ def test_independent_filters_keep_the_named_group_and_allow_the_whole_pool(
         "Group means & difference"
     ).run()
     assert not at.exception
-    words = api.load_sample_data(names="canonical").words
+    words = counted_once(api.load_sample_data(names="canonical").words)
     for label, rows in (
         ("Elementary readings mean", words[words["difficulty_level"] == "Ele"]),
         ("Group B mean", words),

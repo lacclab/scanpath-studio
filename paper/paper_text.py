@@ -17,7 +17,9 @@ For scale, it also compares every drawn text with the images of the other paragr
 
 Run from the repo root (about five minutes), on a computer that has the experiment's
 font, Lucida Sans Typewriter. Without it, the text is drawn in another font and the
-numbers are wrong. The drawn images stay in OUTPUT:
+numbers are wrong. The numbers in the manuscript are from macOS. Other systems draw the
+edges of letters slightly differently: on Linux, the mean F-measure was 0.93 instead of
+0.95. The drawn images stay in OUTPUT:
 
     uv run --with scikit-learn python paper/paper_text.py
 """
@@ -70,9 +72,7 @@ def draw_text(data: sps.ScanpathData, participant: str, trial: str) -> np.ndarra
         show_plot_frame=False,
     )
     path = OUTPUT / f"{trial}.png"
-    # Figures are laid out 960 pixels wide, to fit on a display. Saving this one with
-    # 2560 / 960 times as many pixels draws it, text included, at the screen's size.
-    sps.save_figure(figure, path, scale=WIDTH / figure.layout.width)
+    sps.save_figure(figure, path, width=WIDTH, height=HEIGHT)
     with Image.open(path) as image:
         assert image.size == (WIDTH, HEIGHT), "the image has the screen's size"
         return text_pixels(image)
@@ -90,7 +90,7 @@ def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     data = sps.load_sample_data()
 
-    # The report has one row per word. All rows of a trial name the same image.
+    # ia.csv has one row per word. All rows of a trial name the same image.
     words = pd.read_csv(SAMPLE_DATA / "ia.csv")
     trials = words[words["part"] == "Paragraph"].drop_duplicates("unique_trial_id")
     paragraphs = trials.drop_duplicates("image_path")

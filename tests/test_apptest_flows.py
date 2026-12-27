@@ -54,7 +54,7 @@ from tests.conftest import (
     pin_view,
     widget_named,
 )
-from tests.test_authoring_drafts import drafted
+from tests.test_authoring_drafts import drafted, on_canvas
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -1263,7 +1263,7 @@ class TestAddDatasetMenu:
             at.text_area(key=editor_key(at, "author_text")).set_value(
                 "My example text"
             ).run()
-            at.button(key=f"author_reset_fixations_{source}").click().run()
+            on_canvas(at, "one_per_word")
         at.text_input(key=editor_key(at, f"author_dataset_name_{source}")).set_value(
             "My example"
         ).run(timeout=60)
@@ -1450,21 +1450,21 @@ class TestAddDatasetMenu:
         assert sentence.strip()
         assert all(b.disabled for b in at.button if b.label == "Try a sentence")
         check_without_fixations(sentence)
-        click("Undo")
+        on_canvas(at, "undo")
         check_without_fixations("")
-        click("Redo")
+        on_canvas(at, "redo")
         check_without_fixations(sentence)
 
-        click("Add one fixation per word")
+        on_canvas(at, "one_per_word")
         drawn = drafted(at).copy()
         assert drawn["word_id"].tolist() == list(range(1, len(sentence.split()) + 1))
         assert not widget_named(at.button, "Save dataset").disabled
-        click("Clear fixations")
+        on_canvas(at, "clear")
         check_without_fixations(sentence)
-        click("Undo")
+        on_canvas(at, "undo")
         pd.testing.assert_frame_equal(drafted(at), drawn)
         assert not widget_named(at.button, "Save dataset").disabled
-        click("Redo")
+        on_canvas(at, "redo")
         check_without_fixations(sentence)
 
     def test_starting_from_a_sample_reading_can_be_undone(self):
@@ -1481,7 +1481,7 @@ class TestAddDatasetMenu:
         _clean(at)
         text = at.text_area(key=editor_key(at, "author_text")).value
         assert text.startswith("Poland didn't have")
-        next(b for b in at.button if b.label == "Undo").click().run(timeout=60)
+        on_canvas(at, "undo")
         _clean(at)
         assert at.text_area(key=editor_key(at, "author_text")).value == "My own words."
 
@@ -1583,7 +1583,7 @@ class TestAuthoringEditorFlow:
         at.run()
         text = at.text_area(key=editor_key(at, "author_text"))
         text.set_value("Reading unfolds through several words.").run()
-        widget_named(at.button, "Add one fixation per word").click().run()
+        on_canvas(at, "one_per_word")
         _clean(at, "after adding fixations:")
         placed = drafted(at).copy()
         at.session_state["author_text"] = "one two three"
@@ -1592,7 +1592,7 @@ class TestAuthoringEditorFlow:
         kept = ["fixation_id", "x", "y", "duration_ms"]
         assert drafted(at)[kept].equals(placed[kept])
         assert not at.warning
-        widget_named(at.button, "Reset to one fixation per word").click().run()
+        on_canvas(at, "one_per_word")
         _clean(at, "after resetting the fixations:")
         assert drafted(at)["word_id"].tolist() == [1, 2, 3]
         for _ in range(2):

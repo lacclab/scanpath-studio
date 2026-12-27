@@ -18,6 +18,8 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api, cli
 from scanpath_studio.figures.authoring import (
+    DEFAULT_LAYOUT,
+    default_events,
     parse_authoring_document,
 )
 from tests.conftest import editor_key
@@ -48,6 +50,24 @@ def send_edits(at: AppTest, *edits: dict, first: int | None = None) -> None:
     }
 
 
+def on_canvas(at: AppTest, *edits: dict | str, first: int | None = None) -> None:
+    """Make ``edits`` on the canvas and run the app. One that is only a ``type``,
+    such as ``"undo"``, can be given as that."""
+    from scanpath_studio.ui import authoring_component
+
+    canvas = at.session_state["_author_canvas"]
+    first = canvas.applied + 1 if first is None else first
+    named = [{"type": e} if isinstance(e, str) else e for e in edits]
+    sent = {
+        "document": canvas.document,
+        "edits": [{**edit, "number": n} for n, edit in enumerate(named, first)],
+    }
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(authoring_component, "sent_edits", lambda: sent)
+        at.run()
+    assert not at.exception
+
+
 def drafted(at: AppTest) -> pd.DataFrame:
     """The fixations of the draft on screen."""
     drafts = at.session_state["_manual_scanpath_drafts"]
@@ -57,13 +77,13 @@ def drafted(at: AppTest) -> pd.DataFrame:
 def _custom_draft() -> AppTest:
     at = AppTest.from_function(authoring_app, default_timeout=30).run()
     at.text_area(key=editor_key(at, "author_text")).set_value("Read it twice.").run()
-    _button(at, "Add one fixation per word").click().run()
-    send_edits(
+    on_canvas(
         at,
+        "one_per_word",
         {"type": "delete", "fixation_id": 3},
         {"type": "update", "fixation_id": 1, "x": 777, "duration_ms": 987},
     )
-    return at.run()
+    return at
 
 
 def _fixations(at: AppTest) -> list[dict]:
@@ -93,12 +113,10 @@ def test_an_edit_sent_again_is_applied_once():
     at = _custom_draft()
     place = {"type": "add", "x": 10, "y": 20, "duration_ms": 300}
     first = at.session_state["_author_canvas"].applied + 1
-    send_edits(at, place)
-    at.run()
-    send_edits(at, place, {**place, "x": 30}, first=first)
-    at.run()
+    on_canvas(at, place)
+    on_canvas(at, place, {**place, "x": 30}, first=first)
     assert drafted(at)["x"].tolist()[2:] == [10, 30]
-    _button(at, "Undo").click().run()
+    on_canvas(at, "undo")
     assert drafted(at)["x"].tolist()[2:] == [10]
     # An edit of the drawing that was open before is not for this one.
     send_edits(at, place)
@@ -107,52 +125,92 @@ def test_an_edit_sent_again_is_applied_once():
     assert len(drafted(at)) == 3
 
 
+def test_an_undo_sent_with_edits_takes_its_turn():
+    at = _custom_draft()
+    place = {"type": "add", "x": 10, "y": 20, "duration_ms": 300}
+    on_canvas(at, place, {**place, "x": 30}, "undo", "undo", "redo", {**place, "x": 50})
+    assert drafted(at)["x"].tolist()[2:] == [10, 50]
+    # There is nothing left to redo, and that counts as answered.
+    on_canvas(at, "redo", "undo")
+    assert drafted(at)["x"].tolist()[2:] == [10]
+
+
+def test_an_edit_after_an_undo_reaches_the_fixation_it_was_made_on():
+    """The canvas numbers a new fixation before it hears what the undo brought
+    back, so it asks for a number that was never used."""
+    at = _custom_draft()
+    place = {"type": "add", "x": 10, "y": 20, "duration_ms": 300}
+    on_canvas(at, {**place, "fixation_id": 4}, {"type": "delete", "fixation_id": 4})
+    resize = {"type": "update", "fixation_id": 5, "duration_ms": 900}
+    on_canvas(at, "undo", {**place, "fixation_id": 5}, resize)
+    assert drafted(at)["fixation_id"].tolist() == [1, 2, 4, 5]
+    assert drafted(at)["duration_ms"].tolist() == [987, 220, 300, 900]
+
+
+def test_an_undo_right_after_typing_takes_back_the_text_only():
+    at = _custom_draft()
+    before = _fixations(at)
+    text = at.text_area(key=editor_key(at, "author_text"))
+    text.set_value("Something else")
+    on_canvas(at, "undo")
+    assert at.text_area(key=editor_key(at, "author_text")).value == "Read it twice."
+    assert _fixations(at) == before
+    on_canvas(at, "redo")
+    assert at.text_area(key=editor_key(at, "author_text")).value == "Something else"
+
+
+def test_two_runs_at_once_lose_no_edit():
+    """A click's run starts while the last one is still at work."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import streamlit as st
+
+    from scanpath_studio.ui import app
+
+    source = "drawing"
+    edits = [
+        {"type": "add", "x": n, "y": 5, "duration_ms": 220, "number": n}
+        for n in range(1, 41)
+    ]
+    state = {"_author_editor_source": source}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(st, "session_state", state)
+        draft = app._AuthorDraft.read(source)
+        draft.drafts[source] = ("One two", dict(DEFAULT_LAYOUT), default_events())
+        # Each run gets what no earlier one has answered, and one edit more.
+        with ThreadPoolExecutor(4) as runs:
+            for last in range(1, len(edits) + 1):
+                sent = {"document": 0, "edits": edits[max(0, last - 4) : last]}
+                runs.submit(app._apply_author_edits, source, sent)
+    assert draft.drafts[source][2]["x"].tolist() == list(range(1, 41))
+
+
 def test_an_edit_that_cannot_be_made_says_why_and_changes_nothing():
     at = _custom_draft()
     before = _fixations(at)
-    send_edits(at, {"type": "update", "fixation_id": 1, "duration_ms": -1})
-    at.run()
+    on_canvas(at, {"type": "update", "fixation_id": 1, "duration_ms": -1})
     assert "above 0 ms" in at.error[0].value
     assert _fixations(at) == before
     at.run()
     assert not at.error
 
 
-def test_an_edit_whose_callback_was_cut_short_is_applied_by_the_next_run():
-    from types import SimpleNamespace
-
-    from scanpath_studio.ui import app, authoring_component
+def test_an_undone_text_is_shown_wherever_the_next_click_falls():
+    """The text box catches up with the draft, not the draft with the text box."""
+    from scanpath_studio.ui import app
 
     at = _custom_draft()
-    canvas = at.session_state["_author_canvas"]
-    edit = {"type": "delete", "fixation_id": 1, "number": canvas.applied + 1}
-    sent = {"document": canvas.document, "edits": [edit]}
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(authoring_component, "sent_edits", lambda: sent)
-        at.run()
-        assert drafted(at)["fixation_id"].tolist() == [2]
-        # A button pressed right after it finds it made: Undo takes it back.
-        edit["number"] += 1
-        edit["fixation_id"] = 2
-        _button(at, "Undo").click().run()
-    assert drafted(at)["fixation_id"].tolist() == [2]
-    assert not _button(at, "Redo").disabled
-
-    # Undo, too, is one step wherever the next click falls: the text box catches
-    # up with the draft, not the draft with the text box.
     text = at.text_area(key=editor_key(at, "author_text"))
     text.set_value("Read it").run()
     state = at.session_state
-    drafts, (undo, redo) = (
+    undo, redo = state["_author_history"][state["data_source_choice"]]
+    app._AuthorDraft(
+        state["data_source_choice"],
         state["_manual_scanpath_drafts"],
-        state["_author_history"][state["data_source_choice"]],
-    )
-    book = app._AuthorDraft(
-        state["data_source_choice"], drafts, undo, redo, state["_author_canvas"]
-    )
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(app, "_AuthorDraft", SimpleNamespace(read=lambda _: book))
-        app._step_author_history(book.source)
+        undo,
+        redo,
+        state["_author_canvas"],
+    ).step()
     at.run()
     assert at.text_area(key=editor_key(at, "author_text")).value == "Read it twice."
     assert len(redo) == 1
@@ -160,23 +218,22 @@ def test_an_edit_whose_callback_was_cut_short_is_applied_by_the_next_run():
 
 def test_a_fixation_left_outside_the_canvas_is_called_out():
     at = _custom_draft()
-    send_edits(at, {"type": "update", "fixation_id": 2, "y": 900})
-    at.run()
+    on_canvas(at, {"type": "update", "fixation_id": 2, "y": 900})
     assert "Outside the canvas: fixation 2." in at.warning[0].value
 
 
-def test_a_moved_word_is_saved_and_undone_with_the_draft():
+def test_a_word_box_is_saved_and_undone_with_the_draft():
     at = _custom_draft()
-    send_edits(at, {"type": "move_word", "word_id": 2, "x": 400, "y": 300})
-    at.run()
-    _button(at, "Undo").click().run()
-    assert "word_positions" not in _layout(at)
-    _button(at, "Redo").click().run()
-    assert _layout(at)["word_positions"] == {2: (400.0, 300.0)}
+    box = {"x": 400, "y": 300, "width": 90, "height": 50}
+    on_canvas(at, {"type": "place_word", "word_id": 2, **box})
+    on_canvas(at, "undo")
+    assert "word_boxes" not in _layout(at)
+    on_canvas(at, "redo")
+    assert _layout(at)["word_boxes"] == {2: (400, 300, 90, 50)}
     _button(at, "Save dataset").click().run()
     [saved] = at.session_state["_datasets"].values()
-    assert saved["words"].loc[1, ["x", "y"]].tolist() == [400, 300]
-    assert parse_authoring_document(saved["authoring"]).layout["word_positions"]
+    assert saved["words"].loc[1, list(box)].tolist() == [400, 300, 90, 50]
+    assert parse_authoring_document(saved["authoring"]).layout["word_boxes"]
 
 
 def _layout(at: AppTest) -> dict:
@@ -191,7 +248,7 @@ def test_new_text_moves_no_fixation_and_undo_brings_both_back():
     text.set_value("Something else entirely").run()
     assert _fixations(at) == before
     assert not at.warning
-    _button(at, "Undo").click().run()
+    on_canvas(at, "undo")
     assert at.text_area(key=editor_key(at, "author_text")).value == "Read it twice."
     assert drafted(at)["word_id"].fillna(0).tolist() == words
 
@@ -199,13 +256,13 @@ def test_new_text_moves_no_fixation_and_undo_brings_both_back():
 def test_reset_is_explicit_and_restore_brings_the_draft_back():
     at = _custom_draft()
     before = _fixations(at)
-    _button(at, "Reset to one fixation per word").click().run()
+    on_canvas(at, "one_per_word")
     reset = _fixations(at)
     assert len(reset) > 2 and all(row["duration_ms"] == 220 for row in reset)
-    _button(at, "Undo").click().run()
+    on_canvas(at, "undo")
     assert _fixations(at) == before
     # Redo reapplies the reset.
-    _button(at, "Redo").click().run()
+    on_canvas(at, "redo")
     assert _fixations(at) == reset
 
 

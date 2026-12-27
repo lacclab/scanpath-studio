@@ -209,8 +209,8 @@ def test_reordering_and_deleting_keep_the_ids_and_number_the_rest():
         ({"type": "update", "fixation_id": 1, "duration_ms": -5}, "above 0 ms"),
         ({"type": "update", "fixation_id": 1, "order_in_trial": 0}, "no valid order"),
         ({"type": "update", "fixation_id": 9, "x": 1}, "Fixation 9 no longer"),
-        ({"type": "move_word", "word_id": 9, "x": 1, "y": 1}, "Word 9 no longer"),
-        ({"type": "move_word", "word_id": 1, "x": None, "y": 1}, "X needs to be"),
+        ({"type": "place_word", "word_id": 9}, "Word 9 no longer"),
+        ({"type": "place_word", "word_id": 1, "x": 1, "y": 1}, "Width needs to be"),
         ({"type": "paint"}, "Unknown authoring event"),
     ],
 )
@@ -228,12 +228,12 @@ def test_a_moved_word_takes_over_the_fixations_under_it():
     events = _apply(
         default_events(words), words, type="update", fixation_id=3, word_id=1
     )
-    to_gamma = {"x": words.x[2], "y": words.y[2]}
+    to_gamma = {"x": words.x[2], "y": words.y[2], "width": 80, "height": 40}
     layout, events = edit_drawing(
-        text, layout, events, {"type": "move_word", "word_id": 2, **to_gamma}
+        text, layout, events, {"type": "place_word", "word_id": 2, **to_gamma}
     )
     moved = layout_text(text, **layout)
-    assert moved.loc[1, ["x", "y"]].tolist() == list(to_gamma.values())
+    assert moved.loc[1, list(to_gamma)].tolist() == list(to_gamma.values())
     assert moved.drop(index=1).equals(words.drop(index=1))
     # Nothing is under the second any more; no fixation moved.
     assert events["word_id"].fillna(0).tolist() == [1, 0, 1]
@@ -243,21 +243,40 @@ def test_a_moved_word_takes_over_the_fixations_under_it():
     assert events["word_id"].tolist() == [1, 2, 1]
 
 
-def test_a_word_cannot_be_moved_off_the_canvas():
+@pytest.mark.parametrize(
+    ("asked", "given"),
+    [
+        ((-50, -5, 65, 32), (0, 0, 65, 32)),
+        ((9999, 9999, 65, 32), (1200 - 65, 480 - 32, 65, 32)),
+        ((40, 50, 1, -3), (40, 50, 8, 8)),
+        ((40, 50, 5000, 5000), (0, 0, 1200, 480)),
+    ],
+)
+def test_a_word_box_stays_on_the_canvas_and_can_be_grabbed(asked, given):
     text, events = "alpha", default_events(layout_text("alpha"))
-    for x, y, expected in ((-50, -5, (0, 0)), (9999, 9999, (1200 - 65, 480 - 32))):
-        edit = {"type": "move_word", "word_id": 1, "x": x, "y": y}
-        layout, _ = edit_drawing(text, DEFAULT_LAYOUT, events, edit)
-        assert layout["word_positions"] == {1: expected}
-        words = layout_text(text, **layout)
-        problems = layout_problems(
-            words, canvas_width=1200, margin=70, word_positions={1: expected}
-        )
-        assert problems == []
+    box = dict(zip(("x", "y", "width", "height"), asked, strict=True))
+    layout, _ = edit_drawing(
+        text, DEFAULT_LAYOUT, events, {"type": "place_word", "word_id": 1, **box}
+    )
+    assert layout["word_boxes"] == {1: given}
+    problems = layout_problems(
+        layout_text(text, **layout), canvas_width=1200, margin=70, word_boxes={1: given}
+    )
+    assert problems == []
 
 
-def test_moved_words_survive_a_draft_file_and_a_text_edit():
-    layout = {**DEFAULT_LAYOUT, "word_positions": {2: (300.5, 200.0)}}
+def test_the_path_can_be_cleared_or_started_over():
+    text, layout = "alpha beta", dict(DEFAULT_LAYOUT)
+    fresh = default_events(layout_text(text))
+    events = _apply(fresh, layout_text(text), type="delete", fixation_id=1)
+    _, again = edit_drawing(text, layout, events, {"type": "one_per_word"})
+    assert again.equals(fresh)
+    after, none = edit_drawing(text, layout, events, {"type": "clear"})
+    assert none.empty and after == layout
+
+
+def test_word_boxes_survive_a_draft_file_and_a_text_edit():
+    layout = {**DEFAULT_LAYOUT, "word_boxes": {2: (300.5, 200.0, 40.0, 60.0)}}
     events = default_events(layout_text("one two three", **layout))
     payload = authoring_json("one two three", events, layout=layout)
     document = parse_authoring_document(payload)
@@ -267,20 +286,29 @@ def test_moved_words_survive_a_draft_file_and_a_text_edit():
         sps.load_authored_scanpath(payload),
         sps.build_authored_scanpath(draft["text"], **draft["layout"]),
     ):
-        assert words.loc[1, ["x", "y"]].tolist() == [300.5, 200.0]
+        assert words.loc[1, ["x", "y", "width"]].tolist() == [300.5, 200.0, 40.0]
     # "two" is now the fourth word, and goes with the text if it is deleted.
     after, _ = relayout(
         "one two three", layout, "Now then, one TWO, three", layout, events
     )
-    assert after["word_positions"] == {4: (300.5, 200.0)}
+    assert after["word_boxes"] == {4: (300.5, 200.0, 40.0, 60.0)}
     after, _ = relayout("one two three", layout, "one three", layout, events)
     assert after == DEFAULT_LAYOUT
 
 
-@pytest.mark.parametrize("moved", [[1], {"a": [1, 2]}, {"1": [1]}, {"1": [1, "x"]}])
-def test_a_draft_with_unreadable_moved_words_is_refused(moved):
-    draft = {"schema": 2, "text": "one", "layout": {"word_positions": moved}}
-    with pytest.raises(ValueError, match="Moved words need"):
+@pytest.mark.parametrize(
+    "moved",
+    [
+        [1],
+        {"a": [1, 2, 3, 4]},
+        {"1": [1, 2]},
+        {"1": [1, 2, 3, "x"]},
+        {"1": [1, 2, 0, 4]},
+    ],
+)
+def test_a_draft_with_unreadable_word_boxes_is_refused(moved):
+    draft = {"schema": 2, "text": "one", "layout": {"word_boxes": moved}}
+    with pytest.raises(ValueError, match="Word boxes need"):
         parse_authoring_document(json.dumps(draft))
 
 

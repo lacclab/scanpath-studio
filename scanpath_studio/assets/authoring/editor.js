@@ -7,7 +7,7 @@ function createEditor(parentElement) {
     const root = get('.editor'), svg = get('.authoring-canvas'), viewport = get('.viewport');
     const preview = get('.preview'), popover = get('.duration-popover');
     const state = {
-        data: null, drawing: null, component: null, pending: [], number: 0,
+        data: null, drawing: null, component: null, pending: [], number: 0, lastId: 0,
         mode: 'draw', selected: null, inspected: null, panel: 'fixations', zoom: null,
     };
     const menu = installMenu();
@@ -22,54 +22,56 @@ function createEditor(parentElement) {
         svg.append(node);
         return node;
     };
-    const round = value => Math.round(value * 10) / 10;
     const point = e => {
         const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
-        return { x: round(p.x), y: round(p.y) };
+        return { x: tenth(p.x), y: tenth(p.y) };
     };
-    const within = (...size) => (x, y) => onCanvas(state.data, { x: round(x), y: round(y) }, ...size);
+    const within = (...size) => (x, y) => onCanvas(state.drawing, { x: tenth(x), y: tenth(y) }, ...size);
 
     const refresh = () => {
         // A press holds on to what it picked up. Draw the answer after it.
         if (cancelPress) return;
-        const { words, events, moved_words, canvas_width, canvas_height } = state.data;
-        state.drawing = state.pending.reduce(applyEdit,
-            { words, events, moved_words, canvas_width, canvas_height });
+        const { words, events, placed_words, canvas_width, canvas_height,
+            min_canvas_height, margin, min_word_size, default_duration_ms } = state.data;
+        state.drawing = state.pending.reduce(applyEdit, { words, events, placed_words,
+            canvas_width, canvas_height, min_canvas_height, margin, min_word_size, default_duration_ms });
         const next = JSON.stringify([state.data.document, state.drawing]);
         if (next !== drawn) {
             drawn = next;
             draw();
         }
+        const steps = state.pending.reduce(([undo, redo], { type }) =>
+            type === 'undo' ? [undo - 1, redo + 1] : type === 'redo' ? [undo + 1, redo - 1] : [undo + 1, 0],
+        state.data.history);
+        get('.undo').disabled = steps[0] <= 0;
+        get('.redo').disabled = steps[1] <= 0;
         syncDownload();
     };
     const emit = edit => {
         edit = { ...edit, number: ++state.number };
-        if (edit.type === 'add')
-            state.selected = Math.max(0, ...state.drawing.events.map(e => e.fixation_id)) + 1;
+        // Never an ID used before: an undo still to be answered can bring back
+        // a fixation that is not on the canvas now.
+        if (edit.type === 'add') state.selected = edit.fixation_id = ++state.lastId;
         if (edit.type === 'add' || edit.type === 'update') state.inspected = null;
         state.pending.push(edit);
         state.component.setStateValue('edits', { document: state.data.document, edits: state.pending });
         refresh();
     };
 
-    // The download button asks for the draft of the run that drew it. The note
-    // drawn right after it names the revision both were drawn for: a click
-    // before that matches the canvas is kept, and made once it does and every
-    // edit is in. A click kept for long is dropped, so it can't save a file
-    // after the user has moved on.
+    // The download button asks for the draft of the run that drew it, which is
+    // the drawing on the canvas once every edit is answered: the button is drawn
+    // before the canvas. A click before that is kept, and made then. One kept
+    // for long is dropped, so it can't save a file after the user has moved on.
     const DOWNLOAD = '[class*="st-key-author_download_"]';
     let downloadHeld = null;
-    const downloadReady = () => !state.pending.length
-        && [...document.querySelectorAll('[class*="st-key-author_draft_r"]')].some(note =>
-            note.classList.contains('st-key-author_draft_r' + state.data.revision));
     const holdDownload = ev => {
-        if (!ev.target.closest?.(DOWNLOAD) || downloadReady()) return;
+        if (!ev.target.closest?.(DOWNLOAD) || !state.pending.length) return;
         ev.preventDefault();
         ev.stopPropagation();
         downloadHeld = performance.now();
     };
     const syncDownload = () => {
-        if (!downloadHeld || !downloadReady()) return;
+        if (!downloadHeld || state.pending.length) return;
         const recent = performance.now() - downloadHeld < 10000;
         downloadHeld = null;
         if (recent) document.querySelector(DOWNLOAD + ' button')?.click();
@@ -77,7 +79,8 @@ function createEditor(parentElement) {
 
     const zoomButtons = [...parentElement.querySelectorAll('.zoom button')];
     const resize = () => {
-        const { canvas_width: width, canvas_height: height, letter_scale, right_to_left } = state.data;
+        const { canvas_width: width, letter_scale, right_to_left } = state.data;
+        const { canvas_height: height } = state.drawing;
         // Fit as long as the letters stay readable.
         const readable = viewport.clientWidth * letter_scale >= 0.7 * width;
         const value = state.zoom ?? (readable ? 'fit' : '1');
@@ -103,6 +106,8 @@ function createEditor(parentElement) {
 
     const tables = drawingTables({
         root, emit,
+        placeEdge: ({ word_id, ...box }, edges) =>
+            emit({ type: 'place_word', word_id, ...withEdges(state.drawing, box, edges) }),
         select: id => select(id, false), inspect: id => inspect(id, false),
     });
     const setPanel = panel => {
@@ -116,7 +121,8 @@ function createEditor(parentElement) {
             const active = tab.dataset.table === (panel ?? state.lastPanel);
             tab.setAttribute('aria-selected', active);
             tab.tabIndex = active ? 0 : -1;
-            get(`.${tab.dataset.table}-panel`).hidden = !active;
+            for (const part of ['panel', 'tools'])
+                get(`.${tab.dataset.table}-${part}`).hidden = !active;
         }
     };
     get('.panel-toggle').onclick = () => setPanel(state.panel ? null : state.lastPanel);
@@ -129,7 +135,51 @@ function createEditor(parentElement) {
             other.focus();
         };
     }
-    get('.reset-words').onclick = () => emit({ type: 'reset_words' });
+    for (const type of ['undo', 'redo', 'clear', 'one_per_word', 'reset_words'])
+        get(`[data-edit=${type}]`).onclick = () => emit({ type });
+
+    // The handles of what is selected: one beside a marker for its duration, and
+    // one on each corner of a word's box, in Select & move, for its size.
+    let handles = [];
+    const placeHandles = () => handles.forEach(handle => handle.place());
+    const drawHandles = () => {
+        for (const { node } of handles) node.remove();
+        const scale = state.data.letter_scale;
+        const handle = (tag, attrs, about, place) => {
+            const node = make(tag, { ...attrs, class: `handle ${attrs.class}` });
+            const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+            title.textContent = about;
+            node.append(title);
+            return { node, place: () => place(node) };
+        };
+        handles = [];
+        const circle = markers.get(state.selected)?.circle;
+        if (circle && state.inspected === null) handles.push(handle('circle',
+            { class: 'duration', r: 6 * scale, 'data-fixation-id': state.selected },
+            'Drag to change the duration', node => {
+                const x = Number(circle.getAttribute('cx'));
+                const away = Number(circle.getAttribute('r')) + 9 * scale;
+                // On the other side where the canvas ends.
+                const fits = x + away + 7 * scale <= state.data.canvas_width;
+                node.setAttribute('cx', fits ? x + away : x - away);
+                node.setAttribute('cy', circle.getAttribute('cy'));
+            }));
+        const box = state.mode === 'edit' && boxes.get(state.inspected);
+        const size = 8 * scale;
+        if (box) for (const corner of ['left top', 'right top', 'left bottom', 'right bottom']) {
+            const [across, down] = corner.split(' ');
+            const at = (start, length, far) =>
+                Number(box.getAttribute(start)) + (far ? Number(box.getAttribute(length)) : 0) - size / 2;
+            handles.push(handle('rect',
+                { class: across === 'left' === (down === 'top') ? 'falling' : 'rising',
+                    width: size, height: size, 'data-word-id': state.inspected, 'data-corner': corner },
+                'Drag to resize the box', node => {
+                    node.setAttribute('x', at('x', 'width', across === 'right'));
+                    node.setAttribute('y', at('y', 'height', down === 'bottom'));
+                }));
+        }
+        placeHandles();
+    };
 
     // What is selected is this browser's own, so a click on a row or a marker
     // answers without a round trip.
@@ -148,6 +198,7 @@ function createEditor(parentElement) {
             box.classList.toggle('assigned', state.inspected === null && id === selected?.word_id);
         }
         tables.mark(state.selected, state.inspected);
+        drawHandles();
         hint();
     };
     const select = (id, show = true) => {
@@ -175,19 +226,17 @@ function createEditor(parentElement) {
     const hint = () => {
         const { events, words } = state.drawing;
         const draw = state.mode === 'draw';
-        let text = 'Click to add a fixation. Drag one to move it.';
+        const touch = matchMedia('(pointer: coarse)').matches;
+        const move = 'Drag a fixation to move it, or the handle beside it to change its duration.';
+        let text = 'Click to add a fixation, or hold and drag to set its duration. ' + move;
         if (draw && words.length && !events.length)
-            text = 'Click a word to place your first fixation. Use the arrow keys and Enter to draw with the keyboard.';
+            text = 'Click a word to place your first fixation, or hold and drag to set its duration. '
+                + 'The arrow keys and Enter draw with the keyboard.';
         else if (!draw && !events.length)
-            text = 'Drag a word to move it. Choose Draw to place your first fixation.';
+            text = 'Drag a word to move it, or click it to resize its box. Choose Draw to place your first fixation.';
         else if (!draw)
-            text = words.length ? 'Drag a fixation or a word to move it. Click a word to see its fixations.'
-                : 'Drag a fixation to move it.';
-        get('.hint').textContent = text;
-        const options = matchMedia('(pointer: coarse)').matches
-            ? 'Hold and release for options.' : 'Right-click for options.';
-        get('.shortcuts').textContent = draw
-            ? 'Hold until the duration appears, then drag to set it. ' + options : options;
+            text = move + (words.length ? ' Drag a word to move it, or click it to resize its box and see its fixations.' : '');
+        get('.hint').textContent = `${text} ${touch ? 'Hold and release' : 'Right-click'} for options.`;
     };
     const setMode = value => {
         state.mode = value;
@@ -197,6 +246,7 @@ function createEditor(parentElement) {
         for (const [id, box] of boxes)
             box.setAttribute('aria-label',
                 `${value === 'draw' ? 'Add fixation on word' : 'Select word'} ${id}, ${names.get(id)}`);
+        drawHandles();
         hint();
     };
     get('.draw').onclick = () => setMode('draw');
@@ -227,11 +277,12 @@ function createEditor(parentElement) {
         };
         const label = make('text', { class: 'word-label', direction: state.data.right_to_left ? 'rtl' : 'ltr',
             'text-anchor': 'middle', x: w.x + w.width / 2, y: w.y + w.height / 2 }, w.text);
-        box.move = ({ x, y }) => {
-            box.setAttribute('x', x);
-            box.setAttribute('y', y);
-            label.setAttribute('x', x + w.width / 2);
-            label.setAttribute('y', y + w.height / 2);
+        box.move = ({ x, y, width, height }) => {
+            for (const [name, value] of Object.entries({ x, y, width, height }))
+                box.setAttribute(name, value);
+            label.setAttribute('x', x + width / 2);
+            label.setAttribute('y', y + height / 2);
+            placeHandles();
         };
         boxes.set(w.word_id, box);
     };
@@ -261,16 +312,18 @@ function createEditor(parentElement) {
             circle.setAttribute('cy', place.y);
             label.setAttribute('x', place.x);
             label.setAttribute('y', place.y);
+            placeHandles();
         };
         markers.set(id, { circle, label, event: e, move });
     };
     const draw = () => {
         stop();
-        const { data, drawing: { words, events, moved_words } } = state;
+        const { data, drawing: { words, events, placed_words } } = state;
         const focused = svg.querySelector(':focus')?.dataset;
         const shown = events.filter(placed);
         svg.replaceChildren();
-        svg.setAttribute('viewBox', `0 0 ${data.canvas_width} ${data.canvas_height}`);
+        handles = [];
+        svg.setAttribute('viewBox', `0 0 ${data.canvas_width} ${state.drawing.canvas_height}`);
         svg.style.setProperty('--letter-scale', data.letter_scale);
         resize();
         boxes = new Map();
@@ -291,15 +344,20 @@ function createEditor(parentElement) {
 
         const blank = !words.length && !events.length;
         get('.empty').hidden = !blank;
-        get('.tips').hidden = blank;
+        // Keeps its place, so that the tables stay as tall as the canvas.
+        get('.hint').style.visibility = blank ? 'hidden' : '';
         viewport.setAttribute('aria-describedby', blank ? 'authoring-empty' : 'authoring-hint');
         get('.edit').disabled = blank;
         get('.layers').hidden = blank;
         preview.disabled = !shown.length;
-        get('.reset-words').hidden = !moved_words;
+        get('[data-edit=reset_words]').hidden = !placed_words;
+        get('[data-edit=clear]').hidden = !events.length;
+        get('[data-edit=one_per_word]').hidden = !words.length;
+        get('[data-edit=one_per_word]').textContent = events.length
+            ? 'Reset to one fixation per word' : 'Add one fixation per word';
         get('.no-fixations').hidden = Boolean(events.length);
         get('.no-words').hidden = Boolean(words.length);
-        tables.draw(state.drawing, new Map(words.map(w => [w.word_id, `${w.word_id}. ${names.get(w.word_id)}`])));
+        tables.draw(state.drawing);
         // The first word is where the Tab key enters the text.
         boxes.values().next().value?.setAttribute('tabindex', 0);
         if (blank || (state.hadEvents && !events.length)) state.mode = 'draw';
@@ -351,15 +409,17 @@ function createEditor(parentElement) {
         group.append(circle, make('text', { class: 'order', x, y }, state.drawing.events.length + 1));
         return { circle, remove: () => group.remove() };
     };
-    // What a press picks up: a marker, or a word in Select & move. A finger
-    // pans the drawing area from a word, and in Draw from a marker too.
+    // What a press picks up: a corner of a word's box, a marker, or a word in
+    // Select & move. A finger pans the drawing area from a word, and in Draw
+    // from a marker too.
     const pickUp = (target, touch) => {
-        const marker = markers.get(Number(target.dataset.fixationId));
+        const { corner } = target.dataset;
         const editing = state.mode === 'edit';
+        const marker = markers.get(Number(target.dataset.fixationId));
         if (marker && (editing || !touch)) {
             const { fixation_id, x, y } = marker.event;
             return {
-                x, y, within: within(),
+                x, y, from: { x, y }, at: within(),
                 move: place => { marker.move(place); tables.follow('fixation', fixation_id, place); },
                 drop: place => {
                     state.selected = fixation_id;
@@ -367,17 +427,47 @@ function createEditor(parentElement) {
                 },
             };
         }
-        const word = editing && !touch
+        const word = editing && (corner || !touch)
             && state.drawing.words.find(w => w.word_id === Number(target.dataset.wordId));
         if (!word) return null;
-        const { word_id, x, y, width, height } = word;
+        const { word_id, x, y, width, height } = word, from = { x, y, width, height };
+        const [across, down] = corner?.split(' ') ?? [], move = within(width, height);
         return {
-            x, y, within: within(width, height),
-            move: place => { boxes.get(word_id).move(place); tables.follow('word', word_id, place); },
-            drop: place => {
-                emit({ type: 'move_word', word_id, ...place });
+            from,
+            x: x + (across === 'right' ? width : 0), y: y + (down === 'bottom' ? height : 0),
+            at: corner ? (x, y) => withEdges(state.drawing, from, { [across]: x, [down]: y })
+                : (x, y) => ({ ...from, ...move(x, y) }),
+            move: box => { boxes.get(word_id).move(box); tables.follow('word', word_id, box); },
+            drop: box => {
+                emit({ type: 'place_word', word_id, ...box });
                 inspect(word_id);
             },
+        };
+    };
+    // The fixation whose duration a press sets: the marker's whose handle it is
+    // on, or in Draw the one it adds.
+    const timedBy = (target, place) => {
+        const marker = target.matches('.duration') && markers.get(Number(target.dataset.fixationId));
+        if (marker) {
+            const { circle, event: { fixation_id, duration_ms } } = marker;
+            const radius = circle.getAttribute('r');
+            const preview = ms => {
+                showTotal((ms ?? duration_ms) - duration_ms);
+                tables.follow('fixation', fixation_id, { duration_ms: ms ?? duration_ms });
+                placeHandles();
+            };
+            return {
+                handle: true, duration_ms, preview,
+                show: () => ({ circle, remove: () => circle.setAttribute('r', radius) }),
+                set: ms => emit({ type: 'update', fixation_id, duration_ms: ms }),
+            };
+        }
+        if (state.mode === 'edit') return null;
+        return {
+            duration_ms: state.data.default_duration_ms,
+            show: () => showPlacement(place),
+            preview: ms => showTotal(ms ?? 0, Number(ms !== null)),
+            set: duration_ms => emit({ type: 'add', ...place, duration_ms }),
         };
     };
     svg.onpointerdown = ev => {
@@ -387,21 +477,18 @@ function createEditor(parentElement) {
         if (!tapAllowed) return;
         const target = ev.target, editing = state.mode === 'edit';
         const fixation = Number(target.dataset.fixationId), word = Number(target.dataset.wordId);
-        const item = pickUp(target, ev.pointerType === 'touch');
-        const place = { ...point(ev), duration_ms: state.data.default_duration_ms };
-        const add = duration_ms => emit({ type: 'add', x: place.x, y: place.y, duration_ms });
-        if (editing && !item && !word) return;
+        const place = point(ev), timed = timedBy(target, place);
+        const item = timed?.handle ? null : pickUp(target, ev.pointerType === 'touch');
+        if (editing && !item && !timed && !word) return;
         stop();
         cancelPress = canvasPress({
-            down: ev, item, point, popover, showPlacement, size: state.data.marker_size,
-            placement: editing ? null : { ...place, add },
+            down: ev, item, timed, point, popover, size: state.data.marker_size,
             tap: () => {
-                if (!editing) add(place.duration_ms);
+                if (!editing) emit({ type: 'add', ...place, duration_ms: state.data.default_duration_ms });
                 else if (fixation) select(fixation);
                 else inspect(word);
             },
             longPress: (x, y, node) => menus.open(x, y, node),
-            previewDuration: ms => showTotal(ms ?? 0, Number(ms !== null)),
             ended: consumed => {
                 cancelPress = null;
                 if (consumed) tapAllowed = false;
@@ -413,6 +500,7 @@ function createEditor(parentElement) {
     // touch-action on an SVG circle. A quick swipe in Draw should still pan.
     svg.addEventListener('touchmove', ev => {
         if (ev.cancelable && (!popover.hidden ||
+            ev.target.matches('.handle') ||
             (state.mode === 'edit' && ev.target.closest('.fixation'))))
             ev.preventDefault();
     }, { passive: false });
@@ -427,10 +515,6 @@ function createEditor(parentElement) {
         const observer = new ResizeObserver(resize);
         observer.observe(viewport);
         document.addEventListener('click', holdDownload, { capture: true, signal: listeners.signal });
-        const downloadWatch = new MutationObserver(syncDownload);
-        downloadWatch.observe(document.body, {
-            subtree: true, childList: true, attributes: true, attributeFilter: ['class'],
-        });
         menus = canvasMenus({
             menu, parentElement, svg, viewport, state, point, select, replay, emit,
             editDuration: id => {
@@ -449,7 +533,6 @@ function createEditor(parentElement) {
             stop();
             listeners.abort();
             observer.disconnect();
-            downloadWatch.disconnect();
             menus.dispose();
             attached = null;
         };
@@ -473,6 +556,7 @@ function createEditor(parentElement) {
         }
         state.data = data;
         state.number = Math.max(state.number, data.applied);
+        state.lastId = Math.max(state.lastId, ...data.events.map(e => e.fixation_id));
         state.pending = state.pending.filter(edit => edit.number > data.applied);
         attached ??= attach();
         refresh();

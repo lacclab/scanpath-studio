@@ -2133,6 +2133,12 @@ def _fixation_field(page, order, name):
     return row.get_by_label(name, exact=True)
 
 
+def _fixation_word(page, order):
+    """The word the table says the ``order``-th fixation is on."""
+    row = page.get_by_role("row", name=f"Fixation {order}", exact=True)
+    return row.locator(".word")
+
+
 def _word_field(page, word_id, name):
     page.get_by_role("tab", name="Words", exact=True).click()
     row = page.get_by_role("row", name=re.compile(rf"^Word {word_id},"))
@@ -2199,8 +2205,8 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
         _settle(page)
         draw = page.get_by_role("button", name="Draw", exact=True)
         assert draw.get_attribute("aria-pressed") == "true"
-        page.get_by_label("Stimulus text").fill("The quick brown fox.")
-        page.get_by_label("Stimulus text").press("Control+Enter")
+        page.get_by_role("textbox", name="Stimulus text").fill("The quick brown fox.")
+        page.get_by_role("textbox", name="Stimulus text").press("Control+Enter")
         _settle(page)
         page.get_by_text("Click a word to place your first fixation").wait_for()
         assert not empty.is_visible()
@@ -2216,13 +2222,13 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
         # Fixations kept after the text is cleared are content: no message
         # over them.
         page.locator(".authoring-canvas .word-box").nth(2).click()
-        _shows(_fixation_field(page, 1, "Word"), 3)
+        sync_api.expect(_fixation_word(page, 1)).to_have_text("brown")
         _settle(page)
-        page.get_by_label("Stimulus text").fill("")
-        page.get_by_label("Stimulus text").press("Control+Enter")
+        page.get_by_role("textbox", name="Stimulus text").fill("")
+        page.get_by_role("textbox", name="Stimulus text").press("Control+Enter")
         _settle(page)
         assert page.locator(".authoring-canvas .fixation").count()
-        _shows(_fixation_field(page, 1, "Word"), "")
+        sync_api.expect(_fixation_word(page, 1)).to_have_text("–")
         assert not empty.is_visible()
         assert not page.errors
     finally:
@@ -2230,7 +2236,7 @@ def test_the_draw_canvas_says_what_comes_first(app_url, browser):
 
 
 def test_drawing_by_keyboard_and_editing_in_the_table(app_url, browser):
-    """Place a visit by keyboard, then give it another word and duration."""
+    """Place a visit by keyboard, then give it another place and duration."""
     page = _open(browser, f"{app_url}/?source=author")
     try:
         page.get_by_role("button", name="Try a sentence").click()
@@ -2241,14 +2247,12 @@ def test_drawing_by_keyboard_and_editing_in_the_table(app_url, browser):
         marker = page.locator(".authoring-canvas .fixation.selected")
         marker.wait_for()
         sync_api.expect(words.nth(1)).to_be_focused()
-        x = marker.get_attribute("cx")
-        word = _fixation_field(page, 1, "Word")
-        _shows(word, 2)
-        word.focus()  # its choices are filled in as it opens
-        word.select_option("1")
-        first_word = page.locator(".authoring-canvas .word-label").first.text_content()
-        sync_api.expect(marker).to_have_accessible_name(f"1. {first_word} · 220 ms")
-        assert marker.get_attribute("cx") == x
+        sync_api.expect(_fixation_word(page, 1)).to_have_text("small")
+        x = _fixation_field(page, 1, "X")
+        x.fill("80")
+        x.press("Enter")
+        sync_api.expect(_fixation_word(page, 1)).to_have_text("A")
+        sync_api.expect(marker).to_have_accessible_name("1. A · 220 ms")
         duration = _fixation_field(page, 1, "Duration (ms)")
         duration.fill("400")
         duration.press("Tab")
@@ -2316,7 +2320,7 @@ def test_draw_canvas_word_and_empty_space_menus(drawing_page):
     canvas.locator(".word-box").nth(2).click(button="right")
     menu = page.get_by_role("menu", name=f"Word “{word}”", exact=True)
     menu.get_by_role("menuitem", name="Assign fixation 2 to this word").click()
-    _shows(_fixation_field(page, 2, "Word"), 3)
+    sync_api.expect(_fixation_word(page, 2)).to_have_text("bird")
     assert (marker.get_attribute("cx"), marker.get_attribute("cy")) == position
     assert canvas.locator(".assigned").get_attribute("data-word-id") == "3"
 
@@ -2325,7 +2329,7 @@ def test_draw_canvas_word_and_empty_space_menus(drawing_page):
     menu = page.get_by_role("menu", name="Drawing area", exact=True)
     menu.get_by_role("menuitem", name="Add fixation here").click()
     canvas.locator('.selected[data-fixation-id="3"]').wait_for()
-    _shows(_fixation_field(page, 3, "Word"), "")
+    sync_api.expect(_fixation_word(page, 3)).to_have_text("–")
 
 
 @pytest.mark.parametrize("with_words", [False, True], ids=["blank", "word"])
@@ -2342,7 +2346,7 @@ def test_draw_canvas_hold_and_drag_places_one_fixation_at_press(
             x, y = _marker_center(words.first)
             end_x, _ = _marker_center(words.nth(2))
         else:
-            assert page.get_by_label("Stimulus text").input_value() == ""
+            assert page.get_by_role("textbox", name="Stimulus text").input_value() == ""
             box = canvas.bounding_box()
             x, y = box["x"] + 140, box["y"] + 100
             end_x = x + 60
@@ -2367,7 +2371,9 @@ def test_draw_canvas_hold_and_drag_places_one_fixation_at_press(
         box = canvas.bounding_box()
         cx, cy = _marker_center(marker)
         assert (cx - box["x"], cy - box["y"]) == pytest.approx(pressed, abs=1)
-        _shows(_fixation_field(page, 1, "Word"), 1 if with_words else "")
+        sync_api.expect(_fixation_word(page, 1)).to_have_text(
+            "A" if with_words else "–"
+        )
         assert not page.errors
     finally:
         page.context.close()
@@ -2392,16 +2398,75 @@ def test_draw_canvas_dragging_a_fixation_always_moves_it(drawing_page, mode, hol
     assert placed[0] == pytest.approx(third_word, abs=1)
     _settle(page)
     # The word a fixation counts towards is the one it now lies on.
-    _shows(_fixation_field(page, 1, "Word"), 3)
-    _shows(_fixation_field(page, 2, "Word"), "")
+    sync_api.expect(_fixation_word(page, 1)).to_have_text("bird")
+    sync_api.expect(_fixation_word(page, 2)).to_have_text("–")
     for order in (1, 2):
         _shows(_fixation_field(page, order, "Duration (ms)"), 220)
     for marker, place in zip((first, second), placed, strict=True):
         assert _marker_center(marker) == pytest.approx(place, abs=1)
     assert canvas.locator(".fixation").count() == 2
     page.get_by_role("button", name="Undo", exact=True).click()
-    _shows(_fixation_field(page, 2, "Word"), 2)
-    _shows(_fixation_field(page, 1, "Word"), 3)
+    sync_api.expect(_fixation_word(page, 2)).to_have_text("small")
+    sync_api.expect(_fixation_word(page, 1)).to_have_text("bird")
+
+
+def test_draw_canvas_duration_goes_to_the_fixation_added_after_an_undo(drawing_page):
+    page = drawing_page
+    canvas = page.locator(".authoring-canvas")
+    page.get_by_role("button", name="Delete fixation 2").click()
+    page.get_by_role("button", name="Undo", exact=True).click()
+    box = canvas.bounding_box()
+    page.mouse.click(box["x"] + 200, box["y"] + box["height"] - 60)
+    _drag(page, page.locator(".handle.duration"), 50, 0)
+    _settle(page)
+    durations = [_fixation_field(page, n, "Duration (ms)") for n in (1, 2, 3)]
+    for field, ms in zip(durations, (220, 220, 320), strict=True):
+        _shows(field, ms)
+
+
+@pytest.mark.parametrize("mode", ["Draw", "Select & move"])
+def test_draw_canvas_handle_changes_the_selected_fixations_duration(drawing_page, mode):
+    page = drawing_page
+    page.get_by_role("button", name=mode, exact=True).click()
+    second = page.locator('.fixation[data-fixation-id="2"]')
+    handle = page.locator(".handle.duration")
+    place, width = _marker_center(second), second.bounding_box()["width"]
+    _drag(page, handle, 50, 0)
+    _shows(_fixation_field(page, 2, "Duration (ms)"), 320)
+    page.get_by_text("2 fixations · 540 ms").wait_for()
+    assert second.bounding_box()["width"] > width
+    assert _marker_center(second) == pytest.approx(place, abs=1)
+    # Escape puts it back, and the next drag starts from what it is now.
+    x, y = _marker_center(handle)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y, steps=3)
+    sync_api.expect(page.locator(".duration-popover strong")).to_have_text("400 ms")
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    _shows(_fixation_field(page, 2, "Duration (ms)"), 320)
+    _drag(page, handle, -60, 0)
+    _shows(_fixation_field(page, 2, "Duration (ms)"), 200)
+    _settle(page)
+    _shows(_fixation_field(page, 2, "Duration (ms)"), 200)
+    assert page.locator(".fixation").count() == 2
+
+
+def test_draw_canvas_word_box_is_resized_by_its_corner(drawing_page):
+    page = drawing_page
+    page.get_by_role("button", name="Select & move").click()
+    word = page.locator('.word-box[data-word-id="3"]')
+    word.click()
+    before = word.bounding_box()
+    _drag(page, page.locator('[data-corner="left bottom"]'), -10, 30)
+    after = word.bounding_box()
+    assert after["x"] == pytest.approx(before["x"] - 10, abs=1)
+    assert after["height"] == pytest.approx(before["height"] + 30, abs=1)
+    # The opposite corner stays.
+    _shows(_word_field(page, 3, "Right"), 239)
+    _shows(_word_field(page, 3, "Top"), 70)
+    _settle(page)
+    assert word.bounding_box() == pytest.approx(after, abs=1)
 
 
 def test_draw_canvas_quick_clicks_all_place_a_fixation(drawing_page):
@@ -2414,7 +2479,6 @@ def test_draw_canvas_quick_clicks_all_place_a_fixation(drawing_page):
     sync_api.expect(canvas.locator(".fixation")).to_have_count(7)
     for _ in range(5):
         page.get_by_role("button", name="Undo", exact=True).click()
-        _settle(page)
     sync_api.expect(canvas.locator(".fixation")).to_have_count(2)
 
 
@@ -2448,21 +2512,22 @@ def test_draw_canvas_words_can_be_moved_and_put_back(drawing_page):
     _settle(page)
     # The fixation stayed, and nothing is under it any more.
     page.get_by_role("tab", name="Fixations", exact=True).click()
-    _shows(_fixation_field(page, 2, "Word"), "")
-    x = _word_field(page, 2, "X")
-    x.fill("500")
-    x.press("Enter")
-    sync_api.expect(word).to_have_attribute("x", "500")
-    # Off the canvas is refused, also when the word is at that edge already.
+    sync_api.expect(_fixation_word(page, 2)).to_have_text("–")
+    right = _word_field(page, 2, "Right")
+    right.fill("500")
+    right.press("Enter")
+    sync_api.expect(word).to_have_attribute("width", "391")
+    # Off the canvas is refused, also when the edge is there already.
+    left = _word_field(page, 2, "Left")
     for _ in range(2):
-        x.fill("-50")
-        x.press("Enter")
-        _shows(x, 0)
-    page.get_by_role("button", name="Put the words back in their lines").click()
+        left.fill("-50")
+        left.press("Enter")
+        _shows(left, 0)
+    page.get_by_role("button", name="Reset word boxes").click()
     sync_api.expect(word).not_to_have_attribute("x", "0")
     assert word.bounding_box() == pytest.approx(start, abs=1)
     page.get_by_role("tab", name="Fixations", exact=True).click()
-    _shows(_fixation_field(page, 2, "Word"), 2)
+    sync_api.expect(_fixation_word(page, 2)).to_have_text("small")
 
 
 def test_draw_canvas_touch_times_a_new_fixation_then_taps_again(drawing_page):
@@ -2475,7 +2540,7 @@ def test_draw_canvas_touch_times_a_new_fixation_then_taps_again(drawing_page):
     _touch(page, "touchEnd")
     _shows(_fixation_field(page, 3, "Duration (ms)"), 120)
     sync_api.expect(canvas.locator(".fixation")).to_have_count(3)
-    _shows(_fixation_field(page, 3, "Word"), "")
+    sync_api.expect(_fixation_word(page, 3)).to_have_text("–")
     assert not page.get_by_role("menu").is_visible()
     # A listener left over from the drag would swallow this ordinary tap.
     _touch(page, "touchStart", x + 80, y)
@@ -2532,14 +2597,11 @@ def test_draw_canvas_download_press_can_span_the_redraw(drawing_page):
     page = drawing_page
     second = page.locator('.fixation[data-fixation-id="2"]')
     target = _marker_center(page.get_by_role("button", name="Download draft (JSON)"))
-    drawn = page.locator('[class*="st-key-author_draft_r"]')
-    before = drawn.get_attribute("class")
-    assert before is not None
     _drag(page, second, 0, 60)
     y = float(second.get_attribute("cy"))
     page.mouse.move(*target)
     page.mouse.down()
-    sync_api.expect(drawn).not_to_have_class(before)
+    _settle(page)
     with page.expect_download() as download:
         page.mouse.up()
     events = json.loads(download.value.path().read_text())["fixations"]
@@ -2572,7 +2634,7 @@ def test_draw_tables_edit_the_drawing_and_can_be_hidden(drawing_page):
         field.press("Enter")
         sync_api.expect(first).to_have_attribute(attribute, "321")
     sync_api.expect(selected).to_have_attribute("data-fixation-id", "1")
-    _shows(_fixation_field(page, 1, "Word"), "")
+    sync_api.expect(_fixation_word(page, 1)).to_have_text("–")
     # A duration must be above 0: the last good one comes back.
     duration = _fixation_field(page, 1, "Duration (ms)")
     duration.fill("0")

@@ -1,1 +1,1 @@
-Drawing editor: words can be moved, by dragging them in Select & move or in the table (`word_positions` in `build_authored_scanpath` and in draft files and links, which older versions cannot read).
+Drawing editor: words can be moved and their boxes resized, by dragging them in Select & move or by their edges in the table (`word_boxes` in `build_authored_scanpath` and in draft files and links, which older versions cannot read).

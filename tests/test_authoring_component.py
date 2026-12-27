@@ -9,7 +9,11 @@ import subprocess
 import pytest
 
 from scanpath_studio.figures.authoring import (
+    DEFAULT_DURATION_MS,
     DEFAULT_LAYOUT,
+    MIN_CANVAS_HEIGHT,
+    MIN_WORD_SIZE,
+    canvas_size,
     default_events,
     edit_drawing,
     layout_text,
@@ -28,10 +32,16 @@ console.log(JSON.stringify(edits.map(edit => current = applyEdit(current, edit))
 
 def _drawing(layout, events):
     ids = ("fixation_id", "order_in_trial", "word_id")
-    words = layout_text(TEXT, **layout)[["word_id", "x", "y", "width", "height"]]
+    words = layout_text(TEXT, **layout)
+    canvas_width, canvas_height = canvas_size(words, layout)
+    words = words[["word_id", "x", "y", "width", "height"]]
     return {
-        "canvas_width": 1200,
-        "canvas_height": 480,
+        "canvas_width": canvas_width,
+        "canvas_height": canvas_height,
+        "min_canvas_height": MIN_CANVAS_HEIGHT,
+        "margin": layout["margin"],
+        "min_word_size": MIN_WORD_SIZE,
+        "default_duration_ms": DEFAULT_DURATION_MS,
         "words": _records(words, ids),
         "events": _records(events[_EVENT_FIELDS].reset_index(drop=True), ids),
     }
@@ -46,22 +56,28 @@ def _random_edits(rng, count):
         x, y = box.x + rng.randrange(0, 90, 10), box.y + rng.choice([0, 10, 300])
         place = {"x": float(x), "y": float(y)}
         fixation = {"type": "update", "fixation_id": rng.choice(ids)}
+        word = {"type": "place_word", "word_id": rng.randrange(1, 8)}
         choices = [
-            {"type": "add", **place, "duration_ms": 220.0},
+            {"type": "add", "fixation_id": max(ids) + 2, **place, "duration_ms": 220.0},
             {**fixation, **place},
             {**fixation, "x": place["x"]},
             {**fixation, "duration_ms": float(rng.randrange(1, 900))},
             {**fixation, "word_id": rng.choice([None, 1, 5])},
             {**fixation, "order_in_trial": rng.randrange(1, 12)},
-            {"type": "move_word", "word_id": rng.randrange(1, 8), **place},
-            {"type": "move_word", "word_id": rng.randrange(1, 8), "x": 5000, "y": -20},
+            {**word, **place, "width": 70.5, "height": 32.0},
+            {**word, "x": 90, "y": -20, "width": 5000, "height": 3},
+            {**word, "x": 90, "y": 5000, "width": 30, "height": 40},
+            {"type": "one_per_word"},
         ]
         edit = {**rng.choice(choices), "number": number + 1}
         if len(ids) > 4 and rng.random() < 0.1:
             edit = {**fixation, "type": "delete", "number": number + 1}
             ids.remove(edit["fixation_id"])
         if edit["type"] == "add":
-            ids.append(max(ids) + 1)
+            ids.append(edit["fixation_id"])
+        if edit["type"] == "one_per_word":
+            yield {"type": "clear", "number": number + 1}
+            ids[:] = range(1, len(boxes) + 1)
         yield edit
 
 
@@ -87,3 +103,4 @@ def test_the_canvas_edits_a_drawing_as_the_app_does(seed):
             list(e) for e in expected["events"]
         ]
         assert shown["words"] == expected["words"], edit
+        assert shown["canvas_height"] == expected["canvas_height"], edit

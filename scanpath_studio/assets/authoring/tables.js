@@ -1,12 +1,12 @@
 /* The Fixations and Words tables beside the canvas. A row is kept for as long
    as its fixation or word exists, so an answer from the server never takes the
    field someone is typing in. */
-function drawingTables({ root, select, inspect, emit }) {
+function drawingTables({ root, select, inspect, emit, placeEdge }) {
     const get = selector => root.querySelector(selector);
     const isFocused = node => node.getRootNode().activeElement === node;
-    const shown = value => value === null ? '' : String(Math.round(value * 10) / 10);
+    const shown = value => value === null ? '' : String(tenth(value));
     const scroller = get('.rows');
-    let words = [], wordNames = new Map();
+    let words = new Map();
 
     const numberField = (label, commit, min) => {
         const input = document.createElement('input');
@@ -38,25 +38,6 @@ function drawingTables({ root, select, inspect, emit }) {
         };
         return input;
     };
-    // A long text has hundreds of words, so a row lists them all only when its
-    // field is about to open.
-    const wordField = commit => {
-        const field = document.createElement('select');
-        const fill = () => {
-            const value = field.value;
-            field.replaceChildren(new Option('No word', ''),
-                ...words.map(w => new Option(wordNames.get(w.word_id), w.word_id)));
-            field.value = value;
-        };
-        field.onpointerdown = field.onfocus = fill;
-        field.show = word_id => {
-            const name = wordNames.get(word_id);
-            field.replaceChildren(name ? new Option(name, word_id) : new Option('No word', ''));
-            if (isFocused(field)) fill();
-        };
-        field.onchange = () => commit(field.value ? Number(field.value) : null);
-        return field;
-    };
     const cell = (row, content, className = '') => {
         const td = row.insertCell();
         td.className = className;
@@ -68,14 +49,15 @@ function drawingTables({ root, select, inspect, emit }) {
         const update = field => value => emit({ type: 'update', fixation_id: id, [field]: value });
         const fields = {
             order_in_trial: numberField('Order', value => update('order_in_trial')(Math.round(value)), 1),
-            word_id: wordField(update('word_id')),
             x: numberField('X', update('x')),
             y: numberField('Y', update('y')),
             duration_ms: numberField('Duration (ms)', update('duration_ms'), 1),
         };
-        fields.word_id.ariaLabel = 'Word';
         for (const [name, field] of Object.entries(fields))
             cell(row, field, name);
+        const word = row.insertCell(1);
+        word.className = 'word';
+        word.dir = 'auto';
         const remove = document.createElement('button');
         Object.assign(remove, { type: 'button', className: 'remove', textContent: '✕', title: 'Delete this fixation' });
         remove.onclick = ev => { ev.stopPropagation(); emit({ type: 'delete', fixation_id: id }); };
@@ -84,20 +66,30 @@ function drawingTables({ root, select, inspect, emit }) {
         row.addEventListener('focusin', () => select(id));
         row.fill = e => {
             for (const [name, field] of Object.entries(fields)) field.show(e[name]);
+            const on = words.get(e.word_id);
+            word.textContent = on?.text ?? '–';
+            word.title = on ? `Word ${on.word_id}, ${on.text}` : 'On no word';
             row.ariaLabel = `Fixation ${e.order_in_trial}`;
             remove.ariaLabel = `Delete fixation ${e.order_in_trial}`;
         };
         row.fields = fields;
         return row;
     };
+    const edges = ({ x, y, width, height }) =>
+        ({ left: x, top: y, right: x + width, bottom: y + height });
     const wordRow = id => {
         const row = document.createElement('tr');
         let word;
-        const move = place => emit({ type: 'move_word', word_id: id, x: word.x, y: word.y, ...place });
         const number = cell(row, '', 'number'), text = cell(row, '', 'word');
-        const x = numberField('X', value => move({ x: value })), y = numberField('Y', value => move({ y: value }));
-        cell(row, x, 'x');
-        cell(row, y, 'y');
+        const edge = (name, label) => {
+            const field = numberField(label, value => placeEdge(word, { [name]: value }));
+            cell(row, field, name);
+            return field;
+        };
+        const fields = {
+            left: edge('left', 'Left'), top: edge('top', 'Top'),
+            right: edge('right', 'Right'), bottom: edge('bottom', 'Bottom'),
+        };
         const count = cell(row, '', 'number'), total = cell(row, '', 'number');
         row.onclick = () => inspect(id);
         row.addEventListener('focusin', () => inspect(id));
@@ -106,13 +98,12 @@ function drawingTables({ root, select, inspect, emit }) {
             number.textContent = w.word_id;
             text.textContent = text.title = w.text;
             text.dir = 'auto';
-            x.show(w.x);
-            y.show(w.y);
+            for (const [name, value] of Object.entries(edges(w))) fields[name].show(value);
             count.textContent = visits.length;
             total.textContent = visits.reduce((sum, e) => sum + e.duration_ms, 0).toLocaleString();
             row.ariaLabel = `Word ${w.word_id}, ${w.text}`;
         };
-        row.fields = { x, y };
+        row.fields = fields;
         return row;
     };
     const table = (body, make) => {
@@ -147,23 +138,22 @@ function drawingTables({ root, select, inspect, emit }) {
             row.ariaSelected = String(id === current);
     };
     return {
-        draw(drawing, names) {
-            words = drawing.words;
-            wordNames = names;
+        draw(drawing) {
+            words = new Map(drawing.words.map(w => [w.word_id, w]));
             fixations.draw(drawing.events, 'fixation_id', (row, e) => row.fill(e));
             const visits = Map.groupBy(drawing.events, e => e.word_id);
-            wordRows.draw(words, 'word_id', (row, w) => row.fill(w, visits.get(w.word_id) ?? []));
+            wordRows.draw(drawing.words, 'word_id', (row, w) => row.fill(w, visits.get(w.word_id) ?? []));
         },
         mark(selected, inspected) {
             mark(fixations.rows, selected);
             mark(wordRows.rows, inspected);
         },
-        // Where a drag has taken a marker or a word, before it is released.
-        follow(kind, id, { x, y }) {
-            const fields = (kind === 'fixation' ? fixations : wordRows).rows.get(id)?.fields;
-            if (!fields) return;
-            fields.x.value = shown(x);
-            fields.y.value = shown(y);
+        // What a drag has made of a fixation or a word, before it is released.
+        follow(kind, id, change) {
+            const { rows } = kind === 'fixation' ? fixations : wordRows;
+            const values = kind === 'fixation' ? change : edges(change);
+            for (const [name, value] of Object.entries(values))
+                rows.get(id).fields[name].value = shown(value);
         },
         // Scroll the table only: scrolling the page would move the canvas.
         reveal(kind, id) {

@@ -3570,13 +3570,11 @@ def _forget_author_draft(source: str | None) -> None:
 @dataclass
 class _AuthorCanvas:
     """Which draft the canvas on screen shows. ``document`` names the drawing,
-    ``revision`` counts its changes, and ``applied`` is the number of the last
-    canvas edit already in it. ``error`` says why one could not be made.
+    and ``applied`` is the number of the last canvas edit already in it. ``error`` says why one could not be made.
     ``new_text`` is set until the text box shows a draft put there by something
     other than typing."""
 
     document: int = 0
-    revision: int = 0
     applied: int = 0
     new_text: bool = False
     error: str | None = None
@@ -3586,10 +3584,11 @@ class _AuthorCanvas:
 class _AuthorDraft:
     """``source``'s draft with its undo steps, read from the session at once.
 
-    A click cuts a running script short at any access to the session state, in a
-    callback too. An edit must change the draft, its undo steps and the
-    canvas's count together or not at all, so `replace` only changes objects
-    already in hand."""
+    A click starts the next run while the last one is still going, on a thread
+    of its own; the last one stops at its next access to the session state, in a
+    callback too. An edit must change the draft, its undo steps and the canvas's
+    count together or not at all, so what changes them has every object in hand
+    first and holds `drawing_trials.DRAFT_LOCK`."""
 
     source: str
     drafts: dict[str, Any]
@@ -3611,30 +3610,39 @@ class _AuthorDraft:
 
     def replace(self, draft: tuple[Any, ...]) -> None:
         """Put an edited draft in place of the last, as one step to undo."""
-        last = self.drafts.get(self.source)
-        if last is not None:
-            if last[:2] == draft[:2] and last[2].equals(draft[2]):
-                return
-            self.undo.append(last)
-            del self.undo[:-30]
-            self.redo.clear()
-        self.drafts[self.source] = draft
-        self.canvas.revision += 1
+        with drawing_trials.DRAFT_LOCK:
+            last = self.drafts.get(self.source)
+            if last is not None:
+                if last[:2] == draft[:2] and last[2].equals(draft[2]):
+                    return
+                self.undo.append(last)
+                del self.undo[:-30]
+                self.redo.clear()
+            self.drafts[self.source] = draft
 
     def show(self, *, keep_canvas: bool = False) -> None:
         """Have the next run show the draft, its text box included."""
         from scanpath_studio.figures.authoring import layout_text, place_on_words
 
-        text, layout, events = self.drafts[self.source]
-        events = place_on_words(layout_text(text, **layout), events)
-        self.drafts[self.source] = (text, dict(layout), events)
-        self.canvas.revision += 1
-        self.canvas.new_text = True
-        # Each new document gets its own canvas mode, zoom and edit queue.
-        # Undo and redo stay on the same canvas.
-        if not keep_canvas:
-            self.canvas.document = self.canvas.revision
-            self.canvas.applied = 0
+        with drawing_trials.DRAFT_LOCK:
+            text, layout, events = self.drafts[self.source]
+            events = place_on_words(layout_text(text, **layout), events)
+            self.drafts[self.source] = (text, dict(layout), events)
+            self.canvas.new_text = True
+            # Each new document gets its own canvas mode, zoom and edit queue.
+            # Undo and redo stay on the same canvas.
+            if not keep_canvas:
+                self.canvas.document += 1
+                self.canvas.applied = 0
+
+    def step(self, *, redo: bool = False) -> None:
+        """Undo the last change, or redo the one undone last."""
+        before, after = (self.redo, self.undo) if redo else (self.undo, self.redo)
+        with drawing_trials.DRAFT_LOCK:
+            if before:
+                after.append(self.drafts[self.source])
+                self.drafts[self.source] = before.pop()
+                self.show(keep_canvas=True)
 
 
 def _load_author_draft(source: str, draft: tuple[Any, ...]) -> None:
@@ -3642,22 +3650,38 @@ def _load_author_draft(source: str, draft: tuple[Any, ...]) -> None:
     editor. Undo brings back the one it replaces."""
     _apply_sent_edits(source)
     book = _AuthorDraft.read(source)
-    book.replace(draft)
-    book.show()
+    with drawing_trials.DRAFT_LOCK:
+        book.replace(draft)
+        book.show()
 
 
-def _step_author_history(source: str, *, redo: bool = False) -> None:
-    _apply_sent_edits(source)
-    draft = _AuthorDraft.read(source)
-    before, after = (draft.redo, draft.undo) if redo else (draft.undo, draft.redo)
-    if before:
-        after.append(draft.drafts[source])
-        draft.drafts[source] = before.pop()
-        draft.show(keep_canvas=True)
+def _take_typed_text(draft: _AuthorDraft) -> None:
+    """Put what the text box and its direction tick hold into the draft, as one
+    step. The fixations stay in place."""
+    from scanpath_studio.figures.authoring import relayout
+
+    ss = st.session_state
+    new_text, right_to_left = ss.get("author_text"), ss.get("author_right_to_left")
+    shown = draft.drafts.get(draft.source)
+    # Until the box has caught up with the draft, it holds nothing typed.
+    if new_text is None or shown is None or draft.canvas.new_text:
+        return
+    text, layout, events = shown
+    new_layout = {**layout, "right_to_left": int(bool(right_to_left))}
+    if (new_text, new_layout) == (text, {"right_to_left": 0, **layout}):
+        return
+    relaid = relayout(text, layout, new_text, new_layout, events)
+    with drawing_trials.DRAFT_LOCK:
+        # A newer run that has changed the draft lays it out itself.
+        if draft.drafts.get(draft.source) is shown:
+            draft.replace((new_text, *relaid))
 
 
-def _apply_author_edits(source: str, sent: object) -> None:
+def _apply_author_edits(source: str, sent: object, *, typed: bool = False) -> None:
     """Apply the edits the canvas and its tables sent, each once.
+
+    An undo waits until the text ``typed`` before it is in the draft, which is
+    once every widget has reported: it takes that back first.
 
     The browser keeps sending an edit until a run has answered it, so a run that
     another click cut short loses none. Each is numbered within its drawing."""
@@ -3665,24 +3689,32 @@ def _apply_author_edits(source: str, sent: object) -> None:
 
     draft = _AuthorDraft.read(source)
     canvas = draft.canvas
-    if (
-        st.session_state.get("_author_editor_source") != source
-        or not isinstance(sent, Mapping)
-        or sent.get("document") != canvas.document
+    if st.session_state.get("_author_editor_source") != source or not isinstance(
+        sent, Mapping
     ):
         return
-    for edit in sent.get("edits", []):
-        number = int(edit["number"])
-        if number <= canvas.applied:
-            continue
-        text, layout, events = draft.drafts[source]
-        try:
-            layout, events = edit_drawing(text, layout, events, edit)
-        except ValueError as exc:
-            canvas.error = str(exc)
-        else:
-            draft.replace((text, layout, events))
-        canvas.applied = number
+    if typed:
+        _take_typed_text(draft)
+    with drawing_trials.DRAFT_LOCK:
+        if sent.get("document") != canvas.document:
+            return
+        for edit in sent.get("edits", []):
+            number = int(edit["number"])
+            if number <= canvas.applied:
+                continue
+            if edit["type"] in {"undo", "redo"}:
+                if not typed:
+                    return
+                draft.step(redo=edit["type"] == "redo")
+            else:
+                text, layout, events = draft.drafts[source]
+                try:
+                    layout, events = edit_drawing(text, layout, events, edit)
+                except ValueError as exc:
+                    canvas.error = str(exc)
+                else:
+                    draft.replace((text, layout, events))
+            canvas.applied = number
 
 
 def _apply_sent_edits(source: str) -> None:
@@ -3690,7 +3722,7 @@ def _apply_sent_edits(source: str) -> None:
     changes the draft."""
     from scanpath_studio.ui.authoring_component import sent_edits
 
-    _apply_author_edits(source, sent_edits())
+    _apply_author_edits(source, sent_edits(), typed=True)
 
 
 def _upload_author_draft(source: str) -> None:
@@ -3734,18 +3766,6 @@ def _try_author_sentence() -> None:
             if st.session_state["author_right_to_left"]
             else "A small bird landed on the windowsill and looked inside."
         )
-
-
-def _reset_author_fixations(source: str, words: pd.DataFrame) -> None:
-    """Start over with one fixation per word, or none for an empty frame.
-
-    The text stays in place. Undo restores the draft this replaces."""
-    from scanpath_studio.figures.authoring import default_events
-
-    _apply_sent_edits(source)
-    draft = _AuthorDraft.read(source)
-    text, layout, _ = draft.drafts[source]
-    draft.replace((text, layout, default_events(words)))
 
 
 def _save_authored_dataset(
@@ -7081,7 +7101,7 @@ def _open_author_draft(source: str, drafts: dict[str, Any]) -> None:
     elif draft is None and source in MANUAL_SAMPLE_CHOICES:
         draft = sample_draft(source)
     elif draft is None:
-        draft = ("", dict(DEFAULT_LAYOUT), default_events(pd.DataFrame()))
+        draft = ("", dict(DEFAULT_LAYOUT), default_events())
     if drawing is None:
         drawing = drawing_trials.Drawing.open(source, [AuthoredTrial(*draft)])
     book = _AuthorDraft.read(source)
@@ -7092,20 +7112,16 @@ def _open_author_draft(source: str, drafts: dict[str, Any]) -> None:
     st.session_state["_author_editor_source"] = source
 
 
-def _render_author_header(
-    source: str, *, named: bool, display_name: str
-) -> tuple[DeltaGenerator, DeltaGenerator]:
-    """The editor's title and ✕, with the places for the dataset's name and save
-    buttons between them and for the line under them, filled in once the drawing
-    is read. Close keeps a new draft. Cancel discards edits to a saved drawing."""
-    header = st.container(horizontal=True, vertical_alignment="bottom")
+def _render_author_header(source: str, *, named: bool, display_name: str) -> None:
+    """The editor's title and ✕. Close keeps a new draft. Cancel discards edits
+    to a saved drawing."""
+    header = st.container(
+        horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"
+    )
     title = "Draw a scanpath"
     if named or source in MANUAL_SAMPLE_CHOICES:
         title = f"Edit {display_name}"
-    header.subheader(f"{ICONS['author']} {title}")
-    dataset = header.container(
-        horizontal=True, vertical_alignment="bottom", width="content", gap="xsmall"
-    )
+    header.subheader(f"{ICONS['author']} {title}", width="content")
     header.button(
         # ✕ Cancel discards, as on the add and edit screens; ✕ Close leaves
         # the draft in the session.
@@ -7116,13 +7132,12 @@ def _render_author_header(
         if not named
         else "Discard edits to this drawing.",
     )
-    return dataset, st.container()
 
 
 def _render_author_starters(source: str, host: DeltaGenerator) -> None:
     """Open a complete drawing from the Sample data or a file."""
     # Named for the drawing: they close once another one is open.
-    document = st.session_state["_author_canvas_revision"]
+    document = st.session_state["_author_canvas_document"]
     with host.popover(
         f"Start from a {SAMPLE_DATA_NAME} reading",
         icon=ICONS["demo"],
@@ -7162,17 +7177,18 @@ def _render_author_starters(source: str, host: DeltaGenerator) -> None:
 
 def _render_author_passage(source: str) -> None:
     """Draw the trial's text, its direction and the ways to start a drawing, and
-    lay the draft out again when either changed. The fixations stay in place."""
-    from scanpath_studio.figures.authoring import relayout
-
+    lay the draft out again when either changed."""
     draft = _AuthorDraft.read(source)
-    text, layout, events = draft.drafts[source]
+    shown = draft.drafts[source]
+    text, layout, events = shown
     if draft.canvas.new_text:
         st.session_state["author_text"] = text
         st.session_state["author_right_to_left"] = bool(layout.get("right_to_left"))
-        draft.canvas.new_text = False
+        with drawing_trials.DRAFT_LOCK:
+            if draft.drafts.get(source) is shown:
+                draft.canvas.new_text = False
     editor = ModelMenu(
-        owner=partial(dataset_owner, "_author_editor_source", "_author_canvas_revision")
+        owner=partial(dataset_owner, "_author_editor_source", "_author_canvas_document")
     )
     new_text = editor.draw(
         st.text_area,
@@ -7180,6 +7196,8 @@ def _render_author_passage(source: str) -> None:
         key="author_text",
         placeholder="Type or paste a passage and press Tab, or leave this blank to draw without words.",
         height=104,
+        help="The text the reader sees. Each word gets a box on the canvas, and "
+        "your line breaks are kept. Fixations stay where they are when you edit it.",
     )
     starters = st.container(horizontal=True, vertical_alignment="center", gap="small")
     if not new_text.strip() and events.empty:
@@ -7191,15 +7209,13 @@ def _render_author_passage(source: str) -> None:
         )
     _render_author_starters(source, starters)
     with starters:
-        right_to_left = editor.draw(
+        editor.draw(
             st.checkbox,
             "Right-to-left text",
             key="author_right_to_left",
             help="Lay words out from right to left. Fixations stay where you placed them.",
         )
-    new_layout = {**layout, "right_to_left": int(right_to_left)}
-    if (new_text, new_layout) != (text, {"right_to_left": 0, **layout}):
-        draft.replace((new_text, *relayout(text, layout, new_text, new_layout, events)))
+    _take_typed_text(draft)
 
 
 def _render_author_name(source: str, *, named: bool, display_name: str) -> str:
@@ -7218,6 +7234,8 @@ def _render_author_name(source: str, *, named: bool, display_name: str) -> str:
         max_chars=DATASET_NAME_MAX_CHARS,
         on_change="ignore",
         width=280,
+        help="What the dataset is called in Select dataset once you save it. It "
+        "holds every trial you draw here.",
     )
 
 
@@ -7261,80 +7279,26 @@ def _save_author_draft(
     st.rerun()
 
 
-def _render_author_tools(source: str, words: pd.DataFrame, *, has_events: bool) -> None:
-    """Keep history and the two ways to start over next to the canvas."""
-    undo, redo = st.session_state.get("_author_history", {}).get(source, ([], []))
-    tools = st.container(horizontal=True, vertical_alignment="center", gap="xsmall")
-    tools.button(
-        "Undo",
-        icon=ICONS["undo"],
-        disabled=not undo,
-        on_click=_step_author_history,
-        args=(source,),
-    )
-    tools.button(
-        "Redo",
-        icon=ICONS["redo"],
-        disabled=not redo,
-        on_click=_step_author_history,
-        args=(source,),
-        kwargs={"redo": True},
-    )
-    if not words.empty:
-        tools.button(
-            "Reset to one fixation per word"
-            if has_events
-            else "Add one fixation per word",
-            key=f"author_reset_fixations_{source}",
-            on_click=_reset_author_fixations,
-            args=(source, words),
-            help="Replace the path with a 220 ms fixation at the center of each word. "
-            "Undo restores your drawing.",
-        )
-    if has_events:
-        tools.button(
-            "Clear fixations",
-            icon=ICONS["delete"],
-            key=f"author_clear_fixations_{source}",
-            on_click=_reset_author_fixations,
-            args=(source, words.iloc[:0]),
-            help="Keep the text and start drawing again. Undo restores your fixations.",
-        )
-
-
-def _author_save_hint(
-    book: drawing_trials.Drawing, *, named: bool, copy_only: bool
-) -> str:
-    """The next step under the save buttons, also while they are disabled."""
+def _author_save_help(book: drawing_trials.Drawing, *, named: bool) -> str:
+    """What the save button does, or what the drawing still needs for it."""
     incomplete = book.incomplete()
     if incomplete and len(book.pages) > 1:
         return (
-            f"Finish {', '.join(incomplete)} to save the dataset. Each trial needs at "
-            "least one fixation and a position for every one. You can still download a draft."
+            f"Finish {', '.join(incomplete)} first. Each trial needs at least one "
+            "fixation and a position for every one."
         )
     if incomplete and not book.current.events.empty:
-        return "Give every fixation an X and Y under **Fixations** to save."
+        return "Give every fixation an X and Y under **Fixations** first."
     if incomplete:
-        return "Add at least one fixation to save. You can still download a draft."
-    if copy_only:
-        return (
-            "A saved reading was removed or changed participant. Use **Save as copy** "
-            "to keep the original dataset and its annotations intact."
-        )
+        return "Add at least one fixation first."
     if named:
-        return "Choose **Save as copy** to keep the original drawing."
-    return "Save to open your drawing in Scanpath View. Download a draft to edit it on another computer."
+        return "Replace the saved drawing with this one."
+    return "Add the drawing to your datasets and open it in Scanpath View."
 
 
-def _author_save_panel(
-    source: str,
-    book: drawing_trials.Drawing,
-    *,
-    host: DeltaGenerator,
-    hint: DeltaGenerator,
-    revision: int,
-) -> None:
-    """Keep unfinished trials downloadable, but never silently omit one on save."""
+def _author_save_panel(source: str, book: drawing_trials.Drawing) -> None:
+    """The dataset's name with its save and download buttons. An unfinished trial
+    can be downloaded, but is never silently left out of a save."""
     from scanpath_studio.figures.authored_trials import (
         trial_canvas,
         trial_frames,
@@ -7349,21 +7313,27 @@ def _author_save_panel(
     # Notes, metadata and raw gaze on an existing dataset are keyed by the
     # original participant and trial. Keep that dataset intact if a key goes.
     copy_only = named and book.changed_identity()
-    with host:
+    row = st.container(horizontal=True, vertical_alignment="bottom", gap="xsmall")
+    with row:
         requested_name = _render_author_name(
             source, named=named, display_name=display_name
         )
-    save = host.button(
+    about = _author_save_help(book, named=named)
+    save = row.button(
         "Save changes" if named else "Save dataset",
         icon=ICONS["save"],
         key=f"save_authored_dataset_{source}",
         type="primary",
         disabled=not can_save or copy_only,
+        help=about,
     )
-    as_copy = named and host.button(
+    as_copy = named and row.button(
         "Save as copy",
         key=f"copy_authored_dataset_{source}",
         disabled=not can_save,
+        help="Save under the name on the left and keep the original drawing."
+        if can_save
+        else about,
     )
     if can_save and (as_copy or (save and not copy_only)):
         request_trial(book.current.participant_id, book.current.trial_id)
@@ -7375,7 +7345,7 @@ def _author_save_panel(
             canvas=trial_canvas(trials),
             as_copy=as_copy,
         )
-    host.download_button(
+    row.download_button(
         "Download draft (JSON)",
         data=partial(trials_json, trials),
         file_name=draft_filename(display_name) if named else AUTHORING_FILE_NAME,
@@ -7384,23 +7354,23 @@ def _author_save_panel(
         key=f"author_download_{source}",
         on_click="ignore",
         help=(
-            "Keep every trial, including unfinished drawings. Reopen the file under "
-            "**Load a saved draft** or with Python’s `load_authored_scanpath`."
+            "Keep every trial, including unfinished drawings, to edit later or on "
+            "another computer. Reopen the file under **Load a saved draft** or with "
+            "Python’s `load_authored_scanpath`."
         ),
     )
-    # Drawn after the download button and named for the revision, so the canvas
-    # script can tell from this container that the button holds the drawing on
-    # screen. The button's own key stays: a new one would replace the button
-    # under a press and lose the keyboard's place.
-    with hint.container(key=f"author_draft_r{revision}"):
-        st.caption(_author_save_hint(book, named=named, copy_only=copy_only))
+    if copy_only:
+        st.caption(
+            "A saved reading was removed or changed participant. Use **Save as copy** "
+            "to keep the original dataset and its annotations intact."
+        )
 
 
 def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     """The drawing editor. Only the active reading owns the canvas and its tables."""
     from scanpath_studio.figures.authored_trials import trial_frames
     from scanpath_studio.figures.authoring import (
-        WORD_POSITIONS,
+        WORD_BOXES,
         authored_fixations,
         canvas_size,
         event_problems,
@@ -7417,14 +7387,16 @@ def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     if ss.get("_author_editor_source") != source:
         _open_author_draft(source, drafts)
     _apply_sent_edits(source)
-    canvas = _AuthorDraft.read(source).canvas
-    ss["_author_canvas_revision"] = canvas.document
+    draft = _AuthorDraft.read(source)
+    canvas = draft.canvas
+    ss["_author_canvas_document"] = canvas.document
     book = cast("drawing_trials.Drawing", ss[drawing_trials.BOOKS][source])
-    dataset, hint = _render_author_header(
+    _render_author_header(
         source,
         named=bool(_stored_authoring(source)),
         display_name=dataset_display_name(source),
     )
+    dataset = st.container()
     with st.container(border=True):
         trial_bar = st.container(
             horizontal=True, vertical_alignment="center", gap="xsmall"
@@ -7433,18 +7405,24 @@ def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         with passage:
             _render_author_passage(source)
 
-    text, layout, events = drafts[source]
+    with drawing_trials.DRAFT_LOCK:
+        text, layout, events = drafts[source]
+        applied, history = canvas.applied, (len(draft.undo), len(draft.redo))
     words = layout_text(text, **layout)
     book.update(source)
     drawing_trials.trial_bar(trial_bar, source, book)
     with details:
         drawing_trials.trial_details(book)
+    # Before the canvas, which holds a click on the download button until its
+    # own drawing is the one the button has.
+    with dataset:
+        _author_save_panel(source, book)
     for problem in (
         *layout_problems(
             words,
             canvas_width=layout["canvas_width"],
             margin=layout["margin"],
-            word_positions=layout.get(WORD_POSITIONS),
+            word_boxes=layout.get(WORD_BOXES),
         ),
         *event_problems(words, events),
         *off_canvas_problems(events, canvas_size(words, layout)),
@@ -7459,16 +7437,15 @@ def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         events,
         canvas_width=canvas_width,
         canvas_height=canvas_height,
-        moved_words=bool(layout.get(WORD_POSITIONS)),
+        margin=layout["margin"],
+        placed_words=bool(layout.get(WORD_BOXES)),
         document=canvas.document,
-        revision=canvas.revision,
-        applied=canvas.applied,
+        applied=applied,
+        history=history,
         right_to_left=bool(layout.get("right_to_left")),
         letter_scale=letter_scale(layout["character_width"]),
         on_edits=partial(_apply_author_edits, source),
     )
-    _render_author_tools(source, words, has_events=not events.empty)
-    _author_save_panel(source, book, host=dataset, hint=hint, revision=canvas.revision)
     if ss.get("main_nav") != VIEW_SCANPATH and not authored_trials.simple(book.trials):
         return trial_frames(book.trials)
     return words, authored_fixations(words, events)

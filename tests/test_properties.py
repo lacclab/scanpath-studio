@@ -856,7 +856,7 @@ def test_settings_migration_is_pure_and_idempotent(config):
             st.lists(st.integers(1, 1000), max_size=5),
             st.dictionaries(
                 st.integers(1, 9),
-                st.tuples(st.floats(0, 1200), st.floats(0, 900)),
+                st.tuples(*[st.floats(1, 1200)] * 4),
                 min_size=1,
                 max_size=3,
             ),
@@ -873,7 +873,7 @@ def test_authored_trials_round_trip_including_unfinished_readings(readings):
             {
                 **authoring.DEFAULT_LAYOUT,
                 "right_to_left": int(rtl),
-                authoring.WORD_POSITIONS: moved,
+                authoring.WORD_BOXES: moved,
             },
             pd.DataFrame({"duration_ms": durations, "x": 210, "y": 40}),
             trial_id=f"trial-{i}",

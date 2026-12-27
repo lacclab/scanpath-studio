@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-import pandas as pd
 import streamlit as st
 
 from ..figures.authored_trials import AuthoredTrial
-from ..figures.authoring import WORD_POSITIONS, default_events, unusable_event_rows
+from ..figures.authoring import WORD_BOXES, default_events, unusable_event_rows
 from ..shared.icons import ICONS, md_literal
 from .crash_report import guarded
 
@@ -17,6 +17,10 @@ if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
 
 BOOKS = "_author_trial_books"
+#: Held while a draft changes. A click's run starts on its own thread before the
+#: last one has stopped, and the two would write over each other's edits. Never
+#: hold it across drawing or a session access of a run that can be stopped.
+DRAFT_LOCK = threading.RLock()
 _SAME = "Same passage, empty path"
 _NEW = "New passage"
 _COPY = "Copy passage and fixations"
@@ -76,28 +80,38 @@ class Drawing:
     def update(self, source: str) -> None:
         """Capture the draft on screen, including edits submitted with a switch."""
         ss = st.session_state
-        page = self.pages[self.index]
-        text, layout, events = ss["_manual_scanpath_drafts"][source]
+        drafts = ss["_manual_scanpath_drafts"]
+        histories = ss.setdefault("_author_history", {})
+        with DRAFT_LOCK:
+            page = self.pages[self.index]
+            text, layout, events = drafts[source]
+            trial = page.trial
+            page.trial = replace(
+                trial,
+                text=text,
+                layout=layout,
+                events=events,
+                text_id=self._text_id(page, text),
+            )
+            page.history = histories.setdefault(source, ([], []))
+            page.incomplete = None
+
+    def _text_id(self, page: _Page, text: str) -> str:
+        """The text ID of ``page`` once its text is ``text``. An edit splits a
+        passage it shares with other trials, and undoing it joins them again.
+        Independently named texts can have identical wording."""
         trial = page.trial
-        text_id = trial.text_id
-        if text != trial.text:
-            # Split a shared passage on edit, and restore that association
-            # on undo. Independently named texts can have identical wording.
-            others = {
-                p.trial.text_id: p.trial.text for p in self.pages if p is not page
-            }
-            if text_id in others:
-                page.shared_passages[trial.text] = text_id
-            old_id = page.shared_passages.get(text)
-            if old_id and others.get(old_id, text) == text:
-                text_id = old_id
-            elif text_id in others:
-                text_id = self._new_id("authored-text-", set(others))
-        page.trial = replace(
-            trial, text=text, layout=layout, events=events, text_id=text_id
-        )
-        page.history = ss.setdefault("_author_history", {}).setdefault(source, ([], []))
-        page.incomplete = None
+        if text == trial.text:
+            return trial.text_id
+        others = {p.trial.text_id: p.trial.text for p in self.pages if p is not page}
+        if trial.text_id in others:
+            page.shared_passages[trial.text] = trial.text_id
+        old_id = page.shared_passages.get(text)
+        if old_id and others.get(old_id, text) == text:
+            return old_id
+        if trial.text_id in others:
+            return self._new_id("authored-text-", set(others))
+        return trial.text_id
 
     def activate(
         self, source: str, index: int, pages: list[_Page] | None = None
@@ -111,13 +125,19 @@ class Drawing:
         drafts = ss.setdefault("_manual_scanpath_drafts", {})
         histories = ss.setdefault("_author_history", {})
         books = ss.setdefault(BOOKS, {})
+        canvas = ss.get("_author_canvas")
         ss.pop("_author_editor_source", None)
-        books[source] = self
-        self.pages = pages or self.pages
-        self.index = index
-        page = self.pages[index]
-        drafts[source] = (page.trial.text, page.trial.layout, page.trial.events)
-        histories[source] = page.history
+        with DRAFT_LOCK:
+            books[source] = self
+            self.pages = pages or self.pages
+            self.index = index
+            page = self.pages[index]
+            drafts[source] = (page.trial.text, page.trial.layout, page.trial.events)
+            histories[source] = page.history
+            if canvas is not None:
+                # An edit still on its way is for the trial that was open.
+                canvas.document += 1
+                canvas.applied = 0
 
     def _new_id(self, prefix: str, used: set[str]) -> str:
         n = len(self.pages) + 1
@@ -134,7 +154,7 @@ class Drawing:
             trial = replace(
                 trial,
                 text=text,
-                layout={k: v for k, v in trial.layout.items() if k != WORD_POSITIONS},
+                layout={k: v for k, v in trial.layout.items() if k != WORD_BOXES},
                 text_id=self._new_id(
                     "authored-text-", {t.text_id for t in self.trials}
                 ),
@@ -146,9 +166,7 @@ class Drawing:
                 "authored-",
                 {t.trial_id for t in self.trials} | {k[1] for k in self.original_keys},
             ),
-            events=trial.events.copy()
-            if start == _COPY
-            else default_events(pd.DataFrame()),
+            events=trial.events.copy() if start == _COPY else default_events(),
             **details,
         )
         self.activate(source, len(self.pages), [*self.pages, _Page(trial)])
@@ -163,18 +181,19 @@ class Drawing:
     def change(self, field_name: str, value: str) -> None:
         """Set one of the current trial's details, or raise ``ValueError`` with
         why it can't be that."""
-        trial = replace(self.current, **{field_name: value})
-        others = [p.trial for i, p in enumerate(self.pages) if i != self.index]
-        if any(
-            (t.participant_id, t.trial_id) == (trial.participant_id, trial.trial_id)
-            for t in others
-        ):
-            raise ValueError("This participant already has a trial with that ID.")
-        if any(t.text_id == trial.text_id and t.text != trial.text for t in others):
-            raise ValueError(
-                f"Another trial's text already has the ID {trial.text_id}."
-            )
-        self.pages[self.index].trial = trial
+        with DRAFT_LOCK:
+            trial = replace(self.current, **{field_name: value})
+            others = [p.trial for i, p in enumerate(self.pages) if i != self.index]
+            if any(
+                (t.participant_id, t.trial_id) == (trial.participant_id, trial.trial_id)
+                for t in others
+            ):
+                raise ValueError("This participant already has a trial with that ID.")
+            if any(t.text_id == trial.text_id and t.text != trial.text for t in others):
+                raise ValueError(
+                    f"Another trial's text already has the ID {trial.text_id}."
+                )
+            self.pages[self.index].trial = trial
 
     def label(self, index: int) -> str:
         t = self.pages[index].trial
@@ -202,12 +221,19 @@ def _add_trial(source: str, drawing: Drawing) -> None:
         if start == _NEW
         else ""
     )
-    name = st.text_input("Trial name", placeholder="Optional", max_chars=100)
+    name = st.text_input(
+        "Trial name", placeholder="Optional", max_chars=100, help=_NAME_HELP
+    )
     left, right = st.columns(2)
     participant = left.text_input(
-        "Participant ID", drawing.current.participant_id, required=True
+        "Participant ID",
+        drawing.current.participant_id,
+        required=True,
+        help=_PARTICIPANT_HELP,
     )
-    condition = right.text_input("Condition", placeholder="Optional")
+    condition = right.text_input(
+        "Condition", placeholder="Optional", help=_CONDITION_HELP
+    )
     if st.button("Create trial", type="primary", disabled=not participant.strip()):
         drawing.add(
             source,
@@ -220,10 +246,33 @@ def _add_trial(source: str, drawing: Drawing) -> None:
         st.rerun()
 
 
-#: The fields beside the trial's text, two to a row: ``(name, label, required)``.
+_PARTICIPANT_HELP = (
+    "Who reads this trial. Give two trials the same ID when one reader reads both."
+)
+_NAME_HELP = (
+    "A title to recognize this trial by. After saving, you can filter trials by it."
+)
+_CONDITION_HELP = (
+    "The experimental condition, such as *Control*. After saving, you can filter "
+    "and compare trials by it."
+)
+#: The fields beside the trial's text, two to a row:
+#: ``(name, label, required, help)``.
 _FIELDS = (
-    (("participant_id", "Participant ID", True), ("trial_name", "Trial name", False)),
-    (("text_id", "Text ID", True), ("condition", "Condition", False)),
+    (
+        ("participant_id", "Participant ID", True, _PARTICIPANT_HELP),
+        ("trial_name", "Trial name", False, _NAME_HELP),
+    ),
+    (
+        (
+            "text_id",
+            "Text ID",
+            True,
+            "Names the text. Trials with the same ID show different readings of one "
+            "text.",
+        ),
+        ("condition", "Condition", False, _CONDITION_HELP),
+    ),
 )
 
 
@@ -241,8 +290,10 @@ def trial_details(drawing: Drawing) -> None:
     ss = st.session_state
     trial = drawing.current
     for row in _FIELDS:
-        for (name, label, required), column in zip(row, st.columns(2), strict=True):
-            key = f"author_{name}_{ss['_author_canvas_revision']}"
+        for (name, label, required, about), column in zip(
+            row, st.columns(2), strict=True
+        ):
+            key = f"author_{name}_{ss['_author_canvas_document']}"
             # A text edit can give the trial another text ID, and a refused
             # change goes back to the ID the trial has.
             ss[key] = getattr(trial, name)
@@ -252,6 +303,7 @@ def trial_details(drawing: Drawing) -> None:
                 required=required,
                 placeholder=None if required else "Optional",
                 max_chars=100,
+                help=about,
                 on_change=_change_detail,
                 args=(drawing, name, key),
             )
@@ -270,7 +322,7 @@ def trial_bar(host: DeltaGenerator, source: str, drawing: Drawing) -> None:
     if not several:
         host.markdown("**Trial**", width="content")
     else:
-        picker = f"author_trial_picker_{st.session_state['_author_canvas_revision']}"
+        picker = f"author_trial_picker_{st.session_state['_author_canvas_document']}"
         st.session_state.setdefault(picker, drawing.index)
         index = host.selectbox(
             "Current trial",
@@ -283,7 +335,12 @@ def trial_bar(host: DeltaGenerator, source: str, drawing: Drawing) -> None:
         if index != drawing.index:
             drawing.activate(source, index)
             st.rerun()
-    if host.button("Add trial", icon=ICONS["add"]):
+    if host.button(
+        "Add trial",
+        icon=ICONS["add"],
+        help="Draw another trial in this dataset: the same text for another reader, "
+        "or a new text.",
+    ):
         _add_trial(source, drawing)
     if several:
         with host.popover("Remove trial", icon=ICONS["delete"]):

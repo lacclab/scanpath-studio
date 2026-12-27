@@ -37,10 +37,14 @@ DEFAULT_LAYOUT = {
     "line_height": 58,
     "right_to_left": 0,
 }
-#: The layout setting that holds the words moved by hand, as
-#: ``{word_id: (x, y)}``: each one's box corner in place of the one `layout_text`
-#: gives it. Left out when no word was moved.
-WORD_POSITIONS = "word_positions"
+#: The layout setting that holds the word boxes placed by hand, as
+#: ``{word_id: (x, y, width, height)}``, each in place of the one `layout_text`
+#: gives the word. Left out when there are none.
+WORD_BOXES = "word_boxes"
+#: The narrowest and lowest a word's box can be made on the canvas, in pixels.
+MIN_WORD_SIZE = 8
+MIN_CANVAS_HEIGHT = 480
+Box = tuple[float, float, float, float]
 EVENT_COLUMNS = [
     "fixation_id",
     "order_in_trial",
@@ -70,19 +74,19 @@ def layout_text(
     word_height: int = 32,
     line_height: int = 58,
     right_to_left: bool = False,
-    word_positions: Mapping[int, tuple[float, float]] | None = None,
+    word_boxes: Mapping[int, Box] | None = None,
 ) -> pd.DataFrame:
     """Lay text into deterministic boxes while preserving explicit line breaks.
 
     Source lines are handled independently. Long lines wrap at ``canvas_width``;
     explicit blank lines still consume a line, so ``line_idx`` mirrors the text a
     user typed instead of collapsing all whitespace into one paragraph. A word in
-    ``word_positions`` has its box's top-left corner there instead; it keeps its
-    line, and the other words stay where they are.
+    ``word_boxes`` has that ``(x, y, width, height)`` instead; it keeps its line,
+    and the other words stay where they are.
     """
     rows: list[dict[str, Any]] = []
     # A draft file's IDs are JSON keys, so text.
-    moved = {int(word): place for word, place in (word_positions or {}).items()}
+    placed = {int(word): box for word, box in (word_boxes or {}).items()}
     x, y, line = margin, margin, 0
     word_index = 1
     source_lines = str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
@@ -93,8 +97,9 @@ def layout_text(
             width = max(character_width * len(token), character_width * 2)
             if x > margin and x + width > canvas_width - margin:
                 x, y, line = margin, y + line_height, line + 1
-            left, top = moved.get(
-                word_index, (canvas_width - x - width if right_to_left else x, y)
+            own = (canvas_width - x - width if right_to_left else x, y)
+            left, top, box_width, box_height = placed.get(
+                word_index, (*own, width, word_height)
             )
             rows.append(
                 {
@@ -105,8 +110,8 @@ def layout_text(
                     # Canonical word geometry is box top-left + width/height.
                     "x": float(left),
                     "y": float(top),
-                    "width": float(width),
-                    "height": float(word_height),
+                    "width": float(box_width),
+                    "height": float(box_height),
                 }
             )
             word_index += 1
@@ -129,7 +134,7 @@ def layout_text(
 
 
 def canvas_size(words: pd.DataFrame, layout: Mapping[str, Any]) -> tuple[int, int]:
-    height = 480
+    height = MIN_CANVAS_HEIGHT
     if not words.empty:
         height = max(
             height, int((words["y"] + words["height"]).max() + layout["margin"])
@@ -152,15 +157,13 @@ def layout_problems(
     *,
     canvas_width: int,
     margin: int,
-    word_positions: Mapping[int, tuple[float, float]] | None = None,
+    word_boxes: Mapping[int, Box] | None = None,
 ) -> list[str]:
     """Describe geometry that cannot fit inside the configured horizontal bounds:
-    the margins, or the canvas for a word moved by hand."""
+    the margins, or the canvas for a word placed by hand."""
     if words.empty:
         return []
-    bound = (
-        words["word_id"].isin(list(word_positions or {})).map({True: 0}).fillna(margin)
-    )
+    bound = words["word_id"].isin(list(word_boxes or {})).map({True: 0}).fillna(margin)
     overflow = words[
         (words["x"] < bound) | (words["x"] + words["width"] > canvas_width - bound)
     ]
@@ -171,9 +174,10 @@ def layout_problems(
     return [f"Too wide for the canvas: word {ids}{suffix}."]
 
 
-def default_events(words: pd.DataFrame) -> pd.DataFrame:
-    """Return one stable, centered fixation per word as the authoring seed."""
-    if words.empty:
+def default_events(words: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Return one stable, centered fixation per word as the authoring seed, or
+    an empty table without words."""
+    if words is None or words.empty:
         return pd.DataFrame({key: pd.Series(dtype="float64") for key in EVENT_COLUMNS})
     ids = pd.Series(range(1, len(words) + 1), dtype="int64")
     return pd.DataFrame(
@@ -422,7 +426,7 @@ def normalize_event_table(events: pd.DataFrame | None) -> pd.DataFrame:
             frame[column] = None
     frame = frame[EVENT_COLUMNS].reset_index(drop=True)
     if frame.empty:
-        return default_events(pd.DataFrame())
+        return default_events()
 
     used_ids = [
         value for value in (_positive_int(v) for v in frame["fixation_id"]) if value
@@ -586,7 +590,7 @@ def _positive_int_field(event: Mapping[str, Any], field: str) -> int:
 def _finite_field(event: Mapping[str, Any], field: str) -> float:
     value = _number(event.get(field))
     if value is None:
-        raise ValueError(f"{field.upper()} needs to be a number.")
+        raise ValueError(f"{field.capitalize()} needs to be a number.")
     return value
 
 
@@ -611,8 +615,9 @@ def _add_fixation(
     x, y = _finite_field(event, "x"), _finite_field(event, "y")
     ids = [_positive_int(value) or 0 for value in frame["fixation_id"]]
     orders = [_positive_int(value) or 0 for value in frame["order_in_trial"]]
+    asked = _positive_int(event.get("fixation_id"))
     frame.loc[len(frame)] = {
-        "fixation_id": max(ids, default=0) + 1,
+        "fixation_id": asked if asked and asked not in ids else max(ids, default=0) + 1,
         "order_in_trial": max(orders, default=0) + 1,
         "word_id": word_at(words, x, y) or np.nan,
         "x": x,
@@ -667,7 +672,8 @@ def apply_authoring_event(
 ) -> pd.DataFrame:
     """Apply one edit of the fixations, keyed by the stable ``fixation_id``.
 
-    ``add`` places a fixation at ``x``, ``y``; ``update`` writes the fields the
+    ``add`` places a fixation at ``x``, ``y``, with the ``fixation_id`` it asks for
+    if that is free; ``update`` writes the fields the
     event names; ``delete`` removes one. A fixation placed or moved belongs to the
     word of ``words`` under it, or to none; an ``update`` that names a
     ``word_id`` keeps that one instead. A new ``order_in_trial`` moves the
@@ -727,8 +733,8 @@ def relayout(
 ) -> tuple[dict[str, Any], pd.DataFrame]:
     """The ``(layout, events)`` of a drawing whose text or layout was edited.
 
-    Every fixation stays where it is (`_follow_words`). A word moved by hand
-    stays where it was put for as long as the text still has it."""
+    Every fixation stays where it is (`_follow_words`). A word placed by
+    hand keeps its box for as long as the text still has it."""
     before = layout_text(text, **layout)
     old_tokens, new_tokens = (re.findall(r"\S+", t) for t in (text, new_text))
     matcher = difflib.SequenceMatcher(
@@ -739,14 +745,14 @@ def relayout(
         for block in matcher.get_matching_blocks()
         for step in range(block.size)
     }
-    settings = {k: v for k, v in new_layout.items() if k != WORD_POSITIONS}
+    settings = {k: v for k, v in new_layout.items() if k != WORD_BOXES}
     moved = {
-        numbers[word]: position
-        for word, position in new_layout.get(WORD_POSITIONS, {}).items()
+        numbers[word]: box
+        for word, box in new_layout.get(WORD_BOXES, {}).items()
         if word in numbers
     }
     if moved:
-        settings[WORD_POSITIONS] = moved
+        settings[WORD_BOXES] = moved
     after = layout_text(new_text, **settings)
     return settings, _follow_words(before, after, events, numbers)
 
@@ -758,31 +764,37 @@ def edit_drawing(
     event: Mapping[str, Any],
 ) -> tuple[dict[str, Any], pd.DataFrame]:
     """The ``(layout, events)`` of a drawing after one edit made on its canvas
-    or in its tables: a fixation's (`apply_authoring_event`), ``move_word`` to
-    ``x``, ``y``, or ``reset_words``, which puts every word back in its line."""
+    or in its tables: a fixation's (`apply_authoring_event`), ``clear``, which
+    removes them all, ``one_per_word``, which puts one on each word instead,
+    ``place_word``, which gives a word the box ``x``, ``y``, ``width``,
+    ``height``, or ``reset_words``, which gives every word its own box back."""
     settings = dict(layout)
     words = layout_text(text, **settings)
     action = event.get("type")
-    if action not in {"move_word", "reset_words"}:
+    if action in {"clear", "one_per_word"}:
+        return settings, default_events(words if action == "one_per_word" else None)
+    if action not in {"place_word", "reset_words"}:
         return settings, apply_authoring_event(events, event, words)
-    moved = dict(settings.pop(WORD_POSITIONS, {}))
+    boxes = dict(settings.pop(WORD_BOXES, {}))
     if action == "reset_words":
-        moved = {}
+        boxes = {}
     else:
         word_id = _positive_int_field(event, "word_id")
-        match = words[words["word_id"].eq(word_id)]
-        if match.empty:
+        if not words["word_id"].eq(word_id).any():
             raise ValueError(f"Word {word_id} no longer exists.")
-        # A word off the canvas could not be dragged back.
-        width, height = canvas_size(words, layout)
-        room_x = max(0.0, width - float(match["width"].iloc[0]))
-        room_y = max(0.0, height - float(match["height"].iloc[0]))
-        moved[word_id] = (
-            min(max(_finite_field(event, "x"), 0.0), room_x),
-            min(max(_finite_field(event, "y"), 0.0), room_y),
-        )
-    if moved:
-        settings[WORD_POSITIONS] = moved
+        # Part of a box off the canvas could not be dragged back.
+        sides = canvas_size(words, layout)
+        size = [
+            min(max(_finite_field(event, field), MIN_WORD_SIZE), side)
+            for field, side in zip(("width", "height"), sides, strict=True)
+        ]
+        corner = [
+            min(max(_finite_field(event, field), 0.0), side - length)
+            for field, side, length in zip(("x", "y"), sides, size, strict=True)
+        ]
+        boxes[word_id] = (*corner, *size)
+    if boxes:
+        settings[WORD_BOXES] = boxes
     after = layout_text(text, **settings)
     same = {int(word): int(word) for word in words["word_id"]}
     return settings, _follow_words(words, after, events, same)
@@ -926,7 +938,7 @@ def drawing_body(
 ) -> Document:
     """One editable drawing, shared by single-trial and dataset drafts."""
     layout_value = {**DEFAULT_LAYOUT, **dict(layout or {})}
-    for optional in ("right_to_left", WORD_POSITIONS):
+    for optional in ("right_to_left", WORD_BOXES):
         if not layout_value.get(optional):
             layout_value.pop(optional, None)
     return {"text": text, "layout": layout_value, "fixations": _json_records(events)}
@@ -958,23 +970,25 @@ def read_draft(payload: str, fmt: DocumentFormat) -> Document:
     return decode(fmt, value)
 
 
-def _word_positions(value: object) -> dict[int, tuple[float, float]]:
-    """The moved words of a draft or a link, whose JSON names each by a string."""
+def _word_boxes(value: object) -> dict[int, Box]:
+    """The word boxes placed by hand in a draft or a link, whose JSON names each
+    word by a string."""
     if value is None:
         return {}
-    problem = "Moved words need a word number and an X and Y each."
+    problem = "Word boxes need a word number and an X, Y, width and height each."
     if not isinstance(value, dict):
         raise ValueError(problem)
-    moved = {}
-    for key, position in value.items():
+    boxes: dict[int, Box] = {}
+    for key, box in value.items():
         word_id = _positive_int(key)
-        if word_id is None or not isinstance(position, list) or len(position) != 2:
+        numbers = [_number(v) for v in box] if isinstance(box, list) else []
+        if word_id is None or len(numbers) != 4 or None in numbers:
             raise ValueError(problem)
-        x, y = _number(position[0]), _number(position[1])
-        if x is None or y is None:
+        x, y, width, height = cast("list[float]", numbers)
+        if width <= 0 or height <= 0:
             raise ValueError(problem)
-        moved[word_id] = (x, y)
-    return moved
+        boxes[word_id] = (x, y, width, height)
+    return boxes
 
 
 def parse_drawing_body(value: Mapping[str, object]) -> AuthoringDocument:
@@ -989,7 +1003,7 @@ def parse_drawing_body(value: Mapping[str, object]) -> AuthoringDocument:
     layout = value.get("layout", {})
     if not isinstance(layout, dict):
         raise ValueError("The draft file's layout must be an object.")
-    unknown = sorted(set(layout) - {*DEFAULT_LAYOUT, WORD_POSITIONS})
+    unknown = sorted(set(layout) - {*DEFAULT_LAYOUT, WORD_BOXES})
     if unknown:
         raise ValueError(f"Unknown authoring layout option: {', '.join(unknown)}.")
     try:
@@ -998,6 +1012,6 @@ def parse_drawing_body(value: Mapping[str, object]) -> AuthoringDocument:
         }
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("Authoring layout values must be whole numbers.") from exc
-    if moved := _word_positions(layout.get(WORD_POSITIONS)):
-        normalized_layout[WORD_POSITIONS] = moved
+    if boxes := _word_boxes(layout.get(WORD_BOXES)):
+        normalized_layout[WORD_BOXES] = boxes
     return AuthoringDocument(text, frame, normalized_layout)

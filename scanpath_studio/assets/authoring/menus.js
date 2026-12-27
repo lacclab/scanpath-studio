@@ -42,14 +42,15 @@ function canvasMenus({
         const add = (label, action) => items.push({ label, action });
         const copy = text => menu.copy(text, clientX, clientY);
         const pos = point({ clientX, clientY });
-        const marker = target.closest('.fixation');
-        const fixation = marker && events.find(e => e.fixation_id === Number(marker.dataset.fixationId));
+        // The handle beside a marker is the marker's.
+        const id = Number(target.dataset.fixationId);
+        const marker = id ? svg.querySelector(`.fixation[data-fixation-id="${id}"]`) : null;
+        const fixation = marker && events.find(e => e.fixation_id === id);
         const word = target === viewport ? null
             : words.find(w => w.word_id === wordAt(words, pos.x, pos.y));
         const place = () => emit({ type: 'add', ...pos, duration_ms: state.data.default_duration_ms });
         let title;
         if (fixation) {
-            const id = fixation.fixation_id;
             title = `Fixation ${fixation.order_in_trial} · ${fixation.duration_ms} ms`;
             if (selected !== fixation)
                 add('Select fixation', () => select(id));

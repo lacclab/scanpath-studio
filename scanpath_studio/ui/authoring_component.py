@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 import streamlit as st
 
-from ..figures.authoring import DEFAULT_DURATION_MS
+from ..figures.authoring import DEFAULT_DURATION_MS, MIN_CANVAS_HEIGHT, MIN_WORD_SIZE
 from ..figures.figure_style import DEFAULT_MARKER_DURATION_RANGE
 from ..shared import js_assets
 from . import context_menu
@@ -33,6 +33,10 @@ _HTML = """
     <button class="draw" type="button">Draw</button>
     <button class="edit" type="button">Select &amp; move</button>
   </div>
+  <div role="group" aria-label="History">
+    <button class="undo" type="button" data-edit="undo">Undo</button>
+    <button class="redo" type="button" data-edit="redo">Redo</button>
+  </div>
   <button class="preview" type="button">Play preview</button>
   <span class="summary" role="status"></span>
   <div class="zoom" role="group" aria-label="Zoom">
@@ -52,10 +56,10 @@ _HTML = """
         <table class="fixation-table">
           <thead><tr>
             <th scope="col" title="Reading order. A new number moves the fixation there.">#</th>
-            <th scope="col" title="The word the fixation counts towards: the one under it, until you choose another here.">Word</th>
+            <th scope="col" title="The word the fixation is on. It changes when you move the fixation.">Word</th>
             <th scope="col" title="Pixels from the left of the canvas">X</th>
             <th scope="col" title="Pixels from the top of the canvas">Y</th>
-            <th scope="col" title="Duration in milliseconds">ms</th>
+            <th scope="col" title="How long the fixation lasts, in milliseconds">Duration (ms)</th>
             <th><span class="spoken">Delete</span></th>
           </tr></thead><tbody></tbody>
         </table>
@@ -66,16 +70,24 @@ _HTML = """
           <thead><tr>
             <th scope="col">#</th>
             <th scope="col">Word</th>
-            <th scope="col" title="Left edge of the word's box, in pixels">X</th>
-            <th scope="col" title="Top edge of the word's box, in pixels">Y</th>
-            <th scope="col" title="Fixations on this word">Fix.</th>
-            <th scope="col" title="Total time of the fixations on this word, in milliseconds">ms</th>
+            <th scope="col" title="Left edge of the word's box, in pixels from the left of the canvas">Left</th>
+            <th scope="col" title="Top edge of the word's box, in pixels from the top of the canvas">Top</th>
+            <th scope="col" title="Right edge of the word's box, in pixels from the left of the canvas">Right</th>
+            <th scope="col" title="Bottom edge of the word's box, in pixels from the top of the canvas">Bottom</th>
+            <th scope="col" title="How many fixations are on this word">Number of fixations</th>
+            <th scope="col" title="All the fixations on this word together, in milliseconds">Total fixation duration (ms)</th>
           </tr></thead><tbody></tbody>
         </table>
         <p class="no-words">Type a text above to add words.</p>
       </div>
     </div>
-    <button type="button" class="reset-words" hidden>Put the words back in their lines</button>
+    <div class="fixations-tools">
+      <button type="button" data-edit="one_per_word" title="Replace the path with a 220 ms fixation at the center of each word. Undo brings your path back."></button>
+      <button type="button" data-edit="clear" title="Remove every fixation and keep the text. Undo brings them back.">Clear fixations</button>
+    </div>
+    <div class="words-tools">
+      <button type="button" data-edit="reset_words" title="Give every word its own place and size again. Your fixations stay where they are.">Reset word boxes</button>
+    </div>
   </div></div>
   <div class="canvas">
     <div class="board">
@@ -96,10 +108,7 @@ _HTML = """
         <span>Hold until you see the duration, then drag right for longer or left for shorter.</span>
       </div>
     </div>
-    <div class="tips" id="authoring-hint">
-      <span class="hint"></span>
-      <span class="shortcuts"></span>
-    </div>
+    <p class="hint" id="authoring-hint"></p>
   </div>
 </div>
 </div>
@@ -126,46 +135,53 @@ button[aria-pressed=true] {background:color-mix(in srgb,var(--accent) 14%,var(--
   font-weight:600;z-index:1}
 button:focus-visible {z-index:2;position:relative;outline:2px solid var(--accent);outline-offset:2px}
 button:disabled {opacity:.55;cursor:default}
-.tips {margin-top:.4rem;font-size:.92rem;display:flex;flex-wrap:wrap;gap:.2rem 1rem}
-.shortcuts {color:color-mix(in srgb,currentColor 78%,transparent);margin-inline-start:auto}
-.work {display:flex;gap:.8rem;margin-top:.6rem}
+.hint {margin:.5rem 0 0;min-height:var(--under);font-size:.88rem;line-height:1.45;
+  color:color-mix(in srgb,currentColor 78%,transparent)}
+/* What is under the canvas and under the tables is equally tall, so that both
+   end at the same height. */
+.work {--under:2.6rem;display:flex;gap:.8rem;margin-top:.6rem}
 .canvas {flex:1;min-width:0}
-.panel {position:relative;flex:0 0 25rem}
+.panel {position:relative;flex:0 0 27.5rem}
 /* As tall as the canvas, so that nothing under them moves with the rows. */
-.tables {position:absolute;inset:0 0 1.9rem;display:flex;flex-direction:column;align-items:flex-start}
+.tables {position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start}
 .tables>* {box-sizing:border-box;max-width:100%}
 .panel-toggle {display:flex;align-items:center;padding:.25rem .55rem}
 .tabs {display:flex;gap:.3rem;width:100%;flex:none;border-bottom:1px solid var(--line)}
 .tabs button {border:0;border-bottom:2px solid transparent;border-radius:.45rem .45rem 0 0;font-size:.9rem}
 .tabs button[aria-selected=true] {border-bottom-color:var(--accent);font-weight:600;color:var(--accent)}
-.rows {position:relative;overflow:auto;width:100%;border:1px solid var(--line);
+.rows {position:relative;flex:1 1 0;min-height:0;overflow:auto;width:100%;border:1px solid var(--line);
   border-top:0;border-radius:0 0 .45rem .45rem}
 .rows p {margin:0;padding:.8rem;font-size:.9rem}
 table {border-collapse:collapse;width:100%;table-layout:fixed;font-size:.88rem;font-variant-numeric:tabular-nums}
-th {position:sticky;top:0;z-index:1;text-align:right;font-weight:600;padding:.4rem .3rem;
-  background:var(--st-secondary-background-color,#f4f6fa)}
-th:nth-child(2) {text-align:left;width:30%}
-th:first-child {width:2.9rem}
+th {position:sticky;top:0;z-index:1;text-align:right;vertical-align:bottom;font-weight:600;
+  line-height:1.2;padding:.4rem .3rem;background:var(--st-secondary-background-color,#f4f6fa)}
+th:nth-child(2) {text-align:left}
+.fixation-table th:first-child {width:2.9rem}
+.fixation-table th:nth-child(2) {width:34%}
 .fixation-table th:last-child {width:2rem;padding:0}
+.word-table th {font-size:.82rem;padding-inline:.2rem}
+.word-table th:nth-child(n+3) {padding-right:.3rem}
+.word-table th:first-child {width:1.6rem}
+.word-table th:nth-child(2) {width:17%}
+.word-table th:nth-child(7),.word-table th:nth-child(8) {width:4rem}
 td {padding:0;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
 td.number {text-align:right;padding:0 .3rem}
 td.word {padding:0 .3rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tbody tr {height:2.05rem;cursor:pointer}
 tbody tr:hover {background:color-mix(in srgb,var(--accent) 6%,transparent)}
 tbody tr[aria-selected=true] {background:color-mix(in srgb,var(--accent) 16%,transparent)}
-td input,td select {font:inherit;color:inherit;background:transparent;border:1px solid transparent;
+td input {font:inherit;color:inherit;background:transparent;border:1px solid transparent;
   border-radius:.3rem;box-sizing:border-box;width:100%;height:1.9rem;padding:0 .25rem}
 td input {text-align:right;appearance:textfield;-moz-appearance:textfield}
 td input::-webkit-inner-spin-button,td input::-webkit-outer-spin-button {appearance:none;margin:0}
-td select {text-overflow:ellipsis;cursor:pointer}
-td select option {color:var(--st-text-color);background:var(--st-background-color)}
-td input:hover,td select:hover {border-color:var(--line)}
-td input:focus,td select:focus {outline:2px solid var(--accent);outline-offset:-1px;
+td input:hover {border-color:var(--line)}
+td input:focus {outline:2px solid var(--accent);outline-offset:-1px;
   background:var(--st-background-color)}
 td input:invalid {outline-color:#b42318}
 .remove {min-height:0;width:1.6rem;height:1.6rem;padding:0;border-color:transparent;background:transparent;opacity:.6}
 .remove:hover,.remove:focus-visible {opacity:1}
-.reset-words {margin-top:.5rem;flex:none;font-size:.88rem}
+.fixations-tools,.words-tools {display:flex;gap:.4rem;margin-top:.5rem;min-height:var(--under);
+  flex:none;align-items:flex-start;font-size:.88rem}
 .spoken {position:absolute;right:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .board {position:relative}
 .viewport {overflow:auto;max-height:55vh;background:white;border:1px solid #adb5bd;border-radius:.55rem}
@@ -189,6 +205,12 @@ td input:invalid {outline-color:#b42318}
 .duration-popover span:last-child::after {content:' →'}
 .duration-popover.vertical span:first-child::before {content:'↓ '}
 .duration-popover.vertical span:last-child::after {content:' ↑'}
+.handle {fill:white;stroke:#00645f;stroke-width:2.5;touch-action:none}
+.handle:hover {fill:#dceeff}
+.handle.duration {stroke:#9e470b;cursor:ew-resize}
+.handle.falling {cursor:nwse-resize}
+.handle.rising {cursor:nesw-resize}
+.replaying .handle {display:none}
 .word-box {fill:#f7f9fc;stroke:#bbc9da}
 .hide-boxes .word-box {fill:transparent;stroke:none}
 .hide-saccades .path,.hide-numbers .order {display:none}
@@ -205,10 +227,10 @@ td input:invalid {outline-color:#b42318}
 .fixation:focus-visible {stroke:#101722;stroke-width:4}
 .order {fill:white;font:bold calc(13px * var(--letter-scale)) sans-serif;dominant-baseline:middle;text-anchor:middle;pointer-events:none}
 @media (max-width: 900px) {
-  .work {flex-direction:column;align-items:stretch}
+  .work {--under:0;flex-direction:column;align-items:stretch}
   .panel {flex-basis:auto}
   .tables {position:static}
-  .rows {max-height:30vh}
+  .rows {flex:none;max-height:30vh}
 }
 @media (max-width: 650px) {
   .zoom {margin-inline-start:0}
@@ -261,10 +283,11 @@ def render_authoring_canvas(
     *,
     canvas_width: int,
     canvas_height: int,
-    moved_words: bool,
+    margin: int,
+    placed_words: bool,
     document: int,
-    revision: int,
     applied: int,
+    history: tuple[int, int],
     right_to_left: bool,
     letter_scale: float,
     on_edits: Callable[[object], None],
@@ -272,8 +295,8 @@ def render_authoring_canvas(
     """Draw the canvas and its tables; ``on_edits`` gets what is edited there.
 
     ``document`` names the drawing, and an edit numbered up to ``applied`` is
-    already in ``events`` and ``words``. ``revision`` names the draft the page
-    around the canvas was drawn from. ``letter_scale``
+    already in ``events`` and ``words``. ``history`` counts the steps there are to
+    undo and to redo. ``letter_scale``
     (`authoring.letter_scale`) sizes the labels and markers to the drawing's
     letters.
     """
@@ -290,8 +313,11 @@ def render_authoring_canvas(
                 rows.sort_values("order_in_trial", kind="stable"),
                 ("fixation_id", "order_in_trial", "word_id"),
             ),
-            "moved_words": moved_words,
+            "placed_words": placed_words,
             "default_duration_ms": DEFAULT_DURATION_MS,
+            "min_word_size": MIN_WORD_SIZE,
+            "min_canvas_height": MIN_CANVAS_HEIGHT,
+            "margin": margin,
             "marker_size": {
                 "duration": DEFAULT_MARKER_DURATION_RANGE,
                 "diameter": [letter_scale * size for size in _DIAMETERS],
@@ -300,8 +326,8 @@ def render_authoring_canvas(
             "right_to_left": right_to_left,
             "letter_scale": letter_scale,
             "document": document,
-            "revision": revision,
             "applied": applied,
+            "history": history,
             "canvas_width": canvas_width,
             "canvas_height": canvas_height,
         },

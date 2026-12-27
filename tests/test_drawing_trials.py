@@ -12,6 +12,7 @@ from tests.test_authoring_drafts import (
     _button,
     _custom_draft,
     authoring_app,
+    on_canvas,
     send_edits,
 )
 
@@ -50,6 +51,13 @@ def _drawing(at):
     return at.session_state[BOOKS][at.session_state["data_source_choice"]]
 
 
+def _undo_steps(at):
+    undo, _ = at.session_state["_author_history"][
+        at.session_state["data_source_choice"]
+    ]
+    return len(undo)
+
+
 def _detail(at, label, value):
     widget_named(at.text_input, label).set_value(value).run()
     assert not at.exception
@@ -58,22 +66,22 @@ def _detail(at, label, value):
 def test_a_switch_commits_the_outgoing_rows_and_keeps_undo_with_their_trial():
     at = _custom_draft()
     _add(at, "Copy passage and fixations")
-    assert _button(at, "Undo").disabled
+    assert _undo_steps(at) == 0
     # An edit can arrive with the click that switches the trial.
     send_edits(at, {"type": "update", "fixation_id": 1, "duration_ms": 345})
     _switch(at, 0)
     assert _drawing(at).current.events.iloc[0]["duration_ms"] == 987
-    _click(at, "Clear fixations")
+    on_canvas(at, "clear")
     _switch(at, 1)
     assert _drawing(at).current.events.iloc[0]["duration_ms"] == 345
-    _click(at, "Undo")
+    on_canvas(at, "undo")
     assert _drawing(at).current.events.iloc[0]["duration_ms"] == 987
     _switch(at, 0)
     assert _drawing(at).current.events.empty
-    _click(at, "Undo")
+    on_canvas(at, "undo")
     assert len(_drawing(at).current.events) == 2
     _switch(at, 1)
-    _click(at, "Redo")
+    on_canvas(at, "redo")
     assert _drawing(at).current.events.iloc[0]["duration_ms"] == 345
 
 
@@ -83,7 +91,7 @@ def test_a_shared_passage_splits_only_when_its_text_changes():
     first, other = _drawing(at).trials
     assert first.text_id == other.text_id and first.trial_id != other.trial_id
     assert other.events.empty
-    _click(at, "Add one fixation per word")
+    on_canvas(at, "one_per_word")
     at.text_area(key=editor_key(at, "author_text")).set_value("A new sentence.")
     _switch(at, 0)
     first, other = _drawing(at).trials
@@ -91,19 +99,19 @@ def test_a_shared_passage_splits_only_when_its_text_changes():
     assert other.text_id != first.text_id
     _switch(at, 1)
     assert widget_named(at.text_input, "Text ID").value == other.text_id
-    _click(at, "Undo")
+    on_canvas(at, "undo")
     assert _drawing(at).current.text_id == first.text_id
     assert widget_named(at.text_input, "Text ID").value == first.text_id
 
 
 def test_a_new_passage_starts_with_its_words_in_their_lines():
     at = _custom_draft()
-    send_edits(at, {"type": "move_word", "word_id": 2, "x": 400, "y": 300})
-    at.run()
+    box = {"x": 400, "y": 300, "width": 90, "height": 50}
+    on_canvas(at, {"type": "place_word", "word_id": 2, **box})
     _add(at, "New passage", "Another text.")
     first, new = _drawing(at).trials
-    assert "word_positions" in first.layout
-    assert "word_positions" not in new.layout
+    assert "word_boxes" in first.layout
+    assert "word_boxes" not in new.layout
 
 
 def test_a_trials_details_are_edited_beside_its_text():
@@ -137,7 +145,7 @@ def test_an_empty_trial_blocks_dataset_save_even_after_switching_away():
     assert _button(at, "Save dataset").disabled
     assert not widget_named(at.download_button, "Download draft (JSON)").disabled
     _switch(at, 1)
-    _click(at, "Add one fixation per word")
+    on_canvas(at, "one_per_word")
     assert not _button(at, "Save dataset").disabled
 
 
@@ -151,7 +159,7 @@ def test_loading_a_multitrial_draft_waits_before_replacing_current_work():
     assert not at.exception and len(_drawing(at).trials) == 1
     _click(at, "Replace drawing")
     assert len(_drawing(at).trials) == 2
-    assert _button(at, "Undo").disabled
+    assert _undo_steps(at) == 0
     _switch(at, 1)
     assert _drawing(at).current.text == "Different passage."
     assert _drawing(at).current.events.empty
@@ -206,7 +214,7 @@ def test_hand_drawn_sample_code_selects_the_active_trial_in_the_full_draft():
 def _save_and_reopen():
     at = _custom_draft()
     _add(at, "New passage", "Look again.")
-    _click(at, "Add one fixation per word")
+    on_canvas(at, "one_per_word")
     widget_named(at.text_input, "Dataset name").set_value("Practice readings")
     _click(at, "Save dataset")
     name = at.session_state["_pending_source_choice"]
@@ -267,7 +275,7 @@ def test_an_independent_passage_keeps_its_id_even_when_the_text_matches():
     first, second = _drawing(editor).trials
     editor.text_area(key=editor_key(editor, "author_text")).set_value(first.text).run()
     assert _drawing(editor).current.text_id == second.text_id
-    _click(editor, "Undo")
+    on_canvas(editor, "undo")
     _click(editor, "Save changes")
     saved = parse_trials(editor.session_state["_datasets"][name]["authoring"])[1]
     assert saved.text == second.text and saved.text_id == second.text_id

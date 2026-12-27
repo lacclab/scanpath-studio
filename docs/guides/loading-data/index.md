@@ -62,13 +62,15 @@ already placed.
 - To set the duration as you draw, hold on a word or an empty spot until
   **220 ms** appears. Drag right or up to lengthen the fixation, left or down
   to shorten it. Release to place the marker where you first pressed.
+- To change the duration of a fixation you've placed, select its marker and drag
+  the small handle beside it, right for longer or left for shorter.
 - Drag a marker to move its fixation, in either mode. On a touch screen, choose
   **Select & move** first. Press Escape to cancel a drag or **Undo** to reverse
   it after release.
-- To move a word, choose **Select & move** and drag it. The fixations stay where
-  they are. **Put the words back in their lines**, under the tables, undoes all
-  such moves. A longer passage moves the words after it, but not the ones you
-  placed yourself.
+- To move a word, choose **Select & move** and drag it. To resize its box, click
+  it and drag a corner. The fixations stay where they are. **Reset word boxes**,
+  under the **Words** table, gives every word its first place and size back. A
+  longer passage moves the words after it, but not the ones you placed yourself.
 - **Add one fixation per word** places a 220 ms fixation at the center of
   every word. When you already have a path, **Reset to one fixation per word**
   replaces it. **Clear fixations** removes the path and keeps the passage.
@@ -80,13 +82,14 @@ change it. The button at the left of the toolbar hides them.
 - **Fixations** lists each fixation's place in the reading order, word, position
   and duration. A new number in **#** moves the fixation there. Selecting a
   marker selects its row, and the other way round.
-- **Words** lists each word's position, how often it was fixated and for how long
-  in total. Select a row to highlight the word and its fixations on the canvas.
+- **Words** lists the edges of each word's box, its number of fixations and its
+  total fixation duration. A new edge resizes the box. Select a row to highlight the word and its fixations on the canvas.
 
 A fixation counts towards the word it lies on, so its **Word** changes when you
 move it. If it belongs to another word, for example because it landed just next
-to it, choose that word in the table. The choice holds until you move the
-fixation again.
+to it, select the fixation, right-click that word and choose
+**Assign fixation … to this word**.
+The choice holds until you move the fixation again.
 
 Right-click a fixation to edit its duration, copy its values, replay from
 that visit or delete it. Right-click a word to add a visit or assign the
@@ -122,7 +125,7 @@ To continue on another computer, choose
 **Download draft (JSON)** in the editor or download the draft from **Share**.
 Open the file under **Load a saved draft**. The file keeps all trials,
 including unfinished ones. Studio still opens older drawings. Drafts with
-multiple trials, custom trial details or words you moved need a version that
+multiple trials, custom trial details or words you moved or resized need a version that
 supports them.
 
 ## What your data needs

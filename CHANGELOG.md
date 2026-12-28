@@ -8,6 +8,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 `scripts/changelog_fragments.py release` writes them in here.
 
+## [0.55.1] - 2026-12-28
+<!-- change-counts {"Added": 3} -->
+
+### Feature highlights
+
+**Every text or participant on one chart.** Under Corpus Analysis → **Texts** or **Participants**, set **Show** to **All texts** or **All participants** to see the whole corpus side by side, from the lowest value to the highest.
+
+![Total fixation duration for all 18 texts of the sample data side by side, from the lowest mean to the highest, most with a line for the range across participants](https://raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/.github/release-highlights/every-text.png)
+
+**The words of all texts together.** In a text's word profile, choose Chart settings → View → **Measure vs feature** and set **Words of** to **All texts**. Set Chart settings → **Line** to **Mean** to draw the mean along the feature.
+
+![Total fixation duration against GPT-2 surprisal for 1,893 words from 18 texts, with a line of means that rises with surprisal and then levels off](https://raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/.github/release-highlights/words-of-all-texts.png)
+
+**Bars for two groups.** Under **Groups**, set Chart settings → Chart to **Bars** to compare two means with SEM or SD error bars.
+
+![Two bars for the mean total fixation duration of the advanced and elementary texts, with error bars of one SEM across participants](https://raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/.github/release-highlights/group-bars.png)
+
+### Added
+- Texts, Participants and Text characteristics in Corpus Analysis can show every text or participant side by side, from the lowest value to the highest, with **Show** (`corpus --kind ranked`, `plot_corpus_figure(kind="ranked")`). ([#1117](https://github.com/lacclab/scanpath-studio/issues/1117))
+- Measure vs feature can plot the words of all texts together, draw the mean along the feature instead of a straight trend, and spread the overlapping dots of a whole-number feature sideways (`--feature-line`, `--feature-jitter`). Version 0.55.0 and earlier can't redraw recipes saved from Measure vs feature with a numeric feature, from an all-texts or all-participants chart, or from the group bars. ([#1117](https://github.com/lacclab/scanpath-studio/issues/1117))
+- Group means & difference can draw bars with SEM or SD error bars, has a Chart layout panel, and its CSV gained `sd` and `sem` columns (`corpus --kind means`, `plot_corpus_figure(kind="means")`). ([#1117](https://github.com/lacclab/scanpath-studio/issues/1117))
+
 ## [0.55.0] - 2026-12-28
 <!-- change-counts {"Added": 8, "Changed": 13, "Removed": 1, "Fixed": 11} -->
 

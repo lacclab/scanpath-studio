@@ -2,7 +2,18 @@
 
 ## In development
 
-There are no unreleased changes listed.
+### Added
+
+- The desktop app includes the license texts of the libraries inside it, in its `licenses` folder.
+
+### Changed
+
+- The README, the documentation's About page and Help → About & citation → Citation ask you to acknowledge Scanpath Studio in any resulting publication.
+- Scanpath Studio is now licensed under the GNU General Public License, version 3 (GPL-3.0-only), instead of MIT. Its own code in the files you export, HTML replays included, can be shared under any terms. Version 0.54.0 and earlier stay available under MIT.
+
+### Fixed
+
+- The Slice line-assignment method is credited to its paper, Glandorf & Schroeder (2021).
 
 ## Release v0.55.0
 

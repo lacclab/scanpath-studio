@@ -6,7 +6,9 @@ Developed by [Omer Shubi](https://omershubi.github.io/), [Maya Grossman](https:/
 
 ## Cite Scanpath Studio
 
-Cite the software using its [Zenodo DOI](https://doi.org/10.5281/zenodo.22933884). In the app, **Help** → **About & citation** → **Citation** gives the APA reference and a copyable BibTeX entry. Use `scanpath-studio cite` in a terminal or cite in Python to get the citation. Both also offer RIS and CSL-JSON formats.
+If you use Scanpath Studio in your research, we ask that you acknowledge it in any resulting publication by citing its [Zenodo DOI](https://doi.org/10.5281/zenodo.22933884). This is a request, not a condition of the [license](#license).
+
+In the app, **Help** → **About & citation** → **Citation** gives the APA reference and a copyable BibTeX entry. Use `scanpath-studio cite` in a terminal or cite in Python to get the citation. Both also offer RIS and CSL-JSON formats.
 
 Show BibTeX and APA
 
@@ -26,11 +28,15 @@ Show BibTeX and APA
   version = {0.55.0},
   doi     = {10.5281/zenodo.22933884},
   url     = {https://doi.org/10.5281/zenodo.22933884},
-  license = {MIT},
+  license = {GPL-3.0-only},
 }
 ```
 
 Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.55.0) [Computer software]. https://doi.org/10.5281/zenodo.22933884
+
+## License
+
+Scanpath Studio is free software under the [GNU General Public License v3](https://github.com/lacclab/scanpath-studio/blob/main/LICENSE). Files you export can be [shared under any terms](https://github.com/lacclab/scanpath-studio/blob/main/NOTICE); data, texts and images from others keep their own licenses.
 
 ## Sample data
 

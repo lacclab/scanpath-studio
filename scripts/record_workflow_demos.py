@@ -589,6 +589,9 @@ def export_bundle(d: Demo) -> None:
     d.scroll_to(bundle, top=90)
     d.click(bundle, "Export bundle")
     d.pause(0.6)
+    # The passages alone: every screen of every trial takes minutes to build.
+    d.choose("Screens", "Paragraph", "Paragraph screens")
+    page.keyboard.press("Escape")
     d.click(
         page.locator('[class*="st-key-_bulk_export_figfmts_"] button').filter(
             has_text="PNG"
@@ -606,7 +609,7 @@ def export_bundle(d: Demo) -> None:
         d.settle(quiet=0.8)
     d.download(_button(page, "Download bundle"), "Download zip")
     d.pause(1.6)
-    d.finish("36 trials, every figure and table, in one zip")
+    d.finish("36 readings, with figures and tables, in one zip")
 
 
 @workflow("add-your-data", "Bring your own EyeLink reports")

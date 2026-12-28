@@ -836,6 +836,10 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     starts whenever the center jumps by more than ``tol_frac`` of the median
     word height. Lines are numbered top-to-bottom starting at 0.
 
+    A word broken across two lines can have one box over both. Its center lies
+    between them and would join them into one line, so it is left out of the
+    clustering and put on the first line its box covers.
+
     Returns an int Series aligned to ``words.index`` (empty when ``words`` is
     empty). The figures' line guides, colour-by-line and highlight outlines all
     group words with it.
@@ -846,11 +850,30 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     typical_h = float(heights.median()) if heights.notna().any() else 1.0
     typical_h = typical_h if typical_h > 0 else 1.0
     y_center = pd.to_numeric(words["y"], errors="coerce") + heights.fillna(0) / 2.0
-    order = y_center.reset_index(drop=True).sort_values(kind="stable")
-    line_of_sorted = (
-        (order.diff().fillna(0) > typical_h * tol_frac).cumsum().astype(int)
-    )
-    return line_of_sorted.sort_index().set_axis(words.index)
+    center = y_center.reset_index(drop=True)
+    height = heights.reset_index(drop=True)
+    tolerance = typical_h * tol_frac
+    tall = height > 1.5 * typical_h
+    # Each broken word, and a word on the first line its box covers.
+    broken: dict[int, int] = {}
+    for row in np.flatnonzero(tall):
+        reach = height[row] / 2.0
+        covered = center[
+            ~tall & center.between(center[row] - reach, center[row] + reach)
+        ]
+        if covered.max() - covered.min() > tolerance:
+            broken[int(row)] = covered.sort_values().index[0]
+    lines = _split_at_gaps(center.drop(list(broken)), tolerance)
+    for row, neighbor in broken.items():
+        lines[row] = lines[neighbor]
+    return lines.sort_index().set_axis(words.index)
+
+
+def _split_at_gaps(centers: pd.Series, tolerance: float) -> pd.Series:
+    """A 0-based line id per center: a new line starts at each gap over
+    ``tolerance`` between neighboring centers."""
+    order = centers.sort_values(kind="stable")
+    return (order.diff().fillna(0) > tolerance).cumsum().astype(int).sort_index()
 
 
 def _groupwise(

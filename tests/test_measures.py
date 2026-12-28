@@ -10,6 +10,7 @@ from scanpath_studio.analysis.measures import (
     assign_fixation_lines,
     assign_fixations_to_words,
     classify_saccades,
+    cluster_word_lines,
     compute_per_word_measures,
     enrich_fixations,
 )
@@ -108,6 +109,24 @@ class TestAssignFixationsToWords:
         fix = _make_fixations([(140, 70, 200, 0)]).assign(screen_id="s1")
         with pytest.raises(ValueError, match="^Screen ID is set in only one table"):
             assign_fixations_to_words(fix, four_word_layout, overwrite=True)
+
+
+class TestClusterWordLines:
+    @staticmethod
+    def _words(*boxes: tuple[float, float]) -> pd.DataFrame:
+        return pd.DataFrame(boxes, columns=["y", "height"]).rename(lambda i: f"w{i}")
+
+    def test_a_word_broken_across_two_lines_does_not_join_them(self):
+        # The layout of PoTeC's text b3: the third box covers lines 2 and 3.
+        words = self._words((21, 78), (99, 82), (99, 164), (181, 82), (263, 82))
+        lines = cluster_word_lines(words)
+        assert lines.tolist() == [0, 1, 1, 2, 3]
+        assert list(lines.index) == list(words.index)
+
+    def test_a_tall_word_on_one_line_stays_on_it(self):
+        # A taller word on the first line, and a title in a larger font.
+        words = self._words((0, 90), (105, 40), (90, 70), (105, 40), (205, 40))
+        assert cluster_word_lines(words).tolist() == [0, 1, 1, 1, 2]
 
 
 class TestAssignFixationLines:

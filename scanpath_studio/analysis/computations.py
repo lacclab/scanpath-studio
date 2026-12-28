@@ -463,7 +463,8 @@ REGISTER: tuple[Computation, ...] = (
         formula=(
             "Word boxes are sorted by `y` and split wherever the gap between "
             "consecutive centers exceeds `tol_frac` (0.5) of the median box "
-            "height. Exists because `line_idx` is a constant in many IA exports."
+            "height. A word broken across lines, with one box over both, is on "
+            "the first. Exists because `line_idx` is a constant in many IA exports."
         ),
         code="scanpath_studio/analysis/measures.py:cluster_word_lines",
         output="Line index per word",

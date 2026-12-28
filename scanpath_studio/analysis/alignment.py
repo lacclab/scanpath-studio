@@ -11,8 +11,7 @@ The reference implementations live in the companion repository
 ``https://github.com/jwcarr/drift`` (``algorithms.py``), released under
 **CC BY 4.0**. They are adapted/modified here (returning *line assignments*
 rather than mutating coordinates, plus DataFrame plumbing for this app); see
-:data:`NOTICE`. We reimplement natively rather than depend on ``eyekit``, which
-is GPL-3.0 and incompatible with this MIT-licensed, PyPI-distributed project.
+:data:`NOTICE`.
 
 Each fixation in a trial is assigned the index of the text line it most likely
 belongs to. The module ships the ten methods surveyed by Carr et al. (2021), a
@@ -52,13 +51,13 @@ METHOD_CITATIONS = {
     "split": "Carr et al. (2021), split",
     "stretch": "Carr et al. (2021), stretch",
     "warp": "Carr et al. (2021), warp",
-    "slice": "Schroeder (2022), run-based Slice line assignment",
+    "slice": "Glandorf & Schroeder (2021), run-based Slice line assignment",
     "consensus": "Carr et al. (2021), wisdom-of-the-crowd vote",
 }
 
 #: What each algorithm is called where a user picks or reads it: the published
-#: name (Carr et al., 2021; Schroeder, 2022), then what it does in a few words,
-#: since the bare names ("Warp", "Merge") say nothing about the method.
+#: name (Carr et al., 2021; Glandorf & Schroeder, 2021), then what it does in a
+#: few words, since the bare names ("Warp", "Merge") say nothing about the method.
 METHOD_LABELS = {
     "attach": "Attach (nearest line)",
     "chain": "Chain (groups nearby fixations)",
@@ -116,7 +115,8 @@ def _dynamic_time_warping(
 
     Returns ``(path, cost)`` where ``path[i]`` lists the indices of
     ``sequence2`` aligned to ``sequence1[i]`` and ``cost`` is the accumulated
-    cost matrix (total cost is ``cost[-1, -1]``). Ported from ``jwcarr/drift``.
+    cost matrix (total cost is ``cost[-1, -1]``). Ported from ``jwcarr/drift``,
+    which adapts it from ``talcs/simpledtw`` (MIT; its notice is in ``NOTICE``).
     """
     n1 = len(sequence1)
     n2 = len(sequence2)

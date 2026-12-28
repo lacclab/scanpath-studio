@@ -1,1 +1,0 @@
-A Words table can say where the middle of each word's letters was, in a `stimulus_center_px` column, and the word is drawn there; OneStop declares it, so its exported Words tables have the column too.

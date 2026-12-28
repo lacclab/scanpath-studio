@@ -1,1 +1,0 @@
-A Words table can say how high on the screen each line of text stood, in a `stimulus_baseline_px` column, and the text is drawn there; OneStop declares it, so its exported Words tables have the column too.

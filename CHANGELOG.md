@@ -9,7 +9,7 @@ Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 `scripts/changelog_fragments.py release` writes them in here.
 
 ## [0.55.0] - 2026-12-28
-<!-- change-counts {"Added": 7, "Changed": 11, "Removed": 1, "Fixed": 10} -->
+<!-- change-counts {"Added": 8, "Changed": 13, "Removed": 1, "Fixed": 11} -->
 
 ### Feature highlights
 
@@ -29,7 +29,10 @@ Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 
 **Before you update your scripts.** Many Python options and functions and some output columns have clearer names, such as `show_word_boxes` for `show_words`. Python scripts, and any script that reads those columns, need the new names, listed under Changed below. Imports of inner modules need their new place, and a `width` or `height` given to `save_figure` or `render` now sets the image's exact size. Links, settings files and the renamed command-line flags still work with the old names. The built-in Example study is gone, with its `--example` flags; the sample data takes its place.
 
+**A new license.** Scanpath Studio is now under the GNU General Public License, version 3 (GPL-3.0-only). Version 0.54.0 and earlier stay available under MIT. The app's own code inside the files you export, such as HTML replays, can be shared under any terms. If you use the app in your research, we ask that you acknowledge it in any resulting publication; Help → About & citation has the citation.
+
 ### Added
+- The desktop app includes the license texts of the libraries inside it, in its `licenses` folder. ([#1073](https://github.com/lacclab/scanpath-studio/issues/1073))
 - A Words table can say how high on the screen each line of text stood, in a `stimulus_baseline_px` column, and the text is drawn there; OneStop declares it, so its exported Words tables have the column too. ([#1098](https://github.com/lacclab/scanpath-studio/issues/1098))
 - Record the text and background colors of the stimulus with a dataset, under Recording setup → Colors when you add or edit it, and its figures open in them. The form also says when to use stimulus images instead. ([#1099](https://github.com/lacclab/scanpath-studio/issues/1099))
 - The sample data has a QA screen that shows each question together with its answers, as the reader met them, beside the separate Questions and Answers screens; a combined_screen column marks it in the tables, and Corpus Analysis and the dataset counts leave it out, since its fixations are on those two screens too. ([#1102](https://github.com/lacclab/scanpath-studio/issues/1102))
@@ -39,6 +42,8 @@ Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 - Download Python and command-line scripts with the data to redraw any Corpus Analysis chart, including per-trial trends. ([#1110](https://github.com/lacclab/scanpath-studio/issues/1110))
 
 ### Changed
+- Scanpath Studio is now licensed under the GNU General Public License, version 3 (GPL-3.0-only), instead of MIT. Its own code in the files you export, HTML replays included, can be shared under any terms. Version 0.54.0 and earlier stay available under MIT. ([#1073](https://github.com/lacclab/scanpath-studio/issues/1073))
+- The README, the documentation's About page and Help → About & citation → Citation ask you to acknowledge Scanpath Studio in any resulting publication. ([#1073](https://github.com/lacclab/scanpath-studio/issues/1073))
 - An app served online now counts a zip by its unzipped size: past the server's upload limit it is refused with a message instead of crashing the app, and past 25 MB it asks before loading. ([#1092](https://github.com/lacclab/scanpath-studio/issues/1092))
 - The Python package's code is now sorted into folders. `import scanpath_studio as sps` and the command line work as before, but a script that imports an inner module needs the new place in that line (`from scanpath_studio.figures.export import ExportOptions`, or simply `sps.ExportOptions`). That includes code copied earlier from Share → Code for the synthetic trial, or for a comparison with a dataset recorded on another screen: copy it again. The app no longer writes such imports. ([#1093](https://github.com/lacclab/scanpath-studio/issues/1093))
 - On a server with its own upload limit, such as the online demo, the limit now covers all the files of a dataset together instead of each file. ([#1094](https://github.com/lacclab/scanpath-studio/issues/1094))
@@ -55,6 +60,7 @@ Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 - The built-in Example study is gone: the online app opens the sample data and an installed copy opens with no dataset, a link that opens or compares with the Example study says it is no longer part of the app, settings files and annotations saved on it no longer find their dataset, and `load_example_data`, `load_example_raw_gaze`, `--example`, `--example-raw-gaze` and `--compare-example` no longer exist. ([#1101](https://github.com/lacclab/scanpath-studio/issues/1101))
 
 ### Fixed
+- The Slice line-assignment method is credited to its paper, Glandorf & Schroeder (2021). ([#1073](https://github.com/lacclab/scanpath-studio/issues/1073))
 - Near a blink (Filters & highlights) now catches the fixations beside a blink, not only the blink row itself, and works with a Data Viewer fixation report: its CURRENT_FIX_BLINK_AROUND column is recognized, and the import screen keeps blink columns unless you remove them. Excluding blink-adjacent fixations and the saccade table use the same rule, which keeps the two eyes apart, so their numbers can change for a table with blinks. ([#1096](https://github.com/lacclab/scanpath-studio/issues/1096))
 - OneStop's text, in the sample data and in the public dataset, is drawn at the height where the experiment showed it, instead of up to 8 px above. ([#1098](https://github.com/lacclab/scanpath-studio/issues/1098))
 - On a dark background, legends, axis labels, color bar labels and a replay's time are drawn in a light color, unless you chose a color for them. ([#1099](https://github.com/lacclab/scanpath-studio/issues/1099))

@@ -371,14 +371,17 @@ PARAM_DATASET = "dataset"
 PARAM_DATASET_DIGEST = "dataset_digest"
 PARAM_DATASET_ID = "dataset_id"
 
-# Corpus bookmarks store the section, summary unit, measure key, spread and
-# text characteristic.
+# Corpus bookmarks store the section, summary unit, measure key, spread, how
+# much of the ranking to show and the text characteristic.
 # `corpus_navigation` reads and writes them together when the visible
 # destination or its nested profile changes. The session measure holds its key.
 CORPUS_SUBTAB = "corpus_subtab"
 CORPUS_GROUP_BY = "corpus_group_by"
 CORPUS_MEASURE = "corpus_measure"
 CORPUS_SPREAD = "corpus_spread"
+#: How many texts or participants a summary draws: ``List`` (a page of the
+#: ranked list) or ``All`` (every one, side by side).
+CORPUS_SHOW = "corpus_show"
 #: The characteristic Texts → Text characteristics charts, by its key
 #: (`dataset_overview.text_characteristics`).
 CORPUS_CHARACTERISTIC = "corpus_characteristic"
@@ -388,6 +391,7 @@ URL_BOUND_WIDGET_KEYS = frozenset(
         CORPUS_GROUP_BY,
         CORPUS_MEASURE,
         CORPUS_SPREAD,
+        CORPUS_SHOW,
         CORPUS_CHARACTERISTIC,
     }
 )

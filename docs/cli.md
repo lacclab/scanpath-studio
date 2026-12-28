@@ -438,6 +438,21 @@ scanpath-studio corpus --input texts.csv --kind overview --overview-spread none 
   -o words.html
 ```
 
+`--kind ranked` draws the same table with every group side by side, from the
+lowest mean to the highest, instead of the 12 highest. `--row-label` says what the
+groups are. `--kind means` draws one bar per group, with an error bar as long as
+its `error` column to either side; `--spread-label SEM` says what that length is
+(SD unless you name it).
+
+```bash
+scanpath-studio corpus --input overview.csv --kind ranked --series-col reader \
+  --row-label Participants --measure-label "Total fixation duration (ms)" -o all.html
+```
+
+A `--kind feature` chart draws a straight trend line. `--feature-line mean` draws
+the mean of the words along the feature instead, and `--feature-jitter` spreads
+the dots of a whole-number feature sideways.
+
 The chart layout flags set what Corpus Analysis's **Chart layout** does: size,
 fonts, titles, ticks, axis ranges, legend and dot sizes. With `--recipe`, the
 command redraws the figure a recipe was saved beside from its CSV, and any

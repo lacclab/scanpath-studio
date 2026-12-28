@@ -252,7 +252,9 @@ def test_groups_opens_on_named_means_with_the_editor_and_chart_options_collapsed
         "Ele"
     ]
     settings = popovers["Chart settings"]
-    assert {s.key for s in settings.selectbox} == {editor_key(at, "cmp_view")}
+    assert {s.key for s in settings.selectbox} == {
+        editor_key(at, key) for key in ("cmp_view", "cmp21_chart", "cmp21_spread")
+    }
     assert [m.label for m in settings.metric] == ["Standardized difference"]
     means = {m.label: m.value for m in at.metric if m.label.endswith(" mean")}
     assert any("Adv" in name for name in means) and any("Ele" in name for name in means)

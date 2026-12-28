@@ -32,9 +32,9 @@ from scanpath_studio.dataio import data, datasets, sample_store
 from scanpath_studio.shared.constants import (
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
-    EXAMPLE_CHOICE,
     SYNTHETIC_CHOICE,
 )
+from tests import made_up_study
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 REPO = Path(__file__).resolve().parents[1]
@@ -469,14 +469,6 @@ def _text(at) -> str:
     return "\n".join(m.value for m in at.markdown)
 
 
-def _stored_upload() -> dict[str, pd.DataFrame]:
-    """A small stored dataset of the user's, read from the checkout's copy of
-    the sample data, which `absent` hides from the app only."""
-    words = pd.read_parquet(CHECKOUT_SAMPLE / "ia.parquet").head(40)
-    fixations = pd.read_parquet(CHECKOUT_SAMPLE / "fixations.parquet").head(40)
-    return {"words": words, "fixations": fixations}
-
-
 def _open_from_library(at, token: str) -> None:
     """Open ``token`` with its row's button in the Dataset library: the
     missing-sample panel shows no dataset picker."""
@@ -493,18 +485,18 @@ def _rows(at) -> pd.DataFrame:
     return pd.DataFrame(at.session_state[DATASET_TABLE_ROWS_KEY]).set_index("_token")
 
 
-def test_a_fresh_session_without_the_sample_data_opens_the_example_study(online):
-    """Without the sample data a first visit opens the example study at once,
+def test_without_the_sample_data_a_fresh_session_opens_your_dataset(online):
+    """Without the sample data a session opens the user's own dataset,
     downloading nothing, and Select dataset lists the sample data only once it
     is here; the Dataset library lists it all along."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
-    at.session_state["_datasets"] = {"My study": _stored_upload()}
+    at.session_state["_datasets"] = {"My study": made_up_study.stored()}
     at.run()
     assert not at.exception, at.exception
     assert online == []
-    assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
+    assert at.session_state["data_source_choice"] == "My study"
     assert "isn't here yet" not in _text(at)
-    assert at.session_state["_data_source_entries"] == [EXAMPLE_CHOICE, "My study"]
+    assert at.session_state["_data_source_entries"] == ["My study"]
     assert DEMO_CHOICE in at.session_state["_dataset_library_entries"]
 
 
@@ -513,6 +505,7 @@ def test_a_link_to_the_sample_data_offers_it_before_it_is_here(online, absent):
     lists it while it is open and the panel offers the download. Once
     downloaded, the picker keeps it after another dataset is opened."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.session_state["_datasets"] = {"My study": made_up_study.stored()}
     at.query_params["source"] = "demo"
     at.run()
     assert not at.exception, at.exception
@@ -528,10 +521,10 @@ def test_a_link_to_the_sample_data_offers_it_before_it_is_here(online, absent):
     assert sample_store.holds_sample(absent)
     assert "isn't here yet" not in _text(at)
     assert at.session_state["data_source_choice"] == DEMO_CHOICE
-    at.selectbox(key="data_source_picker").select(EXAMPLE_CHOICE).run()
+    at.selectbox(key="data_source_picker").select("My study").run()
     assert not at.exception, at.exception
-    assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
-    assert at.session_state["_data_source_entries"] == [EXAMPLE_CHOICE, DEMO_CHOICE]
+    assert at.session_state["data_source_choice"] == "My study"
+    assert at.session_state["_data_source_entries"] == [DEMO_CHOICE, "My study"]
 
 
 def test_the_sample_data_opened_from_the_library_offers_the_tour_once_here(online):
@@ -584,11 +577,12 @@ def test_without_the_sample_data_the_picker_drops_it_once_another_is_open(
     online,
 ):
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.session_state["_datasets"] = {"My study": made_up_study.stored()}
     at.query_params["source"] = "demo"
     at.run()
-    _open_from_library(at, EXAMPLE_CHOICE)
+    _open_from_library(at, "My study")
     assert not at.exception, at.exception
-    assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
+    assert at.session_state["data_source_choice"] == "My study"
     assert online == []
     assert DEMO_CHOICE not in at.session_state["_data_source_entries"]
     assert DEMO_CHOICE in at.session_state["_dataset_library_entries"]
@@ -810,11 +804,10 @@ def test_the_wheel_ships_the_small_examples_but_not_the_subset(tmp_path):
     assert not [n for n in names if "sample_data/images/" in n]
     assert "scanpath_studio/sample_data/mixed_script_words.csv" in names
     assert "scanpath_studio/sample_data/coauthor/README.md" in names
-    assert "scanpath_studio/sample_data/example_study/raw_gaze.parquet" in names
     assert "scanpath_studio/dataio/sample_store.py" in names
     (sdist,) = (tmp_path / "dist").glob("*.tar.gz")
     with tarfile.open(sdist) as archive:
         members = archive.getnames()
     subset = ("/sample_data/ia.parquet", "/sample_data/raw_gaze.parquet")
     assert not [m for m in members if m.endswith(subset)]
-    assert [m for m in members if m.endswith("/example_study/raw_gaze.parquet")]
+    assert [m for m in members if m.endswith("/sample_data/coauthor/README.md")]

@@ -23,7 +23,7 @@ from scanpath_studio.figures.animation_export import KALEIDO_LOCK, chromium_brow
 from scanpath_studio.figures.file_citation import stamp
 
 DATA = Path(__file__).resolve().parent / "static_views"
-INK, FRAME, MARK = "#111111", (0.71, 0.71, 0.71), (0.35, 0.35, 0.35)
+INK, FRAME = "#111111", (0.71, 0.71, 0.71)
 RAW = "#0072B2"
 MONO = "DejaVu Sans Mono"
 
@@ -31,20 +31,20 @@ MONO = "DejaVu Sans Mono"
 BAND, GAP, GUTTER, MARGIN, TITLE, ROW_GAP = 0.16, 0.04, 0.14, 0.01, 0.19, 0.1
 CHART_GAP = 0.06
 AVAILABLE = WIDTH - BAND - GAP - GUTTER - 2 * MARGIN
-#: The raw gaze and fixation rows give the whole text the wider column.
+#: The raw gaze row gives the text the wider column.
 WIDE = (AVAILABLE * 0.62, AVAILABLE * 0.38)
 HALF = (AVAILABLE / 2, AVAILABLE / 2)
 
-#: Screen px around the text, and above and below the outlined last line.
+#: Screen px around the text, and above it where saccades are drawn as arcs.
 SIDE, ABOVE, BELOW = 24, 54, 34
-PART_ABOVE, OUTLINE_BELOW = 36, 92
+ARC_ABOVE = 178
 
 ROWS = (("(a) Raw gaze", "ab"), ("(b) Fixations", "cd"), ("(c) Heatmaps", "ef"))
 TITLES = {
     "a": "Over the text",
     "b": "Position over time",
-    "c": "Whole text",
-    "d": "Part of the text (Illustration view)",
+    "c": "Recorded positions",
+    "d": "Illustration mode",
     "e": "Continuous",
     "f": "By word",
 }
@@ -75,27 +75,26 @@ class Trial(NamedTuple):
     raw_gaze: pd.DataFrame
 
 
-def _windows(words: pd.DataFrame) -> tuple[Window, Window]:
-    """The whole text, and its last line in a panel of the same height."""
+def _window(words: pd.DataFrame, above: float = ABOVE) -> Window:
+    """The whole text, with ``above`` px over its first line's word boxes."""
     right, bottom = words["x"] + words["width"], words["y"] + words["height"]
-    whole = Window(
+    return Window(
         words["x"].min() - SIDE,
         right.max() + SIDE,
-        words["y"].min() - ABOVE,
+        words["y"].min() - above,
         bottom.max() + BELOW,
     )
-    last = words["y"].eq(words["y"].max())
-    left, end = words.loc[last, "x"].min() - SIDE, right[last].max() + SIDE
-    top = words["y"].max() - PART_ABOVE
-    height = (end - left) * WIDE[0] * whole.shape / WIDE[1]
-    return whole, Window(left, end, top, top + height)
 
 
-def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any]:
+def _panel_options(whole: Window, arcs: Window, seconds: float) -> dict[str, Any]:
     """Each panel's plot settings, as the app spells them."""
     hidden = {
-        f"show_{layer}": False
-        for layer in ("fixations", "saccades", "raw_gaze", "heatmap", "order", "words")
+        "show_fixations": False,
+        "show_saccades": False,
+        "show_raw_gaze": False,
+        "show_heatmap": False,
+        "show_fixation_index": False,
+        "show_word_boxes": False,
     }
     view = {
         **hidden,
@@ -130,10 +129,11 @@ def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any
     }
     sequence = {
         **view,
+        **arcs.ranges(),
         "show_fixations": True,
         "show_saccades": True,
-        "show_order": True,
-        "order_font_size": 17,
+        "show_fixation_index": True,
+        "fixation_index_font_size": 20,
     }
     return {
         "a": {**view, **gaze, "raw_gaze_marker_size": 4.0},
@@ -150,18 +150,7 @@ def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any
             "y_tick_step": 100,
         },
         "c": sequence,
-        "d": {
-            **sequence,
-            **part.ranges(),
-            "fixation_snap_to_line": True,
-            "fixation_snap_position": -0.3,
-            "order_font_size": 27,
-            "marker_size_range": (10, 30),
-            "saccade_width": 3.0,
-            "saccade_render_mode": "Arc",
-            "show_saccade_arrows": True,
-            "saccade_arrow_size": 14.0,
-        },
+        "d": {**sequence, "illustration": True, "fixation_snap_position": -0.33},
         "e": {
             **view,
             "show_heatmap": True,
@@ -206,28 +195,20 @@ def _rect(x: float, y: float, width: float, height: float) -> pymupdf.Rect:
     return pymupdf.Rect(x * 72, y * 72, (x + width) * 72, (y + height) * 72)
 
 
-def _outline(panel: pymupdf.Rect, whole: Window, part: Window) -> pymupdf.Rect:
-    """The part's line in the whole-text panel, without the blank space below it."""
-    scale = panel.width / (whole.right - whole.left)
-    return pymupdf.Rect(
-        panel.x0 + (part.left + 8 - whole.left) * scale,
-        panel.y0 + (part.top - whole.top) * scale,
-        panel.x0 + (part.right - whole.left) * scale,
-        panel.y0 + (part.top + PART_ABOVE + OUTLINE_BELOW - whole.top) * scale,
-    )
-
-
 def main() -> None:
     trial = Trial(
         *(pd.read_csv(DATA / f"{name}.csv") for name in ("words", "fixations")),
         pd.read_csv(DATA / "raw_gaze.csv"),
     )
-    whole, part = _windows(trial.words)
+    whole, arcs = _window(trial.words), _window(trial.words, ARC_ABOVE)
     times = trial.raw_gaze["timestamp_ms"]
-    options = _panel_options(whole, part, (times.max() - times.min()) / 1000)
+    options = _panel_options(whole, arcs, (times.max() - times.min()) / 1000)
 
     regular, bold = (FontProperties(fname=str(face)) for face in _carlito())
-    rows = [(cols, cols[0] * whole.shape) for cols in (WIDE, WIDE, HALF)]
+    rows = [
+        (cols, cols[0] * window.shape)
+        for cols, window in ((WIDE, whole), (HALF, arcs), (HALF, whole))
+    ]
     height = sum(TITLE + h for _, h in rows) + 2 * ROW_GAP + 2 * MARGIN
     sheet = plt.figure(figsize=(WIDTH, height))
     places: list[tuple[str, pymupdf.Rect]] = []
@@ -281,10 +262,7 @@ def main() -> None:
                         box, source, 0, keep_proportion=not chart, overlay=False
                     )
                 if not chart:
-                    color = MARK if panel == "d" else FRAME
-                    page.draw_rect(box, color=color, width=0.5)
-                if panel == "c":
-                    page.draw_rect(_outline(box, whole, part), color=MARK, width=0.5)
+                    page.draw_rect(box, color=FRAME, width=0.5)
             data = doc.tobytes(garbage=4, deflate=True)
     out.write_bytes(stamp(data, "pdf"))
     print(f"Wrote {out}")

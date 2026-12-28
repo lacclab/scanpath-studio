@@ -27,28 +27,31 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 | `paper_figs.py` | `fig_scanpath`, `fig_comparison`, `fig_replay` | sample data (none) |
 | `paper_fig_architecture.py` | `fig1_architecture.pdf` | none |
 | `paper_fig_workflow.py` | `fig_scanpath_studio_workflow.pdf` (run with `uv run --with pymupdf --with matplotlib --with qtawesome`) | `figure1/` (written by `figure1_inputs.py`; see `figure1/README.md`) |
-| `paper_fig_corpus_features.py` | `fig_corpus_features.pdf` | four OneStop questions in `corpus_texts/` |
+| `paper_fig_overview.py` | `fig_overview.pdf`, and `fig_overview_preprocessing.pdf` with Preprocessing crossed out (run with `uv run --with pymupdf --with matplotlib --with qtawesome`; needs Figure 1's Carlito font, with Carlito Italic beside it) | the made-up readings in `overview/` (written with `--inputs`) and the OneStop questions in `corpus_texts/` |
+| `paper_fig_corpus_features.py` | `fig_corpus_features.pdf` (run with `uv run --with pymupdf --with matplotlib`; needs Figure 1's Carlito font) | the interest area reports of both OneStop reading conditions under `data/OneStop` |
 | `paper_fig_static_views.py` | `fig_static_views.pdf` (run with `uv run --with pymupdf --with matplotlib`; needs Figure 1's Carlito font) | one OneStop question screen in `static_views/` |
 | `paper_fig_potec.py` | `fig_potec` | a local PoTeC copy under `data/PoTeC` |
 | `paper_fig_drift.py` | `fig_drift` | PoTeC under `data/PoTeC` |
 | `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`onestop.download_onestop`) |
 | `paper_stats.py` | descriptive statistics + a check of the reading measures | sample data (none) |
-| `paper_positions.py` | the technical validation: drawn positions of fixations and areas of interest against the EyeLink Data Viewer reports (add a folder name to keep the SVGs and tables) | sample data (none) |
-| `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
+| `paper_positions.py` | the technical validation: drawn positions of fixations and areas of interest on the paragraph screens of the sample trials against the EyeLink Data Viewer reports (the SVGs stay in `paper/figures/positions/`) | sample data (none) |
+| `paper_text.py` | the technical validation: the text drawn by the app against the images shown to participants, on the paragraph screens of the sample trials (the drawn images stay in `paper/figures/text/`; run with `uv run --with scikit-learn`) | sample data (none), on a computer with the font Lucida Sans Typewriter |
+| `paper_timings.py` | the runtime and memory table (run with `uv run --with playwright`; the pictures behind each time stay in `paper/figures/timings/`) | the downloaded PoTeC and OneStop ordinary-reading files under `data/` (none for `--only launch`) |
 | `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 
 To reproduce `fig_corpus_features`, use
 the [same fonts and Chromium setup as Figure 1](figure1/README.md).
 
 ```bash
-uv run --with pymupdf --with matplotlib --with wordfreq==3.0.2 --with 'setuptools<81' python paper/paper_fig_corpus_features.py
+uv run --with pymupdf --with matplotlib python paper/paper_fig_corpus_features.py
 ```
 
-The script supplies each word's Zipf frequency in the `wordfreq_frequency`
-column. The first row is the two recipes in `corpus_texts/recipes/`. The second is
-Corpus Analysis's Text characteristics of the questions: their number of words
-and mean word frequency. The third plots the word-level means for Text 4 without
-fitted lines or correlations.
+It reads two reports, from `data/OneStop/` or the directory that `ONESTOP_ROOT`
+names: `ia_Paragraph_ordinary.csv.zip` and
+`ia_Paragraph_information_seeking.csv.zip`. Every panel is a Corpus Analysis
+chart of all first readings of the 324 passages. The script converts OneStop's
+word frequencies to the Zipf scale, and leaves out the words that wordfreq
+doesn't know from the frequency panel.
 
 The PoTeC and OneStop scripts look for their inputs relative to the working directory.
 From the repository root, put the PoTeC checkout at `data/PoTeC/` and the two
@@ -96,8 +99,8 @@ numbered badge on each of its regions.
 - Run `SCANPATH_EXPERIMENTAL=1 uv run python paper/paper_stats.py` for the
   experimental reading measures. The validation reassigns fixations from the
   recorded word rectangles and compares the resulting measures with the
-  EyeLink IA report on the demo's paragraph screens: 2,614 word rows, 1,894
-  fixations and 24 readings. The script prints how many words enter each
+  EyeLink IA report on the demo's paragraph screens: 3,786 word rows, 3,046
+  fixations and 36 readings. The script prints how many words enter each
   comparison.
 - The architecture PDF uses Matplotlib. Run
   `uv run --with matplotlib python paper/paper_fig_architecture.py`.

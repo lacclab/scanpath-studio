@@ -152,8 +152,9 @@ _EXTRA_FIXATION_FIELDS = {
     "next_saccade_peak_velocity_deg_s": "Outgoing saccade: peak velocity (°/s)",
     "eye": "Tracked eye",
     "is_blink": "Blink (true/false)",
-    "blink_before": "Blink right before the fixation (true/false)",
-    "blink_after": "Blink right after the fixation (true/false)",
+    "blink_before": "Fixation right before a blink (true/false)",
+    "blink_after": "Fixation right after a blink (true/false)",
+    "blink_around": "Blink next to the fixation (`BEFORE`, `AFTER`, `BOTH` or `NONE`)",
 }
 
 
@@ -562,7 +563,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "fixation_colorbar_thickness",
         "fixation_colorbar_tickangle",
         "fixation_colorbar_tickfont_size",
-        "show_order",
+        "show_fixation_index",
         *INDEX_LABEL_OPTIONS,
         "fixation_snap_to_line",
         "fixation_snap_position",
@@ -578,10 +579,10 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "saccade_render_mode",
         "saccade_source",
         "saccade_color_mode",
-        "saccade_class_colors",
+        "saccade_type_colors",
     ),
     "Stimulus": (
-        "show_word_labels",
+        "show_text",
         "redact_text",
         "line_spacing",
         "scale_text_to_boxes",
@@ -590,19 +591,19 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "highlight_column",
         "highlight_tags",
         "highlight_text_color",
-        "critical_span_style",
-        "span_border_color",
+        "highlight_style",
+        "highlight_border_color",
         "selected_words",
         "selected_word_style",
         "selected_word_color",
         "show_stimulus_image",
-        "background_image",
-        "background_image_size",
-        "background_image_origin",
-        "background_image_opacity",
+        "stimulus_image",
+        "stimulus_image_size",
+        "stimulus_image_origin",
+        "stimulus_image_opacity",
     ),
     "Word boxes": (
-        "show_words",
+        "show_word_boxes",
         "word_box_color",
         "word_box_line_opacity",
         "word_box_fill_color",
@@ -614,11 +615,11 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "heatmap_metric",
         "heatmap_colorscale",
         "heatmap_norm",
-        "heatmap_range",
+        "heatmap_color_range",
         "heatmap_opacity",
         "heatmap_sigma_px",
-        "word_heatmap_col",
-        "word_heatmap_title",
+        "heatmap_column",
+        "heatmap_title",
         "show_heatmap_colorbar",
         "heatmap_colorbar_orientation",
         "heatmap_colorbar_length",
@@ -645,7 +646,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "selected_fixations",
         "selected_fixation_symbol",
         "selected_fixation_color",
-        "saccade_classes",
+        "saccade_types",
     ),
     "Screen & framing": (
         "background_color",
@@ -691,8 +692,8 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "legend_layout",
         "show_color_legend",
         "show_highlight_legend",
-        "saccade_type_legend",
-        "duration_size_legend",
+        "show_saccade_type_legend",
+        "show_duration_size_legend",
     ),
     "Animate": (
         "highlight_current_word",
@@ -721,9 +722,9 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "words_b",
         "fixations_b",
         "fixation_flags_b",
-        "background_image_b",
-        "background_image_size_b",
-        "background_image_origin_b",
+        "stimulus_image_b",
+        "stimulus_image_size_b",
+        "stimulus_image_origin_b",
     ),
     "Drift correction": ("show_connectors", "connector_y"),
 }
@@ -734,7 +735,7 @@ _FLAG_TOPICS = {
     "--word-hover-fields-json": "Hover fields",
     "--fixation-hover-fields-json": "Hover fields",
     "--palette": "Fixations",
-    "--fix-index-range": "Filters & highlights",
+    "--fixation-index-range": "Filters & highlights",
     "--illustration": "Title & labels",
     "--illustration-label": "Title & labels",
     "--canvas": "Screen & framing",
@@ -742,7 +743,6 @@ _FLAG_TOPICS = {
     "--font-size": "Stimulus",
     "--font-family": "Stimulus",
     "--sample-raw-gaze": "Raw gaze",
-    "--example-raw-gaze": "Raw gaze",
     "--raw-gaze-schema": "Raw gaze",
     "--title": "Title & labels",
     "--caption": "Title & labels",
@@ -1019,28 +1019,34 @@ def saccade_class_legend() -> list[tuple[str, str]]:
 
 
 def first_sentence_replay() -> str:
-    """Show just the first sentence of the Example study on the home page."""
+    """Show just the first sentence of a Sample data paragraph on the home page."""
     from scanpath_studio import api
 
-    words, fixations = api.load_example_data(names="canonical")
+    reader, trial = "l37_273", "l37_273_2_2_6_Ele"
+    # The sentence's part of the screen, in pixels, moved to the origin.
+    left, top, width, height = 330, 130, 1042, 160
+    words, fixations = (
+        frame[(frame["trial_id"] == trial) & (frame["screen_id"] == "Paragraph")]
+        for frame in api.load_sample_data(names="canonical")
+    )
+    sentence = words[words["word_id"] <= 8]
+    path = fixations.nsmallest(9, "order_in_trial")
     fig = api.animate_scanpath(
-        words,
-        fixations,
-        "p02",
-        "ferry",
-        screen="passage",
-        fix_index_range=(1, 6),
+        sentence.assign(x=sentence["x"] - left, y=sentence["y"] - top),
+        path.assign(x=path["x"] - left, y=path["y"] - top),
+        reader,
+        trial,
+        # A replay sizes its text for a figure 960 px wide, and this one is 660.
+        canvas_size=(round(width * 960 / 660), height),
         highlight_current_word=True,
         show_plot_frame=False,
         autoplay=False,
     )
-    # Keep the sentence in view. Plotly's axis zoom would move the points
-    # apart without enlarging the text or fixation markers.
     fig.update_layout(
         width=660,
         height=240,
-        xaxis_range=(200, 1040),
-        yaxis_range=(340, 220),
+        xaxis_range=(0, width),
+        yaxis_range=(height, 0),
         dragmode=False,
         xaxis_fixedrange=True,
         yaxis_fixedrange=True,

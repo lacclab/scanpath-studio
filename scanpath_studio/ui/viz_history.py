@@ -5,12 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..figures.view_request import LINK_ALIASES
+from ..shared.link_names import link_spellings
 from ..shared.session_keys import (
     COMPARE_EXTRA_FIX_RANGE_PARAMS,
     COMPARE_EXTRA_FIX_RANGES,
     COMPARE_FIX_RANGE_PARAM,
     FIX_RANGE_PARAM,
+    ORIGINAL_SCREEN_SHOWN,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_FIX_RANGE,
 )
@@ -68,8 +69,8 @@ class Edit:
         ):
             if window != SINGLE_FIX_RANGE or not all_trials:
                 side.pop(window, None)
-                side.pop(f"?{param}", None)
-                side.pop(f"?{LINK_ALIASES.get(param, param)}", None)
+                for spelling in link_spellings(param):
+                    side.pop(f"?{spelling}", None)
         before, after = self.designs
         self.designs = (before.without_window(window), after.without_window(window))
 
@@ -140,19 +141,20 @@ class Edit:
         if label := self._layout_label(action, target, redo=redo):
             return label
         changed = dict.fromkeys([*self.before, *self.after])
+        changed.pop(ORIGINAL_SCREEN_SHOWN, None)  # Not a setting of its own.
         keys = [key for key in changed if not key.startswith("?")] or list(changed)
         if not keys:
             return f"{action} plot change"
         key = keys[0]
         name = {
-            "global_show_order": "fixation index labels",
+            "global_show_fixation_index": "fixation index labels",
             "global_fixation_opacity": "marker opacity",
             "global_show_fixations": "fixation visibility",
             "global_show_saccades": "saccade visibility",
             "global_show_heatmap": "heatmap visibility",
             "global_show_legend": "compare legend visibility",
-            "global_heatmap_range": "heatmap color range",
-            "global_background_image_opacity": "stimulus image opacity",
+            "global_heatmap_color_range": "heatmap color range",
+            "global_stimulus_image_opacity": "stimulus image opacity",
             "global_grow_start": "replay start size",
             "global_fade_opacity": "replay faded opacity",
             "global_trail_fixations": "replay trail",

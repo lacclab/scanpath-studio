@@ -67,7 +67,7 @@ READER_B, TRIAL_B = "l7_183", "l7_183_2_2_2_Adv"
     "windows",
     [
         {"fix_range": "3,10", "cmp_b_fix_range": "3,10"},
-        {"v": "2", "fix_index_range": "3,10", "fix_index_range_b": "3,10"},
+        {"v": "2", "fixation_index_range": "3,10", "fixation_index_range_b": "3,10"},
     ],
 )
 def test_a_demo_compare_link_naming_no_screens_opens_both_paragraphs(windows):
@@ -256,6 +256,92 @@ def test_the_demo_declares_onestops_font_on_every_screen():
     assert ONESTOP_FONT_PX * 1234 / 2048 == pytest.approx(19.0)
 
 
+def test_the_demos_lines_stand_where_the_experiments_images_show_them():
+    """A line's letters end at its baseline, so its image loses the most ink from
+    one pixel row to the next exactly there."""
+    import numpy as np
+    from PIL import Image
+
+    from scanpath_studio import api
+
+    words = api.load_sample_data(names="canonical").words
+    lines = words.groupby(["image_path", "image_x", "image_y", "stimulus_baseline_px"])
+    assert len(lines) > words["image_path"].nunique()
+    for (path, image_x, image_y, baseline), line in lines:
+        with Image.open(path) as image:
+            ink = 255 - np.asarray(image.convert("RGB")).min(axis=2).astype(int)
+        left = max(int(line["x"].min() - image_x), 0)
+        right = int((line["x"] + line["width"]).max() - image_x)
+        # The 12 pixel rows on either side of the baseline.
+        middle = int(baseline - image_y)
+        rows = ink[middle - 12 : middle + 12, left:right].sum(axis=1)
+        assert np.argmin(np.diff(rows, append=0)) == 11, (path, baseline)
+
+
+def test_the_demos_words_stand_where_the_experiments_images_show_them():
+    """The font draws a letter the same way everywhere, so its ink starts the same
+    distance into its 19 px cell in every word: the words' declared middles put
+    each first letter, and each last one, where the images have it."""
+    import numpy as np
+    from PIL import Image
+
+    from scanpath_studio import api
+
+    words = api.load_sample_data(names="canonical").words
+    columns = ["image_path", "x", "y", "width", "height", "text"]
+    words = words.drop_duplicates(columns)
+    starts, ends = {}, {}
+    for (path, image_x, image_y), screen in words.groupby(
+        ["image_path", "image_x", "image_y"]
+    ):
+        with Image.open(path) as image:
+            ink = 255 - np.asarray(image.convert("RGB")).min(axis=2).astype(int)
+        for word in screen.itertuples():
+            text = str(word.text)
+            half = 19 * len(text) / 2
+            top = max(int(word.y - image_y), 0)
+            rows = slice(top, int(word.y + word.height - image_y))
+            # From a pixel left of the letters' cells to one right of them.
+            left = int(word.stimulus_center_px - half - image_x) - 1
+            letters = ink[rows, max(left, 0) : left + 19 * len(text) + 2]
+            inked = np.flatnonzero(letters.any(axis=0)) + max(left, 0) - left - 1
+            bold = word.stimulus_font_weight
+            starts.setdefault((text[0], bold), set()).add(int(inked[0]))
+            ends.setdefault((text[-1], bold), set()).add(
+                int(inked[-1]) - 19 * len(text)
+            )
+    assert len(starts) > 40
+    assert {key: seen for key, seen in starts.items() if len(seen) > 1} == {}
+    assert {key: seen for key, seen in ends.items() if len(seen) > 1} == {}
+
+
+@pytest.mark.parametrize(
+    ("part", "word", "left", "right", "start"),
+    [
+        ("Questions", "to", 814, 871, 824),  # an odd space: 10 px, then 9
+        ("Title", "Wolf", 738, 834, 748),  # an even one: 10 px on both sides
+        ("Answers", "Zero", 217, 333, 237),  # a one-word answer: 20 px
+        ("Paragraph", "e-", 2144, 2198, 2154),  # cut short at a line's last hyphen
+        ("Paragraph", "accelerate,", 1707, 1945, 1717),  # before a double space
+        ("Paragraph", "all", 1945, 2030, 1964),  # after a double space
+        (None, "all", 1945, 2030, 1964),  # a report of paragraphs alone
+    ],
+)
+def test_onestops_words_start_where_the_experiment_started_them(
+    part, word, left, right, start
+):
+    import pandas as pd
+
+    from scanpath_studio.dataio.data import with_onestop_centers
+
+    words = pd.DataFrame(
+        {"IA_LABEL": [word], "IA_LEFT": [left], "IA_RIGHT": [right]}
+        | ({"part": [part]} if part else {})
+    )
+    center = with_onestop_centers(words)["stimulus_center_px"].item()
+    assert center - 19 * len(word) / 2 == start
+
+
 def test_the_demos_title_screen_is_labelled_in_bold_as_its_image_is():
     """OneStop drew the article title in bold and every other screen in
     regular weight; the labels follow, on every surface that draws them."""
@@ -267,6 +353,7 @@ def test_the_demos_title_screen_is_labelled_in_bold_as_its_image_is():
         "Answers": [400],
         "Feedback": [400],
         "Paragraph": [400],
+        "QA": [400],
         "Question_Preview": [400],
         "Questions": [400],
         "Title": [700],

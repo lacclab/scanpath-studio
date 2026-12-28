@@ -423,7 +423,7 @@ def normalize_meco(
     return api.load_scanpath_data(
         words=None if words_raw.empty else words_raw,
         fixations=fixations_raw,
-        fix_schema=dict(MECO_FIX_SCHEMA),
+        fixation_schema=dict(MECO_FIX_SCHEMA),
         keep_columns=_MECO_KEPT,
         names=names,
     )

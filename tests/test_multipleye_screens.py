@@ -504,7 +504,7 @@ def test_include_question_screens_false_yields_reading_screens_only(screens_root
 def test_the_headless_api_lists_and_plots_a_question_screen(screens_root):
     words, fixations = datasets.load_multipleye(screens_root, names="canonical")
 
-    catalog = api.list_parts(words, fixations, READER_A, f"{READER_A}_{LIT}")
+    catalog = api.list_screens(words, fixations, READER_A, f"{READER_A}_{LIT}")
     assert list(catalog["screen_id"]) == [
         "page_1",
         "page_2",

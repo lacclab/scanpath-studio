@@ -23,7 +23,11 @@ at the Technion and the University of Zurich.
 
 ## Cite Scanpath Studio
 
-Cite the software using its [Zenodo DOI](https://doi.org/10.5281/zenodo.22933884).
+If you use Scanpath Studio in your research, we ask that you acknowledge it in
+any resulting publication by citing its
+[Zenodo DOI](https://doi.org/10.5281/zenodo.22933884). This is a request, not a
+condition of the [license](#license).
+
 In the app, :material/help: **Help** → :material/info: **About & citation** → **Citation**
 gives the APA reference and a copyable BibTeX entry.
 Use `scanpath-studio cite` in a terminal or [`cite`][scanpath_studio.api.cite]
@@ -37,6 +41,14 @@ in Python to get the citation. Both also offer RIS and CSL-JSON formats.
     print(software_citation())
     ```
 
+## License
+
+Scanpath Studio is free software under the
+[GNU General Public License v3](https://github.com/lacclab/scanpath-studio/blob/main/LICENSE).
+Files you export can be
+[shared under any terms](https://github.com/lacclab/scanpath-studio/blob/main/NOTICE);
+data, texts and images from others keep their own licenses.
+
 ## Sample data
 
 The sample data is a subset of **OneStop Eye Movements**. If you use it, also cite
@@ -44,7 +56,7 @@ Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset
 with Different Reading Regimes*, Scientific Data.
 [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
 
-The desktop app and a pip install download the sample data (about 7 MB) the
+The desktop app and a pip install download the sample data (about 13 MB) the
 first time it is opened, from Scanpath Studio's GitHub releases, so the first
 use needs an internet connection. It is kept in the download folder
 (`SCANPATH_STUDIO_DOWNLOAD_DIR`, by default `data` in the per-user data folder:

@@ -79,16 +79,16 @@ def test_heatmap_reference_and_custom_background_are_independent_of_overlay_text
         canvas_width=800,
         canvas_height=600,
         base_font_size=14,
-        show_words=False,
-        show_word_labels=False,
+        show_word_boxes=False,
+        show_text=False,
         show_heatmap=True,
         compare_stimulus="b",
-        background_image="data:image/png;base64,abc",
+        stimulus_image="data:image/png;base64,abc",
     )
     note = overlay.warning(pages, settings, replay=False)
     assert "Heatmap boxes from A" in note and "Word layer" not in note
     assert "Custom background" in note and "from B" not in note
-    file_page = settings.with_overrides(background_image="a.png")
+    file_page = settings.with_overrides(stimulus_image="a.png")
     assert "Background from B" not in overlay.warning(pages, file_page, replay=False)
 
 
@@ -115,7 +115,7 @@ def test_window_clock_agrees_with_the_api_and_has_its_own_cache_key():
         fix,
         participant="p",
         trial="t",
-        fix_index_range=(2, 3),
+        fixation_index_range=(2, 3),
         canvas_size=(800, 600),
     )
     assert replay.layout.sliders[0].currentvalue.prefix == "Window time "

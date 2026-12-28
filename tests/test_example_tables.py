@@ -13,7 +13,7 @@ from scanpath_studio.ui import uploads
 from scanpath_studio.ui.data_page import (
     _dataset_statistics,
 )
-from tests.conftest import infer_fix_schema, infer_word_schema
+from tests.conftest import infer_fixation_schema, infer_word_schema
 
 
 def _example_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -29,14 +29,14 @@ class TestTheExampleMapsItself:
     def test_every_column_is_auto_detected(self):
         words, fixations = _example_frames()
         word_schema = infer_word_schema(words)
-        fix_schema = infer_fix_schema(fixations)
-        assert word_schema is not None and fix_schema is not None
+        fixation_schema = infer_fixation_schema(fixations)
+        assert word_schema is not None and fixation_schema is not None
         # Every column the files carry is claimed by a field: nothing is left
         # for the user to map, keep or drop by hand.
         assert set(words.columns) <= {v for v in word_schema.values() if v}
-        assert set(fixations.columns) <= {v for v in fix_schema.values() if v}
+        assert set(fixations.columns) <= {v for v in fixation_schema.values() if v}
         assert word_schema["measure_tfd"] == "total_fixation_duration_ms"
-        assert word_schema["measure_ffd"] == "first_fixation_ms"
+        assert word_schema["measure_ffd"] == "first_fixation_duration_ms"
 
     def test_it_normalizes_to_the_hand_traced_trial(self):
         words, fixations = _example_frames()
@@ -44,13 +44,13 @@ class TestTheExampleMapsItself:
             TableKind.WORDS, words, infer_word_schema(words)
         ).frame
         norm_fix = data.normalize(
-            TableKind.FIXATIONS, fixations, infer_fix_schema(fixations)
+            TableKind.FIXATIONS, fixations, infer_fixation_schema(fixations)
         ).frame
         assert data.trial_keys(norm_words) == data.trial_keys(norm_fix)
         assert len(norm_words) == 6 and len(norm_fix) == 9
         assert data.brought_reading_measures(norm_words) == [
             "total_fixation_duration_ms",
-            "first_fixation_ms",
+            "first_fixation_duration_ms",
         ]
         tfd = norm_words.set_index("word_id")["total_fixation_duration_ms"]
         assert tfd.to_dict() == synthetic.EXPECTED["total_fixation_duration_ms"]

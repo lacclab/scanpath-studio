@@ -164,17 +164,17 @@ def _fixation_flags(rng: random.Random) -> dict[str, Any]:
 
 def _style(rng: random.Random) -> dict[str, Any]:
     return {
-        "fix_color": _hex(rng),
+        "fixation_color": _hex(rng),
         "saccade_style": rng.choice(("solid", "dash")),
-        "box_fill_color": rng.choice(("", _hex(rng))),
-        "opacity": rng.choice((0.4, 1.0)),
+        "word_box_fill_color": rng.choice(("", _hex(rng))),
+        "fixation_opacity": rng.choice((0.4, 1.0)),
     }
 
 
 _COMPOSITES = {
     "legend_layout": _legend_layout,
     "fixation_flags": _fixation_flags,
-    "saccade_class_colors": lambda rng: {
+    "saccade_type_colors": lambda rng: {
         cls: _hex(rng) for cls in rng.sample(SACCADE_CLASS_EDITABLE, 2)
     },
     "style_a": _style,
@@ -334,7 +334,7 @@ def _view(rng: random.Random) -> ViewRequest:
         font_family=rng.choice(("", "Courier New", "Arial")),
         title=rng.choice(("", "Hello {trial_id}")),
         caption=rng.choice(("", "Caption")),
-        fix_index_range=rng.choice((None, (2, 9))),
+        fixation_index_range=rng.choice((None, (2, 9))),
         illustration_label=rng.choice(("auto", "show", "hide")),
         drift_correction=rng.choice((None, "Warp", "chain")),
         drift_connectors=rng.random() < 0.3,
@@ -420,14 +420,14 @@ def _compare_styles(rng: random.Random) -> list[dict[str, Any]]:
             **_style(rng),
             "saccade_width": rng.choice((1.0, 2.5)),
             "marker_size_range": rng.choice(([6, 20], [3, "x"], [10, 30])),
-            "hollow": rng.random() < 0.5,
+            "hollow_fixations": rng.random() < 0.5,
             "label_pattern": rng.choice(("", "Reader {participant_id}")),
-            "box_color": rng.choice(("", _hex(rng))),
+            "word_box_color": rng.choice(("", _hex(rng))),
             "heatmap_colorscale": rng.choice(("", "Viridis", "Nope")),
-            "box_line_opacity": rng.choice((None, 0.3, "x")),
-            "box_fill_opacity": rng.choice((None, 0.7)),
+            "word_box_line_opacity": rng.choice((None, 0.3, "x")),
+            "word_box_fill_opacity": rng.choice((None, 0.7)),
             "fixation_flags": _fixation_flags(rng),
-            "saccade_classes": rng.choice(([], ["regression", "zz"], ["zz"], None)),
+            "saccade_types": rng.choice(([], ["regression", "zz"], ["zz"], None)),
         }
         for _ in range(rng.randrange(5))
     ]
@@ -457,7 +457,6 @@ def _config(
 
 _SOURCES = (
     cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo"),
-    cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label="Example study"),
     cs.SnippetSource(kind=cs.SOURCE_SYNTHETIC),
     cs.SnippetSource(kind=cs.SOURCE_UNKNOWN, note=cs.UNKNOWN_SOURCE_NOTE),
     cs.SnippetSource(kind="potec", options={"root": "d/PoTeC"}),

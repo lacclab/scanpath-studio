@@ -72,6 +72,7 @@ from scanpath_studio.analysis.aggregation import (
     paired_group_summary,
     per_participant_trend,
     per_reader_word_measure,
+    pooled_word_measure_vs_feature,
     progressive_regressive_counts,
     reader_means,
     reader_summary_table,
@@ -134,23 +135,11 @@ from scanpath_studio.dataio.multipart import (
     SCREEN_ID,
     SCREEN_INDEX,
     has_screen_identity,
+    screens_in_order,
 )
-from scanpath_studio.figures.corpus_figures import (
-    break_at_gaps,
-    make_corpus_overview_figure,
-    make_density_scatter_figure,
-    make_difference_profile_figure,
-    make_distribution_figure,
-    make_feature_scatter_figure,
-    make_landing_curve_figure,
-    make_paired_bars_figure,
-    make_progression_figure,
-    make_small_multiples_figure,
-    make_trend_figure,
-    make_word_matrix_heatmap,
-    make_word_profile_figure,
-    make_word_rate_figure,
-)
+from scanpath_studio.figures.corpus_code import Chart, stimulus_options
+from scanpath_studio.figures.corpus_figures import make_distribution_figure
+from scanpath_studio.figures.corpus_style import MAX_TITLE_CHARS
 from scanpath_studio.figures.figure_fields import (
     COLORBAR_DEFAULTS,
     INDEX_LABEL_OPTIONS,
@@ -182,6 +171,7 @@ from scanpath_studio.shared.session_keys import (
 from scanpath_studio.ui import (
     context_menu,
     corpus_characteristics,
+    corpus_code_ui,
     corpus_navigation,
     corpus_overview,
     loading,
@@ -373,6 +363,28 @@ def _c_word_feature(
     )
 
 
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_pooled_word_feature(
+    _words: pd.DataFrame,
+    fkey: object,  # the cache's key for the frame, not read
+    text_col: str,
+    how: _MeasureKey,
+    feature_col: str,
+    screen: str | None,
+) -> pd.DataFrame:
+    del fkey
+    progress.report()  # A miss: real work.
+    return pooled_word_measure_vs_feature(
+        _words,
+        text_col,
+        MEASURES[how.mkey],
+        feature_col,
+        agg=how.agg,
+        normalize=how.normalize,
+        screen_id=screen,
+    )
+
+
 @st.cache_data(show_spinner=False)
 def _c_word_rate(
     _words: pd.DataFrame,
@@ -397,7 +409,7 @@ _TEXT_RATE_COLUMNS = (
     SCREEN_INDEX,
     "word_id",
     "text",
-    "skip_flag",
+    "first_pass_skip_flag",
     "regression_in_flag",
 )
 
@@ -748,6 +760,13 @@ def _measure_frame(
     return fixations if measure.frame == "fixations" else words
 
 
+def _trend_label(text: str) -> str:
+    """Keep user-supplied IDs and group names within the chart title limit."""
+    if len(text) > MAX_TITLE_CHARS:
+        return text[: MAX_TITLE_CHARS - 1] + "…"
+    return text
+
+
 def _trial_order_trend(
     sub: pd.DataFrame,
     choice: _MeasureChoice,
@@ -755,7 +774,7 @@ def _trial_order_trend(
     of: object,
     fonts: dict[str, Any],
     readers: bool = False,
-) -> tuple[pd.DataFrame, Any]:
+) -> tuple[pd.DataFrame, Chart]:
     """``choice``'s measure per trial position in ``sub``, combined by its
     aggregate, and its trend figure, titled for whom (``of``) it describes;
     ``readers`` draws a faint line per participant over it.
@@ -771,30 +790,18 @@ def _trial_order_trend(
     x_label = trial_order_label(sub)
     sub = sub.assign(trial_index=derive_trial_index(sub))
     df = metric_by_trial_index(sub, measure.column, agg=agg)
-    fig = make_trend_figure(
-        df,
-        x_col="trial_index",
-        x_label=x_label,
-        y_label=measure.axis_label,
-        title=f"{measure.label} by trial order — {of}",
-        break_gaps=True,
-        **fonts,
-    )
+    plotted = df
     if readers:
         per = per_participant_trend(sub, measure.column, agg=agg)
-        for rdr, grp in per.groupby("participant_id"):
-            grp = grp.sort_values("trial_index")
-            gx, gy = break_at_gaps(grp["trial_index"], grp["value"])
-            fig.add_scatter(
-                x=gx,
-                y=gy,
-                mode="lines",
-                line=dict(color="rgba(150,150,150,0.35)", width=1),
-                name=str(rdr),
-                showlegend=False,
-                hoverinfo="skip",
-            )
-    return df, fig
+        plotted = pd.concat([df, per], ignore_index=True)
+    return df, Chart(
+        plotted,
+        kind="trend",
+        x_axis_title=_trend_label(x_label),
+        measure_label=measure.axis_label,
+        chart_title=_trend_label(f"{measure.label} by trial order — {of}"),
+        **fonts,
+    )
 
 
 def _identity_table(frame: pd.DataFrame) -> None:
@@ -1000,8 +1007,9 @@ def _render_tidy_downloads(
         if replayable
         else (
             "A record of the dataset name, trial filters, analysis choices and counts"
-            " used for this table. Keep your data separately; the recipe contains no "
-            "data rows."
+            " used for this table"
+            + (", with the chart's settings" if "figure" in recipe else "")
+            + ". Keep your data separately; the recipe contains no data rows."
         ),
     )
 
@@ -2226,11 +2234,13 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
             .agg(reducer)
             .reset_index(name=f"{aggregate} {label[0].lower()}{label[1:]}")
         )
-        if SCREEN_ID in identity and SCREEN_INDEX in sentence_table:
+        if SCREEN_ID in identity and SCREEN_INDEX in ctx.words:
             # Screens in reading order, not alphabetically.
-            order = sentence_table.groupby(identity, dropna=False)[SCREEN_INDEX].min()
+            order = screens_in_order(
+                ctx.words[SCREEN_ID].astype(str), ctx.words[SCREEN_INDEX]
+            )
             summary = (
-                summary.assign(_order=order.to_numpy())
+                summary.assign(_order=summary[SCREEN_ID].astype(str).map(order.index))
                 .sort_values(["_order" if c == SCREEN_ID else c for c in identity])
                 .drop(columns="_order")
                 .reset_index(drop=True)
@@ -2249,7 +2259,53 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
 # -----------------------------------------------------------------------------
 
 
-def _chart(fig: go.Figure, *, measure_label: str | None = None) -> None:
+def _draw_distribution(
+    groups: dict[str, np.ndarray],
+    *,
+    measure_label: str,
+    distribution_kind: str,
+    colors: Sequence[str],
+    fonts: dict[str, Any],
+) -> None:
+    """Use the existing arrays directly. Only stack them for a download."""
+    fig = make_distribution_figure(
+        groups,
+        metric_label=measure_label,
+        kind=distribution_kind,
+        colors=colors,
+        **fonts,
+    )
+    _chart(
+        fig,
+        code=Chart(
+            groups,
+            kind="distribution",
+            measure_label=measure_label,
+            distribution_kind=distribution_kind,
+            colors=colors,
+            **fonts,
+        ),
+    )
+
+
+def _draw(chart: Chart) -> go.Figure:
+    """Draw the same call that the code panel will reproduce."""
+    fig = chart.draw()
+    label = (
+        chart.options.get("measure_label")
+        if chart.options["kind"] == "profile"
+        else None
+    )
+    _chart(fig, measure_label=label, code=chart)
+    return fig
+
+
+def _chart(
+    fig: go.Figure,
+    *,
+    measure_label: str | None = None,
+    code: Chart | None = None,
+) -> None:
     """Render a non-spatial Plotly figure stretched to the column width."""
     title = figure_alt(fig, "Corpus analysis chart")
     # Profiles name the text on the chart. Include the measure for screen
@@ -2273,6 +2329,8 @@ def _chart(fig: go.Figure, *, measure_label: str | None = None) -> None:
     )
     context_menu.forget_instances("context_menu_chart_", keep=_CHART_MENUS_KEPT)
     publication_ui.render(fig, title=title, kind="chart", key=key)
+    if code is not None:
+        corpus_code_ui.render(code, key=key)
 
 
 #: How many Corpus charts' menus session state keeps: the charts a section
@@ -2750,7 +2808,7 @@ def _text_measure(
 def _render_text_rates(t: _TextScope) -> None:
     """Skip / regression rate: each word's share of skips and regressions in."""
     words = t.ctx.words
-    flags = {"skip_flag", "regression_in_flag"}
+    flags = {"first_pass_skip_flag", "regression_in_flag"}
     computed = not flags & set(words.columns) and computed_measures_enabled()
     fkey: object = t.fkey
     if computed:
@@ -2775,7 +2833,7 @@ def _render_text_rates(t: _TextScope) -> None:
     rates = [
         name
         for column, name in (
-            ("skip_flag", "Skip rate"),
+            ("first_pass_skip_flag", "Skip rate"),
             ("regression_in_flag", "Regression-in rate"),
         )
         if column in words
@@ -2789,7 +2847,7 @@ def _render_text_rates(t: _TextScope) -> None:
             "regression flag of its own."
         )
     rate = _apply_rate_min_readers(st, rate, min_readers)
-    _chart(make_word_rate_figure(rate, **t.ctx.fonts))
+    _draw(Chart(rate, kind="rates", **t.ctx.fonts))
     _download_tidy(
         st,
         rate,
@@ -2814,15 +2872,18 @@ def _render_text_profiles(t: _TextScope) -> None:
         key="ptext1_overlay",
     )
     per = t.per_reader_word(m)
-    cohort = None
+    plotted = per
     if overlay:
-        coh = t.cohort_profile(m, "SD", 1)
-        cohort = coh[["word_id", "value"]] if not coh.empty else None
-    _chart(
-        make_small_multiples_figure(
-            per,
+        cohort = t.cohort_profile(m, "SD", 1)
+        # Keep the entire cohort series, including words at which no reader
+        # supplied a value. These rows break the line across missing words.
+        if not cohort.empty:
+            plotted = pd.concat([per, cohort[["word_id", "value"]]], ignore_index=True)
+    _draw(
+        Chart(
+            plotted,
+            kind="readers",
             measure_label=m.measure.value_label(normalize=m.normalize),
-            cohort=cohort,
             aggregate=m.agg,
             **t.ctx.fonts,
         )
@@ -2842,10 +2903,11 @@ def _render_text_heatmap(t: _TextScope) -> None:
     if m is None:
         return
     per = t.per_reader_word(m)
-    _chart(
-        make_word_matrix_heatmap(
+    _draw(
+        Chart(
             per,
-            row_col="participant_id",
+            kind="matrix",
+            series_col="participant_id",
             row_label=active_all(st.session_state).field_label("participant_id"),
             measure_label=m.measure.value_label(normalize=m.normalize),
             colorscale=t.ctx.viz_settings.get(
@@ -2918,18 +2980,21 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
             t.ctx.layout_host, key="ptext3", kind="profile", fonts=t.ctx.fonts
         )
         series = f"Cohort ({measure.value_label(normalize=True) if m.normalize and not measure.is_rate else measure.label})"
-        fig = make_word_profile_figure(
-            {series: layout.window(prof)},
-            measure_label=measure_label,
-            subject=_profile_subject(t.text_id, t.screen_id, len(prof)),
-            spread_label="95% bootstrap CI"
-            if effective_spread(spread, m.agg) == "Bootstrap CI"
-            else spread,
-            aggregate=m.agg,
-            colors=t.ctx.colors,
-            **layout.fonts,
+        fig = _draw(
+            Chart(
+                prof.assign(series=series),
+                kind="profile",
+                measure_label=measure_label,
+                subject=_profile_subject(t.text_id, t.screen_id, len(prof)),
+                spread_label="95% bootstrap CI"
+                if effective_spread(spread, m.agg) == "Bootstrap CI"
+                else spread,
+                aggregate=m.agg,
+                colors=t.ctx.colors,
+                **layout.fonts,
+                **layout.style.to_mapping(),
+            )
         )
-        _chart(layout.apply(fig), measure_label=measure_label)
         figure = layout.figure(
             fig,
             columns=list(supported.columns),
@@ -3073,57 +3138,44 @@ def _render_text_stimulus(t: _TextScope) -> None:
         return
     # Cached as a grid panel is, keyed on the tinted words and every option,
     # so a rerun that changes neither reuses the figure.
-    fig = panel_figure(
-        agg_words,
-        pd.DataFrame(),
-        dict(
-            canvas_width=int(ctx.canvas_width),
-            canvas_height=int(ctx.canvas_height),
-            base_font_size=int(ctx.base_font_size),
-            font_family=ctx.font_family,
-            x_field="x",
-            y_field="y",
-            column_labels=active_figure_labels(
-                st.session_state, words=agg_words.columns
-            ),
-            show_words=True,
-            show_word_labels=viz_settings.get("show_labels", True),
-            show_fixations=False,
-            show_order=False,
-            show_saccades=False,
-            show_heatmap=True,
-            color_by="value",
-            heatmap_metric=None,
-            heatmap_style="Word boxes",
-            heatmap_norm=viz_settings.get("heatmap_norm", "Linear"),
-            marker_size_range=viz_settings.get(
-                "marker_size_range", DEFAULT_MARKER_SIZE_RANGE
-            ),
-            **{
-                name: viz_settings.get(name, field_default(name))
-                for name in INDEX_LABEL_OPTIONS
-            },
-            **{
-                key: viz_settings.get(key, default)
-                for key, default in COLORBAR_DEFAULTS.items()
-            },
-            fixation_color_range=None,
-            heatmap_range=None,
-            heatmap_colorscale=viz_settings.get(
-                "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
-            ),
-            text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
-            redact_text=viz_settings.get("redact_text", False),
-            background_color=viz_settings.get("background_color"),
-            line_spacing=ctx.line_spacing,
-            scale_text_to_boxes=ctx.scale_text_to_boxes,
-            fit_to_monitor=viz_settings.get("fit_to_monitor", True),
-            crop_margin=viz_settings.get("crop_margin"),
-            x_range=viz_settings.get("x_range"),
-            y_range=viz_settings.get("y_range"),
-            word_heatmap_col="value",
-            word_heatmap_title=measure.axis_label,
+    fonts = dict(
+        canvas_width=int(ctx.canvas_width),
+        base_font_size=int(ctx.base_font_size),
+        font_family=ctx.font_family,
+    )
+    settings = dict(
+        canvas_height=int(ctx.canvas_height),
+        column_labels=active_figure_labels(st.session_state, words=agg_words.columns),
+        show_text=viz_settings.get("show_labels", True),
+        heatmap_norm=viz_settings.get("heatmap_norm", "Linear"),
+        marker_size_range=viz_settings.get(
+            "marker_size_range", DEFAULT_MARKER_SIZE_RANGE
         ),
+        **{
+            name: viz_settings.get(name, field_default(name))
+            for name in INDEX_LABEL_OPTIONS
+        },
+        **{
+            key: viz_settings.get(key, default)
+            for key, default in COLORBAR_DEFAULTS.items()
+        },
+        heatmap_colorscale=viz_settings.get(
+            "heatmap_colorscale", DEFAULT_HEATMAP_COLORSCALE
+        ),
+        text_color=viz_settings.get("text_color", WORD_LABEL_COLOR),
+        redact_text=viz_settings.get("redact_text", False),
+        background_color=viz_settings.get("background_color"),
+        line_spacing=ctx.line_spacing,
+        scale_text_to_boxes=ctx.scale_text_to_boxes,
+        fit_to_monitor=viz_settings.get("fit_to_monitor", True),
+        crop_margin=viz_settings.get("crop_margin"),
+        x_range=viz_settings.get("x_range"),
+        y_range=viz_settings.get("y_range"),
+    )
+    if chosen:
+        settings["representative_reading"] = [str(v) for v in chosen]
+    fig = panel_figure(
+        agg_words, pd.DataFrame(), stimulus_options(measure.axis_label, settings, fonts)
     )
     if chosen:
         fig.update_layout(
@@ -3141,6 +3193,16 @@ def _render_text_stimulus(t: _TextScope) -> None:
         kind="chart",
         key="ptext_stimulus",
     )
+    corpus_code_ui.render(
+        Chart(
+            agg_words,
+            kind="stimulus",
+            measure_label=measure.axis_label,
+            stimulus_settings=settings,
+            **fonts,
+        ),
+        key="ptext_stimulus",
+    )
     values = agg_words[["word_id", "value"]]
     if chosen:
         values = values.assign(
@@ -3155,8 +3217,82 @@ def _render_text_stimulus(t: _TextScope) -> None:
     )
 
 
+#: The lines Measure vs feature draws over its dots, by the menu's names.
+_FEATURE_LINE_NAMES = {"trend": "Straight trend", "mean": "Mean", "none": "None"}
+
+
+def _pooled_feature_words(
+    t: _TextScope, m: _MeasureChoice, feature_col: str, host: DeltaGenerator
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Every text's words for Measure vs feature, on the screen picked in
+    ``host``, and the choices its recipe records in place of one text's."""
+    screen = corpus_characteristics.screen_choice(
+        host,
+        t.ctx.words,
+        key="ptext5_screen",
+        help="Keep the words of one screen of each text, such as its passage "
+        "without the question after it.",
+    )
+    with loading.card(
+        st.empty(),
+        key="corpus_pooled_feature",
+        title="Averaging each word across participants",
+        reveal_on_work=True,
+    ):
+        df = _c_pooled_word_feature(
+            t.ctx.words, t.fkey, t.text_col, m.key(), feature_col, screen
+        )
+    texts = int(df[t.text_col].nunique())
+    st.caption(
+        f"{plural(len(df), 'word')} from {plural(texts, 'text')}. Each dot is one "
+        "word in one text."
+        + (f" Only the {md_literal(screen)} screens." if screen else "")
+        + (
+            f" {plural(left_out, 'reading')} of texts whose readers saw different "
+            "words are left out: each text shows the words most of them saw."
+            if (left_out := df.attrs.get("readings_left_out", 0))
+            else ""
+        )
+    )
+    return df, {"view": t.view, "all_texts": t.text_col, "screen": screen}
+
+
+def _feature_marks(host: DeltaGenerator, df: pd.DataFrame) -> dict[str, Any]:
+    """The line over a numeric feature's dots, and whether they are spread
+    sideways, as ``plot_corpus_figure``'s keywords."""
+    line = corpus_navigation.edit_corpus_option(
+        host.selectbox,
+        "Line",
+        options=list(_FEATURE_LINE_NAMES),
+        format_func=_FEATURE_LINE_NAMES.__getitem__,
+        key="ptext5_line",
+        help="Straight trend: the least-squares line, with Pearson r. Mean: the "
+        "mean of the words at each whole number, or in equal steps of the "
+        "feature. A step with fewer than 3 words, or 1 in 2,000 of them, has none.",
+    )
+    values = pd.to_numeric(df["feature"], errors="coerce").dropna()
+    whole = not values.empty and bool((values == values.round()).all())
+    jitter = corpus_navigation.edit_corpus_option(
+        host.toggle,
+        "Spread dots sideways",
+        key="ptext5_jitter",
+        disabled=not whole,
+        help="For a feature counted in whole numbers, such as word length: draws "
+        "each dot up to 0.3 to either side, so that dots hide each other less. "
+        "The line and the values shown on hover stay as recorded.",
+    )
+    jitter = bool(jitter) and whole
+    if jitter:
+        st.caption(
+            "Dots are spread sideways around each whole number so that they "
+            "hide each other less."
+        )
+    return {"feature_line": line, "feature_jitter": jitter}
+
+
 def _render_text_feature(t: _TextScope) -> None:
-    """Measure vs feature: each word's value against a linguistic feature."""
+    """Measure vs feature: each word's value against a linguistic feature, in
+    one text or in all of them."""
     m = _text_measure(t)
     if m is None:
         return
@@ -3169,9 +3305,27 @@ def _render_text_feature(t: _TextScope) -> None:
         )
         return
     drop_stale("ptext5_feat", list(feats))
+    pickers = st.container(horizontal=True, vertical_alignment="bottom")
     feat_label = corpus_navigation.edit_corpus_option(
-        st.selectbox, "Feature", options=list(feats), key="ptext5_feat"
+        pickers.selectbox,
+        "Feature",
+        options=list(feats),
+        key="ptext5_feat",
+        width=280,
     ) or next(iter(feats))
+    pooled = (
+        corpus_navigation.edit_corpus_option(
+            pickers.segmented_control,
+            "Words of",
+            options=["This text", "All texts"],
+            key="ptext5_words",
+            default="This text",
+            required=True,
+            help="All texts puts the words of every text in the selection on one "
+            "chart, whichever text is picked above.",
+        )
+        == "All texts"
+    )
     feature_col, categorical = feats[feat_label]
     if feature_col in COMPUTED_FEATURES and feature_col not in t.ctx.words.columns:
         st.caption(
@@ -3179,8 +3333,13 @@ def _render_text_feature(t: _TextScope) -> None:
             "without punctuation or digits. A word with no letter, such as a "
             "number, is left out."
         )
-    df = _c_word_feature(t.ctx.words, t.where, m.key(), feature_col, t.version)
+    if pooled:
+        df, scope = _pooled_feature_words(t, m, feature_col, pickers)
+    else:
+        df = _c_word_feature(t.ctx.words, t.where, m.key(), feature_col, t.version)
+        scope = t.recipe()
     measure_label = m.measure.value_label(normalize=m.normalize)
+    drawn = {} if categorical else _feature_marks(t.options, df)
     layout = chart_layout(
         t.ctx.layout_host,
         key="ptext5",
@@ -3188,15 +3347,19 @@ def _render_text_feature(t: _TextScope) -> None:
         fonts=t.ctx.fonts,
         marks=not categorical,
     )
-    fig = make_feature_scatter_figure(
-        df,
-        measure_label=measure_label,
-        feature_label=feat_label,
-        categorical=categorical,
-        colors=t.ctx.colors,
-        **layout.fonts,
+    fig = _draw(
+        Chart(
+            df,
+            kind="feature",
+            measure_label=measure_label,
+            feature_label=feat_label,
+            categorical=categorical,
+            **drawn,
+            colors=t.ctx.colors,
+            **layout.fonts,
+            **layout.style.to_mapping(),
+        )
     )
-    _chart(layout.apply(fig))
     figure = (
         layout.figure(
             fig,
@@ -3205,6 +3368,7 @@ def _render_text_feature(t: _TextScope) -> None:
             measure_label=measure_label,
             feature_label=feat_label,
             categorical=categorical,
+            **drawn,
         )
         if not df.empty
         else None
@@ -3212,9 +3376,10 @@ def _render_text_feature(t: _TextScope) -> None:
     _download_tidy(
         st,
         df,
-        name=f"feature_{m.measure.key}_{feature_col}_{t.text_id}.csv",
+        name=f"feature_{m.measure.key}_{feature_col}_"
+        f"{'all_texts' if pooled else t.text_id}.csv",
         key="dl_ptext5",
-        recipe=t.recipe(**m.choices(), feature=feat_label, figure=figure),
+        recipe={**scope, **m.choices(), "feature": feat_label, "figure": figure},
     )
 
 
@@ -3359,14 +3524,12 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
         note += " Other participants’ values are pooled across their selected readings."
     st.caption(note)
     colors = r.ctx.colors
-    _chart(
-        make_distribution_figure(
-            {labels[name]: values for name, values in groups.items()},
-            metric_label=measure.value_label(normalize=normalize),
-            kind=kind,
-            colors=colors if "This participant" in groups else colors[1:],
-            **r.ctx.fonts,
-        )
+    _draw_distribution(
+        {labels[name]: values for name, values in groups.items()},
+        measure_label=measure.value_label(normalize=normalize),
+        distribution_kind=kind,
+        colors=colors if "This participant" in groups else colors[1:],
+        fonts=r.ctx.fonts,
     )
 
 
@@ -3499,13 +3662,15 @@ def _render_duration_over_time(r: _ReaderScope) -> None:
         "point in their trials.",
     )
     df = _c_metric_over_time(fix_e, frame_fingerprint(fix_e), measure.key, r.pid, by)
-    _chart(
-        make_trend_figure(
+    _draw(
+        Chart(
             df,
-            x_col="x",
-            x_label=names.field_label(by),
-            y_label=measure.axis_label,
-            title=f"{measure.label} over {names.field_label(by)} — {r.pid}",
+            kind="time",
+            x_axis_title=_trend_label(names.field_label(by)),
+            measure_label=measure.axis_label,
+            chart_title=_trend_label(
+                f"{measure.label} over {names.field_label(by)} — {r.pid}"
+            ),
             **r.ctx.fonts,
         )
     )
@@ -3523,16 +3688,7 @@ def _render_saccade_vs_duration(r: _ReaderScope) -> None:
     if _no_fixations(r):
         return
     df = _c_saccade_vs_duration(r.fixations, frame_fingerprint(r.fixations), r.pid)
-    _chart(
-        make_density_scatter_figure(
-            df,
-            x_col="duration_ms",
-            y_col="saccade_amplitude",
-            x_label="Fixation duration (ms)",
-            y_label="Incoming saccade amplitude (px)",
-            **r.ctx.fonts,
-        )
-    )
+    _draw(Chart(df, kind="density", **r.ctx.fonts))
 
 
 def _render_progression(r: _ReaderScope) -> None:
@@ -3541,7 +3697,7 @@ def _render_progression(r: _ReaderScope) -> None:
     if df.empty:
         st.info("This view needs fixations assigned to words to classify regressions.")
         return
-    _chart(make_progression_figure(df, **r.ctx.fonts))
+    _draw(Chart(df, kind="progression", **r.ctx.fonts))
     _download_tidy(
         st,
         df,
@@ -3563,7 +3719,7 @@ def _render_landing_curve(r: _ReaderScope) -> None:
             "from fixation positions and word boxes."
         )
         return
-    _chart(make_landing_curve_figure(vals, **r.ctx.fonts))
+    _draw(Chart(pd.DataFrame({"value": vals}), kind="landing", **r.ctx.fonts))
 
 
 def _render_reader_trend(r: _ReaderScope) -> None:
@@ -3579,10 +3735,10 @@ def _render_reader_trend(r: _ReaderScope) -> None:
     )
     frame = _measure_frame(measure, words, fix_e)
     sub = _c_participant_rows(frame, frame_fingerprint(frame), r.pid)
-    df, fig = _trial_order_trend(
+    df, chart = _trial_order_trend(
         sub, _MeasureChoice(measure, agg), of=r.pid, fonts=r.ctx.fonts
     )
-    _chart(fig)
+    _draw(chart)
     _download_tidy(
         st,
         df,
@@ -3732,14 +3888,12 @@ def _render_group_distribution(g: _GroupScope) -> None:
     )
     st.caption(_observation(measure, normalize=normalize))
     frame = _measure_frame(measure, g.words, g.fixations)
-    _chart(
-        make_distribution_figure(
-            {g.label: measure_values(frame, measure, normalize=normalize)},
-            metric_label=measure.value_label(normalize=normalize),
-            kind=kind,
-            colors=g.ctx.colors,
-            **g.ctx.fonts,
-        )
+    _draw_distribution(
+        {g.label: measure_values(frame, measure, normalize=normalize)},
+        measure_label=measure.value_label(normalize=normalize),
+        distribution_kind=kind,
+        colors=g.ctx.colors,
+        fonts=g.ctx.fonts,
     )
 
 
@@ -3795,9 +3949,10 @@ def _render_group_word_profile(g: _GroupScope) -> None:
             "different words."
         )
     supported = _apply_min_readers(st, prof, min_readers)
-    _chart(
-        make_word_profile_figure(
-            {g.label: prof},
+    _draw(
+        Chart(
+            prof.assign(series=g.label),
+            kind="profile",
             measure_label=measure.axis_label,
             subject=_profile_subject(text_id, screen, len(prof)),
             spread_label=effective_spread(spread, agg),
@@ -3805,7 +3960,6 @@ def _render_group_word_profile(g: _GroupScope) -> None:
             colors=g.ctx.colors,
             **g.ctx.fonts,
         ),
-        measure_label=measure.axis_label,
     )
     _download_tidy(
         st,
@@ -3864,14 +4018,14 @@ def _render_group_trend(g: _GroupScope) -> None:
         f"{'fixations' if measure.frame == 'fixations' else 'words'}; each "
         "point is the mean of those values over the trials at that position.",
     )
-    df, fig = _trial_order_trend(
+    df, chart = _trial_order_trend(
         _measure_frame(measure, g.words, g.fixations),
         _MeasureChoice(measure, agg),
         of=g.label,
         fonts=g.ctx.fonts,
         readers=show_readers,
     )
-    _chart(fig)
+    _draw(chart)
     _download_tidy(
         st,
         df,
@@ -4195,14 +4349,12 @@ def _render_overlaid_distributions(g: _GroupsScope) -> None:
         label_b=g.label_b,
         normalize=normalize,
     )
-    _chart(
-        make_distribution_figure(
-            groups,
-            metric_label=measure.value_label(normalize=normalize),
-            kind=kind,
-            colors=g.ctx.colors,
-            **g.ctx.fonts,
-        )
+    _draw_distribution(
+        groups,
+        measure_label=measure.value_label(normalize=normalize),
+        distribution_kind=kind,
+        colors=g.ctx.colors,
+        fonts=g.ctx.fonts,
     )
 
 
@@ -4245,15 +4397,17 @@ def _render_difference_profile(g: _GroupsScope) -> None:
     layout = chart_layout(
         g.ctx.layout_host, key="cmp19", kind="difference", fonts=g.ctx.fonts
     )
-    fig = make_difference_profile_figure(
-        layout.window(diff),
-        measure_label=measure.axis_label,
-        label_a=g.label_a,
-        label_b=g.label_b,
-        colors=g.ctx.colors,
-        **layout.fonts,
+    fig = _draw(
+        Chart(
+            diff,
+            kind="difference",
+            measure_label=measure.axis_label,
+            group_labels=[g.label_a, g.label_b],
+            colors=g.ctx.colors,
+            **layout.fonts,
+            **layout.style.to_mapping(),
+        )
     )
-    _chart(layout.apply(fig))
     figure = layout.figure(
         fig,
         columns=list(diff.columns),
@@ -4325,23 +4479,24 @@ def _render_overlaid_profiles(g: _GroupsScope) -> None:
     layout = chart_layout(
         g.ctx.layout_host, key="cmp23", kind="profile", fonts=g.ctx.fonts
     )
-    fig = make_word_profile_figure(
-        {
-            str(label): layout.window(rows)
-            for label, rows in supported.groupby("group", sort=False)
-        },
-        measure_label=w.measure.axis_label,
-        subject=_profile_subject(
-            w.text_id, w.screen_id, int(supported["word_id"].nunique())
-        ),
-        spread_label="95% bootstrap CI"
-        if effective_spread(spread, agg) == "Bootstrap CI"
-        else spread,
-        aggregate=agg,
-        colors=g.ctx.colors,
-        **layout.fonts,
+    fig = _draw(
+        Chart(
+            supported,
+            kind="profile",
+            series_col="group",
+            measure_label=w.measure.axis_label,
+            subject=_profile_subject(
+                w.text_id, w.screen_id, int(supported["word_id"].nunique())
+            ),
+            spread_label="95% bootstrap CI"
+            if effective_spread(spread, agg) == "Bootstrap CI"
+            else spread,
+            aggregate=agg,
+            colors=g.ctx.colors,
+            **layout.fonts,
+            **layout.style.to_mapping(),
+        )
     )
-    _chart(layout.apply(fig), measure_label=w.measure.axis_label)
     figure = layout.figure(
         fig,
         columns=list(supported.columns),
@@ -4406,7 +4561,7 @@ def _render_summary_bars(g: _GroupsScope) -> None:
         words=words,
         fixations=fixations,
     )
-    _chart(make_paired_bars_figure(df, aggregate=agg, **g.ctx.fonts))
+    _draw(Chart(df, kind="bars", aggregate=agg, **g.ctx.fonts))
     _download_tidy(
         st,
         df,
@@ -4522,7 +4677,20 @@ def _render_group_means(g: _GroupsScope) -> None:
             delta_arrow="off",
         )
     _group_difference_metric(cols[2], "Difference (A − B)", res["mean_diff"], measure)
-    _group_means_chart(g, measure, (a, b), by_reader=by_reader)
+    table = pd.DataFrame(
+        {
+            "group": [g.label_a, g.label_b],
+            "mean": [res["mean_a"], res["mean_b"]],
+            # The chart's bars, so the figure can be drawn again from the file.
+            "min": [_value_range(a)[0], _value_range(b)[0]],
+            "max": [_value_range(a)[1], _value_range(b)[1]],
+            "sd": [_value_spread(a)[0], _value_spread(b)[0]],
+            "sem": [_value_spread(a)[1], _value_spread(b)[1]],
+            "n": [res["n_a"], res["n_b"]],
+            "n_counts": [unit, unit],
+        }
+    )
+    figure = _group_means_chart(g, measure, table, by_reader=by_reader)
     # Cohen's d pools the two groups' spreads as if they were separate
     # samples, so it is shown only when no reader is in both groups.
     show_d = by_reader and not g.shared
@@ -4539,23 +4707,13 @@ def _render_group_means(g: _GroupsScope) -> None:
         )
     _download_tidy(
         st,
-        pd.DataFrame(
-            {
-                "group": [g.label_a, g.label_b],
-                "mean": [res["mean_a"], res["mean_b"]],
-                # The chart's range, so the figure can be drawn again
-                # from the file.
-                "min": [_value_range(a)[0], _value_range(b)[0]],
-                "max": [_value_range(a)[1], _value_range(b)[1]],
-                "n": [res["n_a"], res["n_b"]],
-                "n_counts": [unit, unit],
-            }
-        ),
+        table,
         name=f"group_means_{measure.key}.csv",
         key="dl_cmp21",
         recipe=g.recipe(
             measure=measure,
             aggregation="mean",
+            figure=figure,
             counts={**g.reader_counts, "readers_in_both": g.shared},
         ),
     )
@@ -4570,35 +4728,85 @@ def _value_range(values: np.ndarray) -> tuple[float, float]:
     return float(finite.min()), float(finite.max())
 
 
+def _value_spread(values: np.ndarray) -> tuple[float, float]:
+    """The sample SD of the finite values and the standard error of their
+    mean, or NaN for both with fewer than two."""
+    finite = np.asarray(values, dtype="float64")
+    finite = finite[np.isfinite(finite)]
+    if finite.size < 2:
+        return float("nan"), float("nan")
+    sd = float(finite.std(ddof=1))
+    return sd, sd / float(np.sqrt(finite.size))
+
+
+#: Group means' two charts, as the Chart menu names them.
+_MEANS_CHARTS = ["Dots and range", "Bars"]
+
+
 def _group_means_chart(
-    g: _GroupsScope,
-    measure: Measure,
-    values: tuple[np.ndarray, np.ndarray],
-    *,
-    by_reader: bool,
-) -> None:
-    """The Texts and Participants dot-and-range chart, one row per group: its
-    mean and the range of the values behind it."""
-    rows = [
-        (label, float(np.mean(v[np.isfinite(v)])), *_value_range(v))
-        for label, v in zip((g.label_a, g.label_b), values, strict=True)
-        if np.isfinite(v).any()
-    ]
-    if not rows:
-        return
-    spread = "participants" if by_reader else "values"
-    st.caption(f"Dots show means. Lines show the range across {spread}.")
-    fig = make_corpus_overview_figure(
-        pd.DataFrame(rows, columns=["group", "value", "lo", "hi"]),
-        group_col="group",
+    g: _GroupsScope, measure: Measure, table: pd.DataFrame, *, by_reader: bool
+) -> dict[str, Any] | None:
+    """The two groups' means as dots with their range, like the Texts and
+    Participants chart, or as bars with an SEM or SD; returns the recipe's
+    ``figure`` entry."""
+    bars = (
+        corpus_navigation.edit_corpus_option(
+            g.settings.selectbox, "Chart", options=_MEANS_CHARTS, key="cmp21_chart"
+        )
+        == "Bars"
+    )
+    # Words of one participant resemble each other, so a standard error over
+    # pooled words would claim a precision the data does not have.
+    spreads = ["SEM", "SD"] if by_reader else ["SD"]
+    drop_stale("cmp21_spread", spreads)
+    spread = cast(
+        "str",
+        corpus_navigation.edit_corpus_option(
+            g.settings.selectbox,
+            "Error bars",
+            options=spreads,
+            key="cmp21_spread",
+            disabled=not bars,
+            help="Bars only. SEM: the standard error of the group mean across its "
+            "participants. SD: how much the participants differ from each other.",
+        ),
+    )
+    unit = "participants" if by_reader else "values"
+    st.caption(
+        f"Bars show means. Error bars show ±1 {spread} across {unit}."
+        if bars
+        else f"Dots show means. Lines show the range across {unit}."
+    )
+    kind = "means" if bars else "overview"
+    names = {"mean": "value", "min": "lo", "max": "hi"}
+    if bars:
+        names[spread.lower()] = "error"
+    data = table.rename(columns=names)
+    if data["value"].isna().all():
+        return None
+    layout = chart_layout(
+        g.ctx.layout_host, key=f"cmp21_{kind}", kind=kind, fonts=g.ctx.fonts
+    )
+    options = dict(
+        series_col="group",
         measure_label=measure.axis_label,
         as_percent=measure.is_rate,
-        colors=g.ctx.colors,
-        **g.ctx.fonts,
+        **({"spread_label": spread} if bars else {}),
     )
-    # On touchscreens Plotly keeps its toolbar visible above the first point.
-    fig.update_layout(margin_t=32)
-    _chart(fig)
+    fig = _draw(
+        Chart(
+            data,
+            kind=kind,
+            highlight_rank=None if bars else 0,
+            colors=g.ctx.colors,
+            **options,
+            **layout.fonts,
+            **layout.style.to_mapping(),
+        )
+    )
+    return layout.figure(
+        fig, columns=list(data.columns), colors=g.ctx.colors, **options
+    )
 
 
 def _render_two_group_heatmap(g: _GroupsScope) -> None:
@@ -4628,12 +4836,13 @@ def _render_two_group_heatmap(g: _GroupsScope) -> None:
         screen_id=w.screen_id,
         version=w.version,
     )
-    _chart(
-        make_word_matrix_heatmap(
+    _draw(
+        Chart(
             long,
-            row_col="group",
+            kind="matrix",
+            series_col="group",
             measure_label=w.measure.axis_label,
-            row_order=[g.label_a, g.label_b],
+            group_labels=[g.label_a, g.label_b],
             **g.ctx.fonts,
         )
     )

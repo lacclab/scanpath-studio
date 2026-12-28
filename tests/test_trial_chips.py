@@ -82,7 +82,7 @@ def _unclocked_fixations(n: int = 300):
             "duration_ms": [200.0] * n,
         }
     )
-    schema = data.propose_fix_schema(raw)
+    schema = data.propose_fixation_schema(raw)
     assert not schema.get("timestamp")
     fixations = data.normalize(TableKind.FIXATIONS, raw, schema).frame
     assert data.timestamps_synthesized(fixations)

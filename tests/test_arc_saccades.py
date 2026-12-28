@@ -21,7 +21,7 @@ from scanpath_studio.figures.plots import (
     _saccade_arrow_markers,
     make_scanpath_figure,
 )
-from tests.conftest import infer_fix_schema, infer_word_schema
+from tests.conftest import infer_fixation_schema, infer_word_schema
 
 
 def _two_fixations(x0: float, y0: float, x1: float, y1: float) -> pd.DataFrame:
@@ -131,10 +131,10 @@ def normalized_demo():
     """Load + normalize the bundled OneStop sample data once per test module."""
     words_raw, fixations_raw = load_sample_data()
     word_schema = infer_word_schema(words_raw)
-    fix_schema = infer_fix_schema(fixations_raw)
-    assert word_schema is not None and fix_schema is not None
+    fixation_schema = infer_fixation_schema(fixations_raw)
+    assert word_schema is not None and fixation_schema is not None
     return normalize(TableKind.WORDS, words_raw, word_schema).frame, normalize(
-        TableKind.FIXATIONS, fixations_raw, fix_schema
+        TableKind.FIXATIONS, fixations_raw, fixation_schema
     ).frame
 
 
@@ -157,10 +157,10 @@ class TestArcFigureSmoke:
             font_family="monospace",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=True,
             show_saccade_arrows=True,
             saccade_render_mode="Arc",
@@ -168,12 +168,12 @@ class TestArcFigureSmoke:
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#111111",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#111111",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         assert isinstance(fig, go.Figure)
         saccades = [t for t in fig.data if t.name == "saccades"]
@@ -242,9 +242,9 @@ def _arc_figure(words, fixations, **overrides) -> go.Figure:
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,
-        show_words=True,
+        show_word_boxes=True,
         scale_text_to_boxes=False,
-        duration_size_legend=False,
+        show_duration_size_legend=False,
         saccade_render_mode="Arc",
     )
     kwargs.update(overrides)

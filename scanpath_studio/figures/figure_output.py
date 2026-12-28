@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-#: The scale a PNG, SVG or PDF is rendered at when none is given.
+#: The scale a PNG, SVG or PDF is rendered at when no size is given.
 IMAGE_SCALE = 2.0
 #: The scale a GIF or MP4 is rendered at when none is given: the on-screen size,
 #: as the app's Export → Current figure starts a replay at.
@@ -28,7 +28,8 @@ class Interactive:
 
 @dataclass(frozen=True, kw_only=True)
 class Image:
-    """A ``.png``, ``.svg`` or ``.pdf`` at a size in px times a scale."""
+    """A ``.png``, ``.svg`` or ``.pdf``: the figure's own size, or the ``width`` and
+    ``height`` in px it is enlarged or shrunk to, times a scale."""
 
     fmt: Literal["png", "svg", "pdf"]
     width: int | None
@@ -39,14 +40,11 @@ class Image:
 
 @dataclass(frozen=True, kw_only=True)
 class PrintImage:
-    """A ``.png`` at a print width, with its dpi written into the file; the
-    figure is drawn at ``width`` x ``height`` px and scaled to the print width."""
+    """A ``.png`` at a print width, with its dpi written into the file."""
 
     print_width: float
     unit: Literal["mm", "in"]
     dpi: int | None
-    width: int | None
-    height: int | None
     compact: bool
 
 
@@ -151,11 +149,11 @@ def _video(suffix: str, sizes: Sizes, spell: Callable[[str], str]) -> Video:
 
 
 def _print_image(sizes: Sizes, spell: Callable[[str], str]) -> PrintImage:
-    """A PNG at a print width, which replaces the scale."""
-    if sizes.scale is not None:
+    """A PNG at a print width, which replaces every size in px."""
+    if sizes.px_sized:
         raise ValueError(
-            f"{spell('width_mm')} / {spell('width_in')} set the PNG's scale; "
-            f"leave out {spell('scale')}."
+            f"{spell('width_mm')} / {spell('width_in')} set the PNG's size; leave "
+            f"out {spell('width')}, {spell('height')} and {spell('scale')}."
         )
     if sizes.width_mm is not None:
         unit: Literal["mm", "in"] = "mm"
@@ -166,8 +164,6 @@ def _print_image(sizes: Sizes, spell: Callable[[str], str]) -> PrintImage:
         print_width=float(width),
         unit=unit,
         dpi=sizes.dpi,
-        width=sizes.width,
-        height=sizes.height,
         compact=sizes.compact_png,
     )
 
@@ -196,11 +192,14 @@ def _sized_file(suffix: str, sizes: Sizes, spell: Callable[[str], str]) -> Figur
             fmt: Literal["png", "svg", "pdf"] = (
                 "png" if suffix == ".png" else "svg" if suffix == ".svg" else "pdf"
             )
+            own_size = sizes.width is None and sizes.height is None
             return Image(
                 fmt=fmt,
                 width=sizes.width,
                 height=sizes.height,
-                scale=IMAGE_SCALE if sizes.scale is None else sizes.scale,
+                scale=(IMAGE_SCALE if own_size else 1.0)
+                if sizes.scale is None
+                else sizes.scale,
                 compact=sizes.compact_png,
             )
         case _:
@@ -228,6 +227,14 @@ def figure_output(
             f"not {Path(path).name!r}."
         )
     conflicts = (
+        (
+            any(px is not None and px < 1 for px in (sizes.width, sizes.height)),
+            f"{spell('width')} and {spell('height')} must be 1 or more.",
+        ),
+        (
+            sizes.scale is not None and sizes.scale <= 0,
+            f"{spell('scale')} must be above 0.",
+        ),
         (
             sizes.width_mm is not None and sizes.width_in is not None,
             f"Pass {spell('width_mm')} or {spell('width_in')}, not both.",

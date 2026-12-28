@@ -16,7 +16,7 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.dataio.data import (
     looks_like_condition,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_word_schema,
     read_table_sample,
 )
@@ -59,7 +59,7 @@ def _fixations(n_trials: int = 4, per_trial: int = 6) -> pd.DataFrame:
 
 def test_item_is_proposed_as_the_text_id():
     frame = pd.DataFrame(columns=_FIX_COLUMNS)
-    assert propose_fix_schema(frame)["text_id"] == "item"
+    assert propose_fixation_schema(frame)["text_id"] == "item"
     words = pd.DataFrame(columns=["TRIAL_INDEX", "ITEM_ID", "IA_ID", "IA_LEFT"])
     assert propose_word_schema(words)["text_id"] == "ITEM_ID"
 
@@ -87,7 +87,7 @@ def test_a_right_to_left_column_is_not_a_box_edge():
 
 def test_a_named_text_column_still_wins_over_item():
     frame = pd.DataFrame(columns=["item", "paragraph_id", "TRIAL_INDEX"])
-    assert propose_fix_schema(frame)["text_id"] == "paragraph_id"
+    assert propose_fixation_schema(frame)["text_id"] == "paragraph_id"
 
 
 def test_looks_like_condition():

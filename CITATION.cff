@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it using the metadata below."
+message: "If you use this software, please acknowledge it in any resulting publication by citing it using the metadata below."
 title: "Scanpath Studio"
 abstract: >-
   An interactive Streamlit workbench for visualizing eye-tracking-while-reading
@@ -50,9 +50,9 @@ authors:
 doi: "10.5281/zenodo.22933884"
 repository-code: "https://github.com/lacclab/scanpath-studio"
 url: "https://scanpath-studio.streamlit.app"
-license: MIT
-version: 0.54.0
-date-released: "2026-12-27"
+license: GPL-3.0-only
+version: 0.55.1
+date-released: "2026-12-28"
 keywords:
   - eye-tracking
   - eye movements

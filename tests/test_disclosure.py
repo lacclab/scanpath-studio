@@ -81,7 +81,7 @@ class TestTheNoteIsOnEverySurface:
         )
 
     def test_no_liability_disclaimer_language(self):
-        """Deliberately not a warranty notice — MIT already carries that, and
+        """Deliberately not a warranty notice — the GPL already carries that, and
         legal boilerplate is what makes people stop reading these."""
         for path in ("README.md", "docs/index.md", "scanpath_studio/ui/app.py"):
             body = _text(path).lower()
@@ -103,12 +103,12 @@ class TestTheGroundTruthFixtureIsReal:
         from tests.synthetic_data import EXPECTED
 
         assert {
-            "first_fixation_ms",
+            "first_fixation_duration_ms",
             "first_pass_gaze_duration_ms",
             "regression_path_duration_ms",
             "total_fixation_duration_ms",
             "n_fixations",
-            "skip_flag",
+            "first_pass_skip_flag",
             "regression_in_flag",
             "regression_out_flag",
         } <= set(EXPECTED)

@@ -31,11 +31,19 @@ line spacing under **Recording setup** → **Text size** → **Fit to word boxes
 or `line_spacing=` in Python. Line spacing is the distance between lines, in
 font sizes.
 
+### The text doesn't look like my stimulus
+
+Set the font, and the text and background colors, under **Recording setup** →
+**Font** and **Colors**. The app draws all words in one font and one color, and
+only words in the Words table. For anything more complex, show the
+[stimulus images](guides/loading-data/index.md#add-your-own-data) under the
+scanpath instead.
+
 ### A column was detected wrongly
 
 The app guesses columns from their names. Pick the right one under
 :material/database: **Data Management** → **Current dataset** → :material/edit:
-**Edit dataset**, or pass `word_schema` / `fix_schema` to
+**Edit dataset**, or pass `word_schema` / `fixation_schema` to
 [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data].
 
 ### Can I load only one table?
@@ -86,7 +94,7 @@ the current figure's PNG and SVG, work without a browser.
 
 Yes, but the link does not contain your data, so they need to load the same
 dataset first. The sample data opens directly; an installed copy offers to
-download it (about 7 MB) the first time. A public dataset opens if they have
+download it (about 13 MB) the first time. A public dataset opens if they have
 it set up.
 
 ## Privacy and storage

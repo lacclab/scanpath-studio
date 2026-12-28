@@ -203,13 +203,13 @@ and fails with a 404 until it is there. From the repository root:
 
 ```bash
 uv run python scripts/build_sample_data_archive.py --check
-# → dist/scanpath-studio-sample-data-v1.zip, its sha256 and size; exits 1
+# → dist/scanpath-studio-sample-data-v2.zip, its sha256 and size; exits 1
 #   unless it is the archive sample_store pins
-gh release create sample-data-v1 dist/scanpath-studio-sample-data-v1.zip \
+gh release create sample-data-v2 dist/scanpath-studio-sample-data-v2.zip \
   --repo lacclab/scanpath-studio --target main --prerelease --latest=false \
-  --title "Sample data v1" \
+  --title "Sample data v2" \
   --notes "The bundled demo's sample data, which Scanpath Studio downloads on first use. A subset of OneStop Eye Movements (Berzak et al. 2025, https://doi.org/10.1038/s41597-025-06272-2): the eye-tracking data under CC BY 4.0, the texts and screen images from OneStopQA under CC BY-SA 4.0. See NOTICE."
-curl -fsSL https://github.com/lacclab/scanpath-studio/releases/download/sample-data-v1/scanpath-studio-sample-data-v1.zip | sha256sum
+curl -fsSL https://github.com/lacclab/scanpath-studio/releases/download/sample-data-v2/scanpath-studio-sample-data-v2.zip | sha256sum
 ```
 
 The release is a pre-release so that GitHub's *latest release*, which the
@@ -239,4 +239,6 @@ script, pin the SHA-256 and size it prints, and publish that release as above.
   them are in [RENDER_PATHS.md](RENDER_PATHS.md).
 
 By contributing, you agree your contributions are licensed under the
-[MIT License](LICENSE).
+[GNU General Public License](LICENSE), version 3 only
+(`GPL-3.0-only`), with the additional permission for exported files in
+[NOTICE](NOTICE).

@@ -24,7 +24,7 @@ from scanpath_studio.figures.plots import palette_slug
 from scanpath_studio.ui import url_state
 from tests.conftest import (
     APP_SCRIPT,
-    infer_fix_schema,
+    infer_fixation_schema,
     infer_raw_gaze_schema,
     infer_word_schema,
 )
@@ -173,7 +173,7 @@ def test_derived_settings_are_never_quoted():
 # What the snippets can't promise
 # ---------------------------------------------------------------------------
 def test_an_uploaded_stimulus_image_becomes_a_placeholder():
-    state = _state(figure={"background_image": "data:image/png;base64," + "A" * 5000})
+    state = _state(figure={"stimulus_image": "data:image/png;base64," + "A" * 5000})
     code = cs.reproduction_code(DEMO, state)
     assert "base64" not in code.python
     assert cs._IMAGE_PLACEHOLDER in code.python
@@ -460,36 +460,38 @@ def test_settings_with_no_render_flag_are_named_not_dropped(monkeypatch):
 
 
 def test_the_fixation_index_window_reaches_both_forms():
-    """`fix_index_range` has a `render` flag, `--fix-index-range START:END`, so
+    """`fixation_index_range` has a `render` flag, `--fixation-index-range START:END`, so
     the CLI form draws it rather than naming it, and the two forms describe the
     same figure."""
-    code = cs.reproduction_code(DEMO, _state(fix_index_range=(3, 9)))
-    assert "fix_index_range=(3, 9)" in code.python
-    assert "--fix-index-range 3:9" in code.cli
-    assert "fix_index_range" not in code.cli_unsupported
+    code = cs.reproduction_code(DEMO, _state(fixation_index_range=(3, 9)))
+    assert "fixation_index_range=(3, 9)" in code.python
+    assert "--fixation-index-range 3:9" in code.cli
+    assert "fixation_index_range" not in code.cli_unsupported
 
 
 def test_the_replay_takes_the_fixation_index_window_too():
     """`animate_scanpath` has the same parameter, so the flag is not static-only."""
-    code = cs.reproduction_code(DEMO, _state(kind="animation", fix_index_range=(3, 9)))
+    code = cs.reproduction_code(
+        DEMO, _state(kind="animation", fixation_index_range=(3, 9))
+    )
     assert "--animate" in code.cli
-    assert "fix_index_range=(3, 9)" in code.python
-    assert "--fix-index-range 3:9" in code.cli
+    assert "fixation_index_range=(3, 9)" in code.python
+    assert "--fixation-index-range 3:9" in code.cli
 
 
 def test_the_critical_span_pair_reaches_the_cli():
-    """`highlight_column` + `critical_span_style` have `render` flags too."""
+    """`highlight_column` + `highlight_style` have `render` flags too."""
     code = cs.reproduction_code(
         DEMO,
         _state(
             figure={
                 "highlight_column": "is_critical",
-                "critical_span_style": "Mark border",
+                "highlight_style": "Mark border",
             }
         ),
     )
     assert "--highlight-column is_critical" in code.cli
-    assert "--critical-span-style mark-border" in code.cli
+    assert "--highlight-style mark-border" in code.cli
     assert not code.cli_unsupported
 
 
@@ -530,14 +532,14 @@ def test_the_fixation_flags_reach_the_cli_one_category_per_flag():
 
 def test_the_replay_takes_the_span_column_it_can_draw():
     """The replay takes `highlight_column` as a text channel; there is no
-    border overlay there, so `critical_span_style` is not one of the animation
+    border overlay there, so `highlight_style` is not one of the animation
     builder's options at all and never reaches either form."""
     code = cs.reproduction_code(
         DEMO,
         _state(kind="animation", figure={"highlight_column": "is_critical"}),
     )
     assert "--highlight-column is_critical" in code.cli
-    assert "--critical-span-style" not in code.cli
+    assert "--highlight-style" not in code.cli
 
 
 # ---------------------------------------------------------------------------
@@ -756,7 +758,7 @@ def test_every_keyword_a_snippet_emits_is_one_its_builder_accepts(kind):
         font_family="Courier New",
         title="T",
         caption="C",
-        fix_index_range=(1, 9),
+        fixation_index_range=(1, 9),
         drift_correction="warp",
         drift_connectors=True,
         playback_speed=2.0,
@@ -816,7 +818,7 @@ def _figure_fingerprint(fig) -> tuple:
 
 CHANGED = {
     "show_heatmap": False,
-    "show_words": False,
+    "show_word_boxes": False,
     "color_by": "duration_ms",
     "fixation_symbol": "square",
     "saccade_color": "#123456",
@@ -995,14 +997,14 @@ def test_figure_code_keeps_b_fixation_window(kind):
         participant="p1",
         trial="t1",
         compare=("p2", "t2"),
-        fix_index_range_b=(5, 30),
+        fixation_index_range_b=(5, 30),
         flavor="both",
     )
-    assert "fix_index_range_b=(5, 30)" in both
-    assert "--fix-index-range-b 5:30" in both
+    assert "fixation_index_range_b=(5, 30)" in both
+    assert "--fixation-index-range-b 5:30" in both
     # Without a B there is no window of B's to write.
-    alone = api.figure_code(kind=kind, fix_index_range_b=(5, 30), flavor="both")
-    assert "fix_index_range_b" not in alone and "compare-fix-index" not in alone
+    alone = api.figure_code(kind=kind, fixation_index_range_b=(5, 30), flavor="both")
+    assert "fixation_index_range_b" not in alone and "compare-fix-index" not in alone
 
 
 def test_co_replay_code_keeps_numeric_zero_id_labels_and_stimulus():
@@ -1031,13 +1033,16 @@ def test_co_replay_code_keeps_numeric_zero_id_labels_and_stimulus():
 
 def test_empty_replay_target_drops_b_window_from_both_forms():
     code = api.figure_code(
-        kind="animation", compare=("b", ""), fix_index_range_b=(1, 2), flavor="both"
+        kind="animation",
+        compare=("b", ""),
+        fixation_index_range_b=(1, 2),
+        flavor="both",
     )
     for option in (
         "trial_b=",
-        "fix_index_range_b=",
+        "fixation_index_range_b=",
         "--compare-trial",
-        "--compare-fix-index-range",
+        "--compare-fixation-index-range",
     ):
         assert option not in code
 
@@ -1147,8 +1152,15 @@ def test_print_palette_reproduces_both_readers(
         args.append("--animate")
     options = {}
     if override:
-        options["style_b"] = {"hollow": False, "saccade_style": "solid", "opacity": 0}
-        args += ["--style-b", "hollow=false,saccade_style=solid,opacity=0"]
+        options["style_b"] = {
+            "hollow_fixations": False,
+            "saccade_style": "solid",
+            "fixation_opacity": 0,
+        }
+        args += [
+            "--style-b",
+            "hollow_fixations=false,saccade_style=solid,fixation_opacity=0",
+        ]
 
     rendered = _rendered_figures(monkeypatch, [args])
     original = rendered[0]
@@ -1200,7 +1212,7 @@ def test_a_palette_choice_reproduces_through_the_cli(
     ]
     _rendered_figures(monkeypatch, [original])
     printed = capsys.readouterr().out
-    assert "--saccade-class-colors" not in printed
+    assert "--saccade-type-colors" not in printed
     assert "No `render` flag" not in printed
     assert f"--palette {palette_slug(palette)}" in printed  # a slug: no quotes
     replay = shlex.split(printed.strip().replace(" \\\n", " "))[1:]
@@ -1215,12 +1227,12 @@ def test_class_colours_a_uniform_figure_does_not_draw_are_not_emitted():
     the figure is not drawing."""
     from scanpath_studio.figures.figure_style import palette_settings
 
-    colors = palette_settings("High contrast")["saccade_class_colors"]
+    colors = palette_settings("High contrast")["saccade_type_colors"]
     colors["regression"] = "#abcdef"  # no palette matches this set
-    state = _state(figure={"saccade_class_colors": colors})
+    state = _state(figure={"saccade_type_colors": colors})
     command, unsupported = cs.cli_snippet(DEMO, state)
-    assert "--saccade-class-colors" not in command
-    assert "saccade_class_colors" not in unsupported
+    assert "--saccade-type-colors" not in command
+    assert "saccade_type_colors" not in unsupported
 
 
 def test_two_way_class_colours_reach_the_cli_beside_the_fold(tmp_path, monkeypatch):
@@ -1232,15 +1244,15 @@ def test_two_way_class_colours_reach_the_cli_beside_the_fold(tmp_path, monkeypat
     state = _state(
         figure={
             "saccade_color_mode": "Forward / regression",
-            "saccade_class_colors": colors,
+            "saccade_type_colors": colors,
         }
     )
     command, unsupported = cs.cli_snippet(
         DEMO, state, output=str(tmp_path / "fold.html")
     )
     assert "--saccade-color-mode forward-regression" in command
-    assert "--saccade-class-colors 'regression=#abcdef'" in command
-    assert "saccade_class_colors" not in unsupported
+    assert "--saccade-type-colors 'regression=#abcdef'" in command
+    assert "saccade_type_colors" not in unsupported
     seen: dict = {}
     real = api.plot_scanpath
 
@@ -1258,7 +1270,7 @@ def test_two_way_class_colours_reach_the_cli_beside_the_fold(tmp_path, monkeypat
     cli.main(argv)
     assert seen["saccade_color_mode"] == "Forward / regression"
     for name, color in colors.items():
-        assert seen["saccade_class_colors"][name] == color
+        assert seen["saccade_type_colors"][name] == color
 
 
 def test_a_stock_figure_names_no_palette():
@@ -1406,7 +1418,7 @@ def test_the_running_app_publishes_the_figure_it_drew():
     assert state.participant and state.trial
     assert state.canvas and state.canvas[0] > 0
     # The published settings are the builder's own vocabulary, not the rail's.
-    assert set(state.settings) >= {"show_words", "show_heatmap", "color_by"}
+    assert set(state.settings) >= {"show_word_boxes", "show_heatmap", "color_by"}
 
     # And they round-trip into a snippet naming that trial.
     code = cs.reproduction_code(cs.SnippetSource(kind=cs.SOURCE_SYNTHETIC), state)
@@ -1565,22 +1577,6 @@ def test_the_bundled_demo_maps_to_the_demo_loader():
     from scanpath_studio.shared.constants import DEMO_CHOICE
 
     assert _resolve_source(DEMO_CHOICE).kind == cs.SOURCE_DEMO
-
-
-def test_the_example_study_maps_to_the_example_loader():
-    from scanpath_studio.shared.constants import EXAMPLE_CHOICE
-
-    assert _resolve_source(EXAMPLE_CHOICE).kind == cs.SOURCE_EXAMPLE
-
-
-def test_the_example_studys_raw_gaze_is_its_own():
-    example = cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label="Example study")
-    code = cs.reproduction_code(example, _state(figure={"show_raw_gaze": True}))
-    assert "words, fixations = sps.load_example_data()" in code.python
-    assert "raw_gaze = sps.load_example_raw_gaze()" in code.python
-    assert "--example-raw-gaze" in code.cli
-    assert "--sample" not in code.cli
-    assert not code.caveats and not code.cli_unsupported
 
 
 def test_an_uploaded_dataset_maps_to_the_unnameable_source():
@@ -1971,7 +1967,7 @@ def hand_mapped_second_dataset(tmp_path):
     paths, schemas = [], {}
     for name, infer, option in (
         ("ia", infer_word_schema, "word_schema"),
-        ("fixations", infer_fix_schema, "fix_schema"),
+        ("fixations", infer_fixation_schema, "fixation_schema"),
     ):
         frame = pd.read_parquet(sample / f"{name}.parquet")
         mapped = {field: column for field, column in infer(frame).items() if column}
@@ -2064,12 +2060,12 @@ def test_print_code_carries_bs_mappings(
     demo_trial, hand_mapped_second_dataset, tmp_path, capsys
 ):
     """`render` reads B's files with ``--compare-word-schema`` /
-    ``--compare-fix-schema``, and the recipe it prints passes the same mappings
+    ``--compare-fixation-schema``, and the recipe it prints passes the same mappings
     on."""
     _words, _fixations, participant, trial = demo_trial
     b_words, b_fixations, schemas = hand_mapped_second_dataset
     word_schema = json.dumps(schemas["word_schema"], separators=(",", ":"))
-    fix_schema = json.dumps(schemas["fix_schema"], separators=(",", ":"))
+    fixation_schema = json.dumps(schemas["fixation_schema"], separators=(",", ":"))
     cli.main(
         [
             "render",
@@ -2088,8 +2084,8 @@ def test_print_code_carries_bs_mappings(
             word_schema,
             "--compare-fixations",
             b_fixations,
-            "--compare-fix-schema",
-            fix_schema,
+            "--compare-fixation-schema",
+            fixation_schema,
             "--compare-layout",
             "side-by-side",
             "--print-code",
@@ -2100,15 +2096,15 @@ def test_print_code_carries_bs_mappings(
     )
     printed = _one_line(capsys.readouterr().out)
     assert f"--compare-word-schema {shlex.quote(word_schema)}" in printed
-    assert f"--compare-fix-schema {shlex.quote(fix_schema)}" in printed
-    assert "word_schema={" in printed and "fix_schema={" in printed
+    assert f"--compare-fixation-schema {shlex.quote(fixation_schema)}" in printed
+    assert "word_schema={" in printed and "fixation_schema={" in printed
 
 
 @pytest.mark.parametrize(
     ("flag", "table"),
     [
         ("--compare-word-schema", "--compare-words"),
-        ("--compare-fix-schema", "--compare-fixations"),
+        ("--compare-fixation-schema", "--compare-fixations"),
         ("--compare-raw-gaze-schema", "--compare-raw-gaze"),
     ],
 )
@@ -2224,7 +2220,7 @@ def test_the_app_publishes_an_uploaded_bs_mapping():
     assert state.mode.builder == "comparison" and state.compare.b.dataset == "Pilot"
     assert state.compare.b.files.schemas == {
         "word_schema": schemas["words"],
-        "fix_schema": schemas["fixations"],
+        "fixation_schema": schemas["fixations"],
     }
     code = cs.reproduction_code(DEMO, state)
     cli_line = _one_line(code.cli)
@@ -2345,10 +2341,10 @@ def test_a_built_in_b_and_c_load_themselves(monkeypatch, choice):
     assert "words=words_b, fixations=fixations_b" in code.python
 
 
-@pytest.mark.parametrize("source", [cs.SOURCE_DEMO, cs.SOURCE_EXAMPLE])
-def test_a_built_in_datasets_own_samples_are_loaded_by_name(source):
-    """The sample data and the example study bring their raw gaze; only the
-    command line needs a table of it."""
+def test_the_sample_datas_own_samples_are_loaded_by_name():
+    """The sample data brings its raw gaze; only the command line needs a
+    table of it."""
+    source = cs.SOURCE_DEMO
     files = ReadingFiles(loader=source, raw_gaze=())
     state = _state(
         "comparison",
@@ -2440,8 +2436,8 @@ def test_render_reads_bs_raw_gaze_under_its_mapping(
             json.dumps(schemas["word_schema"]),
             "--compare-fixations",
             b_fixations,
-            "--compare-fix-schema",
-            json.dumps(schemas["fix_schema"]),
+            "--compare-fixation-schema",
+            json.dumps(schemas["fixation_schema"]),
             "--compare-raw-gaze",
             str(tmp_path / "b_gaze.parquet"),
             "--compare-raw-gaze-schema",
@@ -2463,7 +2459,7 @@ def test_figure_code_reads_bs_options_strictly():
         api.figure_code(
             kind="comparison",
             compare=("p2", "t2"),
-            compare_source_options={"fixation_schema": {"x": "X"}},
+            compare_source_options={"schema": {"x": "X"}},
         )
     # Tables alone make B a second dataset, named as render names it.
     out = _one_line(
@@ -2605,7 +2601,7 @@ def test_a_second_datasets_co_animation_note_names_its_screen_too():
 # ---------------------------------------------------------------------------
 def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
     """`controls._collect_viz_settings` always builds `fixation_flags` (four
-    categories at Off) and the stock `saccade_class_colors`, while
+    categories at Off) and the stock `saccade_type_colors`, while
     `api.figure_options` reports `None` for both — so unless they normalize, an
     untouched figure looks *changed* in both, and the CLI half carries a
     permanent "no flag for fixation_flags" warning about a setting nobody set."""
@@ -2618,11 +2614,11 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
                 "short": {"mode": "Off", "threshold_ms": 80.0},
                 "oob": {"mode": "Off", "symbol": "x"},
             },
-            "saccade_class_colors": dict(SACCADE_CLASS_COLORS),
+            "saccade_type_colors": dict(SACCADE_CLASS_COLORS),
         }
     )
     assert stock["fixation_flags"] is None
-    assert stock["saccade_class_colors"] is None
+    assert stock["saccade_type_colors"] is None
 
 
 def test_a_real_choice_survives_the_normalization():
@@ -2632,11 +2628,11 @@ def test_a_real_choice_survives_the_normalization():
     touched = snippet_settings_at_api_defaults(
         {
             "fixation_flags": {"short": {"mode": "Hide", "threshold_ms": 80.0}},
-            "saccade_class_colors": {**SACCADE_CLASS_COLORS, "regression": "#000000"},
+            "saccade_type_colors": {**SACCADE_CLASS_COLORS, "regression": "#000000"},
         }
     )
     assert touched["fixation_flags"]["short"]["mode"] == "Hide"
-    assert touched["saccade_class_colors"]["regression"] == "#000000"
+    assert touched["saccade_type_colors"]["regression"] == "#000000"
 
 
 def test_a_stock_figure_writes_no_settings_at_all():
@@ -2687,7 +2683,7 @@ def test_auto_labels_are_written_by_neither_flavour():
     for explicit in (False, True):
         code = cs.reproduction_code(DEMO, _compare_state(), explicit=explicit)
         # `    labels=`, not `labels=`: under `explicit` the call also carries
-        # `show_word_labels=`, which the looser needle would match.
+        # `show_text=`, which the looser needle would match.
         assert "\n    labels=" not in code.python, explicit
         assert "--label-a" not in code.cli, explicit
 
@@ -3013,7 +3009,7 @@ def _manual_store(**overrides) -> dict:
         pd.DataFrame(_MANUAL_WORDS),
         pd.DataFrame(_MANUAL_FIXATIONS),
         word_schema=_MANUAL_WORD_SCHEMA,
-        fix_schema=_MANUAL_FIX_SCHEMA,
+        fixation_schema=_MANUAL_FIX_SCHEMA,
     )
     schemas = {
         "words": dict(_MANUAL_WORD_SCHEMA),
@@ -3059,7 +3055,7 @@ def test_an_added_dataset_carries_its_manual_mapping(tmp_path, monkeypatch):
     source = _resolve_source("Lab", _datasets={"Lab": _manual_store()})
     assert source.kind == cs.SOURCE_UPLOAD
     code = cs.reproduction_code(source, _manual_state())
-    assert "word_schema={" in code.python and "fix_schema={" in code.python
+    assert "word_schema={" in code.python and "fixation_schema={" in code.python
     assert "'horizontal'" in code.python and "--word-schema" in code.cli
     assert "includes the dataset's column mapping" in " ".join(code.caveats)
     namespace: dict = {}
@@ -3187,7 +3183,7 @@ def test_a_files_source_carries_its_column_mapping_in_both_forms():
             "words": ["w.csv"],
             "fixations": ["f.csv"],
             "word_schema": {"trial": "TRIAL", "word_id": "IA_ID"},
-            "fix_schema": {"trial": "TRIAL", "duration": "DUR"},
+            "fixation_schema": {"trial": "TRIAL", "duration": "DUR"},
         },
     )
     code = cs.reproduction_code(source, _state())
@@ -3196,7 +3192,7 @@ def test_a_files_source_carries_its_column_mapping_in_both_forms():
     assert "'duration': 'DUR'," in code.python
     flat = _one_line(code.cli)
     assert '--word-schema \'{"trial":"TRIAL","word_id":"IA_ID"}\'' in flat
-    assert '--fix-schema \'{"trial":"TRIAL","duration":"DUR"}\'' in flat
+    assert '--fixation-schema \'{"trial":"TRIAL","duration":"DUR"}\'' in flat
     ast.parse(code.python)
 
 
@@ -3213,8 +3209,8 @@ def test_figure_code_names_c_and_d_as_it_names_b():
                     "trial": ("p3", "t3"),
                     "screen": "s2",
                     "label": "Third",
-                    "style": {"fix_color": "#112233"},
-                    "fix_index_range": (2, 3),
+                    "style": {"fixation_color": "#112233"},
+                    "fixation_index_range": (2, 3),
                     "canvas": (1680, 1050),
                     "source_options": {
                         "words": "c_words.csv",
@@ -3232,13 +3228,13 @@ def test_figure_code_names_c_and_d_as_it_names_b():
         "words_c, fixations_c = sps.load_scanpath_data( 'c_words.csv',",
         "sps.CompareScanpath(('p3', 't3'), words=words_c, fixations=fixations_c, "
         "dataset='Dataset C', setup=setup_c, screen='s2', label='Third', "
-        "style={'fix_color': '#112233'}, fix_index_range=(2, 3)), ('p4', 't4')]",
+        "style={'fixation_color': '#112233'}, fixation_index_range=(2, 3)), ('p4', 't4')]",
         "--compare-extra p3:t3 --compare-extra p4:t4",
         "--compare-words-c c_words.csv",
         """--compare-word-schema-c '{"participant":"Reader"}'""",
         "'--compare-derive-c=(?P<participant>.+)_words'",
         "--compare-canvas-c 1680x1050",
-        "--fix-index-range-c 2:3",
+        "--fixation-index-range-c 2:3",
     ):
         assert part in out, part
     assert "C_WORDS" not in out
@@ -3250,10 +3246,14 @@ def test_an_extra_keeps_its_palettes_colours_beside_its_own():
     code = api.figure_code(
         kind="comparison",
         compare=("p2", "t2"),
-        compare_extras=[{"trial": ("p3", "t3"), "style": {"fix_color": "#112233"}}],
+        compare_extras=[
+            {"trial": ("p3", "t3"), "style": {"fixation_color": "#112233"}}
+        ],
         palette="print",
     )
-    assert "sps.CompareScanpath(('p3', 't3'), style={'fix_color': '#112233'})" in code
+    assert (
+        "sps.CompareScanpath(('p3', 't3'), style={'fixation_color': '#112233'})" in code
+    )
 
 
 def test_figure_code_gives_a_replays_c_its_flags_apart():
@@ -3273,20 +3273,18 @@ def test_figure_code_loads_c_and_b_from_a_named_dataset():
         compare=("p2", "t2"),
         compare_dataset="PoTeC",
         compare_source_options={"source": "potec", "root": "data/mine"},
-        compare_extras=[
-            {"trial": ("p3", "t3"), "source_options": {"source": "example"}}
-        ],
+        compare_extras=[{"trial": ("p3", "t3"), "source_options": {"source": "demo"}}],
         show_raw_gaze=True,
         flavor="both",
     )
     python, command = code.split("\n\nscanpath-studio render", 1)
     assert "words_b, fixations_b = sps.load_potec(\n    'data/mine'," in python
-    assert "words_c, fixations_c = sps.load_example_data()" in python
-    assert "raw_gaze_c = sps.load_example_raw_gaze()" in python
+    assert "words_c, fixations_c = sps.load_sample_data()" in python
+    assert "raw_gaze_c = sps.load_sample_raw_gaze()" in python
     assert "B_WORDS" not in python
     # Each is on the screen its dataset was recorded on.
     assert "canvas_width=1680,\n    canvas_height=1050," in python
-    assert "canvas_width=1920,\n    canvas_height=1080," in python
+    assert "canvas_width=2560,\n    canvas_height=1440," in python
     assert "--compare-words B_WORDS" in _one_line(command)
     assert "--compare-raw-gaze-c C_RAW_GAZE" in _one_line(command)
 
@@ -3379,7 +3377,7 @@ def test_render_args_hand_their_schemas_to_the_snippet_source():
     source = cli._snippet_source_from_args(args)
     assert source.kind == cs.SOURCE_FILES
     assert source.options["word_schema"] == {"trial": "TRIAL"}
-    assert "fix_schema" not in source.options
+    assert "fixation_schema" not in source.options
 
 
 @pytest.mark.parametrize(
@@ -3395,10 +3393,10 @@ def test_cli_emits_as_own_empty_filter_and_bs_inherited_or_explicit_filter(
     from scanpath_studio import cli
     from scanpath_studio.figures.figure_style import SACCADE_CLASS_ORDER
 
-    options = {"style_a": {"saccade_classes": iter([])}}
+    options = {"style_a": {"saccade_types": iter([])}}
     if shared is not None:
-        options["saccade_classes"] = shared
-    options["style_b"] = {"saccade_classes": iter(b) if b is not None else None}
+        options["saccade_types"] = shared
+    options["style_b"] = {"saccade_types": iter(b) if b is not None else None}
     command = api.figure_code(
         kind="comparison",
         participant="l37_273",
@@ -3417,8 +3415,8 @@ def test_cli_emits_as_own_empty_filter_and_bs_inherited_or_explicit_filter(
 
     monkeypatch.setattr(api, "compare_scanpaths", draw)
     cli.main(shlex.split(command.replace("\\\n", " "))[1:])
-    assert seen["saccade_classes"] == []
-    assert set(seen["style_b"]["saccade_classes"]) == set(
+    assert seen["saccade_types"] == []
+    assert set(seen["style_b"]["saccade_types"]) == set(
         b or shared or SACCADE_CLASS_ORDER
     )
 
@@ -3428,14 +3426,14 @@ def test_null_side_filters_keep_the_shared_fixation_and_saccade_filters():
         kind="comparison",
         compare=("p", "t"),
         flavor="cli",
-        saccade_classes=["regression"],
+        saccade_types=["regression"],
         fixation_flags={"short": {"mode": "Hide", "threshold_ms": 500}},
-        style_a={"saccade_classes": None, "fixation_flags": None},
-        style_b={"saccade_classes": None, "fixation_flags": None},
+        style_a={"saccade_types": None, "fixation_flags": None},
+        style_b={"saccade_types": None, "fixation_flags": None},
     )
-    assert "--saccade-classes regression" in command
+    assert "--saccade-types regression" in command
     assert "short=hide,threshold_ms=500" in command
-    assert "--compare-saccade-classes" not in command
+    assert "--compare-saccade-types" not in command
     assert "--compare-fixation-flag" not in command
     assert "--fixation-flags-b" not in command
 

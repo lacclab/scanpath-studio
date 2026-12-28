@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 import pandas as pd
 import streamlit as st
@@ -22,12 +22,13 @@ from ..analysis.computations import measure_description
 from ..dataio.column_names import active_all
 from ..dataio.data import frame_fingerprint
 from ..dataio.multipart import SCREEN_ID
-from ..figures.corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
+from ..figures.corpus_code import Chart
+from ..figures.corpus_figures import OVERVIEW_VISIBLE_ROWS
 from ..figures.figure_style import PLOTLY_CONFIG
 from ..shared.constants import plural
 from ..shared.icons import ICONS
-from ..shared.session_keys import CORPUS_MEASURE, CORPUS_SPREAD
-from . import context_menu, corpus_navigation
+from ..shared.session_keys import CORPUS_MEASURE, CORPUS_SHOW, CORPUS_SPREAD
+from . import context_menu, corpus_code_ui, corpus_navigation
 from .corpus_layout_ui import chart_layout
 from .rail_form import drop_stale
 from .widget_model import commit_pending_choice, live_editor_key
@@ -81,6 +82,7 @@ def _open_profile(group_by: str) -> None:
     selection_key = f"corpus_inspect_{group_by}"
     commit_pending_choice(CORPUS_MEASURE)
     commit_pending_choice(CORPUS_SPREAD)
+    commit_pending_choice(CORPUS_SHOW)
     commit_pending_choice(selection_key)
     identifier = state.get(selection_key)
     measure_label = MEASURES[state[CORPUS_MEASURE]].label
@@ -169,18 +171,86 @@ def _chart_key(group_by: str, chart: str = "corpus_overview_chart") -> str:
     return f"{chart}_{live_editor_key(f'corpus_inspect_{group_by}')}"
 
 
+class ShownGroups(NamedTuple):
+    """The groups a summary chart draws, and how: a page of the ranked list,
+    or every group side by side."""
+
+    #: The chart's name: its widgets' prefix, and its click's.
+    name: str
+    #: The rows in the summary table's order, highest first.
+    rows: pd.DataFrame
+    #: The group behind each dot, in the chart's own order.
+    ids: list[Any]
+    #: ``plot_corpus_figure``'s keywords for this way of showing them.
+    options: dict[str, Any]
+    #: The rank of the group picked in the find box, 0 for none.
+    highlight_rank: int
+    #: What the caption says about the groups shown.
+    note: str
+
+    @property
+    def kind(self) -> str:
+        return str(self.options["kind"])
+
+    @property
+    def recipe(self) -> dict[str, Any]:
+        """``options`` as a recipe's figure records them beside its kind."""
+        return {name: v for name, v in self.options.items() if name != "kind"}
+
+
+def shown_groups(
+    measured: pd.DataFrame, field: str, selected: object, *, group_by: str, name: str
+) -> ShownGroups:
+    """What the *Show* choice draws of ``measured``, a summary table without
+    its blank rows, highest first."""
+    total = len(measured)
+    ranked = measured[field].tolist()
+    if st.session_state.get(CORPUS_SHOW) == "All":
+        rank = ranked.index(selected) + 1 if selected in ranked else 0
+        note = f" All {total:,} {group_by}s are shown, from the lowest to the highest."
+        options = {"kind": "ranked", "row_label": f"{group_by.capitalize()}s"}
+        return ShownGroups(f"{name}_all", measured, ranked[::-1], options, rank, note)
+    start, page = visible_page(measured, field, selected)
+    ids = page[field].tolist()
+    note = (
+        f" Showing ranks {start + 1:,}–{start + len(page):,} of {total:,}."
+        if total > OVERVIEW_VISIBLE_ROWS
+        else ""
+    )
+    rank = ids.index(selected) + 1 if selected in ids else 0
+    return ShownGroups(name, page, ids, {"kind": "overview"}, rank, note)
+
+
+def show_choice(host: DeltaGenerator | None, group_by: str) -> None:
+    """The *Show* menu: the ranked list, a page at a time, or every group on
+    one chart."""
+    names = {"List": "Ranked list", "All": f"All {group_by}s"}
+    corpus_navigation.edit_corpus_option(
+        (host if host is not None else st).selectbox,
+        "Show",
+        key=CORPUS_SHOW,
+        options=list(names),
+        format_func=names.__getitem__,
+        width=150,
+        help=f"The ranked list names {OVERVIEW_VISIBLE_ROWS} {group_by}s at a time, "
+        f"highest first. All {group_by}s puts every one side by side, from the "
+        "lowest to the highest.",
+    )
+
+
 def draw_overview_chart(
     chart: DeltaGenerator,
     fig: go.Figure,
     group_by: str,
-    page_ids: list[Any],
+    shown: ShownGroups,
     alt: str,
     *,
+    code: Chart,
     pool_options: Callable[[str], list[str]] | None = None,
-    name: str = "corpus_overview_chart",
 ) -> None:
-    """The overview's dot chart: a click inspects a dot, a right-click opens
-    its menu. ``name`` tells the charts of two sections apart."""
+    """A summary's dot chart: a click inspects a dot, a right-click opens
+    its menu."""
+    name, page_ids = f"{shown.name}_chart", shown.ids
     chart_key = _chart_key(group_by, name)
     chart.plotly_chart(
         fig,
@@ -200,9 +270,19 @@ def draw_overview_chart(
     )
     context_menu.render(
         chart,
-        [_overview_menu(chart_key, group_by, page_ids, pool_options)],
+        [
+            _overview_menu(
+                chart_key,
+                group_by,
+                page_ids,
+                pool_options,
+                value_axis="y" if shown.kind == "ranked" else "x",
+            )
+        ],
         key=OVERVIEW_MENU_KEY,
     )
+    with chart:
+        corpus_code_ui.render(code, key=name)
 
 
 #: The right-click menu of the overview chart's dots.
@@ -214,6 +294,8 @@ def _overview_menu(
     group_by: str,
     plotted_ids: list[Any],
     pool_options: Callable[[str], list[str]] | None = None,
+    *,
+    value_axis: str = "x",
 ) -> context_menu.Menu:
     """A dot's menu: inspect its text or participant, show its readings in
     the Scanpath view, leave it out of the pool, or copy its value.
@@ -267,7 +349,9 @@ def _overview_menu(
                 if len(options) > 1
                 else []
             ),
-            context_menu.Item("copy", "Copy value", lambda: None, copy_point="x"),
+            context_menu.Item(
+                "copy", "Copy value", lambda: None, copy_point=value_axis
+            ),
         ],
     )
 
@@ -476,6 +560,7 @@ def render_corpus_overview(
         return
     plot = st.container(key="corpus_overview_plot")
     contributors = "participants" if by_text else "readings"
+    show_choice(layout_host, group_by)
     spread = _spread_choice(layout_host, contributors)
     show_sd = spread == "SD"
     _overview_heading(plot, measure, group_by, any_shared=any_shared)
@@ -502,33 +587,34 @@ def render_corpus_overview(
     if measured.empty:
         chart.info("This measure has no recorded values in the selected readings.")
     else:
-        explanation = _overview_caption(measured, words, contributors)
-        start, page = visible_page(measured, field, selected)
-        if len(measured) > OVERVIEW_VISIBLE_ROWS:
-            explanation += f" Showing ranks {start + 1:,}–{start + len(page):,} of {len(measured):,}."
+        shown = shown_groups(
+            measured, field, selected, group_by=group_by, name="corpus_overview"
+        )
+        explanation = _overview_caption(measured, words, contributors) + shown.note
         chart.caption(explanation + f" Select a dot to inspect a {group_by}.")
         layout = chart_layout(
             layout_host,
-            key="corpus_overview",
-            kind="overview",
+            key=shown.name,
+            kind=shown.kind,
             fonts=dict(
                 canvas_width=canvas_width,
                 base_font_size=base_font_size,
                 font_family=font_family,
             ),
         )
-        fig = make_corpus_overview_figure(
-            page,
-            group_col=field,
+        plotted = Chart(
+            shown.rows,
+            **shown.options,
+            highlight_rank=shown.highlight_rank,
+            series_col=field,
             measure_label=measure.axis_label,
             as_percent=measure.is_rate,
             overview_spread=spread.lower(),
             colors=colors,
             **layout.fonts,
+            **layout.style.to_mapping(),
         )
-        # On touchscreens Plotly keeps its toolbar visible above the first point.
-        fig.update_layout(margin_t=32)
-        layout.apply(fig)
+        fig = plotted.draw()
         figure = layout.figure(
             fig,
             columns=list(table.columns),
@@ -537,22 +623,17 @@ def render_corpus_overview(
             series_col=field,
             value_col="value",
             as_percent=measure.is_rate,
+            **shown.recipe,
         )
         if show_sd:
             figure["overview_spread"] = "sd"
-        page_ids = page[field].tolist()
-        if selected is not None:
-            fig.update_traces(
-                marker_symbol=[
-                    "diamond" if i == selected else "circle" for i in page_ids
-                ]
-            )
         draw_overview_chart(
             chart,
             fig,
             group_by,
-            page_ids,
+            shown,
             f"{measure.axis_label} by {group_by}. {explanation}",
+            code=plotted,
             pool_options=pool_options,
         )
     with st.expander(

@@ -30,6 +30,7 @@ import streamlit as st
 from scanpath_studio.dataio import data as data_module
 from scanpath_studio.dataio.data import _shared_build, frame_cache
 from scanpath_studio.shared import progress
+from tests import made_up_study
 from tests.package_modules import MODULE_FILES
 
 #: Every threaded test below is fully deterministic (Event-based, no sleeps)
@@ -1243,7 +1244,7 @@ def test_every_compared_dataset_stays_loaded(monkeypatch):
 
     def load(source, _root: str) -> tuple[pd.DataFrame, pd.DataFrame]:
         reads.append(source.label)
-        return data_module.load_example_data()
+        return made_up_study.read_tables()[:2]
 
     monkeypatch.setattr(data_source.Public, "load", load)
     monkeypatch.setattr(

@@ -81,7 +81,7 @@ def _seen(color: str, vision: str, opacity: float = 1.0) -> str:
         (COMPARISON_PALETTE, DEFAULT_FIXATION_OPACITY),
         (QUALITATIVE_PALETTE, 1.0),
         *(
-            (list(PALETTES[name]["saccade_class_colors"].values()), 1.0)
+            (list(PALETTES[name]["saccade_type_colors"].values()), 1.0)
             for name in (DEFAULT_PALETTE, "High contrast")
         ),
     ],
@@ -100,7 +100,7 @@ def test_no_two_default_colors_look_alike(colors, opacity, vision):
 def test_high_contrast_colors_read_on_white():
     palette = PALETTES["High contrast"]
     colors = [
-        *palette["saccade_class_colors"].values(),
+        *palette["saccade_type_colors"].values(),
         *(palette[k] for k in ("fixation_color", "saccade_color", "word_label_color")),
     ]
     for color in colors:
@@ -212,7 +212,7 @@ class TestMarkerSymbol:
             normalized_words_df,
             normalized_fixations_df,
             fixation_symbol="heart",
-            show_order=True,
+            show_fixation_index=True,
         )
         assert any(t.name == "Fixation index" for t in fig.data)
 
@@ -267,7 +267,7 @@ class TestPalettes:
             "fixation_colorscale",
             "heatmap_colorscale",
             "saccade_color",
-            "saccade_class_colors",
+            "saccade_type_colors",
             "word_label_color",
             "highlight_text_color",
         ):
@@ -275,8 +275,8 @@ class TestPalettes:
 
     def test_settings_are_copies_not_registry_references(self):
         settings = palette_settings(DEFAULT_PALETTE)
-        settings["saccade_class_colors"]["forward"] = "#000000"
-        assert PALETTES[DEFAULT_PALETTE]["saccade_class_colors"]["forward"] != "#000000"
+        settings["saccade_type_colors"]["forward"] = "#000000"
+        assert PALETTES[DEFAULT_PALETTE]["saccade_type_colors"]["forward"] != "#000000"
 
     def test_api_expands_a_palette_into_colours(
         self, normalized_words_df, normalized_fixations_df
@@ -319,7 +319,7 @@ class TestPalettes:
         colors = [
             settings["fixation_color"],
             settings["saccade_color"],
-            *settings["saccade_class_colors"].values(),
+            *settings["saccade_type_colors"].values(),
         ]
         for hex_color in colors:
             r, g, b = (int(hex_color[i : i + 2], 16) for i in (1, 3, 5))

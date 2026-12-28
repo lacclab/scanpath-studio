@@ -48,6 +48,7 @@ from .datasets import (
     fetch_to_file,
     report_missing_screens,
 )
+from .multipart import COMBINED_SCREEN
 
 if TYPE_CHECKING:
     from ..api import ScanpathData
@@ -173,10 +174,9 @@ def onestop_regime_parts(regime: str) -> list[str]:
     The parts other than QA, and of those the question-preview screen only for
     the information-seeking regimes — its report holds no trial of the others,
     so loading it there would download a file to keep none of it. QA is left
-    out: it repeats the Questions and Answers screens' fixations as
-    one interest period, so loading it beside them counts each fixation twice
-    and shows that stretch of the trial as a further screen. ``parts=["QA"]``
-    still loads it on request.
+    out: it is a separate download that shows the Questions and Answers screens
+    again as one interest period. ``parts`` still loads it on request, marked
+    as a combined screen (`multipart.COMBINED_SCREEN`) beside either of them.
     """
     if regime not in _ONESTOP_REGIME_FLAGS:
         raise ValueError(
@@ -449,11 +449,7 @@ def _join_ids(frame: pd.DataFrame, columns: Iterable[str]) -> pd.Series:
 def _read_onestop_part(
     root: Path, kind: str, regime: str, part: str, variant: str
 ) -> pd.DataFrame:
-    """Read one part's report and stamp a ``part`` column onto it.
-
-    QA repeats the question words in the answer region with the *same* IA_ID, so
-    its per-trial word ids aren't unique — drop the exact-duplicate rows so the
-    fixation→word assignment (which keys on word id) keeps one box per word."""
+    """Read one part's report and stamp a ``part`` column onto it."""
     from . import data
 
     path = _onestop_part_paths(root, kind, regime, part, variant)
@@ -479,9 +475,27 @@ def _read_onestop_part(
     if variant == "public" and part != "Paragraph":
         frame = _keep_onestop_regime(frame, regime)
     frame["part"] = part
-    if part == "QA":
-        frame = frame.drop_duplicates()
+    if part == "QA" and kind == "ia":
+        frame = one_box_per_word(frame)
     return frame
+
+
+def one_box_per_word(words: pd.DataFrame) -> pd.DataFrame:
+    """The QA interest-area report with each word of a reading once.
+
+    That report lists the question's words twice under the same ``IA_ID`` and in
+    the same place, once for the question alone and once for the question beside
+    its answers. The first row holds the measures over the whole period and the
+    second holds zeros, so the first is kept. The report's own row order decides."""
+    names = ("participant_id", *_ONESTOP_ID_COLUMNS, "unique_paragraph_id", "IA_ID")
+    keys = [name for name in names if name in words.columns]
+    if "IA_ID" not in keys:
+        return words
+    return words.drop_duplicates(keys).reset_index(drop=True)
+
+
+#: The parts QA covers again as one screen.
+_ONESTOP_QA_PARTS = ("Questions", "Answers")
 
 
 def onestop_parts_as_screens(
@@ -502,6 +516,12 @@ def onestop_parts_as_screens(
     screen keeps its own coordinate space and word boxes (`multipart.py`). A
     frame without the ``part`` / ``unique_trial_id`` columns is returned
     untouched.
+
+    QA beside the Questions or Answers screen of the same reading holds
+    fixations that screen has too, so those rows are marked
+    ``combined_screen`` (`multipart.COMBINED_SCREEN`) and whatever adds screens
+    up leaves them out. The column is there only when some reading has such a
+    screen.
     """
     keys = ["participant_id", "unique_trial_id"]
     needed = {*keys, "part"}
@@ -513,14 +533,21 @@ def onestop_parts_as_screens(
     screens = screens.sort_values([*keys, "_order"], kind="stable")
     screens["screen_index"] = screens.groupby(keys, sort=False).cumcount() + 1
     screens = screens.drop(columns="_order")
+    separate = screens["part"].isin(_ONESTOP_QA_PARTS)
+    shown_apart = separate.groupby([screens[key] for key in keys]).transform("any")
+    screens[COMBINED_SCREEN] = screens["part"].eq("QA") & shown_apart
+    stamped = ["screen_index"]
+    if screens[COMBINED_SCREEN].any():
+        stamped.append(COMBINED_SCREEN)
 
     def _stamp(frame: pd.DataFrame) -> pd.DataFrame:
         if frame.empty or not needed <= set(frame.columns):
             return frame
         probe = frame[[*keys, "part"]].astype(str)
-        index = probe.merge(screens, on=[*keys, "part"], how="left")["screen_index"]
+        values = probe.merge(screens, on=[*keys, "part"], how="left")
         frame = frame.copy()
-        frame["screen_index"] = index.to_numpy()
+        for column in stamped:
+            frame[column] = values[column].to_numpy()
         return frame
 
     return _stamp(words), _stamp(fixations)
@@ -596,11 +623,9 @@ def onestop_raw_frames(
     fixations = combine(fix_frames)
     if len(part_list) > 1:
         words, fixations = _onestop_drop_unmatched_screens(words, fixations)
-    from ..shared.constants import ONESTOP_FONT_FAMILY, ONESTOP_FONT_PX
-    from .data import with_onestop_title_weight, with_stimulus_font
+    from .data import with_onestop_font
 
-    words = with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
-    words = with_onestop_title_weight(words)
+    words = with_onestop_font(words)
     return onestop_parts_as_screens(words, fixations)
 
 

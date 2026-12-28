@@ -75,7 +75,7 @@ def highlights_annotated(kind: str) -> bool:
     state = st.session_state
     if kind == WORDS:
         return bool(
-            state.get("global_critical_span_style", "None") != "None"
+            state.get("global_highlight_style", "None") != "None"
             and state.get("global_highlight_column") in ANNOTATED_COLUMNS.values()
         )
     sides = ("global", *(f"cmp{slot}" for _, slot in COMPARE_STYLE_SIDES[1:]))
@@ -88,10 +88,10 @@ def highlights_annotated(kind: str) -> bool:
 
 def word_highlight_drawn(state: Mapping[Any, Any]) -> bool:
     """Whether the stimulus layers on screen draw the word highlight's style."""
-    style = str(state.get("global_critical_span_style", "None"))
+    style = str(state.get("global_highlight_style", "None"))
     if style == "None" or not state.get("global_show_stimulus", True):
         return False
-    return style == "Mark border" or bool(state.get("global_show_word_labels", True))
+    return style == "Mark border" or bool(state.get("global_show_text", True))
 
 
 def drawn_parts(kind: str, mark: Mark | None) -> set[str]:

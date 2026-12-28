@@ -24,7 +24,7 @@ def _filters_app(case: str) -> None:
     from scanpath_studio.dataio.data import (
         load_sample_data,
         normalize,
-        propose_fix_schema,
+        propose_fixation_schema,
         propose_word_schema,
     )
     from scanpath_studio.dataio.data_fields import TableKind
@@ -33,7 +33,7 @@ def _filters_app(case: str) -> None:
     words_raw, fixations_raw = load_sample_data()
     words = normalize(TableKind.WORDS, words_raw, propose_word_schema(words_raw)).frame
     fixations = normalize(
-        TableKind.FIXATIONS, fixations_raw, propose_fix_schema(fixations_raw)
+        TableKind.FIXATIONS, fixations_raw, propose_fixation_schema(fixations_raw)
     ).frame
     prefix = "cmp" if case == "scanpath_b" else ""
     if case == "narrowed":

@@ -60,7 +60,8 @@ class CorpusStyle:
 
     Titles: ``None`` keeps the figure's own, ``""`` hides it, any other text
     replaces it. ``marker_opacity`` runs from 0 (exclusive) to 1;
-    ``trend_line_width`` is a measure vs feature chart's trend line;
+    ``trend_line_width`` is a measure vs feature chart's trend line or line of
+    means;
     ``axis_lines`` draws both axes as lines with ticks outside them. ``legend`` is ``{"position", "arrangement", "size"}`` in the
     Scanpath View's legend vocabulary (`figure_style.LEGEND_POSITIONS`).
     ``x_range`` on a word axis (a profile, a difference) is the first and last
@@ -270,7 +271,7 @@ def apply(fig: go.Figure, style: CorpusStyle, kind: str) -> go.Figure:
     _apply_axes(fig, style, kind)
     if style.axis_lines:
         _apply_axis_lines(fig, style)
-    _apply_marks(fig, style)
+    _apply_marks(fig, style, kind)
     legend = style.legend or {"position": "auto", "arrangement": "auto", "size": None}
     if style.legend_names_colored:
         _colored_names(fig, legend)
@@ -317,11 +318,13 @@ def _apply_axes(fig: go.Figure, style: CorpusStyle, kind: str) -> None:
 
 #: The name of a measure vs feature chart's trend line trace.
 TREND_TRACE = "trend"
+#: The name of its line of means.
+MEAN_TRACE = "mean"
 #: Axis lines' color where the style sets no text color.
 _AXIS_LINE_COLOR = "#444444"
 
 
-def _apply_dots(trace: go.Scatter, style: CorpusStyle) -> None:
+def _apply_dots(trace: go.Scatter | go.Scattergl, style: CorpusStyle) -> None:
     """A markers trace's dot size and opacity."""
     if style.marker_size is not None:
         trace.marker.size = style.marker_size
@@ -345,14 +348,17 @@ def _apply_axis_lines(fig: go.Figure, style: CorpusStyle) -> None:
     fig.update_yaxes(**lines)
 
 
-def _apply_marks(fig: go.Figure, style: CorpusStyle) -> None:
+def _apply_marks(fig: go.Figure, style: CorpusStyle, kind: str) -> None:
     for trace in fig.data:
-        if trace.type != "scatter":
+        if trace.type not in ("scatter", "scattergl", "bar"):
             continue
-        if "markers" in (trace.mode or ""):
+        line = kind == "feature" and trace.name in (TREND_TRACE, MEAN_TRACE)
+        if trace.type != "bar" and "markers" in (trace.mode or "") and not line:
             _apply_dots(trace, style)
-        if style.trend_line_width is not None and trace.name == TREND_TRACE:
+        if style.trend_line_width is not None and line:
             trace.line.width = style.trend_line_width
+            if "markers" in trace.mode:
+                trace.marker.size = 3 * style.trend_line_width
         for bars in (trace.error_x, trace.error_y):
             if bars is None or bars.array is None:
                 continue

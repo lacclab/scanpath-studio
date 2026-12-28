@@ -41,6 +41,7 @@ from ..dataio.annotation_highlights import (
 )
 from ..dataio.annotations import known_item_tags
 from ..dataio.data import (
+    BLINK_COLUMNS,
     frame_fingerprint,
 )
 from ..dataio.item_annotations import (
@@ -65,9 +66,7 @@ from ..figures.figure_fields import default as field_default
 from ..figures.figure_mode import Mode
 from ..figures.figure_style import (
     ANNOTATED_WORDS,
-    BACKGROUND_PRESETS,
     BG_CHOICES,
-    BG_CUSTOM_CHOICE,
     CAPTION_FONT_SIZE_BOUNDS,
     COLOR_BARS,
     COLORBAR_LENGTH_BOUNDS,
@@ -158,13 +157,13 @@ from ..figures.figure_style import (
     WORD_BOX_LINE_OPACITY,
     WORD_LABEL_COLOR,
     Y_TITLE_POSITIONS,
+    background_state,
     compare_palette_color,
     default_word_hover_fields,
     palette_tile_key,
 )
 from ..figures.plots import highlighted_words
 from ..figures.rail_settings import SELECTION_STYLES, resolved_background_color
-from ..figures.view_request import LINK_ALIASES
 from ..shared.constants import (
     DEMO_CHOICE,
     RAW_GAZE_LINK_FOR_KEY,
@@ -177,6 +176,7 @@ from ..shared.constants import (
 )
 from ..shared.documents import DocumentError
 from ..shared.icons import ICONS, icons_to_html, md_literal, spoken
+from ..shared.link_names import LINK_ALIASES, RENAMED_PARAMS, link_spellings
 from ..shared.session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_COUNT,
@@ -185,13 +185,14 @@ from ..shared.session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     FIXATION_FLAG_TAGS,
+    GLOBAL_FIXATION_INDEX_FONT_COLOR,
+    GLOBAL_FIXATION_INDEX_FONT_SIZE,
+    GLOBAL_FIXATION_INDEX_POSITION,
     GLOBAL_FIXATION_OPACITY,
-    GLOBAL_ORDER_FONT_COLOR,
-    GLOBAL_ORDER_FONT_SIZE,
-    GLOBAL_ORDER_LABEL_POSITION,
     GLOBAL_SACCADE_OPACITY,
     HIGHLIGHT_TAGS,
     LEGEND_PARAMS,
+    ORIGINAL_SCREEN_SHOWN,
     PARAM_LINK_DEFAULTS,
     SHARE_FLOAT_RANGE_PARAMS,
     SINGLE_ANIMATE,
@@ -202,7 +203,7 @@ from ..shared.session_keys import (
     compare_extra_key,
 )
 from ..shared.session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
-from . import context_menu, dialogs
+from . import context_menu, dialogs, original_screen
 from .crash_report import guarded
 from .data_panel import select_aois
 from .data_source import (
@@ -521,7 +522,7 @@ def _range_slider(
 
 
 # MIME by extension for a user-uploaded stimulus image → a `data:` URI the
-# figure builders accept as `background_image` (plots._image_to_data_uri passes a
+# figure builders accept as `stimulus_image` (plots._image_to_data_uri passes a
 # `data:` URI straight through).
 _UPLOAD_IMAGE_MIME = {
     "png": "image/png",
@@ -662,14 +663,14 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_x_tick_step": None,
     "global_y_tick_step": None,
     "global_font_color": DEFAULT_FONT_COLOR,
-    "global_show_words": False,
-    "global_show_word_labels": True,
+    "global_show_word_boxes": False,
+    "global_show_text": True,
     "global_redact_text": False,
     # The 📄 Stimulus section's own master switch — on by default, so a fresh
     # session shows the reading text (the image layer is off by default).
     "global_show_stimulus": True,
     "global_show_fixations": True,
-    "global_show_order": False,
+    "global_show_fixation_index": False,
     "global_show_saccades": True,
     "global_show_saccade_arrows": False,
     "global_saccade_color": SACCADE_COLOR,
@@ -684,7 +685,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_saccade_color_mode": "One color",
     # Show the saccade-type colour key on the plot (default on). Optional,
     # like the other legends.
-    "global_saccade_type_legend": True,
+    "global_show_saccade_type_legend": True,
     "global_show_color_legend": True,
     "global_show_highlight_legend": True,
     # The fixed duration scale: one mapping of duration to marker size for every
@@ -694,7 +695,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_marker_size_range": DEFAULT_MARKER_SIZE_RANGE,
     "global_marker_duration_range": DEFAULT_MARKER_DURATION_RANGE,
     "global_color_by": UNIFORM_COLOR_FIELD,
-    "global_duration_size_legend": DEFAULT_DURATION_SIZE_LEGEND,
+    "global_show_duration_size_legend": DEFAULT_DURATION_SIZE_LEGEND,
     # 📐 Figure → Legends: where each legend sits (Auto = the builder's
     # own placement). Size None = the figure's own text size.
     **{
@@ -716,7 +717,7 @@ _VIZ_WIDGET_DEFAULTS = {
     # as visibility instead of hue ("show me only the regressions"). Default is
     # every class, which the figure builder treats as "no filter" and short-
     # circuits, so the common case pays nothing.
-    "global_saccade_classes": list(SACCADE_CLASS_ORDER),
+    "global_saccade_types": list(SACCADE_CLASS_ORDER),
     # "Linear reading" mode: draw saccades as upward arcs (`Arc`) instead of
     # straight connectors, and/or snap each fixation up or down onto its
     # text line, at a position on it in line heights.
@@ -796,8 +797,8 @@ _VIZ_WIDGET_DEFAULTS = {
     # scanpath read over it (round-trips in Share / the settings file, since it also
     # applies to dataset images). A user-uploaded image (session-only — an uploaded
     # image can't ride a deep link) is stretched to fill the monitor; precise
-    # crop placement is available via the CLI / headless API (background_image_*).
-    "global_background_image_opacity": 1.0,
+    # crop placement is available via the CLI / headless API (stimulus_image_*).
+    "global_stimulus_image_opacity": 1.0,
     # Manual image alignment — nudge the image origin (px) and scale its
     # size so it lines up with the text boxes / fixations when the data's frame
     # doesn't match the image. Applies to dataset + uploaded images alike.
@@ -831,8 +832,8 @@ _VIZ_WIDGET_DEFAULTS = {
     # Restorable by the settings file too, so seed here (no inline
     # value=/index=) to avoid Streamlit's "default value but also set via
     # Session State API" warning when a restore pre-sets them.
-    "global_critical_span_style": "None",
-    "global_span_border_color": "#000000",
+    "global_highlight_style": "None",
+    "global_highlight_border_color": "#000000",
     # The marks of the fixations and words picked by hand.
     **{f"global_{name}": field_default(name) for name in SELECTION_STYLES},
     # Fixation classification (viz-only). SHORT / LONG / OUTSIDE-THE-TEXT / BLINK
@@ -928,9 +929,7 @@ def _available_fixation_rules(
         return set()
     unavailable = set()
     if fixations is not None:
-        if not {"blink", "is_blink", "blink_before", "blink_after"}.intersection(
-            fixations
-        ):
+        if not BLINK_COLUMNS.intersection(fixations.columns):
             unavailable.add("blink")
         if (
             "duration_ms" not in fixations
@@ -1146,12 +1145,12 @@ def _mark_active_plot_filters(
     if status is not None and (
         windowed
         or _fixation_filter_badge(prefix)
-        or _saccade_filter_badge(f"{prefix}_saccade_classes")
+        or _saccade_filter_badge(f"{prefix}_saccade_types")
     ):
         status.caption("Active", width="content")
 
 
-def _saccade_filter_badge(key: str = "global_saccade_classes") -> str:
+def _saccade_filter_badge(key: str = "global_saccade_types") -> str:
     """Compact badge summarising the saccade reading-class filter.
 
     Mirrors :func:`_fixation_filter_badge` — an active filter must be visible
@@ -1437,6 +1436,7 @@ _PLOT_LINK_PARAMS = (
     URL_PRESET_PARAMS
     | set(LEGEND_PARAMS)
     | set(LINK_ALIASES.values())
+    | set(RENAMED_PARAMS)
     | {PARAM_LINK_DEFAULTS}
 )
 
@@ -1476,8 +1476,14 @@ def _apply_view_preset(
 
     ss = st.session_state
     kept = {key: ss[key] for key in keep if key in ss}
+    on_original_screen = original_screen.is_shown()
+    if name in presets.VIEW_SETTINGS and _dataset_text_color() is not None:
+        # The view brings back the dataset's background, and its text with it.
+        kept.pop("global_text_color", None)
     _apply_view_preset_state(ss, name, saved)
     ss.update(kept)
+    if on_original_screen:
+        original_screen.keep_through_design()
 
 
 def _apply_view_preset_state(
@@ -1488,15 +1494,15 @@ def _apply_view_preset_state(
     forget_set_aside_values(ss)
     current = ss.get(_QUICK_VIEW_SELECTION_KEY)
     if current == _CUSTOM_VIEW:
-        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
+        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_custom_figure()
     ss.pop(AUTO_REPLAY_FIXATIONS, None)
 
     if name in saved:
         preset = presets.Preset.saved(saved[name], _VIZ_WIDGET_DEFAULTS)
         selection = _design_selection(name)
     elif name == _CUSTOM_VIEW:
-        snapshot = ss.get(_QUICK_VIEW_CUSTOM_STATE)
-        preset = presets.Preset.custom(snapshot) if isinstance(snapshot, dict) else None
+        snapshot = _kept_custom_figure()
+        preset = None if snapshot is None else presets.Preset.custom(snapshot)
         selection = _CUSTOM_VIEW
     else:
         preset = presets.Preset.view(name, _VIZ_WIDGET_DEFAULTS)
@@ -1504,18 +1510,56 @@ def _apply_view_preset_state(
         _forget_raw_gaze_default(ss)
 
     if preset is not None:
+        held: Collection[str] = ()
+        if name in saved:
+            # A preset is a look: the figure stays on the screen it has.
+            screen = _figure_screen(ss)
+            preset = replace(preset, values={**preset.values, **screen})
+            held = {*saved[name], *screen}
+        elif name == _CUSTOM_VIEW:
+            held = preset.values.keys()
         preset.apply(ss)
         _drop_linked_view_params()
+        _reapply_dataset_setup(held)
     if selection != _CUSTOM_VIEW:
-        ss.pop("_canvas_seeded_for", None)
         ss.pop("_palette_picked", None)
         ss.pop(_PRE_ILLUSTRATION_STATE, None)
-        if name not in saved or "global_font_family" not in saved[name]:
-            ss.pop("_font_seeded_for", None)
 
     ss[_QUICK_VIEW_SELECTION_KEY] = selection
     # Capture the baseline once the rerun restores data-dependent defaults.
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
+
+
+def _reapply_dataset_setup(held: Collection[str] = ()) -> None:
+    from scanpath_studio.ui.dataset_setup import reapply_dataset_setup
+
+    reapply_dataset_setup(held)
+
+
+def _figure_screen(ss: Mapping[Any, Any]) -> dict[str, object]:
+    """The screen the figure is drawn on now (`dataset_setup.SCREEN_KEYS`)."""
+    from scanpath_studio.ui.dataset_setup import SCREEN_KEYS
+
+    return {key: ss[key] for key in SCREEN_KEYS if key in ss}
+
+
+def _dataset_text_color() -> str | None:
+    from scanpath_studio.ui.dataset_setup import dataset_text_color
+
+    return dataset_text_color()
+
+
+def _palette_state(
+    name: str, text_color: str | None, *, include_compare: bool = False
+) -> dict[str, object]:
+    """What palette ``name`` sets on the open dataset: its colors, but the text
+    stays in ``text_color``, the one the dataset's setup records
+    (`_dataset_text_color`), since the palette's black may be unreadable on the
+    dataset's background."""
+    state = presets.palette_state(name, include_compare=include_compare)
+    if text_color is not None:
+        state["global_text_color"] = text_color
+    return state
 
 
 def _render_saved_designs(host: DeltaGenerator) -> None:
@@ -1714,7 +1758,7 @@ def _design_save_dialog() -> None:
                 key=_DESIGN_NEW_NAME_KEY,
                 placeholder="e.g. Paper figure",
                 help="Saves every plot setting on screen: layers, colors, "
-                "filters, figure and canvas.",
+                "filters and figure. The screen stays each dataset's own.",
             )
         row = st.columns(2, gap="small")
         save = row[0].form_submit_button(
@@ -1859,8 +1903,14 @@ def _rename_named_design(old: str) -> None:
 
 
 def _capture_quick_view_state() -> dict[str, object]:
-    """Snapshot every live plot setting for the persistent Custom view and for
-    saved designs — the `global_*` keys plus `presets.DESIGN_EXTRA_KEYS`.
+    """The live plot settings as a design: what the persistent Custom view and
+    the saved designs hold. The app's own switch to an answer screen's original
+    image belongs to that screen, so it is left out (`original_screen`)."""
+    return original_screen.without_original(_live_plot_settings())
+
+
+def _live_plot_settings() -> dict[str, object]:
+    """Snapshot every live plot setting — the `global_*` keys plus `presets.DESIGN_EXTRA_KEYS`.
 
     Uploader keys are left out (see `presets.is_global_setting`): an `UploadedFile`
     is neither deep-copyable in any useful sense nor assignable back, and the
@@ -1891,9 +1941,51 @@ def _capture_quick_view_state() -> dict[str, object]:
     return state
 
 
+#: In the kept Custom figure: the dataset it was drawn on, and the setup keys
+#: that were that dataset's own (`dataset_setup.setup_keys_of_dataset`).
+_CUSTOM_FIGURE_OF = "_custom_figure_of"
+
+
+def _capture_custom_figure() -> dict[str, Any]:
+    """The live plot settings as 🛠️ Custom keeps them: marked with the dataset
+    they were set on and with what in them is that dataset's own."""
+    from .data_source import current_dataset_token
+    from .dataset_setup import setup_keys_of_dataset
+
+    ss = st.session_state
+    own = setup_keys_of_dataset(ss, FIGURE_TEXT_DEFAULTS)
+    return {
+        **_capture_quick_view_state(),
+        _CUSTOM_FIGURE_OF: (current_dataset_token(ss), sorted(own)),
+    }
+
+
+def _kept_custom_figure() -> dict[str, Any] | None:
+    """The settings 🛠️ Custom brings back on the open dataset, or ``None`` when
+    none are kept. On another dataset than they were set on, what was that
+    one's own (its screen, and the font and colors nobody changed) is the open
+    dataset's instead."""
+    from .data_source import current_dataset_token
+    from .dataset_setup import opened_values
+
+    ss = st.session_state
+    snapshot = ss.get(_QUICK_VIEW_CUSTOM_STATE)
+    if not isinstance(snapshot, dict):
+        return None
+    figure = dict(snapshot)
+    dataset, own = figure.pop(_CUSTOM_FIGURE_OF, (None, ()))
+    if dataset != current_dataset_token(ss):
+        here = {**opened_values(FIGURE_TEXT_DEFAULTS), **_figure_screen(ss)}
+        for key in own:
+            figure.pop(key, None)
+            if key in here:
+                figure[key] = here[key]
+    return figure
+
+
 #: `global_*` keys that *mirror* a setting rather than hold one, so
 #: they are left out of the drift check below. The highlight-span pair is an
-#: older form of `global_critical_span_style` that a saved design can still
+#: older form of `global_highlight_style` that a saved design can still
 #: hold; no widget draws it. Each `__num*` key is the typed box beside
 #: a slider, registered the first time its popover renders. Neither is anything
 #: the user set apart from the canonical key, which the check does compare.
@@ -1984,7 +2076,7 @@ def _drift_to_custom(selected: str, applied: dict[str, Any]) -> str:
     """Drop the highlight to Custom, remembering the design it left."""
     ss = st.session_state
     ss[_QUICK_VIEW_SELECTION_KEY] = _CUSTOM_VIEW
-    ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
+    ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_custom_figure()
     ss[_QUICK_VIEW_DRIFTED_FROM] = (selected, applied)
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
     return _CUSTOM_VIEW
@@ -2073,7 +2165,7 @@ def _initial_plot_design(current: dict[str, Any]) -> str:
         return _CUSTOM_VIEW
     defaults = {
         **_VIZ_WIDGET_DEFAULTS,
-        **presets.palette_state(palette, include_compare=True),
+        **_palette_state(palette, _dataset_text_color(), include_compare=True),
         "global_x_field": "x",
         "global_y_field": "y",
     }
@@ -2147,7 +2239,7 @@ def _seed_quick_view_selection() -> str:
     selected = _initial_plot_design(current)
     ss[_QUICK_VIEW_SELECTION_KEY] = selected
     if selected == _CUSTOM_VIEW:
-        ss[_QUICK_VIEW_CUSTOM_STATE] = current
+        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_custom_figure()
     else:
         ss[_QUICK_VIEW_APPLIED_STATE] = current
     return selected
@@ -2174,7 +2266,7 @@ def _active_quick_view() -> str:
         returned = _returned_to_design()
         if returned is not None:
             return returned
-        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
+        ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_custom_figure()
         return _CUSTOM_VIEW
 
     return _applied_design_highlight(str(selected))
@@ -2313,10 +2405,10 @@ def _custom_figure_differs(current: str | None) -> bool:
 
     Lit, or with no edits kept (none made yet, or the ones kept are what is
     already drawn), it has nothing to bring back, so a click explains instead."""
-    snapshot = st.session_state.get(_QUICK_VIEW_CUSTOM_STATE)
+    snapshot = _kept_custom_figure()
     return (
         current != _CUSTOM_VIEW
-        and isinstance(snapshot, dict)
+        and snapshot is not None
         and _design_drifted(snapshot, _capture_quick_view_state())
     )
 
@@ -2784,7 +2876,9 @@ def apply_palette(name: str) -> None:
     """
     if name == CUSTOM_PALETTE:
         return
-    preset = presets.Preset.palette(name)
+    preset = presets.Preset(
+        _palette_state(name, _dataset_text_color(), include_compare=True)
+    )
     ss = st.session_state
     preset.apply(cast("MutableMapping[str, object]", ss))
     # Picking colours on a stock view preserves the previous Custom snapshot.
@@ -2833,8 +2927,9 @@ def _active_palette() -> str | None:
     naming a property the figure no longer has.
     """
     ss = st.session_state
+    text_color = _dataset_text_color()
     for name in PALETTES:
-        wanted = presets.palette_state(name)
+        wanted = _palette_state(name, text_color)
         if all(
             _palette_match_key(ss.get(key)) == _palette_match_key(value)
             for key, value in wanted.items()
@@ -2942,7 +3037,7 @@ def hover_field_options(
     preferred = (
         [
             *default_word_hover_fields(),
-            "first_fixation_ms",
+            "first_fixation_duration_ms",
             "first_pass_gaze_duration_ms",
             "regression_path_duration_ms",
             "n_fixations",
@@ -3132,7 +3227,7 @@ def _bring_back(state_key: str, options: list[Any], *, multi: bool) -> None:
 
 
 # --- a colour range is *auto* until the user sets one -------------------------
-# `api.plot_scanpath` leaves `fixation_color_range` / `heatmap_range` at `None`,
+# `api.plot_scanpath` leaves `fixation_color_range` / `heatmap_color_range` at `None`,
 # and every builder then scales the figure to its own trial (a comparison, to A
 # and B together).
 #
@@ -3172,15 +3267,14 @@ def forget_color_range(state_key: str) -> None:
     st.session_state.pop(state_key, None)
     param = _COLOR_RANGE_URL_PARAMS.get(state_key)
     if param is not None:
-        st.query_params.pop(param, None)
-        if param in LINK_ALIASES:
-            st.query_params.pop(LINK_ALIASES[param], None)
+        for spelling in link_spellings(param):
+            st.query_params.pop(spelling, None)
 
 
 def pin_word_heatmap_range(bounds: tuple[float, float]) -> None:
     """Use the current color bar's limits on subsequent readings. The rail's
     range and *Auto* are shadows of the setting, so they follow it."""
-    st.session_state["global_heatmap_range"] = bounds
+    st.session_state["global_heatmap_color_range"] = bounds
 
 
 #: The reading's grain, in the order a per-word dwell groups by: one word of one
@@ -3812,7 +3906,7 @@ def seed_default(key: str, default: object) -> None:
     edit can change that value while its widget is closed.
 
     A **list** default is copied on the way in: ``_VIZ_WIDGET_DEFAULTS`` is a
-    module-level table, so seeding a multiselect (``global_saccade_classes``)
+    module-level table, so seeding a multiselect (``global_saccade_types``)
     with the list object itself would hand session state a live alias of the
     default, and one in-place edit anywhere would change it for the rest of the
     process.
@@ -3834,9 +3928,9 @@ def compare_style_defaults() -> dict[str, Any]:
     One table for the seeding below and for the share link, which leaves a
     style off the link while it still equals this (`url_state._link_defaults`).
     An empty label pattern uses the automatic trial label. Colour and opacity
-    overrides stay absent until chosen: ``cmp{idx}_box_color`` follows the
+    overrides stay absent until chosen: ``cmp{idx}_word_box_color`` follows the
     scanpath's own colour, and
-    ``cmp{idx}_box_fill_color``, its absence being "the figure's fill", and
+    ``cmp{idx}_word_box_fill_color``, its absence being "the figure's fill", and
     ``cmp{idx}_raw_gaze_color``, its absence being "the scanpath's own colour",
     and ``cmp{idx}_heatmap_colorscale``, "the figure's colour scale".
     """
@@ -3844,27 +3938,27 @@ def compare_style_defaults() -> dict[str, Any]:
     for idx, _ in _COMPARE_SCANPATHS:
         defaults.update(
             {
-                f"cmp{idx}_fix_color": compare_palette_color(idx),
+                f"cmp{idx}_fixation_color": compare_palette_color(idx),
                 f"cmp{idx}_saccade_color": compare_palette_color(idx),
                 f"cmp{idx}_saccade_style": "Solid",
                 f"cmp{idx}_saccade_width": DEFAULT_SACCADE_WIDTH,
                 f"cmp{idx}_marker_size_range": DEFAULT_MARKER_SIZE_RANGE,
                 # Per-scanpath marker alpha. Default 0.7 matches the single-trial
-                # default so overlapping fixations show through. `cmp{idx}_hollow`
+                # default so overlapping fixations show through. `cmp{idx}_hollow_fixations`
                 # has no widget: the palette (Print / grayscale draws B hollow),
                 # a link or a settings file sets it.
-                f"cmp{idx}_opacity": COMPARE_FIXATION_OPACITY,
-                f"cmp{idx}_hollow": False,
+                f"cmp{idx}_fixation_opacity": COMPARE_FIXATION_OPACITY,
+                f"cmp{idx}_hollow_fixations": False,
                 f"cmp{idx}_label_pattern": "",
-                # The word-box outline; empty follows `cmp{idx}_fix_color`.
-                f"cmp{idx}_box_color": "",
+                # The word-box outline; empty follows `cmp{idx}_fixation_color`.
+                f"cmp{idx}_word_box_color": "",
                 # The word-box fill; empty follows `global_word_box_fill_color`.
-                f"cmp{idx}_box_fill_color": "",
+                f"cmp{idx}_word_box_fill_color": "",
                 # The word-box outline's and fill's opacity; absent follows the
                 # figure's `global_word_box_{line,fill}_opacity`.
-                f"cmp{idx}_box_line_opacity": None,
-                f"cmp{idx}_box_fill_opacity": None,
-                # The raw-gaze samples; empty follows `cmp{idx}_fix_color`.
+                f"cmp{idx}_word_box_line_opacity": None,
+                f"cmp{idx}_word_box_fill_opacity": None,
+                # The raw-gaze samples; empty follows `cmp{idx}_fixation_color`.
                 f"cmp{idx}_raw_gaze_color": "",
                 # The heatmap's colour scale; empty follows the figure's.
                 f"cmp{idx}_heatmap_colorscale": "",
@@ -3874,7 +3968,7 @@ def compare_style_defaults() -> dict[str, Any]:
     for idx in range(1, MAX_COMPARE_SCANPATHS):
         defaults.update(
             {
-                f"cmp{idx}_saccade_classes": list(SACCADE_CLASS_ORDER),
+                f"cmp{idx}_saccade_types": list(SACCADE_CLASS_ORDER),
                 **{
                     f"cmp{idx}_fixclass_{cat}_mode": "Off"
                     for cat in FIXATION_FLAG_CATEGORIES
@@ -3903,10 +3997,10 @@ def _seed_compare_styles() -> None:
     for key, default in compare_style_defaults().items():
         if not key.endswith(
             (
-                "_box_color",
-                "_box_fill_color",
-                "_box_line_opacity",
-                "_box_fill_opacity",
+                "_word_box_color",
+                "_word_box_fill_color",
+                "_word_box_line_opacity",
+                "_word_box_fill_opacity",
                 "_raw_gaze_color",
                 "_heatmap_colorscale",
             )
@@ -3931,7 +4025,7 @@ def _render_compare_fix_styles(*, uniform: bool = True) -> None:
 def _render_compare_fix_group(idx: int, name: str, *, uniform: bool) -> None:
     """One scanpath's group of fixation rows: colour, size and opacity."""
     caption = "Color" if uniform else "Outline"
-    _compare_fix_color_picker(
+    _compare_fixation_color_picker(
         current_form()
         .heading(name, _COMPARE_SCANPATH_HELP[idx])
         .sub(caption, None if uniform else _COMPARE_OUTLINE_HELP),
@@ -3949,13 +4043,13 @@ _COMPARE_OUTLINE_HELP = (
 )
 
 
-def _compare_fix_color_picker(host: DeltaGenerator, idx: int) -> None:
-    """One scanpath's flat fixation colour, ``cmp{idx}_fix_color``."""
+def _compare_fixation_color_picker(host: DeltaGenerator, idx: int) -> None:
+    """One scanpath's flat fixation colour, ``cmp{idx}_fixation_color``."""
     disabled, _ = current_form().grey(False, None)
     edit_model(
         host.color_picker,
         f"{_COMPARE_SCANPATHS[idx][1]} — fixation color",
-        key=f"cmp{idx}_fix_color",
+        key=f"cmp{idx}_fixation_color",
         disabled=disabled,
         label_visibility="collapsed",
     )
@@ -3974,11 +4068,11 @@ def _compare_size_slider(idx: int, help: str) -> None:
 
 
 def _compare_opacity_slider(idx: int) -> None:
-    """One scanpath's marker opacity, ``cmp{idx}_opacity``."""
+    """One scanpath's marker opacity, ``cmp{idx}_fixation_opacity``."""
     numeric_slider(
         current_form().sub("Opacity"),
         f"{_COMPARE_SCANPATHS[idx][1]} — opacity",
-        key=f"cmp{idx}_opacity",
+        key=f"cmp{idx}_fixation_opacity",
         min_value=field_bounds("fixation_opacity")[0],
         max_value=field_bounds("fixation_opacity")[1],
         step=0.05,
@@ -4315,7 +4409,7 @@ def _compare_follow_color_picker(
     disabled: bool = False,
 ) -> None:
     """One scanpath's ``part`` colour, ``cmp{idx}_{part}_color`` — the word-box
-    outline (``"box"``), its fill (``"box_fill"``) or the raw-gaze samples
+    outline (``"word_box"``), its fill (``"word_box_fill"``) or the raw-gaze samples
     (``"raw_gaze"``); ``what`` names it in the widget's label.
 
     The picker is a shadow of that key: it shows the colour actually drawn —
@@ -4331,8 +4425,8 @@ def _compare_follow_color_picker(
             return
         picked = st.session_state[pick_key]
         st.session_state[key] = "" if picked.lower() == follow.lower() else picked
-        if part == "box_fill":
-            _show_picked_fill(f"cmp{idx}_box_fill_opacity")
+        if part == "word_box_fill":
+            _show_picked_fill(f"cmp{idx}_word_box_fill_opacity")
 
     disabled, tip = current_form().grey(disabled, help)
     host.color_picker(
@@ -4346,11 +4440,11 @@ def _compare_follow_color_picker(
     )
 
 
-def _compare_fix_color(idx: int) -> str:
+def _compare_fixation_color(idx: int) -> str:
     """The fixation colour one scanpath wears in Compare."""
     return cast(
         "str",
-        st.session_state.get(f"cmp{idx}_fix_color") or compare_palette_color(idx),
+        st.session_state.get(f"cmp{idx}_fixation_color") or compare_palette_color(idx),
     )
 
 
@@ -4358,13 +4452,13 @@ def _compare_follow_opacity(
     host: DeltaGenerator, idx: int, part: str, *, label: str, help: str
 ) -> None:
     """One scanpath's word-box ``part`` opacity (``"line"`` / ``"fill"``),
-    ``cmp{idx}_box_{part}_opacity``.
+    ``cmp{idx}_word_box_{part}_opacity``.
 
     A shadow like `_compare_follow_color_picker`: the slider shows the opacity
     drawn — the figure's ``global_word_box_{part}_opacity`` until one is set
     here — and only a change writes the override; setting the figure's value
     again goes back to following it."""
-    key = f"cmp{idx}_box_{part}_opacity"
+    key = f"cmp{idx}_word_box_{part}_opacity"
     defaults = {"line": WORD_BOX_LINE_OPACITY, "fill": WORD_BOX_FILL_OPACITY}
     follow = float(
         st.session_state.get(f"global_word_box_{part}_opacity", defaults[part])
@@ -4425,8 +4519,8 @@ def _render_compare_box_groups(fill_help: str) -> None:
         _compare_follow_color_picker(
             line_col,
             idx,
-            "box",
-            follow=_compare_fix_color(idx),
+            "word_box",
+            follow=_compare_fixation_color(idx),
             help=line_help,
             what="word box line",
         )
@@ -4437,7 +4531,7 @@ def _render_compare_box_groups(fill_help: str) -> None:
         _compare_follow_color_picker(
             fill_col,
             idx,
-            "box_fill",
+            "word_box_fill",
             follow=figure_fill,
             help=this_fill_help,
             what="word box fill",
@@ -4522,7 +4616,7 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
         .sub("Color", help_text),
         idx,
         "raw_gaze",
-        follow=_compare_fix_color(idx),
+        follow=_compare_fixation_color(idx),
         help=help_text,
         what="raw gaze",
         disabled=disabled,
@@ -4553,7 +4647,8 @@ def _compare_style(idx: int) -> dict[str, Any]:
     return dict(
         # `or default_color` so a falsy ("" / None) value can never escape
         # as a colour (defensive against the color-picker black desync).
-        fix_color=st.session_state.get(f"cmp{idx}_fix_color") or default_color,
+        fixation_color=st.session_state.get(f"cmp{idx}_fixation_color")
+        or default_color,
         saccade_color=(
             st.session_state.get(f"cmp{idx}_saccade_color") or default_color
         ),
@@ -4568,17 +4663,21 @@ def _compare_style(idx: int) -> dict[str, Any]:
                 f"cmp{idx}_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
             )
         ),
-        hollow=bool(st.session_state.get(f"cmp{idx}_hollow", False)),
-        opacity=float(st.session_state.get(f"cmp{idx}_opacity", 1.0)),
+        hollow_fixations=bool(
+            st.session_state.get(f"cmp{idx}_hollow_fixations", False)
+        ),
+        fixation_opacity=float(st.session_state.get(f"cmp{idx}_fixation_opacity", 1.0)),
         # None (no override) is dropped by the builder, which then
-        # outlines the boxes in `fix_color`.
-        box_color=st.session_state.get(f"cmp{idx}_box_color") or None,
+        # outlines the boxes in `fixation_color`.
+        word_box_color=st.session_state.get(f"cmp{idx}_word_box_color") or None,
         # Likewise: None fills with the figure's `word_box_fill_color`.
-        box_fill_color=(st.session_state.get(f"cmp{idx}_box_fill_color") or None),
+        word_box_fill_color=(
+            st.session_state.get(f"cmp{idx}_word_box_fill_color") or None
+        ),
         # None (absent) draws at the figure's word-box opacities.
-        box_line_opacity=st.session_state.get(f"cmp{idx}_box_line_opacity"),
-        box_fill_opacity=st.session_state.get(f"cmp{idx}_box_fill_opacity"),
-        # None colours the samples in `fix_color`.
+        word_box_line_opacity=st.session_state.get(f"cmp{idx}_word_box_line_opacity"),
+        word_box_fill_opacity=st.session_state.get(f"cmp{idx}_word_box_fill_opacity"),
+        # None colours the samples in `fixation_color`.
         raw_gaze_color=(st.session_state.get(f"cmp{idx}_raw_gaze_color") or None),
         # None draws the heatmap in the figure's colour scale.
         heatmap_colorscale=(
@@ -4620,8 +4719,8 @@ def compare_filters(slot: int) -> dict[str, Any]:
     comparison builders read them off its style."""
     return dict(
         fixation_flags=rail_settings.fixation_flags(st.session_state, f"cmp{slot}"),
-        saccade_classes=rail_settings.ordered_saccade_classes(
-            st.session_state, f"cmp{slot}_saccade_classes"
+        saccade_types=rail_settings.ordered_saccade_types(
+            st.session_state, f"cmp{slot}_saccade_types"
         ),
     )
 
@@ -4712,7 +4811,7 @@ def render_compare_filters(
             _rail_subsection(
                 st,
                 f"{ICONS['saccades']} Saccades"
-                f"{_saccade_filter_badge(f'{prefix}_saccade_classes')}",
+                f"{_saccade_filter_badge(f'{prefix}_saccade_types')}",
                 note=_cls_reason,
             ),
             popover_rows(f"filter_sac_{letter.lower()}") as form,
@@ -4721,7 +4820,7 @@ def render_compare_filters(
                 "multiselect",
                 f"Show saccade types · {letter}",
                 display="Types",
-                **_saccade_picker(f"{prefix}_saccade_classes"),
+                **_saccade_picker(f"{prefix}_saccade_types"),
                 editor=ModelMenu(),
                 disabled=_cls_dis or chart or not lines,
                 help=gated_help(
@@ -4805,8 +4904,8 @@ def prepare_fix_range(
     its window.
 
     ``single_fix_range`` itself reaches all four surfaces: the
-    ``?fix_range=lo,hi`` link param, ``render --fix-index-range`` and ``api``'s
-    ``fix_index_range``. The link carries it
+    ``?fix_range=lo,hi`` link param, ``render --fixation-index-range`` and ``api``'s
+    ``fixation_index_range``. The link carries it
     only when the ``single_fix_range_user_set`` flag above says the window was
     *chosen* — see the ``FIX_RANGE_PARAM`` block in
     ``url_state._build_share_query`` — because the untouched default is the
@@ -5055,9 +5154,9 @@ def _seed_viz_state(
 #: Each Legends row's *Show*: the session key of that legend's own switch.
 _LEGEND_SHOW_KEYS = {
     "compare": "global_show_legend",
-    "saccades": "global_saccade_type_legend",
+    "saccades": "global_show_saccade_type_legend",
     "colors": "global_show_color_legend",
-    "size_key": "global_duration_size_legend",
+    "size_key": "global_show_duration_size_legend",
     "highlight": "global_show_highlight_legend",
 }
 
@@ -5160,18 +5259,7 @@ def _apply_background_swatch(widget_key: str) -> None:
     the custom colour and selects *Custom…* in the preset control beside it."""
     if shadow_key_missing(widget_key):
         return
-    picked = str(st.session_state[widget_key])
-    preset = next(
-        (
-            name
-            for name, value in BACKGROUND_PRESETS.items()
-            if value.lower() == picked.lower()
-        ),
-        None,
-    )
-    if preset is None:
-        st.session_state["global_bg_custom"] = picked
-    st.session_state["global_bg_choice"] = preset or BG_CUSTOM_CHOICE
+    st.session_state.update(background_state(str(st.session_state[widget_key])))
 
 
 def background_swatch(
@@ -5321,13 +5409,13 @@ def corpus_style_controls(
 #: What an unavailable layer switch says during replay.
 _ANIMATE_GREYS = {
     "heatmap": "Turn off Playback to use the heatmap.",
-    "saccade_classes": "Turn off Playback to filter saccades by type.",
+    "saccade_types": "Turn off Playback to filter saccades by type.",
 }
 
 
 def _saccade_filter_gate(mode: Mode) -> tuple[bool, str]:
-    disabled = not drawn_in(("saccade_classes",), mode)
-    return disabled, _ANIMATE_GREYS["saccade_classes"] if disabled else ""
+    disabled = not drawn_in(("saccade_types",), mode)
+    return disabled, _ANIMATE_GREYS["saccade_types"] if disabled else ""
 
 
 def _greyed_help(*reasons: tuple[bool, str]) -> str | None:
@@ -5386,7 +5474,7 @@ RAIL_LAYERS = (
     ("fix", "Fixations", "global_show_fixations"),
     ("sac", "Saccades", "global_show_saccades"),
     ("stim", "Stimulus", "global_show_stimulus"),
-    ("boxes", "Word boxes", "global_show_words"),
+    ("boxes", "Word boxes", "global_show_word_boxes"),
     ("heatmap", "Heatmap", "global_show_heatmap"),
     ("rawgaze", "Raw gaze", "global_show_raw_gaze"),
 )
@@ -5544,13 +5632,16 @@ def _record_plot_edit() -> PlotHistory:
         history = ss[_PLOT_HISTORY] = PlotHistory(dataset)
     settings = {
         key: value
-        for key, value in _capture_quick_view_state().items()
+        for key, value in _live_plot_settings().items()
         if not _is_drift_mirror(key)
     }
     settings["single_animate"] = bool(ss.get("single_animate"))
     if ss.get(AUTO_REPLAY_FIXATIONS):
         settings["global_show_fixations"] = True  # Undo restores the displayed replay.
         settings[AUTO_REPLAY_FIXATIONS] = True
+    if (switched := ss.get(ORIGINAL_SCREEN_SHOWN)) is not None:
+        # Whose the image is goes with it, so an undone image is still the app's.
+        settings[ORIGINAL_SCREEN_SHOWN] = switched
     # Presets and Reset remove their incoming URL options. Record only those
     # plot parameters so undoing a change leaves the address's reading intact.
     for param in st.query_params:
@@ -6268,7 +6359,7 @@ def _word_replay_on() -> bool:
     return bool(
         ss.get("global_highlight_current_word")
         and ss.get("global_show_stimulus", True)
-        and ss.get("global_show_word_labels", True)
+        and ss.get("global_show_text", True)
         and not ss.get("global_redact_text")
     )
 
@@ -6318,7 +6409,7 @@ def _draw_layer_rows(
         ),
     )
     # A master switch for the section's layers (text, image), matching
-    # Fixations/Saccades. It never touches `global_show_word_labels` /
+    # Fixations/Saccades. It never touches `global_show_text` /
     # `global_show_stimulus_image` themselves, so each keeps whatever the user
     # set; it only ANDs into the *effective* values `_collect_viz_settings`
     # returns — turning it back on reveals exactly what was configured before,
@@ -6333,14 +6424,14 @@ def _draw_layer_rows(
         help=_SCREEN_HELP if facts.chart_axes else None,
     )
     # Word boxes are a section of their own, with a style (outline + fill) that
-    # the Stimulus popover has no room for. Its switch is `global_show_words`,
+    # the Stimulus popover has no room for. Its switch is `global_show_word_boxes`,
     # and the Stimulus master switch does not gate it.
     show_word_boxes, boxes_grp = _layer_row(
         layers,
         "Word boxes",
         icon=ICONS["word_boxes"],
         slug="boxes",
-        visibility_key="global_show_words",
+        visibility_key="global_show_word_boxes",
         # No word boxes: the popover body's own `_layer_off` caption says it.
         disabled=not facts.has_words or facts.chart_axes,
         help=_greyed_help(
@@ -6473,7 +6564,7 @@ class _FixationPicks(NamedTuple):
     color_by: str | None
     #: The column the markers are coloured by is numeric.
     numeric_color: bool
-    show_order: bool
+    show_fixation_index: bool
     #: Whether the mode draws the colour mapping, and why not.
     metric_disabled: bool
     metric_reason: str
@@ -6502,7 +6593,7 @@ def _draw_fixations_menu(facts: _RailFacts, layer: _Layer) -> None:
         fix_duration = detail_section(
             "Size by duration", key="plot_detail_fix_duration", track=True
         )
-        fix_colors = detail_section(
+        fixation_colors = detail_section(
             "Color range and color bar", key="plot_detail_fix_colors", track=True
         )
         fix_position = detail_section(
@@ -6517,8 +6608,8 @@ def _draw_fixations_menu(facts: _RailFacts, layer: _Layer) -> None:
             if _details_drawn(layer.menu, fix_duration):
                 with fix_duration:
                     _render_duration_scale_rows()
-            if _details_drawn(layer.menu, fix_colors):
-                with fix_colors:
+            if _details_drawn(layer.menu, fixation_colors):
+                with fixation_colors:
                     _draw_fixation_color_range_rows(form, facts, picks)
             if _details_drawn(layer.menu, fix_position):
                 with fix_position:
@@ -6532,9 +6623,13 @@ def _draw_fixation_marker_rows(form: Form, facts: _RailFacts) -> _FixationPicks:
         facts.trial_fixations[color_by]
     )
     _draw_fixation_size_rows(form, facts, uniform=color_by == UNIFORM_COLOR_FIELD)
-    show_order = _draw_fixation_index_rows(form, facts)
+    show_fixation_index = _draw_fixation_index_rows(form, facts)
     return _FixationPicks(
-        color_by, bool(numeric_color), show_order, metric_disabled, metric_reason
+        color_by,
+        bool(numeric_color),
+        show_fixation_index,
+        metric_disabled,
+        metric_reason,
     )
 
 
@@ -6610,7 +6705,7 @@ def _draw_fixation_color_rows(
         label_visibility="collapsed",
     )
     if color_by == UNIFORM_COLOR_FIELD and facts.mode.compares:
-        _compare_fix_color_picker(style_col, 0)
+        _compare_fixation_color_picker(style_col, 0)
     elif color_by == UNIFORM_COLOR_FIELD:
         _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
         _dis, _tip = form.grey(
@@ -6649,7 +6744,7 @@ def _draw_fixation_color_rows(
         )
     if facts.mode.compares and color_by != UNIFORM_COLOR_FIELD:
         # A column fills the markers, so A's colour is their outline.
-        _compare_fix_color_picker(form.sub("Outline", _COMPARE_OUTLINE_HELP), 0)
+        _compare_fixation_color_picker(form.sub("Outline", _COMPARE_OUTLINE_HELP), 0)
     return color_by, metric_disabled, metric_reason
 
 
@@ -6657,7 +6752,7 @@ def _draw_fixation_size_rows(form: Form, facts: _RailFacts, *, uniform: bool) ->
     """The fixations' Size and Opacity rows, A's in Compare, with B's group
     after them. ``uniform``: the markers are one colour."""
     # Size / opacity are per-scanpath in Compare (`cmp*_marker_size_range`
-    # / `cmp*_opacity` override these there), so they carry its gate.
+    # / `cmp*_fixation_opacity` override these there), so they carry its gate.
     _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
     size_text = "Smallest and largest marker diameter, in px."
     if facts.mode.compares:
@@ -6699,10 +6794,10 @@ def _draw_fixation_index_rows(form: Form, facts: _RailFacts) -> bool:
     """The Fixation index row: whether each fixation is numbered."""
     # The checkbox says what it does ("Show") and the number box is
     # captioned, so the row reads without hovering.
-    show_order, color_col, size_cap_col, size_col = form.check(
+    show_fixation_index, color_col, size_cap_col, size_col = form.check(
         "Fixation index",
         "Number each fixation by its order in the trial.",
-        key="global_show_order",
+        key="global_show_fixation_index",
         editor=ModelMenu(),
         split=(0.26, 0.2, 0.18, 0.36),
     )
@@ -6710,26 +6805,26 @@ def _draw_fixation_index_rows(form: Form, facts: _RailFacts) -> bool:
     # each scanpath's own colour, so the global colour is inert there.
     _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
     _dis, _tip = form.grey(
-        _dis or not show_order,
+        _dis or not show_fixation_index,
         gated_help("Fixation-index label color.", _reason),
     )
     edit_model(
         color_col.color_picker,
         "Index label color",
-        key=GLOBAL_ORDER_FONT_COLOR,
+        key=GLOBAL_FIXATION_INDEX_FONT_COLOR,
         disabled=_dis,
         help=_tip,
         label_visibility="collapsed",
     )
     _dis, _tip = form.grey(
-        not show_order,
+        not show_fixation_index,
         "Index label size, in px.",
     )
     row_label(size_cap_col, "Size", muted=True)
     ModelMenu().draw(
         size_col.number_input,
         "Index label size",
-        key=(GLOBAL_ORDER_FONT_SIZE, "__num_px"),
+        key=(GLOBAL_FIXATION_INDEX_FONT_SIZE, "__num_px"),
         min_value=ORDER_FONT_SIZE_BOUNDS[0],
         max_value=ORDER_FONT_SIZE_BOUNDS[1],
         step=1,
@@ -6737,7 +6832,7 @@ def _draw_fixation_index_rows(form: Form, facts: _RailFacts) -> bool:
         help=_tip,
         label_visibility="collapsed",
     )
-    return show_order
+    return show_fixation_index
 
 
 def _draw_fixation_shape_rows(
@@ -6782,7 +6877,7 @@ def _draw_fixation_shape_rows(
             not drawable
             or shared_fill
             or (picks.color_by == "line" and boxes)
-            or st.session_state.get(f"cmp{idx}_hollow")
+            or st.session_state.get(f"cmp{idx}_hollow_fixations")
             for idx, (drawable, boxes) in enumerate(
                 (
                     (facts.primary_markers, facts.primary_words),
@@ -6796,13 +6891,13 @@ def _draw_fixation_shape_rows(
         comparing=facts.mode.compares, identity_outline=fixed_outline
     )
     position_text = "Put each index number above its fixation, inside it, or below it."
-    _dis, _tip = form.grey(not picks.show_order, position_text)
+    _dis, _tip = form.grey(not picks.show_fixation_index, position_text)
     edit_model(
         form.row("Number position", position_text)[0].segmented_control,
         "Index label position",
-        options=choice("order_label_position").values,
+        options=choice("fixation_index_position").values,
         format_func=str.capitalize,
-        key=GLOBAL_ORDER_LABEL_POSITION,
+        key=GLOBAL_FIXATION_INDEX_POSITION,
         disabled=_dis,
         help=_tip,
         label_visibility="collapsed",
@@ -7282,7 +7377,7 @@ def _draw_saccade_filters(
             "multiselect",
             "Show saccade types",
             display="Types",
-            **_saccade_picker("global_saccade_classes"),
+            **_saccade_picker("global_saccade_types"),
             editor=ModelMenu(),
             disabled=_cls_dis,
             help=gated_help(
@@ -7305,7 +7400,7 @@ def _draw_stimulus_menu(facts: _RailFacts, layer: _Layer) -> _StimulusText:
     """The Stimulus menu: Text and Redact, then text appearance, word
     highlights and the stimulus image."""
     # Preserve the stimulus preferences while the selected view hides that layer.
-    show_labels = bool(st.session_state.get("global_show_word_labels", True))
+    show_labels = bool(st.session_state.get("global_show_text", True))
     stim_text_slot = None
     with (
         layer.menu,
@@ -7330,7 +7425,7 @@ def _draw_stimulus_menu(facts: _RailFacts, layer: _Layer) -> _StimulusText:
                     "Text",
                     "Draw the words at their recorded positions. Text appearance starts "
                     "with the font and size from the dataset’s recording setup.",
-                    key="global_show_word_labels",
+                    key="global_show_text",
                     disabled=not facts.has_words,
                     editor=ModelMenu(),
                 )
@@ -7361,13 +7456,13 @@ def _draw_word_highlight_rows(
 ) -> None:
     """Word highlights: mark the words a true/false column flags, and how."""
     # "Highlight a span": the canonical value lives in
-    # `global_critical_span_style` (the chosen style or "None"),
+    # `global_highlight_style` (the chosen style or "None"),
     # which is what deep links / Share / restore carry. The on/off and
     # the style are shadows of it (`shadow_widget_key`): Undo, a design
     # or a settings file changes it without them, and under fixed keys
     # a closed menu would send back the switch and style it last
     # showed, and their callbacks would write that old style back.
-    canonical = st.session_state.get("global_critical_span_style", "None")
+    canonical = st.session_state.get("global_highlight_style", "None")
     if canonical in _SPAN_STYLES:
         st.session_state[_SPAN_STYLE_SHOWN_KEY] = canonical
     span_style = st.session_state.get(_SPAN_STYLE_SHOWN_KEY, _SPAN_STYLES[0])
@@ -7377,7 +7472,7 @@ def _draw_word_highlight_rows(
     def _on_span_toggle() -> None:
         if on_key not in st.session_state:
             return  # the menu was not drawn: no change to apply
-        st.session_state["global_critical_span_style"] = (
+        st.session_state["global_highlight_style"] = (
             span_style if st.session_state[on_key] else "None"
         )
 
@@ -7386,7 +7481,7 @@ def _draw_word_highlight_rows(
             return
         chosen = st.session_state[mode_key]
         st.session_state[_SPAN_STYLE_SHOWN_KEY] = chosen
-        st.session_state["global_critical_span_style"] = chosen
+        st.session_state["global_highlight_style"] = chosen
 
     span_on, span_rest = form.check(
         "Highlight words",
@@ -7446,13 +7541,13 @@ def _draw_word_highlight_rows(
         disabled=span_off_disabled,
         label_visibility="collapsed",
     )
-    critical_span_style = span_mode if span_on else "None"
-    st.session_state["global_critical_span_style"] = critical_span_style
+    highlight_style = span_mode if span_on else "None"
+    st.session_state["global_highlight_style"] = highlight_style
     if span_mode == "Mark border":
         edit_model(
             span_color_col.color_picker,
             "Border color",
-            key="global_span_border_color",
+            key="global_highlight_border_color",
             disabled=span_off_disabled,
             help=gated_help(
                 "Color of the span outline (used with **Mark border**).",
@@ -7536,7 +7631,7 @@ def _draw_stimulus_image_rows(form: Form, facts: _RailFacts, layer: _Layer) -> N
     toggle_slot = st.container()
     if _menu_drawn(layer.menu):
         with toggle_slot:
-            # `background_image*` are parameters of all three builders — the
+            # `stimulus_image*` are parameters of all three builders — the
             # comparison figure places one `layout.image` per panel in the split
             # layouts — so the whole image group is live in every mode.
             form.check(
@@ -7595,7 +7690,7 @@ def _draw_image_placement_rows(
     numeric_slider(
         form.sub("Opacity", opacity_help),
         "Image opacity",
-        key="global_background_image_opacity",
+        key="global_stimulus_image_opacity",
         min_value=0.1,
         max_value=1.0,
         step=0.05,
@@ -7728,7 +7823,7 @@ def _draw_heatmap_measure_rows(
         format_func=metric_labels.__getitem__,
         key="global_heatmap_metric",
         # A pinned range is in the old metric's units: back to auto.
-        on_change=partial(forget_color_range, "global_heatmap_range"),
+        on_change=partial(forget_color_range, "global_heatmap_color_range"),
         disabled=metric_disabled_h or untimed,
         help=metric_help,
         label_visibility="collapsed",
@@ -7907,7 +8002,7 @@ def _draw_heatmap_range_rows(
         _render_color_range(
             form.sub("Range", range_text),
             "Color range",
-            "global_heatmap_range",
+            "global_heatmap_color_range",
             hmin,
             hmax_eff,
             disabled=gate.disabled,
@@ -9042,13 +9137,12 @@ def reset_viz_settings() -> None:
     # the *view* back to defaults; the user's saved designs are a library, not
     # a view, and losing them to a reset button would be the kind of undoless
     # deletion nothing here offers.
+    keys.add(_sk.ORIGINAL_SCREEN_SHOWN)
     for key in keys:
         st.session_state.pop(key, None)
-    # Re-seeding is source-driven for these two (see app.seed_canvas_state);
-    # dropping the guard makes the canvas / font snap back to the source's
-    # authoritative monitor on the next run rather than sticking at the old size.
-    st.session_state.pop("_canvas_seeded_for", None)
-    st.session_state.pop("_font_seeded_for", None)
+    original_screen.settle(st.session_state.get(_sk.SINGLE_SCREEN_ID))
+    # The screen, font and colors go back to the dataset's own.
+    _reapply_dataset_setup()
     st.session_state.pop("_palette_picked", None)
     # The highlight's style comes back to the first one, as on a fresh start.
     st.session_state.pop(_SPAN_STYLE_SHOWN_KEY, None)

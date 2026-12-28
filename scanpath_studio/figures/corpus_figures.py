@@ -18,7 +18,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from ..dataio.column_names import humanize_column
-from .corpus_style import TREND_TRACE
+from .corpus_style import MEAN_TRACE, TREND_TRACE
 from .figure_style import (
     CHART_FONT_FAMILY,
     COMPARISON_PALETTE,
@@ -27,6 +27,28 @@ from .figure_style import (
     QUALITATIVE_PALETTE,
     TRENDLINE_COLOR,
 )
+
+# The public table kinds and their required columns, shared with the CLI.
+# <series> and <value> stand for the two configurable column names.
+CORPUS_COLUMNS = {
+    "overview": ("<series>", "<value>", "lo", "hi"),
+    "ranked": ("<series>", "<value>", "lo", "hi"),
+    "means": ("<series>", "<value>"),
+    "profile": ("word_id", "<value>"),
+    "distribution": ("<value>",),
+    "difference": ("word_id", "diff"),
+    "feature": ("feature", "<value>"),
+    "trend": ("trial_index", "<value>"),
+    "time": ("x", "<value>"),
+    "rates": ("word_id",),
+    "matrix": ("word_id", "<series>", "<value>"),
+    "readers": ("participant_id", "word_id", "<value>"),
+    "density": ("duration_ms", "saccade_amplitude"),
+    "progression": ("trial_id", "progressive", "regressive"),
+    "landing": ("<value>",),
+    "bars": ("measure", "group", "<value>"),
+    "stimulus": ("word_id", "x", "y", "width", "height", "text", "<value>"),
+}
 
 
 def gap_runs(xs: Iterable[Any]) -> list[slice]:
@@ -144,6 +166,64 @@ def make_trend_figure(
         title=title,
         showlegend=False,
     )
+    return fig
+
+
+def individual_rows(table: pd.DataFrame) -> pd.Series:
+    """A blank or missing participant ID marks a summary row."""
+    ids = table["participant_id"]
+    return ids.notna() & ids.ne("")
+
+
+def trend_from_table(
+    table: pd.DataFrame,
+    *,
+    trial_order: bool,
+    label: str,
+    title: str | None,
+    x_label: str | None,
+    fonts: dict[str, Any],
+) -> go.Figure:
+    """Draw the summary and any individual lines saved alongside it.
+
+    The summary rows have no participant ID. A trial table for a single
+    participant can omit the ID column altogether.
+    """
+    summary = table
+    individuals = None
+    if trial_order and "participant_id" in table:
+        individual = individual_rows(table)
+        if not individual.all():
+            summary = table[~individual]
+            individuals = table[individual]
+        elif table["participant_id"].nunique() > 1:
+            raise ValueError(
+                "A trend with multiple participants needs group summary rows. "
+                "Leave participant_id blank on those rows or select one participant."
+            )
+    x_col = "trial_index" if trial_order else "x"
+    fig = make_trend_figure(
+        summary.sort_values(x_col, kind="stable"),
+        x_col=x_col,
+        x_label=x_label,
+        y_label=label,
+        title=title if title is not None else label,
+        break_gaps=trial_order,
+        **fonts,
+    )
+    if individuals is not None:
+        for reader, rows in individuals.groupby("participant_id"):
+            rows = rows.sort_values("trial_index", kind="stable")
+            x, y = break_at_gaps(rows["trial_index"], rows["value"])
+            fig.add_scatter(
+                x=x,
+                y=y,
+                mode="lines",
+                line=dict(color="rgba(150,150,150,0.35)", width=1),
+                name=str(reader),
+                showlegend=False,
+                hoverinfo="skip",
+            )
     return fig
 
 
@@ -450,6 +530,108 @@ def make_word_profile_figure(
     return fig
 
 
+#: What a measure vs feature chart draws over its dots.
+FEATURE_LINES = ("trend", "mean", "none")
+#: A chart with more dots than this is drawn on a canvas (WebGL): the browser
+#: slows down on that many separate shapes.
+_CANVAS_DOTS = 5000
+#: How far ``jitter`` moves a dot to either side of its whole number.
+_JITTER = 0.3
+_MEAN_LINE_COLOR = "#111111"
+
+
+def _whole_numbers(x: np.ndarray) -> bool:
+    return bool(x.size) and bool(np.all(x == np.round(x)))
+
+
+def _feature_trace(dots: int) -> type[go.Scatter | go.Scattergl]:
+    """The trace type of a chart with this many dots. Its line takes the same
+    one: Plotly draws every canvas trace over every SVG one, so an SVG line
+    would lie under canvas dots."""
+    return go.Scattergl if dots > _CANVAS_DOTS else go.Scatter
+
+
+def _feature_dots(
+    x: np.ndarray,
+    y: np.ndarray,
+    *,
+    text: np.ndarray | None,
+    labels: tuple[str, str],
+    color: str,
+    jitter: bool,
+) -> go.Scatter | go.Scattergl:
+    """One dot per word, smaller and fainter the more there are, so that
+    thousands of them still show where most words lie."""
+    drawn = x
+    if jitter and _whole_numbers(x):
+        # The same offsets on every draw, so a chart redraws identically.
+        drawn = x + np.random.default_rng(0).uniform(-_JITTER, _JITTER, x.size)
+    custom = [x] if text is None else [x, text]
+    feature_label, measure_label = labels
+    return _feature_trace(x.size)(
+        x=drawn,
+        y=y,
+        mode="markers",
+        marker=dict(
+            size=6 if x.size <= 2000 else 4,
+            color=color,
+            opacity=float(np.clip(round(3500 / max(x.size, 1), 2), 0.08, 0.6)),
+        ),
+        name="words",
+        customdata=np.stack([np.asarray(c, dtype=object) for c in custom], axis=-1),
+        hovertemplate=(
+            f"{feature_label}: %{{customdata[0]:.2f}}<br>{measure_label}: %{{y:.1f}}"
+            + ("" if text is None else "<br>%{customdata[1]}")
+            + "<extra></extra>"
+        ),
+    )
+
+
+def _mean_by_feature(x: np.ndarray, y: np.ndarray) -> pd.DataFrame:
+    """The mean of ``y`` along ``x``, as ``[x, mean, n]``: at each value of a
+    whole-number feature with at most 40 of them, else in steps of equal, round
+    width (at most 21), each at the mean ``x`` of its words, so that no mean
+    lies beyond the words it is about.
+
+    A step with fewer than 3 words, or than 1 in 2,000 of them, is left out:
+    its mean would be about those few words.
+    """
+    step = x
+    if np.ptp(x) > 0 and not (_whole_numbers(x) and np.unique(x).size <= 40):
+        rough = float(np.ptp(x)) / 20
+        scale = 10.0 ** np.floor(np.log10(rough))
+        width = next(
+            m * scale for m in (1, 2, 5, 10) if m * scale >= rough * (1 - 1e-9)
+        )
+        step = np.floor(x / width + 0.5)
+    means = (
+        pd.DataFrame({"x": x, "y": y})
+        .groupby(step)
+        .agg(x=("x", "mean"), mean=("y", "mean"), n=("y", "size"))
+        .reset_index(drop=True)
+    )
+    return means.loc[means["n"] >= max(3, round(x.size / 2000))]
+
+
+def _mean_line(
+    x: np.ndarray, y: np.ndarray, *, labels: tuple[str, str]
+) -> go.Scatter | go.Scattergl:
+    means = _mean_by_feature(x, y)
+    return _feature_trace(x.size)(
+        x=means["x"],
+        y=means["mean"],
+        mode="lines+markers",
+        line=dict(color=_MEAN_LINE_COLOR, width=2),
+        marker=dict(color=_MEAN_LINE_COLOR, size=6),
+        name=MEAN_TRACE,
+        customdata=means["n"],
+        hovertemplate=(
+            f"{labels[0]}: %{{x:.4~g}}<br>Mean {labels[1]}: %{{y:.1f}}"
+            "<br>%{customdata:,} words<extra></extra>"
+        ),
+    )
+
+
 def make_feature_scatter_figure(
     df: pd.DataFrame,
     *,
@@ -461,13 +643,20 @@ def make_feature_scatter_figure(
     font_family: str,
     height: int = 400,
     colors: Sequence[str] | None = None,
+    line: str = "trend",
+    jitter: bool = False,
 ) -> go.Figure:
     """Per-word measure vs a bundled linguistic feature.
 
-    Numeric feature → scatter + OLS trend line, with Pearson r and n inside
-    the plot, its dots in ``colors[0]``; categorical feature (POS) → one box per
+    Numeric feature → scatter, its dots in ``colors[0]``, with the ``line``
+    chosen (`FEATURE_LINES`): an OLS trend with Pearson r and n inside the
+    plot, or the mean of the words at each value (`_mean_by_feature`).
+    ``jitter`` spreads the dots of a whole-number feature sideways; the lines
+    and the hover keep the values. Categorical feature (POS) → one box per
     category.
     """
+    if line not in FEATURE_LINES:
+        raise ValueError(f"feature_line must be one of {', '.join(FEATURE_LINES)}.")
     if df is None or df.empty or "feature" not in df.columns:
         return _no_data_figure(
             f"{measure_label} vs {feature_label}",
@@ -502,32 +691,23 @@ def make_feature_scatter_figure(
         ok = ~(np.isnan(x) | np.isnan(y))
         x, y = x[ok], y[ok]
         fig.add_trace(
-            go.Scatter(
-                x=x,
-                y=y,
-                mode="markers",
-                marker=dict(
-                    size=6,
-                    color=colors[0] if colors else COMPARISON_PALETTE[0],
-                    opacity=0.6,
-                ),
-                name="words",
-                customdata=df.loc[ok, "word_text"].to_numpy()
-                if "word_text" in df
-                else None,
-                hovertemplate=(
-                    f"{feature_label}: %{{x:.2f}}<br>{measure_label}: %{{y:.1f}}"
-                    + ("<br>%{customdata}" if "word_text" in df else "")
-                    + "<extra></extra>"
-                ),
+            _feature_dots(
+                x,
+                y,
+                text=df.loc[ok, "word_text"].to_numpy() if "word_text" in df else None,
+                labels=(feature_label, measure_label),
+                color=colors[0] if colors else COMPARISON_PALETTE[0],
+                jitter=jitter,
             )
         )
         stats = None
-        if x.size >= 2 and np.std(x) > 0:
+        if line == "mean" and x.size:
+            fig.add_trace(_mean_line(x, y, labels=(feature_label, measure_label)))
+        elif line == "trend" and x.size >= 2 and np.std(x) > 0:
             slope, intercept = np.polyfit(x, y, 1)
             xs = np.array([x.min(), x.max()])
             fig.add_trace(
-                go.Scatter(
+                _feature_trace(x.size)(
                     x=xs,
                     y=slope * xs + intercept,
                     mode="lines",
@@ -677,6 +857,236 @@ def _overview_sd(rows: pd.DataFrame, value_col: str, *, as_percent: bool) -> pd.
     return rows["sd"]
 
 
+def _measured_groups(
+    table: pd.DataFrame,
+    group_col: str,
+    value_col: str,
+    *,
+    as_percent: bool,
+    spread: str,
+) -> tuple[pd.DataFrame, tuple[pd.Series, pd.Series] | None]:
+    """An overview table's groups with a value, highest first and checked,
+    and how far each one's bar runs above and below its mean (``None``:
+    ``spread`` draws none)."""
+    if spread not in OVERVIEW_SPREADS:
+        raise ValueError("Choose 'range', 'sd' or 'none' for overview_spread.")
+    stats = [value_col, *OVERVIEW_SPREADS[spread]]
+    measured = table[[group_col, *stats]].copy()
+    measured[stats] = measured[stats].apply(pd.to_numeric)
+    measured = measured.dropna(subset=stats, how="all")
+    if measured.empty:
+        return measured, None
+    if measured[group_col].isna().any():
+        raise ValueError("Each measured overview row needs a group ID.")
+    measured = measured.sort_values(value_col, ascending=False, kind="stable")
+    if spread == "sd":
+        sd = _overview_sd(measured, value_col, as_percent=as_percent)
+        return measured, (sd, sd)
+    if spread == "range":
+        return measured, _overview_range(measured, value_col, as_percent=as_percent)
+    values = measured[value_col].to_numpy(dtype=float, na_value=np.nan)
+    if not np.isfinite(values).all():
+        raise ValueError("Each overview row needs a finite value.")
+    if as_percent and ((values < 0) | (values > 1)).any():
+        raise ValueError("Supply overview percentages as proportions from 0 to 1.")
+    return measured, None
+
+
+def _group_hover(
+    rows: pd.DataFrame, names: list[str], axis: str, *, as_percent: bool, spread: str
+) -> tuple[list[tuple[Any, ...]], str]:
+    """Each group's hover data and the template that reads it, with the mean
+    on ``axis``."""
+    fmt, what, detail = ".1%" if as_percent else ".4~g", "Mean ", ""
+    custom: list[tuple[Any, ...]]
+    if spread == "none":
+        custom = [(name,) for name in names]
+        # A count shows every digit: 12,345 words.
+        fmt, what = ".1%" if as_percent else ",.6~g", ""
+    elif spread == "sd":
+        sd_fmt = ".1%" if as_percent else ".4g"
+        labels = [
+            "SD unavailable" if pd.isna(sd) else f"SD {sd:{sd_fmt}}"
+            for sd in rows["sd"]
+        ]
+        custom = list(zip(names, labels, strict=True))
+        detail = "<br>%{customdata[1]}"
+    else:
+        custom = list(zip(names, rows["lo"], rows["hi"], strict=True))
+        detail = f"<br>Range %{{customdata[1]:{fmt}}} to %{{customdata[2]:{fmt}}}"
+    return custom, (
+        f"<b>%{{customdata[0]}}</b><br>{what}%{{{axis}:{fmt}}}{detail}<extra></extra>"
+    )
+
+
+#: A ranked chart names its groups under the axis up to this many; past it
+#: the names would run into each other, and the axis counts them instead.
+_NAMED_GROUPS = 30
+
+
+def make_ranked_groups_figure(
+    table: pd.DataFrame,
+    *,
+    group_col: str,
+    value_col: str = "value",
+    measure_label: str,
+    group_label: str = "Groups",
+    canvas_width: int,
+    base_font_size: int,
+    font_family: str,
+    colors: Sequence[str] | None = None,
+    as_percent: bool = False,
+    overview_spread: str = "range",
+) -> go.Figure:
+    """Every group of an overview table side by side, from the lowest value to
+    the highest, with the same means and bars as `make_corpus_overview_figure`.
+    ``group_label`` names them on the x axis (*Texts*)."""
+    measured, bars = _measured_groups(
+        table, group_col, value_col, as_percent=as_percent, spread=overview_spread
+    )
+    if measured.empty:
+        return _no_data_figure(
+            measure_label, font_family=font_family, base_font_size=base_font_size
+        )
+    rows = measured.iloc[::-1]
+    names = rows[group_col].astype(str).tolist()
+    count = len(rows)
+    named = count <= _NAMED_GROUPS
+    color = colors[0] if colors else DEFAULT_FIXATION_COLOR
+    custom, hover = _group_hover(
+        rows, names, "y", as_percent=as_percent, spread=overview_spread
+    )
+    fig = go.Figure(
+        go.Scatter(
+            x=list(range(1, count + 1)),
+            y=rows[value_col],
+            mode="markers",
+            marker=dict(size=int(np.clip(900 // count, 5, 10)), color=color),
+            error_y=dict(
+                type="data",
+                symmetric=False,
+                array=bars[0].iloc[::-1],
+                arrayminus=bars[1].iloc[::-1],
+                # Bars that touch each other are drawn pale, without caps, so
+                # that the dots stand out from them.
+                color=color if named else _hex_to_rgba(color, 0.3),
+                thickness=1.5,
+                width=4 if named else 0,
+            )
+            if bars is not None
+            else None,
+            customdata=custom,
+            hovertemplate=hover,
+        )
+    )
+    fig.update_layout(
+        template="plotly_white",
+        width=canvas_width,
+        height=380,
+        margin=dict(l=60, r=15, t=32, b=50),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
+        showlegend=False,
+    )
+    fig.update_xaxes(
+        title_text=f"{group_label} (n = {count:,}), from lowest to highest",
+        range=[0.5 - 0.01 * count, count + 0.5 + 0.01 * count],
+        automargin=True,
+        showgrid=False,
+        zeroline=False,
+    )
+    if named:
+        fig.update_xaxes(
+            tickmode="array",
+            tickvals=list(range(1, count + 1)),
+            ticktext=[
+                label if len(label) <= 28 else label[:27] + "…" for label in names
+            ],
+        )
+    fig.update_yaxes(
+        title_text=measure_label,
+        automargin=True,
+        tickformat="~%" if as_percent else None,
+    )
+    return fig
+
+
+def make_group_means_figure(
+    table: pd.DataFrame,
+    *,
+    group_col: str,
+    value_col: str = "value",
+    measure_label: str,
+    spread_label: str = "SD",
+    canvas_width: int,
+    base_font_size: int,
+    font_family: str,
+    colors: Sequence[str] | None = None,
+    as_percent: bool = False,
+    height: int = 380,
+) -> go.Figure:
+    """One bar per group, in the table's order: its mean, with an error bar
+    ``error`` long on either side where the table has one. ``spread_label``
+    says what that length is (SEM, SD)."""
+    rows = table.assign(**{value_col: pd.to_numeric(table[value_col])})
+    rows = rows.loc[np.isfinite(rows[value_col].to_numpy(dtype=float, na_value=np.nan))]
+    if rows.empty:
+        return _no_data_figure(
+            measure_label, font_family=font_family, base_font_size=base_font_size
+        )
+    names = rows[group_col].astype(str).tolist()
+    if len(set(names)) < len(names):
+        raise ValueError("Each group needs a name of its own.")
+    if as_percent and not rows[value_col].between(0, 1).all():
+        raise ValueError("Supply group percentages as proportions from 0 to 1.")
+    palette = tuple(colors or COMPARISON_PALETTE)
+    fmt = ".1%" if as_percent else ".4~g"
+    notes, bars = [""] * len(rows), None
+    if "error" in rows:
+        bars = pd.to_numeric(rows["error"])
+        error = bars.to_numpy(dtype=float, na_value=np.nan)
+        if np.isinf(error).any() or (error < 0).any():
+            raise ValueError("A group's error must be zero or more, or blank.")
+        error_fmt = ".1%" if as_percent else ".4g"
+        notes = [
+            f"<br>{spread_label} unavailable"
+            if np.isnan(e)
+            else f"<br>±{e:{error_fmt}} {spread_label}"
+            for e in error
+        ]
+    fig = go.Figure(
+        go.Bar(
+            x=names,
+            y=rows[value_col],
+            width=0.6,
+            marker_color=[palette[i % len(palette)] for i in range(len(rows))],
+            error_y=dict(
+                type="data", array=bars, color=_MEAN_LINE_COLOR, thickness=1.5, width=8
+            )
+            if bars is not None
+            else None,
+            customdata=notes,
+            hovertemplate=(
+                f"<b>%{{x}}</b><br>Mean %{{y:{fmt}}}%{{customdata}}<extra></extra>"
+            ),
+        )
+    )
+    fig.update_layout(
+        template="plotly_white",
+        width=canvas_width,
+        height=height,
+        margin=dict(l=60, r=15, t=32, b=40),
+        font=dict(family=font_family or CHART_FONT_FAMILY, size=base_font_size),
+        showlegend=False,
+    )
+    fig.update_xaxes(type="category", automargin=True)
+    fig.update_yaxes(
+        title_text=measure_label,
+        automargin=True,
+        tickformat="~%" if as_percent else None,
+    )
+    return fig
+
+
 def make_corpus_overview_figure(
     table: pd.DataFrame,
     *,
@@ -693,47 +1103,19 @@ def make_corpus_overview_figure(
     """Rank groups by value, highest first: means with the observed range or one
     sample SD either side, or with ``overview_spread="none"`` a single value
     each, as a text has one number of words."""
-    if overview_spread not in OVERVIEW_SPREADS:
-        raise ValueError("Choose 'range', 'sd' or 'none' for overview_spread.")
-    stats = [value_col, *OVERVIEW_SPREADS[overview_spread]]
-    measured = table[[group_col, *stats]].copy()
-    measured[stats] = measured[stats].apply(pd.to_numeric)
-    measured = measured.dropna(subset=stats, how="all")
+    measured, bars = _measured_groups(
+        table, group_col, value_col, as_percent=as_percent, spread=overview_spread
+    )
     if measured.empty:
         return _no_data_figure(
             measure_label, font_family=font_family, base_font_size=base_font_size
         )
-    if measured[group_col].isna().any():
-        raise ValueError("Each measured overview row needs a group ID.")
-    measured = measured.sort_values(value_col, ascending=False, kind="stable")
     rows = measured.head(OVERVIEW_VISIBLE_ROWS)
     names = rows[group_col].astype(str).tolist()
     color = colors[0] if colors else DEFAULT_FIXATION_COLOR
-    fmt = ".1%" if as_percent else ".4~g"
-    what, bars = "Mean ", None
-    if overview_spread == "none":
-        values = measured[value_col].to_numpy(dtype=float, na_value=np.nan)
-        if not np.isfinite(values).all():
-            raise ValueError("Each overview row needs a finite value.")
-        if as_percent and ((values < 0) | (values > 1)).any():
-            raise ValueError("Supply overview percentages as proportions from 0 to 1.")
-        custom = [(name,) for name in names]
-        # A count shows every digit: 12,345 words.
-        what, detail, fmt = "", "", ".1%" if as_percent else ",.6~g"
-    elif overview_spread == "sd":
-        sd = _overview_sd(measured, value_col, as_percent=as_percent)
-        bars = sd, sd
-        sd_fmt = ".1%" if as_percent else ".4g"
-        labels = [
-            "SD unavailable" if pd.isna(sd) else f"SD {sd:{sd_fmt}}"
-            for sd in rows["sd"]
-        ]
-        custom = list(zip(names, labels, strict=True))
-        detail = "<br>%{customdata[1]}"
-    else:
-        bars = _overview_range(measured, value_col, as_percent=as_percent)
-        custom = list(zip(names, rows["lo"], rows["hi"], strict=True))
-        detail = f"<br>Range %{{customdata[1]:{fmt}}} to %{{customdata[2]:{fmt}}}"
+    custom, hover = _group_hover(
+        rows, names, "x", as_percent=as_percent, spread=overview_spread
+    )
     fig = go.Figure(
         go.Scatter(
             x=rows[value_col],
@@ -752,10 +1134,7 @@ def make_corpus_overview_figure(
             if bars is not None
             else None,
             customdata=custom,
-            hovertemplate=(
-                "<b>%{customdata[0]}</b>"
-                f"<br>{what}%{{x:{fmt}}}{detail}<extra></extra>"
-            ),
+            hovertemplate=hover,
         )
     )
     truncated = len(rows) < len(measured)

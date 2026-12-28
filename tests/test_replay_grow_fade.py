@@ -136,7 +136,7 @@ def test_fading_dims_the_earlier_numbers_and_every_saccade():
 
 
 def test_a_named_number_colour_keeps_its_numbers_unfaded():
-    fig, run = _replay(fade_fixations=True, order_font_color="black")
+    fig, run = _replay(fade_fixations=True, fixation_index_font_color="black")
     assert "order" not in run
     assert fig.frames
 

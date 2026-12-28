@@ -49,7 +49,7 @@ RULE = "#9a9a9a"  # under a section heading
 # The files every panel is drawn from (written by figure1_inputs.py): the
 # made-up sentence, its two readings and a settings file per Scanpath View panel.
 SENTENCE_DIR = Path(__file__).resolve().parent / "figure1" / "sentence"
-# The example study's tables and the two Corpus Analysis panels' recipes.
+# The made-up study's tables and the two Corpus Analysis panels' recipes.
 TEXTS_DIR = Path(__file__).resolve().parent / "figure1" / "texts"
 Rect = tuple[float, float, float, float]
 # Compare's colors for the first and second trial, as the settings files draw

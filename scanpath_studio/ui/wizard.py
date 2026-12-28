@@ -33,6 +33,7 @@ from ..dataio.column_names import (
     stored_source_recipe,
 )
 from ..dataio.data import (
+    BLINK_COLUMNS,
     FIX_OPTIONAL_FIELDS,
     READING_MEASURE_KEYS,
     SOURCE_FILE_COLUMN,
@@ -58,7 +59,7 @@ from ..dataio.data import (
     normalization_issues,
     pick_column,
     position_summary,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
     screen_fraction_issues,
@@ -131,9 +132,11 @@ from ..dataio.source_tables import (
 )
 from ..dataio.text_files import format_settings
 from ..figures.figure_style import (
+    DEFAULT_BACKGROUND_COLOR,
     DEFAULT_FIGURE_SIZE,
     DEFAULT_LINE_SPACING,
     FONT_FAMILY,
+    WORD_LABEL_COLOR,
 )
 from ..figures.settings_document import SETTINGS_FILE
 from ..shared import progress
@@ -315,7 +318,7 @@ _TABLES = {
         needs="Needs a Trial ID, a Duration, and X and Y or a Word ID.",
         field_specs=FIX_FIELD_SPECS,
         optional_fields=FIX_OPTIONAL_FIELDS,
-        propose=propose_fix_schema,
+        propose=propose_fixation_schema,
     ),
     TableKind.RAW_GAZE: _TableSpec(
         slug="raw_gaze",
@@ -817,7 +820,7 @@ def rename_dataset(token: str, requested: str) -> str | None:
 
     The name the dataset already has is kept as it is, even one a built-in
     reserves: ✅ Save changes passes the **Name** field, which starts at that
-    name, and a dataset saved as "Example study" keeps it through an edit."""
+    name, and a dataset saved as "Sample data" keeps it through an edit."""
     if token not in (st.session_state.get("_datasets") or {}):
         return None
     current = dataset_registry.dataset_display_name(token)
@@ -1363,7 +1366,7 @@ def c_estimate_canvas(
     _words: pd.DataFrame | None,
     _word_schema: dict[str, Any] | None,
     _fix: pd.DataFrame | None,
-    _fix_schema: dict[str, Any] | None,
+    _fixation_schema: dict[str, Any] | None,
     fingerprints: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
     keys: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> tuple[int, int]:
@@ -1374,7 +1377,7 @@ def c_estimate_canvas(
     size alone — returning the projected frames would copy them on every hit.
     """
     return compute_canvas_size(
-        *canvas_geometry_frames(_words, _word_schema, _fix, _fix_schema)
+        *canvas_geometry_frames(_words, _word_schema, _fix, _fixation_schema)
     )
 
 
@@ -2303,9 +2306,12 @@ def _keep_options(
         # measures* lines above, and pre-keeping the rest (last-run dwell,
         # trial dwell/count, …) would only widen every table by default.
         # The eye is pre-kept too: without it, a recording of both eyes would
-        # read as one scanpath, with nothing to choose an eye by.
+        # read as one scanpath, with nothing to choose an eye by. So are the
+        # blink columns, which *Near a blink* works from.
         if (
-            d["category"] in ("meta", "linguistic") or d["dest"] == "eye"
+            d["category"] in ("meta", "linguistic")
+            or d["dest"] == "eye"
+            or d["dest"] in BLINK_COLUMNS
         ) and src not in mapped:
             default.append(src)
         if d["category"] == "meta":
@@ -3069,6 +3075,12 @@ def _still_needed(host: DeltaGenerator, needed: str | None) -> None:
 # -----------------------------------------------------------------------------
 
 _SETUP_MODE_KEYS = {g: f"wizard_setup_{g}_mode" for g in SETUP_GROUPS}
+#: The *Colors* line's answer and its two colors.
+_SETUP_COLOR_KEYS = (
+    "wizard_setup_colors_mode",
+    "wizard_setup_text_color",
+    "wizard_setup_background_color",
+)
 _SETUP_NUMBER_KEYS = {
     "screen": ("wizard_setup_screen_w", "wizard_setup_screen_h"),
     "geometry": ("wizard_setup_monitor_mm",),
@@ -3088,6 +3100,7 @@ _SETUP_RESTORE_WRITES = (
     "wizard_setup_font_mode",
     "wizard_setup_font_name",
     "wizard_setup_font_other",
+    *_SETUP_COLOR_KEYS,
 )
 
 _SCREEN_KNOW = "I know the resolution"
@@ -3115,6 +3128,11 @@ _FONT_UNKNOWN = "I don't know (generic monospace)"
 #: (`experimental_setup.FONT_CHOICES`), less the generic font, which is this
 #: line's *Not sure*.
 _KNOWN_FONT_CHOICES = [c for c in FONT_CHOICES if c != GENERIC_FONT]
+
+
+# The fifth, on the font's terms: the colors of the text and its background.
+_COLORS_KNOW = "I know the colors"
+_COLORS_UNKNOWN = "I don't know (black on white)"
 
 
 _SETUP_PROVENANCE = {
@@ -3163,6 +3181,8 @@ _SETUP_CHOICE_LABELS = {
     _TEXT_DEFAULT: "Default 16 px",
     _FONT_KNOW: "I know it",
     _FONT_UNKNOWN: "Not sure",
+    _COLORS_KNOW: "I know them",
+    _COLORS_UNKNOWN: "Not sure",
 }
 #: Each line's columns: its name · what will be saved and how it is known · the
 #: answers to pick from.
@@ -3766,6 +3786,74 @@ def _setup_font_line(form: _SetupForm, font_family: str) -> str:
     return font_family
 
 
+def _setup_colors_line(form: _SetupForm) -> tuple[str | None, str | None]:
+    """The *Colors* line. Returns the text and background colors, ``None`` for
+    both when they are not known."""
+    key_prefix, initial = form.key_prefix, form.initial
+    value_col, how_col = _setup_row(
+        form.host,
+        "Colors",
+        "The colors of the text and of the screen behind it. Figures of this "
+        "dataset start in them. *Not sure* keeps the figure's own colors, black "
+        "on white unless you change them. You can change one figure's colors "
+        "under 📄 Stimulus → Text and 📐 Figure.",
+    )
+    text = initial.text_color if initial else _recalled("text_color", None)
+    background = (
+        initial.background_color if initial else _recalled("background_color", None)
+    )
+    mode_key = form.mode_key("colors")
+    known = initial is not None and (text or background)
+    st.session_state.setdefault(mode_key, _COLORS_KNOW if known else _COLORS_UNKNOWN)
+    mode = _setup_choice(
+        how_col, "Colors", [_COLORS_KNOW, _COLORS_UNKNOWN], mode_key, form.editor
+    )
+    if mode != _COLORS_KNOW:
+        line = value_col.container(
+            horizontal=True, vertical_alignment="center", gap="small"
+        )
+        line.markdown("Black on white", width="content")
+        _setup_badge(line, "generic")
+        return None, None
+    picked: list[str] = []
+    line = value_col.container(
+        horizontal=True, vertical_alignment="center", gap="small"
+    )
+    for name, label, color, default in (
+        ("text_color", "Text", text, WORD_LABEL_COLOR),
+        ("background_color", "Background", background, DEFAULT_BACKGROUND_COLOR),
+    ):
+        key = f"{key_prefix}_setup_{name}"
+        st.session_state.setdefault(key, color or default)
+        line.markdown(label, width="content")
+        picked.append(
+            form.editor.draw(
+                line.color_picker,
+                f"{label} color",
+                key=key,
+                label_visibility="collapsed",
+            )
+        )
+    _setup_badge(line, "entered")
+    return picked[0], picked[1]
+
+
+def _setup_images_hint(host: DeltaGenerator | ModuleType) -> None:
+    """When these settings can't redraw the stimulus, and what to use then."""
+    where = (
+        "add them under **Stimulus images** below"
+        if dataset_registry.local_filesystem_enabled()
+        else f"upload them in the Scanpath View, under **{ICONS['stimulus']} "
+        "Stimulus → Stimulus image**"
+    )
+    host.caption(
+        f"{ICONS['info']} Every word is drawn in this font and these colors, and "
+        "only words in the Words table are drawn. If your stimuli mix fonts or "
+        "colors, or show pictures or text without an interest area, use the "
+        f"stimulus images instead: {where}."
+    )
+
+
 def _setup_nudge(
     nudge: DeltaGenerator, snapshot: SetupSnapshot, *, editing: bool
 ) -> None:
@@ -3846,6 +3934,9 @@ def _publish_setup(snapshot: SetupSnapshot, key_prefix: str) -> None:
     # Its own question, always answered (Not sure is an answer).
     st.session_state["global_font_family"] = snapshot.font_family
     recall["font_family"] = snapshot.font_family
+    if snapshot.text_color is not None:
+        recall["text_color"] = snapshot.text_color
+        recall["background_color"] = snapshot.background_color
     if recall:
         _remember_setup(recall)
 
@@ -3864,12 +3955,13 @@ def wizard_setup_step(
 ) -> SetupSnapshot:
     """Render the Recording setup and resolve it to a snapshot.
 
-    Four lines, each already answered with the answer that
+    Five lines, each already answered with the answer that
     invents nothing: the screen **estimated** from the data, degrees of visual
-    angle **off**, the text **fitted to the word boxes**, the font **not set**.
+    angle **off**, the text **fitted to the word boxes**, the font and the
+    colors **not set**.
     Beside each value, how it is known (*You entered it*, *From your data*,
     *Estimated*, *Assumed*, *Off*), which is the provenance saved with the
-    dataset. A line still on an estimate or a default says so above the four,
+    dataset. A line still on an estimate or a default says so above them,
     asking for the real value — but nothing waits on it: Add dataset is never
     held up by this part.
 
@@ -3891,7 +3983,7 @@ def wizard_setup_step(
     _seed_setup_modes(form, has_boxes=has_boxes)
 
     # A line on an estimate or a default asks for the real value, above the
-    # four — reserved first, filled once the answers are known.
+    # five — reserved first, filled once the answers are known.
     nudge = host.container()
 
     # --- Screen -------------------------------------------------------------
@@ -3914,6 +4006,10 @@ def wizard_setup_step(
     # --- Font ------------------------------------------------------------------
     font_family = _setup_font_line(form, text.font_family)
 
+    # --- Colors ----------------------------------------------------------------
+    text_color, background_color = _setup_colors_line(form)
+    _setup_images_hint(host)
+
     snapshot = SetupSnapshot(
         canvas_width=int(screen.width),
         canvas_height=int(screen.height),
@@ -3930,6 +4026,8 @@ def wizard_setup_step(
         font_family=font_family,
         line_spacing=float(text.line_spacing),
         scale_text_to_boxes=bool(text.scale_to_boxes),
+        text_color=text_color,
+        background_color=background_color,
         screen_provenance=cast("Provenance", _SETUP_PROVENANCE.get(screen.mode)),
         # `None` on an unanswered line, as the setup blockers expect.
         geometry_provenance=cast("Provenance", _SETUP_PROVENANCE.get(geometry.mode)),
@@ -4028,6 +4126,22 @@ def _restore_setup_modes(snapshot: SetupSnapshot, answerable: set[Any]) -> None:
     st.session_state[_SETUP_AUTO_KEY] = auto
 
 
+def _restore_setup_colors(snapshot: SetupSnapshot) -> None:
+    """The *Colors* line, from the file's colors: none is *Not sure*."""
+    colors = {
+        "wizard_setup_text_color": snapshot.text_color,
+        "wizard_setup_background_color": snapshot.background_color,
+    }
+    known = any(colors.values())
+    st.session_state["wizard_setup_colors_mode"] = (
+        _COLORS_KNOW if known else _COLORS_UNKNOWN
+    )
+    for key, color in colors.items():
+        st.session_state.pop(key, None)
+        if color is not None:
+            st.session_state[key] = color
+
+
 def _apply_restored_setup(snapshot: SetupSnapshot) -> None:
     """Pre-answer the Recording-setup radios from a restored file (once)."""
     if st.session_state.get("_wizard_setup_restored_applied"):
@@ -4045,6 +4159,7 @@ def _apply_restored_setup(snapshot: SetupSnapshot) -> None:
             st.session_state["wizard_setup_font_other"] = font_other_text(
                 snapshot.font_family
             )
+    _restore_setup_colors(snapshot)
     remembered = {
         "monitor_width_mm": snapshot.monitor_width_mm,
         "viewing_distance_mm": snapshot.viewing_distance_mm,
@@ -4408,6 +4523,7 @@ def _apply_multipleye_screen(screen: MultiplEYEScreen) -> None:
         "wizard_setup_font_mode",
         "wizard_setup_font_name",
         "wizard_setup_font_other",
+        *_SETUP_COLOR_KEYS,
         "wizard_setup_screen_w",
         "wizard_setup_screen_h",
         "wizard_setup_monitor_mm",
@@ -4453,7 +4569,7 @@ class _NormalizedSessionSet:
     fixations: pd.DataFrame
     column_names: dict[str, ColumnNames]
     word_schema: dict[str, Any] | None
-    fix_schema: dict[str, Any]
+    fixation_schema: dict[str, Any]
     keep_words: set[Any] | None
     keep_fix: set[Any] | None
     #: Why it cannot be added yet, or ``None``.
@@ -4491,14 +4607,14 @@ def _multipleye_files_choice(s1: DeltaGenerator, *, active: bool) -> bool:
 def _multipleye_keep_columns(
     words_raw: pd.DataFrame,
     word_schema: dict[str, Any] | None,
-    fix_schema: dict[str, Any],
+    fixation_schema: dict[str, Any],
 ) -> tuple[set[Any] | None, set[Any]]:
     """The (words, fixations) columns normalization keeps beyond the mapped
     ones: the corpus' facets and side data."""
     # Normalization keeps only named columns, so the corpus' facets and
     # side data are named here to survive it.
     keep_fix = compute_keep_columns(
-        fix_schema,
+        fixation_schema,
         keep_columns={
             "genre",
             "session",
@@ -4548,7 +4664,7 @@ def _multipleye_keep_columns(
 def _normalize_multipleye(read: _SessionSet) -> _NormalizedSessionSet:
     """Normalize a session set's tables, or say why they cannot be."""
     from scanpath_studio.dataio.datasets import (
-        multipleye_fix_schema,
+        multipleye_fixation_schema,
         multipleye_word_schema,
     )
 
@@ -4559,18 +4675,18 @@ def _normalize_multipleye(read: _SessionSet) -> _NormalizedSessionSet:
     column_names: dict[str, ColumnNames] = {}
     has_words = not words_raw.empty
     word_schema = multipleye_word_schema(words_raw) if has_words else None
-    fix_schema = multipleye_fix_schema(fix_raw)
+    fixation_schema = multipleye_fixation_schema(fix_raw)
     keep_fix = keep_words = None
     if problem is None:
         keep_words, keep_fix = _multipleye_keep_columns(
-            words_raw, word_schema, fix_schema
+            words_raw, word_schema, fixation_schema
         )
         try:
             pair = uploads.normalize_pair(
                 words_raw if has_words else empty_words_frame(),
                 word_schema,
                 fix_raw,
-                fix_schema,
+                fixation_schema,
                 keeps=(keep_words, keep_fix),
             )
             words_norm, fixations_norm = pair.words, pair.fixations
@@ -4584,7 +4700,7 @@ def _normalize_multipleye(read: _SessionSet) -> _NormalizedSessionSet:
         fixations_norm,
         column_names,
         word_schema,
-        fix_schema,
+        fixation_schema,
         keep_words,
         keep_fix,
         problem,
@@ -4638,7 +4754,7 @@ def _multipleye_finalize_payload(
     has_words = not read.words.empty
     schemas = {
         "words": norm.word_schema,
-        "fixations": norm.fix_schema,
+        "fixations": norm.fixation_schema,
         "raw_gaze": None,
     }
     return {
@@ -4738,7 +4854,7 @@ def _render_multipleye_setup(
     column_names = norm.column_names
     uploads.stash_active_mapping("words", norm.word_schema, column_names.get("words"))
     uploads.stash_active_mapping(
-        "fixations", norm.fix_schema, column_names.get("fixations")
+        "fixations", norm.fixation_schema, column_names.get("fixations")
     )
     if active:
         st.session_state["_wizard_finalize_payload"] = _multipleye_finalize_payload(

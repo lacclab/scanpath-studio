@@ -28,7 +28,7 @@ def _mapping_app():
 
     from scanpath_studio.dataio.data import (
         load_sample_data,
-        propose_fix_schema,
+        propose_fixation_schema,
         propose_word_schema,
     )
     from scanpath_studio.ui.mapping_ui import (
@@ -47,7 +47,13 @@ def _mapping_app():
     result, keys = {}, {}
     for name, df, prefix, specs, propose in (
         ("words", words, "col_map_words", WORD_FIELD_SPECS, propose_word_schema),
-        ("fixations", fixations, "col_map_fix", FIX_FIELD_SPECS, propose_fix_schema),
+        (
+            "fixations",
+            fixations,
+            "col_map_fix",
+            FIX_FIELD_SPECS,
+            propose_fixation_schema,
+        ),
     ):
         proposed = propose(df)
         if st.session_state["_mode"] == "ui":

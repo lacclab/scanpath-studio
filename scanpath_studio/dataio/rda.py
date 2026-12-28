@@ -2,13 +2,14 @@
 
 Some public corpora (MECO, for one) publish their reports only as R data
 files. The Python readers for them are either slow (``rdata`` takes minutes on
-a 30 MB file) or under a licence this package cannot ship (``pyreadr`` is
-AGPL), so this module reads the format itself. It covers what a saved data
-frame holds: logical, integer, double and character vectors, factors, lists and
-pairlists, symbols and references, and the compact ALTREP sequences R writes
-for row names. What else a workspace holds (functions, environments, the
-pointers data.table and readr hang on a table) is read past. Anything else
-raises :class:`RDataError` rather than guessing.
+a 30 MB file) or under the AGPL (``pyreadr``), whose terms for software used
+over a network would then reach the hosted app too, so this module reads the
+format itself. It covers what a saved data frame holds: logical, integer,
+double and character vectors, factors, lists and pairlists, symbols and
+references, and the compact ALTREP sequences R writes for row names. What else
+a workspace holds (functions, environments, the pointers data.table and readr
+hang on a table) is read past. Anything else raises :class:`RDataError` rather
+than guessing.
 
 The format is R's own serialization (``serialize.c`` in R's sources): a
 compressed stream, which in an ``.rda`` file starts ``RDX2`` / ``RDX3``, then

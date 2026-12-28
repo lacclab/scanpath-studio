@@ -110,7 +110,7 @@ _LAYER_CONTROLS = [
     ("sac", "global_show_saccades", "slider", "global_saccade_width"),
     ("heatmap", "global_show_heatmap", "selectbox", "global_heatmap_metric"),
     ("rawgaze", "global_show_raw_gaze", "slider", "global_raw_gaze_marker_size"),
-    ("boxes", "global_show_words", "color_picker", "global_word_box_fill_color"),
+    ("boxes", "global_show_word_boxes", "color_picker", "global_word_box_fill_color"),
 ]
 
 

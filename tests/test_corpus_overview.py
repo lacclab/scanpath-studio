@@ -160,13 +160,16 @@ def test_shared_measure_flags_are_cached_by_frame_and_measure(monkeypatch):
     words = pd.DataFrame(
         {
             data.AOI_TRIAL_ID: ["page", "page"],
-            "skip_flag_source": ["computed", "imported"],
+            "first_pass_skip_flag_source": ["computed", "imported"],
         }
     )
     assert flags(words, "tfd") == (True, True)
     assert flags(words.copy(), "tfd") == (True, True)
     assert flags(words, "skip") == (False, True)
-    assert flags(words.assign(skip_flag_source="computed"), "skip") == (False, False)
+    assert flags(words.assign(first_pass_skip_flag_source="computed"), "skip") == (
+        False,
+        False,
+    )
     assert calls == ["tfd", "skip", "skip"]
 
 
@@ -219,7 +222,7 @@ def test_shared_word_values_tint_boxes_without_becoming_reading_observations():
             "width": 32,
             data.STIMULUS_WORDS_FLAG: True,
             "total_fixation_duration_ms": 100,
-            "skip_flag": False,
+            "first_pass_skip_flag": False,
             "trial_index": 1,
         }
     )
@@ -500,7 +503,7 @@ def test_rate_chart_and_table_display_the_underlying_proportions_as_percentages(
         {
             "participant_id": ["a", "a", "b"],
             "trial_id": ["t"] * 3,
-            "skip_flag": [True, False, False],
+            "first_pass_skip_flag": [True, False, False],
         }
     )
     at.session_state["corpus_summary_table"] = True
@@ -559,8 +562,8 @@ def test_participant_profile_explains_missing_comparisons_and_counts_binary_word
         {
             "participant_id": ["a", "a", "b"],
             "trial_id": ["t"] * 3,
-            "skip_flag": [True, False, pd.NA],
-            "first_fixation_ms": [np.nan, np.nan, 200],
+            "first_pass_skip_flag": [True, False, pd.NA],
+            "first_fixation_duration_ms": [np.nan, np.nan, 200],
         }
     )
     at.run()
@@ -630,7 +633,7 @@ def test_compare_groups_shows_rate_changes_in_percentage_points():
     assert len(means) == 2 and all(v.endswith("%") for v in means)
     a, b = (float(v.removesuffix("%")) for v in means)
     diff = next(m for m in at.metric if "percentage points" in m.label)
-    assert float(diff.value) == pytest.approx(a - b, abs=0.15)
+    assert float(diff.value.replace("−", "-")) == pytest.approx(a - b, abs=0.15)
 
 
 def test_deselection_after_leaving_the_chart_keeps_the_inspected_text(monkeypatch):

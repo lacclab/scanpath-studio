@@ -119,10 +119,10 @@ def _config_roundtrip_app():
         "align_connectors": True,
     }
     figure_settings = {
-        "show_words": True,
-        "show_word_labels": True,
+        "show_word_boxes": True,
+        "show_text": True,
         "show_fixations": True,
-        "show_order": True,
+        "show_fixation_index": True,
         "show_saccades": True,
         "show_heatmap": False,
         "show_raw_gaze": False,
@@ -131,12 +131,12 @@ def _config_roundtrip_app():
         "show_heatmap_colorbar": True,
         "show_raw_gaze_colorbar": True,
         "fixation_color_range": None,
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "fixation_colorscale": "Blues",
         "heatmap_colorscale": "Greens",
         "marker_size_range": (8, 24),
-        "order_font_size": 12,
-        "order_font_color": "#000000",
+        "fixation_index_font_size": 12,
+        "fixation_index_font_color": "#000000",
     }
     config = _build_studio_config(
         selected_participant="p1",

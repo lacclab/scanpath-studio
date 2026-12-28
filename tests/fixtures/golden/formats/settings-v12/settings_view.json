@@ -156,7 +156,6 @@
    2560,
    1440
   ],
-  "example": false,
   "fix_index_range": null,
   "fix_index_range_b": "all",
   "font_family": "'Lucida Sans Typewriter', monospace",
@@ -467,7 +466,6 @@
    2560,
    1440
   ],
-  "example": false,
   "fix_index_range": null,
   "fix_index_range_b": null,
   "font_family": "'Lucida Sans Typewriter', monospace",
@@ -703,7 +701,6 @@
    2560,
    1440
   ],
-  "example": false,
   "fix_index_range": null,
   "fix_index_range_b": null,
   "font_family": "'Lucida Sans Typewriter', monospace",

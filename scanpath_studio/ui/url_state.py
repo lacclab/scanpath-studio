@@ -20,6 +20,7 @@ from urllib.parse import parse_qsl, urlencode
 import pandas as pd
 import streamlit as st
 
+from scanpath_studio.ui import original_screen
 from scanpath_studio.ui.cite_button import render_cite_button
 from scanpath_studio.ui.html_embed import embed_html_iframe
 
@@ -39,7 +40,6 @@ from ..dataio.item_annotations import clean_tags
 from ..dataio.mapping_document import MappingDocument
 from ..dataio.readings import reading_key
 from ..dataio.selection import included_selection, picked_names
-from ..figures import link_names
 from ..figures.authoring import (
     DEFAULT_LAYOUT,
     authoring_json,
@@ -56,7 +56,6 @@ from ..figures.code_snippet import (
     SNIPPET_STATE_KEY,
     SOURCE_AUTHOR,
     SOURCE_DEMO,
-    SOURCE_EXAMPLE,
     SOURCE_ONESTOP,
     SOURCE_SYNTHETIC,
     SOURCE_UNKNOWN,
@@ -83,7 +82,6 @@ from ..figures.compared_readings import (
 )
 from ..figures.figure_mode import Mode
 from ..figures.figure_style import (
-    BACKGROUND_PRESETS,
     COLOR_BARS,
     COLORSCALES,
     COMPARE_SIDE_LETTERS,
@@ -101,6 +99,7 @@ from ..figures.figure_style import (
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
     UNIFORM_COLOR_FIELD,
+    background_state,
     default_word_hover_fields,
 )
 from ..figures.link_defaults import latest_version, link_version, shorten
@@ -139,6 +138,7 @@ from ..figures.view_links import (
     AUTHORING_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
     GATED_URL_PARAMS,
+    REMOVED_LINK_SOURCES,
     SHAREABLE_SOURCES,
     corpus_slugs,
     legend_state,
@@ -149,13 +149,12 @@ from ..figures.view_links import (
     state_options,
 )
 from ..figures.view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
-from ..shared import documents
+from ..shared import documents, link_names
 from ..shared.constants import (
     AUTHOR_CHOICE,
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     PUBLIC_DATASETS_CHOICE,
@@ -211,6 +210,7 @@ from ..shared.session_keys import (
     MULTI_N_COLS,
     MULTI_VIEW,
     MULTI_VIEW_OVERLAY,
+    ORIGINAL_SCREEN_SHOWN,
     PARAM_CORPUS,
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
@@ -295,7 +295,7 @@ _DESIGN_PARAMS = (
 
 #: The settings a source's own declared monitor or typeface overwrites
 #: the first time that source is seeded (`app.seed_canvas_state`: the canvas
-#: pair, and `app._FONT_SNAP_KEYS`). A link that carries one names it under
+#: pair, and `dataset_setup.FONT_SNAP_KEYS`). A link that carries one names it under
 #: `LINK_SETUP_STATE_KEY`, so the snap keeps the sender's value. A recording
 #: setup the recipient saved for that dataset (`dataset_setup.apply_setup_override`) is
 #: applied on the same first seeding, and keeps a linked value the same way.
@@ -436,12 +436,14 @@ def _seed_linked_extras(qp: Mapping[str, str]) -> None:
 
     Every slot key is written, a slot the link leaves out with nothing, so the
     recovery cache cannot put back the recipient's own C and D into a link's
-    comparison."""
+    comparison. A reading of a dataset the app no longer has ends the list."""
     state = st.session_state
     count = 0
     for slot in COMPARE_EXTRA_SLOTS:
         names = COMPARE_EXTRA_PARAMS[slot]
         ids = parse_compare_value(qp.get(names["trial"])) if count + 2 == slot else None
+        if str(qp.get(names["source"]) or "").lower() in REMOVED_LINK_SOURCES:
+            ids = None
         if ids is None:
             for part in ("dataset", "trial", "screen_id"):
                 state[compare_extra_key(slot, part)] = None
@@ -587,7 +589,7 @@ def apply_url_preset() -> str | None:
 
     URL schema (all params optional):
         ?source=onestop          → force "OneStop (local export)" data source
-                                   (also demo / example / synthetic / upload —
+                                   (also demo / synthetic / upload —
                                    see main())
         ?source=corpus&corpus=potec
                                  → a public corpus: one entry of
@@ -610,7 +612,7 @@ def apply_url_preset() -> str | None:
                                    (checked there — see comparisons_tab.match_from_link)
         &match_view=overlay      → … in its Overlay view (only beside match)
         &heatmap_colorscale=Greens
-        &show_order=0
+        &show_fixation_index=0
         &show_saccades=1
         &show_heatmap=1
         ...etc — see settings_kinds.LINK_PARAMS
@@ -937,9 +939,7 @@ def _seed_link_drawing(qp: Mapping[str, str]) -> None:
     events = (
         document.events
         if "author_events" in qp
-        else default_events(
-            layout_text(text, **cast("dict[str, Any]", document.layout))
-        )
+        else default_events(layout_text(text, **document.layout))
     )
     drafts.setdefault(source_key, (text, document.layout, events))
     _mark_link_handed_over("drawing", signature)
@@ -1066,7 +1066,14 @@ def _linked_compare_source_kind(params: Mapping[str, str]) -> str | None:
         or source in LINK_TOKENS
     ):
         return "public"
-    return None
+    return "removed" if _removed_compare_source(params) else None
+
+
+def _removed_compare_source(params: Mapping[str, str]) -> str | None:
+    """The name of scanpath B's dataset when the app no longer has it. A link
+    without `cmp_source` compares within A's own dataset."""
+    token = params.get(COMPARE_SOURCE_PARAM) or params.get("source") or ""
+    return REMOVED_LINK_SOURCES.get(str(token).lower())
 
 
 def _linked_public_comparison(
@@ -1132,7 +1139,8 @@ def _linked_upload_comparison(
 
 
 def resolve_link_compare_source(primary: str | None) -> str | None:
-    """Select a linked upload or public B after the local session is restored."""
+    """Select a linked upload or public B after the local session is restored.
+    Without its dataset, or with one the app no longer has, only A opens."""
     params = st.query_params
     kind = _linked_compare_source_kind(params)
     if kind is None:
@@ -1161,6 +1169,15 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
     notice = None
     if kind == "public":
         token, notice = _linked_public_comparison(source, slug)
+    elif kind == "removed":
+        token = None
+        # A link whose own dataset is gone already says so.
+        if str(params.get("source") or "").lower() not in REMOVED_LINK_SOURCES:
+            notice = (
+                "Only scanpath A is open. The link compares it with a reading of "
+                f"the {_removed_compare_source(params)}, which is no longer part of "
+                "the app."
+            )
     else:
         token, notice = _linked_upload_comparison(name, share_id, digest, primary)
     if token is None:
@@ -1677,7 +1694,7 @@ _PLAIN_SECTIONS = {
     "show_raw_gaze_colorbar saccade_color "
     "saccade_style saccade_width saccade_opacity saccade_render_mode saccade_source "
     "fixation_snap_to_line fixation_snap_position saccade_color_mode "
-    "saccade_type_legend show_color_legend show_highlight_legend fixation_symbol "
+    "show_saccade_type_legend show_color_legend show_highlight_legend fixation_symbol "
     "fixation_color hollow_fixations fixation_opacity stimulus_image_opacity "
     "stimulus_image_offset_x stimulus_image_offset_y stimulus_image_scale "
     "fixation_colorbar_orientation fixation_colorbar_tickangle "
@@ -1685,8 +1702,8 @@ _PLAIN_SECTIONS = {
     "heatmap_colorbar_tickangle heatmap_colorbar_tickfont_size "
     "raw_gaze_colorbar_orientation raw_gaze_colorbar_tickangle "
     "raw_gaze_colorbar_tickfont_size",
-    "sizing": "marker_size_scale duration_size_legend order_font_size "
-    "order_label_position order_font_color base_font_size",
+    "sizing": "marker_size_scale show_duration_size_legend fixation_index_font_size "
+    "fixation_index_position fixation_index_font_color base_font_size",
     "animation": "gaze_trail_ms grid_step_ms max_frames trail_length fixation_gap_ms",
     "export": "dpi=export_dpi",
     "canvas_px": "width=canvas_width height=canvas_height",
@@ -1696,7 +1713,7 @@ _PLAIN_SECTIONS = {
     "y_axis_title_position y_tick_suffix",
     "text": "scale_text_to_boxes line_spacing text_color font_color redact_text",
     "labels": "show_title show_caption title_pattern caption_pattern",
-    "highlighting": "critical_span_style highlight_text_color span_border_color "
+    "highlighting": "highlight_style highlight_text_color highlight_border_color "
     "selected_fixation_symbol selected_fixation_color selected_word_style "
     "selected_word_color",
     "raw_gaze": "color_mode color marker_size opacity",
@@ -1715,7 +1732,7 @@ _SKIP_LABELS: dict[str, str] = {
     "saccade_render_mode": "saccade line shape",
     "fixation_snap_position": "snap position",
     "fixation_symbol": "fixation marker shape",
-    "background_image_opacity": "stimulus image opacity",
+    "stimulus_image_opacity": "stimulus image opacity",
     "stimulus_image_offset_x": "stimulus image X offset",
     "stimulus_image_offset_y": "stimulus image Y offset",
     **{
@@ -1733,7 +1750,7 @@ _SKIP_LABELS: dict[str, str] = {
     "anim_grid_step_ms": "animation frame step",
     "anim_max_frames": "animation frame cap",
     "export_dpi": "DPI",
-    "critical_span_style": "text highlighting",
+    "highlight_style": "text highlighting",
 }
 
 
@@ -1774,16 +1791,16 @@ _NULL_KEEPS = frozenset(
 #: One scanpath's style in a `compare` entry, and how a skipped one is named
 #: after the scanpath's number.
 _COMPARE_FIELDS = {
-    "fix_color": "fixation color",
+    "fixation_color": "fixation color",
     "saccade_color": "saccade color",
-    "box_color": "word box color",
-    "box_fill_color": "word box fill color",
+    "word_box_color": "word box color",
+    "word_box_fill_color": "word box fill color",
     "raw_gaze_color": "raw gaze color",
     "heatmap_colorscale": "heatmap color scale",
     "saccade_style": "line style",
     "saccade_width": "line width",
-    "hollow": "hollow",
-    "opacity": "opacity",
+    "hollow_fixations": "hollow",
+    "fixation_opacity": "opacity",
     "label_pattern": "label",
 }
 
@@ -1962,7 +1979,6 @@ def _restore_plot_config(
     from scanpath_studio.ui.controls import forget_set_aside_values
 
     forget_set_aside_values()
-
     restore = _RestoreContext(config)
     _restore_layers(restore)
     for name in ("illustration", "preprocessing"):
@@ -2001,6 +2017,8 @@ def _restore_layers(restore: _RestoreContext) -> None:
         or isinstance(mode.get("animate"), bool)
     ):
         clear_replay_layer_restore()
+    if original_screen.SETTINGS & {LAYER_STATE_KEYS.get(name) for name in layers}:
+        original_screen.hand_over()
     for cfg_key, state_key in LAYER_STATE_KEYS.items():
         if cfg_key in layers:
             restore.put(state_key, bool(layers[cfg_key]))
@@ -2034,7 +2052,7 @@ def _restore_coloring(restore: _RestoreContext, fixations: pd.DataFrame) -> None
                 valid=val in COLORSCALES,
             )
     _restore_drift_correction(restore, coloring)
-    _restore_saccade_classes(restore, coloring)
+    _restore_saccade_types(restore, coloring)
     _restore_color_ranges(restore, coloring)
 
 
@@ -2075,11 +2093,9 @@ def _restore_drift_correction(
         restore.put("global_drift_connectors", bool(coloring["drift_connectors"]))
 
 
-def _restore_saccade_classes(
-    restore: _RestoreContext, coloring: dict[str, Any]
-) -> None:
+def _restore_saccade_types(restore: _RestoreContext, coloring: dict[str, Any]) -> None:
     """The saccade class colours and the reading-class filter."""
-    class_colors = coloring.get("saccade_class_colors")
+    class_colors = coloring.get("saccade_type_colors")
     if isinstance(class_colors, dict):
         for cls_name in SACCADE_CLASS_EDITABLE:
             restore.put_color(
@@ -2089,11 +2105,11 @@ def _restore_saccade_classes(
     # a class this build does not classify would crash the multiselect, and
     # silently widening the filter is the safe way to be wrong (it shows more
     # saccades, never fewer than the file asked for).
-    saccade_classes = coloring.get("saccade_classes")
-    if isinstance(saccade_classes, list):
-        kept = [cls for cls in SACCADE_CLASS_ORDER if cls in saccade_classes]
-        if kept or not saccade_classes:
-            restore.put("global_saccade_classes", kept or [NO_SACCADE_TYPES])
+    saccade_types = coloring.get("saccade_types")
+    if isinstance(saccade_types, list):
+        kept = [cls for cls in SACCADE_CLASS_ORDER if cls in saccade_types]
+        if kept or not saccade_types:
+            restore.put("global_saccade_types", kept or [NO_SACCADE_TYPES])
 
 
 def _restore_color_ranges(restore: _RestoreContext, coloring: dict[str, Any]) -> None:
@@ -2110,12 +2126,12 @@ def _restore_color_ranges(restore: _RestoreContext, coloring: dict[str, Any]) ->
     in_effect = {
         "fixation_range": bool(layers.get("fixations"))
         and coloring.get("color_by") not in (None, UNIFORM_COLOR_FIELD, "line"),
-        "heatmap_range": bool(layers.get("heatmap"))
+        "heatmap_color_range": bool(layers.get("heatmap"))
         and coloring.get("heatmap_metric") in ("duration_ms", "counts"),
     }
     for cfg_key, state_key, label in (
         ("fixation_range", "global_fixation_color_range", "fixation color range"),
-        ("heatmap_range", "global_heatmap_range", "heatmap color range"),
+        ("heatmap_color_range", "global_heatmap_color_range", "heatmap color range"),
     ):
         rng = coloring.get(cfg_key)
         if isinstance(rng, (list, tuple)) and len(rng) == 2:
@@ -2404,16 +2420,8 @@ def _restore_highlighting(restore: _RestoreContext) -> None:
                 _restore_fixation_flag(restore, cat, spec)
     bg = highlighting.get("background_color")
     if isinstance(bg, str) and bg:
-        # Map a saved colour back to a preset name, else fall to the custom slot.
-        preset = next(
-            (n for n, v in BACKGROUND_PRESETS.items() if str(v).lower() == bg.lower()),
-            None,
-        )
-        if preset is not None:
-            restore.put("global_bg_choice", preset)
-        else:
-            restore.put("global_bg_choice", "Custom…")
-            restore.put("global_bg_custom", bg)
+        for key, value in background_state(bg).items():
+            restore.put(key, value)
 
 
 def _restore_fixation_flag(
@@ -2526,7 +2534,7 @@ def _restore_compare_entry(
             )
     # The word-box opacities: null follows the figure's again.
     for part in ("line", "fill"):
-        name = f"box_{part}_opacity"
+        name = f"word_box_{part}_opacity"
         if name not in entry:
             continue
         if entry[name] is None:
@@ -2545,7 +2553,7 @@ def _restore_compare_entry(
         f"scanpath {idx + 1} marker size",
     )
     # B's, C's and D's own filters ride their entries. A's are the
-    # config's ordinary `fixation_flags` / `saccade_classes`, so an
+    # config's ordinary `fixation_flags` / `saccade_types`, so an
     # entry-level copy on the first scanpath is not read.
     if idx >= 1:
         _restore_compare_filters(entry, restore.put, f"cmp{idx}")
@@ -2989,12 +2997,17 @@ def link_protected_keys() -> frozenset[str]:
     which is the dataset's."""
     params = st.query_params
     if link_version(params) is None:
+        # A link that states the image or the words settles both, so the app's
+        # own switch on an answer screen (`original_screen`) isn't resumed.
+        stated = {LINK_PARAMS.get(name) for name in params}
+        if stated & original_screen.SETTINGS:
+            return original_screen.SETTINGS | {ORIGINAL_SCREEN_SHOWN}
         return frozenset()
     shown = LINK_STATE_KEYS - frozenset(SETUP_PARAMS.values())
     shown -= {*EXPORT_PARAMS.values(), MULTI_N_COLS, SINGLE_DATA_PANEL}
     if COMPARE_PARAM not in params:
         shown -= {key for key in shown if str(key).startswith("cmp")}
-    return shown | _SAVED_MODE_KEYS
+    return shown | _SAVED_MODE_KEYS | {ORIGINAL_SCREEN_SHOWN}
 
 
 def _warn_unknown_link_defaults(qp: Mapping[str, str]) -> None:
@@ -3408,7 +3421,7 @@ def _restore_compare_filters(
     entry: dict[str, Any], put: Callable[[str, object], None], prefix: str
 ) -> None:
     """Seed a later scanpath's filter keys from its saved-config ``compare``
-    entry — the same validation A's ``fixation_flags`` / ``saccade_classes``
+    entry — the same validation A's ``fixation_flags`` / ``saccade_types``
     get, onto its ``cmp1_*`` (B), ``cmp2_*`` (C) or ``cmp3_*`` (D) keys. It
     saves no marker or colour (it draws with A's), so only each category's
     mode and threshold are read."""
@@ -3424,11 +3437,11 @@ def _restore_compare_filters(
                 threshold = _RestoreContext.number(spec["threshold_ms"])
                 if threshold is not None:
                     put(f"{prefix}_fixclass_{cat}_threshold_ms", int(threshold))
-    classes = entry.get("saccade_classes")
+    classes = entry.get("saccade_types")
     if isinstance(classes, list):
         kept = [cls for cls in SACCADE_CLASS_ORDER if cls in classes]
         if kept or not classes:
-            put(f"{prefix}_saccade_classes", kept or [NO_SACCADE_TYPES])
+            put(f"{prefix}_saccade_types", kept or [NO_SACCADE_TYPES])
 
 
 def _link_defaults(data_choice: str) -> dict[str, Any]:
@@ -3784,7 +3797,6 @@ def _snippet_source(data_choice: str) -> SnippetSource:
 #: The built-in datasets a snippet loads by name, by their choice.
 _BUILTIN_SNIPPET_SOURCES = {
     DEMO_CHOICE: SOURCE_DEMO,
-    EXAMPLE_CHOICE: SOURCE_EXAMPLE,
     SYNTHETIC_CHOICE: SOURCE_SYNTHETIC,
 }
 
@@ -3888,7 +3900,7 @@ def second_dataset_load(data_choice: str, *, letter: str = "B") -> ReadingFiles:
     from ``data_choice``: the `ReadingFiles` fields its dataset decides.
 
     For an uploaded dataset, ``schemas`` holds its column mappings exactly as
-    A's would be written (``word_schema`` / ``fix_schema`` /
+    A's would be written (``word_schema`` / ``fixation_schema`` /
     ``raw_gaze_schema``), ``derive`` the rules that make the columns they name
     from its file names (`replayed_derive`), and ``caveats`` what adding it did
     that loading its files does not repeat (`upload_caveats`). A built-in or
@@ -3926,7 +3938,7 @@ def second_dataset_load(data_choice: str, *, letter: str = "B") -> ReadingFiles:
     return ReadingFiles(
         schemas={
             option: source.options[option]
-            for option in ("word_schema", "fix_schema", "raw_gaze_schema")
+            for option in ("word_schema", "fixation_schema", "raw_gaze_schema")
             if source.options.get(option)
         },
         derive=derive,
@@ -4112,16 +4124,22 @@ def _app_code_name(data_choice: str) -> str | None:
 def _app_code_options(*, explicit: bool) -> dict[str, Any]:
     """The figure settings as `api.app_link` keywords, read where the Share link
     reads them: those a fresh session would not have, or all of them."""
+    from scanpath_studio.ui.dataset_setup import open_setup_values
+
     state = st.session_state
     options = everything = state_options(state)
     window = chosen_window(state, SINGLE_FIX_RANGE, "full_fix_range")
     if not explicit:
         fresh = fresh_settings(options.get("palette"))
+        # The dataset may open in its own font and colors, so a setting is left
+        # out only when it matches those too.
+        own = open_setup_values()
         options = {
             name: value
             for name, value in options.items()
             if any(
                 not _same_setting(setting, fresh.get(key))
+                or (key in own and not _same_setting(setting, own[key]))
                 for key, setting in options_state({name: value}).items()
             )
         }
@@ -4133,7 +4151,7 @@ def _app_code_options(*, explicit: bool) -> dict[str, Any]:
             if name in options:
                 options[switch] = everything[switch]
     if window is not None:
-        options["fix_index_range"] = window
+        options["fixation_index_range"] = window
     for name in SELECTION_STATE_KEYS.keys() - included_selection(state).keys():
         options.pop(name, None)
     return options

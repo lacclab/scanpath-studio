@@ -27,11 +27,9 @@ from ..dataio.data import (
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
-    load_example_data,
     load_onestop_server_bundle,
     load_sample_data,
     match_stimulus_images,
-    normalized_example_raw_gaze,
     normalized_sample_raw_gaze,
     stamp_source,
     stimulus_image_source,
@@ -42,7 +40,6 @@ from ..shared.constants import (
     AUTHOR_CHOICE,
     DATASET_STIMULUS_IMAGES_KEY,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     PUBLIC_DATASETS_CHOICE,
@@ -64,20 +61,6 @@ Frames = tuple[pd.DataFrame, pd.DataFrame]
 class Demo:
     def load(self) -> Frames:
         return load_sample_data()
-
-
-@dataclass(frozen=True)
-class Example:
-    """The generated example study (`example_study`)."""
-
-    def load(self) -> Frames:
-        """Its tables, or empty ones and the missing-installation message in
-        the page."""
-        try:
-            return load_example_data()
-        except FileNotFoundError as exc:
-            st.error(str(exc))
-            return pd.DataFrame(), pd.DataFrame()
 
 
 @dataclass(frozen=True)
@@ -180,21 +163,12 @@ def stored_filter_fields(entry: Mapping[str, Any]) -> tuple[str, ...] | None:
 
 
 DataSource = (
-    Demo
-    | Example
-    | Synthetic
-    | Public
-    | Stored
-    | Authored
-    | ManualSample
-    | ServerBundle
-    | Upload
+    Demo | Synthetic | Public | Stored | Authored | ManualSample | ServerBundle | Upload
 )
 
 
 _BUILTINS: dict[str, DataSource] = {
     DEMO_CHOICE: Demo(),
-    EXAMPLE_CHOICE: Example(),
     SYNTHETIC_CHOICE: Synthetic(),
     ONESTOP_CHOICE: ServerBundle(),
 }
@@ -365,7 +339,7 @@ class SecondaryDataset:
     setup: SetupSnapshot
     composite_trial_columns: tuple[str, ...] = field(default=())
     #: The source's normalized raw gaze, when it carries any — an upload's, the
-    #: bundled demo's or the example study's. The public corpora ship none.
+    #: sample data's. The public corpora ship none.
     raw_gaze: pd.DataFrame | None = None
     #: B's column-name map per table — a stored upload's own, or the one its
     #: corpus' loader (or the demo's auto-detected schema) gives; empty when the
@@ -444,8 +418,8 @@ def secondary_dataset_options(
 ) -> list[tuple[str, bool, str]]:
     """Every source compare mode could draw B from: ``(name, ready, why_not)``.
 
-    Stored uploads, the example study and the synthetic trial are always
-    ready — they are in memory or in the package. The sample data is ready once
+    Stored uploads and the synthetic trial are always ready — they are in
+    memory or in the package. The sample data is ready once
     it is on this computer (`sample_store.sample_folder`); until then the
     picker offers its download beside ``why_not``. Public corpora are always
     listed but ready only when their files are already where the main picker
@@ -471,7 +445,6 @@ def secondary_dataset_options(
         (name, True, "") for name in sorted(st.session_state.get("_datasets") or {})
     ]
     # The built-ins in Select dataset's order.
-    options.append((EXAMPLE_CHOICE, True, ""))
     options.append(_demo_readiness())
     options.append((SYNTHETIC_CHOICE, True, ""))
     if dataset_registry.public_datasets_enabled():
@@ -492,7 +465,7 @@ def _demo_readiness() -> tuple[str, bool, str]:
 
 
 def _comparison_frames(
-    source: Demo | Example | Synthetic | Public, root: str = ""
+    source: Demo | Synthetic | Public, root: str = ""
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """A comparison's normalized tables and their column names."""
     words, fixations, payloads = _shared_comparison_frames(source, root)
@@ -501,7 +474,7 @@ def _comparison_frames(
 
 @st.cache_resource(show_spinner=False)
 def _shared_comparison_frames(
-    source: Demo | Example | Synthetic | Public, root: str
+    source: Demo | Synthetic | Public, root: str
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Normalize a comparison's tables once per source and location, private to
     `_comparison_frames`. A resource for `_shared_public_frames`' reason."""
@@ -513,10 +486,7 @@ def _shared_comparison_frames(
         corpus, _ = source.found()
         loaded = corpus.normalize(words, fixations, names="canonical")
     else:
-        # The example study's own loader raises, where `Example.load` would
-        # draw its message here, in a cached function.
-        tables = load_example_data() if isinstance(source, Example) else source.load()
-        loaded = api.load_scanpath_data(*tables, names="canonical")
+        loaded = api.load_scanpath_data(*source.load(), names="canonical")
     words, fixations = stamp_source((loaded.words, loaded.fixations))
     return (
         words,
@@ -576,7 +546,7 @@ def snapshot_for(
 
 
 def _builtin_comparison_frames(
-    source: Demo | Example | Synthetic | Public,
+    source: Demo | Synthetic | Public,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]] | None:
     """A built-in's or a public corpus' tables as Compare reads them, or
     ``None`` when they cannot be read here: a corpus or the sample data not
@@ -620,7 +590,7 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
         filter_fields = stored_filter_fields(entry)
         raw_gaze = entry.get("raw_gaze")
         payloads = entry.get("column_names") or {}
-    elif isinstance(source, (Demo, Example, Synthetic, Public)):
+    elif isinstance(source, (Demo, Synthetic, Public)):
         if (frames := _builtin_comparison_frames(source)) is None:
             return None
         words, fixations, payloads = frames
@@ -629,12 +599,8 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
     column_names = {
         table: ColumnNames.from_payload(payload) for table, payload in payloads.items()
     }
-    if isinstance(source, (Demo, Example)):
-        raw_gaze, schema, names = (
-            normalized_sample_raw_gaze()
-            if isinstance(source, Demo)
-            else normalized_example_raw_gaze()
-        )
+    if isinstance(source, Demo):
+        raw_gaze, schema, names = normalized_sample_raw_gaze()
         if schema and names is not None:
             column_names["raw_gaze"] = names
     has_fixations = fixations is not None and not fixations.empty
@@ -686,7 +652,7 @@ def corpus_dataset_frames(
     if isinstance(source, Stored):
         entry = source.load()
         words, fixations = entry.get("words"), entry.get("fixations")
-    elif isinstance(source, (Demo, Example, Synthetic, Public)):
+    elif isinstance(source, (Demo, Synthetic, Public)):
         location = source.location() if isinstance(source, Public) else ""
         frames = frame_cache(
             "corpus_compared_source",

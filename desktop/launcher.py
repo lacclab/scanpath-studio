@@ -454,6 +454,13 @@ def selfcheck() -> int:
         print(f"selfcheck FAILED: {plotlyjs} is missing from the bundle")
         return 1
 
+    # The licenses of the app and of what is inside it ask for their texts.
+    if bundle := getattr(sys, "_MEIPASS", None):
+        for name in ("LICENSE", "NOTICE", "licenses/README.txt"):
+            if not Path(bundle, name).is_file():
+                print(f"selfcheck FAILED: {name} is missing from the bundle")
+                return 1
+
     # The update check and download (and dataset downloads) verify GitHub
     # against the OS's own certificate store. truststore reaches
     # the OS only during a handshake, so the smoke test, which has a network,

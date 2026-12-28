@@ -38,6 +38,7 @@ import numpy as np
 import pandas as pd
 
 from ..dataio.data_fields import TableKind
+from ..dataio.multipart import counted_once
 from ..shared.documents import DocumentFormat, decode, envelope
 from ..shared.session_keys import CorpusSection
 
@@ -187,6 +188,7 @@ def analysis_choices(
     view: str | None = None,
     group_by: str | None = None,
     text: tuple[str, Any] | None = None,
+    all_texts: str | None = None,
     screen: object = None,
     word_version: Sequence[Any] | None = None,
     reader: object = None,
@@ -202,6 +204,9 @@ def analysis_choices(
     flags: str | None = None,
 ) -> dict[str, Any]:
     """The choices that made one table, with what does not apply left out.
+
+    ``all_texts`` is the text column of a table that pools the words of every
+    text, in place of the one ``text``.
 
     ``flags`` says where the skip and regression flags came from when the
     app computed them rather than reading the dataset's own.
@@ -222,7 +227,11 @@ def analysis_choices(
     }
     out.update(
         _target_choices(
-            text=text, screen=screen, word_version=word_version, reader=reader
+            text=text,
+            all_texts=all_texts,
+            screen=screen,
+            word_version=word_version,
+            reader=reader,
         )
     )
     out.update(
@@ -255,6 +264,7 @@ def analysis_choices(
 def _target_choices(
     *,
     text: tuple[str, Any] | None,
+    all_texts: str | None,
     screen: object,
     word_version: Sequence[Any] | None,
     reader: object,
@@ -264,6 +274,8 @@ def _target_choices(
     out: dict[str, Any] = {}
     if text is not None:
         out["text"] = {"field": str(text[0]), "id": jsonable(text[1])}
+    elif all_texts is not None:
+        out["text"] = {"field": str(all_texts), "all": True}
     if screen is not None:
         out["screen"] = jsonable(screen)
     if isinstance(word_version, str):
@@ -793,6 +805,8 @@ def analysis_recipe_table(
     words = _select_words(
         words, fixations, selection, metadata, annotations, raw_gaze=raw_gaze
     )
+    # As the app's Corpus Analysis pools them: each fixation and word once.
+    words, fixations = counted_once(words), counted_once(fixations)
     if measure is None:
         table = _characteristics_table(a, words)
         _check_row_count(recipe, table)
@@ -1006,19 +1020,38 @@ def _recipe_text(a: Mapping[str, Any], words: pd.DataFrame) -> _RecipeText:
     return _RecipeText(field, text_id, screen)
 
 
+def _recipe_all_texts(a: Mapping[str, Any], words: pd.DataFrame) -> str | None:
+    """The text column of a recipe that pools every text's words, checked
+    against the Words table; ``None`` for a recipe of one text."""
+    from ..dataio.dataset_overview import text_screens
+
+    text = _object(a.get("text"), "text")
+    if text.get("all") is not True:
+        return None
+    field = text.get("field")
+    if not isinstance(field, str) or field not in words:
+        raise ValueError(
+            "The recipe needs the column of its text IDs in the Words table."
+        )
+    screen = a.get("screen")
+    if screen is not None and screen not in text_screens(words):
+        raise ValueError(f"No text has the recipe's screen {screen!r} after filtering.")
+    return field
+
+
 def _feature_table(
     a: Mapping[str, Any], words: pd.DataFrame, measure: Measure
 ) -> pd.DataFrame:
     """A Measure vs feature recipe's table: each word's value across readers
-    beside its linguistic feature."""
+    beside its linguistic feature, in one text or in all of them."""
     from .aggregation import (
         COMPUTED_FEATURES,
         LINGUISTIC_FEATURES,
         feature_available,
+        pooled_word_measure_vs_feature,
         word_measure_vs_feature,
     )
 
-    where = _recipe_text(a, words)
     label = a.get("feature")
     spec = LINGUISTIC_FEATURES.get(label) if isinstance(label, str) else None
     if spec is None:
@@ -1040,6 +1073,17 @@ def _feature_table(
         measure.is_rate and norm != "none"
     ):
         raise ValueError("Unsupported normalization in the measure vs feature recipe.")
+    if (field := _recipe_all_texts(a, words)) is not None:
+        return pooled_word_measure_vs_feature(
+            words,
+            field,
+            measure,
+            spec[0],
+            agg=agg,
+            normalize=norm != "none",
+            screen_id=a.get("screen"),
+        )
+    where = _recipe_text(a, words)
     version = _recipe_word_version(
         a.get("word_version"), words, where.field, where.text_id, where.screen
     )
@@ -1243,7 +1287,7 @@ def _source_frames(
     raw_gaze: TablesLike | None,
     *,
     word_schema: dict[str, Any] | None,
-    fix_schema: dict[str, Any] | None,
+    fixation_schema: dict[str, Any] | None,
     gaze_schema: dict[str, Any] | None,
 ) -> dict[TableKind, pd.DataFrame]:
     """The supplied source tables read as they were uploaded."""
@@ -1257,9 +1301,9 @@ def _source_frames(
             fixations,
             "fixations",
             kind="fixations",
-            text_format=text_format(fix_schema),
+            text_format=text_format(fixation_schema),
             plan_for=lambda header: data.identity_text_plan(
-                header, fix_schema, word_schema=word_schema
+                header, fixation_schema, word_schema=word_schema
             ),
         )
     frames[TableKind.WORDS] = as_dataframe(
@@ -1337,9 +1381,9 @@ def load_recipe_sources(
     raw_gaze: TablesLike | None = None,
     *,
     word_schema: dict[str, Any] | None = None,
-    fix_schema: dict[str, Any] | None = None,
+    fixation_schema: dict[str, Any] | None = None,
     keep_columns: Iterable[str] | None = None,
-    trial_parts_manifest: dict[str, Any] | None = None,
+    trial_screens_manifest: dict[str, Any] | None = None,
     derive: DeriveLike | None = None,
     screen_size: tuple[int, int] | None = None,
 ) -> tuple[ScanpathData, pd.DataFrame | None]:
@@ -1353,9 +1397,11 @@ def load_recipe_sources(
     inputs = _object(_object(recipe, "recipe").get("inputs", {}), "inputs")
     schemas = _object(inputs.get("schemas", {}), "schemas")
     word_schema = word_schema if word_schema is not None else schemas.get("words")
-    fix_schema = fix_schema if fix_schema is not None else schemas.get("fixations")
+    fixation_schema = (
+        fixation_schema if fixation_schema is not None else schemas.get("fixations")
+    )
     gaze_schema = schemas.get("raw_gaze")
-    for schema in (word_schema, fix_schema, gaze_schema):
+    for schema in (word_schema, fixation_schema, gaze_schema):
         if schema is not None:
             _check_column_mapping(schema)
     steps = _list(inputs.get("steps", []), "steps")
@@ -1372,7 +1418,7 @@ def load_recipe_sources(
                 fixations,
                 raw_gaze,
                 word_schema=word_schema,
-                fix_schema=fix_schema,
+                fixation_schema=fixation_schema,
                 gaze_schema=gaze_schema,
             ),
             recorded,
@@ -1384,8 +1430,8 @@ def load_recipe_sources(
         word_schema = _filled_schema(
             word_schema, derived.get(TableKind.WORDS), TableKind.WORDS
         )
-        fix_schema = _filled_schema(
-            fix_schema, derived.get(TableKind.FIXATIONS), TableKind.FIXATIONS
+        fixation_schema = _filled_schema(
+            fixation_schema, derived.get(TableKind.FIXATIONS), TableKind.FIXATIONS
         )
         gaze_schema = _filled_schema(
             gaze_schema, derived.get(TableKind.RAW_GAZE), TableKind.RAW_GAZE
@@ -1398,9 +1444,9 @@ def load_recipe_sources(
         words,
         fixations,
         word_schema=word_schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
         keep_columns=sorted(kept | set(keep_columns or ())),
-        trial_parts_manifest=trial_parts_manifest,
+        trial_screens_manifest=trial_screens_manifest,
         screen_size=screen_size,
         merge_character_boxes=AGGREGATE_STEP in steps,
     )
@@ -1415,7 +1461,15 @@ def load_recipe_sources(
 
 
 #: The figures a recipe's ``figure`` entry draws (``api.plot_corpus_figure``).
-FIGURE_KINDS = ("overview", "profile", "distribution", "difference", "feature")
+FIGURE_KINDS = (
+    "overview",
+    "ranked",
+    "means",
+    "profile",
+    "distribution",
+    "difference",
+    "feature",
+)
 
 
 def _figure_text(value: object, what: str) -> str:
@@ -1475,17 +1529,25 @@ _FIGURE_READERS: dict[str, Callable[[object, str], object]] = {
     "group_labels": _figure_labels,
     "feature_label": _figure_text,
     "categorical": _figure_switch,
+    "feature_line": _figure_text,
+    "feature_jitter": _figure_switch,
+    "row_label": _figure_text,
+    "spread_label": _figure_text,
 }
 
 
+#: The figures whose ``series_col`` holds a group's ID on every row.
+_GROUP_KINDS = ("overview", "ranked", "means")
+
+
 def read_recipe_table(recipe: Mapping[str, Any], path: str | Path) -> pd.DataFrame:
-    """The CSV a recipe was saved beside, an overview's group IDs read as
+    """The CSV a recipe was saved beside, a group summary's IDs read as
     text (``007`` stays ``007``)."""
     from ..dataio.data import ReadPlan, read_table
 
     figure = recipe.get("figure")
     series = figure.get("series_col") if isinstance(figure, Mapping) else None
-    if isinstance(figure, Mapping) and figure.get("kind") == "overview" and series:
+    if isinstance(figure, Mapping) and figure.get("kind") in _GROUP_KINDS and series:
         columns = figure.get("columns")
         header = _object(recipe.get("result"), "result").get("headers")
         # The CSV's own name for the figure's group column, by position.

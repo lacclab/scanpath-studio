@@ -7,17 +7,25 @@ import json
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 from PIL import Image
 
 from scanpath_studio import __release__
 from scanpath_studio.dataio.corpora import CITATIONS
-from scanpath_studio.figures.file_citation import stamp
+from scanpath_studio.figures import file_citation
+from scanpath_studio.figures.file_citation import (
+    PERMISSION_SECTION,
+    html_permission,
+    stamp,
+)
+from scanpath_studio.shared.build_info import BuildInfo
 from scanpath_studio.shared.citation import FORMATS, cite, file_metadata
 from scanpath_studio.shared.constants import CITATION
 
 DOI = CITATION["doi"]
+REPO = Path(__file__).resolve().parent.parent
 
 
 @pytest.mark.parametrize("fmt", FORMATS)
@@ -103,6 +111,25 @@ def test_html_gains_a_generator_meta(figure):
     head = stamped[: stamped.index("</head>")]
     assert f'<meta name="generator" content="Scanpath Studio {__release__}">' in head
     assert DOI in head
+
+
+def test_an_exported_page_points_to_the_permission_in_notice(figure):
+    page = stamp(figure.to_html(include_plotlyjs=False).encode(), "html").decode()
+    assert f"<!-- {html_permission()} -->" in page[: page.index("</head>")]
+    assert f'"{PERMISSION_SECTION}"' in html_permission()
+    assert f"\n{PERMISSION_SECTION}\n" in (REPO / "NOTICE").read_text("utf-8")
+
+
+@pytest.mark.parametrize(
+    ("info", "ref"),
+    [
+        (BuildInfo("1.2.0", "1.2.0"), "v1.2.0"),
+        (BuildInfo("1.2.1.dev3", "1.2.0", distance=3), "main"),
+    ],
+)
+def test_a_release_s_page_links_its_own_notice(monkeypatch, info, ref):
+    monkeypatch.setattr(file_citation, "build_info", lambda: info)
+    assert html_permission().endswith(f"/blob/{ref}/NOTICE")
 
 
 def test_gif_gains_a_comment_and_keeps_its_frames():
@@ -320,6 +347,16 @@ def test_citation_key_names_the_public_corpus(source, corpus):
     from scanpath_studio.dataio.corpora import citation_key
 
     assert citation_key(source) == corpus
+
+
+def test_in_text_citation_names_each_paper_once():
+    from scanpath_studio.dataio.corpora import CORPORA, in_text_citation
+
+    onestop = next(corpus for corpus in CORPORA if corpus.key == "onestop")
+    every_variant = [dataset.choice for dataset in onestop.datasets]
+    assert len(every_variant) > 1
+    assert in_text_citation(every_variant) == "Berzak et al., 2025"
+    assert in_text_citation(["Upload tables"]) == ""
 
 
 @pytest.mark.parametrize("name", ["Sample data", "sample data"])

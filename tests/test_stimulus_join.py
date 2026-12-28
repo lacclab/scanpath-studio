@@ -96,7 +96,7 @@ class TestReaderEmbeddedTrialIds:
         fixations = normalize(
             TableKind.FIXATIONS,
             _reader_fixations(),
-            data_module.propose_fix_schema(_reader_fixations()),
+            data_module.propose_fixation_schema(_reader_fixations()),
         ).frame
         join = plan_stimulus_join(words, fixations)
         assert join is not None
@@ -138,7 +138,7 @@ class TestReaderEmbeddedTrialIds:
                 "top": "T",
                 "bottom": "B",
             },
-            fix_schema={
+            fixation_schema={
                 "participant": "subj",
                 "trial": "trial",
                 "text_id": "item",
@@ -183,7 +183,9 @@ class TestSharedAndRepeatedIds:
             data_module.propose_word_schema(self._words()),
         ).frame
         fix_norm = normalize(
-            TableKind.FIXATIONS, fixations, data_module.propose_fix_schema(fixations)
+            TableKind.FIXATIONS,
+            fixations,
+            data_module.propose_fixation_schema(fixations),
         ).frame
         join = plan_stimulus_join(words_norm, fix_norm)
         assert join.key == "trial_id"
@@ -209,7 +211,7 @@ class TestSharedAndRepeatedIds:
                 "y": [75.0] * 4,
             }
         )
-        fix_schema = {
+        fixation_schema = {
             "participant": "reader_id",
             "trial": ["paragraph", "TRIAL_INDEX"],
             "text_id": "paragraph",
@@ -217,7 +219,7 @@ class TestSharedAndRepeatedIds:
             "y": "y",
             "duration": "fixation_duration",
         }
-        fix_norm = normalize(TableKind.FIXATIONS, fixations, fix_schema).frame
+        fix_norm = normalize(TableKind.FIXATIONS, fixations, fixation_schema).frame
         assert set(fix_norm["trial_id"]) == {"t1_1", "t1_3"}
         assert set(fix_norm["text_id"]) == {"t1"}
         words_norm = normalize(
@@ -231,7 +233,7 @@ class TestSharedAndRepeatedIds:
         words, _ = sps.load_scanpath_data(
             words=self._words(),
             fixations=fixations,
-            fix_schema=fix_schema,
+            fixation_schema=fixation_schema,
             names="canonical",
         )
         for trial in ("t1_1", "t1_3"):
@@ -255,7 +257,9 @@ class TestSharedAndRepeatedIds:
             TableKind.WORDS, words, data_module.propose_word_schema(words)
         ).frame
         f = normalize(
-            TableKind.FIXATIONS, fixations, data_module.propose_fix_schema(fixations)
+            TableKind.FIXATIONS,
+            fixations,
+            data_module.propose_fixation_schema(fixations),
         ).frame
         assert plan_stimulus_join(w, f) is None
 
@@ -296,7 +300,7 @@ class TestNoJoinRefuses:
             "top": "T",
             "bottom": "B",
         }
-        fix_schema = {
+        fixation_schema = {
             "participant": "subj",
             "trial": "trial",
             "text_id": "article",
@@ -318,7 +322,7 @@ class TestNoJoinRefuses:
             words=words,
             fixations=shared,
             word_schema=word_schema,
-            fix_schema=fix_schema,
+            fixation_schema=fixation_schema,
             names="canonical",
         )
         assert len(extract_trial(w, "p1", "art1_p1")) == 1
@@ -329,7 +333,7 @@ class TestNoJoinRefuses:
                 words=words,
                 fixations=per_reader,
                 word_schema=word_schema,
-                fix_schema=fix_schema,
+                fixation_schema=fixation_schema,
                 names="canonical",
             )
 
@@ -344,7 +348,9 @@ class TestNoJoinRefuses:
             data_module.propose_word_schema(_text_words()),
         ).frame
         f = normalize(
-            TableKind.FIXATIONS, fixations, data_module.propose_fix_schema(fixations)
+            TableKind.FIXATIONS,
+            fixations,
+            data_module.propose_fixation_schema(fixations),
         ).frame
         join = plan_stimulus_join(w, f)
         assert (join.key, join.readings, join.matched) == ("text_id", 4, 2)
@@ -414,7 +420,7 @@ class TestMultipart:
                 "top": "T",
                 "bottom": "B",
             },
-            fix_schema={
+            fixation_schema={
                 "participant": "subj",
                 "trial": "trial",
                 "text_id": "text",
@@ -534,7 +540,7 @@ class TestPerReadingRule:
             words=words,
             fixations=fixations,
             word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-            fix_schema={**_FIX_SCHEMA, "text_id": "text"},
+            fixation_schema={**_FIX_SCHEMA, "text_id": "text"},
             names="canonical",
         )
         assert _boxes(w, "p1", "A") == ["a"]
@@ -570,7 +576,7 @@ class TestPerReadingRule:
             words=words,
             fixations=fixations,
             word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-            fix_schema={**_FIX_SCHEMA, "text_id": "text"},
+            fixation_schema={**_FIX_SCHEMA, "text_id": "text"},
             names="canonical",
         )
         assert f["trial_id"].tolist() == ["a1p1", "a1p2", "a1p1"]
@@ -590,7 +596,7 @@ class TestPerReadingRule:
                 words=words,
                 fixations=fixations,
                 word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-                fix_schema={**_FIX_SCHEMA, "text_id": "text"},
+                fixation_schema={**_FIX_SCHEMA, "text_id": "text"},
                 names="canonical",
             )
         assert _boxes(w, "r1", "r1_Y") == ["y"]
@@ -635,7 +641,7 @@ class TestZeroPadding:
             words=words,
             fixations=fixations,
             word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-            fix_schema={**_FIX_SCHEMA, "text_id": "text"},
+            fixation_schema={**_FIX_SCHEMA, "text_id": "text"},
             names="canonical",
         )
         assert _boxes(w, "p1", "p1_stim") == ["seven"]
@@ -692,7 +698,7 @@ class TestHeadlessSurfaces:
         )
         assert result.returncode != 0
         assert "Text ID" in result.stderr
-        assert "--word-schema" in result.stderr and "--fix-schema" in result.stderr
+        assert "--word-schema" in result.stderr and "--fixation-schema" in result.stderr
 
 
 class TestTrialIdMatchesStand:
@@ -712,7 +718,10 @@ class TestTrialIdMatchesStand:
                 "trial": "trial",
                 **({"text_id": "text"} if word_text else {}),
             },
-            fix_schema={**_FIX_SCHEMA, **({"text_id": "text"} if fix_text else {})},
+            fixation_schema={
+                **_FIX_SCHEMA,
+                **({"text_id": "text"} if fix_text else {}),
+            },
             names="canonical",
         )
 
@@ -784,7 +793,7 @@ class TestMultipartScreens:
                 words=words,
                 fixations=fixations,
                 word_schema=self._WS,
-                fix_schema=self._FS,
+                fixation_schema=self._FS,
                 names="canonical",
             )
         text = str(caught[0].message)
@@ -800,7 +809,7 @@ class TestMultipartScreens:
             words=words,
             fixations=fixations,
             word_schema=self._WS,
-            fix_schema=self._FS,
+            fixation_schema=self._FS,
             names="canonical",
         )
         assert sorted(w["text"]) == ["one", "two"]
@@ -828,7 +837,7 @@ class TestReservedColumns:
                 words=words,
                 fixations=fixations,
                 word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-                fix_schema={**_FIX_SCHEMA, "text_id": "text"},
+                fixation_schema={**_FIX_SCHEMA, "text_id": "text"},
                 names="canonical",
             )
         assert data_module.BASE_TRIAL_ID not in f.columns
@@ -909,7 +918,7 @@ class TestMessages:
                     "text_id": "text",
                     "screen_id": "page",
                 },
-                fix_schema={**_FIX_SCHEMA, "text_id": "text", "screen_id": "page"},
+                fixation_schema={**_FIX_SCHEMA, "text_id": "text", "screen_id": "page"},
                 names="canonical",
             )
         (said,) = [str(c.message) for c in caught]
@@ -994,7 +1003,7 @@ class TestTextIdMappedSignal:
             words=words,
             fixations=fixations,
             word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-            fix_schema={**_FIX_SCHEMA, "trial": "text", "text_id": "text"},
+            fixation_schema={**_FIX_SCHEMA, "trial": "text", "text_id": "text"},
             names="canonical",
         )
         assert f[data_module.TEXT_ID_MAPPED].all()
@@ -1043,7 +1052,7 @@ class TestTextIdMappedSignal:
                 words=words,
                 fixations=fixations,
                 word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-                fix_schema=_FIX_SCHEMA,
+                fixation_schema=_FIX_SCHEMA,
                 names="canonical",
             )
         assert set(f["trial_id"]) == set(f[data_module.TEXT_ID_FALLBACK]) == {"007"}
@@ -1077,7 +1086,7 @@ class TestReadingTextsFromWords:
             words=words,
             fixations=fixations,
             word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-            fix_schema=_FIX_SCHEMA,
+            fixation_schema=_FIX_SCHEMA,
             names="canonical",
         )
 
@@ -1128,7 +1137,7 @@ class TestReadingTextsFromWords:
             words=words,
             fixations=fixations,
             word_schema=word_schema,
-            fix_schema=_FIX_SCHEMA,
+            fixation_schema=_FIX_SCHEMA,
             keep_columns=["text"],
             names="canonical",
         )
@@ -1244,7 +1253,7 @@ class TestSourceTrialIds:
             words=words,
             fixations=fixations,
             word_schema={**_EDGE_SCHEMA, "trial": "TRIAL_INDEX", "participant": "subj"},
-            fix_schema=dict(_FIX_SCHEMA, trial="TRIAL_INDEX", text_id="trial"),
+            fixation_schema=dict(_FIX_SCHEMA, trial="TRIAL_INDEX", text_id="trial"),
             names="canonical",
         )
         assert set(f["trial_id"]) == {"1", "2", "3"}
@@ -1263,7 +1272,7 @@ class TestSourceTrialIds:
             words=words,
             fixations=fixations,
             word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
-            fix_schema=dict(_FIX_SCHEMA, trial="TRIAL_INDEX", text_id="trial"),
+            fixation_schema=dict(_FIX_SCHEMA, trial="TRIAL_INDEX", text_id="trial"),
             names="canonical",
         )
         assert set(f["trial_id"]) == {"1", "2", "3"}

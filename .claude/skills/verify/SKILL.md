@@ -28,9 +28,9 @@ for navigation and source selections.
 
 ```bash
 uv run --extra test python scripts/verify_change.py \
-    --check-option order_label_position=below \
-    --render-args "--order-label-position below" \
-    --api-kwargs '{"order_label_position": "below"}'
+    --check-option fixation_index_position=below \
+    --render-args "--fixation-index-position below" \
+    --api-kwargs '{"fixation_index_position": "below"}'
 ```
 
 `--ui essentials` boots Essentials instead. `--out-dir DIR` keeps the HTML the

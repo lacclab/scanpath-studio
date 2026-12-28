@@ -24,6 +24,7 @@ from scanpath_studio.analysis.aggregation import (
     paired_group_summary,
     resolve_group_spec,
 )
+from scanpath_studio.dataio.multipart import counted_once
 from scanpath_studio.ui import corpus_tab
 from tests.conftest import APP_SCRIPT, editor_key
 
@@ -39,7 +40,7 @@ def _frames(owner: str) -> tuple[pd.DataFrame, pd.DataFrame]:
             "participant_id": ["p_adv", "p_ele"],
             "trial_id": ["adv", "ele"],
             "word_id": [0, 0],
-            "first_fixation_ms": [100, 300],
+            "first_fixation_duration_ms": [100, 300],
         }
     )
     fixations = pd.DataFrame(
@@ -151,6 +152,7 @@ def _groups_app():
     import pandas as pd
     import streamlit as st
 
+    from scanpath_studio import api
     from scanpath_studio.ui import corpus_tab
 
     owner = st.session_state.get("_owner", "words")
@@ -169,19 +171,19 @@ def _groups_app():
         }
     )
     (words if owner == "words" else fixations)["difficulty_level"] = ["Adv", "Ele"]
-    real = corpus_tab.make_paired_bars_figure
+    real = api.make_paired_bars_figure
 
     def spy(df, **kwargs):
         st.session_state["_bars"] = df[["group", "value"]].to_dict("records")
         return real(df, **kwargs)
 
-    corpus_tab.make_paired_bars_figure = spy
+    api.make_paired_bars_figure = spy
     try:
         corpus_tab.render_group_comparison_tab(
             corpus_tab.CorpusContext(words, fixations, {}, 2560, 1440, 16, "Arial")
         )
     finally:
-        corpus_tab.make_paired_bars_figure = real
+        api.make_paired_bars_figure = real
 
 
 @pytest.mark.parametrize("owner", ["words", "fixations"])
@@ -250,7 +252,9 @@ def test_groups_opens_on_named_means_with_the_editor_and_chart_options_collapsed
         "Ele"
     ]
     settings = popovers["Chart settings"]
-    assert {s.key for s in settings.selectbox} == {editor_key(at, "cmp_view")}
+    assert {s.key for s in settings.selectbox} == {
+        editor_key(at, key) for key in ("cmp_view", "cmp21_chart", "cmp21_spread")
+    }
     assert [m.label for m in settings.metric] == ["Standardized difference"]
     means = {m.label: m.value for m in at.metric if m.label.endswith(" mean")}
     assert any("Adv" in name for name in means) and any("Ele" in name for name in means)
@@ -357,7 +361,7 @@ import pandas as pd
 from scanpath_studio.ui import corpus_tab, tabs
 
 corpus_tab.render_group_comparison_tab(corpus_tab.CorpusContext(
-    pd.DataFrame({"first_fixation_ms": [100.0, None, 300.0]}),
+    pd.DataFrame({"first_fixation_duration_ms": [100.0, None, 300.0]}),
     pd.DataFrame(), {}, 700, 460, 14, "Arial",
 ))
 """
@@ -429,7 +433,7 @@ def test_independent_filters_keep_the_named_group_and_allow_the_whole_pool(
         "Group means & difference"
     ).run()
     assert not at.exception
-    words = api.load_sample_data(names="canonical").words
+    words = counted_once(api.load_sample_data(names="canonical").words)
     for label, rows in (
         ("Elementary readings mean", words[words["difficulty_level"] == "Ele"]),
         ("Group B mean", words),

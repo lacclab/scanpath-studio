@@ -78,7 +78,6 @@ from ..shared.constants import (
     DATASET_STIMULUS_IMAGES_KEY,
     DEMO_CHOICE,
     DOWNLOAD_DIR_KEY,
-    EXAMPLE_CHOICE,
     GUIDE_RETURN_KEY,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
@@ -101,6 +100,7 @@ from ..shared.documents import (
     version_of,
 )
 from ..shared.file_lock import file_lock
+from ..shared.link_names import RENAMED_COLUMNS, renamed
 from ..shared.session_keys import (
     COLUMN_MAPPING_PREFIX,
     COMPARE_B_FILTER_STATE_KEYS,
@@ -115,6 +115,7 @@ from ..shared.session_keys import (
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
     MULTI_N_COLS,
+    ORIGINAL_SCREEN_SHOWN,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_STATE_KEYS,
     SELECTION_STATE_KEYS,
@@ -298,6 +299,7 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     # A screen the restored trial does not have falls back to its first.
     SINGLE_SCREEN_ID,
     SINGLE_COMPARE_SCREEN_ID,
+    ORIGINAL_SCREEN_SHOWN,
     # Scanpaths C and D: how many, and each one's dataset, trial and screen.
     *COMPARE_EXTRA_STATE_KEYS,
     *compare_state_keys(0),
@@ -341,6 +343,7 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     # relaunch must not snap a font the user changed back to the corpus'.
     "_font_seeded_for",
     "_font_snap_restore",
+    "_font_snap_values",
     # What the empty Scanpath view seeded: restored with the settings it
     # describes, so the first dataset after a relaunch still seeds them anew.
     EMPTY_VIEW_SEEDED_KEY,
@@ -1619,6 +1622,31 @@ def _frame_path(root: Path, relative: object) -> Path:
     return path
 
 
+def _current_word_columns(words: pd.DataFrame) -> pd.DataFrame:
+    """A stored Words table with its columns under the names they have now. In
+    a table that has the current name too, the former one is the user's own
+    column and stays."""
+    return words.rename(
+        columns={
+            f"{old}{part}": f"{name}{part}"
+            for old, name in RENAMED_COLUMNS.items()
+            if name not in words.columns
+            # A measure's own column, and where each of its values came from.
+            for part in ("", "_source")
+        }
+    )
+
+
+def _name_words_currently(payload: dict[str, Any]) -> None:
+    """Put a stored dataset's Words table, and the record of its source columns,
+    under the names those columns have now."""
+    payload["words"] = _current_word_columns(payload["words"])
+    names = payload.get("column_names")
+    if isinstance(names, dict) and isinstance(names.get("words"), dict):
+        words = renamed(names["words"], RENAMED_COLUMNS)
+        payload["column_names"] = {**names, "words": words}
+
+
 def _read_dataset(root: Path, entry: object) -> dict[str, Any]:
     """One stored dataset's payload, frames read and named by the files they
     were read from (:func:`_stored_versions`) — or the exception that stopped it.
@@ -1639,6 +1667,7 @@ def _read_dataset(root: Path, entry: object) -> dict[str, Any]:
         payload[frame_key] = pd.read_parquet(_frame_path(root, relative))
     for frame_key in _FRAME_KEYS:
         payload.setdefault(frame_key, pd.DataFrame())
+    _name_words_currently(payload)
     if (kept := _read_kept(root, entry.get("sources"))) is not None:
         payload[KEPT_UPLOAD_KEY] = kept
     fixations = payload["fixations"]
@@ -2688,7 +2717,6 @@ def _stored_dataset(manifest: dict[str, Any], label: str) -> tuple[str, str]:
 #: source's `BUILTIN_SHOWN_NAMES` entry). A name is matched by either.
 BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
     DEMO_CHOICE: BUILTIN_SHOWN_NAMES[DEMO_CHOICE],
-    EXAMPLE_CHOICE: BUILTIN_SHOWN_NAMES[EXAMPLE_CHOICE],
     SYNTHETIC_CHOICE: SYNTHETIC_CHOICE,
     MANUAL_SAMPLE_CHOICE: BUILTIN_SHOWN_NAMES[MANUAL_SAMPLE_CHOICE],
     HEBREW_SAMPLE_CHOICE: BUILTIN_SHOWN_NAMES[HEBREW_SAMPLE_CHOICE],
@@ -2699,7 +2727,7 @@ BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
 #: The built-in datasets recorded over several screens, whose annotations
 #: list a ``screen_id`` even before any is on a screen.
 _MULTIPART_BUILTINS = frozenset(
-    {DEMO_CHOICE, EXAMPLE_CHOICE, ONESTOP_CHOICE}
+    {DEMO_CHOICE, ONESTOP_CHOICE}
     | {d.choice for corpus in CORPORA if corpus.multipart for d in corpus.datasets}
 )
 
@@ -2872,7 +2900,7 @@ def _stored_tables(
         else pd.DataFrame()
         for key in ("words", "fixations")
     )
-    return words, fixations
+    return _current_word_columns(words), fixations
 
 
 def stored_item_table(
@@ -3058,6 +3086,7 @@ def _leave_dataset_values(values: dict[str, Any], token: str) -> None:
     font_for = values.get("_font_seeded_for")
     if isinstance(font_for, list | tuple) and font_for and font_for[0] == token:
         values.pop("_font_seeded_for", None)
+        values.pop("_font_snap_values", None)
         stashed = values.pop("_font_snap_restore", None)
         for key, value in _as_mapping(stashed or {}).items():
             if value is None:

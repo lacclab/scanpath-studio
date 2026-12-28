@@ -10,7 +10,7 @@ A free, open-source app for exploring eye movements in reading. Check data quali
 ![Scanpath Studio on the Scanpath page: a replay, the Heatmap preset, a figure built layer by layer, saccade filters, redacted text, two participants side by side, Export and Share](https://raw.githubusercontent.com/lacclab/scanpath-studio/main/docs/assets/app_demo.gif)
 
 [![PyPI](https://img.shields.io/pypi/v/scanpath-studio.svg)](https://pypi.org/project/scanpath-studio/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/lacclab/scanpath-studio/blob/main/LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/lacclab/scanpath-studio/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22933884.svg)](https://doi.org/10.5281/zenodo.22933884)
 
 ## From your data to a figure
@@ -53,7 +53,7 @@ Build a figure in the app, then copy its Python or CLI code from **Share** → *
 
 ## Research & community
 
-Using Scanpath Studio in your research? [Cite the software](https://lacclab.github.io/scanpath-studio/about/#cite-scanpath-studio) (Shubi et al., 2026).
+Using Scanpath Studio in your research? We ask that you acknowledge it in any resulting publication by [citing the software](https://lacclab.github.io/scanpath-studio/about/#cite-scanpath-studio) (Shubi et al., 2026).
 
 [Report a bug](https://github.com/lacclab/scanpath-studio/issues/new?template=bug_report.md) · [Suggest an improvement](https://github.com/lacclab/scanpath-studio/discussions/new?category=ideas) · [Contribute](https://github.com/lacclab/scanpath-studio/blob/main/CONTRIBUTING.md) · [Code of conduct](https://github.com/lacclab/scanpath-studio/blob/main/CODE_OF_CONDUCT.md)
 

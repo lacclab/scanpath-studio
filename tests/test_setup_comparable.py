@@ -199,7 +199,6 @@ def test_the_app_and_its_snippets_frame_each_built_in_source_on_one_screen():
     from scanpath_studio.figures.code_snippet import source_canvas
     from scanpath_studio.shared.constants import (
         DEMO_CHOICE,
-        EXAMPLE_CHOICE,
         ONESTOP_CHOICE,
     )
     from scanpath_studio.ui import dataset_registry, dataset_setup, url_state
@@ -208,13 +207,12 @@ def test_the_app_and_its_snippets_frame_each_built_in_source_on_one_screen():
     fixations = pd.DataFrame({"x": [120.0], "y": [70.0]})
     tokens = [
         DEMO_CHOICE,
-        EXAMPLE_CHOICE,
         ONESTOP_CHOICE,
         *dataset_registry.public_dataset_registry(),
     ]
     # The snippet kinds of sources that publish their screen; every other kind
     # reads the screen off the data.
-    publishes_screen = {"demo", "example", *(corpus.key for corpus in CORPORA)}
+    publishes_screen = {"demo", *(corpus.key for corpus in CORPORA)}
     compared = set()
     for token in tokens:
         source = url_state._snippet_source(token)

@@ -24,4 +24,8 @@ Inspect a measure within trials or across a session.
    as listed, and this may differ from the order the trials were shown. For
    the within-trial view, set **X axis** to **Fixation order**, or to
    **Time (ms)** when the data records fixation onsets.
-4. [Download the table and recipe](index.md#keep-the-result).
+4. To redraw the trend in Python or from the command line, open
+   [**Code for this chart**](../../guides/corpus-workspace/index.md#redraw-a-chart-in-code)
+   and download the ZIP. For a group trend, turn on **Show each participant**
+   in **Chart settings** before downloading to include the individual lines.
+   You can also [download the results table and recipe](index.md#keep-the-result).

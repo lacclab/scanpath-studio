@@ -372,6 +372,14 @@ def get_app_css() -> str:
         overflow: hidden;
         overflow-wrap: anywhere;
     }
+    /* The paper a public dataset comes from, quieter than the name. An
+       inline block, so it moves to the next line whole and the name's hover
+       underline stops before it. */
+    .sps-ds-cite {
+        display: inline-block;
+        font-weight: 400;
+        color: light-dark(#5e6164, #a3a8b0);
+    }
     /* The name is drawn as a link, the cue that a click on the row opens
        it, like the table rows on Current dataset. */
     .st-key-dataset_table_grid [class*="st-key-dsrow_"]:hover .sps-ds-name {

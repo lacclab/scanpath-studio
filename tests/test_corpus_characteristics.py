@@ -16,6 +16,7 @@ from scanpath_studio.dataio.dataset_overview import (
     characteristic_columns,
     text_characteristics,
 )
+from scanpath_studio.figures.corpus_figures import OVERVIEW_VISIBLE_ROWS
 from scanpath_studio.ui import corpus_tab
 from tests.conftest import APP_SCRIPT, editor_key
 
@@ -94,7 +95,7 @@ def test_overview_without_a_spread_draws_the_values_alone(tmp_path):
     assert list(fig.layout.yaxis.ticktext) == ["long", "short"]
     assert trace.error_x.array is None
     assert "Mean" not in trace.hovertemplate
-    with pytest.raises(ValueError, match="Only overview figures"):
+    with pytest.raises(ValueError, match="Only overview and ranked figures"):
         api.plot_corpus_figure(
             table, kind="distribution", value_col="# Words", overview_spread="none"
         )
@@ -191,9 +192,8 @@ def test_the_recipe_replays_the_table_of_one_screen_and_its_chart(
     assert out.read_bytes() == captured["csv"]()
     table = pd.read_csv(out)
     fig = api.plot_analysis_recipe(saved, out)
-    assert list(fig.data[0].x) == sorted(
-        table["Mean word frequency (wordfreq)"], reverse=True
-    )
+    ranked = sorted(table["Mean word frequency (wordfreq)"], reverse=True)
+    assert list(fig.data[0].x) == ranked[:OVERVIEW_VISIBLE_ROWS]
     assert fig.data[0].error_x.array is None
 
     recipe["analysis"]["screen"] = "elsewhere"

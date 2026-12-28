@@ -1,5 +1,5 @@
 {
- "example study": {
+ "made-up study": {
   "ids: participant": {
    "columns": [
     "Participant ID",
@@ -516,6 +516,7 @@
   },
   "statistics": {
    "fixations_without_words": 0,
+   "n_combined_screens": 0,
    "n_participants": 6,
    "n_texts": 4,
    "n_trials": 24,
@@ -1180,6 +1181,7 @@
   },
   "statistics": {
    "fixations_without_words": 0,
+   "n_combined_screens": 0,
    "n_participants": 1,
    "n_texts": 2,
    "n_trials": 2,
@@ -1445,6 +1447,7 @@
   },
   "statistics": {
    "fixations_without_words": 0,
+   "n_combined_screens": 0,
    "n_participants": 3,
    "n_texts": 1,
    "n_trials": 4,
@@ -1649,6 +1652,7 @@
   },
   "statistics": {
    "fixations_without_words": 0,
+   "n_combined_screens": 0,
    "n_participants": 2,
    "n_texts": 1,
    "n_trials": 2,
@@ -1824,6 +1828,7 @@
   },
   "statistics": {
    "fixations_without_words": 0,
+   "n_combined_screens": 0,
    "n_participants": 1,
    "n_texts": 1,
    "n_trials": 1,
@@ -2015,6 +2020,7 @@
   },
   "statistics": {
    "fixations_without_words": 0,
+   "n_combined_screens": 0,
    "n_participants": 2,
    "n_texts": 1,
    "n_trials": 2,

@@ -91,7 +91,7 @@ class Demo:
         words.loc[rows[1], "word_id"] = words.loc[rows[0], "word_id"]
         return words
 
-    def with_saccade_classes(self) -> pd.DataFrame:
+    def with_saccade_types(self) -> pd.DataFrame:
         """Fixations carrying their own saccade class, in a fixed rotation."""
         fixations = self.fixations.copy()
         cycle = ["forward", "regression", "skip", "refixation"]
@@ -141,7 +141,7 @@ def _replay(
 ) -> Built:
     """`api.animate_scanpath` on the demo, or on ``frames`` (words, fixations);
     with ``paged``, the HTML page's packed frames too."""
-    options.setdefault("fix_index_range", WINDOW)
+    options.setdefault("fixation_index_range", WINDOW)
     words, fixations = frames or (demo.words, demo.fixations)
     fig = sps.animate_scanpath(words, fixations, *trial, **options)
     return fig, _paged(fig) if paged else {}
@@ -160,13 +160,13 @@ def _paged(fig: go.Figure) -> dict[str, Any]:
 
 
 def _co_replay(demo: Demo, trial_b=B, **options) -> Built:
-    options.setdefault("fix_index_range_b", WINDOW)
+    options.setdefault("fixation_index_range_b", WINDOW)
     return _replay(demo, trial_b=trial_b, **options)
 
 
 def _extras(*trials, **fields) -> list[sps.CompareScanpath]:
     return [
-        sps.CompareScanpath(trial=trial, fix_index_range=WINDOW, **fields)
+        sps.CompareScanpath(trial=trial, fixation_index_range=WINDOW, **fields)
         for trial in trials
     ]
 
@@ -234,18 +234,18 @@ FLAGS = {
     "oob": {"mode": "Highlight", "marker": "x"},
 }
 STYLE_A = {
-    "fix_color": "#00aa00",
+    "fixation_color": "#00aa00",
     "marker_size_range": (4, 12),
-    "opacity": 0.4,
-    "hollow": True,
+    "fixation_opacity": 0.4,
+    "hollow_fixations": True,
     "saccade_color": "#112233",
     "saccade_style": "dot",
     "saccade_width": 1.5,
 }
 STYLE_B = {
-    "fix_color": "#aa00aa",
+    "fixation_color": "#aa00aa",
     "marker_size_range": (10, 30),
-    "opacity": 0.9,
+    "fixation_opacity": 0.9,
     "saccade_color": "#445566",
     "saccade_style": "dash",
     "saccade_width": 4.0,
@@ -270,11 +270,11 @@ CASES: dict[str, Callable[[Demo], Built]] = {
     "replay_default": lambda d: _replay(d),
     "replay_full_length_order_arrows_words": lambda d: _replay(
         d,
-        fix_index_range=None,
-        show_order=True,
+        fixation_index_range=None,
+        show_fixation_index=True,
         show_saccade_arrows=True,
-        show_words=True,
-        order_label_position="below",
+        show_word_boxes=True,
+        fixation_index_position="below",
     ),
     "replay_saccades_only": lambda d: _replay(d, show_fixations=False),
     "replay_raw_gaze_current": lambda d: _replay_with_gaze(
@@ -284,7 +284,7 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         d, gaze_history="trail", gaze_trail_ms=120, gaze_hold=True, gaze_fade=True
     ),
     "replay_raw_gaze_all_auto_compact": lambda d: _replay_with_gaze(
-        d, fix_index_range=None, gaze_history="all"
+        d, fixation_index_range=None, gaze_history="all"
     ),
     "replay_samples_only": lambda d: _replay_with_gaze(
         d, show_fixations=False, show_saccades=False, gaze_history="all"
@@ -316,27 +316,27 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         fade_fixations=True,
         fade_opacity=0.2,
         grow_fixations=True,
-        show_order=True,
-        order_font_color="#3355ff",
+        show_fixation_index=True,
+        fixation_index_font_color="#3355ff",
         hollow_fixations=True,
     ),
     "replay_glyph_numeric": lambda d: _replay(
-        d, fixation_symbol="heart", color_by="duration_ms", show_order=True
+        d, fixation_symbol="heart", color_by="duration_ms", show_fixation_index=True
     ),
     "replay_flags_and_highlight_underline": lambda d: _replay(
         d,
         fixation_flags=FLAGS,
         highlight_column="is_in_aspan",
-        critical_span_style="Underline",
+        highlight_style="Underline",
         legend_layout={"highlight": {"position": "top-right-outside"}},
     ),
     "replay_span_border_grid_no_frame": lambda d: _replay(
         d,
         highlight_column="is_in_aspan",
-        critical_span_style="Mark border",
+        highlight_style="Mark border",
         show_coordinate_grid=True,
         show_plot_frame=False,
-        duration_size_legend=True,
+        show_duration_size_legend=True,
     ),
     "replay_hover_word_and_other_fields": lambda d: _replay(
         d, fixation_hover_fields=["word_id", "x", "timestamp_ms", "saccade_type"]
@@ -352,7 +352,7 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         caption="Pinned caption",
     ),
     "replay_paged_frames": lambda d: _replay_with_gaze(
-        d, paged=True, show_order=True, color_by="duration_ms"
+        d, paged=True, show_fixation_index=True, color_by="duration_ms"
     ),
     "replay_builder_grid_step": lambda d: _builder(
         d, [A], anim_grid_step_ms=40, anim_max_frames=60, show_saccade_arrows=True
@@ -386,7 +386,7 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         style_b=STYLE_B,
         label_a="Reader one",
         label_b="Reader two",
-        show_order=True,
+        show_fixation_index=True,
     ),
     "coreplay2_color_numeric": lambda d: _co_replay(
         d, color_by="duration_ms", fixation_colorbar_orientation="Horizontal"
@@ -395,7 +395,10 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         d, color_by="saccade_type", legend_layout=LEGENDS_INSIDE
     ),
     "coreplay2_color_by_line_legends_outside": lambda d: _co_replay(
-        d, color_by_line=True, legend_layout=LEGENDS_OUTSIDE, duration_size_legend=True
+        d,
+        color_by_line=True,
+        legend_layout=LEGENDS_OUTSIDE,
+        show_duration_size_legend=True,
     ),
     "coreplay2_glyph_saccade_arrows": lambda d: _co_replay(
         d, fixation_symbol="heart", show_saccade_arrows=True
@@ -419,7 +422,7 @@ CASES: dict[str, Callable[[Demo], Built]] = {
     "coreplay4_legend_below": lambda d: _co_replay(
         d,
         extra_scanpaths=_extras(C, D, style={"saccade_style": "dashdot"}),
-        show_order=True,
+        show_fixation_index=True,
     ),
     "coreplay4_builder_categorical": lambda d: _builder(
         d, [A, B, C, D], color_by="saccade_type", show_saccade_arrows=True
@@ -428,7 +431,7 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         d, [A, B, None], compare_stimulus="c"
     ),
     "coreplay2_redacted_text": lambda d: _co_replay(
-        d, redact_text=True, show_order=True
+        d, redact_text=True, show_fixation_index=True
     ),
     "coreplay2_b_without_the_category": lambda d: _co_replay(
         d, **d.b_without("saccade_type"), color_by="saccade_type"
@@ -448,7 +451,7 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         saccade_color_mode="By type",
         highlight_column="is_in_aspan",
         legend_layout=LEGENDS_OUTSIDE,
-        duration_size_legend=True,
+        show_duration_size_legend=True,
     ),
     "static_legends_inside_hidden_keys": lambda d: _static(
         d,
@@ -458,16 +461,16 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         legend_layout=LEGENDS_INSIDE,
         show_color_legend=False,
         show_highlight_legend=False,
-        duration_size_legend=True,
+        show_duration_size_legend=True,
     ),
     "static_drift_correction_connectors": lambda d: _static(
-        d, drift_correction="cluster", drift_connectors=True, show_order=True
+        d, drift_correction="cluster", drift_connectors=True, show_fixation_index=True
     ),
     "static_chart_axes_window": lambda d: _static(
         d,
         x_field="order_in_trial",
         y_field="x",
-        fix_index_range=(10, 40),
+        fixation_index_range=(10, 40),
         reverse_y_axis=True,
     ),
     "static_hover_text_word_ids": lambda d: _static(
@@ -488,9 +491,9 @@ CASES: dict[str, Callable[[Demo], Built]] = {
     "compare_overlay_default": lambda d: _compare(d),
     "compare_own_saccade_class_column": lambda d: _compare(
         d,
-        frames=(d.words, d.with_saccade_classes()),
+        frames=(d.words, d.with_saccade_types()),
         show_saccade_arrows=True,
-        style_a={"saccade_classes": ["forward", "skip"]},
+        style_a={"saccade_types": ["forward", "skip"]},
     ),
     "compare_b_all_hidden_highlight_without_hits": lambda d: _compare(
         d,
@@ -506,14 +509,14 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         d, layout="stacked", fixation_symbol="heart", color_by="saccade_type"
     ),
     "compare_overlay_numeric_glyph_order": lambda d: _compare(
-        d, color_by="duration_ms", fixation_symbol="heart", show_order=True
+        d, color_by="duration_ms", fixation_symbol="heart", show_fixation_index=True
     ),
     "compare_overlay_categorical_filters": lambda d: _compare(
         d,
         color_by="saccade_type",
         show_saccade_arrows=True,
         style_a={**STYLE_A, "fixation_flags": FLAGS},
-        style_b={**STYLE_B, "saccade_classes": ["forward", "regression"]},
+        style_b={**STYLE_B, "saccade_types": ["forward", "regression"]},
         legend_layout=LEGENDS_INSIDE,
     ),
     "compare_side_by_side_raw_gaze": lambda d: _compare(
@@ -528,7 +531,7 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         layout="stacked",
         show_fixations=False,
         show_saccade_arrows=True,
-        style_b={"saccade_classes": []},
+        style_b={"saccade_types": []},
     ),
     "compare_chart_axes": lambda d: _compare(
         d, x_field="order_in_trial", y_field="duration_ms", color_by="duration_ms"
@@ -537,8 +540,8 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         d,
         extra_scanpaths=[C, D],
         legend_layout=LEGENDS_OUTSIDE,
-        duration_size_legend=True,
-        fix_index_range=WINDOW,
+        show_duration_size_legend=True,
+        fixation_index_range=WINDOW,
     ),
     "compare_four_wrapped_legend": lambda d: _compare(
         d,
@@ -556,7 +559,7 @@ CASES: dict[str, Callable[[Demo], Built]] = {
         frames=(d.words, d.with_recorded_saccades()),
         saccade_source="Recorded",
         show_saccade_arrows=True,
-        style_a={"saccade_classes": ["forward", "skip"]},
+        style_a={"saccade_types": ["forward", "skip"]},
     ),
     "compare_text_word_ids_hover": lambda d: _compare(
         d, frames=d.with_word_keys(), fixation_hover_fields=["word_id"]

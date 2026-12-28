@@ -14,7 +14,7 @@ import logging
 
 import pytest
 
-from scanpath_studio.shared.constants import EXAMPLE_CHOICE
+from scanpath_studio.shared.constants import DEMO_CHOICE
 from scanpath_studio.ui import debug_log
 from tests.conftest import APP_SCRIPT, arm_debug_dialog
 
@@ -358,7 +358,7 @@ def test_a_legacy_debug_url_param_still_arms_it():
 
 @pytest.mark.timeout(90)
 class TestTheGroundTruthTrialIsAlwaysAvailable:
-    """The Example study (whose readings open as drawings) is public; the
+    """The sample data (whose readings open as drawings) is public; the
     verification fixture is debug-only."""
 
     def test_it_is_available_with_or_without_debug_mode(self):
@@ -366,7 +366,7 @@ class TestTheGroundTruthTrialIsAlwaysAvailable:
         arm_debug_dialog(at)
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert EXAMPLE_CHOICE in at.session_state["_dataset_library_entries"]
+        assert DEMO_CHOICE in at.session_state["_dataset_library_entries"]
         assert "Synthetic test trial" not in at.session_state["_data_source_entries"]
 
         # The flip reruns the page, so the list beside the drawer has it at once,

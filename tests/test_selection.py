@@ -23,6 +23,7 @@ from scanpath_studio.shared.session_keys import (
     SINGLE_TRIAL_ID,
 )
 from scanpath_studio.ui import data_panel
+from tests import made_up_study
 from tests import wire_golden as g
 from tests.conftest import APP_SCRIPT
 
@@ -220,7 +221,7 @@ def test_the_figure_marks_the_picked_words(reading, one_trial, style):
     lists = [list(c) for c in colors if not isinstance(c, str)]
     assert sum(c.count("#123456") for c in lists) == 1
     # With no words drawn, their boxes are outlined.
-    hidden = api.plot_scanpath(*reading, **one_trial, **options, show_word_labels=False)
+    hidden = api.plot_scanpath(*reading, **one_trial, **options, show_text=False)
     assert _word_marks(hidden, "#123456")
 
 
@@ -335,7 +336,7 @@ def test_marked_text_that_is_redacted_is_outlined(reading, one_trial):
         **one_trial,
         redact_text=True,
         highlight_column="is_in_aspan",
-        critical_span_style="Underline",
+        highlight_style="Underline",
         selected_words=["2"],
         selected_word_style="Mark text",
         selected_word_color="#123456",
@@ -377,7 +378,8 @@ def test_a_replay_marks_no_picked_word():
 
 def _open_link(**params) -> AppTest:
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
-    link = {"source": "example", "participant": "p01", "selected_fixations": "2,3"}
+    made_up_study.open_in(at)
+    link = {"participant": "p01", "selected_fixations": "2,3"}
     for name, value in (link | params).items():
         at.query_params[name] = value
     at.run()

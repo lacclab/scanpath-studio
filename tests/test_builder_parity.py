@@ -119,7 +119,7 @@ def _compare(**overrides):
         canvas_height=400,
         font_family="monospace",
         base_font_size=12,
-        show_word_labels=True,
+        show_text=True,
     )
     kwargs.update(overrides)
     return make_comparison_figure(
@@ -135,21 +135,21 @@ def _static(**overrides):
         font_family="monospace",
         x_field="x",
         y_field="y",
-        show_words=True,
-        show_word_labels=True,
+        show_word_boxes=True,
+        show_text=True,
         show_fixations=True,
-        show_order=False,
+        show_fixation_index=False,
         show_saccades=True,
         show_heatmap=False,
         color_by="duration_ms",
         heatmap_metric=None,
         marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#111111",
+        fixation_index_font_size=10,
+        fixation_index_font_color="#111111",
         show_fixation_colorbar=False,
         show_heatmap_colorbar=False,
         fixation_color_range=None,
-        heatmap_range=None,
+        heatmap_color_range=None,
     )
     words = overrides.pop("words", None)
     fixations = overrides.pop("fixations", None)
@@ -427,10 +427,10 @@ class TestComparisonParity:
             fixation_symbol="circle",
             highlight_column=None,
             highlight_text_color=HIGHLIGHTED_TEXT_COLOR,
-            background_image=None,
-            background_image_size=None,
-            background_image_origin=None,
-            background_image_opacity=1.0,
+            stimulus_image=None,
+            stimulus_image_size=None,
+            stimulus_image_origin=None,
+            stimulus_image_opacity=1.0,
             fixation_colorbar_orientation="Vertical",
             heatmap_colorbar_orientation="Vertical",
             fixation_colorbar_tickangle=0,
@@ -453,7 +453,7 @@ class TestComparisonParity:
         for label in _labels(fig):
             assert label.textfont.color == WORD_LABEL_COLOR
 
-    def test_no_background_image_and_no_bottom_reserve_by_default(self):
+    def test_no_stimulus_image_and_no_bottom_reserve_by_default(self):
         fig = _compare()
         assert not fig.layout.images
         assert fig.layout.margin.b == 0
@@ -516,9 +516,9 @@ class TestComparisonHighlightColumn:
 class TestComparisonBackgroundImage:
     def test_overlay_gains_the_stimulus_image(self):
         fig = _compare(
-            background_image=_IMAGE_URI,
-            background_image_size=(800.0, 400.0),
-            background_image_opacity=0.4,
+            stimulus_image=_IMAGE_URI,
+            stimulus_image_size=(800.0, 400.0),
+            stimulus_image_opacity=0.4,
         )
         assert len(fig.layout.images) == 1
         image = fig.layout.images[0]
@@ -530,9 +530,9 @@ class TestComparisonBackgroundImage:
 
     def test_overlay_honours_the_origin(self):
         fig = _compare(
-            background_image=_IMAGE_URI,
-            background_image_size=(400.0, 200.0),
-            background_image_origin=(305.0, 44.5),
+            stimulus_image=_IMAGE_URI,
+            stimulus_image_size=(400.0, 200.0),
+            stimulus_image_origin=(305.0, 44.5),
         )
         image = fig.layout.images[0]
         assert (image.x, image.y) == (305.0, 44.5)
@@ -544,13 +544,13 @@ class TestComparisonBackgroundImage:
     def test_split_layouts_get_one_image_per_panel(self, layout, refs):
         fig = _compare(
             layout=layout,
-            background_image=_IMAGE_URI,
-            background_image_size=(800.0, 400.0),
+            stimulus_image=_IMAGE_URI,
+            stimulus_image_size=(800.0, 400.0),
         )
         assert [i.xref for i in fig.layout.images] == refs
 
     def test_missing_size_draws_nothing(self):
-        fig = _compare(background_image=_IMAGE_URI)
+        fig = _compare(stimulus_image=_IMAGE_URI)
         assert not fig.layout.images
 
 
@@ -676,7 +676,7 @@ class TestArcHeadroom:
             words=self._WORDS,
             fixations=self._fix(y1),
             saccade_render_mode=mode,
-            show_word_labels=False,
+            show_text=False,
         )
 
     def _reserved_top(self, y1: float, apex: float) -> float:

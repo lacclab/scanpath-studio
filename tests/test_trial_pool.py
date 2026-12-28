@@ -83,7 +83,7 @@ def mixed() -> tuple[pd.DataFrame, pd.DataFrame]:
         words,
         fixations,
         word_schema=WORD_SCHEMA,
-        fix_schema=FIX_SCHEMA,
+        fixation_schema=FIX_SCHEMA,
         names="canonical",
     )
 
@@ -138,7 +138,7 @@ class TestEverySurfaceListsTheSameTrials:
                 font_family="monospace",
                 x_field="x",
                 y_field="y",
-                settings={"show_words": True, "show_fixations": True},
+                settings={"show_word_boxes": True, "show_fixations": True},
             ),
             ExportOptions(
                 include_png=False,
@@ -220,7 +220,7 @@ class TestStimulusLevelWords:
             self._stimulus_words(),
             fixations,
             word_schema={**WORD_SCHEMA, "participant": None},
-            fix_schema=FIX_SCHEMA,
+            fixation_schema=FIX_SCHEMA,
             names="canonical",
         )
         assert _listed(api.list_trials(words, fixations)) == [("r1", "A"), ("r2", "A")]

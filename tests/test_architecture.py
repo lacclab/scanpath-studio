@@ -301,6 +301,7 @@ STREAMLIT_FREE = frozenset(
         "computations",
         "constants",
         "corpora",
+        "corpus_code",
         "corpus_figures",
         "corpus_spec",
         "corpus_style",
@@ -315,7 +316,6 @@ STREAMLIT_FREE = frozenset(
         "datasets",
         "derive_rules",
         "documents",
-        "example_study",
         "experimental_setup",
         "export",
         "export_archive",
@@ -626,7 +626,7 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
         "_BundleFailureWarning",
         "_health_findings",
         "_recorded_screen",
-        "_render_parent_trial",
+        "_render_trial_screens",
     },
 }
 

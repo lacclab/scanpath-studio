@@ -155,12 +155,14 @@ class TestChecks:
 
     def test_the_bundled_demo_reports_only_its_recorded_gaze_gaps(self):
         """The demo's one 0 ms fixation starts as the interest period of its
-        Answers screen ends, so the report cut it short and it is not flagged."""
+        Answers screen, and so of the combined one, ends: the report cut it short
+        and it is not flagged on either."""
         words, fixations = api.load_sample_data(names="canonical")
-        assert (fixations["duration_ms"] == 0).sum() == 1
+        cut = fixations.loc[fixations["duration_ms"] == 0, "screen_id"]
+        assert cut.tolist() == ["Answers", "QA"]
         findings = check_data_health(words, fixations, api.load_sample_raw_gaze())
         assert [(f.check, f.severity, f.rows) for f in findings] == [
-            ("raw_gaze_position", "note", 19_043),
+            ("raw_gaze_position", "note", 32_759),
         ]
 
     @pytest.mark.parametrize(
@@ -412,7 +414,7 @@ class TestDurationMissingMark:
             _FIX_REMAP_CANON,
             _remap_proposed,
         )
-        from tests.conftest import infer_fix_schema
+        from tests.conftest import infer_fixation_schema
 
         raw = pd.DataFrame(
             {
@@ -429,7 +431,7 @@ class TestDurationMissingMark:
             fixations=raw, names="canonical", keep_columns=["alt"]
         ).fixations
         schema = _remap_proposed(
-            infer_fix_schema(raw), stored.columns, _FIX_REMAP_CANON
+            infer_fixation_schema(raw), stored.columns, _FIX_REMAP_CANON
         )
         return stored, schema
 

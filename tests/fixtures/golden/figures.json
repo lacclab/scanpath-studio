@@ -1,21 +1,21 @@
 {
  "animation-default": {
-  "digest": "80395c0082f18bf86cc8526ed1d9ffb3a6e6d1479be1bd8863e6ae11a33955eb",
+  "digest": "09efebc303841161da9959fb9e45f8605ed5f3a506289bff0c82a6362ae6a0c2",
   "kind": "animation",
   "options": {}
  },
  "comparison-default": {
-  "digest": "bea9f6aa72580f9a672d4affa3cf4203073c747821bf26ec8285ac9a0e35e1b7",
+  "digest": "3460a9c2a4e10cbf696066b6ec0aed73d848b01defde9687d83e5049cf6ae659",
   "kind": "comparison",
   "options": {}
  },
  "static-default": {
-  "digest": "b95293b8331be521be7d8aea73cda19d616a08e3c8e8546fff9872498d4ca20f",
+  "digest": "935bf1b36d85c5b54af33bb632853233a4edfa60820e562108a249324f456d3e",
   "kind": "static",
   "options": {}
  },
  "static-maximal": {
-  "digest": "45c4d67104cd30dffbb917fa3b92fb2ea382806b20aa0cabe4a4845a8cc7a6c1",
+  "digest": "8b66048a8b93c2caace8710b605832c0081dd0a9b596e9c20afa7cdd0bcd0f45",
   "kind": "static",
   "options": {
    "color_by": "duration_ms",
@@ -32,14 +32,14 @@
    "marker_size_scale": "log",
    "saccade_color": "#123456",
    "saccade_opacity": 0.5,
+   "show_fixation_index": true,
    "show_fixations": true,
    "show_heatmap": true,
-   "show_order": true,
    "show_raw_gaze": true,
    "show_saccade_arrows": true,
    "show_saccades": true,
-   "show_word_labels": true,
-   "show_words": true
+   "show_text": true,
+   "show_word_boxes": true
   }
  }
 }

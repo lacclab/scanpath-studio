@@ -13,7 +13,8 @@ visualization, for reading-research and NLP audiences. It ships as the PyPI
 package `scanpath-studio`, as standalone desktop bundles (`desktop/`), and as a
 hosted demo on Streamlit Community Cloud (`streamlit_app.py` at the repo root).
 
-Demo corpus: 2 participants × 2 articles × {Adv, Ele} from **OneStop Eye
+Demo corpus: 36 trials by 4 participants, two for each of 3 articles, at both
+difficulty levels ({Adv, Ele}), from **OneStop Eye
 Movements** (Berzak, Malmaud, Shubi, Meiri, Lion, Levy, *Scientific Data* 2025;
 [doi:10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2)),
 kept under `scanpath_studio/sample_data/` as CSV and Parquet. Linguistic
@@ -76,6 +77,7 @@ scanpath_studio/
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
 │  ├─ corpus_characteristics.py Texts → Text characteristics: number of words and mean word features by text
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
+│  ├─ corpus_code_ui.py  Code for this chart, with both scripts and their input table
 │  ├─ corpus_layout_ui.py the Corpus Analysis "Chart layout" popover and the figure entry it records in a recipe
 │  ├─ corpus_datasets.py Groups' *Compare with datasets*: the other datasets stacked into the groups' pool
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
@@ -97,6 +99,7 @@ scanpath_studio/
 │  ├─ wizard_shell.py    the wizard's part registry (`STEPS`) and ✏️ Edit dataset's (`EDITOR_STEPS`)
 │  ├─ dataset_table.py   the pure row model behind 📂 Available datasets
 │  ├─ empty_start.py     the desktop's first visit with no dataset open: `opens_empty()` and the "Open your recordings" panel
+│  ├─ original_screen.py the sample data's Answers and QA screens on their original image
 │  ├─ url_state.py       deep links, 🔗 Share (Link · Code · File), settings-file save/restore + migrations
 │  ├─ tour.py            sample invitation, task guides and the optional import walkthrough
 │  ├─ feedback.py        offline troubleshooting, GitHub support links and bug-report details
@@ -123,8 +126,8 @@ scanpath_studio/
 │  │                     the controls of `publication.py` and `panel_proof.py`
 │  ├─ phrases_ui.py      the phrase underlines' controls
 │  ├─ authoring_component.py, drawing_trials.py
-│  │                     the drawing canvas, and the editor's per-trial history and navigation
-│  ├─ authoring_panel.py the drawing editor's linked Fixations and Words tables
+│  │                     the drawing canvas and its tables (in `assets/authoring/*.js`), and the
+│  │                     editor's per-trial history, details and navigation
 │  └─ cite_button.py     the Cite popover under every figure, replay and bundle download
 ├─ dataio/             loading, mapping, public datasets, metadata, annotations
 │  ├─ dataset_overview.py Streamlit-free: what the Data page summarises (Statistics counts and spreads,
@@ -181,8 +184,6 @@ scanpath_studio/
 │  ├─ persistence.py     the on-device recovery cache (loopback / desktop only)
 │  ├─ data_health.py     the Data page's *Data checks* (experimental)
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
-│  ├─ example_study.py   the *Example study*'s seeded generator (fictional readers, two groups,
-│  │                     two conditions, a Hebrew text, 500 Hz raw gaze) and its shipped files
 │  ├─ update_sample_data.py, onestop_shard.py
 │  │                     maintainer scripts: regenerate the bundled demo; shard full OneStop
 │  └─ caller_frames.py   table inputs for the API and recipes, normalized checks, the dataset's own column
@@ -200,7 +201,6 @@ scanpath_studio/
 ├─ figures/            figures, replays, their settings and export
 │  ├─ presets.py         stock views, palettes and the saved-design file used by the rail and recovery
 │  ├─ link_defaults.py   the settings a Share link leaves out, by version (link_defaults.json), and how a link is shortened and filled in
-│  ├─ link_names.py      released link param spellings and the session key each option's control is held under
 │  ├─ settings_kinds.py  what each saved setting is (toggle, colour, choice, bounded number…): its link encoding, link reading, clamping, stored-value checks
 │  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords, dataset slugs and reading IDs → link params
 │  ├─ plot_config.py     the settings-file serializer shared by Share and the export bundle
@@ -221,6 +221,7 @@ scanpath_studio/
 │  ├─ plots.py           the Scanpath view's Plotly builders + layer split
 │  ├─ axis_style.py      a chart's axis titles (beside or above the plot), tick step, suffix and range
 │  ├─ overlay.py         checks for mismatched screens, texts and word boxes in shared plots and replays
+│  ├─ corpus_code.py     a chart's arguments, Python and CLI snippets and Parquet table
 │  ├─ corpus_figures.py  the Corpus Analysis figures, which `api.plot_corpus_figure` draws headless
 │  ├─ corpus_style.py    Streamlit-free: `CorpusStyle`, a Corpus figure's saved layout (titles, ticks, ranges,
 │  │                     legend, mark sizes), read from a recipe and applied to a drawn figure
@@ -245,6 +246,7 @@ scanpath_studio/
 │  ├─ authored_trials.py multi-trial drafts
 │  └─ file_citation.py   writes the citation into each exported file's metadata, editing bytes in place
 ├─ shared/             helpers and constants every folder may import
+│  ├─ link_names.py      released and former names of options and link params, and the session key each option's control is held under
 │  ├─ session_keys.py    the session keys / URL params that are a wire format, as constants
 │  ├─ progress.py        a Streamlit-free progress + cancel hook for loaders and builders
 │  ├─ constants.py       column names, experimental-feature gates, upload limits, citation metadata,
@@ -274,7 +276,7 @@ scanpath_studio/
 
 `sample_data/` holds the bundled demo (its OneStop subset in the repository only, downloaded
 on first use elsewhere; `scripts/build_sample_data_archive.py` builds the archive); `desktop/` the PyInstaller launcher, spec
-and smoke tests, and `desktop_update.py`, the desktop app's own *Update &
+and smoke tests, `bundle_licenses.py`, which gathers the bundled libraries' license texts, and `desktop_update.py`, the desktop app's own *Update &
 restart*, which only the bundle ships, so the app imports it inside a `try`;
 `paper/` the scripts that make the manuscript's figures;
 `scripts/` docs, release and recording helpers, `eyegenbench_to_studio.py`, which adds EyeGenBench corpora and model runs as datasets (`api.add_dataset`), and `dundee_to_studio.py`, which turns a user's own copy of the Dundee corpus into a words table, a fixations table and a setup file (it may not be redistributed, so the app never downloads it).
@@ -293,10 +295,12 @@ After `data.normalize`:
 
 - **Words**: `participant_id`, `trial_id`, `text_id` (`unique_*` variants kept
   when present), `word_id`, `text`, `line_idx`, `x`, `y`, `width`, `height`.
-  Plus EyeLink IA columns (`IA_*` renamed to `first_fixation_ms`, etc.) and
+  Plus EyeLink IA columns (`IA_*` renamed to `first_fixation_duration_ms`, etc.) and
   linguistic features when shipped.
 - **Multipart words** additionally carry `screen_id`, positive 1-based
   `screen_index`, and optional per-screen `canvas_width` / `canvas_height`.
+  `combined_screen` (words, fixations and raw gaze) marks a screen that shows
+  other screens of its trial again; `multipart.counted_once` drops it.
 - **Fixations**: `participant_id`, `trial_id`, `text_id`, `x`, `y`,
   `duration_ms`, `timestamp_ms`, `fixation_id` (synthesized per trial when
   absent), `word_id`, `pass_index`, `saccade_type`, `saccade_amplitude`
@@ -327,10 +331,10 @@ After `data.normalize`:
 
 ### Reading measures
 
-`measures.py` computes, per (participant, trial, word): `first_fixation_ms`
+`measures.py` computes, per (participant, trial, word): `first_fixation_duration_ms`
 (FFD), `first_pass_gaze_duration_ms` (FPRT), `regression_path_duration_ms`
 (RPD / go-past), `total_fixation_duration_ms` (TFD), `n_fixations`,
-`skip_flag` (first pass), `total_skip_flag` (never fixated),
+`first_pass_skip_flag` (first pass), `total_skip_flag` (never fixated),
 `regression_in_flag`, `regression_out_flag`, `first_fix_x/y`, plus
 landing position/distance, regression-in count, second-pass duration and
 single-fixation duration. Every definition follows EyeLink's `IA_*` meaning;

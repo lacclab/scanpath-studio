@@ -17,7 +17,6 @@ from ..shared import documents
 from ..shared.constants import (
     BUILTIN_SHOWN_NAMES,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     builtin_source,
     preprocessing_enabled,
 )
@@ -90,8 +89,6 @@ class SavedView(ViewRequest):
     dataset_name: str = ""
     #: Whether the saved dataset is the sample data (`DEMO_CHOICE`).
     sample: bool = False
-    #: Whether the saved dataset is the example study (`EXAMPLE_CHOICE`).
-    example: bool = False
     patterns: dict[str, str] = field(default_factory=dict)
     replay_labels: tuple[ReplayLabel, ...] = ()
     original_reading: tuple[str, str, str | None] = ("", "", None)
@@ -298,9 +295,9 @@ class SavedView(ViewRequest):
                     {
                         f"{key}{suffix}": placement[key]
                         for key in (
-                            "background_image",
-                            "background_image_size",
-                            "background_image_origin",
+                            "stimulus_image",
+                            "stimulus_image_size",
+                            "stimulus_image_origin",
                         )
                     }
                 )
@@ -388,10 +385,6 @@ class _SavedDatasets:
     def is_demo(self, name: object) -> bool:
         """Whether ``name`` is the sample data."""
         return builtin_source(name, lambda: self.own) == DEMO_CHOICE
-
-    def is_example(self, name: object) -> bool:
-        """Whether ``name`` is the example study."""
-        return builtin_source(name, lambda: self.own) == EXAMPLE_CHOICE
 
     def shown(self, name: object) -> str:
         """``name`` as the app lists that dataset now: a built-in source's
@@ -513,7 +506,7 @@ def extra_scanpaths(
                 screen=reading.screen,
                 style=style or None,
                 label=reading.label,
-                fix_index_range=reading.window,
+                fixation_index_range=reading.window,
                 fixation_flags=cast("dict[str, object] | None", flags),
             )
         )
@@ -603,7 +596,7 @@ def _saved_styles(styles: object, mode: Mode, flags: object) -> dict[str, object
                 for name, rule in style["fixation_flags"].items()
             }
         if mode.animates:
-            style.pop("saccade_classes", None)
+            style.pop("saccade_types", None)
         if side == "style_b" and mode.animates and "fixation_flags" in style:
             options["fixation_flags_b"] = style["fixation_flags"]
         options[side] = style
@@ -657,7 +650,7 @@ def _saved_options(
             shown = options.get(f"show_{key}", True) is not False
             result[key] = (result.get(key) or None) if shown else ""
     if not options.get("show_stimulus", True):
-        result.update(show_word_labels=False, show_stimulus_image=False)
+        result.update(show_text=False, show_stimulus_image=False)
     result.update(
         {
             side: style
@@ -795,7 +788,6 @@ def read_view(
         preprocessing=_object(document.get("preprocessing"), "preprocessing"),
         dataset_name=names.shown(names.source),
         sample=names.is_demo(names.source),
-        example=names.is_example(names.source),
         original_reading=(
             str(selection.get("participant_id", "")),
             str(selection.get("trial_id", "")),
@@ -832,10 +824,10 @@ def read_view(
         illustration_label=str(options.get("illustration_label", "auto")).lower(),
         title=str(text.get("title") or ""),
         caption=str(text.get("caption") or ""),
-        fix_index_range=_window(selection),
+        fixation_index_range=_window(selection),
         # A captured comparison has two independent sliders. A single
         # reading promoted to a comparison keeps the API’s shared window.
-        fix_index_range_b="all"
+        fixation_index_range_b="all"
         if mode is Mode.COMPARISON
         and recorded_mode.compares
         and original_b is not None

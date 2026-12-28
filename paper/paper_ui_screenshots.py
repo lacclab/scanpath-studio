@@ -512,7 +512,7 @@ def capture_subtabs(page: Page) -> None:
         page.locator(f'[data-testid="stTab"]:has-text("{label}")').first.click()
         settle(page, quiet=2.0)
         if label == "Comparisons":
-            # The demo has two readers, so *Same text* finds one other
+            # Two of the demo's readers share a text, so *Same text* finds one other
             # reading; the reader's other texts fill the grid's first row.
             # A menu's widget key carries its vocabulary (`_multi_gen_col_<hash>`).
             page.locator('[class*="st-key-_multi_gen_col_"]').first.click()
@@ -590,10 +590,10 @@ def capture_sentence_schematic(page: Page) -> None:
             # (keeping their own x), saccades arced over the text.
             "snap_fixations": 1,
             "saccade_render_mode": "Arc",
-            "show_order": 1,
-            "critical_span_style": "Mark text",
+            "show_fixation_index": 1,
+            "highlight_style": "Mark text",
             "highlight_column": "is_in_aspan",
-            "show_words": 1,
+            "show_word_boxes": 1,
             "show_labels": 1,
             "show_fixations": 1,
             "show_saccades": 1,

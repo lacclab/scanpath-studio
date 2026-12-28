@@ -54,7 +54,7 @@ EDITS = {
     ],
     "home-compare": [
         ("compare", 0, 12.5, "Overlay readings or place them side by side"),
-        ("subtabs", 7.9, 2.7, "Comparisons - find matching trials"),
+        ("subtabs", 8.8, 2.7, "Comparisons - find matching trials"),
     ],
     "home-customize": [
         ("design-presets", 0, 10.8, "Start with a design preset"),

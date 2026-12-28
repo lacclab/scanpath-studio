@@ -83,7 +83,7 @@ from ..shared.session_keys import (
     SELECTION_STATE_KEYS,
     SINGLE_COMPARE_TOGGLE,
 )
-from . import loading
+from . import loading, original_screen
 from .cite_button import render_cite_button
 from .controls import selected_hover_text
 from .data_source import current_dataset_name, current_dataset_token, uploaded_stimulus
@@ -497,7 +497,7 @@ def _render_bundle_figures(st: ModuleType, key_prefix: str) -> ExportOptions:
         )
     else:
         png_scale = int(st.session_state.get(f"{key_prefix}_scale", 2))
-    compact_pngs = include_png and _bundle_field(
+    compact_png = include_png and _bundle_field(
         st,
         "toggle",
         "Smaller PNG files",
@@ -508,14 +508,14 @@ def _render_bundle_figures(st: ModuleType, key_prefix: str) -> ExportOptions:
     return ExportOptions(
         include_png=include_png,
         include_tiff=include_tiff,
-        print_width_mm=width_mm,
-        print_dpi=int(dpi),
+        width_mm=width_mm,
+        dpi=int(dpi),
         include_svg=include_svg,
         include_pdf=include_pdf,
         include_html=include_html,
         html_self_contained=html_self_contained,
         png_scale=int(png_scale),
-        compact_pngs=compact_pngs,
+        compact_png=compact_png,
     )
 
 
@@ -806,6 +806,14 @@ def bundle_figure_settings(
             if key in viz_settings
         }
     )
+    if original_screen.is_shown():
+        # The app put the open screen on its original image; the bundle does so
+        # for the answer screens and draws the others' words.
+        bulk_settings.update(
+            show_stimulus_image=False,
+            show_text=True,
+            original_image_screens=sorted(original_screen.ANSWER_SCREENS),
+        )
     # The export may include an uploaded page while another screen is open.
     if replacement := uploaded_stimulus():
         target, uri = replacement
@@ -1235,10 +1243,10 @@ def _render_bundle_preview(
         if isinstance(contents, str):
             preview.error(contents)
         else:
-            if options.print_width_mm and options.raster_formats():
-                sizing = f"{options.print_width_mm:g} mm wide"
+            if options.width_mm and options.raster_formats():
+                sizing = f"{options.width_mm:g} mm wide"
                 if options.include_png or options.include_tiff:
-                    sizing += f" · {options.print_dpi} dpi for raster figures"
+                    sizing += f" · {options.dpi} dpi for raster figures"
                 preview.caption(sizing)
             for note in contents.notes:
                 preview.caption(note)
@@ -1248,6 +1256,9 @@ def _render_bundle_preview(
 #: What the bundle draws or does that its code leaves out: how the note names
 #: it, and whether these settings have it.
 _CODE_LEFT_OUT: dict[str, Callable[[Mapping[str, Any]], object]] = {
+    "the original image of the answer screens": lambda s: s.get(
+        "original_image_screens"
+    ),
     "the drift correction": lambda s: s.get("align_algorithm", "Off") != "Off",
     "the preprocessing": lambda s: (s.get("preprocessing") or {}).get("enabled"),
     "the uploaded stimulus image": lambda s: (
@@ -1362,7 +1373,7 @@ def _bundle_code_state(spec: BundleSpec, whole: ExportPool) -> ViewRequest:
         "show_raw_gaze": bool(given.get("show_raw_gaze")) and not whole.raw_gaze.empty,
     }
     if given.get("show_stimulus_image") and "stimulus_image_opacity" in given:
-        settings["background_image_opacity"] = given["stimulus_image_opacity"]
+        settings["stimulus_image_opacity"] = given["stimulus_image_opacity"]
     return ViewRequest(
         settings=settings,
         canvas=(int(spec.canvas_width), int(spec.canvas_height)),

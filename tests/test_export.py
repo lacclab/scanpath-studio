@@ -72,21 +72,21 @@ def minimal_fixations():
 @pytest.fixture
 def base_settings():
     return dict(
-        show_words=True,
-        show_word_labels=False,
+        show_word_boxes=True,
+        show_text=False,
         show_fixations=True,
-        show_order=False,
+        show_fixation_index=False,
         show_saccades=True,
         show_heatmap=False,
         color_by="duration_ms",
         heatmap_metric=None,
         marker_size_range=(8, 24),
-        order_font_size=10,
-        order_font_color="#111111",
+        fixation_index_font_size=10,
+        fixation_index_font_color="#111111",
         show_fixation_colorbar=False,
         show_heatmap_colorbar=False,
         fixation_color_range=None,
-        heatmap_range=None,
+        heatmap_color_range=None,
         fixation_colorscale="Blues",
         heatmap_colorscale="Oranges",
     )
@@ -510,8 +510,8 @@ class TestExportComputesNoMeasures:
         # The imported values, not the fixations' 200 / 250 ms…
         assert measures["total_fixation_duration_ms"].tolist() == [1.0, 2.0]
         # …and no measure the dataset did not bring.
-        assert "first_fixation_ms" not in measures.columns
-        assert "skip_flag" not in measures.columns
+        assert "first_fixation_duration_ms" not in measures.columns
+        assert "first_pass_skip_flag" not in measures.columns
         assert "- total_fixation_duration_ms" in archive.read("README.md").decode()
 
 
@@ -2624,3 +2624,43 @@ def test_a_bundle_marks_only_the_reading_the_items_are_in(
     marked = {where for where, view in saved.items() if view["selected_fixations"]}
     assert len(saved) == len(minimal_combos) > len(marked) == 1
     assert drawn == marked
+
+
+def test_a_bundle_draws_the_answer_screens_on_their_original_image(base_settings):
+    from scanpath_studio.api import load_sample_data
+
+    trial = "l57_288_1_2_6_Adv"
+    words, fixations = (
+        frame[frame["trial_id"].eq(trial)]
+        for frame in load_sample_data(names="canonical")
+    )
+    content, progress = bulk_export(
+        ExportRequest(
+            words[["participant_id", "trial_id"]].drop_duplicates(),
+            words,
+            fixations,
+            canvas_width=2560,
+            canvas_height=1440,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings=base_settings
+            | {
+                "show_stimulus_image": False,
+                "show_text": True,
+                "original_image_screens": ["Answers", "QA"],
+            },
+        ),
+        ExportOptions(include_png=False, include_svg=False, include_html=True),
+    )
+    assert progress.errors == []
+    with zipfile.ZipFile(io.BytesIO(content)) as bundle:
+        on_image = {
+            name: b'"images":[' in page
+            for name in bundle.namelist()
+            if name.endswith(".html") and (page := bundle.read(name))
+        }
+    assert len(on_image) == 6
+    assert sum(on_image.values()) == 2
+    assert all(v == ("Answers" in k or "QA" in k) for k, v in on_image.items())

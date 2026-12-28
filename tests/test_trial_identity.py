@@ -202,7 +202,7 @@ class TestOnTheBundledDemo:
             harmonize_frames,
             load_sample_data,
             normalize,
-            propose_fix_schema,
+            propose_fixation_schema,
             propose_word_schema,
         )
 
@@ -211,15 +211,15 @@ class TestOnTheBundledDemo:
             raw_words = raw_words[raw_words["part"].eq("Paragraph")]
             raw_fixations = raw_fixations[raw_fixations["part"].eq("Paragraph")]
         word_schema = propose_word_schema(raw_words)
-        fix_schema = propose_fix_schema(raw_fixations)
+        fixation_schema = propose_fixation_schema(raw_fixations)
         if paragraphs_only:
-            for schema in (word_schema, fix_schema):
+            for schema in (word_schema, fixation_schema):
                 schema["screen_id"] = schema["screen_index"] = None
         if trial_columns is not None:
             word_schema["trial"] = list(trial_columns)
-            fix_schema["trial"] = list(trial_columns)
+            fixation_schema["trial"] = list(trial_columns)
         words = normalize(TableKind.WORDS, raw_words, word_schema).frame
-        fixations = normalize(TableKind.FIXATIONS, raw_fixations, fix_schema).frame
+        fixations = normalize(TableKind.FIXATIONS, raw_fixations, fixation_schema).frame
         return harmonize_frames(words, fixations)
 
     def test_the_correct_mapping_is_clean(self):
@@ -278,7 +278,7 @@ def test_data_inspection_reports_the_verdict():
     assert any("Trial identity" in part for part in parts), parts
     assert sum("current mapping" in c.value for c in at.caption) == 1
     assert any(
-        "Checked 124 screens across 24 trials. No signs of merged readings were found"
+        "Checked 216 screens across 36 trials. No signs of merged readings were found"
         in s.value
         for s in at.success
     )
@@ -385,7 +385,7 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
         harmonize_frames,
         load_sample_data,
         normalize,
-        propose_fix_schema,
+        propose_fixation_schema,
         propose_word_schema,
     )
     from tests.conftest import APP_SCRIPT, pin_data_view
@@ -401,13 +401,13 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
             for frame in (raw_words, raw_fixations)
         )
     word_schema = propose_word_schema(raw_words)
-    fix_schema = propose_fix_schema(raw_fixations)
+    fixation_schema = propose_fixation_schema(raw_fixations)
     if trial_columns is not None:
         word_schema["trial"] = list(trial_columns)
-        fix_schema["trial"] = list(trial_columns)
+        fixation_schema["trial"] = list(trial_columns)
     words, fixations = harmonize_frames(
         normalize(TableKind.WORDS, raw_words, word_schema).frame,
-        normalize(TableKind.FIXATIONS, raw_fixations, fix_schema).frame,
+        normalize(TableKind.FIXATIONS, raw_fixations, fixation_schema).frame,
     )
     if words_trials_shifted:
         words = words.assign(trial_id=words["trial_id"].astype(str) + "_elsewhere")
@@ -417,7 +417,7 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
             "words": words,
             "fixations": fixations,
             "raw_gaze": pd.DataFrame(),
-            "schemas": {"words": word_schema, "fixations": fix_schema},
+            "schemas": {"words": word_schema, "fixations": fixation_schema},
             "filter_fields": [],
             "composite_trial_columns": list(trial_columns or []),
         }

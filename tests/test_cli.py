@@ -183,9 +183,9 @@ def test_render_forwards_saccade_color_by_type(tmp_path, monkeypatch):
         ]
     )
     assert captured["saccade_color_mode"] == "By type"
-    assert captured["saccade_class_colors"]["regression"] == "#000000"
+    assert captured["saccade_type_colors"]["regression"] == "#000000"
     # Untouched classes keep their default palette colour.
-    assert captured["saccade_class_colors"]["forward"] != "#000000"
+    assert captured["saccade_type_colors"]["forward"] != "#000000"
 
 
 def test_render_forwards_heatmap_norm(tmp_path, monkeypatch):
@@ -419,7 +419,7 @@ def test_render_animate_forwards_every_option_the_replay_takes(tmp_path, monkeyp
     assert set(captured) - {"palette"} <= set(api.figure_options("animation")) | {
         "playback_speed",
         "autoplay",
-        "fix_index_range",
+        "fixation_index_range",
         "illustration_label",
         "canvas_size",
         "base_font_size",
@@ -635,10 +635,10 @@ def test_render_multipart_manifest_lists_and_renders_all_screens(tmp_path, capsy
         str(words_path),
         "--fixations",
         str(fixations_path),
-        "--trial-parts-manifest",
+        "--trial-screens-manifest",
         str(manifest_path),
     ]
-    cli.main([*common, "--list-parts"])
+    cli.main([*common, "--list-screens"])
     assert "intro" in capsys.readouterr().out
 
     output = tmp_path / "parent.html"
@@ -1187,7 +1187,7 @@ def test_render_refuses_c_s_dataset_flags_it_cannot_use(tmp_path):
     with pytest.raises(SystemExit, match="maps a table"):
         cli.main(
             _compare_with_c(
-                "--compare-words-c", words_c, "--compare-fix-schema-c", "{}"
+                "--compare-words-c", words_c, "--compare-fixation-schema-c", "{}"
             )
         )
 
@@ -1323,10 +1323,10 @@ def test_an_explicit_flag_wins_over_the_illustration_preset(tmp_path, monkeypatc
         ],
     )
     assert captured["color_by"] == "line"
-    assert captured["show_word_labels"] is False
+    assert captured["show_text"] is False
     assert captured["saccade_color_mode"] == "By type"
     # What the command didn't state still comes from the preset.
-    assert captured["show_words"] is False
+    assert captured["show_word_boxes"] is False
     assert captured["saccade_render_mode"] == "Arc"
 
 
@@ -1335,8 +1335,8 @@ def test_the_illustration_preset_alone_is_unchanged(tmp_path, monkeypatch):
 
     captured = _captured_static(tmp_path, monkeypatch, ["--illustration"])
     assert captured["color_by"] == UNIFORM_COLOR_FIELD
-    assert captured["show_word_labels"] is True
-    assert captured["show_words"] is False
+    assert captured["show_text"] is True
+    assert captured["show_word_boxes"] is False
     assert captured["saccade_color_mode"] == "One color"
 
 
@@ -1557,20 +1557,22 @@ def _captured_static(tmp_path, monkeypatch, argv):
 def test_render_forwards_the_fixation_index_window(tmp_path, monkeypatch):
     """The fixation-index window has a `render` flag, so the CLI draws the
     same window the Python form does, not the whole trial."""
-    captured = _captured_static(tmp_path, monkeypatch, ["--fix-index-range", "3:9"])
-    assert captured["fix_index_range"] == (3, 9)
+    captured = _captured_static(
+        tmp_path, monkeypatch, ["--fixation-index-range", "3:9"]
+    )
+    assert captured["fixation_index_range"] == (3, 9)
 
 
 def test_the_replay_takes_the_fixation_index_window_too(tmp_path, monkeypatch):
     captured = _captured_static(
-        tmp_path, monkeypatch, ["--animate", "--fix-index-range", "2:5"]
+        tmp_path, monkeypatch, ["--animate", "--fixation-index-range", "2:5"]
     )
-    assert captured["fix_index_range"] == (2, 5)
+    assert captured["fixation_index_range"] == (2, 5)
 
 
 def test_a_comparison_takes_the_fixation_index_window_too(tmp_path, monkeypatch):
-    """The compare branch passes `fix_index_range` to `compare_scanpaths`, so
-    `--compare-participant … --fix-index-range 1:10` does not draw both whole trials."""
+    """The compare branch passes `fixation_index_range` to `compare_scanpaths`, so
+    `--compare-participant … --fixation-index-range 1:10` does not draw both whole trials."""
     from scanpath_studio import api
 
     captured = {}
@@ -1594,30 +1596,30 @@ def test_a_comparison_takes_the_fixation_index_window_too(tmp_path, monkeypatch)
             _SAMPLE_PARTICIPANT,
             "--compare-trial",
             _SAMPLE_TRIAL_B,
-            "--fix-index-range",
+            "--fixation-index-range",
             "1:10",
             "-o",
             str(out),
         ]
     )
-    assert captured["fix_index_range"] == (1, 10)
+    assert captured["fixation_index_range"] == (1, 10)
     assert out.exists()
 
 
 @pytest.mark.parametrize("bad", ["3", "0:9", "9:3", "a:b"])
 def test_a_malformed_fixation_index_window_is_refused(tmp_path, monkeypatch, bad):
     with pytest.raises(SystemExit):
-        _captured_static(tmp_path, monkeypatch, ["--fix-index-range", bad])
+        _captured_static(tmp_path, monkeypatch, ["--fixation-index-range", bad])
 
 
 def test_render_forwards_the_critical_span_pair(tmp_path, monkeypatch):
     captured = _captured_static(
         tmp_path,
         monkeypatch,
-        ["--highlight-column", "is_critical", "--critical-span-style", "mark-border"],
+        ["--highlight-column", "is_critical", "--highlight-style", "mark-border"],
     )
     assert captured["highlight_column"] == "is_critical"
-    assert captured["critical_span_style"] == "Mark border"
+    assert captured["highlight_style"] == "Mark border"
 
 
 def test_an_empty_highlight_column_means_highlight_nothing(tmp_path, monkeypatch):
@@ -1731,8 +1733,8 @@ def test_render_maps_unrecognised_columns_with_the_schema_flags(tmp_path):
         "top": "t",
         "bottom": "b",
     }
-    fix_schema_path = tmp_path / "fix_schema.json"
-    fix_schema_path.write_text(
+    fixation_schema_path = tmp_path / "fixation_schema.json"
+    fixation_schema_path.write_text(
         json.dumps(
             {
                 "participant": "participant_id",
@@ -1754,8 +1756,8 @@ def test_render_maps_unrecognised_columns_with_the_schema_flags(tmp_path):
             str(fix_path),
             "--word-schema",
             json.dumps(word_schema),
-            "--fix-schema",
-            str(fix_schema_path),
+            "--fixation-schema",
+            str(fixation_schema_path),
             "-o",
             str(out),
         ]
@@ -2049,12 +2051,12 @@ def test_streamlit_flags_and_script_paths_still_launch_the_app(monkeypatch):
 
 
 def test_the_sample_help_names_the_readers_it_ships(capsys):
-    """The demo is two participants, every one with fixations."""
+    """The demo is four participants, every one with fixations."""
     with pytest.raises(SystemExit):
         cli.main(["render", "--help"])
     out = " ".join(capsys.readouterr().out.split())
     assert "3-participant" not in out and "3 readers" not in out
-    assert "2 participants, 12 trials each" in out
+    assert "36 trials by 4 participants" in out
 
 
 # ---------------------------------------------------------------------------
@@ -2318,7 +2320,7 @@ def test_check_counts_every_demo_sample_and_reports_recorded_position_gaps(capsy
     cli.main(["check", "--sample"])
     report = capsys.readouterr().out
     assert "[note] Raw-gaze samples" in report
-    assert "19,043 of 640,441 rows in 18 trials" in report
+    assert "32,759 of 1,286,082 rows in 30 trials" in report
 
 
 def test_check_needs_an_input():
@@ -2328,14 +2330,14 @@ def test_check_needs_an_input():
         cli.main(["check", "--sample", "--words", "w.csv"])
 
 
-def test_style_spec_reads_a_box_color():
+def test_style_spec_reads_a_word_box_color():
     from scanpath_studio.cli import _parse_style_spec
 
-    assert _parse_style_spec(["box_color=#abcdef"], "--style-a") == {
-        "box_color": "#abcdef"
+    assert _parse_style_spec(["word_box_color=#abcdef"], "--style-a") == {
+        "word_box_color": "#abcdef"
     }
     with pytest.raises(SystemExit):
-        _parse_style_spec(["box_color=red"], "--style-a")
+        _parse_style_spec(["word_box_color=red"], "--style-a")
 
 
 def test_version_command_names_the_build_and_install(capsys):

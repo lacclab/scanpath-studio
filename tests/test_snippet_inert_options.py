@@ -32,13 +32,13 @@ def test_a_hand_tuned_figure_has_no_option_that_does_nothing():
         "fixation_color": "#0072B2",
         "saccade_color": "#CC79A7",
         "highlight_column": None,
-        "critical_span_style": "None",
+        "highlight_style": "None",
     }
     code = _code(**figure)
     for inert in (
-        "critical_span_style",
+        "highlight_style",
         "highlight_text_color",
-        "saccade_class_colors",
+        "saccade_type_colors",
         "heatmap_colorscale",
         "fixation_colorscale",
     ):
@@ -48,24 +48,24 @@ def test_a_hand_tuned_figure_has_no_option_that_does_nothing():
 
 
 def test_no_marking_is_written_as_none():
-    code = _code(critical_span_style="None", highlight_column="is_in_aspan")
-    assert "critical_span_style=None," in code.python
+    code = _code(highlight_style="None", highlight_column="is_in_aspan")
+    assert "highlight_style=None," in code.python
     assert "'None'" not in code.python
-    assert "--critical-span-style none" in code.cli
+    assert "--highlight-style none" in code.cli
 
 
 def test_styling_of_a_layer_that_is_off_is_left_out_and_kept_when_on():
-    off = _code(heatmap_colorscale="Greens", order_font_size=20)
+    off = _code(heatmap_colorscale="Greens", fixation_index_font_size=20)
     assert "heatmap_colorscale" not in off.python
-    assert "order_font_size" not in off.python
+    assert "fixation_index_font_size" not in off.python
     on = _code(
         show_heatmap=True,
-        show_order=True,
+        show_fixation_index=True,
         heatmap_colorscale="Greens",
-        order_font_size=20,
+        fixation_index_font_size=20,
     )
     assert "heatmap_colorscale='Greens'" in on.python
-    assert "order_font_size=20" in on.python
+    assert "fixation_index_font_size=20" in on.python
     assert "--heatmap-colorscale Greens" in on.cli
 
 
@@ -85,10 +85,10 @@ def test_show_every_option_keeps_accepted_comparison_settings():
             compare=cs.Comparison(b=cs.ComparedReading(participant="b", trial="t")),
             settings={
                 **api.figure_options(kind),
-                "show_order": True,
-                "order_font_color": "#ae2345",
+                "show_fixation_index": True,
+                "fixation_index_font_color": "#ae2345",
             },
         )
         full = cs.reproduction_code(DEMO, state, explicit=True)
-        assert "order_font_color='#ae2345'" in full.python
-        assert "--order-font-color '#ae2345'" in full.cli
+        assert "fixation_index_font_color='#ae2345'" in full.python
+        assert "--fixation-index-font-color '#ae2345'" in full.cli

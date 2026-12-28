@@ -260,14 +260,14 @@ class TestTheBundledDemoOffersOne:
     @staticmethod
     def _demo_frames():
         from scanpath_studio.dataio import data as sps_data
-        from tests.conftest import infer_fix_schema, infer_word_schema
+        from tests.conftest import infer_fixation_schema, infer_word_schema
 
         raw = sps_data.load_sample_data()
         words = sps_data.normalize(
             TableKind.WORDS, raw[0], infer_word_schema(raw[0])
         ).frame
         fixations = sps_data.normalize(
-            TableKind.FIXATIONS, raw[1], infer_fix_schema(raw[1])
+            TableKind.FIXATIONS, raw[1], infer_fixation_schema(raw[1])
         ).frame
         return sps_data.harmonize_frames(words, fixations)
 

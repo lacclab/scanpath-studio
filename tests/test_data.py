@@ -16,12 +16,12 @@ from scanpath_studio.dataio.data import (
     frame_fingerprint,
     normalize,
     pick_column,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
     trial_id_series,
     trial_mapping_columns,
-    validate_fix_schema,
+    validate_fixation_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
 )
@@ -396,11 +396,11 @@ def test_the_start_of_something_else_is_not_a_fixation_start_time(columns, propo
     """Every fixation of a trial shares its start, so the replay would show
     them all at once; a saccade's start is near the fixation's end."""
     frame = pd.DataFrame({"x": [1.0], "y": [2.0], **{c: [5] for c in columns}})
-    assert propose_fix_schema(frame)["timestamp"] == proposed
+    assert propose_fixation_schema(frame)["timestamp"] == proposed
 
 
 class TestProposeFixSchemaMatching:
-    """propose_fix_schema resolves EyeGenBench's harmonized column names.
+    """propose_fixation_schema resolves EyeGenBench's harmonized column names.
 
     The Fixation ID and Word ID candidates list `fix_index` / `ia_index`, and
     the Participant ID candidates list `unique_participant_id`, so
@@ -420,7 +420,7 @@ class TestProposeFixSchemaMatching:
                 "ia_index": [0, 1],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         assert schema["participant"] == "unique_participant_id"
         assert schema["fixation_id"] == "fix_index"
         assert schema["word_id"] == "ia_index"
@@ -440,7 +440,7 @@ class TestProposeFixSchemaMatching:
                 "y": [30.0, 30.0],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         assert schema["participant"] == "unique_participant_id"
 
 
@@ -517,8 +517,8 @@ class TestAutoDetectedWordSchema:
 
 
 class TestAutoDetectedFixSchema:
-    """The fixations mapping `propose_fix_schema` detects, as
-    `validate_fix_schema` judges it."""
+    """The fixations mapping `propose_fixation_schema` detects, as
+    `validate_fixation_schema` judges it."""
 
     def test_a_complete_table_maps_every_required_field(self):
         df = pd.DataFrame(
@@ -530,8 +530,8 @@ class TestAutoDetectedFixSchema:
                 "CURRENT_FIX_DURATION": [250],
             }
         )
-        schema = propose_fix_schema(df)
-        assert not validate_fix_schema(schema)
+        schema = propose_fixation_schema(df)
+        assert not validate_fixation_schema(schema)
         assert schema["participant"] == "participant_id"
         assert schema["x"] == "CURRENT_FIX_X"
         assert schema["y"] == "CURRENT_FIX_Y"
@@ -539,7 +539,7 @@ class TestAutoDetectedFixSchema:
 
     def test_missing_required_fields_are_reported(self):
         df = pd.DataFrame({"col1": [1]})
-        assert validate_fix_schema(propose_fix_schema(df))
+        assert validate_fixation_schema(propose_fixation_schema(df))
 
 
 class TestAutoDetectedRawGazeSchema:
@@ -661,7 +661,7 @@ class TestNormalizeWords:
         assert result.iloc[0]["sentence_id"] == 7
         assert bool(result.iloc[0]["right_to_left"])
         assert result.iloc[0]["second_pass_duration_ms"] == 321
-        assert result.iloc[0]["number_of_regressions_in"] == 4
+        assert result.iloc[0]["regression_in_count"] == 4
 
 
 class TestNormalizeFixations:
@@ -1012,14 +1012,14 @@ class TestTextWordIds:
             }
         )
 
-    def _load(self, words, fixations, **fix_schema):
+    def _load(self, words, fixations, **fixation_schema):
         from scanpath_studio import api
 
         return api.load_scanpath_data(
             words,
             fixations,
             word_schema=self.WORD_SCHEMA,
-            fix_schema={**self.FIX_SCHEMA, **fix_schema},
+            fixation_schema={**self.FIX_SCHEMA, **fixation_schema},
             names="canonical",
         )
 
@@ -1150,11 +1150,11 @@ class TestTextWordIds:
         said = _load_error_message(exc)
         assert "`" not in said
         assert "the Word IDs are text (e.g. 'w1', 'w2')" in said
-        assert "--fix-schema" in said
+        assert "--fixation-schema" in said
         # Scanpath B's tables name B's own flag.
         said_b = _load_error_message(exc, schema_flags=_COMPARE_SCHEMA_FLAGS)
-        assert "--compare-fix-schema" in said_b
-        assert " --fix-schema" not in said_b
+        assert "--compare-fixation-schema" in said_b
+        assert " --fixation-schema" not in said_b
 
     def test_snapping_skips_a_box_with_no_id(self):
         """Looking boxes up by id through `Series.map` matches a NaN key to a
@@ -1360,7 +1360,7 @@ class TestZeroPaddedIds:
         header = data_module.read_table_columns(path)
         plan = data_module.plan_table_read(
             header,
-            propose_fix_schema(pd.DataFrame(columns=header)),
+            propose_fixation_schema(pd.DataFrame(columns=header)),
             data_module.FIX_OPTIONAL_FIELDS,
         )
         frame = data_module.read_table(path, plan=plan)
@@ -1750,7 +1750,7 @@ class TestMappedTextIdWins:
             words=self._words(),
             fixations=self._fixations(),
             word_schema=self.WORD_SCHEMA,
-            fix_schema=self.FIX_SCHEMA,
+            fixation_schema=self.FIX_SCHEMA,
             names="canonical",
         )
         assert words["text_id"].tolist() == ["passage-1"]
@@ -1888,13 +1888,13 @@ class TestComputeWordMetrics:
     def test_compute_word_metrics_basic(
         self, normalized_words_df, normalized_fixations_df
     ):
-        normalized_words_df["first_fixation_ms"] = [200, 250, 180]
+        normalized_words_df["first_fixation_duration_ms"] = [200, 250, 180]
         normalized_words_df["n_fixations"] = [1, 2, 1]
         result = compute_word_metrics(normalized_words_df, normalized_fixations_df)
         assert "participant_id" in result.columns
         assert "trial_id" in result.columns
         assert "word_id" in result.columns
-        assert "first_fixation_ms" in result.columns
+        assert "first_fixation_duration_ms" in result.columns
 
 
 class TestCoerceFlag:
@@ -2221,7 +2221,7 @@ class TestNormColDropsTrailingUnits:
 
 
 class TestVendorExportsAreAutoDetected:
-    """`propose_fix_schema` / `propose_raw_gaze_schema` find the fields in each
+    """`propose_fixation_schema` / `propose_raw_gaze_schema` find the fields in each
     vendor's export without the manual mapping step."""
 
     def test_tobii_pro_lab_fixation_export(self):
@@ -2240,7 +2240,7 @@ class TestVendorExportsAreAutoDetected:
                 "Gaze point Y [DACS px]": [300.0, 301.2],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         assert schema["participant"] == "Participant name"
         assert schema["trial"] == "Presented Stimulus name"
         assert schema["text_id"] == "Presented Stimulus name"
@@ -2263,7 +2263,7 @@ class TestVendorExportsAreAutoDetected:
                 "PosY": [300.1, 302.6],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         assert schema["participant"] == "SubjectName"
         assert schema["fixation_id"] == "CountInTrial"
         assert schema["timestamp"] == "StartTime"
@@ -2272,7 +2272,7 @@ class TestVendorExportsAreAutoDetected:
     def test_a_bare_length_elsewhere_is_not_a_duration(self):
         # A word's length, say, in a fixation table that isn't OGAMA's.
         df = pd.DataFrame({"trial_id": [1], "x": [10.0], "y": [20.0], "Length": [5]})
-        assert propose_fix_schema(df)["duration"] is None
+        assert propose_fixation_schema(df)["duration"] is None
 
     def test_tobii_studio_legacy_export(self):
         df = pd.DataFrame(
@@ -2287,7 +2287,7 @@ class TestVendorExportsAreAutoDetected:
                 "FixationPointY (MCSpx)": [300, 301],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         assert schema["participant"] == "ParticipantName"
         assert schema["trial"] == "MediaName"
         assert schema["x"] == "FixationPointX (MCSpx)"
@@ -2310,7 +2310,7 @@ class TestVendorExportsAreAutoDetected:
                 "Dispersion [px]": [12.0, 9.5],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         assert schema["participant"] == "Participant"
         assert schema["trial"] == "Trial Number"
         assert schema["text_id"] == "Stimulus"
@@ -2427,7 +2427,7 @@ class TestVendorExportsAreAutoDetected:
                 "fixation y [px]": [300.0, 301.2],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         assert schema["participant"] == "recording id"
         assert schema["fixation_id"] == "fixation id"
         assert schema["x"] == "fixation x [px]"
@@ -2446,7 +2446,7 @@ class TestVendorExportsAreAutoDetected:
                 "dispersion": [0.5, 0.4],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         assert schema["x"] == "norm_pos_x"
         assert schema["y"] == "norm_pos_y"
         assert schema["duration"] == "duration"
@@ -2456,13 +2456,13 @@ class TestVendorExportsAreAutoDetected:
         # Codes count as events only in a column named for them: a numbered
         # Category is as likely a condition.
         df = pd.DataFrame({"duration": [200, 30], "x": [1, 2], "y": [1, 2]})
-        assert propose_fix_schema(df.assign(Category=[0, 1]))["event_type"] is None
+        assert propose_fixation_schema(df.assign(Category=[0, 1]))["event_type"] is None
         assert (
-            propose_fix_schema(df.assign(EyeMovementType=[0, 1]))["event_type"]
+            propose_fixation_schema(df.assign(EyeMovementType=[0, 1]))["event_type"]
             == "EyeMovementType"
         )
         assert (
-            propose_fix_schema(df.assign(Category=["Fixation", "Saccade"]))[
+            propose_fixation_schema(df.assign(Category=["Fixation", "Saccade"]))[
                 "event_type"
             ]
             == "Category"
@@ -2555,11 +2555,13 @@ class TestVendorExportsAreAutoDetected:
                 "FPOGV": [1, 1],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         # USER holds the experiment's user-data markers, not a participant.
         assert schema["participant"] is None
         assert (
-            propose_fix_schema(df.rename(columns={"USER": "user_id"}))["participant"]
+            propose_fixation_schema(df.rename(columns={"USER": "user_id"}))[
+                "participant"
+            ]
             == "user_id"
         )
         assert schema["trial"] == "MEDIA_NAME"
@@ -2595,7 +2597,7 @@ class TestVendorExportsAreAutoDetected:
                 "Fixation Duration [ms]": [210],
             }
         )
-        schema = propose_fix_schema(df)
+        schema = propose_fixation_schema(df)
         assert schema["x"] == "CURRENT_FIX_X"
         assert schema["duration"] == "CURRENT_FIX_DURATION"
 
@@ -2634,7 +2636,7 @@ class TestVendorUnitsAreRead:
                 "FPOGD": [0.248, 0.221],
             }
         )
-        schema = propose_fix_schema(raw)
+        schema = propose_fixation_schema(raw)
         with pytest.warns(UserWarning, match="fractions of the screen"):
             fixations = normalize(TableKind.FIXATIONS, raw, schema).frame
         assert fixations["duration_ms"].tolist() == pytest.approx([248.0, 221.0])
@@ -2858,7 +2860,7 @@ class TestScreenFractions:
     @pytest.mark.parametrize("size", [[0, 900], "wide", [1600], 1600])
     def test_an_unreadable_size_blocks_the_mapping(self, size):
         schema = {"trial": "trial", "x": "x", "y": "y", "screen_size": size}
-        blockers = data_module.validate_fix_schema(schema)
+        blockers = data_module.validate_fixation_schema(schema)
         assert any("screen_size" in b for b in blockers)
 
     def test_a_size_for_word_boxes_blocks_the_mapping(self):

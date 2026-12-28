@@ -137,7 +137,7 @@ from scanpath_studio.figures.export import (
     figure_text_style,
     html_plotlyjs,
     pattern_fields,
-    print_width_px,
+    print_scale,
     reading_label,
     render_pattern,
     render_static_figure_bytes,
@@ -240,6 +240,7 @@ from scanpath_studio.shared.session_keys import (
     EXPORT_FIGURE_WIDTH_UNIT,
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
+    ORIGINAL_SCREEN_SHOWN,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_STATE_KEYS,
     SINGLE_ANIMATE,
@@ -248,6 +249,7 @@ from scanpath_studio.shared.session_keys import (
     SINGLE_COMPARE_STIMULUS,
     SINGLE_COMPARE_TOGGLE,
     SINGLE_EYE,
+    SINGLE_SCREEN_ID,
     SINGLE_SHOW_CHIPS,
     SINGLE_TRIAL_ID,
     TRIAL_SUMMARY_FIELDS,
@@ -396,7 +398,7 @@ from ..dataio.annotation_highlights import with_annotated_rows, without_idle_rul
 from ..dataio.annotations import store_for_prefix
 from ..dataio.data import trial_filter_conflict_note
 from ..dataio.item_annotations import own_columns
-from . import export_ui
+from . import export_ui, original_screen
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -430,6 +432,13 @@ def _step_screen(key_prefix: str, options: tuple[str, ...], delta: int) -> None:
     current = str(st.session_state.get(id_key, options[0]))
     position = options.index(current) if current in options else 0
     st.session_state[id_key] = options[max(0, min(len(options) - 1, position + delta))]
+    _screen_moved(key_prefix)
+
+
+def _screen_moved(key_prefix: str) -> None:
+    """Fit the stimulus to the screen the main scanpath is on now."""
+    if key_prefix == "single":
+        original_screen.settle(st.session_state.get(SINGLE_SCREEN_ID))
 
 
 def _demo_opening_screen(key_prefix: str) -> str | None:
@@ -484,12 +493,17 @@ def _render_screen_navigator(
         # A linked B still waiting for its dataset keeps the screen it names.
         if id_key != SINGLE_COMPARE_SCREEN_ID or not _compared_reading_waits():
             st.session_state.pop(id_key, None)
+        _screen_moved(key_prefix)
         return None
     options = tuple(catalog[SCREEN_ID].astype(str))
     current = st.session_state.get(id_key)
     if current not in options:
         opening = _demo_opening_screen(key_prefix)
         st.session_state[id_key] = opening if opening in options else options[0]
+        _screen_moved(key_prefix)
+    elif st.session_state.get(ORIGINAL_SCREEN_SHOWN):
+        # Another dataset can have a screen of the same name.
+        _screen_moved(key_prefix)
     labels = {
         str(
             row.screen_id
@@ -527,6 +541,7 @@ def _render_screen_navigator(
         options=options,
         vocabulary=tuple(labels.items()),
         key=id_key,
+        on_change=partial(_screen_moved, key_prefix),
         format_func=labels.__getitem__,
         help="Which screen of this trial to draw. The trial stays selected.",
     )
@@ -1634,7 +1649,7 @@ def _png_scale(figure_width: int) -> float:
     size = _print_size_setting()
     if not size["width"]:
         return PNG_EXPORT_SCALE
-    return print_width_px(size["width"], size["unit"], size["dpi"]) / figure_width
+    return print_scale(figure_width, size["width"], size["unit"], size["dpi"])
 
 
 def _render_print_size(fig_width: int, fig_height: int) -> None:
@@ -2266,7 +2281,7 @@ def _publish_snippet_state(
     compare: Comparison | None,
     declared_font_family: str | None = None,
     full_fix_range: tuple[int, int] | None = None,
-    fix_index_range_b: tuple[int, int] | None = None,
+    fixation_index_range_b: tuple[int, int] | None = None,
     own_pages: dict[str, Any] | None = None,
 ) -> None:
     """Park the state the Share subtab's code snippet is written from.
@@ -2280,14 +2295,14 @@ def _publish_snippet_state(
     ``full_fix_range`` is the trial's own ``(first, last)`` fixation index, and
     is what tells the fixation-index window apart from *no window*: the slider
     defaults to the whole trial the instant there are two fixations, so without
-    it an untouched figure would publish ``fix_index_range=(1, 154)`` and both
+    it an untouched figure would publish ``fixation_index_range=(1, 154)`` and both
     code forms would write a window nobody had chosen.
 
     ``own_pages`` is each reading's own stimulus page by image slot, so
     a page drawn unmoved is written as ``show_stimulus_image=True``; the
     branches that draw B's page add it (`_amend_snippet_own_pages`).
     """
-    window = viz_settings.get("fix_index_range")
+    window = viz_settings.get("fixation_index_range")
     if window and full_fix_range and tuple(window) == tuple(full_fix_range):
         window = None
     st.session_state[SNIPPET_STATE_KEY] = ViewRequest(
@@ -2302,9 +2317,9 @@ def _publish_snippet_state(
         declared_font_family=declared_font_family,
         title=title,
         caption=caption,
-        fix_index_range=window,
+        fixation_index_range=window,
         eye=st.session_state.get(SINGLE_EYE) if eye_chosen() else None,
-        fix_index_range_b=fix_index_range_b if compare is not None else None,
+        fixation_index_range_b=fixation_index_range_b if compare is not None else None,
         # "Off" is the rail's word for no correction; the API's is None.
         drift_correction=(
             None
@@ -2356,7 +2371,7 @@ def _amend_snippet_settings(settings: FigureSettings) -> None:
 
     The merge is normalized through :func:`snippet_settings_at_api_defaults`
     for the same reason the publish is — the built ``FigureSettings`` carries
-    the *materialized* `fixation_flags` / `saccade_class_colors`, so without it
+    the *materialized* `fixation_flags` / `saccade_type_colors`, so without it
     this step would put straight back what the publish had just normalized away.
     ``UNPUBLISHED_SETTINGS`` is dropped for the mirror-image reason:
     `connector_y` is a builder keyword *and* a ``FigureSettings``
@@ -2446,7 +2461,7 @@ def _amend_snippet_compare_labels(labels: tuple[str, str]) -> None:
 
 #: Build inputs that name an image file the figure embeds (`plots._image_to_data_uri`).
 _IMAGE_PATH_INPUTS = frozenset(
-    {"background_image", "background_image_b", "background_images_extra"}
+    {"stimulus_image", "stimulus_image_b", "stimulus_images_extra"}
 )
 
 
@@ -5822,7 +5837,7 @@ def _current_figure_config(
     )
     compare_styles = [
         {
-            "fix_color": st.session_state.get(f"cmp{idx}_fix_color"),
+            "fixation_color": st.session_state.get(f"cmp{idx}_fixation_color"),
             "saccade_color": st.session_state.get(f"cmp{idx}_saccade_color"),
             "saccade_style": st.session_state.get(f"cmp{idx}_saccade_style", "Solid"),
             "saccade_width": float(
@@ -5834,17 +5849,26 @@ def _current_figure_config(
                     f"cmp{idx}_marker_size_range", DEFAULT_MARKER_SIZE_RANGE
                 )
             ],
-            "hollow": bool(st.session_state.get(f"cmp{idx}_hollow", False)),
-            "opacity": float(st.session_state.get(f"cmp{idx}_opacity", 1.0)),
+            "hollow_fixations": bool(
+                st.session_state.get(f"cmp{idx}_hollow_fixations", False)
+            ),
+            "fixation_opacity": float(
+                st.session_state.get(f"cmp{idx}_fixation_opacity", 1.0)
+            ),
             # The A/B legend label override ("" = the auto label).
             "label_pattern": st.session_state.get(f"cmp{idx}_label_pattern") or "",
             # The word-box outline override ("" = the scanpath's colour).
-            "box_color": st.session_state.get(f"cmp{idx}_box_color") or "",
+            "word_box_color": st.session_state.get(f"cmp{idx}_word_box_color") or "",
             # The word-box fill override ("" = the figure's fill).
-            "box_fill_color": st.session_state.get(f"cmp{idx}_box_fill_color") or "",
+            "word_box_fill_color": st.session_state.get(f"cmp{idx}_word_box_fill_color")
+            or "",
             # The word-box opacities (None = the figure's).
-            "box_line_opacity": st.session_state.get(f"cmp{idx}_box_line_opacity"),
-            "box_fill_opacity": st.session_state.get(f"cmp{idx}_box_fill_opacity"),
+            "word_box_line_opacity": st.session_state.get(
+                f"cmp{idx}_word_box_line_opacity"
+            ),
+            "word_box_fill_opacity": st.session_state.get(
+                f"cmp{idx}_word_box_fill_opacity"
+            ),
             # The raw-gaze colour override ("" = the scanpath's colour).
             "raw_gaze_color": st.session_state.get(f"cmp{idx}_raw_gaze_color") or "",
             # The heatmap colour-scale override ("" = the figure's).
@@ -6702,8 +6726,8 @@ def _title_caption_fields(
     if combo_row is not None and not isinstance(combo_row, dict):
         combo_row = combo_row()
     settings_summary_input = {
-        "show_words": viz_settings.get("show_words", False),
-        "show_word_labels": viz_settings.get("show_labels", True),
+        "show_word_boxes": viz_settings.get("show_word_boxes", False),
+        "show_text": viz_settings.get("show_labels", True),
         "show_fixations": viz_settings.get("show_fix", True),
         "show_saccades": viz_settings.get("show_saccades", True),
         "show_heatmap": viz_settings.get("show_heatmap", False),
@@ -6970,7 +6994,7 @@ _DUAL_UNREAD_STYLE = {
         "fixation_opacity",
         "hollow_fixations",
         "marker_size_range",
-        "order_font_color",
+        "fixation_index_font_color",
         "raw_gaze_color",
         "raw_gaze_color_mode",
         "saccade_color",
@@ -6983,7 +7007,7 @@ _DUAL_UNREAD_STYLE = {
 def _replay_style(style: dict[str, Any] | None) -> dict[str, Any] | None:
     """A per-scanpath comparison style as the co-animation takes it: its look
     only, without the filters (`COMPARE_FILTER_STYLE_KEYS`) `_plan_replay`
-    hands the replay another way, and without `box_color` / `box_fill_color` /
+    hands the replay another way, and without `word_box_color` / `word_box_fill_color` /
     the box opacities / `heatmap_colorscale` — the replay
     draws one set of boxes
     in the figure's colours and no heatmap, so they would only split
@@ -7260,7 +7284,7 @@ def _plan_replay(
         # The duration-size key is layout only — no frame draws it — so it is
         # stamped onto the cached replay in `finished_figure`, and toggling it
         # costs no frame rebuild.
-        duration_size_legend=False,
+        show_duration_size_legend=False,
         # Where the legends sit is layout only too: applied to the finished
         # figure in `finished_figure`, so moving a legend rebuilds no frame.
         legend_layout=None,
@@ -7453,7 +7477,7 @@ def _build_and_render_animation(
         tuple(sorted((str(k), repr(v)) for k, v in (preprocessing or {}).items())),
         title,
         caption,
-        bool(animation_settings.duration_size_legend),
+        bool(animation_settings.show_duration_size_legend),
         # Not in `anim_key` (the frames never read it), so the view keys on it.
         repr(normalize_legend_layout(animation_settings.legend_layout)),
         float(animation_settings.saccade_opacity),
@@ -7976,14 +8000,15 @@ def _render_compare_chip_table(
     Each row is named in its scanpath's colour."""
     style_a, style_b = collect_compare_styles()
     colors = [
-        style_a.get("fix_color") or compare_palette_color(0),
-        style_b.get("fix_color") or compare_palette_color(1),
+        style_a.get("fixation_color") or compare_palette_color(0),
+        style_b.get("fixation_color") or compare_palette_color(1),
     ]
     names = ["A", "B"]
     readings_shown = [a, b]
     for idx, reading in extras:
         colors.append(
-            st.session_state.get(f"cmp{idx}_fix_color") or compare_palette_color(idx)
+            st.session_state.get(f"cmp{idx}_fixation_color")
+            or compare_palette_color(idx)
         )
         names.append(COMPARE_SIDE_LETTERS[idx])
         readings_shown.append(reading)
@@ -8908,7 +8933,10 @@ def _offer_heatmap_range_pin(fig: go.Figure, static_settings: FigureSettings) ->
 
     Under the figure, not above it: a button that comes with the heatmap
     would push the figure down as the heatmap is switched on."""
-    if not static_settings.show_heatmap or static_settings.heatmap_range is not None:
+    if (
+        not static_settings.show_heatmap
+        or static_settings.heatmap_color_range is not None
+    ):
         return
     for trace in fig.data:
         meta = trace.meta if isinstance(trace.meta, dict) else {}
@@ -9530,9 +9558,7 @@ def _word_playback_reason(facts: _ModesFacts) -> str:
         return "This replay has no fixations."
     if ss.get("global_redact_text"):
         return "Text is redacted."
-    if not ss.get("global_show_stimulus", True) or not ss.get(
-        "global_show_word_labels", True
-    ):
+    if not ss.get("global_show_stimulus", True) or not ss.get("global_show_text", True):
         return "Turn on the stimulus and word labels."
     return ""
 
@@ -10934,7 +10960,7 @@ def _render_view_rail(ctx: _ViewContext) -> _RailResult:
                     ),
                 },
                 trial_words,
-                _slice_fix_range(trial_fixations, settings.get("fix_index_range")),
+                _slice_fix_range(trial_fixations, settings.get("fixation_index_range")),
                 selected_participant,
                 selected_trial,
                 combo_row=primary_combo_row,
@@ -11193,7 +11219,7 @@ def _window_fixations(ctx: _ViewContext, viz_settings: dict[str, Any]) -> _FixWi
     # Fixation-index window: the frames that feed the figure / animation
     # are sliced to the chosen range; the full frames still drive the chips,
     # panels and exports. A None range leaves the frames untouched.
-    fix_range = viz_settings.get("fix_index_range")
+    fix_range = viz_settings.get("fixation_index_range")
     # The trial's own ``(first, last)`` fixation index. Computed *above* the
     # slice rather than after it (a) so the untouched slider — which sits at
     # exactly this range — skips the mask entirely, and (b) because the Share
@@ -11293,11 +11319,11 @@ def _illustrated_settings(
             or st.session_state.get("_datasets", {}).get(source, {}).get("authoring")
             for source in source_names
         ),
-        fix_index_range=window.fix_range,
+        fixation_index_range=window.fix_range,
         full_fixation_range=window.full_fix_range,
         # B's own flags and window disclose as A's do.
         fixation_flags_b=figure_settings.get("fixation_flags_b"),
-        fix_index_range_b=cmp.window.window_b if mode.compares else None,
+        fixation_index_range_b=cmp.window.window_b if mode.compares else None,
         full_fixation_range_b=cmp.window.full_b if mode.compares else None,
         extra_filters=[
             (
@@ -11688,7 +11714,7 @@ def _publish_view_snippet(
         caption=_snippet_caption,
         playback_speed=rail.modes.playback_speed,
         full_fix_range=figure.window.full_fix_range,
-        fix_index_range_b=figure.window.snippet_window_b,
+        fixation_index_range_b=figure.window.snippet_window_b,
         own_pages={"": trial.image} if trial.image is not None else None,
         compare=(
             _snippet_compare_target(
@@ -11749,7 +11775,7 @@ def _render_view_anim_info(
             or figure.settings.show_saccades
             or bool(
                 viz_settings.get("highlight_current_word")
-                and figure.settings.show_word_labels
+                and figure.settings.show_text
                 and not figure.settings.redact_text
             )
         )
@@ -11952,7 +11978,7 @@ def _no_spatial_data(ctx: _ViewContext, figure: _FigurePlan) -> bool:
                 else reading.raw_gaze,
             )
         )
-        and not figure.settings.background_image
+        and not figure.settings.stimulus_image
     )
 
 
@@ -12129,7 +12155,7 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
         linkable
         and spatial
         and not ui_mode.is_simple()
-        and figure.settings.show_word_labels
+        and figure.settings.show_text
         and not figure.settings.redact_text
         and (marked := marked_words(reading.words)) is not None
     ):
@@ -12548,22 +12574,22 @@ def _comparison_image_b(
     dataset's.
     """
     none = {
-        "background_image_b": None,
-        "background_image_size_b": None,
-        "background_image_origin_b": None,
+        "stimulus_image_b": None,
+        "stimulus_image_size_b": None,
+        "stimulus_image_origin_b": None,
     }
     layer_on = bool(viz_settings.get("show_stimulus_image")) or (
-        settings.background_image is not None
+        settings.stimulus_image is not None
     )
     if not compare_meta or not layer_on:
         return none
     if viz_settings.get("stimulus_image_upload_uri") and same_page:
-        if settings.background_image is None:
+        if settings.stimulus_image is None:
             return none
         return {
-            "background_image_b": settings.background_image,
-            "background_image_size_b": settings.background_image_size,
-            "background_image_origin_b": settings.background_image_origin,
+            "stimulus_image_b": settings.stimulus_image,
+            "stimulus_image_size_b": settings.stimulus_image_size,
+            "stimulus_image_origin_b": settings.stimulus_image_origin,
         }
     dataset = compare_meta.get("dataset")
     own = _reading_stimulus_image(
@@ -12575,9 +12601,9 @@ def _comparison_image_b(
         return none
     path, size, origin = place_stimulus_image(own, {} if dataset else viz_settings)
     return {
-        "background_image_b": path,
-        "background_image_size_b": size,
-        "background_image_origin_b": origin,
+        "stimulus_image_b": path,
+        "stimulus_image_size_b": size,
+        "stimulus_image_origin_b": origin,
     }
 
 
@@ -12590,7 +12616,7 @@ def _page_under_text_b(
     (``compare_stimulus="b"``): B's own, nudged as `_comparison_image_b`
     nudges it, or none. Never A's, which is a picture of another text; an
     uploaded image is the user's explicit choice and stays, as an explicit
-    ``background_image`` does in `api.compare_scanpaths`."""
+    ``stimulus_image`` does in `api.compare_scanpaths`."""
     if viz_settings.get("stimulus_image_upload_uri"):
         return {}
     image_b = _comparison_image_b(settings, viz_settings, compare_meta, same_page=False)

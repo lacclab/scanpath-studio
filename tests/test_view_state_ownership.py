@@ -174,11 +174,11 @@ def test_setup_correction_can_cover_an_extra_measurement_and_still_reset(state):
 def test_hidden_stimulus_keeps_its_choices_but_renders_neither_layer(state):
     state.update(
         global_show_stimulus=False,
-        global_show_word_labels=True,
+        global_show_text=True,
         global_show_stimulus_image=True,
     )
     config = build_plot_config(
-        ViewRequest(font_family="Arial", settings={"show_word_labels": False}),
+        ViewRequest(font_family="Arial", settings={"show_text": False}),
         state=state,
         viz_settings={"show_stimulus_image": False},
         gaze_points=0,
@@ -188,10 +188,10 @@ def test_hidden_stimulus_keeps_its_choices_but_renders_neither_layer(state):
     )
     settings = config["settings"]
     assert settings["show_stimulus"] is False
-    assert settings["show_word_labels"] and settings["show_stimulus_image"]
+    assert settings["show_text"] and settings["show_stimulus_image"]
     assert settings["font_family"] == "Arial"
     rendered = _saved_options(settings, Mode.STATIC, None)
-    assert not rendered["show_word_labels"] and not rendered["show_stimulus_image"]
+    assert not rendered["show_text"] and not rendered["show_stimulus_image"]
 
 
 def test_design_keeps_the_chosen_layer_only_and_ignores_temporary_editors(state):

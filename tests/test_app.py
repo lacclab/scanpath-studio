@@ -299,22 +299,22 @@ def _assert_full_viz_panel_query(parsed):
     assert parsed["fixation_snap_to_line"] == ["1"]
     assert parsed["fixation_snap_position"] == ["0.25"]
     assert parsed["autoplay"] == ["0"]
-    assert parsed["background_image_opacity"] == ["0.5"]
+    assert parsed["stimulus_image_opacity"] == ["0.5"]
     assert parsed["text_color"] == ["#0a0b0c"]
     assert parsed["highlight_text_color"] == ["#fedcba"]
     assert parsed["color_by"] == ["duration_ms"]
     assert parsed["heatmap_style"] == ["Smoothed"]
     assert parsed["heatmap_norm"] == ["Log"]
     assert parsed["marker_size_range"] == ["10,30"]
-    assert parsed["order_font_size"] == ["18"]
-    assert parsed["order_label_position"] == ["inside"]
+    assert parsed["fixation_index_font_size"] == ["18"]
+    assert parsed["fixation_index_position"] == ["inside"]
     assert parsed["line_spacing"] == ["2.5"]
     assert parsed["scale_text_to_boxes"] == ["0"]
 
 
 def _assert_full_viz_panel_restored(ss):
     """Assert the session state restored from the full Visualization-panel link."""
-    assert ss["global_show_words"] is False
+    assert ss["global_show_word_boxes"] is False
     assert ss["global_hollow_fixations"] is True
     assert ss["global_show_saccade_arrows"] is True
     assert ss["global_saccade_style"] == "Dashed"
@@ -326,15 +326,15 @@ def _assert_full_viz_panel_restored(ss):
     assert ss["global_fixation_snap_to_line"] is True
     assert ss["global_fixation_snap_position"] == 0.25
     assert ss["global_autoplay"] is False
-    assert ss["global_background_image_opacity"] == 0.5
+    assert ss["global_stimulus_image_opacity"] == 0.5
     assert ss["global_text_color"] == "#0a0b0c"
     assert ss["global_highlight_text_color"] == "#fedcba"
     assert ss["global_color_by"] == "duration_ms"
     assert ss["global_heatmap_style"] == "Smoothed"
     assert ss["global_heatmap_norm"] == "Log"
     assert ss["global_marker_size_range"] == (10, 30)
-    assert ss["global_order_font_size"] == 18
-    assert ss["global_order_label_position"] == "inside"
+    assert ss["global_fixation_index_font_size"] == 18
+    assert ss["global_fixation_index_position"] == "inside"
     assert ss["global_line_spacing"] == 2.5
     assert ss["global_scale_text_to_boxes"] is False
 
@@ -410,9 +410,10 @@ class TestBuildShareQuery:
         )
 
         private = default_events(layout_text("Private draft"))
-        fake_st.session_state.update(
-            author_text="Private draft", _authored_events_frame=private
-        )
+        fake_st.session_state["author_text"] = "Private draft"
+        fake_st.session_state["_manual_scanpath_drafts"] = {
+            app_module.AUTHOR_CHOICE: ("Private draft", dict(DEFAULT_LAYOUT), private)
+        }
         query, _ = _build_share_query(source)
         params = parse_qs(query)
         assert params["source"] == [token]
@@ -505,19 +506,19 @@ class TestBuildShareQuery:
         assert len(caveats) == 1
 
     def test_no_selection_yields_settings_only(self, fake_st):
-        fake_st.session_state = {"global_show_words": True}
+        fake_st.session_state = {"global_show_word_boxes": True}
         query, _ = _build_share_query(DEMO_CHOICE)
         parsed = parse_qs(query)
         assert "participant" not in parsed
         assert "trial_id" not in parsed
-        assert parsed["show_words"] == ["1"]
+        assert parsed["show_word_boxes"] == ["1"]
 
     def test_serializes_full_viz_panel_and_round_trips(self, fake_st):
         # The whole Visualization-controls panel must travel in the link (not just
         # a handful of toggles) and survive a build → apply round-trip.
         fake_st.session_state = {
             "_share_selection": {"participant_id": "p1", "trial_id": "t3"},
-            "global_show_words": False,
+            "global_show_word_boxes": False,
             "global_hollow_fixations": True,
             "global_show_saccade_arrows": True,
             "global_saccade_style": "Dashed",
@@ -529,15 +530,15 @@ class TestBuildShareQuery:
             "global_fixation_snap_to_line": True,
             "global_fixation_snap_position": 0.25,
             "global_autoplay": False,
-            "global_background_image_opacity": 0.5,
+            "global_stimulus_image_opacity": 0.5,
             "global_text_color": "#0a0b0c",
             "global_highlight_text_color": "#fedcba",
             "global_color_by": "duration_ms",
             "global_heatmap_style": "Smoothed",
             "global_heatmap_norm": "Log",
             "global_marker_size_range": (10, 30),
-            "global_order_font_size": 18,
-            "global_order_label_position": "inside",
+            "global_fixation_index_font_size": 18,
+            "global_fixation_index_position": "inside",
             "global_line_spacing": 2.5,
             "global_scale_text_to_boxes": False,
         }
@@ -557,14 +558,14 @@ class TestBuildShareQuery:
             "marker_size_range": "1,99",  # widget bounds [4, 40]
             "line_spacing": "999",  # bounds [1.0, 10.0]
             "saccade_width": "99",  # bounds [0.5, 10.0]
-            "order_font_size": "1000",  # bounds [6, 72]
+            "fixation_index_font_size": "1000",  # bounds [6, 72]
         }
         apply_url_preset()
         ss = fake_st.session_state
         assert ss["global_marker_size_range"] == (4, 40)
         assert ss["global_line_spacing"] == 10.0
         assert "global_saccade_width" not in ss
-        assert ss["global_order_font_size"] == 72
+        assert ss["global_fixation_index_font_size"] == 72
 
     def test_malformed_range_url_value_is_skipped(self, fake_st):
         # Malformed range params are caught and skipped (no crash, key not set).
@@ -1026,12 +1027,12 @@ class TestConvertPairReportsItsParts:
         words = make_synthetic_words()
         fixations = make_synthetic_fixations()
         word_schema = data_module.propose_word_schema(words)
-        fix_schema = data_module.propose_fix_schema(fixations)
+        fixation_schema = data_module.propose_fixation_schema(fixations)
         uploads._convert_pair_logged(
             uploads._pair_sources(
-                (words, word_schema, None), (fixations, fix_schema, None)
+                (words, word_schema, None), (fixations, fixation_schema, None)
             ),
-            {"words": word_schema, "fixations": fix_schema},
+            {"words": word_schema, "fixations": fixation_schema},
         )
 
     def test_the_final_snapshot_is_done_equals_total_equals_three(self):

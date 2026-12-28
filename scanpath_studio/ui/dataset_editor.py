@@ -65,7 +65,7 @@ from scanpath_studio.dataio.data import (
     normalize,
     note_reading_texts,
     pop_read_notes,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
     read_tables,
@@ -79,7 +79,7 @@ from scanpath_studio.dataio.data import (
     trial_mapping_columns,
     unplaced_fixations_issue,
     user_columns,
-    validate_fix_schema,
+    validate_fixation_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
     verbatim_text_plan,
@@ -347,7 +347,7 @@ _REMAP_TABLES = [
 # Validators keyed by table — checked before a remap is applied.
 _REMAP_VALIDATORS = {
     "words": validate_word_schema,
-    "fixations": validate_fix_schema,
+    "fixations": validate_fixation_schema,
     "raw_gaze": validate_raw_gaze_schema,
 }
 
@@ -1389,7 +1389,7 @@ _ADDABLE_TABLES = (
         "fixations",
         "Add a fixations table",
         "Fixation table files, such as a tracker's fixation report",
-        propose_fix_schema,
+        propose_fixation_schema,
     ),
     (
         "words",
@@ -2303,14 +2303,14 @@ def _pending_canvas_estimate(
             frames[table] = frame
     words, fixations = frames.get("words"), frames.get("fixations")
     word_schema = pending.get("words") if words is not None else None
-    fix_schema = pending.get("fixations") if fixations is not None else None
+    fixation_schema = pending.get("fixations") if fixations is not None else None
     return c_estimate_canvas(
         words,
         word_schema,
         fixations,
-        fix_schema,
+        fixation_schema,
         (frame_fingerprint(words), frame_fingerprint(fixations)),
-        _screen_geometry({"words": word_schema, "fixations": fix_schema}),
+        _screen_geometry({"words": word_schema, "fixations": fixation_schema}),
     )
 
 
@@ -3356,7 +3356,7 @@ def _render_remap_editor(
         st.divider(gap=DATA_PAGE_DIVIDER_GAP)
         st.markdown("##### Recording setup")
         st.caption(
-            "Screen resolution, monitor dimensions, and the size and font of the "
+            "Screen resolution, monitor dimensions, and the size, font and colors of the "
             "reading text."
         )
     initial_setup = SetupSnapshot.from_dict(
@@ -3517,12 +3517,12 @@ def _setup_groups_differing(a: SetupSnapshot, b: SetupSnapshot) -> list[str]:
     fields = {
         "screen": ("canvas_width", "canvas_height"),
         "geometry": ("monitor_width_mm", "viewing_distance_mm"),
-        "text": (
-            "base_font_size",
-            "font_family",
-            "line_spacing",
-            "scale_text_to_boxes",
-        ),
+        "text": ("base_font_size", "line_spacing", "scale_text_to_boxes"),
+    }
+    # The font and the colors have no provenance of their own.
+    unmarked = {
+        "Font": ("font_family",),
+        "Colors": ("text_color", "background_color"),
     }
     from scanpath_studio.dataio.experimental_setup import SETUP_GROUP_LABELS
 
@@ -3531,6 +3531,10 @@ def _setup_groups_differing(a: SetupSnapshot, b: SetupSnapshot) -> list[str]:
         for group, names in fields.items()
         if a.provenance[group] != b.provenance[group]
         or any(getattr(a, n) != getattr(b, n) for n in names)
+    ] + [
+        label
+        for label, names in unmarked.items()
+        if any(getattr(a, n) != getattr(b, n) for n in names)
     ]
 
 
@@ -4152,6 +4156,11 @@ def _render_setup_provenance_note(host: DeltaGenerator | None = None) -> None:
             else f"{snapshot.base_font_size} px · {snapshot.font_family}"
         ),
     }
+    if snapshot.text_color or snapshot.background_color:
+        values["text"] += (
+            f" · {snapshot.text_color or 'black'} on "
+            f"{snapshot.background_color or 'white'}"
+        )
     for cell, group in zip(box.columns(3, gap="medium"), SETUP_GROUPS):
         label = html.escape(SETUP_GROUP_LABELS[group])
         value = html.escape(values[group])

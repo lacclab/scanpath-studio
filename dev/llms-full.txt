@@ -216,7 +216,7 @@ Inspect a measure within trials or across a session.
 
 1. Choose a measure, and an **Aggregate** where the view offers one. Across-trial trends order each participant's trials by a `trial_index` or `TRIAL_INDEX` column. Without one, the app orders them by fixation time, or as listed, and this may differ from the order the trials were shown. For the within-trial view, set **X axis** to **Fixation order**, or to **Time (ms)** when the data records fixation onsets.
 
-1. [Download the table and recipe](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#keep-the-result).
+1. To redraw the trend in Python or from the command line, open [**Code for this chart**](https://lacclab.github.io/scanpath-studio/dev/guides/corpus-workspace/#redraw-a-chart-in-code) and download the ZIP. For a group trend, turn on **Show each participant** in **Chart settings** before downloading to include the individual lines. You can also [download the results table and recipe](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#keep-the-result).
 
 # Optimize data collection
 
@@ -571,6 +571,16 @@ For a repeated-measures design, **Within-participant contrast** shows each parti
 
 In **Edit filters**, **Study inclusion and exclusions** downloads participant and reading counts for the active pool. The separate per-reading file names all matching exclusion reasons, so a reading that fails two rules counts only once.
 
+## Redraw a chart in code
+
+Open **Code for this chart** below a chart. Select **Python** or **CLI** to see the code for the current view. For example, a **Per-trial trend** retains the trial order, gaps left by filters and any individual participant lines shown on a group trend.
+
+1. Choose **Download code and data (.zip)** and unzip it. The folder contains two scripts and the chart's input table in Parquet format.
+1. In that folder, with Scanpath Studio installed, run `python` followed by the `.py` filename or `sh` followed by the `.sh` filename. Either writes an interactive HTML figure. If you copy the code, **Data only (.parquet)** downloads the same input table separately.
+1. To adapt the figure, edit the settings in the script. Change the output extension to `.svg`, `.pdf` or `.png` for a static figure.
+
+The scripts plot the saved values. The table preserves identifiers such as `001`, missing values and the rows needed to draw the chart. It may include participant IDs and stimulus text. Check the files before sharing them. To recalculate measures for a different selection of trials, use the original data and the analysis recipe where available.
+
 ## Save results
 
 In **Texts** or **Participants**, open **Table and downloads** below the comparison. Detailed analyses that produce a table have a **Download results** menu. The CSV saves the values. **Download recipe (JSON)** records the dataset, trial filters, analysis choices and counts. Keep the source files with the recipe to rerun the analysis.
@@ -668,7 +678,9 @@ A link can find an imported dataset on the same computer after you rename it. On
 
 ## Reproduce a figure
 
-Open **Share** → **Code** and copy the Python or CLI code. It includes the figure's settings and your column mapping. The compact code includes changes that affect this view. For example, a comparison uses each scanpath's own fixation color for its index numbers. Select **Show every option** to include the other accepted figure settings. For a dataset you imported, replace the placeholder file paths with your own. [Render in code](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#render-in-code) shows a minimal example.
+For a **Corpus Analysis** chart, open [**Code for this chart**](https://lacclab.github.io/scanpath-studio/dev/guides/corpus-workspace/#redraw-a-chart-in-code) below the figure to download its Python and CLI scripts together with the chart data.
+
+In **Scanpath View**, open **Share** → **Code** and copy the Python or CLI code. It includes the figure's settings and your column mapping. The compact code includes changes that affect this view. For example, a comparison uses each scanpath's own fixation color for its index numbers. Select **Show every option** to include the other accepted figure settings. For a dataset you imported, replace the placeholder file paths with your own. [Render in code](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#render-in-code) shows a minimal example.
 
 For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or `--width-mm` and `--dpi` to `render`. For a size in pixels, pass `width`, `height` or both (`--width`, `--height`): the whole figure is enlarged or shrunk, text included, so `width=2560, height=1440` draws a 2560 × 1440 screen at its own size. To edit the layers in a vector editor, save each layer to a separate file with `save_figure_layers` or `render --separable-layers`. In the app's export bundle, this is **Layers as separate files**.
 
@@ -1913,7 +1925,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | compare_scanpaths                                                                          | Build a figure comparing two to four scanpaths: the app's **Compare** mode.                                                                                                                                                                                                                                                                 |
 | CompareScanpath                                                                            | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                                                                                                                                                                                                                                                                       |
 | render_trial_screens                                                                       | Render every screen of one multipart trial, each in its own coordinates.                                                                                                                                                                                                                                                                    |
-| plot_corpus_figure                                                                         | Plot a corpus overview, profile, distribution, difference or measure vs feature chart from a tidy table.                                                                                                                                                                                                                                    |
+| plot_corpus_figure                                                                         | Draw a Corpus Analysis chart from a tidy table.                                                                                                                                                                                                                                                                                             |
 | plot_analysis_recipe                                                                       | Redraw the chart a Corpus Analysis recipe was saved beside, from its table.                                                                                                                                                                                                                                                                 |
 | **Figure options**                                                                         |                                                                                                                                                                                                                                                                                                                                             |
 | figure_options                                                                             | List figure options and their default values.                                                                                                                                                                                                                                                                                               |
@@ -3085,6 +3097,14 @@ plot_corpus_figure(
     group_labels=None,
     feature_label="Feature",
     categorical=False,
+    highlight_rank=None,
+    subject=None,
+    spread_label="SD",
+    aggregate="mean",
+    distribution_kind="violin",
+    row_label=None,
+    colorscale="Blues",
+    stimulus_settings=None,
     height=None,
     chart_title=None,
     x_axis_title=None,
@@ -3110,14 +3130,22 @@ plot_corpus_figure(
 )
 ```
 
-Plot a corpus overview, profile, distribution, difference or measure vs feature chart from a tidy table.
+Draw a Corpus Analysis chart from a tidy table.
 
 The headless form of Corpus Analysis's figures, in the same colors. The style options are those of the app's :material/grid_on: **Chart layout**, and an analysis recipe's `figure` entry holds this call's keyword arguments (`plot_analysis_recipe`). Each style option left at its default keeps the figure's own choice.
 
 Parameters:
 
-- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd (neither with overview_spread="none"). It plots the 12 highest means. "feature" reads each word's feature and its value in value_col (and optional word_text for the hover).
-- **`kind`** (`str`) – "overview", "profile", "distribution", "difference" or "feature" (Per text's Measure vs feature: a numeric feature as a scatter with its trend line and Pearson r, a categorical one as a box per category).
+- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd (neither with overview_spread="none"). It plots the 12 highest means. "feature" reads each word's feature and its value in value_col (and optional word_text for the hover). A "trend" reads trial_index, value_col and optionally sem. For a group trend, supply one summary row per trial position. To overlay individual lines, add rows with a participant_id and leave that column blank on the summary rows. A single participant or a summary alone can omit the column. A "time" chart reads x in place of trial_index. In the app, Code for this chart supplies the input table for each kind.
+- **`kind`** (`str`) – "overview", "profile", "distribution", "difference", "feature", "trend", "time", "rates", "readers", "matrix", "stimulus", "density", "landing", "progression" or "bars". A feature chart shows a scatter with a trend line and Pearson r for a numeric feature or one box per category. A readers chart uses participant_id for each reader's rows and missing IDs for the optional cohort line.
+- **`highlight_rank`** (`int | None`, default: `None` ) – The overview row to mark with a diamond, counting from 1 in descending order. Zero leaves room for the app's toolbar with no row selected.
+- **`subject`** (`str | None`, default: `None` ) – Text or screen named in a word profile's title.
+- **`spread_label`** (`str`, default: `'SD'` ) – Name of the band around a profile.
+- **`aggregate`** (`str`, default: `'mean'` ) – Statistic shown in profiles or group bars.
+- **`distribution_kind`** (`str`, default: `'violin'` ) – "violin" or "box".
+- **`row_label`** (`str | None`, default: `None` ) – Heading for a word matrix's rows.
+- **`colorscale`** (`str`, default: `'Blues'` ) – Color scale of a word matrix.
+- **`stimulus_settings`** (`Mapping[str, Any] | None`, default: `None` ) – Display settings for a word-box heatmap.
 - **`measure_label`** (`str`, default: `'Value'` ) – The measure's label, and the series' name when the table has no series_col.
 - **`series_col`** (`str`, default: `'series'` ) – The group ID for an overview, or the column naming each overlaid series.
 - **`value_col`** (`str`, default: `'value'` ) – The column holding the values.
@@ -5265,11 +5293,20 @@ In the app, **Code for this bundle** in the Export bundle panel shows the `expor
 
 ## corpus
 
-`corpus` renders a styled corpus figure from a tidy CSV you already have, as plot_corpus_figure does. For `--kind profile` the CSV needs `word_id` and `value` columns.
+`corpus` draws a chart from a CSV or Parquet table, as plot_corpus_figure does. For `--kind profile` the CSV needs `word_id` and `value` columns.
 
 ```
 scanpath-studio corpus --input profile.csv --kind profile --output profile.svg
 ```
+
+For a per-trial trend, use `--kind trend` with `trial_index` and `value` columns. The optional `sem` column supplies the shaded band. For a group trend with individual lines, leave `participant_id` blank on the summary rows and fill it on each participant's rows.
+
+```
+scanpath-studio corpus --input trend.parquet --kind trend \
+  --measure-label "Total fixation duration (ms)" -o trend.html
+```
+
+[Code for this chart](https://lacclab.github.io/scanpath-studio/dev/guides/corpus-workspace/#redraw-a-chart-in-code) in Corpus Analysis supplies the table and command for the chart on screen.
 
 To draw an overview CSV, pass its grouping column with `--series-col`. For example, this draws participant means and their observed ranges from a summary whose ID column is named `reader`.
 
@@ -5296,22 +5333,31 @@ scanpath-studio corpus --input profiles.csv --recipe profiles.recipe.json \
 
 **Options**
 
-| Option              | Value                                                          | Default  | Description                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------- | -------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--input`           | `PATH`                                                         | required | The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (`--series-col`), the mean (`--value-col`) and either lo and hi or sd (neither with `--overview-spread` none). feature reads the feature column and the value column, plus optional word_text. |
-| `--recipe`          | `RECIPE.json`                                                  | —        | The analysis recipe downloaded beside the CSV: draw its figure, with its kind, colors, fonts and chart layout.                                                                                                                                                                                                                                                                       |
-| `--kind`            | `overview`, `profile`, `distribution`, `difference`, `feature` | —        | A corpus overview, per-word profile, distribution, difference profile or measure vs feature chart. Required without `--recipe`.                                                                                                                                                                                                                                                      |
-| `--overview-spread` | `range`, `sd`, `none`                                          | —        | Draw the observed range (lo and hi), mean ± one standard deviation (sd), or the values alone (none), such as each text's number of words.                                                                                                                                                                                                                                            |
-| `-o` `--output`     | `PATH`                                                         | required | Output file: .html, .png, .svg or .pdf.                                                                                                                                                                                                                                                                                                                                              |
-| `--measure-label`   | `MEASURE_LABEL`                                                | —        | Axis and legend label for the value (default: Value).                                                                                                                                                                                                                                                                                                                                |
-| `--series-col`      | `SERIES_COL`                                                   | —        | Group ID for an overview, or column naming the overlaid series (default: series).                                                                                                                                                                                                                                                                                                    |
-| `--value-col`       | `VALUE_COL`                                                    | —        | The value column (default: value).                                                                                                                                                                                                                                                                                                                                                   |
-| `--percent`         | switch                                                         | —        | Show overview values and bounds stored as proportions (0–1) as percentages.                                                                                                                                                                                                                                                                                                          |
-| `--primary-color`   | `PRIMARY_COLOR`                                                | —        | First series color (overview: #0072B2, other figures: #1f77b4).                                                                                                                                                                                                                                                                                                                      |
-| `--secondary-color` | `SECONDARY_COLOR`                                              | —        | Second series color (default: #e45756).                                                                                                                                                                                                                                                                                                                                              |
-| `--group-labels`    | `A B`                                                          | —        | A difference's two groups, as its color bar names them.                                                                                                                                                                                                                                                                                                                              |
-| `--feature-label`   | `FEATURE_LABEL`                                                | —        | A feature chart's feature, as its x axis names it (default: Feature).                                                                                                                                                                                                                                                                                                                |
-| `--categorical`     | switch                                                         | —        | Draw a feature chart's feature as categories, a box per category.                                                                                                                                                                                                                                                                                                                    |
+| Option                | Value                                                                                                                                                                  | Default  | Description                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--input`             | `PATH`                                                                                                                                                                 | required | The CSV or Parquet table. trend reads trial_index, value and optional sem. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (`--series-col`), the mean (`--value-col`) and either lo and hi or sd (neither with `--overview-spread` none). feature reads the feature column and the value column, plus optional word_text. |
+| `--recipe`            | `RECIPE.json`                                                                                                                                                          | —        | The analysis recipe downloaded beside the CSV: draw its figure, with its kind, colors, fonts and chart layout.                                                                                                                                                                                                                                                                                                                                         |
+| `--kind`              | `overview`, `profile`, `distribution`, `difference`, `feature`, `trend`, `time`, `rates`, `matrix`, `readers`, `density`, `progression`, `landing`, `bars`, `stimulus` | —        | Chart to draw. Required without `--recipe`.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `--overview-spread`   | `range`, `sd`, `none`                                                                                                                                                  | —        | Draw the observed range (lo and hi), mean ± one standard deviation (sd), or the values alone (none), such as each text's number of words.                                                                                                                                                                                                                                                                                                              |
+| `-o` `--output`       | `PATH`                                                                                                                                                                 | required | Output file: .html, .png, .svg or .pdf.                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `--measure-label`     | `MEASURE_LABEL`                                                                                                                                                        | —        | Axis and legend label for the value (default: Value).                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `--series-col`        | `SERIES_COL`                                                                                                                                                           | —        | Group ID for an overview, or column naming the overlaid series (default: series).                                                                                                                                                                                                                                                                                                                                                                      |
+| `--value-col`         | `VALUE_COL`                                                                                                                                                            | —        | The value column (default: value).                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `--percent`           | switch                                                                                                                                                                 | —        | Show overview values and bounds stored as proportions (0–1) as percentages.                                                                                                                                                                                                                                                                                                                                                                            |
+| `--primary-color`     | `PRIMARY_COLOR`                                                                                                                                                        | —        | First series color (overview: #0072B2, other figures: #1f77b4).                                                                                                                                                                                                                                                                                                                                                                                        |
+| `--secondary-color`   | `SECONDARY_COLOR`                                                                                                                                                      | —        | Second series color (default: #e45756).                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `--group-label`       | `LABEL`                                                                                                                                                                | —        | One group name at a time, e.g. `--group-label`=-A `--group-label`=-B.                                                                                                                                                                                                                                                                                                                                                                                  |
+| `--group-labels`      | `A B`                                                                                                                                                                  | —        | A difference's two groups, as its color bar names them.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `--feature-label`     | `FEATURE_LABEL`                                                                                                                                                        | —        | A feature chart's feature, as its x axis names it (default: Feature).                                                                                                                                                                                                                                                                                                                                                                                  |
+| `--categorical`       | switch                                                                                                                                                                 | —        | Draw a feature chart's feature as categories, a box per category.                                                                                                                                                                                                                                                                                                                                                                                      |
+| `--highlight-rank`    | `HIGHLIGHT_RANK`                                                                                                                                                       | —        | Overview rank to mark, counting from 1. Use 0 for no selection with toolbar space.                                                                                                                                                                                                                                                                                                                                                                     |
+| `--subject`           | `SUBJECT`                                                                                                                                                              | —        | Name of the text or screen above a profile.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `--spread-label`      | `SPREAD_LABEL`                                                                                                                                                         | —        | Name of the band around a profile.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `--aggregate`         | `mean`, `median`, `sum`                                                                                                                                                | —        | Statistic named in profiles or group bars.                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `--distribution-kind` | `violin`, `box`                                                                                                                                                        | —        | Shape of a distribution.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `--row-label`         | `ROW_LABEL`                                                                                                                                                            | —        | Title of a word matrix's row axis.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `--colorscale`        | `COLORSCALE`                                                                                                                                                           | —        | Color scale of a word matrix.                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `--stimulus-settings` | `JSON`                                                                                                                                                                 | —        | Display settings for a stimulus heatmap.                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 **Chart layout**
 
@@ -5679,38 +5725,42 @@ Mean total fixation duration per paragraph word across one participant’s trial
 
 [Follow the progression tutorial](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/progression-over-time/index.md)
 
-The corpus CLI does not offer trial-order trends. Download the [Python recipe](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/across-experiment.py) and run:
+Download the [trial means](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/trend.parquet) and run this command in the download folder to redraw the chart above.
 
 ```
-python across-experiment.py
+scanpath-studio corpus --input trend.parquet --kind trend \
+  --x-axis-title "Recorded trial order" \
+  --measure-label "Mean total fixation duration per word (ms)" \
+  --chart-title "Across the experiment · Participant A" \
+  --width 1000 --height 450 --font-size 18 --font-family Arial -o trend.html
 ```
 
-This uses the app’s aggregation and trend builder.
+For your own chart, open **Code for this chart** below the trend and choose **Download code and data (.zip)**.
+
+The [Python script](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/across-experiment.py) calculates the trial means from the sample data and draws the same chart.
 
 ```
 import scanpath_studio as sps
 
 from scanpath_studio.analysis.aggregation import metric_by_trial_index
 from scanpath_studio.dataio.data import derive_trial_index
-from scanpath_studio.figures.corpus_figures import make_trend_figure
 
-words, fixations = sps.load_sample_data(names="canonical")
+words, _ = sps.load_sample_data(names="canonical")
 reader = words[
     (words["participant_id"] == "l37_273") & (words["screen_id"] == "Paragraph")
 ].copy()
 reader["trial_index"] = derive_trial_index(reader)
 trend = metric_by_trial_index(reader, "total_fixation_duration_ms")
-fig = make_trend_figure(
+fig = sps.plot_corpus_figure(
     trend,
-    x_col="trial_index",
-    x_label="Recorded trial order",
-    y_label="Mean total fixation duration per word (ms)",
-    title="Across the experiment · Participant A",
+    kind="trend",
+    x_axis_title="Recorded trial order",
+    measure_label="Mean total fixation duration per word (ms)",
+    chart_title="Across the experiment · Participant A",
     canvas_width=1000,
     base_font_size=18,
     font_family="Arial",
     height=450,
-    break_gaps=True,
 )
 
 sps.save_figure(fig, "across-experiment.html")
@@ -6353,6 +6403,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The sample data has two more OneStop readers on six more paragraphs (36 readings in all), one shown the question before the paragraph and one not; an installed copy downloads the new sample data (about 13 MB) the next time it opens it.
 - A Words table can say where the middle of each word's letters was, in a `stimulus_center_px` column, and the word is drawn there; OneStop declares it, so its exported Words tables have the column too.
 - Drawing editor: words can be moved and their boxes resized, by dragging them in Select & move or by their edges in the table (`word_boxes` in `build_authored_scanpath` and in draft files and links, which older versions cannot read).
+- Download Python and command-line scripts with the data to redraw any Corpus Analysis chart, including per-trial trends.
 
 ### Changed
 

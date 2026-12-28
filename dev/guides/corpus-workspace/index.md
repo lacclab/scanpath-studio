@@ -63,6 +63,16 @@ For a repeated-measures design, **Within-participant contrast** shows each parti
 
 In **Edit filters**, **Study inclusion and exclusions** downloads participant and reading counts for the active pool. The separate per-reading file names all matching exclusion reasons, so a reading that fails two rules counts only once.
 
+## Redraw a chart in code
+
+Open **Code for this chart** below a chart. Select **Python** or **CLI** to see the code for the current view. For example, a **Per-trial trend** retains the trial order, gaps left by filters and any individual participant lines shown on a group trend.
+
+1. Choose **Download code and data (.zip)** and unzip it. The folder contains two scripts and the chart's input table in Parquet format.
+1. In that folder, with Scanpath Studio installed, run `python` followed by the `.py` filename or `sh` followed by the `.sh` filename. Either writes an interactive HTML figure. If you copy the code, **Data only (.parquet)** downloads the same input table separately.
+1. To adapt the figure, edit the settings in the script. Change the output extension to `.svg`, `.pdf` or `.png` for a static figure.
+
+The scripts plot the saved values. The table preserves identifiers such as `001`, missing values and the rows needed to draw the chart. It may include participant IDs and stimulus text. Check the files before sharing them. To recalculate measures for a different selection of trials, use the original data and the analysis recipe where available.
+
 ## Save results
 
 In **Texts** or **Participants**, open **Table and downloads** below the comparison. Detailed analyses that produce a table have a **Download results** menu. The CSV saves the values. **Download recipe (JSON)** records the dataset, trial filters, analysis choices and counts. Keep the source files with the recipe to rerun the analysis.

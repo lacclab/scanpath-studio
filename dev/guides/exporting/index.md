@@ -55,7 +55,9 @@ A link can find an imported dataset on the same computer after you rename it. On
 
 ## Reproduce a figure
 
-Open **Share** → **Code** and copy the Python or CLI code. It includes the figure's settings and your column mapping. The compact code includes changes that affect this view. For example, a comparison uses each scanpath's own fixation color for its index numbers. Select **Show every option** to include the other accepted figure settings. For a dataset you imported, replace the placeholder file paths with your own. [Render in code](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#render-in-code) shows a minimal example.
+For a **Corpus Analysis** chart, open [**Code for this chart**](https://lacclab.github.io/scanpath-studio/dev/guides/corpus-workspace/#redraw-a-chart-in-code) below the figure to download its Python and CLI scripts together with the chart data.
+
+In **Scanpath View**, open **Share** → **Code** and copy the Python or CLI code. It includes the figure's settings and your column mapping. The compact code includes changes that affect this view. For example, a comparison uses each scanpath's own fixation color for its index numbers. Select **Show every option** to include the other accepted figure settings. For a dataset you imported, replace the placeholder file paths with your own. [Render in code](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#render-in-code) shows a minimal example.
 
 For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or `--width-mm` and `--dpi` to `render`. For a size in pixels, pass `width`, `height` or both (`--width`, `--height`): the whole figure is enlarged or shrunk, text included, so `width=2560, height=1440` draws a 2560 × 1440 screen at its own size. To edit the layers in a vector editor, save each layer to a separate file with `save_figure_layers` or `render --separable-layers`. In the app's export bundle, this is **Layers as separate files**.
 

@@ -2487,6 +2487,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#redraw-a-chart-in-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redraw a chart in code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#save-results" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2752,6 +2763,26 @@ only complete pairs. The CSV keeps readers who are missing either condition.</p>
 <p>In <strong>Edit filters</strong>, <strong>Study inclusion and exclusions</strong> downloads participant and reading counts
 for the active pool. The separate per-reading file names all matching
 exclusion reasons, so a reading that fails two rules counts only once.</p>
+<h2 id="redraw-a-chart-in-code">Redraw a chart in code<a class="headerlink" href="#redraw-a-chart-in-code" title="Permanent link">&para;</a></h2>
+<p>Open <strong>Code for this chart</strong> below a chart. Select <strong>Python</strong> or <strong>CLI</strong> to
+see the code for the current view. For example, a <strong>Per-trial trend</strong> retains
+the trial order, gaps left by filters and any individual participant lines
+shown on a group trend.</p>
+<ol>
+<li>Choose <strong>Download code and data (.zip)</strong> and unzip it. The folder contains
+   two scripts and the chart's input table in Parquet format.</li>
+<li>In that folder, with Scanpath Studio installed, run <code>python</code> followed by
+   the <code>.py</code> filename or <code>sh</code> followed by the <code>.sh</code> filename. Either writes
+   an interactive HTML figure. If you copy the code, <strong>Data only (.parquet)</strong>
+   downloads the same input table separately.</li>
+<li>To adapt the figure, edit the settings in the script. Change the output
+   extension to <code>.svg</code>, <code>.pdf</code> or <code>.png</code> for a static figure.</li>
+</ol>
+<p>The scripts plot the saved values. The table preserves identifiers such as
+<code>001</code>, missing values and the rows needed to draw the chart. It may include
+participant IDs and stimulus text. Check the files before sharing them.
+To recalculate measures for a different selection of trials, use the original
+data and the analysis recipe where available.</p>
 <h2 id="save-results">Save results<a class="headerlink" href="#save-results" title="Permanent link">&para;</a></h2>
 <p>In <strong>Texts</strong> or <strong>Participants</strong>, open <strong>Table and downloads</strong> below the comparison.
 Detailed analyses that produce a table have a <strong>Download results</strong> menu.

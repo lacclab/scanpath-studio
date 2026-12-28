@@ -53,7 +53,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | compare_scanpaths                                                                          | Build a figure comparing two to four scanpaths: the app's **Compare** mode.                                                                                                                                                                                                                                                                 |
 | CompareScanpath                                                                            | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                                                                                                                                                                                                                                                                       |
 | render_trial_screens                                                                       | Render every screen of one multipart trial, each in its own coordinates.                                                                                                                                                                                                                                                                    |
-| plot_corpus_figure                                                                         | Plot a corpus overview, profile, distribution, difference or measure vs feature chart from a tidy table.                                                                                                                                                                                                                                    |
+| plot_corpus_figure                                                                         | Draw a Corpus Analysis chart from a tidy table.                                                                                                                                                                                                                                                                                             |
 | plot_analysis_recipe                                                                       | Redraw the chart a Corpus Analysis recipe was saved beside, from its table.                                                                                                                                                                                                                                                                 |
 | **Figure options**                                                                         |                                                                                                                                                                                                                                                                                                                                             |
 | figure_options                                                                             | List figure options and their default values.                                                                                                                                                                                                                                                                                               |
@@ -1225,6 +1225,14 @@ plot_corpus_figure(
     group_labels=None,
     feature_label="Feature",
     categorical=False,
+    highlight_rank=None,
+    subject=None,
+    spread_label="SD",
+    aggregate="mean",
+    distribution_kind="violin",
+    row_label=None,
+    colorscale="Blues",
+    stimulus_settings=None,
     height=None,
     chart_title=None,
     x_axis_title=None,
@@ -1250,14 +1258,22 @@ plot_corpus_figure(
 )
 ```
 
-Plot a corpus overview, profile, distribution, difference or measure vs feature chart from a tidy table.
+Draw a Corpus Analysis chart from a tidy table.
 
 The headless form of Corpus Analysis's figures, in the same colors. The style options are those of the app's :material/grid_on: **Chart layout**, and an analysis recipe's `figure` entry holds this call's keyword arguments (`plot_analysis_recipe`). Each style option left at its default keeps the figure's own choice.
 
 Parameters:
 
-- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd (neither with overview_spread="none"). It plots the 12 highest means. "feature" reads each word's feature and its value in value_col (and optional word_text for the hover).
-- **`kind`** (`str`) – "overview", "profile", "distribution", "difference" or "feature" (Per text's Measure vs feature: a numeric feature as a scatter with its trend line and Pearson r, a categorical one as a box per category).
+- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd (neither with overview_spread="none"). It plots the 12 highest means. "feature" reads each word's feature and its value in value_col (and optional word_text for the hover). A "trend" reads trial_index, value_col and optionally sem. For a group trend, supply one summary row per trial position. To overlay individual lines, add rows with a participant_id and leave that column blank on the summary rows. A single participant or a summary alone can omit the column. A "time" chart reads x in place of trial_index. In the app, Code for this chart supplies the input table for each kind.
+- **`kind`** (`str`) – "overview", "profile", "distribution", "difference", "feature", "trend", "time", "rates", "readers", "matrix", "stimulus", "density", "landing", "progression" or "bars". A feature chart shows a scatter with a trend line and Pearson r for a numeric feature or one box per category. A readers chart uses participant_id for each reader's rows and missing IDs for the optional cohort line.
+- **`highlight_rank`** (`int | None`, default: `None` ) – The overview row to mark with a diamond, counting from 1 in descending order. Zero leaves room for the app's toolbar with no row selected.
+- **`subject`** (`str | None`, default: `None` ) – Text or screen named in a word profile's title.
+- **`spread_label`** (`str`, default: `'SD'` ) – Name of the band around a profile.
+- **`aggregate`** (`str`, default: `'mean'` ) – Statistic shown in profiles or group bars.
+- **`distribution_kind`** (`str`, default: `'violin'` ) – "violin" or "box".
+- **`row_label`** (`str | None`, default: `None` ) – Heading for a word matrix's rows.
+- **`colorscale`** (`str`, default: `'Blues'` ) – Color scale of a word matrix.
+- **`stimulus_settings`** (`Mapping[str, Any] | None`, default: `None` ) – Display settings for a word-box heatmap.
 - **`measure_label`** (`str`, default: `'Value'` ) – The measure's label, and the series' name when the table has no series_col.
 - **`series_col`** (`str`, default: `'series'` ) – The group ID for an overview, or the column naming each overlaid series.
 - **`value_col`** (`str`, default: `'value'` ) – The column holding the values.

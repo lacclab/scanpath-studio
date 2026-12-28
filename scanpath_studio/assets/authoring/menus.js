@@ -1,10 +1,9 @@
 /* Drawing shortcuts. The editor owns the edits and preview. The shared
    Scanpath menu owns keyboard navigation, clipboard and positioning. */
 function canvasMenus({
-    menu, parentElement, svg, viewport, data, selected, point, wordAt,
-    select, editDuration, retarget, replay, emit, beforeOpen, ready,
+    menu, parentElement, svg, viewport, state, point,
+    select, editDuration, replay, emit, beforeOpen,
 }) {
-    const { events, words } = data;
     const layers = parentElement.querySelector('.layers');
     let close;
     const show = (x, y, returnFocus, title, items) => {
@@ -19,6 +18,7 @@ function canvasMenus({
     // Display choices belong to this canvas, like zoom. Nothing in the
     // drawing or the saved figure changes when you hide a layer.
     const layerItems = () => {
+        const { events, words } = state.drawing;
         const items = [];
         const layer = (label, name) => items.push({
             label, checked: !svg.classList.contains(name),
@@ -29,7 +29,6 @@ function canvasMenus({
         if (words.length) layer('Word boxes', 'hide-boxes');
         return items;
     };
-    layers.hidden = !events.length && !words.length;
     layers.onclick = () => {
         if (layers.getAttribute('aria-expanded') === 'true') return close();
         const { left, bottom } = layers.getBoundingClientRect();
@@ -37,62 +36,56 @@ function canvasMenus({
     };
 
     const open = (clientX, clientY, target, keyboard = false) => {
-        // As in the fields below the canvas, don't send the last known
-        // selection or coordinates while another edit is being applied.
-        const editable = data.editable && ready();
+        const { events, words } = state.drawing;
+        const selected = events.find(e => e.fixation_id === state.selected);
         const items = [];
         const add = (label, action) => items.push({ label, action });
         const copy = text => menu.copy(text, clientX, clientY);
         const pos = point({ clientX, clientY });
-        const marker = target.closest('.fixation');
-        const index = marker ? events.findIndex(e =>
-            e.fixation_id === Number(marker.dataset.fixationId)) : -1;
-        const word = target === viewport ? null : wordAt(pos);
+        // The handle beside a marker is the marker's.
+        const id = Number(target.dataset.fixationId);
+        const marker = id ? svg.querySelector(`.fixation[data-fixation-id="${id}"]`) : null;
+        const fixation = marker && events.find(e => e.fixation_id === id);
+        const word = target === viewport ? null
+            : words.find(w => w.word_id === wordAt(words, pos.x, pos.y));
+        const place = () => emit({ type: 'add', ...pos, duration_ms: state.data.default_duration_ms });
         let title;
-        if (index >= 0) {
-            const e = events[index];
-            const id = e.fixation_id;
-            title = `Fixation ${e.order_in_trial} · ${e.duration_ms} ms`;
-            if (editable) {
-                if (selected?.fixation_id !== id)
-                    add('Select fixation', () => select(id));
-                add('Edit duration…', () => editDuration(id));
-            }
+        if (fixation) {
+            title = `Fixation ${fixation.order_in_trial} · ${fixation.duration_ms} ms`;
+            if (selected !== fixation)
+                add('Select fixation', () => select(id));
+            add('Edit duration…', () => editDuration(id));
             add('Copy fixation values', () => {
-                const values = [e.order_in_trial, e.x, e.y, e.duration_ms];
-                copy(`${data.menu_copy_header}\n${values.join('\t')}\n`);
+                const values = [fixation.order_in_trial, fixation.x, fixation.y, fixation.duration_ms];
+                copy(`${state.data.menu_copy_header}\n${values.join('\t')}\n`);
             });
-            add('Replay from this fixation', () => replay(index));
-            if (editable) {
-                items.push('-');
-                add('Delete fixation', () => emit({ type: 'delete', fixation_id: id }));
-            }
+            add('Replay from this fixation', () => replay(id));
+            items.push('-');
+            add('Delete fixation', () => emit({ type: 'delete', fixation_id: id }));
         } else if (word) {
             title = `Word “${word.text}”`;
-            if (editable) {
-                const word_id = word.word_id;
-                add('Add fixation here', () => emit({ type: 'add', ...pos, word_id }));
-                if (selected && selected.word_id !== word_id)
-                    add(`Set as target of fixation ${selected.order_in_trial}`, () => retarget(word_id));
-                const visits = events.filter(e => e.word_id === word_id);
-                if (visits.length) {
-                    const current = visits.indexOf(selected);
-                    const next = visits[(current + 1) % visits.length];
-                    add(visits.length === 1 ? 'Select its fixation'
-                        : `Select next visit (fixation ${next.order_in_trial})`,
-                        () => select(next.fixation_id));
-                }
+            const word_id = word.word_id;
+            add('Add fixation here', place);
+            if (selected && selected.word_id !== word_id)
+                add(`Assign fixation ${selected.order_in_trial} to this word`,
+                    () => emit({ type: 'update', fixation_id: selected.fixation_id, word_id }));
+            const visits = events.filter(e => e.word_id === word_id);
+            if (visits.length) {
+                const next = visits[(visits.indexOf(selected) + 1) % visits.length];
+                add(visits.length === 1 ? 'Select its fixation'
+                    : `Select next visit (fixation ${next.order_in_trial})`,
+                    () => select(next.fixation_id));
             }
             add('Copy word', () => copy(word.text));
         } else {
             title = 'Drawing area';
             // The viewport itself has no pointed location when focused by Tab.
-            if (editable && !keyboard && target !== viewport) {
-                add('Add fixation here', () => emit({ type: 'add', ...pos, word_id: null }));
+            if (!keyboard && target !== viewport) {
+                add('Add fixation here', place);
                 if (selected) add(`Move fixation ${selected.order_in_trial} here`,
-                    () => emit({ type: 'move', fixation_id: selected.fixation_id, ...pos }));
+                    () => emit({ type: 'update', fixation_id: selected.fixation_id, ...pos }));
             }
-            if (events.length) add('Play preview', () => replay(0));
+            if (events.some(placed)) add('Play preview', () => replay());
             const fit = parentElement.querySelector('[data-zoom="fit"]');
             if (fit.getAttribute('aria-pressed') !== 'true')
                 add('Reset zoom', () => fit.click());
@@ -105,9 +98,9 @@ function canvasMenus({
         if (!items.length) return false;
         return show(clientX, clientY, marker || target.closest('.word-box') || viewport, title, items);
     };
-    // A still touch opens a menu on release when the same hold could
-    // also start a duration drag. The other targets use the shared menu.
-    const timedPress = target => data.editable && svg.contains(target) &&
+    // A still touch opens a menu on release when the same hold could also
+    // time or move a fixation. The other targets use the shared menu.
+    const timedPress = target => svg.contains(target) &&
         (!svg.classList.contains('edit-mode') || target.closest('.fixation'));
     viewport.oncontextmenu = ev => {
         ev.preventDefault();

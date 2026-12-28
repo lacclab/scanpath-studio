@@ -159,7 +159,7 @@ class TestMeasureEntry:
                 assert entry.id.startswith(("measure.", "fix."))
 
     def test_first_and_total_duration_read_apart(self):
-        ffd = reg.measure_entry("first_fixation_ms")
+        ffd = reg.measure_entry("first_fixation_duration_ms")
         tfd = reg.measure_entry("total_fixation_duration_ms")
         assert (ffd.id, tfd.id) == ("measure.ffd", "measure.tfd")
         assert ffd.summary != tfd.summary

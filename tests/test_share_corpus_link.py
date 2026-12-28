@@ -324,7 +324,7 @@ class TestTheCurrentLinkFollowsTheView:
         assert not at.exception, at.exception
         before, _ = at.session_state["_share_query_current"]
 
-        at.session_state["global_show_words"] = True
+        at.session_state["global_show_word_boxes"] = True
         at.run(timeout=30)
         assert not at.exception, at.exception
         after, _ = at.session_state["_share_query_current"]

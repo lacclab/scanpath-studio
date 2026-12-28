@@ -26,6 +26,7 @@ from ..dataio.data import (
     frame_fingerprint,
     text_column,
 )
+from ..dataio.multipart import counted_once
 from ..dataio.readings import (
     SAME_PARTICIPANT_MARKER,
     SAME_TEXT_MARKER,
@@ -551,6 +552,7 @@ def _per_reading_stats(
     once per stat would cost more than the stats themselves."""
     if frame is None or frame.empty or trial_field not in frame.columns:
         return {}
+    frame = counted_once(frame)
     group_cols = [
         *(["participant_id"] if "participant_id" in frame.columns else []),
         trial_field,

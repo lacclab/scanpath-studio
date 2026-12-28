@@ -19,12 +19,13 @@ from scanpath_studio.dataio.data import (
     normalize,
 )
 from scanpath_studio.dataio.data_fields import TableKind
+from scanpath_studio.dataio.multipart import counted_once
 from scanpath_studio.figures.plots import (
     make_comparison_figure,
     make_scanpath_animation,
     make_scanpath_figure,
 )
-from tests.conftest import infer_fix_schema, infer_word_schema
+from tests.conftest import infer_fixation_schema, infer_word_schema
 
 
 @pytest.fixture(scope="module")
@@ -35,12 +36,12 @@ def normalized_demo():
     assert not fixations_raw.empty, "Sample fixations file missing"
 
     word_schema = infer_word_schema(words_raw)
-    fix_schema = infer_fix_schema(fixations_raw)
+    fixation_schema = infer_fixation_schema(fixations_raw)
     assert word_schema is not None, "Schema inference failed for sample IA"
-    assert fix_schema is not None, "Schema inference failed for sample fixations"
+    assert fixation_schema is not None, "Schema inference failed for sample fixations"
 
     words = normalize(TableKind.WORDS, words_raw, word_schema).frame
-    fixations = normalize(TableKind.FIXATIONS, fixations_raw, fix_schema).frame
+    fixations = normalize(TableKind.FIXATIONS, fixations_raw, fixation_schema).frame
     return words, fixations
 
 
@@ -149,7 +150,7 @@ class TestPipelineFigures:
             )
 
     def test_scanpath_figure_renders(self, normalized_demo):
-        words, fixations = normalized_demo
+        words, fixations = map(counted_once, normalized_demo)
         pid = words["participant_id"].iloc[0]
         tid = words["trial_id"].iloc[0]
         tw = words[(words["participant_id"] == pid) & (words["trial_id"] == tid)]
@@ -165,21 +166,21 @@ class TestPipelineFigures:
             font_family="monospace",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=True,
+            show_word_boxes=True,
+            show_text=True,
             show_fixations=True,
-            show_order=True,
+            show_fixation_index=True,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#111111",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#111111",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         # One marker per fixation, at its recorded position.
         fixation_trace = next(t for t in fig.data if t.name == "Fixations")
@@ -217,21 +218,21 @@ class TestPipelineFigures:
             font_family="monospace",
             x_field="x",
             y_field="y",
-            show_words=True,
-            show_word_labels=False,
+            show_word_boxes=True,
+            show_text=False,
             show_fixations=True,
-            show_order=False,
+            show_fixation_index=False,
             show_saccades=True,
             show_heatmap=False,
             color_by="duration_ms",
             heatmap_metric=None,
             marker_size_range=(8, 24),
-            order_font_size=10,
-            order_font_color="#111111",
+            fixation_index_font_size=10,
+            fixation_index_font_color="#111111",
             show_fixation_colorbar=False,
             show_heatmap_colorbar=False,
             fixation_color_range=None,
-            heatmap_range=None,
+            heatmap_color_range=None,
         )
         # Expect (in any order): saccades trace (1) + fixations trace (1) + optional word labels.
         # Never one-per-saccade.
@@ -265,7 +266,7 @@ class TestPipelineFigures:
             canvas_width=1024,
             canvas_height=600,
             base_font_size=14,
-            show_words=True,
+            show_word_boxes=True,
             show_heatmap=True,
         )
         if compare:
@@ -381,20 +382,22 @@ class TestStimuliTable:
         assert table["Text ID"].is_unique
 
     def test_text_reconstructed_in_reading_order(self, normalized_demo):
-        words, _ = normalized_demo
+        words = counted_once(normalized_demo[0])
         table = self._build(words)
         first_id = table.iloc[0]["Text ID"]
         # Each screen opens with its marker, in the order the reader saw them,
         # and holds the text column joined in line and word order. A screen the
-        # two readers saw differently is shown once per reader.
+        # two readers saw differently is shown once per reader. Only one of them
+        # saw the question first, so that reader's places are the text's order.
         src = words[words["text_id"] == first_id].sort_values(
             ["screen_index", "line_idx", "word_id"]
         )
+        pages = src.groupby("screen_id")
         pieces = []
-        for screen, page in src.groupby("screen_id", sort=False):
+        for screen in pages["screen_index"].max().sort_values().index:
             seen = {
                 reader: " ".join(own["text"].astype(str))
-                for reader, own in page.groupby("participant_id")
+                for reader, own in pages.get_group(screen).groupby("participant_id")
             }
             if len(set(seen.values())) == 1:
                 pieces.append(f"[{screen}] {next(iter(seen.values()))}")
@@ -435,8 +438,9 @@ class TestStimuliTable:
             ].sort_values(["line_idx", "word_id"])
             seen = " ".join(answers["text"].astype(str))
             assert f"[Answers · seen by {reader}] {seen}" in text
-        # The demo's two readers disagree on 15 of its 62 text screens.
-        assert table["Differs by reader"].str.count("versions").sum() == 15
+        # A text's two readers disagree on 21 of the demo's 93 text screens.
+        assert table["# Screens"].sum() == 93
+        assert table["Differs by reader"].str.count("versions").sum() == 21
 
     def test_readers_who_agree_share_one_version_and_the_most_seen_comes_first(
         self,
@@ -719,7 +723,7 @@ class TestPerWordMetricsOnSample:
         canonical_present = any(
             c in metrics.columns
             for c in [
-                "first_fixation_ms",
+                "first_fixation_duration_ms",
                 "first_pass_gaze_duration_ms",
                 "total_fixation_duration_ms",
             ]
@@ -753,6 +757,7 @@ class TestStimulusImageAlignment:
             "Paragraph",
             "Questions",
             "Answers",
+            "QA",
             "Feedback",
         }
         for frame in (words, fixations):
@@ -775,8 +780,11 @@ class TestStimulusImageAlignment:
                 rows = np.flatnonzero(region.any(axis=1)) + max(y0, 0) - y0
                 horizontal = columns[0] - (x1 - x0 - 1 - columns[-1])
                 vertical = rows[0] - (y1 - y0 - 1 - rows[-1])
-                skews.append((name, box.text, horizontal, vertical))
-        table = pd.DataFrame(skews, columns=["image", "word", "horizontal", "vertical"])
+                bottom = int(box.y) + rows[-1]
+                skews.append((name, box.text, box.y, horizontal, vertical, bottom))
+        table = pd.DataFrame(
+            skews, columns=["image", "word", "y", "horizontal", "vertical", "bottom"]
+        )
         # Glyph shapes tip single words a few pixels either way ('lone-wolf
         # leans right, work. left); a misplaced image moves the whole screen.
         worst = table[["horizontal", "vertical"]].abs()
@@ -784,7 +792,14 @@ class TestStimulusImageAlignment:
         assert worst["vertical"].max() <= 16, table.loc[worst["vertical"].idxmax()]
         medians = table.groupby("image")[["horizontal", "vertical"]].median().abs()
         assert (medians["horizontal"] <= 3).all(), medians.nlargest(3, "horizontal")
-        assert (medians["vertical"] <= 6).all(), medians.nlargest(3, "vertical")
+        # A short question with few descending letters sits up to 8 px high in its
+        # boxes, so the vertical place is read off the lines: the experiment set
+        # every line on one grid, its letters ending 216 px down the screen and
+        # every 114 px after that, or a descender's length lower.
+        assert (medians["vertical"] <= 8).all(), medians.nlargest(3, "vertical")
+        below = (table.groupby(["image", "y"])["bottom"].median() - 216) % 114
+        assert below.median() == 0
+        assert (below <= 8).all(), below[below > 8]
 
 
 def test_true_scale_html_carries_zoom_transform() -> None:

@@ -106,7 +106,7 @@ def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatc
     off_figure = {
         "line_spacing": state.get("global_line_spacing"),
         "scale_text_to_boxes": state.get("global_scale_text_to_boxes"),
-        "background_image_opacity": state.get("global_background_image_opacity"),
+        "stimulus_image_opacity": state.get("global_stimulus_image_opacity"),
         "anim_grid_step_ms": viz["anim_grid_step_ms"],
         "anim_max_frames": viz["anim_max_frames"],
         "grow_fixations": viz["anim_grow_fixations"],
@@ -126,7 +126,7 @@ def test_the_app_draws_the_figure_the_options_describe(color_by_line, monkeypatc
             assert _flags(got) == _flags(value), key
         elif key == "legend_layout":
             assert normalize_legend_layout(got) == normalize_legend_layout(value)
-        elif key == "saccade_class_colors":
+        elif key == "saccade_type_colors":
             # The rail colours every class but *other*.
             assert {cls: value[cls] for cls in got} == got, key
         else:
@@ -158,8 +158,8 @@ def test_a_link_and_share_write_the_same_view_alike(monkeypatch):
 
 
 def test_an_option_a_link_cannot_carry_is_named():
-    with pytest.raises(TypeError, match="background_image .*image file"):
-        sps.app_link("D", background_image="page.png")
+    with pytest.raises(TypeError, match="stimulus_image .*image file"):
+        sps.app_link("D", stimulus_image="page.png")
     with pytest.raises(TypeError, match="no figure option is called show_wrods"):
         sps.app_link("D", show_wrods=True)
     with pytest.raises(ValueError, match="fixation_opacity=7"):
@@ -169,7 +169,7 @@ def test_an_option_a_link_cannot_carry_is_named():
     with pytest.raises(ValueError, match="port"):
         sps.app_link("D", port=0)
     with pytest.raises(ValueError, match="other"):
-        sps.app_link("D", saccade_class_colors={"other": "#123456"})
+        sps.app_link("D", saccade_type_colors={"other": "#123456"})
     with pytest.raises(TypeError, match="title .*pattern"):
         sps.app_link("D", title="Pilot")
     # Values the app would read otherwise than `plot_scanpath` draws them.
@@ -203,7 +203,7 @@ def test_none_keeps_the_app_s_own_value():
     assert _query(
         sps.app_link(
             "D",
-            show_word_labels=None,
+            show_text=None,
             background_color=None,
             saccade_style=None,
             highlight_column=None,
@@ -213,8 +213,10 @@ def test_none_keeps_the_app_s_own_value():
 
 
 def test_illustration_is_plot_scanpath_s_design():
-    assert _query(sps.app_link("D", illustration=True, show_order=True)) == _query(
-        sps.app_link("D", **{**sps.ILLUSTRATION_PRESET, "show_order": True})
+    assert _query(
+        sps.app_link("D", illustration=True, show_fixation_index=True)
+    ) == _query(
+        sps.app_link("D", **{**sps.ILLUSTRATION_PRESET, "show_fixation_index": True})
     )
 
 
@@ -333,7 +335,7 @@ def test_open_takes_render_s_figure_flags_as_they_are(capsys):
         "trail_length",
         "estimate_onsets",
         "fixation_gap_ms",
-        "heatmap_range",
+        "heatmap_color_range",
         "highlight_tags",
         "highlight_text_color",
         "plot_frame_color",
@@ -402,7 +404,7 @@ def test_open_carries_the_window_and_the_player(capsys):
             "D",
             "--print",
             "--animate",
-            "--fix-index-range",
+            "--fixation-index-range",
             "2:9",
             "--illustration-label",
             "show",
@@ -415,7 +417,7 @@ def test_open_carries_the_window_and_the_player(capsys):
         sps.app_link(
             "D",
             animate=True,
-            fix_index_range=(2, 9),
+            fixation_index_range=(2, 9),
             illustration_label="show",
             playback_speed=2.0,
             autoplay=False,
@@ -591,9 +593,9 @@ def test_every_figure_option_is_linked_or_named_unlinkable(kind):
 
 def test_link_can_hide_every_saccade_type(monkeypatch):
     figure, _, _ = _rail_figure(
-        _query(sps.app_link("D", saccade_classes=[])), monkeypatch
+        _query(sps.app_link("D", saccade_types=[])), monkeypatch
     )
-    assert list(figure["saccade_classes"]) == []
+    assert list(figure["saccade_types"]) == []
 
 
 @pytest.mark.parametrize(
@@ -715,7 +717,7 @@ def _cli_url(command: str, capsys) -> str:
 def test_the_rail_s_keywords_come_back_from_its_session_keys(name):
     """`state_options` is the way back from `options_state`: the keywords it
     names set the keys they were read from."""
-    if name == "fix_index_range":
+    if name == "fixation_index_range":
         pytest.skip("the caller's: it belongs to one reading")
     state = view_links.options_state({name: LINKED[name]})
     again = view_links.options_state(view_links.state_options(state))
@@ -730,7 +732,7 @@ def test_the_code_opens_the_same_link_in_python_and_on_the_cli(by_type, capsys):
     options["saccade_color_mode"] = "By type" if by_type else "One color"
     if not by_type:
         # The flag switches the colours by type on, so the command omits it.
-        options.pop("saccade_class_colors")
+        options.pop("saccade_type_colors")
     view = ViewRequest(
         mode=Mode.REPLAY,
         settings=options,
@@ -769,7 +771,9 @@ def _written(state: dict, monkeypatch, *, explicit: bool = False):
 
 
 @pytest.mark.parametrize("explicit", [False, True])
-@pytest.mark.parametrize("name", [None, *sorted(set(LINKED) - {"fix_index_range"})])
+@pytest.mark.parametrize(
+    "name", [None, *sorted(set(LINKED) - {"fixation_index_range"})]
+)
 def test_one_changed_setting_opens_alike_from_every_form(
     name, explicit, monkeypatch, capsys
 ):
@@ -801,7 +805,7 @@ def test_one_changed_setting_opens_alike_from_every_form(
     assert command.items() <= (extra | python).items()
     assert python.items() - command.items() <= unsaid.items()
     if not explicit:
-        assert set(code.cli_unsupported) <= {"saccade_class_colors"}
+        assert set(code.cli_unsupported) <= {"saccade_type_colors"}
 
 
 def test_a_value_left_under_a_switched_off_layer_does_not_switch_it_on(
@@ -827,11 +831,11 @@ def test_a_stimulus_switched_off_takes_its_layers_with_it(monkeypatch):
     state = {
         **controls.fresh_settings(),
         "global_show_stimulus": False,
-        "global_critical_span_style": "Mark border",
+        "global_highlight_style": "Mark border",
     }
     code, _ = _written(state, monkeypatch)
-    assert "show_word_labels=False" in code.python
-    assert "critical_span_style" not in code.python
+    assert "show_text=False" in code.python
+    assert "highlight_style" not in code.python
 
 
 def test_every_setting_of_a_link_is_written_named_or_page_chrome():
@@ -1025,11 +1029,11 @@ def test_the_window_is_named_only_once_it_was_cut():
     }
     view = ViewRequest(participant="p1", trial="t1")
     at, _ = _app_code_panel("Bundled demo", view, **chosen)
-    assert "fix_index_range" not in at.code[0].value
+    assert "fixation_index_range" not in at.code[0].value
     at, _ = _app_code_panel(
         "Bundled demo", view, **chosen, single_fix_range_user_set=True
     )
-    assert "fix_index_range=(3, 9)" in at.code[0].value
+    assert "fixation_index_range=(3, 9)" in at.code[0].value
 
 
 def test_a_comparisons_view_is_named_by_its_match():

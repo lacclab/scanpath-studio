@@ -5,7 +5,7 @@ A duration column named plain ``dur`` that holds seconds is declared as
 seconds (``duration_unit: "s"``) and read in milliseconds. The declaration
 rides with the mapping, so it reaches every surface the mapping does: the
 import wizard, a saved dataset, ``api.load_scanpath_data`` and ``render
---fix-schema``. Without one, the header's unit (``dur [s]``) is used, as
+--fixation-schema``. Without one, the header's unit (``dur [s]``) is used, as
 before.
 """
 
@@ -54,7 +54,7 @@ SCHEMA = {
 
 def _fixations(schema: dict) -> pd.DataFrame:
     _words, fixations = api.load_scanpath_data(
-        WORDS, FIXATIONS, fix_schema=schema, names="canonical"
+        WORDS, FIXATIONS, fixation_schema=schema, names="canonical"
     )
     return fixations
 
@@ -70,7 +70,10 @@ def test_without_a_declaration_the_header_decides_as_before():
     assert fixations["duration_ms"].tolist() == pytest.approx([0.2, 0.25])
     renamed = FIXATIONS.rename(columns={"dur": "dur [s]"})
     _w, fixations = api.load_scanpath_data(
-        WORDS, renamed, fix_schema=SCHEMA | {"duration": "dur [s]"}, names="canonical"
+        WORDS,
+        renamed,
+        fixation_schema=SCHEMA | {"duration": "dur [s]"},
+        names="canonical",
     )
     assert fixations["duration_ms"].tolist() == pytest.approx([200.0, 250.0])
 
@@ -82,7 +85,7 @@ def test_a_declaration_beats_the_header():
     _w, fixations = api.load_scanpath_data(
         WORDS,
         renamed,
-        fix_schema=SCHEMA | {"duration": "dur [s]", "duration_unit": "ms"},
+        fixation_schema=SCHEMA | {"duration": "dur [s]", "duration_unit": "ms"},
         names="canonical",
     )
     assert fixations["duration_ms"].tolist() == pytest.approx([200.0, 250.0])
@@ -104,7 +107,7 @@ def test_a_unit_names_no_column():
     # A column that happens to be called like a unit is not taken as mapped.
     frame = FIXATIONS.assign(s=1)
     _w, fixations = api.load_scanpath_data(
-        WORDS, frame, fix_schema=schema, names="canonical"
+        WORDS, frame, fixation_schema=schema, names="canonical"
     )
     assert fixations["duration_ms"].tolist() == pytest.approx([200.0, 250.0])
 
@@ -139,7 +142,7 @@ def test_render_takes_a_declared_unit_in_its_fixation_mapping(tmp_path):
             str(words),
             "--fixations",
             str(fixations),
-            "--fix-schema",
+            "--fixation-schema",
             json.dumps(SCHEMA | {"duration_unit": "s"}),
             "-o",
             str(out),

@@ -3,7 +3,7 @@
 A dataset's setup comes from, in order: the snapshot an added dataset
 recorded, the setup the user saved for a built-in or public dataset on
 ✏️ Edit dataset (`dataset_setup_override`), the monitor the source declares
-(the demo, the example study, the manual samples and the public corpora's
+(the demo, the manual samples and the public corpora's
 registry), and last an estimate from the data's extent. `resolve_source_monitor`
 answers the screen alone, `active_setup_snapshot` the whole setup, and
 `source_setup_snapshot` what the source states before any override.
@@ -15,7 +15,7 @@ back what it replaced (`save_dataset_setup_override`,
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -24,11 +24,14 @@ import streamlit as st
 
 from scanpath_studio.dataio.data import FrameKey, compute_canvas_size, frame_fingerprint
 from scanpath_studio.dataio.experimental_setup import Provenance, SetupSnapshot
-from scanpath_studio.figures.figure_style import DEFAULT_FIGURE_SIZE
+from scanpath_studio.figures.figure_style import (
+    DEFAULT_FIGURE_SIZE,
+    background_state,
+)
+from scanpath_studio.figures.rail_settings import resolved_background_color
 from scanpath_studio.shared.constants import (
     DATASET_SETUP_OVERRIDES_KEY,
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     PUBLIC_DATASETS_CHOICE,
@@ -135,10 +138,6 @@ def _declared_monitor(data_choice: str | None) -> tuple[int, int] | None:
         from ..dataio.onestop import ONESTOP_MONITOR
 
         return ONESTOP_MONITOR[0], ONESTOP_MONITOR[1]
-    if data_choice == EXAMPLE_CHOICE:
-        from ..dataio.example_study import SCREEN_SIZE
-
-        return SCREEN_SIZE[0], SCREEN_SIZE[1]
     if data_choice in MANUAL_SAMPLE_CHOICES:
         return manual_sample_canvas(data_choice)
     if (monitor := _public_dataset_monitor(data_choice)) is not None:
@@ -289,18 +288,37 @@ def setup_override_session_values(snapshot: SetupSnapshot) -> dict[str, Any]:
         "global_font_family": str(snapshot.font_family),
         "global_line_spacing": float(snapshot.line_spacing),
         "global_scale_text_to_boxes": bool(snapshot.scale_text_to_boxes),
+        **setup_color_values(snapshot),
     }
 
 
-def restore_setup_override_stash() -> None:
-    """Put back what the ``global_*`` keys held before an override was applied."""
+def setup_color_values(snapshot: SetupSnapshot) -> dict[str, str]:
+    """The figure's text and background color keys, for each color the setup
+    records. A dataset that records none keeps the figure's own."""
+    values: dict[str, str] = {}
+    if snapshot.text_color is not None:
+        values["global_text_color"] = snapshot.text_color
+    if snapshot.background_color is not None:
+        values.update(background_state(snapshot.background_color))
+    return values
+
+
+def restore_setup_override_stash(skip: frozenset[Any] = frozenset()) -> None:
+    """Put back what the ``global_*`` keys held before an override was applied.
+    ``skip`` — keys a share link just seeded, which win."""
     st.session_state.pop(SETUP_OVERRIDE_FOR_KEY, None)
     stashed = st.session_state.pop(SETUP_OVERRIDE_RESTORE_KEY, None)
     for key, value in (stashed or {}).items():
+        if key in skip:
+            continue
         if value is None:
             st.session_state.pop(key, None)
         else:
             st.session_state[key] = value
+
+
+#: The setup keys only some setups write (`setup_color_values`).
+_COLOR_KEYS = frozenset({"global_text_color", "global_bg_choice", "global_bg_custom"})
 
 
 def apply_setup_override(
@@ -320,6 +338,13 @@ def apply_dataset_values(
     # An edit can fill in previously skipped measurements. Save each original
     # value the first time the correction covers that particular setting.
     originals = dict(st.session_state.get(SETUP_OVERRIDE_RESTORE_KEY) or {})
+    # A color the setup no longer records gives the figure its own back.
+    for key in _COLOR_KEYS & originals.keys() - values.keys():
+        before = originals.pop(key)
+        if before is None:
+            st.session_state.pop(key, None)
+        else:
+            st.session_state[key] = before
     for key, value in values.items():
         originals.setdefault(key, None if key in skip else st.session_state.get(key))
         if key not in skip:
@@ -335,14 +360,14 @@ def upload_setup_values(name: str | None) -> dict[str, Any] | None:
     Only what its setup records: the screen, the physical size (unless it was
     skipped) and the text sizing each when stored. The typeface always — one
     set up before the add screen's *Font* question, or answered *I don't know*,
-    has the default font.
+    has the default font. A color only when recorded.
     """
     stored = (st.session_state.get("_datasets") or {}).get(name) if name else None
     if not isinstance(stored, dict):
         return None
     setup = stored.get("setup") if isinstance(stored.get("setup"), dict) else {}
     snapshot = SetupSnapshot.from_dict(setup, fallback=SetupSnapshot())
-    keys = {"global_font_family"}
+    keys = {"global_font_family", *setup_color_values(snapshot)}
     if {"canvas_width", "canvas_height"} <= setup.keys():
         keys |= {"global_canvas_width", "global_canvas_height"}
     if {"monitor_width_mm", "viewing_distance_mm"} <= setup.keys() and (
@@ -365,6 +390,97 @@ def upload_setup_values(name: str | None) -> dict[str, Any] | None:
         for key, value in setup_override_session_values(snapshot).items()
         if key in keys
     }
+
+
+def open_setup_values() -> dict[str, Any]:
+    """The setup values of the dataset whose setup the figure holds now, or
+    none when it holds no dataset's own."""
+    token = st.session_state.get(SETUP_OVERRIDE_FOR_KEY)
+    if (override := dataset_setup_override(token)) is not None:
+        return setup_override_session_values(override)
+    return upload_setup_values(token) or {}
+
+
+#: The font controls a declared stimulus typeface overwrites, and where
+#: `seed_canvas_state` parks their pre-snap values so leaving that corpus can put
+#: them back. All are wire format (share link + saved config), which is why
+#: leaking one across a source switch outlives the session that caused it. The
+#: base size is not one: it is the axis, legend and hover text, the user's own.
+FONT_SNAP_KEYS = (
+    "global_font_family",
+    "global_scale_text_to_boxes",
+    "global_use_stimulus_font_pt",
+)
+FONT_SNAP_RESTORE_KEY = "_font_snap_restore"
+#: What the snap wrote: the open dataset's declared font, as the figure opened.
+FONT_SNAP_VALUES_KEY = "_font_snap_values"
+
+#: The setup keys that describe the screen the stimulus was shown on: a fact
+#: about a dataset's recording, never part of a figure's look.
+SCREEN_KEYS = (
+    "global_canvas_width",
+    "global_canvas_height",
+    "global_monitor_width_mm",
+    "global_viewing_distance_mm",
+    "global_display_dpi",
+)
+
+
+_SIZING_KEYS = frozenset({"global_scale_text_to_boxes", "global_use_stimulus_font_pt"})
+
+
+def opened_values(defaults: Mapping[str, Any]) -> dict[str, Any]:
+    """The setup values the open dataset's figure starts with: its recorded setup,
+    then the font its word table declares, then ``defaults``."""
+    declared = st.session_state.get(FONT_SNAP_VALUES_KEY) or {}
+    return {**defaults, **SETUP_DEFAULTS, **declared, **open_setup_values()}
+
+
+def setup_keys_of_dataset(
+    settings: Mapping[Any, Any], defaults: Mapping[str, Any]
+) -> frozenset[str]:
+    """The setup keys of ``settings``, the figure now, that belong to the open
+    dataset rather than to the user: its screen always, and the font, text size
+    and colors still as the dataset opened. ``defaults`` — what a setting is
+    where the dataset records none."""
+    opened = opened_values(defaults)
+
+    def unchanged(key: str) -> bool:
+        return bool(settings.get(key, opened.get(key)) == opened.get(key))
+
+    text_keys = set(SETUP_OVERRIDE_SESSION_KEYS) - {*SCREEN_KEYS, *_COLOR_KEYS}
+    own = {*SCREEN_KEYS, *filter(unchanged, text_keys)}
+    # How the text is sized is one choice: a point size counts only while the
+    # text isn't scaled to its boxes.
+    if not own >= _SIZING_KEYS:
+        own -= _SIZING_KEYS
+    # The two colors go together, so the text stays readable.
+    if unchanged("global_text_color") and (
+        resolved_background_color(settings) == resolved_background_color(opened)
+    ):
+        own |= _COLOR_KEYS
+    return frozenset(own)
+
+
+def reapply_dataset_setup(held: Collection[str] = ()) -> None:
+    """Put the open dataset's own setup back on the figure after a preset or
+    *Reset* cleared the plot settings. ``held`` — the settings the preset
+    itself holds, which stay.
+
+    What the setup leaves open is the source's: its screen and font snap in
+    again on the next run (`app.seed_canvas_state`)."""
+    values = {k: v for k, v in open_setup_values().items() if k not in held}
+    st.session_state.update(values)
+    if "global_canvas_width" not in {*values, *held}:
+        st.session_state.pop("_canvas_seeded_for", None)
+    if "global_font_family" not in {*values, *held}:
+        st.session_state.pop("_font_seeded_for", None)
+
+
+def dataset_text_color() -> str | None:
+    """The text color the open dataset's setup records, or ``None``."""
+    color = open_setup_values().get("global_text_color")
+    return None if color is None else str(color)
 
 
 #: What the figure's setup keys held when ➕ Add dataset was opened. The add
@@ -425,7 +541,7 @@ def _declared_setup_snapshot(choice: str | None) -> SetupSnapshot | None:
     """What a built-in source itself declares (``active_setup_snapshot``'s
     answer without an override), or ``None`` when it declares nothing."""
     declared = (
-        choice in (ONESTOP_CHOICE, DEMO_CHOICE, EXAMPLE_CHOICE)
+        choice in (ONESTOP_CHOICE, DEMO_CHOICE)
         or _public_dataset_monitor(choice) is not None
         # A public corpus reached by its own label rather than through the
         # `Public datasets` picker still declares a monitor in the registry.

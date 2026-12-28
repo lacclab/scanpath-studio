@@ -62,7 +62,7 @@ def test_off_state_is_identical_and_on_state_preserves_geometry(sample):
     kwargs = dict(
         canvas_size=(2560, 1440),
         show_heatmap=False,
-        show_words=True,
+        show_word_boxes=True,
         fit_to_monitor=True,
     )
     baseline = sps.plot_scanpath(words, fixations, pid, tid, **kwargs)
@@ -291,10 +291,10 @@ def _saved_grid_app():
     from scanpath_studio.ui.url_state import _restore_plot_config
 
     figure_settings = {
-        "show_words": True,
-        "show_word_labels": True,
+        "show_word_boxes": True,
+        "show_text": True,
         "show_fixations": True,
-        "show_order": True,
+        "show_fixation_index": True,
         "show_saccades": True,
         "show_heatmap": False,
         "show_raw_gaze": False,
@@ -303,12 +303,12 @@ def _saved_grid_app():
         "show_fixation_colorbar": False,
         "show_heatmap_colorbar": False,
         "fixation_color_range": None,
-        "heatmap_range": None,
+        "heatmap_color_range": None,
         "fixation_colorscale": "Blues",
         "heatmap_colorscale": "Greens",
         "marker_size_range": (8, 24),
-        "order_font_size": 12,
-        "order_font_color": "#000000",
+        "fixation_index_font_size": 12,
+        "fixation_index_font_color": "#000000",
     }
     viz_settings = {
         "heatmap_metric": "duration_ms",

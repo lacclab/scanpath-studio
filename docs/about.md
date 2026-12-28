@@ -52,7 +52,7 @@ Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset
 with Different Reading Regimes*, Scientific Data.
 [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
 
-The desktop app and a pip install download the sample data (about 7 MB) the
+The desktop app and a pip install download the sample data (about 13 MB) the
 first time it is opened, from Scanpath Studio's GitHub releases, so the first
 use needs an internet connection. It is kept in the download folder
 (`SCANPATH_STUDIO_DOWNLOAD_DIR`, by default `data` in the per-user data folder:

@@ -74,7 +74,7 @@ def test_an_empty_cohort_profile_explains_the_cause_and_keeps_individual_reading
             "text_id": ["passage"],
             "word_id": [1],
             "text": ["Word"],
-            "first_fixation_ms": pd.array([None], dtype="Float64"),
+            "first_fixation_duration_ms": pd.array([None], dtype="Float64"),
         }
     )
     at = _profile(words)
@@ -85,7 +85,7 @@ def test_an_empty_cohort_profile_explains_the_cause_and_keeps_individual_reading
     at.run()
     assert at.dataframe[0].value["source_value"].isna().all()
 
-    at.session_state["words"] = words.assign(first_fixation_ms=200.0)
+    at.session_state["words"] = words.assign(first_fixation_duration_ms=200.0)
     options = next(
         p for p in at.get("popover") if p.proto.popover.label == "Chart settings"
     )

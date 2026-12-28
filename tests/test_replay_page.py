@@ -45,7 +45,7 @@ LONGEST = ("l7_183", "l7_183_2_1_5_Adv")
 def _demo():
     """The demo's paragraph screens as single-screen tables, on the demo's
     recorded screen: each replay plays a whole paragraph, its fixations
-    numbered from the paragraph's first, as `fix_index_range` below counts."""
+    numbered from the paragraph's first, as `fixation_index_range` below counts."""
     recorded = api.load_sample_data(names="canonical")[0].attrs
     words, fixations = api.load_scanpath_data(
         *(
@@ -76,8 +76,8 @@ def _replay(kind: str):
             fixations,
             pid,
             tid,
-            fix_index_range=(1, 40),
-            show_order=True,
+            fixation_index_range=(1, 40),
+            show_fixation_index=True,
             show_saccade_arrows=True,
             color_by="duration_ms",
             fixation_flags={"short": {"mode": "Highlight", "threshold_ms": 150}},
@@ -92,9 +92,9 @@ def _replay(kind: str):
         fixations,
         pid,
         tid,
-        fix_index_range=(1, 30),
+        fixation_index_range=(1, 30),
         trial_b=(pid_b, tid_b),
-        fix_index_range_b=(1, 30),
+        fixation_index_range_b=(1, 30),
         show_saccade_arrows=True,
     )
 
@@ -145,11 +145,11 @@ def test_replay_with_fixations_hidden():
         tid,
         show_fixations=False,
         show_saccade_arrows=True,
-        show_order=True,
-        show_word_labels=False,
+        show_fixation_index=True,
+        show_text=False,
         color_by="line",
         fixation_symbol="heart",
-        duration_size_legend=True,
+        show_duration_size_legend=True,
         fixation_flags={"short": {"mode": "Highlight", "threshold_ms": 110}},
         anim_grid_step_ms=100,
     )
@@ -198,7 +198,7 @@ class TestTheBrowserGetsTheSameFrames:
             gaze_hold=grow_and_fade,
             gaze_trail_ms=100,
             show_fixations=show_fixations,
-            show_order=True,
+            show_fixation_index=True,
             show_saccade_arrows=True,
             # A glyph neither grows nor fades, so those draw plain markers.
             fixation_symbol="circle" if grow_and_fade else "heart",
@@ -535,7 +535,7 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
         # band, so the page, which takes the band back, still has room for it.
         words, fixations = _demo()
         pid_b, tid_b = "l7_183", "l7_183_2_2_2_Adv"
-        kwargs = dict(trial_b=(pid_b, tid_b), fix_index_range=(1, 20))
+        kwargs = dict(trial_b=(pid_b, tid_b), fixation_index_range=(1, 20))
         plain = api.animate_scanpath(words, fixations, *LONGEST, **kwargs)
         above = api.animate_scanpath(
             words,

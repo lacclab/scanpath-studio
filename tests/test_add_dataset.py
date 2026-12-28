@@ -353,7 +353,7 @@ def test_files_are_named_as_given_so_editing_reads_the_same_readers(
         ("Readers", given, given),
         ("Pattern", "*/fixations.csv", ["p1/fixations.csv"]),
     ):
-        sps.add_dataset(name, fixations=fixations, fix_schema=schema)
+        sps.add_dataset(name, fixations=fixations, fixation_schema=schema)
         entry = _restored(cache_dir)["_datasets"][name]
         (table,) = kept_upload(entry).tables.values()
         assert [f.name for f in table.load()] == expanded
@@ -363,7 +363,7 @@ def test_files_are_named_as_given_so_editing_reads_the_same_readers(
         )
         assert not problems
         loaded = sps.load_scanpath_data(
-            fixations=fixations, fix_schema=edited, names="canonical"
+            fixations=fixations, fixation_schema=edited, names="canonical"
         )
         pd.testing.assert_frame_equal(saved["fixations"], loaded.fixations)
 
@@ -535,14 +535,14 @@ def test_files_sharing_a_name_are_told_apart_by_their_folders(cache_dir, tmp_pat
         paths.append(str(folder / "fixations.csv"))
     schema = {"participant": "source_file", "trial": "tr", "x": "fx", "y": "fy"}
     sps.add_dataset(
-        "Readers", fixations=paths, fix_schema={**schema, "duration": "dur"}
+        "Readers", fixations=paths, fixation_schema={**schema, "duration": "dur"}
     )
     entry = _restored(cache_dir)["_datasets"]["Readers"]
     edited = {**schema, "duration": "alt"}
     problems, saved = TestStimulusLevelWordsRemap._apply(entry, {"fixations": edited})
     assert not problems
     loaded = sps.load_scanpath_data(
-        fixations=paths, fix_schema=edited, names="canonical"
+        fixations=paths, fixation_schema=edited, names="canonical"
     )
     pd.testing.assert_frame_equal(saved["fixations"], loaded.fixations)
     assert saved["fixations"]["participant_id"].nunique() == 2
@@ -560,20 +560,20 @@ def test_a_table_given_as_a_frame_keeps_no_copy(cache_dir, sample):
     assert kept_upload(restored["Frames"]) is None
 
 
-def test_a_trial_parts_manifest_is_named_as_a_step(cache_dir, sample, monkeypatch):
+def test_a_trial_screens_manifest_is_named_as_a_step(cache_dir, sample, monkeypatch):
     seen = {}
 
     def load(*args, **kwargs):
-        seen["manifest"] = kwargs.get("trial_parts_manifest")
-        kwargs["trial_parts_manifest"] = None
+        seen["manifest"] = kwargs.get("trial_screens_manifest")
+        kwargs["trial_screens_manifest"] = None
         return original(*args, **kwargs)
 
     original = sps.load_scanpath_data
     monkeypatch.setattr(sps, "load_scanpath_data", load)
-    sps.add_dataset("Parts", *sample, trial_parts_manifest={"stand": "in"})
+    sps.add_dataset("Parts", *sample, trial_screens_manifest={"stand": "in"})
     assert seen["manifest"] == {"stand": "in"}
     recipe = _manifest(cache_dir)["datasets"]["Parts"]["metadata"]["source_recipe"]
-    assert recipe["steps"] == ["trial_parts_manifest"]
+    assert recipe["steps"] == ["trial_screens_manifest"]
 
 
 def test_replacing_keeps_the_setup_unless_a_new_one_is_given(cache_dir, sample):

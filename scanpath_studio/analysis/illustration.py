@@ -17,11 +17,11 @@ def illustration_reasons(
     settings: dict[str, Any],
     *,
     data_source: str | None = None,
-    fix_index_range: Sequence[int] | None = None,
+    fixation_index_range: Sequence[int] | None = None,
     full_fixation_range: Sequence[int] | None = None,
     synthetic: bool = False,
     fixation_flags_b: dict[str, Any] | None = None,
-    fix_index_range_b: Sequence[int] | None = None,
+    fixation_index_range_b: Sequence[int] | None = None,
     full_fixation_range_b: Sequence[int] | None = None,
     extra_filters: Sequence[
         tuple[dict[str, Any] | None, Sequence[int] | None, Sequence[int] | None]
@@ -37,10 +37,10 @@ def illustration_reasons(
     Either layer off, the setting is kept but inert.
 
     In Compare, scanpath B has filters of its own — ``fixation_flags_b`` and a
-    window ``fix_index_range_b`` against B's ``full_fixation_range_b`` — and
+    window ``fixation_index_range_b`` against B's ``full_fixation_range_b`` — and
     either one alters the figure as much as A's does, so it discloses the same
     way. Scanpaths C and D give theirs in ``extra_filters``, one
-    ``(fixation_flags, fix_index_range, full_fixation_range)`` each.
+    ``(fixation_flags, fixation_index_range, full_fixation_range)`` each.
 
     Raw gaze is never a reason. The samples are drawn as recorded — nothing in
     the app derives fixations (or anything else) from them — so a figure of
@@ -77,8 +77,8 @@ def illustration_reasons(
     ):
         reasons.append("some fixations hidden")
     windows = [
-        (fix_index_range, full_fixation_range),
-        (fix_index_range_b, full_fixation_range_b),
+        (fixation_index_range, full_fixation_range),
+        (fixation_index_range_b, full_fixation_range_b),
         *((window, full) for _flags, window, full in extra_filters),
     ]
     if any(

@@ -201,7 +201,7 @@ def download_sample_data() -> Path:
     [`load_sample_raw_gaze`][scanpath_studio.api.load_sample_raw_gaze] read,
     is not shipped in the package. Both download it on first use; call this to
     fetch it ahead of time, before working offline, say. It downloads one
-    archive (about 7 MB) from Scanpath Studio's GitHub releases, checks it
+    archive (about 13 MB) from Scanpath Studio's GitHub releases, checks it
     against the size and SHA-256 this version pins, and unpacks it into a
     folder of its own under the download folder the public datasets use:
     ``SCANPATH_STUDIO_DOWNLOAD_DIR`` when set, else ``data`` under the per-user
@@ -1154,7 +1154,7 @@ MULTIPLEYE_FIX_SCHEMA = dict(
 )
 
 
-def multipleye_fix_schema(fixations: pd.DataFrame) -> dict[str, Any]:
+def multipleye_fixation_schema(fixations: pd.DataFrame) -> dict[str, Any]:
     """The fixation schema matching a raw MultiplEYE fixation frame.
 
     The word index comes only with the ``scanpaths`` export, and the screen only
@@ -2012,7 +2012,7 @@ def load_multipleye(
         words=words_raw,
         fixations=fixations_raw,
         word_schema=multipleye_word_schema(words_raw),
-        fix_schema=multipleye_fix_schema(fixations_raw),
+        fixation_schema=multipleye_fixation_schema(fixations_raw),
         names=names,
     )
 
@@ -2227,6 +2227,8 @@ def load_multipleye_uploads(
         words=words_raw if not words_raw.empty else None,
         fixations=fix_raw if not fix_raw.empty else None,
         word_schema=multipleye_word_schema(words_raw) if not words_raw.empty else None,
-        fix_schema=multipleye_fix_schema(fix_raw) if not fix_raw.empty else None,
+        fixation_schema=multipleye_fixation_schema(fix_raw)
+        if not fix_raw.empty
+        else None,
         names=names,
     )

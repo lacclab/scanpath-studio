@@ -30,16 +30,14 @@ __all__ = [
     "combine_datasets",
     "compare_scanpaths",
     "download_sample_data",
-    "example_reading_draft",
     "export_bundle",
     "figure_code",
     "figure_from_settings",
     "figure_options",
-    "list_parts",
+    "list_screens",
+    "list_texts",
     "list_trials",
     "load_authored_scanpath",
-    "load_example_data",
-    "load_example_raw_gaze",
     "load_onestop",
     "load_participant_metadata",
     "load_potec",
@@ -57,13 +55,13 @@ __all__ = [
     "publication_figure",
     "read_annotations",
     "remove_dataset",
-    "render_parent_trial",
+    "render_trial_screens",
     "run_analysis_recipe",
+    "sample_reading_draft",
     "save_figure",
     "save_figure_layers",
     "save_panel_proof",
     "save_publication",
-    "texts_table",
     "version_info",
     "write_annotations",
 ]
@@ -72,7 +70,7 @@ __all__ = [
 # against. `__version__` is the exact build, worked out from it lazily
 # (build_info.py) — "0.35.0" at the release itself,
 # "0.35.0.post3+g8f18219" three commits after it.
-__release__ = "0.54.0"
+__release__ = "0.55.0"
 
 # Public headless API (`api`, and the dataset loaders below). Resolved lazily so
 # `import scanpath_studio` stays cheap and doesn't pull in pandas/plotly/

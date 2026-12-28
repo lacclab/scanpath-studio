@@ -131,12 +131,19 @@ EXPECTED = {
     "in_text": [True, True, True, True, True, True, True, False, True],
     "out_of_text_count": 1,
     # Per-word reading measures.
-    "first_fixation_ms": {0: 100, 1: 150, 2: 120, 3: 200, 4: 90, 5: 110},
+    "first_fixation_duration_ms": {0: 100, 1: 150, 2: 120, 3: 200, 4: 90, 5: 110},
     "first_pass_gaze_duration_ms": {0: 150, 1: 150, 2: 120, 3: 200, 4: 90, 5: 110},
     "regression_path_duration_ms": {0: 150, 1: 150, 2: 200, 3: 200, 4: 90, 5: 110},
     "total_fixation_duration_ms": {0: 150, 1: 230, 2: 120, 3: 200, 4: 90, 5: 110},
     "n_fixations": {0: 2, 1: 2, 2: 1, 3: 1, 4: 1, 5: 1},
-    "skip_flag": {0: False, 1: False, 2: False, 3: False, 4: False, 5: False},
+    "first_pass_skip_flag": {
+        0: False,
+        1: False,
+        2: False,
+        3: False,
+        4: False,
+        5: False,
+    },
     "regression_in_flag": {0: False, 1: True, 2: False, 3: False, 4: False, 5: False},
     "regression_out_flag": {0: False, 1: False, 2: True, 3: False, 4: False, 5: False},
 }
@@ -159,7 +166,7 @@ EXAMPLE_AOI_COLUMNS = (
     "y",
     "width",
     "height",
-    "first_fixation_ms",
+    "first_fixation_duration_ms",
     "total_fixation_duration_ms",
 )
 
@@ -184,7 +191,7 @@ def example_import_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     ids: the app assigns each fixation to the word box it falls in.
     """
     words = make_synthetic_words()
-    for column in ("first_fixation_ms", "total_fixation_duration_ms"):
+    for column in ("first_fixation_duration_ms", "total_fixation_duration_ms"):
         words[column] = words["word_id"].map(cast("dict[int, int]", EXPECTED[column]))
     fixations = make_synthetic_fixations()
     return (

@@ -30,9 +30,9 @@ def test_the_api_opens_on_the_declared_hover_fields():
 def test_the_word_hover_adds_its_measure_only_when_there_is_one():
     assert default_word_hover_fields(None) == list(WORD_HOVER_BASE_FIELDS)
     assert default_word_hover_fields("") == list(WORD_HOVER_BASE_FIELDS)
-    assert default_word_hover_fields("first_fixation_ms") == [
+    assert default_word_hover_fields("first_fixation_duration_ms") == [
         *WORD_HOVER_BASE_FIELDS,
-        "first_fixation_ms",
+        "first_fixation_duration_ms",
     ]
 
 
@@ -86,7 +86,7 @@ def test_no_other_module_spells_out_a_default_hover_list():
 
 def test_the_guard_catches_a_lengthened_or_shortened_copy():
     assert _hover_list_copies(
-        'x = ["text", "word_id", "line_idx", "first_fixation_ms"]'
+        'x = ["text", "word_id", "line_idx", "first_fixation_duration_ms"]'
     )
     assert _hover_list_copies('x = ("order_in_trial", "duration_ms", "word_id", "eye")')
     assert not _hover_list_copies(

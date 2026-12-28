@@ -48,6 +48,13 @@
       "unit": null
      },
      {
+      "canonical": "combined_screen",
+      "column": "combined_screen",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
       "canonical": "x",
       "column": "CURRENT_FIX_X",
       "identifier": false,
@@ -281,6 +288,13 @@
       "unit": null
      },
      {
+      "canonical": "combined_screen",
+      "column": "combined_screen",
+      "identifier": false,
+      "r_type": "logical",
+      "unit": null
+     },
+     {
       "canonical": "word_id",
       "column": "IA_ID",
       "identifier": false,
@@ -330,7 +344,7 @@
       "unit": "px"
      },
      {
-      "canonical": "first_fixation_ms",
+      "canonical": "first_fixation_duration_ms",
       "column": "IA_FIRST_FIXATION_DURATION",
       "identifier": false,
       "r_type": "numeric",
@@ -379,22 +393,15 @@
       "unit": null
      },
      {
-      "canonical": "skip_flag",
+      "canonical": "first_pass_skip_flag",
       "column": "IA_SKIP",
       "identifier": false,
       "r_type": "logical",
       "unit": null
      },
      {
-      "canonical": "number_of_regressions_in",
-      "column": "IA_REGRESSION_IN_COUNT",
-      "identifier": false,
-      "r_type": "numeric",
-      "unit": null
-     },
-     {
       "canonical": "regression_in_count",
-      "column": "regression_in_count",
+      "column": "IA_REGRESSION_IN_COUNT",
       "identifier": false,
       "r_type": "numeric",
       "unit": null
@@ -715,6 +722,20 @@
       "unit": null
      },
      {
+      "canonical": "stimulus_baseline_px",
+      "column": "stimulus_baseline_px",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
+      "canonical": "stimulus_center_px",
+      "column": "stimulus_center_px",
+      "identifier": false,
+      "r_type": "numeric",
+      "unit": null
+     },
+     {
       "canonical": "total_skip_flag",
       "column": "total_skip_flag",
       "identifier": false,
@@ -984,7 +1005,7 @@
       ]
      },
      {
-      "canonical": "first_fixation_ms",
+      "canonical": "first_fixation_duration_ms",
       "column": "IA_FIRST_FIXATION_DURATION",
       "kind": "mapped",
       "note": "",
@@ -1047,7 +1068,7 @@
       ]
      },
      {
-      "canonical": "skip_flag",
+      "canonical": "first_pass_skip_flag",
       "column": "IA_SKIP",
       "kind": "mapped",
       "note": "",
@@ -1056,17 +1077,8 @@
       ]
      },
      {
-      "canonical": "number_of_regressions_in",
-      "column": "IA_REGRESSION_IN_COUNT",
-      "kind": "mapped",
-      "note": "",
-      "sources": [
-       "IA_REGRESSION_IN_COUNT"
-      ]
-     },
-     {
       "canonical": "regression_in_count",
-      "column": "regression_in_count",
+      "column": "IA_REGRESSION_IN_COUNT",
       "kind": "mapped",
       "note": "",
       "sources": [
@@ -1236,6 +1248,7 @@
     "unique_paragraph_id",
     "part",
     "screen_index",
+    "combined_screen",
     "CURRENT_FIX_X",
     "CURRENT_FIX_Y",
     "CURRENT_FIX_DURATION",
@@ -1271,6 +1284,7 @@
     "unique_paragraph_id",
     "part",
     "screen_index",
+    "combined_screen",
     "IA_ID",
     "IA_LABEL",
     "line_idx",
@@ -1287,7 +1301,6 @@
     "IA_FIXATION_COUNT",
     "IA_SKIP",
     "IA_REGRESSION_IN_COUNT",
-    "regression_in_count",
     "IA_REGRESSION_OUT_COUNT",
     "IA_REGRESSION_IN",
     "IA_REGRESSION_OUT",
@@ -1333,6 +1346,8 @@
     "stimulus_font_px",
     "stimulus_font_family",
     "stimulus_font_weight",
+    "stimulus_baseline_px",
+    "stimulus_center_px",
     "total_skip_flag",
     "right_to_left",
     "annotation_flagged",

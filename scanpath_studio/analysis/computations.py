@@ -553,11 +553,11 @@ REGISTER: tuple[Computation, ...] = (
             "Duration of the word's first fixation, whenever it comes — as "
             "EyeLink's `IA_FIRST_FIXATION_DURATION`, so a computed and an "
             "imported value mean the same. Not conditioned on first pass: a word "
-            "first reached by a regression has an FFD and `skip_flag = True`; "
-            "filter on `skip_flag` for first-pass-only analyses."
+            "first reached by a regression has an FFD and `first_pass_skip_flag = True`; "
+            "filter on `first_pass_skip_flag` for first-pass-only analyses."
         ),
         code="scanpath_studio/analysis/measures.py:compute_per_word_measures",
-        output="first_fixation_ms",
+        output="first_fixation_duration_ms",
         unit="ms",
         grouping="(participant, trial[, screen], word)",
         missing=_UNFIXATED_MISSING,
@@ -655,9 +655,9 @@ REGISTER: tuple[Computation, ...] = (
         name="Skip flag / skip rate",
         category=CATEGORY_MEASURE,
         summary="A word counts as skipped if the reader does not fixate it on the first pass, even if they look at it later.",
-        formula="`skip_flag = no fixation in the word's first pass`.",
+        formula="`first_pass_skip_flag = no fixation in the word's first pass`.",
         code="scanpath_studio/analysis/measures.py:compute_per_word_measures",
-        output="skip_flag",
+        output="first_pass_skip_flag",
         unit="rate when aggregated (0–1)",
         missing="A word fixated only after a regression still counts as skipped.",
         tiers="A",
@@ -673,7 +673,7 @@ REGISTER: tuple[Computation, ...] = (
         formula=(
             "`total_skip_flag = (n_fixations == 0)`; where the fixation count is "
             "missing, `total_fixation_duration_ms == 0`. A word first reached by "
-            "a regression has `skip_flag = True` and `total_skip_flag = False`."
+            "a regression has `first_pass_skip_flag = True` and `total_skip_flag = False`."
         ),
         code="scanpath_studio/analysis/measures.py:never_fixated",
         output="total_skip_flag",
@@ -814,7 +814,7 @@ REGISTER: tuple[Computation, ...] = (
             "word is a new run but not a regression in."
         ),
         code="scanpath_studio/analysis/measures.py:compute_per_word_measures",
-        output="number_of_regressions_in",
+        output="regression_in_count",
         missing="Never regressed into ⇒ 0.",
         tiers="A",
         status=STATUS_PARTIAL,
@@ -934,8 +934,10 @@ REGISTER: tuple[Computation, ...] = (
         category=CATEGORY_PREPROCESSING,
         summary="Drop fixations immediately before/after a blink.",
         formula=(
-            "Exclude the rows flagged `is_blink`, the fixations beside them, and "
-            "those the table itself flags `blink_before` or `blink_after`."
+            "Exclude the rows flagged `is_blink`, the fixations beside them in "
+            "the trial's onset order, and those the table itself puts beside a "
+            "blink: `blink_before`, `blink_after`, or a `blink_around` "
+            "(`CURRENT_FIX_BLINK_AROUND`) of BEFORE, AFTER or BOTH."
         ),
         code="scanpath_studio/analysis/preprocessing.py:preprocess_fixations",
         missing="None of these columns ⇒ the option has no effect.",

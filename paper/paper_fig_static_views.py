@@ -94,8 +94,12 @@ def _windows(words: pd.DataFrame) -> tuple[Window, Window]:
 def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any]:
     """Each panel's plot settings, as the app spells them."""
     hidden = {
-        f"show_{layer}": False
-        for layer in ("fixations", "saccades", "raw_gaze", "heatmap", "order", "words")
+        "show_fixations": False,
+        "show_saccades": False,
+        "show_raw_gaze": False,
+        "show_heatmap": False,
+        "show_fixation_index": False,
+        "show_word_boxes": False,
     }
     view = {
         **hidden,
@@ -132,8 +136,8 @@ def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any
         **view,
         "show_fixations": True,
         "show_saccades": True,
-        "show_order": True,
-        "order_font_size": 17,
+        "show_fixation_index": True,
+        "fixation_index_font_size": 17,
     }
     return {
         "a": {**view, **gaze, "raw_gaze_marker_size": 4.0},
@@ -155,7 +159,7 @@ def _panel_options(whole: Window, part: Window, seconds: float) -> dict[str, Any
             **part.ranges(),
             "fixation_snap_to_line": True,
             "fixation_snap_position": -0.3,
-            "order_font_size": 27,
+            "fixation_index_font_size": 27,
             "marker_size_range": (10, 30),
             "saccade_width": 3.0,
             "saccade_render_mode": "Arc",

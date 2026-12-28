@@ -105,9 +105,17 @@ def _tidy_words() -> pd.DataFrame:
                 150.0,
                 900.0,
             ],
-            "first_fixation_ms": [80.0, 120.0, np.nan, 90.0, 140.0, 100.0, 200.0],
+            "first_fixation_duration_ms": [
+                80.0,
+                120.0,
+                np.nan,
+                90.0,
+                140.0,
+                100.0,
+                200.0,
+            ],
             "n_fixations": [1, 2, 0, 1, 3, 1, 4],
-            "skip_flag": [False, False, True, False, False, False, False],
+            "first_pass_skip_flag": [False, False, True, False, False, False, False],
             "regression_in_flag": [False, True, False, False, True, False, False],
             "gpt2_surprisal": [2.0, 8.0, 5.0, 2.0, 8.0, 5.0, 1.0],
             "universal_pos": ["DET", "NOUN", "VERB", "DET", "NOUN", "VERB", "NOUN"],
@@ -301,7 +309,9 @@ class TestMeasureRegistry:
         assert next(iter(MEASURES)) == "tfd"
 
     def test_available_measures_filters_on_backing_column(self):
-        words = pd.DataFrame({"total_fixation_duration_ms": [1.0], "skip_flag": [True]})
+        words = pd.DataFrame(
+            {"total_fixation_duration_ms": [1.0], "first_pass_skip_flag": [True]}
+        )
         fixations = pd.DataFrame({"duration_ms": [1.0]})
         assert [m.key for m in available_measures(words, fixations)] == [
             "tfd",
@@ -601,6 +611,18 @@ class TestWordBoxAggregate:
         )
         assert list(out["value"]) == [300.0, 800.0, 150.0]
 
+    def test_it_keeps_how_the_stimulus_drew_each_word(self):
+        words = _tidy_words().assign(
+            stimulus_font_px=32.0,
+            stimulus_font_weight=700,
+            stimulus_baseline_px=217.0,
+            stimulus_center_px=425.0,
+        )
+        out = word_box_aggregate(words, "text_id", "A", MEASURES["tfd"])
+        assert out["stimulus_baseline_px"].eq(217.0).all()
+        assert out["stimulus_center_px"].eq(425.0).all()
+        assert out["stimulus_font_weight"].eq(700).all()
+
     def test_rate_measure_becomes_a_share(self):
         out = word_box_aggregate(_tidy_words(), "text_id", "A", MEASURES["skip"])
         # Word 2 skipped by p1 only → 0.5; the others by nobody → 0.0.
@@ -719,7 +741,7 @@ class TestWordRateProfile:
         assert not out["enough_regression_in"].any()
 
     def test_missing_flag_columns_yield_nan_rates(self):
-        w = _tidy_words().drop(columns=["skip_flag", "regression_in_flag"])
+        w = _tidy_words().drop(columns=["first_pass_skip_flag", "regression_in_flag"])
         out = word_rate_profile(w, "text_id", "A")
         assert out["skip_rate"].isna().all()
         assert out["regression_in_rate"].isna().all()
@@ -755,7 +777,7 @@ class TestMissingIsNotFalse:
                 "text_id": ["text", "text"],
                 "word_id": [1, 1],
                 "text": ["test", "test"],
-                "skip_flag": [0, np.nan],
+                "first_pass_skip_flag": [0, np.nan],
                 "regression_in_flag": [1, np.nan],
             }
         )
@@ -774,7 +796,7 @@ class TestMissingIsNotFalse:
         words = data.normalize(
             TableKind.WORDS, raw, data.propose_word_schema(raw)
         ).frame
-        assert words["skip_flag"].isna().tolist() == [False, True]
+        assert words["first_pass_skip_flag"].isna().tolist() == [False, True]
         assert words["regression_in_flag"].isna().tolist() == [False, True]
         out = word_rate_profile(words, "text_id", "text", min_readers=2)
         row = out.iloc[0]
@@ -802,7 +824,9 @@ class TestMissingIsNotFalse:
                 "participant_id": ["p1", "p1", "p2", "p2"],
                 "text_id": "text",
                 "word_id": [1, 2, 1, 2],
-                "skip_flag": pd.array([False, True, False, False], dtype="boolean"),
+                "first_pass_skip_flag": pd.array(
+                    [False, True, False, False], dtype="boolean"
+                ),
                 "regression_in_flag": pd.array(
                     [False, pd.NA, True, False], dtype="boolean"
                 ),
@@ -893,9 +917,9 @@ def test_measured_zero_missing_time_and_unfixated_words_have_distinct_denominato
             "trial_id": "t",
             "text_id": "story",
             "word_id": [1, 2, 3],
-            "first_fixation_ms": [0.0, np.nan, 0.0],
+            "first_fixation_duration_ms": [0.0, np.nan, 0.0],
             "n_fixations": [1, 1, 0],
-            "skip_flag": [False, np.nan, True],
+            "first_pass_skip_flag": [False, np.nan, True],
             "total_fixation_duration_ms": [0.0, np.nan, 0.0],
         }
     )
@@ -1572,7 +1596,7 @@ def _multipart_words() -> pd.DataFrame:
                 3000.0,
                 4000.0,
             ],
-            "skip_flag": [False] * 8,
+            "first_pass_skip_flag": [False] * 8,
             "regression_in_flag": [False] * 8,
             "gpt2_surprisal": [2.0, 8.0, 1.0, 9.0, 2.0, 8.0, 1.0, 9.0],
         }
@@ -1714,8 +1738,8 @@ def test_aoi_only_cohorts_count_their_readers():
     assert not at.exception, at.exception
     assert any(
         c.value.startswith(
-            f"**Group A ({md_literal('difficulty_level = Adv')})**: 2 participants · "
-            f"**Group B ({md_literal('difficulty_level = Ele')})**: 2 participants · **2 in both**"
+            f"**Group A ({md_literal('difficulty_level = Adv')})**: 4 participants · "
+            f"**Group B ({md_literal('difficulty_level = Ele')})**: 4 participants · **4 in both**"
         )
         for c in at.caption
     )
@@ -1835,7 +1859,7 @@ class TestTimestampFreeReadingTime:
         from scanpath_studio.dataio import data
 
         _, fixations = self._load()
-        schema = data.propose_fix_schema(fixations)
+        schema = data.propose_fixation_schema(fixations)
         assert schema["timestamp"] == "timestamp_ms"
         remapped = data.remap_normalized_frame(
             fixations, schema, kind="fixations"
@@ -2073,6 +2097,10 @@ def test_corpus_analysis_summaries_are_the_data_pages(enriched):
     words, fixations = api.load_sample_data(names="canonical")
     words = words.drop(columns=[c for c in words.columns if "skip" in c.lower()])
     expected = agg.derived_tables(words, fixations)
+    # A downloaded table marks the combined screens; the page's pool has none.
+    expected["sentence_measures"] = expected["sentence_measures"].drop(
+        columns="combined_screen"
+    )
     shown = (
         corpus_tab._enriched_corpus_fixations(fixations, words)
         if enriched
@@ -2160,7 +2188,7 @@ def test_per_text_rates_computed_from_fixations_match_the_whole_corpus_measures(
             words, fixations, text_col, text_id, *keys
         )
         assert set(text_words[text_col].astype(str)) == {str(text_id)}
-        flags = ["skip_flag", "regression_in_flag"]
+        flags = ["first_pass_skip_flag", "regression_in_flag"]
         mine = whole[whole[text_col] == text_id]
         assert text_words[flags].notna().any().all()
         pd.testing.assert_frame_equal(

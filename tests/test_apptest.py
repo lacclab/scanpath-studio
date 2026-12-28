@@ -29,6 +29,7 @@ from scanpath_studio.shared.session_keys import CorpusSection
 from scanpath_studio.ui import controls, dialogs, trial_filters_ui, uploads
 from scanpath_studio.ui import menu as menu_mod
 from scanpath_studio.ui.wizard import _SCREEN_KNOW, _SETUP_MODE_KEYS
+from tests import made_up_study
 from tests.conftest import (
     APP_SCRIPT,
     SUBTAB_COMPARISONS,
@@ -332,7 +333,7 @@ class TestAppLaunches:
         at = _make_apptest(synthetic=True)
         at.session_state["global_color_by"] = "line"
         at.session_state["global_fixclass_oob_mode"] = "Highlight"
-        at.session_state["global_critical_span_style"] = "Mark border"
+        at.session_state["global_highlight_style"] = "Mark border"
         at.session_state["global_bg_choice"] = "Gray"
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -409,15 +410,15 @@ class TestAppLaunches:
         # seeded values must survive (no inline default reset) and build cleanly.
         at = _make_apptest(synthetic=True)
         at.session_state["single_compare_toggle"] = True
-        at.session_state["cmp0_fix_color"] = "#123456"
-        at.session_state["cmp0_hollow"] = True
+        at.session_state["cmp0_fixation_color"] = "#123456"
+        at.session_state["cmp0_hollow_fixations"] = True
         at.session_state["cmp1_saccade_color"] = "#abcdef"
         at.session_state["cmp1_saccade_style"] = "Dashed"
         at.run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.error == [], f"st.error calls: {[e.value for e in at.error]}"
         # The per-scanpath keys render in the layer popovers and keep their value.
-        assert at.session_state["cmp0_fix_color"] == "#123456"
+        assert at.session_state["cmp0_fixation_color"] == "#123456"
         assert at.session_state["cmp1_saccade_style"] == "Dashed"
 
     def test_animate_checkbox_renders_animation(self):
@@ -1089,6 +1090,23 @@ class TestDatasetTable:
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         assert at.session_state["data_source_choice"] == self.POTEC
         assert armed_dialog(at) is None
+
+    def test_a_public_dataset_is_cited_beside_its_name(self):
+        """A dataset of a public corpus names its paper; one you added
+        doesn't."""
+        at = self._at()
+        cells = [m.value for m in at.markdown if "sps-ds-name" in str(m.value)]
+        cited = {
+            name: cite.group(1)
+            if (cite := re.search(r"sps-ds-cite.>\((.*?)\)", c))
+            else ""
+            for c in cells
+            for name in (re.search(r">([^<]*)<", c).group(1).strip(),)
+        }
+        assert cited["Sample data"] == "Berzak et al., 2025"
+        assert cited["OneStop"] == "Berzak et al., 2025"
+        assert cited["PoTeC"] == "Jakobi et al., 2025"
+        assert cited[self.NAME] == ""
 
     def test_a_sorted_table_opens_the_row_that_was_clicked(self):
         """The row controls are keyed by dataset, so a sort cannot shift them."""
@@ -2124,11 +2142,11 @@ class TestUnmappedRawDataView:
         message = "Multipart reports contain orphan screens: no words for ['p2']"
         normalize = uploads.normalize_pair
 
-        def _reject_potec(words_df, word_schema, fixations_df, fix_schema):
+        def _reject_potec(words_df, word_schema, fixations_df, fixation_schema):
             # Only the PoTeC frames are rejected; the demo still normalizes.
             if "aoi" in words_df.columns:
                 raise ValueError(message)
-            return normalize(words_df, word_schema, fixations_df, fix_schema)
+            return normalize(words_df, word_schema, fixations_df, fixation_schema)
 
         monkeypatch.setattr(uploads, "normalize_pair", _reject_potec)
 
@@ -2692,13 +2710,15 @@ class TestSampleReading:
         assert at.session_state["single_animate"] == (start == "saccades_only")
 
     def test_switching_datasets_ends_the_sample_guide(self):
-        from scanpath_studio.shared.constants import EXAMPLE_CHOICE
-
-        at = _make_apptest().run(timeout=45)
+        at = _make_apptest()
+        made_up_study.open_in(at, select=False)
+        at.run(timeout=45)
         at.button(key="sample_invitation_replay").click().run(timeout=45)
-        at.selectbox(key="data_source_picker").select(EXAMPLE_CHOICE).run(timeout=45)
+        at.selectbox(key="data_source_picker").select(made_up_study.NAME).run(
+            timeout=45
+        )
         assert not at.exception, at.exception
-        assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
+        assert at.session_state["data_source_choice"] == made_up_study.NAME
         assert not any(b.key == "tour_sp_next" for b in at.button)
 
     @pytest.mark.parametrize("replaying", [False, True])
@@ -2738,7 +2758,7 @@ class TestSampleReading:
         from scanpath_studio.ui import app, data_source
         from tests.conftest import edit_builtin_mapping
 
-        screen_columns = ["part", "screen_index"]
+        screen_columns = ["part", "screen_index", "combined_screen"]
         paragraphs = tuple(
             frame[frame["part"].eq("Paragraph")].drop(columns=screen_columns)
             for frame in data.load_sample_data()
@@ -3828,9 +3848,9 @@ class TestCorpusAnalysisTab:
         # A new dataset misses every cache: two readings keep each view's
         # first run small.
         raw_words, raw_fix = demo_text_slice(*load_sample_data())
-        fix_schema = api.propose_schema(raw_fix, "fixations") | {"timestamp": None}
+        fixation_schema = api.propose_schema(raw_fix, "fixations") | {"timestamp": None}
         words, fixations = api.load_scanpath_data(
-            raw_words, raw_fix, fix_schema=fix_schema, names="canonical"
+            raw_words, raw_fix, fixation_schema=fixation_schema, names="canonical"
         )
 
         def opened(view, **state):
@@ -3920,7 +3940,7 @@ class TestCorpusAnalysisTab:
         (chart,) = at.get("plotly_chart")
         layout = json.loads(chart.proto.spec)["layout"]
         assert "Mean across participants, SEM band" in layout["title"]["text"]
-        assert "Title · 6 words" in layout["title"]["text"]
+        assert "Title · 8 words" in layout["title"]["text"]
         assert not any("words on this screen" in c for c in captions)
         assert layout["yaxis"]["title"]["text"] in chart.proto.alt
         assert not any("Each word's value is the mean" in c for c in captions)
@@ -3962,11 +3982,11 @@ class TestShareLinkCurrent:
         assert "_share_query_current" in at.session_state
         q1, _ = at.session_state["_share_query_current"]
         current = (
-            at.session_state["global_show_words"]
-            if "global_show_words" in at.session_state
+            at.session_state["global_show_word_boxes"]
+            if "global_show_word_boxes" in at.session_state
             else True
         )
-        at.session_state["global_show_words"] = not current
+        at.session_state["global_show_word_boxes"] = not current
         at.run(timeout=30)
         q2, _ = at.session_state["_share_query_current"]
         assert q2 != q1, "Refresh & Copy must receive the current settings"
@@ -4526,18 +4546,16 @@ class TestFigureAndCanvasSubGroups:
         ]
         assert menus["Screen & framing"].checkbox(key="_rail_crop_to_data") is not None
         assert any(w.label == "Show title" for w in menus["Title & labels"].checkbox)
-        assert (
-            layers.checkbox(key=editor_key(at, "global_show_word_labels")) is not None
-        )
+        assert layers.checkbox(key=editor_key(at, "global_show_text")) is not None
 
     def test_text_can_be_switched_off_without_crashing_the_figure_controls(self):
         """Typography controls have a host even when the text is hidden."""
         at = _make_apptest(synthetic=True)
-        at.session_state["global_show_word_labels"] = False
+        at.session_state["global_show_text"] = False
         at.run(timeout=30)
 
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert at.session_state["global_show_word_labels"] is False
+        assert at.session_state["global_show_text"] is False
 
 
 def _dialog_protos(at: AppTest) -> list:
@@ -4587,10 +4605,10 @@ class TestResetSettings:
         at.run(timeout=30)
         # Tweak two viz settings away from their defaults (one layer toggle, one
         # value control), then reset.
-        at.session_state["global_show_words"] = True
+        at.session_state["global_show_word_boxes"] = True
         at.session_state["global_saccade_width"] = 7.5
         at.run(timeout=30)
-        assert at.session_state["global_show_words"] is True
+        assert at.session_state["global_show_word_boxes"] is True
 
         reset = [b for b in at.button if b.key == "reset_viz_settings_btn"]
         assert reset, "Reset visualization button not rendered"
@@ -4605,7 +4623,7 @@ class TestResetSettings:
 
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
         # Re-seeded from controls._VIZ_WIDGET_DEFAULTS, not left deleted.
-        assert at.session_state["global_show_words"] is False
+        assert at.session_state["global_show_word_boxes"] is False
         assert (
             at.session_state["global_saccade_width"]
             == controls._VIZ_WIDGET_DEFAULTS["global_saccade_width"]
@@ -5371,7 +5389,7 @@ def test_column_detection_runs_once_per_table_not_on_every_rerun(monkeypatch):
     from scanpath_studio.ui import app
 
     calls = {"words": 0, "fixations": 0}
-    real_words, real_fix = app.propose_word_schema, app.propose_fix_schema
+    real_words, real_fix = app.propose_word_schema, app.propose_fixation_schema
 
     def counting(kind, real):
         def propose(frame):
@@ -5381,7 +5399,7 @@ def test_column_detection_runs_once_per_table_not_on_every_rerun(monkeypatch):
         return propose
 
     monkeypatch.setattr(app, "propose_word_schema", counting("words", real_words))
-    monkeypatch.setattr(app, "propose_fix_schema", counting("fixations", real_fix))
+    monkeypatch.setattr(app, "propose_fixation_schema", counting("fixations", real_fix))
     at = _make_apptest(synthetic=True)
     at.run(timeout=60)
     assert not at.exception, f"Streamlit exceptions: {at.exception}"

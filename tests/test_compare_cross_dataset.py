@@ -388,8 +388,8 @@ class TestCompareStimulusSource:
                 canvas_height=1080,
                 base_font_size=16,
                 layout="overlay",
-                show_words=True,
-                show_word_labels=True,
+                show_word_boxes=True,
+                show_text=True,
                 compare_stimulus=compare_stimulus,
             ),
         )
@@ -764,7 +764,7 @@ def test_external_b_participant_filter_survives_reruns_and_can_be_cleared():
     at.run()
     picker = at.multiselect(key=editor_key(at, "cmpfilter_participants"))
     readers = list(picker.options)
-    assert len(readers) == 2
+    assert len(readers) == 4
     picker.select(readers[0]).run()
     for _ in range(3):
         assert not at.exception, at.exception

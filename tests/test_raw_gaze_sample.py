@@ -105,9 +105,9 @@ def test_bundled_samples_match_the_public_recordings_and_report_windows():
     screens = fixes.groupby(keys)
     gaze = raw.groupby(keys)
     assert set(gaze.groups) == set(screens.groups) == set(words.groupby(keys).groups)
-    assert raw.groupby(keys[:2]).ngroups == 24
-    assert len(gaze) == 124
-    assert raw["unique_paragraph_id"].nunique() == 12
+    assert raw.groupby(keys[:2]).ngroups == 36
+    assert len(gaze) == 216
+    assert raw["unique_paragraph_id"].nunique() == 18
     assert (
         gaze["unique_paragraph_id"]
         .first()
@@ -120,17 +120,19 @@ def test_bundled_samples_match_the_public_recordings_and_report_windows():
     assert (times["max"] < bounds["IP_END_TIME"] - bounds["TRIAL_START_TIME"]).all()
     assert gaze["timestamp_ms"].diff().dropna().eq(1).all()
     assert gaze.size().equals(bounds["IP_END_TIME"] - bounds["IP_START_TIME"])
-    assert len(raw) == 640_441
-    assert raw["part"].eq("Paragraph").sum() == 401_200
+    assert len(raw) == 1_286_082
+    assert raw["part"].eq("Paragraph").sum() == 654_967
     lost = raw[["x", "y"]].isna().any(axis=1)
-    assert lost.sum() == 19_043
+    assert lost.sum() == 32_759
     # A sample without a position has no pupil value either; every measured
     # pupil is a real size.
     assert raw["pupil_area"].isna().equals(lost)
     assert raw["pupil_area"].min() >= 30
     assert gaze["eye"].first().equals(screens["EYE_TRACKED"].first())
-    # First paragraph sample for each reader, transcribed from the two ASCs.
-    passage = raw[raw["part"].eq("Paragraph")].drop(columns=["part", "screen_index"])
+    # First paragraph sample for each reader, transcribed from the four ASCs.
+    passage = raw[raw["part"].eq("Paragraph")].drop(
+        columns=["part", "screen_index", "combined_screen"]
+    )
     first = passage.groupby("participant_id", sort=True).first()
     assert list(first.itertuples(name=None)) == [
         (
@@ -141,6 +143,17 @@ def test_bundled_samples_match_the_public_recordings_and_report_windows():
             208.8,
             5835,
             1362,
+            "Right",
+        ),
+        ("l45_135", "l45_135_1_2_1_Adv", "1_2_1_Adv", 362.4, 207.8, 2755, 647, "Left"),
+        (
+            "l57_288",
+            "l57_288_1_2_1_Adv",
+            "1_2_1_Adv",
+            360.9,
+            220.7,
+            10073,
+            731,
             "Right",
         ),
         ("l7_183", "l7_183_2_2_1_Adv", "2_2_1_Adv", 369.9, 208.5, 7165, 1501, "Left"),

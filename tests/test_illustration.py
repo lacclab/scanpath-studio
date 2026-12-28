@@ -8,7 +8,6 @@ from scanpath_studio.analysis.illustration import (
 from scanpath_studio.figures.plots import add_illustration_label
 from scanpath_studio.shared.constants import (
     AUTHOR_CHOICE,
-    EXAMPLE_CHOICE,
     GENERATED_SOURCES,
     MANUAL_SAMPLE_CHOICES,
     SYNTHETIC_CHOICE,
@@ -78,7 +77,6 @@ def test_the_api_does_not_label_a_snap_with_the_fixations_off():
 def test_the_apps_generated_datasets_are_its_own_made_up_ones():
     assert {
         SYNTHETIC_CHOICE,
-        EXAMPLE_CHOICE,
         AUTHOR_CHOICE,
         *MANUAL_SAMPLE_CHOICES,
     } == GENERATED_SOURCES

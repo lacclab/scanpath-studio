@@ -18,8 +18,8 @@ yourself where the name is not recognized.
   only column in the table that could be meant.
 
 The name in code style under each field is its key in a mapping you write
-yourself: `word_schema=`, `fix_schema=` and `raw_gaze_schema=` in Python, and
-`--word-schema`, `--fix-schema` and `--raw-gaze-schema`
+yourself: `word_schema=`, `fixation_schema=` and `raw_gaze_schema=` in Python, and
+`--word-schema`, `--fixation-schema` and `--raw-gaze-schema`
 [on the command line](../../cli.md#when-a-column-isnt-recognized).
 
 A dataset needs at least one table of fixations, words or gaze samples. For
@@ -57,9 +57,9 @@ print(column_names_table("fixations"))
 ### Extra fixation columns { #extra-fixation-columns }
 
 The import also recognizes these columns and lists them under **Extra fields to
-keep**. The app keeps only the tracked eye unless you pick the others; Python
-and the command line keep them all. Here the name has to match exactly, capital
-letters included. The outgoing saccade is the one that leaves the fixation, as
+keep**. The app keeps only the tracked eye and the blink columns unless you pick
+the others; Python and the command line keep them all. Here the name has to
+match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as
 recorded by the eye tracker. To draw it, see
 [Saccades](../scanpath-visualization/controls.md#saccades).
 

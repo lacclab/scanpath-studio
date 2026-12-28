@@ -59,13 +59,13 @@ class TestTheMapping:
         schema = {**propose_word_schema(raw), "measure_tfd": "dwell"}
         out = normalize(TableKind.WORDS, raw, schema).frame
         assert out["total_fixation_duration_ms"].tolist() == [250, 0]
-        assert out["skip_flag"].tolist() == [False, True]
+        assert out["first_pass_skip_flag"].tolist() == [False, True]
 
     def test_a_cleared_measure_is_absent_even_where_the_report_has_it(self):
         schema = {**propose_word_schema(_ia()), "measure_tfd": None}
         out = normalize(TableKind.WORDS, _ia(), schema).frame
         assert "total_fixation_duration_ms" not in out.columns
-        assert "first_fixation_ms" in out.columns
+        assert "first_fixation_duration_ms" in out.columns
 
     def test_a_schema_from_before_keeps_the_passthrough(self):
         schema = {
@@ -129,7 +129,7 @@ class TestTotalSkip:
 
     def test_first_pass_skips_alone_do_not_give_it(self):
         out = _normalized(_ia().drop(columns="IA_DWELL_TIME"))
-        assert "skip_flag" in out
+        assert "first_pass_skip_flag" in out
         assert TOTAL_SKIP not in out
 
     def test_it_is_offered_to_highlight_words(self):
@@ -208,7 +208,7 @@ class TestTotalSkip:
             trial=reading["unique_trial_id"],
             screen="Paragraph",
             highlight_column=TOTAL_SKIP,
-            critical_span_style="Mark text",
+            highlight_style="Mark text",
             highlight_text_color=marked_color,
             text_color=plain_color,
         )
@@ -342,7 +342,7 @@ class TestProposalsFindMeasuresAndConditions:
         again = normalize(TableKind.WORDS, once, propose_word_schema(once)).frame
         for column in (
             "total_fixation_duration_ms",
-            "first_fixation_ms",
+            "first_fixation_duration_ms",
             "first_pass_gaze_duration_ms",
             "regression_path_duration_ms",
         ):
@@ -381,7 +381,7 @@ class TestSkippedWordsAreLeftOut:
         out = normalize(TableKind.WORDS, raw, propose_word_schema(raw)).frame
         for column in data.UNFIXATED_BLANK_MEASURES:
             assert pd.isna(out[column].iloc[1]), column
-        assert out["first_fixation_ms"].iloc[0] == 200
+        assert out["first_fixation_duration_ms"].iloc[0] == 200
         # Two fixations, so no single-fixation duration: the imported 0 stays.
         assert out["single_fixation_duration_ms"].iloc[0] == 0
         assert out["total_fixation_duration_ms"].tolist() == [250, 0]
@@ -390,8 +390,8 @@ class TestSkippedWordsAreLeftOut:
         raw = self._report()
         out = normalize(TableKind.WORDS, raw, propose_word_schema(raw)).frame
         assert "n_fixations" not in out.columns
-        assert out["first_fixation_ms"].iloc[0] == 200
-        assert pd.isna(out["first_fixation_ms"].iloc[1])
+        assert out["first_fixation_duration_ms"].iloc[0] == 200
+        assert pd.isna(out["first_fixation_duration_ms"].iloc[1])
         assert pd.isna(out["regression_path_duration_ms"].iloc[1])
         assert out["total_fixation_duration_ms"].tolist() == [250, 0]
 
@@ -401,7 +401,7 @@ class TestSkippedWordsAreLeftOut:
         words = api.load_sample_data(names="canonical").words
         raw_words, _ = data.read_sample_tables()
         fixated = raw_words["IA_FIXATION_COUNT"].gt(0)
-        ffd = words["first_fixation_ms"]
+        ffd = words["first_fixation_duration_ms"]
         assert not ffd.eq(0).any()
         assert ffd.count() == fixated.sum()
         assert ffd.mean() == pytest.approx(

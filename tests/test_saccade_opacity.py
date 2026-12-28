@@ -35,7 +35,7 @@ def _kwargs(**over) -> dict:
         canvas_height=600,
         base_font_size=16,
         show_saccade_arrows=True,
-        duration_size_legend=False,
+        show_duration_size_legend=False,
         **over,
     )
 

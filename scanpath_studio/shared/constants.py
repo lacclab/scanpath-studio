@@ -429,11 +429,6 @@ MANUAL_SAMPLE_CHOICES = {
     HEBREW_SAMPLE_CHOICE: "Hand-drawn sample (Hebrew)",
 }
 DEMO_CHOICE = "Bundled demo"
-#: The generated example study (`example_study`): the stable token that links,
-#: annotations and saved settings key it on, and the name the dataset list
-#: shows.
-EXAMPLE_CHOICE = "builtin:example_study"
-EXAMPLE_NAME = "Example study"
 #: The selection while no dataset is open: a fresh desktop session, and where
 #: leaving something with no dataset to go back to lands there
 #: (`empty_start.opens_empty`). Never a picker entry, a link value or a
@@ -448,19 +443,18 @@ SAMPLE_DATA_NAME = "Sample data"
 BUILTIN_SHOWN_NAMES = {
     **MANUAL_SAMPLE_CHOICES,
     DEMO_CHOICE: SAMPLE_DATA_NAME,
-    EXAMPLE_CHOICE: EXAMPLE_NAME,
 }
 SYNTHETIC_CHOICE = "Synthetic test trial"
 #: The app's own made-up datasets: nothing in them was recorded, so their
 #: figures carry the Illustration label's "synthetic data" reason. Matched by
 #: token, so a user's dataset whose name merely says "synthetic" is not one.
-GENERATED_SOURCES = frozenset(
-    {SYNTHETIC_CHOICE, EXAMPLE_CHOICE, AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES}
-)
+GENERATED_SOURCES = frozenset({SYNTHETIC_CHOICE, AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES})
 PUBLIC_DATASETS_CHOICE = "Public datasets"
 POTEC_CHOICE = "PoTeC — Potsdam Textbook Corpus"
 POTEC_DEFAULT_DIR = "data/PoTeC"
 ONESTOP_CHOICE = "OneStop (local export)"
+# The width of a letter in OneStop's experiment, in screen pixels.
+ONESTOP_CELL_PX = 19
 # OneStop's typeface, as its experiment drew every screen: Lucida Sans
 # Typewriter in a 19 px letter cell (Berzak et al. 2025, Methods), and the
 # experiment's own screen images show exactly that font. The size is the cell
@@ -468,7 +462,20 @@ ONESTOP_CHOICE = "OneStop (local export)"
 # 19 px per letter as the images do. The font is not free to ship: where it is
 # not installed the label falls back to the browser's monospace.
 ONESTOP_FONT_FAMILY = "'Lucida Sans Typewriter', monospace"
-ONESTOP_FONT_PX = 19 / (1234 / 2048)
+ONESTOP_FONT_PX = ONESTOP_CELL_PX / (1234 / 2048)
+# Where OneStop's experiment put its lines, in screen pixels: it draws the text
+# 186 px down the screen, a line of the font is 38 px (31 above its baseline, 7
+# below), and the lines are triple spaced. The titles, questions, paragraphs,
+# answers and feedback are all on this grid.
+ONESTOP_FIRST_BASELINE_PX = 186 + 31
+ONESTOP_LINE_PITCH_PX = 3 * 38
+# The left edge of OneStop's paragraphs, in screen pixels: where the experiment's
+# draw commands put them.
+ONESTOP_PARAGRAPH_LEFT_PX = 368
+# The feedback word is its own image, cropped to its ink and centered on its area.
+# The ink isn't in the middle of the word's letter cells, so the middle of the
+# cells is this far from the middle of the area.
+ONESTOP_FEEDBACK_CENTER_PX = {"CORRECT": -0.5, "INCORRECT": -1.0}
 # Public OneStop (OSF download-on-demand) — distinct from the env-var
 # ONESTOP_CHOICE server bundle. Each reading regime is its own dataset in the
 # flat data-source picker, holding every part of that regime; these are their
@@ -621,6 +628,9 @@ SETUP_OVERRIDE_SESSION_KEYS = (
     "global_font_family",
     "global_line_spacing",
     "global_scale_text_to_boxes",
+    "global_text_color",
+    "global_bg_choice",
+    "global_bg_custom",
 )
 
 #: The folder every public corpus downloads into, each in a subfolder

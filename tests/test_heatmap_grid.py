@@ -264,7 +264,7 @@ class TestTheScale:
                 _single_line_words(),
                 _fixations([150] * n, [110] * n),
                 heatmap_metric="duration_ms",
-                heatmap_range=(0.0, 1000.0),
+                heatmap_color_range=(0.0, 1000.0),
             )
             for n in (1, 2)
         )
@@ -279,7 +279,7 @@ class TestTheScale:
         trace, bar = self._drawn(
             _single_line_words(),
             _fixations([150], [110]),
-            heatmap_range=(0.0, 1000.0),
+            heatmap_color_range=(0.0, 1000.0),
             heatmap_norm="Log",
         )
         assert bar.ticktext[0] == "0"
@@ -294,7 +294,7 @@ class TestTheScale:
         trace = self._heatmap(
             _single_line_words(),
             _fixations([150], [110]),
-            heatmap_range=bounds,
+            heatmap_color_range=bounds,
             heatmap_norm=norm,
         )
         assert trace.zmin <= trace.zmax

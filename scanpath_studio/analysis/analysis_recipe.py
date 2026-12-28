@@ -38,6 +38,7 @@ import numpy as np
 import pandas as pd
 
 from ..dataio.data_fields import TableKind
+from ..dataio.multipart import counted_once
 from ..shared.documents import DocumentFormat, decode, envelope
 from ..shared.session_keys import CorpusSection
 
@@ -793,6 +794,8 @@ def analysis_recipe_table(
     words = _select_words(
         words, fixations, selection, metadata, annotations, raw_gaze=raw_gaze
     )
+    # As the app's Corpus Analysis pools them: each fixation and word once.
+    words, fixations = counted_once(words), counted_once(fixations)
     if measure is None:
         table = _characteristics_table(a, words)
         _check_row_count(recipe, table)
@@ -1243,7 +1246,7 @@ def _source_frames(
     raw_gaze: TablesLike | None,
     *,
     word_schema: dict[str, Any] | None,
-    fix_schema: dict[str, Any] | None,
+    fixation_schema: dict[str, Any] | None,
     gaze_schema: dict[str, Any] | None,
 ) -> dict[TableKind, pd.DataFrame]:
     """The supplied source tables read as they were uploaded."""
@@ -1257,9 +1260,9 @@ def _source_frames(
             fixations,
             "fixations",
             kind="fixations",
-            text_format=text_format(fix_schema),
+            text_format=text_format(fixation_schema),
             plan_for=lambda header: data.identity_text_plan(
-                header, fix_schema, word_schema=word_schema
+                header, fixation_schema, word_schema=word_schema
             ),
         )
     frames[TableKind.WORDS] = as_dataframe(
@@ -1337,9 +1340,9 @@ def load_recipe_sources(
     raw_gaze: TablesLike | None = None,
     *,
     word_schema: dict[str, Any] | None = None,
-    fix_schema: dict[str, Any] | None = None,
+    fixation_schema: dict[str, Any] | None = None,
     keep_columns: Iterable[str] | None = None,
-    trial_parts_manifest: dict[str, Any] | None = None,
+    trial_screens_manifest: dict[str, Any] | None = None,
     derive: DeriveLike | None = None,
     screen_size: tuple[int, int] | None = None,
 ) -> tuple[ScanpathData, pd.DataFrame | None]:
@@ -1353,9 +1356,11 @@ def load_recipe_sources(
     inputs = _object(_object(recipe, "recipe").get("inputs", {}), "inputs")
     schemas = _object(inputs.get("schemas", {}), "schemas")
     word_schema = word_schema if word_schema is not None else schemas.get("words")
-    fix_schema = fix_schema if fix_schema is not None else schemas.get("fixations")
+    fixation_schema = (
+        fixation_schema if fixation_schema is not None else schemas.get("fixations")
+    )
     gaze_schema = schemas.get("raw_gaze")
-    for schema in (word_schema, fix_schema, gaze_schema):
+    for schema in (word_schema, fixation_schema, gaze_schema):
         if schema is not None:
             _check_column_mapping(schema)
     steps = _list(inputs.get("steps", []), "steps")
@@ -1372,7 +1377,7 @@ def load_recipe_sources(
                 fixations,
                 raw_gaze,
                 word_schema=word_schema,
-                fix_schema=fix_schema,
+                fixation_schema=fixation_schema,
                 gaze_schema=gaze_schema,
             ),
             recorded,
@@ -1384,8 +1389,8 @@ def load_recipe_sources(
         word_schema = _filled_schema(
             word_schema, derived.get(TableKind.WORDS), TableKind.WORDS
         )
-        fix_schema = _filled_schema(
-            fix_schema, derived.get(TableKind.FIXATIONS), TableKind.FIXATIONS
+        fixation_schema = _filled_schema(
+            fixation_schema, derived.get(TableKind.FIXATIONS), TableKind.FIXATIONS
         )
         gaze_schema = _filled_schema(
             gaze_schema, derived.get(TableKind.RAW_GAZE), TableKind.RAW_GAZE
@@ -1398,9 +1403,9 @@ def load_recipe_sources(
         words,
         fixations,
         word_schema=word_schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
         keep_columns=sorted(kept | set(keep_columns or ())),
-        trial_parts_manifest=trial_parts_manifest,
+        trial_screens_manifest=trial_screens_manifest,
         screen_size=screen_size,
         merge_character_boxes=AGGREGATE_STEP in steps,
     )

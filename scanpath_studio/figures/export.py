@@ -31,6 +31,7 @@ from __future__ import annotations
 import functools
 import io
 import json
+import math
 import re
 import struct
 import zipfile
@@ -90,6 +91,7 @@ from ..dataio.multipart import (
     part_catalog,
     screen_canvas_size,
     screen_rows,
+    screens_in_order,
 )
 from ..dataio.readings import extract_trial
 from ..shared.citation import CREDIT_LINE, cite, software_apa
@@ -141,7 +143,7 @@ if TYPE_CHECKING:
     from .export_retry import RetryPlan, UnitRetry
 
     #: Draws one figure: ``(figure, format, width, height, scale) -> bytes``.
-    _Renderer = Callable[[go.Figure, str, int, int, float], bytes]
+    _Renderer = Callable[[go.Figure, str, float, float, float], bytes]
     #: A built reading figure and the settings it was drawn with.
     _BuiltFigure = tuple[go.Figure, FigureSettings]
     #: One reading's word, fixation and raw-gaze tables.
@@ -183,11 +185,44 @@ def print_width_px(width: float, unit: str = "mm", dpi: int = DEFAULT_PRINT_DPI)
 
 
 def print_scale(
-    figure_width: int, width: float, unit: str = "mm", dpi: int = DEFAULT_PRINT_DPI
+    figure_width: float, width: float, unit: str = "mm", dpi: int = DEFAULT_PRINT_DPI
 ) -> float:
     """The ``scale`` that draws a ``figure_width``-px figure ``width`` ``unit``
     wide at ``dpi`` (the height follows the figure's own aspect)."""
-    return print_width_px(width, unit, dpi) / float(figure_width)
+    return exact_ratio(print_width_px(width, unit, dpi), figure_width)
+
+
+def exact_ratio(target_px: float, px: float) -> float:
+    """What to multiply ``px`` by for ``target_px``. The renderer drops any fraction
+    of a pixel, so a ratio whose product falls just short is moved up one step."""
+    ratio = target_px / px
+    return ratio if px * ratio >= target_px else math.nextafter(ratio, math.inf)
+
+
+def sized_layout(
+    figure_size: tuple[float, float],
+    width: int | None,
+    height: int | None,
+    scale: float,
+) -> tuple[float, float, float]:
+    """``(layout width, layout height, scale)`` that draw a figure laid out at
+    ``figure_size`` as an image ``width`` x ``height`` px times ``scale``.
+
+    The whole figure is enlarged or shrunk, so its text, markers and lines keep their
+    proportion to the plot. One of the two sizes keeps the figure's shape. Two that
+    make another shape draw the figure as large as fits, laid out with the room left
+    over."""
+    figure_width, figure_height = figure_size
+    across = None if width is None else exact_ratio(width * scale, figure_width)
+    down = None if height is None else exact_ratio(height * scale, figure_height)
+    if width is None or height is None or across is None or down is None:
+        return figure_width, figure_height, across or down or scale
+    fitted = min(across, down)
+    return (
+        max(figure_width, exact_ratio(width * scale, fitted)),
+        max(figure_height, exact_ratio(height * scale, fitted)),
+        fitted,
+    )
 
 
 def png_save_kwargs(
@@ -434,11 +469,11 @@ class ExportOptions:
         screens: Which screens of a multipart trial go in, by screen id, one
             id across trials (OneStop's ``"Paragraph"``). ``None`` for every
             screen; a trial showing none of them is left out.
-        compact_pngs: Compress PNG figures and layers losslessly: the same
+        compact_png: Compress PNG figures and layers losslessly: the same
             pixels in a smaller file, for a slower build.
-        print_width_mm: Size each PNG, TIFF, SVG and PDF figure to this print
+        width_mm: Size each PNG, TIFF, SVG and PDF figure to this print
             width in mm. ``None`` keeps each figure's own size.
-        print_dpi: The PNG and TIFF resolution at ``print_width_mm``.
+        dpi: The PNG and TIFF resolution at ``width_mm``.
         include_tiff: A TIFF of each figure.
     """
 
@@ -466,9 +501,9 @@ class ExportOptions:
     html_self_contained: bool = False
     scope: Scope = AllTrials()
     screens: tuple[str, ...] | None = None
-    compact_pngs: bool = False
-    print_width_mm: float | None = None
-    print_dpi: int = DEFAULT_PRINT_DPI
+    compact_png: bool = False
+    width_mm: float | None = None
+    dpi: int = DEFAULT_PRINT_DPI
     include_tiff: bool = False
 
     def metadata_fields_for(self, grain: Grain) -> tuple[str, ...] | None:
@@ -490,11 +525,11 @@ class ExportOptions:
 
     def image_scale(self, fmt: str, width: int) -> float:
         if fmt in {"png", "tiff"}:
-            if self.print_width_mm is None:
+            if self.width_mm is None:
                 return self.png_scale
-            return print_scale(width, self.print_width_mm, "mm", self.print_dpi)
-        if fmt == "pdf" and self.print_width_mm is not None:
-            return self.print_width_mm / 25.4 * 96 / width
+            return print_scale(width, self.width_mm, "mm", self.dpi)
+        if fmt == "pdf" and self.width_mm is not None:
+            return self.width_mm / 25.4 * 96 / width
         return 1
 
     def any_table(self) -> bool:
@@ -672,8 +707,8 @@ def _settings_summary(settings: dict[str, Any]) -> str:
     layers = [
         name
         for name, key in (
-            ("boxes", "show_words"),
-            ("text", "show_word_labels"),
+            ("boxes", "show_word_boxes"),
+            ("text", "show_text"),
             ("fixations", "show_fixations"),
             ("saccades", "show_saccades"),
             ("heatmap", "show_heatmap"),
@@ -728,6 +763,7 @@ _CORE_TABLE_COLUMNS = frozenset(
         "height",
         "screen_id",
         "screen_index",
+        "combined_screen",
         "canvas_width",
         "canvas_height",
         "screen_timestamp_ms",
@@ -851,10 +887,10 @@ def pattern_fields(
     if compare_row is None:
         settings = dict(settings)
         if trial_words.empty:
-            settings.update(show_words=False, show_word_labels=False)
+            settings.update(show_word_boxes=False, show_text=False)
         if trial_fixations.empty:
             settings.update(show_fixations=False, show_saccades=False)
-            if not settings.get("word_heatmap_col"):
+            if not settings.get("heatmap_column"):
                 settings["show_heatmap"] = False
     fields.update(
         participant_id=participant,
@@ -1433,12 +1469,12 @@ def _figure_renderer(native_readings: int) -> Generator[_Renderer]:
                     server = kaleido
 
         def render(
-            fig: go.Figure, fmt: str, width: int, height: int, scale: float
+            fig: go.Figure, fmt: str, width: float, height: float, scale: float
         ) -> bytes:
             opts = {
                 "format": fmt,
-                "width": int(width),
-                "height": int(height),
+                "width": width,
+                "height": height,
                 "scale": scale,
             }
             try:
@@ -1471,8 +1507,8 @@ def render_static_figure_bytes(
     fig: go.Figure,
     *,
     fmt: str,
-    width: int,
-    height: int,
+    width: float,
+    height: float,
     scale: float,
     status_callback: StatusCallback | None = None,
 ) -> bytes:
@@ -1502,7 +1538,7 @@ def render_static_figure_bytes(
                 f"Rendering {fmt.upper()}…",
                 started_at=started,
             )
-            data = render(fig, fmt.lower(), int(width), int(height), float(scale))
+            data = render(fig, fmt.lower(), width, height, float(scale))
         emit_status(
             status_callback,
             ExportStage.FINALIZING,
@@ -1695,7 +1731,7 @@ class _ExportReading:
         return (
             self.width * self.height * max(1, scale) ** 2 <= MAX_RGBA_PIXELS
             and sum(len(frame) for frame in self.frames) <= 10_000
-            and not self.settings.get("background_image")
+            and not self.settings.get("stimulus_image")
             and any(not frame.empty for frame in self.frames)
         )
 
@@ -1959,12 +1995,12 @@ def naming_example(
 def _print_dimensions(
     options: ExportOptions, fmt: str, width: float, height: float
 ) -> dict[str, object]:
-    if options.print_width_mm is None or fmt == "html":
+    if options.width_mm is None or fmt == "html":
         return {}
     return {
-        "width_mm": options.print_width_mm,
-        "height_mm": round(options.print_width_mm * height / width, 4),
-        "dpi": options.print_dpi if fmt in {"png", "tiff"} else "",
+        "width_mm": options.width_mm,
+        "height_mm": round(options.width_mm * height / width, 4),
+        "dpi": options.dpi if fmt in {"png", "tiff"} else "",
     }
 
 
@@ -2022,7 +2058,7 @@ def _bundle_image(
     """Set physical size without changing the layout of source text and markers."""
     from .panel_proof import size_svg
 
-    mm = options.print_width_mm
+    mm = options.width_mm
     raster = fmt in {"png", "tiff"}
     scale = options.image_scale(fmt, width)
     if raster and width * height * scale**2 > MAX_RASTER_PIXELS:
@@ -2031,8 +2067,8 @@ def _bundle_image(
     if fmt == "svg" and mm is not None:
         return size_svg(data, width, height, mm)
     if fmt == "tiff" or fmt == "png" and mm is not None:
-        data = _print_raster(data, fmt, options.print_dpi if mm is not None else None)
-    return compact_png(data) if fmt == "png" and options.compact_pngs else data
+        data = _print_raster(data, fmt, options.dpi if mm is not None else None)
+    return compact_png(data) if fmt == "png" and options.compact_png else data
 
 
 def _selected_metadata(
@@ -2146,9 +2182,9 @@ def write_inventory(
 
 
 def screen_choices(*frames: pd.DataFrame | None) -> list[str]:
-    """The screen ids ``frames`` carry, for the export's screen picker: in the
-    order they are shown (their lowest ``screen_index``), then by id. Empty when
-    no frame has screens."""
+    """The screen ids ``frames`` carry, for the export's screen picker, in the
+    order they are shown (`multipart.screens_in_order`). Empty when no frame has
+    screens."""
     parts = [
         # De-duplicated first: a raw-gaze table can hold millions of samples.
         frame[
@@ -2164,10 +2200,7 @@ def screen_choices(*frames: pd.DataFrame | None) -> list[str]:
     pairs = pairs.loc[pairs[SCREEN_ID].ne("")]
     if SCREEN_INDEX not in pairs.columns:
         pairs[SCREEN_INDEX] = float("nan")
-    pairs[SCREEN_INDEX] = pd.to_numeric(pairs[SCREEN_INDEX], errors="coerce")
-    first = pairs.groupby(SCREEN_ID)[SCREEN_INDEX].min().reset_index()
-    first = first.sort_values([SCREEN_INDEX, SCREEN_ID], na_position="last")
-    return cast("list[str]", first[SCREEN_ID].tolist())
+    return screens_in_order(pairs[SCREEN_ID], pairs[SCREEN_INDEX])
 
 
 def export_units(
@@ -2640,8 +2673,10 @@ class _BundlePreview:
             self.contents.notes.append(
                 "Word-measure tables include the recorded stimulus words. Figure text masking applies to figures only."
             )
-        if self.options.needs_figure() and self.request.settings.get(
-            "show_stimulus_image"
+        settings = self.request.settings
+        if self.options.needs_figure() and (
+            settings.get("show_stimulus_image")
+            or settings.get("original_image_screens")
         ):
             self.contents.notes.append(
                 "Figures can include the stimulus image where an image is available and permitted."
@@ -2872,6 +2907,8 @@ def _bundle_readme_lines(facts: _ReadmeFacts) -> list[str]:
                 "Column names (Scanpath Studio's standard names):",
                 "- participant_id, trial_id, text_id, word_id",
                 "- screen_id, screen_index (multipart trials only)",
+                "- combined_screen (True on a screen that shows other screens of "
+                "the trial again; leave its rows out of totals)",
                 "- x, y, width, height (word bounding boxes in screen px)",
                 "- x, y, duration_ms, timestamp_ms (fixations)",
             ]
@@ -3325,19 +3362,22 @@ class _BundleWriter:
         unit_settings = dict(settings)
         # The items picked by hand belong to one reading.
         picked_on = unit_settings.pop("picked_items_reading", None)
+        # Some screens are drawn on their original image, in place of the words.
+        if combo.get(SCREEN_ID) in unit_settings.pop("original_image_screens", ()):
+            unit_settings.update(show_stimulus_image=True, show_text=False)
         if picked_on is None or tuple(picked_on) != stimulus_page_key(combo):
             for name in SELECTION_STATE_KEYS:
                 unit_settings.pop(name, None)
         if "show_stimulus_image" in settings and (
             request.stimulus_image_resolver is not None
-            or not settings.get("background_image")
+            or not settings.get("stimulus_image")
         ):
             resolver = request.stimulus_image_resolver or reading_stimulus_image
             target = unit_settings.pop("stimulus_image_upload_target", None)
             if target is not None and tuple(target) != stimulus_page_key(combo):
                 unit_settings.pop("stimulus_image_upload_uri", None)
             page = None
-            if settings.get("show_stimulus_image") and not unit_settings.get(
+            if unit_settings.get("show_stimulus_image") and not unit_settings.get(
                 "stimulus_image_upload_uri"
             ):
                 page = resolver(trial_words, trial_fix)

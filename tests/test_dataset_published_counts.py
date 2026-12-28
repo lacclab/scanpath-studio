@@ -21,12 +21,10 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.dataio.data import (
-    load_example_data,
     load_sample_data,
     normalize,
-    propose_fix_schema,
+    propose_fixation_schema,
     propose_word_schema,
-    read_example_raw_gaze,
     read_sample_raw_gaze,
     text_ids,
 )
@@ -35,7 +33,6 @@ from scanpath_studio.dataio.onestop import ONESTOP
 from scanpath_studio.dataio.synthetic import load_synthetic_data
 from scanpath_studio.shared.constants import (
     DEMO_CHOICE,
-    EXAMPLE_CHOICE,
     SAMPLE_DATA_NAME,
     SYNTHETIC_CHOICE,
 )
@@ -76,7 +73,7 @@ def _normalized(
         normalize(
             TableKind.FIXATIONS,
             fixations_raw,
-            propose_fix_schema(fixations_raw),
+            propose_fixation_schema(fixations_raw),
             keep_columns=None,
         ).frame,
         raw_gaze,
@@ -142,29 +139,18 @@ class TestDatasetsThatShipHere:
         words, fixations = load_sample_data()
         for table in (words, fixations):
             readings = table[["participant_id", "unique_trial_id"]].drop_duplicates()
-            paragraphs = table.groupby("participant_id")["unique_paragraph_id"].agg(
-                frozenset
-            )
-            # Every reader read the same paragraphs.
-            assert paragraphs.nunique() == 1
+            readers = table.groupby("unique_paragraph_id")["participant_id"].nunique()
+            assert set(readers) == {2}
+            articles = table[["article_batch", "article_id"]].drop_duplicates()
             stated = (
                 f"{len(readings)} readings by {table['participant_id'].nunique()} "
-                "native English speakers of the same "
-                f"{len(paragraphs.iloc[0])} paragraphs from "
-                f"{table['article_id'].nunique()} Guardian articles,"
+                f"native English speakers, two for each of {len(readers)} "
+                "paragraphs from "
+                f"{len(articles)} Guardian articles,"
             )
             assert dataset_registry.dataset_about(DEMO_CHOICE)[
                 "description"
             ].startswith(stated)
-
-    def test_the_example_study_figures_match_its_files(self):
-        words, fixations, raw_gaze = _normalized(
-            *load_example_data(), read_example_raw_gaze()
-        )
-        measured = _measure(words, fixations, raw_gaze, key=("example",))
-        published = _published(EXAMPLE_CHOICE)
-        assert published, "the example study publishes no figures"
-        assert published == {k: v for k, v in measured.items() if v is not None}
 
     def test_the_synthetic_figures_match_the_fixture(self):
         words, fixations = load_synthetic_data()
@@ -260,7 +246,7 @@ class TestTheLookup:
         dataset_registry.dataset_about(DEMO_CHOICE)["published_counts"][
             "Participants"
         ] = 999
-        assert _published(DEMO_CHOICE)["Participants"] == 2
+        assert _published(DEMO_CHOICE)["Participants"] == 4
 
 
 class TestTrialsAreTrialsNotTrialIds:
@@ -369,7 +355,7 @@ class TestUnnamedParticipantsAreNotCounted:
     def test_named_participants_are_still_counted(self):
         fixations = self.fixations.assign(participant_id=["p1", "p2", "p2"])
         fixations = normalize(
-            TableKind.FIXATIONS, fixations, propose_fix_schema(fixations)
+            TableKind.FIXATIONS, fixations, propose_fixation_schema(fixations)
         ).frame
         counts = _measure(pd.DataFrame(), fixations, key=("named-participants",))
         assert counts["Participants"] == 2
@@ -465,7 +451,7 @@ class TestTheTableItself:
     def test_the_open_dataset_shows_what_it_loaded(self, table):
         row = table.set_index("Dataset").loc[SAMPLE_DATA_NAME]
         assert row["Counts"] == "Loaded"
-        assert row["Participants"] == 2
+        assert row["Participants"] == 4
 
 
 class TestWhatTheDataPageSays:
@@ -498,5 +484,4 @@ class TestWhatTheDataPageSays:
         assert noted == {
             "PoTeC — Potsdam Textbook Corpus",
             DEMO_CHOICE,
-            EXAMPLE_CHOICE,
         }

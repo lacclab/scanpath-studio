@@ -71,7 +71,7 @@ def settings(
     """Use the standard restorable settings format for both panel order and print width."""
     out = deepcopy(config)
     out.setdefault("export", {}).update(width=proof["width_mm"], unit="mm")
-    for key in ("fixation_range", "heatmap_range"):
+    for key in ("fixation_range", "heatmap_color_range"):
         value = proof.get(key)
         section = out["settings"] if "settings" in out else out["coloring"]
         name = (

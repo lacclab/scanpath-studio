@@ -225,7 +225,9 @@ def capture_link_defaults() -> None:
 
     path = ROOT / "scanpath_studio" / "figures" / link_defaults.FILE_NAME
     entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-    now, before = g.current_link_defaults(), link_defaults.merged(tuple(entries))
+    # Compared under the names links use now, so a rename is not a change.
+    stored = link_defaults.versions() if entries else ()
+    now, before = g.current_link_defaults(), link_defaults.merged(stored)
     changed = {
         part: {
             name: now[part].get(name)

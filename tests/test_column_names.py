@@ -107,7 +107,7 @@ class TestNormalizedNames:
 
     def test_the_demo_fixations_keep_their_eyelink_names(self, demo_raw):
         _, fixations = demo_raw
-        schema = data.propose_fix_schema(fixations)
+        schema = data.propose_fixation_schema(fixations)
         names = data.normalize(TableKind.FIXATIONS, fixations, schema).names
         assert names.display("duration_ms") == schema["duration"]
         assert names.display("x") == schema["x"]
@@ -122,7 +122,7 @@ class TestNormalizedNames:
             schema = (
                 data.propose_word_schema(raw)
                 if table == "words"
-                else data.propose_fix_schema(raw)
+                else data.propose_fixation_schema(raw)
             )
             names = data.normalize(TableKind(table), raw, schema).names
             for column in canonical:
@@ -350,12 +350,12 @@ def _stored_upload() -> dict:
     from scanpath_studio import api
 
     word_schema = data.propose_word_schema(_UPLOAD_WORDS)
-    fix_schema = data.propose_fix_schema(_UPLOAD_FIXATIONS)
+    fixation_schema = data.propose_fixation_schema(_UPLOAD_FIXATIONS)
     loaded = api.load_scanpath_data(
         _UPLOAD_WORDS,
         _UPLOAD_FIXATIONS,
         word_schema=word_schema,
-        fix_schema=fix_schema,
+        fixation_schema=fixation_schema,
         names="canonical",
     )
     return {
@@ -364,7 +364,7 @@ def _stored_upload() -> dict:
         "raw_gaze": pd.DataFrame(),
         "filter_fields": [],
         "composite_trial_columns": [],
-        "schemas": {"words": word_schema, "fixations": fix_schema},
+        "schemas": {"words": word_schema, "fixations": fixation_schema},
         "column_names": {
             table: names.to_payload() for table, names in loaded.column_names.items()
         },
@@ -604,7 +604,7 @@ def test_the_rail_shows_the_demos_own_column_names(demo_raw):
     from tests.conftest import APP_SCRIPT
 
     _, fixations = demo_raw
-    duration = data.propose_fix_schema(fixations)["duration"]
+    duration = data.propose_fixation_schema(fixations)["duration"]
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["plot_menu_fix"] = True
     at.session_state["plot_menu_heatmap"] = True

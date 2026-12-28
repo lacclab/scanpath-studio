@@ -38,6 +38,7 @@ from types import MappingProxyType
 from typing import Any
 
 from ..figures.settings_kinds import WireType, released_fields
+from .link_names import RENAMED_PARAMS, state_key, with_current_columns
 
 # ---------------------------------------------------------------------------
 # Visualization settings — the `global_*` keys the plot rail's widgets own.
@@ -62,16 +63,16 @@ GLOBAL_SHOW_FIXATION_COLORBAR = "global_show_fixation_colorbar"
 GLOBAL_SHOW_HEATMAP_COLORBAR = "global_show_heatmap_colorbar"
 GLOBAL_SHOW_RAW_GAZE_COLORBAR = "global_show_raw_gaze_colorbar"
 GLOBAL_PREPROC_MERGE_DISTANCE_CHARS = "global_preproc_merge_distance_chars"
-GLOBAL_ORDER_FONT_COLOR = "global_order_font_color"
+GLOBAL_FIXATION_INDEX_FONT_COLOR = "global_fixation_index_font_color"
 GLOBAL_WORD_HOVER_MEASURE = "global_word_hover_measure"
 #: The tags the *Tagged* fixation rule and *Tagged words* mark; none is any tag.
 FIXATION_FLAG_TAGS = "global_fixclass_tagged_tags"
 HIGHLIGHT_TAGS = "global_highlight_tags"
 GLOBAL_WORD_HOVER_FIELDS = "global_word_hover_fields"
 GLOBAL_FIXATION_HOVER_FIELDS = "global_fixation_hover_fields"
-GLOBAL_ORDER_FONT_SIZE = "global_order_font_size"
+GLOBAL_FIXATION_INDEX_FONT_SIZE = "global_fixation_index_font_size"
 # Where the fixation index sits on its marker: above, inside or below.
-GLOBAL_ORDER_LABEL_POSITION = "global_order_label_position"
+GLOBAL_FIXATION_INDEX_POSITION = "global_fixation_index_position"
 # The saccade lines' and arrows' opacity.
 GLOBAL_SACCADE_OPACITY = "global_saccade_opacity"
 GLOBAL_FIXATION_OPACITY = "global_fixation_opacity"
@@ -260,7 +261,7 @@ COLUMN_MAPPING_PREFIX = "col_map_"
 
 # --- Scanpath B's own filters in Compare ------------------------------------
 # A's filters are the rail's ordinary ones (`global_fixclass_*`,
-# `global_saccade_classes`, `single_fix_range`), which is what makes a filter set
+# `global_saccade_types`, `single_fix_range`), which is what makes a filter set
 # on one trial still apply once a second is brought in. B, C and D have keys of
 # their own (`cmp1_*` here, C's and D's from `compare_filter_state_keys`); there
 # is no `cmp0_*` copy, which would hand A a second, competing filter. Their
@@ -274,7 +275,7 @@ CMP_B_FIXCLASS_OOB_MODE = "cmp1_fixclass_oob_mode"
 CMP_B_FIXCLASS_BLINK_MODE = "cmp1_fixclass_blink_mode"
 CMP_B_FIXCLASS_FLAGGED_MODE = "cmp1_fixclass_flagged_mode"
 CMP_B_FIXCLASS_TAGGED_MODE = "cmp1_fixclass_tagged_mode"
-CMP_B_SACCADE_CLASSES = "cmp1_saccade_classes"
+CMP_B_SACCADE_TYPES = "cmp1_saccade_types"
 #: B's fixation-index window — A's slider, for the second scanpath.
 SINGLE_COMPARE_FIX_RANGE = "single_compare_fix_range"
 #: …on the wire. Optional, like A's `fix_range`: an untouched window is the
@@ -291,7 +292,7 @@ COMPARE_B_FILTER_STATE_KEYS = frozenset(
         CMP_B_FIXCLASS_BLINK_MODE,
         CMP_B_FIXCLASS_FLAGGED_MODE,
         CMP_B_FIXCLASS_TAGGED_MODE,
-        CMP_B_SACCADE_CLASSES,
+        CMP_B_SACCADE_TYPES,
     }
 )
 
@@ -521,6 +522,9 @@ MATCH_SHARE_STATE_KEY = "_match_share"
 SINGLE_COMPARE_SCREEN_ID = "single_compare_screen_id"
 #: Scanpath A's screen of a multipart trial (`tabs._render_screen_navigator`).
 SINGLE_SCREEN_ID = "single_screen_id"
+#: True while the app shows a sample data answer screen on its original image,
+#: False once the reader changed that themselves (`ui.original_screen`).
+ORIGINAL_SCREEN_SHOWN = "_original_screen_shown"
 #: How many scanpaths Compare draws after B (0 to 2): C, then D.
 COMPARE_EXTRA_COUNT = "single_compare_extra_count"
 #: Compare's slots after B, numbered as the ``cmp{idx}_*`` styles are: 2 is C,
@@ -559,7 +563,7 @@ COMPARE_EXTRA_STATE_KEYS = frozenset(
 def compare_filter_state_keys(slot: int) -> frozenset[str]:
     """Scanpath ``slot``'s own filter keys — B's (1), C's (2) or D's (3):
     each flag's mode and threshold, and its saccade types, the rail's
-    ``global_fixclass_*`` / ``global_saccade_classes`` for that scanpath."""
+    ``global_fixclass_*`` / ``global_saccade_types`` for that scanpath."""
     return frozenset(
         key.replace("cmp1_", f"cmp{slot}_", 1) for key in COMPARE_B_FILTER_STATE_KEYS
     )
@@ -574,11 +578,11 @@ COMPARE_EXTRA_FILTER_STATE_KEYS = frozenset(
 COMPARE_EXTRA_FIX_RANGES: Mapping[int, str] = MappingProxyType(
     {slot: compare_extra_key(slot, "fix_range") for slot in COMPARE_EXTRA_SLOTS}
 )
-#: …on the wire: ``fix_index_range_c`` / ``fix_index_range_d``, as
-#: ``fix_index_range_b`` is B's, beside the ``compare2`` / ``compare3``
+#: …on the wire: ``fixation_index_range_c`` / ``fixation_index_range_d``, as
+#: ``fixation_index_range_b`` is B's, beside the ``compare2`` / ``compare3``
 #: naming the reading they index into.
 COMPARE_EXTRA_FIX_RANGE_PARAMS: Mapping[int, str] = MappingProxyType(
-    {2: "fix_index_range_c", 3: "fix_index_range_d"}
+    {2: "fixation_index_range_c", 3: "fixation_index_range_d"}
 )
 
 
@@ -797,7 +801,7 @@ URL_SEEDED_STATE_KEYS = frozenset(
 # The JSON schema version stamped by both writers and understood by the reader.
 # Bumping it in url_state without registering a migration (or without updating
 # this constant) is the failure the contract test catches.
-PLOT_CONFIG_SCHEMA_VERSION = 12
+PLOT_CONFIG_SCHEMA_VERSION = 13
 
 # A released link's single hover measure migrates to the ordered field list.
 # Files save that list; legend placement uses three editor controls per legend.
@@ -914,6 +918,14 @@ NOT_IN_SETTINGS_FILE: Mapping[str, str] = MappingProxyType(
 #: cache or saved design written before the rename still holds the old name.
 LEGACY_SESSION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
+        # A reading's window keeps a key of its own (`single_…`) whatever its
+        # option is called.
+        **{
+            state_key(old): (state_key(name),)
+            for old, name in RENAMED_PARAMS.items()
+            if state_key(name) in LINK_STATE_KEYS
+            and state_key(name).startswith(("global_", "cmp"))
+        },
         # Rail keys once spelled differently from their option's name.
         "global_anim_autoplay": ("global_autoplay",),
         "global_anim_grow_fixations": ("global_grow_fixations",),
@@ -921,10 +933,8 @@ LEGACY_SESSION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "global_anim_grow_start": (GLOBAL_GROW_START,),
         "global_anim_fade_opacity": (GLOBAL_FADE_OPACITY,),
         "global_show_fix": (GLOBAL_SHOW_FIXATIONS,),
-        "global_show_labels": ("global_show_word_labels",),
-        "global_heatmap_color_range": ("global_heatmap_range",),
+        "global_show_labels": ("global_show_text",),
         "global_crop_margin_px": ("global_crop_margin",),
-        "global_stimulus_image_opacity": ("global_background_image_opacity",),
         "global_align_algorithm": ("global_drift_correction",),
         "global_align_connectors": ("global_drift_connectors",),
         "global_show_compare_legend": ("global_show_legend",),
@@ -941,9 +951,9 @@ LEGACY_SESSION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
 
 def rename_legacy_keys(values: Mapping[str, Any]) -> dict[str, Any]:
     """``values`` (a recovery-cache session or a saved design) with each renamed
-    key moved to what it now sets; a new key already there wins. Returns a
-    copy."""
-    out = dict(values)
+    key moved to what it now sets, and each words column a setting names under
+    its current name; a new key already there wins. Returns a copy."""
+    out = with_current_columns(values)
     for old, new_keys in LEGACY_SESSION_KEYS.items():
         if old in out:
             value = out.pop(old)

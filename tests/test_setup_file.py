@@ -78,7 +78,7 @@ def test_the_sample_setup_loads_the_tables_as_its_mapping_does():
         word_schema={
             k: v for k, v in tables[TableKind.WORDS].items() if k != "box_format"
         },
-        fix_schema=tables[TableKind.FIXATIONS],
+        fixation_schema=tables[TableKind.FIXATIONS],
     )
     pd.testing.assert_frame_equal(loaded.words, by_hand.words)
     pd.testing.assert_frame_equal(loaded.fixations, by_hand.fixations)
@@ -98,7 +98,7 @@ def test_a_mapping_given_wins_and_fields_left_out_are_detected(
     given = sps.load_scanpath_data(
         fixations=per_participant,
         setup_file=setup,
-        fix_schema=sps.propose_schema(per_participant, "fixations"),
+        fixation_schema=sps.propose_schema(per_participant, "fixations"),
         names="canonical",
     )
     assert given.fixations["duration_ms"].tolist() == [250, 250]
@@ -326,7 +326,7 @@ def test_merged_boxes_are_matched_to_the_manifests_screens(tmp_path):
     loaded = sps.load_scanpath_data(
         words,
         merge_character_boxes=True,
-        trial_parts_manifest=manifest,
+        trial_screens_manifest=manifest,
         names="canonical",
     ).words
     assert loaded["x"].tolist() == [80, 140]

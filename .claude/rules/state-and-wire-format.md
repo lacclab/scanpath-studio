@@ -12,7 +12,7 @@ paths:
   - "scanpath_studio/figures/plot_config.py"
   - "scanpath_studio/figures/settings_document.py"
   - "scanpath_studio/figures/view_links.py"
-  - "scanpath_studio/figures/link_names.py"
+  - "scanpath_studio/shared/link_names.py"
   - "scanpath_studio/figures/link_defaults.py"
   - "scanpath_studio/figures/link_defaults.json"
   - "scanpath_studio/figures/settings_kinds.py"

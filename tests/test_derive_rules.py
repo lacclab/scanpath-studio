@@ -87,7 +87,7 @@ def test_an_explicit_mapping_gets_its_empty_ids_filled(per_participant):
     schema = {"trial": "trial", "x": "x", "y": "y", "duration": "duration"}
     fixations = sps.load_scanpath_data(
         fixations=per_participant["fixations"],
-        fix_schema=schema,
+        fixation_schema=schema,
         derive=PARTICIPANT,
         names="canonical",
     ).fixations
@@ -108,7 +108,7 @@ def test_a_split_numbers_its_columns_and_rules_read_earlier_ones(per_participant
     assert schema["participant"] is None  # neither name is a participant's
     fixations = sps.load_scanpath_data(
         fixations=per_participant["fixations"],
-        fix_schema={**schema, "participant": "reader"},
+        fixation_schema={**schema, "participant": "reader"},
         derive=rules,
     ).fixations
     assert sorted(fixations["reader"].unique()) == ["1", "2"]
@@ -121,7 +121,7 @@ def test_a_mapped_id_is_never_replaced(per_participant):
     schema["participant"] = "source_file"
     fixations = sps.load_scanpath_data(
         fixations=per_participant["fixations"],
-        fix_schema=schema,
+        fixation_schema=schema,
         derive=PARTICIPANT,
         names="canonical",
     ).fixations

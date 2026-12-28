@@ -43,7 +43,6 @@ DEFAULT_BUNDLE = "scanpath_export.zip"
 _CLI_SOURCES = frozenset(
     {
         cs.SOURCE_DEMO,
-        cs.SOURCE_EXAMPLE,
         cs.SOURCE_FILES,
         cs.SOURCE_UPLOAD,
         cs.SOURCE_UNKNOWN,
@@ -58,13 +57,13 @@ _VALUE_FLAGS = {
     "path_pattern": "--path-pattern",
     "title_pattern": "--title-pattern",
     "caption_pattern": "--caption-pattern",
-    "print_dpi": "--dpi",
+    "dpi": "--dpi",
 }
 #: … those that switch something on, …
 _SWITCH_FLAGS = {
     "combine_trials": "--combine-trials",
     "separable_layers": "--separable-layers",
-    "compact_pngs": "--compact-png",
+    "compact_png": "--compact-png",
     "html_self_contained": "--html-self-contained",
 }
 #: … and those that take a list.
@@ -142,7 +141,7 @@ def bundle_code(
         screen=None,
         title="",
         caption="",
-        fix_index_range=None,
+        fixation_index_range=None,
         drift_correction=None,
         settings={
             name: value
@@ -364,8 +363,8 @@ def _command(
     argv += _scope_cli(options.scope)
     argv += _options_cli(source, options, unsupported, explicit=explicit)
     argv += cs.cli_frame_args(state, explicit=explicit)
-    if state.settings.get("background_image"):
-        unsupported.append("background_image")  # `render`'s, for one figure
+    if state.settings.get("stimulus_image"):
+        unsupported.append("stimulus_image")  # `render`'s, for one figure
     figure = {k: v for k, v in state.settings.items() if k not in cs.IMAGE_SLOT}
     argv += cs.cli_option_args(
         source, replace(state, settings=figure), unsupported, explicit=explicit
@@ -434,8 +433,8 @@ def _options_cli(
     for name, flag in _VALUE_FLAGS.items():
         if differs(name):
             argv += cs.id_argument(flag, str(getattr(options, name)))
-    if options.print_width_mm is not None:
-        argv += ["--width-mm", str(options.print_width_mm)]
+    if options.width_mm is not None:
+        argv += ["--width-mm", str(options.width_mm)]
     if not options.include_plot_config:
         argv.append("--no-settings-file")
     argv += [flag for name, flag in _SWITCH_FLAGS.items() if getattr(options, name)]
@@ -475,9 +474,8 @@ def _words(options: ExportOptions, fields_by_word: Mapping[str, str]) -> str:
 
 def _named_by_input(source: cs.SnippetSource) -> str:
     """The dataset name ``export`` gives a bundle of ``source`` unasked."""
-    from ..shared.constants import EXAMPLE_NAME, SAMPLE_DATA_NAME
+    from ..shared.constants import SAMPLE_DATA_NAME
 
     return {
         cs.SOURCE_DEMO: SAMPLE_DATA_NAME,
-        cs.SOURCE_EXAMPLE: EXAMPLE_NAME,
     }.get(source.kind, "")

@@ -119,11 +119,11 @@ def _span_outlines(fig) -> list:
 
 BORDER = {
     "global_show_stimulus": True,
-    "global_show_word_labels": False,
-    "global_show_words": False,
+    "global_show_text": False,
+    "global_show_word_boxes": False,
     "global_highlight_column": "flag",
-    "global_critical_span_style": "Mark border",
-    "global_span_border_color": "#123456",
+    "global_highlight_style": "Mark border",
+    "global_highlight_border_color": "#123456",
 }
 
 
@@ -136,7 +136,7 @@ def test_mark_border_draws_with_text_and_word_boxes_off():
 
 def test_mark_border_draws_over_a_screenshot():
     at = _rail(**BORDER)
-    fig = _static(at, background_image=PIXEL, background_image_size=(800, 600))
+    fig = _static(at, stimulus_image=PIXEL, stimulus_image_size=(800, 600))
     assert fig.layout.images, "the screenshot layer is drawn"
     assert len(_span_outlines(fig)) == 1
 
@@ -152,9 +152,9 @@ def test_stimulus_master_switch_suppresses_and_restores_the_border():
 
 @pytest.mark.parametrize("style", ["Mark text", "Underline"])
 def test_label_highlight_stays_inactive_while_text_is_hidden(style):
-    at = _rail(**{**BORDER, "global_critical_span_style": style})
+    at = _rail(**{**BORDER, "global_highlight_style": style})
     assert at.session_state["_viz"]["highlight_column"] is None
-    at.session_state["global_show_word_labels"] = True
+    at.session_state["global_show_text"] = True
     _rerun(at)
     assert at.session_state["_viz"]["highlight_column"] == "flag"
 

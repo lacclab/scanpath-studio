@@ -573,7 +573,9 @@ class TestApi:
             timestamp_ms=[10, 100], duration_ms=[10, 10], order_in_trial=[1, 2]
         )
         for fig in (
-            sps.animate_scanpath(words, fixes, raw_gaze=gaze, fix_index_range=(1, 1)),
+            sps.animate_scanpath(
+                words, fixes, raw_gaze=gaze, fixation_index_range=(1, 1)
+            ),
             sps.animate_scanpath(
                 raw_gaze=gaze.iloc[1:3], gaze_history="all", gaze_fade=True
             ),
@@ -660,7 +662,7 @@ class TestApi:
         )
         assert replay.layout.meta["scanpath_fixation_steps"][0]["times"] == [10.0, 30.0]
         window = sps.animate_scanpath(
-            None, fixations, raw_gaze=samples, fix_index_range=(2, 2)
+            None, fixations, raw_gaze=samples, fixation_index_range=(2, 2)
         )
         assert window.layout.meta["scanpath_fixation_steps"][-1]["timestamps"] == [
             130,
@@ -1236,7 +1238,7 @@ def test_recorded_screen_gap_uses_the_raw_sample_clock(raw_gaze):
         x=10,
         y=20,
     )
-    figures = sps.render_parent_trial(
+    figures = sps.render_trial_screens(
         None, None, *_key(gaze), animate=True, raw_gaze=gaze, transition_mode="recorded"
     )
     assert figures["first"].layout.meta["transition_after_ms"] == 40
@@ -1245,7 +1247,7 @@ def test_recorded_screen_gap_uses_the_raw_sample_clock(raw_gaze):
 
 def test_multipart_samples_draw_one_screen_at_a_time(two_screen_raw_gaze):
     pid, tid = _key(two_screen_raw_gaze)
-    parts = sps.list_parts(None, None, pid, tid, raw_gaze=two_screen_raw_gaze)
+    parts = sps.list_screens(None, None, pid, tid, raw_gaze=two_screen_raw_gaze)
     assert list(parts["screen_id"]) == ["s1", "s2"]
     first = sps.plot_scanpath(raw_gaze=two_screen_raw_gaze)
     second = sps.plot_scanpath(raw_gaze=two_screen_raw_gaze, screen="s2")
@@ -1280,7 +1282,7 @@ def test_screen_with_only_samples_is_listed_drawn_and_exported():
         index=[7, 8, 10],
     )
     samples = api.load_raw_gaze(source, names="canonical")
-    catalog = api.list_parts(words, fix, raw_gaze=samples)
+    catalog = api.list_screens(words, fix, raw_gaze=samples)
     assert catalog.screen_id.tolist() == ["intro", "question"]
     assert catalog.screen_index.tolist() == [1, 2]
     assert catalog.text_id.iloc[1] == words.text_id.iat[0]
@@ -1345,7 +1347,7 @@ def test_unassigned_rows_are_exported_exactly_once(combine):
         }
     )
     samples = api.load_raw_gaze(source, names="canonical")
-    parts = api.list_parts(words, events, pid, tid, raw_gaze=samples)
+    parts = api.list_screens(words, events, pid, tid, raw_gaze=samples)
     assert parts.screen_id.tolist() == ["a", "b"] and parts.screen_index.tolist() == [
         1,
         2,
@@ -1417,7 +1419,7 @@ def test_render_lists_the_screens_of_multipart_samples(
             '{"participant": "participant_id", "trial": "trial_id", '
             '"screen_id": "screen_id", "x": "x", "y": "y", '
             '"timestamp": "timestamp_ms"}',
-            "--list-parts",
+            "--list-screens",
         ]
     )
     out = capsys.readouterr().out
@@ -1545,7 +1547,7 @@ def test_list_parts_decides_per_trial(raw_gaze, two_screen_raw_gaze):
         trial_id="samples_only", unique_trial_id="samples_only"
     )
     pid = str(samples["participant_id"].iloc[0])
-    parts = sps.list_parts(words, fixations, pid, "samples_only", raw_gaze=samples)
+    parts = sps.list_screens(words, fixations, pid, "samples_only", raw_gaze=samples)
     assert list(parts["screen_id"]) == ["s1", "s2"]
     second = sps.plot_scanpath(
         words, fixations, pid, "samples_only", raw_gaze=samples, screen="s2"

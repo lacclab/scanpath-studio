@@ -55,8 +55,8 @@ def test_mapping_file_encodings_and_inline_json(tmp_path, encoding):
     path = tmp_path / "mapping.json"
     path.write_text(text, encoding=encoding)
     assert (
-        cli._parse_schema_arg(str(path), "--fix-schema")
-        == cli._parse_schema_arg(text, "--fix-schema")
+        cli._parse_schema_arg(str(path), "--fixation-schema")
+        == cli._parse_schema_arg(text, "--fixation-schema")
         == {"trial": "Séance"}
     )
 
@@ -64,8 +64,8 @@ def test_mapping_file_encodings_and_inline_json(tmp_path, encoding):
 def test_mapping_errors_name_the_file_and_recovery(tmp_path):
     path = tmp_path / "lab.json"
     path.write_bytes(b'{"trial":"\xff"}')
-    with pytest.raises(SystemExit, match=r"--fix-schema.*lab\.json.*UTF-8"):
-        cli._parse_schema_arg(str(path), "--fix-schema")
+    with pytest.raises(SystemExit, match=r"--fixation-schema.*lab\.json.*UTF-8"):
+        cli._parse_schema_arg(str(path), "--fixation-schema")
 
 
 @pytest.mark.parametrize(
@@ -83,7 +83,7 @@ def test_comparison_requires_one_complete_selection(ids):
 def test_screen_listing_reports_missing_readings(tmp_path, capsys):
     path = tmp_path / "fixations.csv"
     path.write_text("participant_id,trial_id,x,y,duration_ms\nA,1,2,3,45\nB,1,4,5,67\n")
-    base = ["render", "--fixations", str(path), "--list-parts"]
+    base = ["render", "--fixations", str(path), "--list-screens"]
     for ids in (["-p", "A", "-t", "absent"], ["-p", "absent"], ["-t", "absent"]):
         with pytest.raises(SystemExit, match="absent.*--list-trials"):
             cli.main([*base, *ids])
@@ -153,20 +153,20 @@ def test_both_spellings_of_colour_and_the_app_names_are_flags():
     )
     assert args.color_by == "duration_ms"
     assert args.fixation_color == "#000000"
-    assert args.show_words is False
-    assert args.show_word_labels is False
+    assert args.show_word_boxes is False
+    assert args.show_text is False
     assert args.show_heatmap is True
-    assert args.show_order is True
+    assert args.show_fixation_index is True
 
 
 def test_layer_flags_left_out_are_not_given():
     """Only a flag on the line overrides the API's default design."""
     args = cli._render_parser().parse_args(["--sample"])
     for dest in (
-        "show_words",
-        "show_word_labels",
+        "show_word_boxes",
+        "show_text",
         "show_fixations",
-        "show_order",
+        "show_fixation_index",
         "show_saccades",
         "show_heatmap",
         "show_saccade_arrows",
@@ -180,7 +180,7 @@ def test_list_trials_says_trials_and_shows_the_text_id(capsys, monkeypatch):
     monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
     cli.main(["render", "--sample", "--list-trials"])
     captured = capsys.readouterr()
-    assert captured.err.startswith("24 trials.")
+    assert captured.err.startswith("36 trials.")
     assert "combo" not in captured.err + captured.out
     header = captured.out.splitlines()[0].split()
     assert header == ["participant_id", "unique_trial_id", "unique_paragraph_id"]

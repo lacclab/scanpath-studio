@@ -75,8 +75,8 @@ on your first visit. An installed copy (the desktop app or `scanpath-studio`)
 opens with no dataset, and the Scanpath View shows **Open your recordings**
 where the scanpath would be: choose **Import files** to add your own
 tables or **Draw a scanpath** to place fixations by hand. To look around first,
-choose **Example study**, **Sample data** (downloaded once, about 7 MB) or
-**Dataset library** on the line below them. After that, the app reopens the
+choose **Sample data** (downloaded once, about 13 MB) or **Dataset library** on
+the line below them. After that, the app reopens the
 dataset you last had open.
 
 With the sample data open, choose **Take a quick tour** for six short cards: the replay and its fixations,
@@ -101,10 +101,9 @@ Choose a reading in the sample data to explore and save as an interactive figure
 
 - **1 · Open a reading**
 
-    In the :material/route: **Scanpath View**, choose **Example study** in **Select dataset**
-    (or on **Open your recordings** in an installed copy), or open **Sample data**
-    from :material/database: **Data Management** → **Dataset library**
-    (an installed copy downloads it the first time, about 7 MB).
+    In the :material/route: **Scanpath View**, choose **Sample data** in **Select dataset**
+    (or on **Open your recordings** in an installed copy, which downloads it the
+    first time, about 13 MB).
     Then choose a reading in **Select trial**.
 
 - **2 · Choose a view**

@@ -18,6 +18,7 @@ import scanpath_studio as sps
 from scanpath_studio.analysis.aggregation import MEASURES, two_group_cohort_profiles
 from scanpath_studio.figures import corpus_style
 from scanpath_studio.figures.corpus_style import LEGEND_NAMES_ANNOTATION, CorpusStyle
+from tests import made_up_study
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
@@ -26,7 +27,7 @@ GREEN, ORANGE = "#55a868", "#dd8452"
 
 @pytest.fixture(scope="module")
 def example():
-    return sps.load_example_data(names="canonical")
+    return made_up_study.load(names="canonical")
 
 
 @pytest.fixture(scope="module")
@@ -416,9 +417,14 @@ def _overlay_app():
     import streamlit as st
 
     from scanpath_studio.ui import corpus_tab
+    from tests import made_up_study
 
     token = corpus_tab._RECIPE_CONTEXT.set(
-        {"dataset": {"source": "Example study"}, "section": "Groups", "selection": {}}
+        {
+            "dataset": {"source": made_up_study.NAME},
+            "section": "Groups",
+            "selection": {},
+        }
     )
     try:
         corpus_tab.render_group_comparison_tab(
@@ -505,7 +511,7 @@ def test_overlaid_profiles_recipe_replays_the_table_and_redraws_the_figure(
     saved, table = tmp_path / "overlay.recipe.json", tmp_path / "overlay.csv"
     saved.write_text(json.dumps(recipe), encoding="utf-8")
     table.write_bytes(captures["csv"]())
-    replayed = api.run_analysis_recipe(saved, *api.load_example_data())
+    replayed = api.run_analysis_recipe(saved, *made_up_study.load())
     assert replayed.to_csv(index=False, lineterminator="\n").encode() == (
         table.read_bytes()
     )
@@ -523,7 +529,7 @@ def test_overlaid_profiles_recipe_replays_the_table_and_redraws_the_figure(
         [
             "recipe",
             str(saved),
-            "--example",
+            *made_up_study.flags(),
             "-o",
             str(tmp_path / "re.csv"),
             "--figure",

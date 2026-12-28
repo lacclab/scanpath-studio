@@ -57,7 +57,9 @@ from ..dataio.corpora import CORPORA, find_corpus
 from ..dataio.corpus_spec import LoaderOption, PublicCorpus
 from ..dataio.data_fields import HEADER_KEY
 from ..dataio.item_annotations import ANNOTATED_COLUMNS, TAGS_COLUMN, highlighted_kinds
+from ..dataio.multipart import COMBINED_SCREEN, SCREEN_INDEX
 from ..dataio.selection import write_names
+from ..shared.link_names import RENAMED_LOADER_OPTIONS
 from .compared_readings import ComparedReading
 from .figure_defaults import expand_palette, figure_options
 from .figure_fields import (
@@ -132,7 +134,6 @@ _API_FUNCTION = {
 #: `SOURCE_WRITERS` rather than a branch in each emitter. A public corpus is a
 #: kind too, named by its `corpora.CORPORA` key.
 SOURCE_DEMO = "demo"
-SOURCE_EXAMPLE = "example"
 SOURCE_SYNTHETIC = "synthetic"
 SOURCE_FILES = "files"
 SOURCE_AUTHOR = "author"
@@ -174,6 +175,12 @@ class SnippetSource:
     #: into :attr:`ReproductionCode.cli_unsupported` beside the figure ones.
     cli_unsupported: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        # An option no writer reads would leave the recipe without a word.
+        for old, name in RENAMED_LOADER_OPTIONS.items():
+            if old in self.options:
+                raise ValueError(f"source_options: {old!r} is now {name!r}.")
+
 
 #: The default files for a script or an app session with no export choice yet.
 DEFAULT_OUTPUT = {
@@ -196,10 +203,6 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
         kind = SOURCE_ONESTOP
     if (corpus := find_corpus(kind)) is not None:
         return corpus.screen
-    if kind == SOURCE_EXAMPLE:
-        from ..dataio.example_study import SCREEN_SIZE
-
-        return SCREEN_SIZE
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None
@@ -221,7 +224,7 @@ _FIGURE_COLUMN_OPTIONS = (
     "fixation_hover_fields",
     "word_hover_fields",
     "word_hover_measure",
-    "word_heatmap_col",
+    "heatmap_column",
     "highlight_column",
 )
 
@@ -275,7 +278,9 @@ def own_columns(names: Iterable[object]) -> list[str]:
     return [
         name
         for name in dict.fromkeys(map(str, names))
-        if name not in known and not name.startswith("_") and name != "screen_index"
+        if name not in known
+        and not name.startswith("_")
+        and name not in (SCREEN_INDEX, COMBINED_SCREEN)
     ]
 
 
@@ -303,10 +308,6 @@ def _keep_cli(source: SnippetSource) -> list[str]:
 
 def _demo_python(_source: SnippetSource) -> list[str]:
     return ["words, fixations = sps.load_sample_data()"]
-
-
-def _example_python(_source: SnippetSource) -> list[str]:
-    return ["words, fixations = sps.load_example_data()"]
 
 
 def _synthetic_python(_source: SnippetSource) -> list[str]:
@@ -374,10 +375,10 @@ def _files_python(source: SnippetSource) -> list[str]:
 
 
 def _schema_python(options: Mapping[str, Any]) -> list[str]:
-    """The ``word_schema=`` / ``fix_schema=`` arguments a file or upload source
+    """The ``word_schema=`` / ``fixation_schema=`` arguments a file or upload source
     (or a second dataset, B) was loaded with, one field per line."""
     lines: list[str] = []
-    for option in ("word_schema", "fix_schema"):
+    for option in ("word_schema", "fixation_schema"):
         schema = options.get(option)
         if schema:
             lines.append(f"    {option}={{")
@@ -466,10 +467,6 @@ def _demo_cli(_source: SnippetSource) -> list[str]:
     return ["--sample"]
 
 
-def _example_cli(_source: SnippetSource) -> list[str]:
-    return ["--example"]
-
-
 def _files_cli(source: SnippetSource) -> list[str]:
     words, fixations = _file_tables(source)
     argv = ["--words", *map(str, words)] if words else []
@@ -477,8 +474,8 @@ def _files_cli(source: SnippetSource) -> list[str]:
         argv += ["--word-schema", json.dumps(schema, separators=(",", ":"))]
     if fixations:
         argv += ["--fixations", *map(str, fixations)]
-    if schema := source.options.get("fix_schema"):
-        argv += ["--fix-schema", json.dumps(schema, separators=(",", ":"))]
+    if schema := source.options.get("fixation_schema"):
+        argv += ["--fixation-schema", json.dumps(schema, separators=(",", ":"))]
     return argv + _derive_cli(source.options) + _keep_cli(source) + _reading_cli(source)
 
 
@@ -507,10 +504,10 @@ UPLOAD_STEP_NOTES = {
         "on the command line, --merge-character-boxes merges only the --words "
         "table, so merge this one's boxes before running the command."
     ),
-    "trial_parts_manifest": (
-        "This dataset was added with a trial-parts manifest, which splits its "
-        "trials into screens. Pass the same manifest as trial_parts_manifest= "
-        "(--trial-parts-manifest); the snippet does not include it."
+    "trial_screens_manifest": (
+        "This dataset was added with a trial-screens manifest, which splits its "
+        "trials into screens. Pass the same manifest as trial_screens_manifest= "
+        "(--trial-screens-manifest); the snippet does not include it."
     ),
 }
 
@@ -578,7 +575,7 @@ def upload_source(
         options["raw_gaze"] = [RAW_GAZE_PLACEHOLDER]
     for table, option in (
         ("words", "word_schema"),
-        ("fixations", "fix_schema"),
+        ("fixations", "fixation_schema"),
         ("raw_gaze", "raw_gaze_schema"),
     ):
         schema = schemas.get(table)
@@ -636,7 +633,8 @@ def upload_caveats(
     ]
     notes = [
         UPLOAD_STEP_NOTES.get(
-            step, f"Repeat the import step `{step}` before running this code."
+            RENAMED_LOADER_OPTIONS.get(step, step),
+            f"Repeat the import step `{step}` before running this code.",
         )
         for step in steps
     ]
@@ -793,7 +791,7 @@ def _upload_cli(source: SnippetSource) -> list[str]:
     argv: list[str] = []
     for name, flag, option, schema_flag in (
         ("words", "--words", "word_schema", "--word-schema"),
-        ("fixations", "--fixations", "fix_schema", "--fix-schema"),
+        ("fixations", "--fixations", "fixation_schema", "--fixation-schema"),
     ):
         if not source.options.get(name):
             continue
@@ -860,7 +858,6 @@ def image_folder_cli(source: SnippetSource) -> list[str]:
 #: than inventing one.
 SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
     SOURCE_DEMO: (_demo_python, _demo_cli),
-    SOURCE_EXAMPLE: (_example_python, _example_cli),
     SOURCE_SYNTHETIC: (_synthetic_python, None),
     SOURCE_FILES: (_files_python, _files_cli),
     SOURCE_AUTHOR: (_author_python, _author_cli),
@@ -879,7 +876,7 @@ SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
 # The figure half
 # ---------------------------------------------------------------------------
 #: The three settings that place one stimulus image slot.
-IMAGE_SLOT = ("background_image", "background_image_size", "background_image_origin")
+IMAGE_SLOT = ("stimulus_image", "stimulus_image_size", "stimulus_image_origin")
 
 
 def _same_page(
@@ -921,7 +918,7 @@ def name_own_pages(
     left empty, so nothing is named while one of them draws no page: the app
     may have drawn none there on purpose (`tabs._servable_image_path`'s
     veto), and the snippet must not draw one the app did not."""
-    if any(not settings.get(f"background_image{suffix}") for suffix in slots):
+    if any(not settings.get(f"stimulus_image{suffix}") for suffix in slots):
         return settings
     named = [
         suffix
@@ -1169,19 +1166,19 @@ def _style_side_value(
 #: Options that style one layer → the switch that draws it. With
 #: the layer off they change nothing, so a snippet leaves them out.
 _LAYER_OPTIONS = {
-    "show_words": (
+    "show_word_boxes": (
         "word_box_color",
         "word_box_line_opacity",
         "word_box_fill_color",
         "word_box_fill_opacity",
     ),
-    "show_order": INDEX_LABEL_OPTIONS,
+    "show_fixation_index": INDEX_LABEL_OPTIONS,
     "show_heatmap": (
         "heatmap_metric",
         "heatmap_style",
         "heatmap_norm",
         "heatmap_sigma_px",
-        "heatmap_range",
+        "heatmap_color_range",
         "heatmap_colorscale",
         "show_heatmap_colorbar",
         "heatmap_colorbar_orientation",
@@ -1197,8 +1194,8 @@ _LAYER_OPTIONS = {
         "saccade_width",
         "saccade_opacity",
         "saccade_color_mode",
-        "saccade_class_colors",
-        "saccade_type_legend",
+        "saccade_type_colors",
+        "show_saccade_type_legend",
         "show_saccade_arrows",
         # The arcs bend the saccade lines, and nothing else.
         "saccade_render_mode",
@@ -1263,7 +1260,7 @@ def _snap_position_inert(settings: dict[str, Any]) -> bool:
 #: The critical span style each span colour is drawn with.
 _SPAN_COLOR_STYLES = {
     "highlight_text_color": "Mark text",
-    "span_border_color": "Mark border",
+    "highlight_border_color": "Mark border",
 }
 
 
@@ -1273,7 +1270,7 @@ def _span_option_inert(key: str, settings: dict[str, Any]) -> bool:
     if not settings.get("highlight_column", "x"):
         return True
     style = _SPAN_COLOR_STYLES.get(key)
-    return style is not None and settings.get("critical_span_style") not in (
+    return style is not None and settings.get("highlight_style") not in (
         None,
         style,
     )
@@ -1297,7 +1294,7 @@ def _uniform_fixations(settings: dict[str, Any]) -> bool:
 
 #: Options whose being inert depends on other settings than their layer's.
 _INERT_WHEN: dict[str, Callable[[dict[str, Any]], bool]] = {
-    "saccade_class_colors": lambda settings: not _classes_coloured(settings),
+    "saccade_type_colors": lambda settings: not _classes_coloured(settings),
     "highlight_tags": lambda settings: settings.get("highlight_column") != TAGS_COLUMN,
     "fixation_snap_position": _snap_position_inert,
     **{
@@ -1310,7 +1307,7 @@ _INERT_WHEN: dict[str, Callable[[dict[str, Any]], bool]] = {
     },
     **{
         key: partial(_span_option_inert, key)
-        for key in ("critical_span_style", "highlight_text_color", "span_border_color")
+        for key in ("highlight_style", "highlight_text_color", "highlight_border_color")
     },
 }
 
@@ -1356,14 +1353,14 @@ def _drop_inherited_filters(style: object, settings: dict[str, Any]) -> object:
     """A per-scanpath style without the filters it merely repeats.
 
     The rail hands B its whole filter set every run; where it equals the
-    figure's own ``fixation_flags`` / ``saccade_classes`` the builder draws B the
+    figure's own ``fixation_flags`` / ``saccade_types`` the builder draws B the
     same without it, so a snippet should not restate it."""
     if not isinstance(style, dict):
         return style
     style = dict(style)
     for name, normalized in (
         ("fixation_flags", _active_flags),
-        ("saccade_classes", _visible_classes),
+        ("saccade_types", _visible_classes),
     ):
         if name in style and (
             style[name] is None
@@ -1553,10 +1550,10 @@ def _heatmap_metric(value: object) -> list[str]:
     return ["--heatmap-metric", "counts" if value is None else str(value)]
 
 
-def _saccade_class_colors(
+def _saccade_type_colors(
     value: object, baseline: dict[str, Any] | None = None
 ) -> list[str]:
-    """One ``--saccade-class-colors`` per class color that differs from
+    """One ``--saccade-type-colors`` per class color that differs from
     ``baseline`` — the stock classes, or the colors a named ``--palette`` has
     just written (so a stock color it moved is moved back)."""
     if not isinstance(value, dict):
@@ -1568,14 +1565,14 @@ def _saccade_class_colors(
     for name in SACCADE_CLASS_EDITABLE:
         color = value.get(name)
         if color and str(color).lower() != str(reference.get(name, "")).lower():
-            argv += ["--saccade-class-colors", f"{name}={color}"]
+            argv += ["--saccade-type-colors", f"{name}={color}"]
     return argv
 
 
 def _effective_color(key: str, value: object) -> object:
-    """``saccade_class_colors=None`` means the stock class colors, so compare
+    """``saccade_type_colors=None`` means the stock class colors, so compare
     it as those — otherwise the default palette would read as a change."""
-    if key == "saccade_class_colors" and value is None:
+    if key == "saccade_type_colors" and value is None:
         from .figure_style import SACCADE_CLASS_COLORS
 
         return dict(SACCADE_CLASS_COLORS)
@@ -1711,19 +1708,19 @@ def _lowercase(flag: str) -> _Emit:
 
 #: The order `--style-a` / `--style-b` write their keys in — `cli._STYLE_KEYS`.
 _STYLE_SPEC_KEYS = (
-    "fix_color",
+    "fixation_color",
     "saccade_color",
-    "box_color",
-    "box_fill_color",
+    "word_box_color",
+    "word_box_fill_color",
     "raw_gaze_color",
     "heatmap_colorscale",
     "saccade_style",
     "saccade_width",
     "marker_size_range",
-    "opacity",
-    "box_line_opacity",
-    "box_fill_opacity",
-    "hollow",
+    "fixation_opacity",
+    "word_box_line_opacity",
+    "word_box_fill_opacity",
+    "hollow_fixations",
 )
 
 
@@ -1751,9 +1748,9 @@ def _style_b_filters(value: dict[str, Any]) -> list[str]:
     filters: list[str] = []
     if "fixation_flags" in value:
         filters += _compare_fixation_flags(value["fixation_flags"])
-    if "saccade_classes" in value:
-        filters += _saccade_class_list("--compare-saccade-classes")(
-            value["saccade_classes"]
+    if "saccade_types" in value:
+        filters += _saccade_class_list("--compare-saccade-types")(
+            value["saccade_types"]
         )
     return filters
 
@@ -1763,7 +1760,7 @@ def _style_spec_text(key: str, item: object) -> str:
     if key == "marker_size_range":
         lo, hi = cast("Sequence[SupportsInt]", item)
         return f"{int(lo)}:{int(hi)}"
-    if key == "hollow":
+    if key == "hollow_fixations":
         return "true" if item else "false"
     if isinstance(item, (int, float)):
         return _num(item)
@@ -1798,11 +1795,11 @@ _EMITTERS_BY_HAND: dict[str, Any] = {
     "highlight_column": _highlight_column,
     "fixation_flags": _fixation_flags,
     "legend_layout": _legend_layout,
-    "saccade_class_colors": _saccade_class_colors,
-    "saccade_classes": _saccade_class_list("--saccade-classes"),
-    "background_image": _valued("--background-image"),
-    "background_image_size": _pair("--background-image-size", "x"),
-    "background_image_origin": _pair("--background-image-origin", ","),
+    "saccade_type_colors": _saccade_type_colors,
+    "saccade_types": _saccade_class_list("--saccade-types"),
+    "stimulus_image": _valued("--stimulus-image"),
+    "stimulus_image_size": _pair("--stimulus-image-size", "x"),
+    "stimulus_image_origin": _pair("--stimulus-image-origin", ","),
     "word_hover_measure": _optional_valued("--word-hover-measure"),
     # A flag of its own, not implied by `--canvas`: a figure cropped to its
     # data rather than framed on the full monitor has to say so, or it
@@ -1814,9 +1811,9 @@ _EMITTERS_BY_HAND: dict[str, Any] = {
     "style_b": _style_spec("--style-b"),
     # The co-animation's B flags.
     "fixation_flags_b": _compare_fixation_flags,
-    "background_image_b": _valued("--background-image-b"),
-    "background_image_size_b": _pair("--background-image-size-b", "x"),
-    "background_image_origin_b": _pair("--background-image-origin-b", ","),
+    "stimulus_image_b": _valued("--stimulus-image-b"),
+    "stimulus_image_size_b": _pair("--stimulus-image-size-b", "x"),
+    "stimulus_image_origin_b": _pair("--stimulus-image-origin-b", ","),
 }
 
 #: Options a snippet never writes as a flag but `render` still sets: the
@@ -2049,7 +2046,6 @@ def _raw_gaze_paths(source: SnippetSource) -> list[str] | None:
 #: in Python and on the command line.
 _BUNDLED_RAW_GAZE = {
     SOURCE_DEMO: ("sps.load_sample_raw_gaze()", "--sample-raw-gaze"),
-    SOURCE_EXAMPLE: ("sps.load_example_raw_gaze()", "--example-raw-gaze"),
 }
 
 
@@ -2233,7 +2229,6 @@ def dataset_loaders() -> dict[str, tuple[str, ...]]:
     ones take none, a public corpus its folder and its own."""
     return {
         SOURCE_DEMO: (),
-        SOURCE_EXAMPLE: (),
         SOURCE_SYNTHETIC: (),
         **{
             corpus.key: ("root", *(option.keyword for option in corpus.options))
@@ -2349,7 +2344,12 @@ def _second_dataset_cli(reading: ComparedReading, *, explicit: bool) -> list[str
     argv: list[str] = []
     for flag, paths, schema_flag, option in (
         ("--compare-words", words, "--compare-word-schema", "word_schema"),
-        ("--compare-fixations", fixations, "--compare-fix-schema", "fix_schema"),
+        (
+            "--compare-fixations",
+            fixations,
+            "--compare-fixation-schema",
+            "fixation_schema",
+        ),
     ):
         if not paths:
             continue
@@ -2580,7 +2580,7 @@ def python_option_lines(
     kwargs.update(_file_label_overrides(source, state))
     lines = []
     for name, value in kwargs.items():
-        if name == "critical_span_style" and value == "None":
+        if name == "highlight_style" and value == "None":
             value = None  # no marking is Python's None, not 'None'
         lines.append(f"    {name}={python_literal(value)},")
     return lines
@@ -2619,7 +2619,7 @@ def _extra_scanpaths_py(state: ViewRequest) -> str:
             ("screen", reading.screen),
             ("label", reading.label),
             ("style", recipe.style),
-            ("fix_index_range", recipe.window),
+            ("fixation_index_range", recipe.window),
             ("fixation_flags", recipe.fixation_flags),
         ):
             if value is not None:
@@ -2664,7 +2664,7 @@ def _extra_recipes(state: ViewRequest) -> tuple[_ExtraRecipe, ...]:
             style = {
                 k: v
                 for k, v in style.items()
-                if k not in STATIC_COMPARISON_LAYER_STYLES and k != "saccade_classes"
+                if k not in STATIC_COMPARISON_LAYER_STYLES and k != "saccade_types"
             }
         window = reading.window
         recipes.append(
@@ -2745,7 +2745,7 @@ def _extra_dataset_cli(reading: ComparedReading, loaded: _ExtraSource) -> list[s
     argv: list[str] = []
     for flag, paths, option in (
         ("words", words, "word_schema"),
-        ("fixations", fixations, "fix_schema"),
+        ("fixations", fixations, "fixation_schema"),
         ("raw-gaze", loaded.raw_gaze_paths, "raw_gaze_schema"),
     ):
         if not paths:
@@ -2774,12 +2774,10 @@ def _extra_recipe_cli(letter: str, recipe: _ExtraRecipe) -> list[str]:
         # An all-*Off* set is still said, or the reading would take A's.
         flag = f"--fixation-flags-{letter}"
         argv += _fixation_flags(flags, flag) or [flag, "short=off"]
-    argv += _saccade_class_list(f"--saccade-classes-{letter}")(
-        style.get("saccade_classes")
-    )
+    argv += _saccade_class_list(f"--saccade-types-{letter}")(style.get("saccade_types"))
     if recipe.window is not None:
         lo, hi = recipe.window
-        argv += [f"--fix-index-range-{letter}", f"{lo}:{hi}"]
+        argv += [f"--fixation-index-range-{letter}", f"{lo}:{hi}"]
     return argv
 
 
@@ -2795,7 +2793,7 @@ def _cli_comparison_filters(settings: dict[str, Any]) -> dict[str, Any]:
 
     style_a = settings.get("style_a")
     if not isinstance(style_a, dict) or not {
-        "saccade_classes",
+        "saccade_types",
         "fixation_flags",
     }.intersection(style_a):
         return settings
@@ -2803,7 +2801,7 @@ def _cli_comparison_filters(settings: dict[str, Any]) -> dict[str, Any]:
     b = dict(settings.get("style_b") or {})
     result = {**settings, "style_a": a, "style_b": b}
     for name, unfiltered in (
-        ("saccade_classes", SACCADE_CLASS_ORDER),
+        ("saccade_types", SACCADE_CLASS_ORDER),
         ("fixation_flags", {}),
     ):
         if (value := a.pop(name, None)) is not None:
@@ -2969,13 +2967,17 @@ def _cli_window_and_gaze_args(source: SnippetSource, state: ViewRequest) -> list
     argv: list[str] = []
     if state.eye:
         argv += ["--eye", state.eye]
-    if state.fix_index_range:
-        lo, hi = state.fix_index_range
-        argv += ["--fix-index-range", f"{int(lo)}:{int(hi)}"]
-    if state.fix_index_range_b and state.mode.compares and state.compare is not None:
-        window = state.fix_index_range_b
+    if state.fixation_index_range:
+        lo, hi = state.fixation_index_range
+        argv += ["--fixation-index-range", f"{int(lo)}:{int(hi)}"]
+    if (
+        state.fixation_index_range_b
+        and state.mode.compares
+        and state.compare is not None
+    ):
+        window = state.fixation_index_range_b
         value = "all" if window == "all" else f"{window[0]}:{window[1]}"
-        argv += ["--fix-index-range-b", value]
+        argv += ["--fixation-index-range-b", value]
     # A raw-gaze-only source's input flags *are* its --raw-gaze.
     if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
         argv += raw_gaze_cli(source)
@@ -3051,12 +3053,12 @@ def cli_option_args(
         kwargs = _restate_against_palette(kwargs, settings, defaults, palette_colors)
     for key, value in kwargs.items():
         # Never emit class colours the figure isn't drawing —
-        # `--saccade-class-colors` implies By type, so emitting them into a
+        # `--saccade-type-colors` implies By type, so emitting them into a
         # One-color figure would switch its saccades to the five-way split.
-        if key == "saccade_class_colors":
+        if key == "saccade_type_colors":
             if _classes_coloured(state.settings):
-                argv += _saccade_class_colors(
-                    value, palette_colors.get("saccade_class_colors")
+                argv += _saccade_type_colors(
+                    value, palette_colors.get("saccade_type_colors")
                 )
             continue
         if second_scanpath_only(key) and (state.mode is Mode.REPLAY):
@@ -3182,7 +3184,7 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
         )
     if any(
         _is_data_uri(state.settings.get(key))
-        for key in ("background_image", "background_image_b")
+        for key in ("stimulus_image", "stimulus_image_b")
     ):
         notes.append(
             "The stimulus image was uploaded in the app, so the snippet "
@@ -3442,7 +3444,7 @@ def _app_flags(name: str, value: Any, options: Mapping[str, Any]) -> list[str]: 
             from .plots import palette_slug
 
             flags = [flag, palette_slug(value)]
-        case "fix_index_range":
+        case "fixation_index_range":
             flags = [flag, f"{value[0]}:{value[1]}"]
         case "illustration_label":
             flags = [flag, str(value)]
@@ -3453,12 +3455,12 @@ def _app_flags(name: str, value: Any, options: Mapping[str, Any]) -> list[str]: 
         case "fixation_flags" if not value:
             # Naming one category switches the others off.
             flags = [flag, "short=off"]
-        case "saccade_class_colors":
+        case "saccade_type_colors":
             palette = options.get("palette")
             stock = _palette_colors(palette).get(name) if palette else None
             # The flag switches the colours by class on.
             coloured = _classes_coloured(dict(options))
-            flags = _saccade_class_colors(value, stock) if coloured else []
+            flags = _saccade_type_colors(value, stock) if coloured else []
         case _:
             emit: _Emit = _CLI_EMITTERS[name]
             flags = emit(value)

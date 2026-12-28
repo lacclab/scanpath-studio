@@ -257,10 +257,10 @@ def _titles(key: str) -> dict[str, object]:
 def _axes(key: str, kind: str) -> dict[str, object]:
     st.markdown("**Axes**")
     out: dict[str, object] = {}
-    named_y = kind == "overview"
+    # The axis that names the groups has no ticks or range to set.
+    named = {"overview": "y", "means": "x"}.get(kind)
     for axis in ("x", "y"):
-        if axis == "y" and named_y:
-            # The overview names its rows on y: no ticks or range to set.
+        if axis == named:
             continue
         first, second, third = st.columns(3)
         out[f"{axis}_tick_count"] = _number(
@@ -357,19 +357,19 @@ def _legend(key: str, kind: str) -> dict[str, object]:
 
 
 def _marks(key: str, kind: str) -> dict[str, object]:
-    if kind not in ("overview", "profile", "feature"):
+    if kind not in ("overview", "ranked", "means", "profile", "feature"):
         return {}
     st.markdown("**Marks**")
     first, second, third = st.columns(3)
-    out: dict[str, object] = {
-        "marker_size": _number(
+    out: dict[str, object] = {}
+    if kind != "means":
+        out["marker_size"] = _number(
             first,
             "Dot size (px)",
             key=f"{key}_layout_marker_size",
             whole=False,
             most=100,
         )
-    }
     if kind == "feature":
         out["marker_opacity"] = _number(
             second,
@@ -381,12 +381,12 @@ def _marks(key: str, kind: str) -> dict[str, object]:
         )
         out["trend_line_width"] = _number(
             third,
-            "Trend line (px)",
+            "Line (px)",
             key=f"{key}_layout_trend_line_width",
             whole=False,
             most=50,
         )
-    if kind == "overview":
+    if kind in ("overview", "ranked", "means"):
         out["error_bar_thickness"] = _number(
             second,
             "Error bar line (px)",

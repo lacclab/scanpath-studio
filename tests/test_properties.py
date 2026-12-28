@@ -5287,3 +5287,50 @@ def test_an_image_has_the_size_asked_for(figure, width, height, scale):
         assert math.floor(across * drawn) == math.floor(width * scale)
     if height is not None:
         assert math.floor(down * drawn) == math.floor(height * scale)
+
+
+_WORD = st.tuples(
+    st.sampled_from(["t1", "t2", "10"]),
+    st.sampled_from(["p", "q", "r"]),
+    st.integers(0, 3),
+    st.one_of(st.none(), st.integers(0, 900)),
+)
+
+
+@given(
+    st.lists(_WORD, min_size=1, max_size=40, unique_by=lambda row: row[:3]),
+    st.sampled_from(["mean", "median", "sum"]),
+    st.sampled_from([None, "p", "q"]),
+)
+def test_all_texts_hold_exactly_each_texts_own_words(rows, agg, spaced):
+    """Measure vs feature over all texts is each text's own table, stacked:
+    readers who saw different words included."""
+    from scanpath_studio.analysis import aggregation
+
+    words = pd.DataFrame(
+        rows,
+        columns=["text_id", "participant_id", "word_id", "total_fixation_duration_ms"],
+    ).assign(
+        trial_id=lambda t: t["text_id"],
+        # One reader's file may pad the words with a space: still the same words.
+        text=lambda t: (
+            "ab"
+            + t["word_id"].astype(str)
+            + np.where(t["participant_id"] == spaced, " ", "")
+        ),
+    )
+    measure = aggregation.MEASURES["tfd"]
+    pooled = aggregation.pooled_word_measure_vs_feature(
+        words, "text_id", measure, "word_letters", agg=agg
+    )
+    for text in sorted(set(words["text_id"])):
+        own = aggregation.word_measure_vs_feature(
+            words, "text_id", text, measure, "word_letters", agg=agg
+        )
+        rows_of_text = pooled.loc[pooled["text_id"] == text].reset_index(drop=True)
+        assert rows_of_text["word_id"].tolist() == own["word_id"].tolist()
+        assert (
+            rows_of_text["word_text"].str.strip().tolist()
+            == own["word_text"].str.strip().tolist()
+        )
+        assert rows_of_text["value"].tolist() == pytest.approx(own["value"].tolist())

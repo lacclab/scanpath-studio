@@ -1099,6 +1099,7 @@ def test_corpus_bookmark_keys_and_sections_frozen():
         "corpus_group_by",
         "corpus_measure",
         "corpus_spread",
+        "corpus_show",
         "corpus_characteristic",
     }
     assert tuple(sk.CorpusSection) == (

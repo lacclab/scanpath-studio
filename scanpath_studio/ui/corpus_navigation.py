@@ -15,6 +15,7 @@ from ..shared.session_keys import (
     CORPUS_CHARACTERISTIC,
     CORPUS_GROUP_BY,
     CORPUS_MEASURE,
+    CORPUS_SHOW,
     CORPUS_SPREAD,
     CORPUS_SUBTAB,
     CorpusSection,
@@ -31,8 +32,11 @@ _KEYS = (
     CORPUS_GROUP_BY,
     CORPUS_MEASURE,
     CORPUS_SPREAD,
+    CORPUS_SHOW,
     CORPUS_CHARACTERISTIC,
 )
+#: The sections with one value per text or participant.
+_SUMMARIES = (CorpusSection.OVERVIEW, CorpusSection.TEXT_CHARACTERISTICS)
 _LAST_ROUTE = "_corpus_navigation_route"
 _PROFILE = {
     "text": CorpusSection.PER_TEXT,
@@ -70,11 +74,14 @@ def open_characteristics() -> None:
     """Open the texts' own properties, beside their reading measures."""
     commit_pending_choice(CORPUS_MEASURE)
     commit_pending_choice(CORPUS_SPREAD)
+    commit_pending_choice(CORPUS_SHOW)
     st.session_state[CORPUS_SUBTAB] = CorpusSection.TEXT_CHARACTERISTICS
     st.session_state[CORPUS_GROUP_BY] = "Text"
 
 
 def _open_summary(group_by: str) -> None:
+    if st.session_state.get(CORPUS_SUBTAB) in _SUMMARIES:
+        commit_pending_choice(CORPUS_SHOW)
     st.session_state[CORPUS_SUBTAB] = CorpusSection.OVERVIEW
     st.session_state[CORPUS_GROUP_BY] = group_by
 
@@ -87,6 +94,8 @@ def _choose_destination(*, has_text: bool) -> None:
     commit_pending_choice(detail_key or CORPUS_MEASURE)
     if section == CorpusSection.OVERVIEW:
         commit_pending_choice(CORPUS_SPREAD)
+    if section in _SUMMARIES:
+        commit_pending_choice(CORPUS_SHOW)
     if section == CorpusSection.TEXT_CHARACTERISTICS:
         commit_pending_choice(CORPUS_CHARACTERISTIC)
     if destination == "Groups":
@@ -214,18 +223,18 @@ def render_chooser(
     # `update_bookmark` writes it back to the URL.
     returned = state.get(ARRIVED_KEY, False) and not any(query)
     if state.pop("_corpus_route_requested", False) or returned:
-        section, group, measure, spread, characteristic = local
+        section, group, measure, spread, show, characteristic = local
         restoring = False
     elif last_address is None:
-        section, group, measure, spread, characteristic = (
+        section, group, measure, spread, show, characteristic = (
             q or s for q, s in zip(query, local, strict=True)
         )
     elif restoring:
         # Browser history changed the address; a tutorial or widget callback
         # that changed the local route for this run takes precedence.
-        section, group, measure, spread, characteristic = query
+        section, group, measure, spread, show, characteristic = query
     else:
-        section, group, measure, spread, characteristic = local
+        section, group, measure, spread, show, characteristic = local
 
     options = destinations()
     section = (
@@ -248,9 +257,10 @@ def render_chooser(
         remembered = MEASURES.get(state.get(CORPUS_MEASURE))
         selected = remembered if remembered in measures else measures[0]
     spread = "SD" if spread == "SD" else "Range"
+    show = "All" if show == "All" else "List"
     # The section's own picker drops one these words don't have.
     characteristic = characteristic or N_WORDS
-    route = (section, group, selected.key, spread, characteristic)
+    route = (section, group, selected.key, spread, show, characteristic)
     for key, value in zip(_KEYS, route, strict=True):
         if state.get(key) != value:
             state[key] = value
@@ -276,7 +286,9 @@ def render_chooser(
 def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
     """Publish the measure selected after the view checks its available options."""
     state = st.session_state
-    section, group, summary_key, spread, characteristic = (state[k] for k in _KEYS)
+    section, group, summary_key, spread, show, characteristic = (
+        state[k] for k in _KEYS
+    )
     selected = MEASURES[summary_key]
     detail_key = _detail_measure_key(section)
     if detail_key:
@@ -290,6 +302,7 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
         else None,
         selected.key if selected != measures[0] else None,
         spread if section == CorpusSection.OVERVIEW and spread == "SD" else None,
+        show if section in _SUMMARIES and show == "All" else None,
         characteristic
         if section == CorpusSection.TEXT_CHARACTERISTICS and characteristic != N_WORDS
         else None,

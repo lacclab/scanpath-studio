@@ -40,6 +40,23 @@ def _charts():
         axis_lines=True,
     )
     yield Chart(
+        pd.DataFrame({"series": _READERS, "value": [0.6, 0.4], "sd": [0.2, None]}),
+        kind="ranked",
+        highlight_rank=2,
+        overview_spread="sd",
+        as_percent=True,
+        row_label="Participants",
+        colors=_COLORS,
+        error_bar_width=2,
+    )
+    yield Chart(
+        pd.DataFrame({"series": _READERS, "value": [120, 150], "error": [4.5, None]}),
+        kind="means",
+        spread_label="SEM",
+        colors=_COLORS,
+        error_bar_thickness=3,
+    )
+    yield Chart(
         data.assign(
             series="cohort",
             lo=[1.0, 2.0, 3.0],
@@ -144,13 +161,25 @@ def _charts():
 
 
 _CHARTS = {chart.options["kind"]: chart for chart in _charts()}
+#: A kind drawn another way.
+_VARIANTS = {
+    "feature, mean line": Chart(
+        pd.DataFrame({"feature": [2, 2, 2, 3, 3, 3], "value": [1.0, 2, 3, 4, 5, 9]}),
+        kind="feature",
+        feature_line="mean",
+        feature_jitter=True,
+        feature_label="Word length (letters)",
+        trend_line_width=4,
+        colors=_COLORS,
+    )
+}
 
 
-@pytest.mark.parametrize("kind", CORPUS_COLUMNS)
+@pytest.mark.parametrize("kind", [*CORPUS_COLUMNS, *_VARIANTS])
 def test_download_and_both_commands_reproduce_the_same_figure(
     kind, tmp_path, monkeypatch
 ):
-    chart = _CHARTS[kind]
+    chart = {**_CHARTS, **_VARIANTS}[kind]
     expected = json.loads(chart.draw().to_json())
     monkeypatch.chdir(tmp_path)
     table = tmp_path / "chart.parquet"

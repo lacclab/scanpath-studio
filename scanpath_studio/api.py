@@ -178,9 +178,11 @@ from .figures.corpus_figures import (  # noqa: E402
     make_difference_profile_figure,
     make_distribution_figure,
     make_feature_scatter_figure,
+    make_group_means_figure,
     make_landing_curve_figure,
     make_paired_bars_figure,
     make_progression_figure,
+    make_ranked_groups_figure,
     make_small_multiples_figure,
     make_word_matrix_heatmap,
     make_word_profile_figure,
@@ -2164,9 +2166,9 @@ def _require_corpus_columns(
         raise ValueError("A rates chart needs skip_rate or regression_in_rate.")
     columns = CORPUS_COLUMNS[kind]
     if overview_spread != "range":
-        if kind != "overview":
+        if kind not in ("overview", "ranked"):
             raise ValueError(
-                f"Only overview figures accept overview_spread={overview_spread!r}."
+                f"Only overview and ranked figures accept overview_spread={overview_spread!r}."
             )
         columns = ("<series>", "<value>", *OVERVIEW_SPREADS[overview_spread])
     required = [names.get(column, column) for column in columns]
@@ -2361,8 +2363,8 @@ def plot_analysis_recipe(
     The recipe's ``figure`` entry holds the chart's kind, colors, fonts and its
     :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword
     arguments, so the figure matches the one on screen. Recipes from the
-    Overview, Text characteristics, a Cohort profile, Measure vs feature, a Difference word profile
-    and Overlaid word profiles carry one.
+    Overview, Text characteristics, a Cohort profile, Measure vs feature, Group means & difference,
+    a Difference word profile and Overlaid word profiles carry one.
 
     Args:
         recipe: The downloaded recipe JSON path or its decoded object.
@@ -2403,6 +2405,8 @@ def plot_corpus_figure(
     group_labels: Sequence[str] | None = None,
     feature_label: str = "Feature",
     categorical: bool = False,
+    feature_line: str = "trend",
+    feature_jitter: bool = False,
     highlight_rank: int | None = None,
     subject: str | None = None,
     spread_label: str = "SD",
@@ -2449,7 +2453,11 @@ def plot_corpus_figure(
             group ID in ``series_col``, the mean in ``value_col``, and its observed
             minimum and maximum in ``lo`` and ``hi`` or sample SD in ``sd``
             (neither with ``overview_spread="none"``).
-            It plots the 12 highest means. ``"feature"`` reads each word's
+            It plots the 12 highest means. ``"ranked"`` reads the same table and
+            plots every group side by side, from the lowest mean to the highest.
+            ``"means"`` reads the group in ``series_col``, its mean in ``value_col``
+            and optionally the length of its error bar to either side in
+            ``error``, and draws one bar per group. ``"feature"`` reads each word's
             ``feature`` and its value in ``value_col`` (and optional ``word_text``
             for the hover).
             A ``"trend"`` reads ``trial_index``, ``value_col`` and optionally ``sem``.
@@ -2459,21 +2467,24 @@ def plot_corpus_figure(
             or a summary alone can omit the column. A ``"time"`` chart reads
             ``x`` in place of ``trial_index``. In the app, **Code for this chart**
             supplies the input table for each kind.
-        kind: ``"overview"``, ``"profile"``, ``"distribution"``, ``"difference"``,
+        kind: ``"overview"``, ``"ranked"``, ``"means"``, ``"profile"``, ``"distribution"``, ``"difference"``,
             ``"feature"``, ``"trend"``, ``"time"``, ``"rates"``, ``"readers"``,
             ``"matrix"``, ``"stimulus"``, ``"density"``, ``"landing"``,
             ``"progression"`` or ``"bars"``. A feature chart shows a scatter
-            with a trend line and Pearson r for a numeric feature or one box
-            per category. A readers chart uses ``participant_id`` for each
+            with a trend line and Pearson r (or a line of means, see
+            ``feature_line``) for a numeric feature or one box per category. A readers chart uses ``participant_id`` for each
             reader's rows and missing IDs for the optional cohort line.
         highlight_rank: The overview row to mark with a diamond, counting
             from 1 in descending order. Zero leaves room for the app's toolbar
-            with no row selected.
+            with no row selected. A ranked chart marks the same group: 1 is the
+            highest mean, at its right end.
         subject: Text or screen named in a word profile's title.
-        spread_label: Name of the band around a profile.
+        spread_label: Name of the band around a profile, or of a group mean's
+            error bar in its hover label.
         aggregate: Statistic shown in profiles or group bars.
         distribution_kind: "violin" or "box".
-        row_label: Heading for a word matrix's rows.
+        row_label: Heading for a word matrix's rows, or what a ranked chart's
+            groups are, such as ``"Texts"``.
         colorscale: Color scale of a word matrix.
         stimulus_settings: Display settings for a word-box heatmap.
         measure_label: The measure's label, and the series' name when the table has no
@@ -2497,6 +2508,14 @@ def plot_corpus_figure(
         feature_label: A measure vs feature chart's feature, as its x axis names it.
         categorical: Draw a measure vs feature chart's feature as categories
             (a box per category) rather than numbers.
+        feature_line: What a numeric feature chart draws over its dots:
+            ``"trend"``, a straight trend line with Pearson r; ``"mean"``, the mean
+            of the words at each value of a whole-number feature, else in steps of
+            equal width, leaving out a step with fewer than 3 words or 1 in 2,000
+            of them; or ``"none"``.
+        feature_jitter: Spread the dots of a whole-number feature, such as a number
+            of letters, up to 0.3 to either side, so that they hide each other
+            less. The line and the hover labels keep the recorded values.
         height: The figure's height in px. Left out, the figure's own.
         chart_title: The title above the chart. ``""`` hides it; left out, the
             figure's own.
@@ -2523,9 +2542,11 @@ def plot_corpus_figure(
         font_color: The ``#rrggbb`` color of every title, tick label and legend.
         marker_size: The size in px of each dot (an overview's means, a profile's words).
         marker_opacity: The dots' opacity, above 0 and at most 1.
-        trend_line_width: The width in px of a feature chart's trend line.
-        error_bar_thickness: An overview's error bar line width, in px.
-        error_bar_width: The width in px of the caps on an overview's error bars.
+        trend_line_width: The width in px of a feature chart's trend line or line
+            of means, whose dots are three times as wide.
+        error_bar_thickness: The line width of an overview's, a ranked chart's or a
+            group mean's error bars, in px.
+        error_bar_width: The width in px of the caps on those error bars.
         axis_lines: Draw both axes as lines, with their ticks outside.
 
     Returns:
@@ -2538,8 +2559,10 @@ def plot_corpus_figure(
     """
     kind = str(kind).lower()
     _require_corpus_columns(data, kind, value_col, series_col, overview_spread)
-    if as_percent and kind != "overview":
-        raise ValueError("Percentage formatting is available for overview figures.")
+    if as_percent and kind not in _PERCENT_KINDS:
+        raise ValueError(
+            "Percentage formatting is available for overview, ranked and means figures."
+        )
     if isinstance(legend, str):
         legend = parse_legend_spec(legend)
     style = corpus_style.from_mapping(
@@ -2586,7 +2609,9 @@ def plot_corpus_figure(
         as_percent=as_percent,
         overview_spread=overview_spread,
         group_labels=group_labels,
-        feature=(feature_label, categorical),
+        feature=_CorpusFeature(
+            feature_label, categorical, feature_line, feature_jitter
+        ),
         fonts=fonts,
         detail=_CorpusDetail(
             subject,
@@ -2605,6 +2630,19 @@ def plot_corpus_figure(
         # The trend builder already used this title and marks an empty result.
         style = replace(style, chart_title=None)
     return corpus_style.apply(fig, style, kind)
+
+
+#: The kinds whose value axis can read as percentages.
+_PERCENT_KINDS = ("overview", "ranked", "means")
+
+
+class _CorpusFeature(NamedTuple):
+    """A measure vs feature chart's feature, and how its words are drawn."""
+
+    label: str
+    categorical: bool
+    line: str
+    jitter: bool
 
 
 class _CorpusColumns(NamedTuple):
@@ -2710,6 +2748,56 @@ def _summary_figure(
     raise ValueError(f"Unknown corpus figure kind {kind!r}.")
 
 
+def _group_summary_figure(
+    data: pd.DataFrame,
+    kind: str,
+    detail: _CorpusDetail,
+    *,
+    overview_spread: str,
+    **options: Any,  # noqa: ANN401 — the builders' shared keywords
+) -> go.Figure:
+    """The charts of one value per group: the ranked list, every group side by
+    side, and a bar each."""
+    if kind == "means":
+        return make_group_means_figure(
+            data, spread_label=detail.spread_label, **options
+        )
+    options["overview_spread"] = overview_spread
+    if kind == "ranked":
+        fig = make_ranked_groups_figure(
+            data, group_label=detail.row_label or "Groups", **options
+        )
+    else:
+        fig = make_corpus_overview_figure(data, **options)
+    if detail.highlight_rank is None or not fig.data:
+        return fig
+    if kind == "overview":
+        # On touchscreens the toolbar stays visible above the first point.
+        fig.update_layout(margin_t=32)
+    if detail.highlight_rank:
+        dots = len(fig.data[0].x)
+        # A ranked chart's highest mean is its last dot.
+        marked = (
+            dots - detail.highlight_rank
+            if kind == "ranked"
+            else detail.highlight_rank - 1
+        )
+        fig.update_traces(
+            marker_symbol=["diamond" if i == marked else "circle" for i in range(dots)]
+        )
+        if kind == "ranked" and 0 <= marked < dots:
+            # One diamond among hundreds of dots needs more than its shape.
+            color, size = fig.data[0].marker.color, fig.data[0].marker.size
+            fig.update_traces(
+                marker_color=["#111111" if i == marked else color for i in range(dots)],
+                marker_size=[12 if i == marked else size for i in range(dots)],
+                # Plotly fades and outlines dots of several sizes by default.
+                marker_opacity=1,
+                marker_line_width=0,
+            )
+    return fig
+
+
 def _corpus_figure(
     data: pd.DataFrame,
     kind: str,
@@ -2718,35 +2806,24 @@ def _corpus_figure(
     as_percent: bool,
     overview_spread: str,
     group_labels: Sequence[str] | None,
-    feature: tuple[str, bool],
+    feature: _CorpusFeature,
     fonts: dict[str, Any],
     detail: _CorpusDetail,
 ) -> go.Figure:
-    """`plot_corpus_figure`'s figure of ``kind``, before its style.
-    ``feature`` is a measure vs feature chart's feature label and whether it
-    is categorical."""
+    """`plot_corpus_figure`'s figure of ``kind``, before its style."""
     label = columns.measure_label
-    if kind == "overview":
-        fig = make_corpus_overview_figure(
+    if kind in _PERCENT_KINDS:
+        return _group_summary_figure(
             data,
+            kind,
+            detail,
+            overview_spread=overview_spread,
             group_col=columns.series_col,
             value_col=columns.value_col,
             as_percent=as_percent,
-            overview_spread=overview_spread,
             measure_label=label,
             **fonts,
         )
-        if detail.highlight_rank is not None:
-            # On touchscreens the toolbar stays visible above the first point.
-            fig.update_layout(margin_t=32)
-            if detail.highlight_rank and fig.data:
-                fig.update_traces(
-                    marker_symbol=[
-                        "diamond" if rank == detail.highlight_rank else "circle"
-                        for rank in range(1, len(fig.data[0].x) + 1)
-                    ]
-                )
-        return fig
     if kind == "profile":
         return make_word_profile_figure(
             _series(data, columns),
@@ -2772,12 +2849,13 @@ def _corpus_figure(
             data, measure_label=label, label_a=label_a, label_b=label_b, **fonts
         )
     if kind == "feature":
-        feature_label, categorical = feature
         return make_feature_scatter_figure(
             data.rename(columns={columns.value_col: "value"}),
             measure_label=label,
-            feature_label=feature_label,
-            categorical=categorical,
+            feature_label=feature.label,
+            categorical=feature.categorical,
+            line=feature.line,
+            jitter=feature.jitter,
             **fonts,
         )
     return _detail_figure(data, kind, columns, detail, fonts, group_labels=group_labels)

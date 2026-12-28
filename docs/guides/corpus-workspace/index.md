@@ -39,7 +39,11 @@ mean, the dot appears alone and the CSV leaves `sd` blank.
 
 The chart starts with the 12 highest means. Select a dot to see the exact mean,
 range or SD, and number of observations. Use **Find a text** or **Find a participant**
-to inspect any ID, including one outside the first 12. **Table and downloads**
+to inspect any ID, including one outside the first 12. To see the whole corpus
+at once, set **Show** to **All texts** or **All participants**. Every one then has
+its own place along the x axis, from the lowest mean to the highest, with the
+same means and lines. Up to 30 are named under the axis. With more, hover over a
+dot to read its name. **Table and downloads**
 includes every group with the required IDs, even those with no recorded values.
 Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
 
@@ -59,7 +63,7 @@ your data over each text's words, such as word length or word frequency. Words
 without a value are left out of the mean. For texts with several screens,
 **Screen** keeps one of them, such as the passage without its question.
 
-**Table and downloads** holds every characteristic of every text, and a recipe
+**Show** works as it does for the reading measures. **Table and downloads** holds every characteristic of every text, and a recipe
 that redraws the chart. **Back to reading measures** returns to the comparison
 of reading measures.
 
@@ -105,6 +109,24 @@ the current selection. Choose a version to keep its exact set of words
 in the saved recipe. **Measure on the stimulus** lets you choose among
 different layouts of the same words.
 
+### Compare words by a feature { #measure-vs-feature }
+
+**Measure vs feature** plots each word's value against a property of the word,
+such as its length or frequency. Set **Words of** to **All texts** to put the
+words of every text in your selection on one chart. Each dot is still one word
+in one text, averaged across its participants. For texts with several screens,
+**Screen** keeps one of them. Where readers of a text saw different words, the
+chart uses the version most of them saw, and the line above it says how many
+readings that leaves out.
+
+In **Chart settings**, **Line** draws a straight trend with Pearson r, or the
+mean of the words along the feature: at each whole number of a feature such as
+word length, else in equal steps. A step with very few words has no mean.
+**Spread dots sideways** moves the dots of a whole-number feature up to 0.3 to
+either side, so that they hide each other less. The line, the hover labels and
+the CSV keep the recorded values. With more than 5,000 words, an SVG or PDF
+export holds the dots and the line as an image, and the axes as vectors.
+
 ## Include reading measures in your Words table { #supply-reading-measures }
 
 Word-level views use the [reading measures in your data](../loading-data/index.md#reading-measures),
@@ -115,7 +137,10 @@ time**, use the Fixations table.
 ## Compare groups
 
 Choose **Groups** to see the two group means and their difference, with the
-same dot-and-range chart as Texts and Participants, one row per group. Open
+same dot-and-range chart as Texts and Participants, one row per group. In
+**Chart settings**, set **Chart** to **Bars** for one bar per group, with the
+standard error of the mean (SEM) or the SD across participants as **Error
+bars**. Without participant IDs only the SD is offered. Open
 **Edit groups** to change which readings belong to A and B. **Split a field**
 uses the values of a column. **Independent filter sets** lets you choose
 participants, texts or conditions separately for each group. To examine the
@@ -238,7 +263,9 @@ For a text or participant summary CSV of skip or regression rates, use `kind="ov
 Set `series_col` or `--series-col` to the CSV’s text or participant ID column.
 For a summary with an `sd` column, set `overview_spread="sd"` in Python or
 add `--overview-spread sd` on the command line. For one value per text, such as
-its number of words, set it to `none`.
+its number of words, set it to `none`. `kind="ranked"` draws the same CSV with
+every text or participant side by side. For group means with error bars, use
+`kind="means"` and a column named `error`.
 For a trend over trial order, see [Across the experiment](../../gallery/across-experiment.md).
 
 ??? example "Python and CLI: word profile"

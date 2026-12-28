@@ -1,0 +1,11 @@
+participant_id,trial_id,text_id,word_id,text,line_idx,x,y,width,height,stimulus_font_px,stimulus_font_family,highlighted
+P1,Trial 1,fox,1,The,1,400.0,300.0,76.0,64.0,31.5,monospace,False
+P1,Trial 1,fox,2,red,1,476.0,300.0,76.0,64.0,31.5,monospace,False
+P1,Trial 1,fox,3,fox,1,552.0,300.0,76.0,64.0,31.5,monospace,True
+P1,Trial 1,fox,4,ran,2,400.0,364.0,76.0,64.0,31.5,monospace,False
+P1,Trial 1,fox,5,home.,2,476.0,364.0,114.0,64.0,31.5,monospace,False
+P2,Trial 1,fox,1,The,1,400.0,300.0,76.0,64.0,31.5,monospace,False
+P2,Trial 1,fox,2,red,1,476.0,300.0,76.0,64.0,31.5,monospace,False
+P2,Trial 1,fox,3,fox,1,552.0,300.0,76.0,64.0,31.5,monospace,True
+P2,Trial 1,fox,4,ran,2,400.0,364.0,76.0,64.0,31.5,monospace,False
+P2,Trial 1,fox,5,home.,2,476.0,364.0,114.0,64.0,31.5,monospace,False

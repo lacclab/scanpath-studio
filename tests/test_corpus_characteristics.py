@@ -95,7 +95,7 @@ def test_overview_without_a_spread_draws_the_values_alone(tmp_path):
     assert list(fig.layout.yaxis.ticktext) == ["long", "short"]
     assert trace.error_x.array is None
     assert "Mean" not in trace.hovertemplate
-    with pytest.raises(ValueError, match="Only overview figures"):
+    with pytest.raises(ValueError, match="Only overview and ranked figures"):
         api.plot_corpus_figure(
             table, kind="distribution", value_col="# Words", overview_spread="none"
         )

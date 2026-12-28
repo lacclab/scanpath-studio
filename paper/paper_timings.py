@@ -1,7 +1,8 @@
 """Measure how long Scanpath Studio takes, and how much memory it needs.
 
 Reproduces the runtime and memory table of the manuscript, for two public datasets:
-PoTeC and the ordinary reading trials of OneStop. For each dataset, the script
+PoTeC and the ordinary reading trials of OneStop. A OneStop trial has several screens,
+of which the figures here show the paragraph. For each dataset, the script
 
 1. starts the app, opens the dataset in a browser and moves to the next trial 10 times,
    as a user would. Once the app is running, it measures
@@ -10,11 +11,17 @@ PoTeC and the ordinary reading trials of OneStop. For each dataset, the script
      mean of the 10 clicks,
    - the highest amount of memory the app uses while it opens the dataset, without the
      browser;
-2. exports the figures of 100 trials as PDF files with the Python package, one figure of
-   the paragraph per trial, and measures the time this takes.
+2. exports the figures of 100 trials as PDF files with the Python package, and measures
+   the time this takes.
 
 It also measures how long the app takes to launch: from the command that starts it until
 its start page is on the screen.
+
+Pictures decide when something is on the screen. While the app works, the browser takes
+a picture of its window at every change, and notes the time. A figure (or the start page)
+counts as shown from the picture after which it no longer changes or moves. For every
+time, the script saves this picture and the one before it in paper/figures/timings, so
+that anyone can check them by eye.
 
 Everything is repeated 10 times. The output gives the value of every run, and then the
 mean and standard deviation, as in the manuscript. The times depend on the computer, so
@@ -32,8 +39,10 @@ To try it quickly, without any dataset: add --only launch --runs 1.
 
 import argparse
 import contextlib
+import io
 import os
 import platform
+import shutil
 import socket
 import statistics
 import subprocess
@@ -47,9 +56,18 @@ from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import psutil
-from playwright.sync_api import Browser, Page, sync_playwright
+from PIL import Image
+from playwright.sync_api import (
+    Browser,
+    FloatRect,
+    Page,
+    ScreencastFrame,
+    ViewportSize,
+    sync_playwright,
+)
 
 import scanpath_studio as sps
 from scanpath_studio.dataio.corpus_spec import PublicCorpus, PublicDataset
@@ -57,9 +75,11 @@ from scanpath_studio.dataio.onestop import ONESTOP
 from scanpath_studio.dataio.potec import POTEC
 
 REPO = Path(__file__).resolve().parents[1]
+PICTURES = REPO / "paper" / "figures" / "timings"
 NEXT_TRIALS = 10  # how many times each run moves to the next trial
 EXPORTED_TRIALS = 100
 TIMEOUT_S = 600  # stop with an error if the app takes longer than this for any step
+WINDOW: ViewportSize = {"width": 1440, "height": 900}  # of the browser, in pixels
 GB = 1e9
 
 
@@ -83,7 +103,7 @@ DATASETS = [
     Dataset(
         name="OneStop (ordinary reading)",
         folder="OneStop",
-        link="source=onestop_ordinary",
+        link="source=onestop_ordinary&screen=Paragraph",
         corpus=ONESTOP,
         part=next(d for d in ONESTOP.datasets if d.variant == "ordinary"),
     ),
@@ -142,15 +162,18 @@ def wait_until_started(app: subprocess.Popen[bytes], address: str) -> None:
 
 def new_page(browser: Browser) -> Page:
     """A new browser window, as a new user would have it."""
-    page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    page = browser.new_context(viewport=WINDOW).new_page()
     page.set_default_timeout(TIMEOUT_S * 1000)
-    page.add_init_script(PAGE_FUNCTIONS)
     return page
 
 
 def wait_until_idle(page: Page) -> None:
     """Wait until the app hasn't been working on anything for 1.5 seconds."""
-    working = page.locator('[data-testid="stStatusWidget"]')  # Streamlit's sign for it
+    # Streamlit's sign that it is working, and the app's two signs that the old figure is
+    # still on the screen: a "loading" card and a copy of that figure.
+    working = page.locator(
+        '[data-testid="stStatusWidget"], .sps-trial-loading, .sps-figure-hold'
+    )
     start = idle_since = time.monotonic()
     while time.monotonic() - idle_since < 1.5:
         if working.count() > 0:
@@ -162,76 +185,100 @@ def wait_until_idle(page: Page) -> None:
         raise RuntimeError("the app shows an error")
 
 
-# --- What runs inside the browser ----------------------------------------------------
+# --- Timing with pictures of the browser window ---------------------------------------
 
-# Three JavaScript functions that say what is on the screen:
-# - startPageReady() says whether the start page is there and the app is done with it.
-# - shownFigure() gives the scanpath figure, or null if there is none yet. While the app
-#   changes trials, it covers the figure or keeps showing a copy of the previous one.
-#   Both count as "none yet".
-# - shownTrial() gives the trial selected in the app.
-PAGE_FUNCTIONS = """
-window.startPageReady = () => {
-  const button = document.querySelector('.st-key-open_recordings_import button');
-  const done = document.querySelector('[data-test-script-state="notRunning"]');
-  return button?.offsetWidth > 0 && done !== null;
-};
-window.shownFigure = () => {
-  const changingTrials = document.querySelector(
-    '.sps-trial-loading, .sps-figure-hold, html[data-sps-trial-loading]');
-  if (changingTrials) return null;
-  for (const frame of document.querySelectorAll('iframe')) {
-    const figure = frame.contentDocument?.querySelector('#truescale-single');
-    if (figure?.querySelector('.main-svg') && figure._fullData) return figure;
-  }
-  return null;
-};
-window.shownTrial = () =>
-  document.querySelector('.st-key-single_trial_id input')?.value;
-"""
 
-# Click "next trial", check whether the new trial's figure is there each time the browser
-# redraws the screen, and give the seconds this took. The clock runs inside the browser,
-# so that the time for sending commands to it isn't counted.
-TIME_NEXT_TRIAL = """async timeout => {
-  const nextRedraw = () => new Promise(requestAnimationFrame);
-  const button = [...document.querySelectorAll('.st-key-single_next_trial button')]
-    .find(button => button.offsetWidth > 0);
-  if (!button || button.disabled) throw Error('there is no next trial');
-  const oldFigure = shownFigure(), oldTrial = shownTrial();
-  const start = performance.now();
-  button.click();
-  while (!shownFigure() || shownFigure() === oldFigure || shownTrial() === oldTrial) {
-    if (performance.now() - start > timeout * 1000) throw Error('no new trial appeared');
-    await nextRedraw();
-  }
-  await nextRedraw();
-  return (performance.now() - start) / 1000;
-}"""
+class ScreenTimer:
+    """A stopwatch that starts now, and stops when the browser window shows the result."""
+
+    def __init__(self, page: Page) -> None:
+        self.page = page
+        self.pictures: list[ScreencastFrame] = []
+        page.screencast.start(on_frame=self.pictures.append)
+        self.start = time.time()
+
+    def seconds_until_shown(self, area: str, name: str) -> float:
+        """Seconds until an area of the page looked as it does once the app is idle."""
+        wait_until_idle(self.page)
+        self.page.screencast.stop()
+        box = self.page.locator(area).bounding_box()
+        if box is None:
+            raise RuntimeError(f"the app doesn't show {area}")
+
+        # Go back from the last picture for as long as the area still looks the same.
+        final = cut_out(self.pictures[-1], box)
+        first = len(self.pictures) - 1
+        while first > 0 and look_the_same(
+            cut_out(self.pictures[first - 1], box), final
+        ):
+            first -= 1
+        if first == 0:
+            raise RuntimeError("nothing changed on the screen")
+
+        (PICTURES / f"{name}, before.jpg").write_bytes(self.pictures[first - 1]["data"])
+        (PICTURES / f"{name}, shown.jpg").write_bytes(self.pictures[first]["data"])
+        return self.pictures[first]["timestamp"] / 1000 - self.start
+
+
+def cut_out(picture: ScreencastFrame, box: FloatRect) -> np.ndarray:
+    """The part of a picture that lies inside the box, in shades of gray (0 to 255)."""
+    image = Image.open(io.BytesIO(picture["data"])).convert("L")
+    pixels = np.asarray(image, dtype=int)
+    scale = image.width / WINDOW["width"]  # the pictures are smaller than the window
+    left, top = max(0, box["x"]), max(0, box["y"])
+    right, bottom = box["x"] + box["width"], box["y"] + box["height"]
+    rows = slice(round(top * scale), round(bottom * scale))
+    columns = slice(round(left * scale), round(right * scale))
+    return pixels[rows, columns]
+
+
+def look_the_same(one: np.ndarray, other: np.ndarray) -> bool:
+    """Whether fewer than 1 in 1,000 pixels differ clearly. Pictures of the same screen
+    can differ slightly, because they are saved as JPEG."""
+    return bool((abs(one - other) > 40).mean() < 0.001)
 
 
 # --- The measurements ----------------------------------------------------------------
 
+# Where to find parts of the page, as CSS selectors: names from the app's or Streamlit's
+# code.
+START_PAGE = '[data-testid="stMain"]'
+FIGURE = ".st-key-tour_grp_plot iframe"
+TRIAL = ".st-key-single_trial_id input"
+NEXT_TRIAL_BUTTON = ".st-key-single_next_trial button"
 
-def time_launch(browser: Browser, data_dir: Path) -> float:
-    """Seconds from the command that starts the app until its start page is ready."""
+
+def time_launch(browser: Browser, data_dir: Path, name: str) -> float:
+    """Seconds from the command that starts the app until its start page is shown."""
     page = new_page(browser)
-    start = time.perf_counter()
+    timer = ScreenTimer(page)
     with running_app(data_dir) as (address, _):
         page.goto(address)
-        page.wait_for_function("() => startPageReady()")
-        seconds = time.perf_counter() - start
-        wait_until_idle(page)
+        # Wait for the page first: before it starts working, the app looks idle too.
+        page.locator(".st-key-open_recordings_import").first.wait_for()
+        seconds = timer.seconds_until_shown(START_PAGE, name)
         page.context.close()
     return seconds
 
 
-def time_opening(page: Page, address: str, link: str) -> float:
+def time_opening(page: Page, address: str, link: str, name: str) -> float:
     """Seconds from opening a dataset's link until its first figure is shown."""
-    start = time.perf_counter()
+    timer = ScreenTimer(page)
     page.goto(f"{address}/?{link}&ui=full")
-    page.wait_for_function("() => shownFigure()")
-    return time.perf_counter() - start
+    # Wait for the figure first: before it starts working, the app looks idle too.
+    page.frame_locator(FIGURE).locator("#truescale-single .main-svg").first.wait_for()
+    return timer.seconds_until_shown(FIGURE, name)
+
+
+def time_next_trial(page: Page, name: str) -> float:
+    """Seconds from clicking "next trial" until the new trial's figure is shown."""
+    old_trial = page.locator(TRIAL).input_value()
+    timer = ScreenTimer(page)
+    page.locator(NEXT_TRIAL_BUTTON).filter(visible=True).click()
+    seconds = timer.seconds_until_shown(FIGURE, name)
+    if page.locator(TRIAL).input_value() == old_trial:
+        raise RuntimeError("the app didn't move to the next trial")
+    return seconds
 
 
 @contextlib.contextmanager
@@ -254,27 +301,25 @@ def memory_use(process: psutil.Process) -> Generator[list[int]]:
 
 
 def measure_app(
-    browser: Browser, dataset: Dataset, data_dir: Path
+    browser: Browser, dataset: Dataset, data_dir: Path, run: int
 ) -> tuple[float, float, float]:
     """One run in a newly started app: the seconds to open the dataset, the mean
     seconds to move to the next trial, and the highest memory use in GB."""
+    name = f"{dataset.folder}, run {run}"
     with running_app(data_dir) as (address, process):
         # The first figure after a launch takes longer, because Python still has to load
         # the packages. A small built-in trial does that before the clock starts.
         page = new_page(browser)
-        time_opening(page, address, "source=synthetic")
-        wait_until_idle(page)
+        time_opening(page, address, "source=synthetic", "warm-up")
         page.context.close()
 
         page = new_page(browser)
         with memory_use(process) as memory:
-            opening = time_opening(page, address, dataset.link)
-            wait_until_idle(page)
-
-        next_trial: list[float] = []
-        for _ in range(NEXT_TRIALS):
-            next_trial.append(page.evaluate(TIME_NEXT_TRIAL, TIMEOUT_S))
-            wait_until_idle(page)
+            opening = time_opening(page, address, dataset.link, f"{name}, open")
+        next_trial = [
+            time_next_trial(page, f"{name}, next trial {click}")
+            for click in range(1, NEXT_TRIALS + 1)
+        ]
         page.context.close()
     return opening, statistics.mean(next_trial), max(memory) / GB
 
@@ -336,7 +381,7 @@ def measure(
     browser: Browser, dataset: Dataset, data_dir: Path, runs: int
 ) -> dict[str, str]:
     """The dataset's column of the table."""
-    in_app = [measure_app(browser, dataset, data_dir) for _ in range(runs)]
+    in_app = [measure_app(browser, dataset, data_dir, run + 1) for run in range(runs)]
     opening, next_trial, memory = (list(values) for values in zip(*in_app, strict=True))
 
     folder = data_dir / dataset.folder
@@ -380,14 +425,20 @@ def main() -> None:
     cores = psutil.cpu_count(logical=False)
     memory = psutil.virtual_memory().total / 2**30
     print(f"{platform.platform()}, {processor}, {cores} cores, {memory:.0f} GiB memory")
+    shutil.rmtree(PICTURES, ignore_errors=True)  # remove the pictures of an earlier run
+    PICTURES.mkdir(parents=True)
     with sync_playwright() as playwright:
         # To use an installed Chrome or Edge, set PAPER_CHROME to the program's path.
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("PAPER_CHROME")
         )
         if args.only in (None, "launch"):
-            # The first launch isn't counted: it reads the app from the disk.
-            launches = [time_launch(browser, data_dir) for _ in range(args.runs + 1)]
+            # The first launch (run 0) isn't counted. It can take longer, because Python prepares
+            # the app's code, which happens only once per installation.
+            launches = [
+                time_launch(browser, data_dir, f"launch, run {run}")
+                for run in range(args.runs + 1)
+            ]
             print("Mean (SD):", summarize("Launch the app (s)", launches[1:]))
 
         table = {}

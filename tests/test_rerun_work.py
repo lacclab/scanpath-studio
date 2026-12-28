@@ -95,6 +95,7 @@ DATA_WORK = [
     (measures, "enrich_fixations"),
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
+    (aggregation, "pooled_word_measure_vs_feature"),
     (aggregation, "text_screen_options"),
     (dataset_overview, "stimuli_table"),
     (dataset_overview, "text_screens"),
@@ -301,6 +302,16 @@ VIEWS = {
         VIEW_CORPUS,
         {CORPUS_SUBTAB: "Text characteristics"},
         {"corpus_characteristic_screen": "Paragraph"},
+    ),
+    "corpus · Overview · all texts": (
+        VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Overview"},
+        {"corpus_show": "All"},
+    ),
+    "corpus · Per text · Measure vs feature · all texts": (
+        VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Per text"},
+        {"ptext_view": "Measure vs feature", "ptext5_words": "All texts"},
     ),
     "corpus · Overview · selected text": (
         VIEW_CORPUS,

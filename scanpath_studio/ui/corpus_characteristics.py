@@ -19,13 +19,17 @@ from ..dataio.dataset_overview import (
     text_screens,
 )
 from ..figures.corpus_code import Chart
-from ..figures.corpus_figures import OVERVIEW_VISIBLE_ROWS
 from ..shared import progress
 from ..shared.icons import md_literal
 from ..shared.session_keys import CORPUS_CHARACTERISTIC
 from . import corpus_navigation, loading
 from .corpus_layout_ui import chart_layout
-from .corpus_overview import draw_overview_chart, find_selection, visible_page
+from .corpus_overview import (
+    draw_overview_chart,
+    find_selection,
+    show_choice,
+    shown_groups,
+)
 from .rail_form import drop_stale
 
 if TYPE_CHECKING:
@@ -68,28 +72,27 @@ def _characteristic_choice(host: DeltaGenerator, columns: dict[str, str]) -> str
     return columns[cast("str", choice)]
 
 
-def _screen_choice(host: DeltaGenerator, words: pd.DataFrame) -> str | None:
-    """The one screen of each text to describe, or ``None`` for all of them;
+def screen_choice(
+    host: DeltaGenerator, words: pd.DataFrame, *, key: str, help: str
+) -> str | None:
+    """The one screen of each text to read, or ``None`` for all of them;
     offered when the texts have more than one."""
     screens = _screens(words, frame_fingerprint(words))
     if len(screens) < 2:
         return None
-    drop_stale(_SCREEN_KEY, [_ALL_SCREENS, *screens])
+    drop_stale(key, [_ALL_SCREENS, *screens])
     choice = corpus_navigation.edit_corpus_option(
         host.selectbox,
         "Screen",
         options=[_ALL_SCREENS, *screens],
-        key=_SCREEN_KEY,
+        key=key,
         width=180,
-        help="Count and average the words of one screen of each text, such as "
-        "its passage without the question after it.",
+        help=help,
     )
     return None if choice in (None, _ALL_SCREENS) else cast("str", choice)
 
 
-def _caption(
-    column: str, screen: str | None, *, start: int, shown: int, total: int
-) -> str:
+def _caption(column: str, screen: str | None) -> str:
     counted = column == "# Words"
     text = (
         "Dots show each text's number of words."
@@ -99,8 +102,6 @@ def _caption(
     )
     if screen is not None:
         text += f" Only the words of the {md_literal(screen)} screen."
-    if total > OVERVIEW_VISIBLE_ROWS:
-        text += f" Showing ranks {start + 1:,}–{start + shown:,} of {total:,}."
     return text
 
 
@@ -123,7 +124,14 @@ def render_text_characteristics(
         horizontal=True, horizontal_alignment="distribute", vertical_alignment="bottom"
     )
     heading.subheader(f"{label} by text", anchor=False, width="content")
-    screen = _screen_choice(heading, words)
+    screen = screen_choice(
+        heading,
+        words,
+        key=_SCREEN_KEY,
+        help="Count and average the words of one screen of each text, such as "
+        "its passage without the question after it.",
+    )
+    show_choice(layout_host, "text")
     with loading.card(
         plot.empty(),
         key="corpus_characteristics",
@@ -148,25 +156,22 @@ def render_text_characteristics(
     selected = find_selection(lookup, ranked[field].tolist(), "text")
     if selected is not None:
         value = ranked.loc[ranked[field] == selected, column].iloc[0]
-        shown = f"{value:,.0f}" if column == "# Words" else f"{value:,.4g}"
-        lookup.markdown(f"**{shown}** {label[:1].lower()}{label[1:]}")
+        text = f"{value:,.0f}" if column == "# Words" else f"{value:,.4g}"
+        lookup.markdown(f"**{text}** {label[:1].lower()}{label[1:]}")
     figure = None
     if ranked.empty:
         chart.info("No text in this selection has a value for this characteristic.")
     else:
-        start, page = visible_page(ranked, field, selected)
-        caption = _caption(
-            column, screen, start=start, shown=len(page), total=len(ranked)
+        shown = shown_groups(
+            ranked, field, selected, group_by="text", name="corpus_characteristics"
         )
+        caption = _caption(column, screen) + shown.note
         chart.caption(f"{caption} Select a dot to inspect a text.")
-        layout = chart_layout(
-            layout_host, key="corpus_characteristics", kind="overview", fonts=fonts
-        )
-        page_ids = page[field].tolist()
+        layout = chart_layout(layout_host, key=shown.name, kind=shown.kind, fonts=fonts)
         plotted = Chart(
-            page,
-            kind="overview",
-            highlight_rank=page_ids.index(selected) + 1 if selected in page_ids else 0,
+            shown.rows,
+            **shown.options,
+            highlight_rank=shown.highlight_rank,
             series_col=field,
             value_col=column,
             measure_label=label,
@@ -184,16 +189,16 @@ def render_text_characteristics(
             series_col=field,
             value_col=column,
             overview_spread="none",
+            **shown.recipe,
         )
         draw_overview_chart(
             chart,
             fig,
             "text",
-            page_ids,
+            shown,
             f"{label} by text. {caption}",
             code=plotted,
             pool_options=pool_options,
-            name="corpus_characteristics_chart",
         )
     with st.expander(
         "Table and downloads", key="corpus_characteristics_table", on_change="rerun"

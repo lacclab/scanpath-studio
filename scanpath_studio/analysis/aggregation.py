@@ -1044,6 +1044,136 @@ def word_measure_vs_feature(
     return out.dropna(subset=["value"]).reset_index(drop=True)
 
 
+def pooled_word_measure_vs_feature(
+    words: pd.DataFrame,
+    text_col: str,
+    measure: Measure,
+    feature_col: str,
+    *,
+    agg: str = "mean",
+    normalize: bool = False,
+    screen_id: object = None,
+) -> pd.DataFrame:
+    """`word_measure_vs_feature` over every text: one row per word of each
+    text, ``[text_col, screen_id, word_id, value, feature, word_text]``.
+
+    A word that occurs twice in a text is two rows. ``screen_id`` keeps one
+    screen of each text; ``None`` takes all of them. A frame without screens
+    has no ``screen_id`` column. Where a screen's readers saw different words,
+    it is read from the version most of them saw, as `_text_subset` does for
+    one text; ``attrs["readings_left_out"]`` counts the readings of the others.
+    ``normalize`` z-scores each participant over all the words kept.
+    """
+    from ..dataio.data import AOI_TRIAL_ID
+
+    has_screens = has_screen_identity(words)
+    where = [text_col, *([SCREEN_ID] if has_screens else [])]
+    empty = pd.DataFrame(columns=[*where, "word_id", "value", "feature", "word_text"])
+    words = with_feature(
+        words[
+            words.columns.intersection(
+                [
+                    *where,
+                    "participant_id",
+                    "word_id",
+                    "trial_id",
+                    WORD_KEY,
+                    "text",
+                    "line_idx",
+                    "x",
+                    "y",
+                    "n_fixations",
+                    AOI_TRIAL_ID,
+                    measure.column,
+                    f"{measure.column}_source",
+                    feature_col,
+                ]
+            )
+        ],
+        feature_col,
+    )
+    if not {*where, "participant_id", "word_id", measure.column, feature_col} <= set(
+        words
+    ):
+        return empty
+    if has_screens and screen_id is not None:
+        words = words.loc[words[SCREEN_ID].astype(str) == str(screen_id)]
+    words = words.loc[words[text_col].notna()]
+    if words.empty:
+        return empty
+    words, left_out = _most_read_versions(words, where)
+    rows = words.loc[words["word_id"].notna()]
+    if rows.empty:
+        return empty
+    values = _pool_values(rows, measure, normalize=normalize)
+    keys = [*where, "word_id"]
+    groups = rows.groupby(keys, sort=False, dropna=False, observed=True)
+    # Each word as a number: the text columns are compared once, not again
+    # for each statistic.
+    word = groups.ngroup().rename("word")
+    measured = values.notna()
+    by_reader = (
+        values[measured]
+        .groupby([word[measured], rows.loc[measured, "participant_id"]], observed=True)
+        .agg(agg)
+    )
+    first = (~word.duplicated()).to_numpy()
+    out = rows.loc[first, keys].set_axis(word[first], axis="index")
+    out["value"] = by_reader.groupby(level="word").agg(agg)
+    out["feature"] = rows[feature_col].groupby(word).first()
+    if "text" in rows:
+        out["word_text"] = rows["text"].groupby(word).first()
+    out = out.dropna(subset=["value"])
+    out = out.sort_values(
+        [*where, "word_id"],
+        kind="stable",
+        key=lambda s: s if s.name == "word_id" else s.astype(str),
+    )
+    order = [c for c in empty.columns if c in out]
+    out = out[order].reset_index(drop=True)
+    out.attrs["readings_left_out"] = left_out
+    return out
+
+
+def _group_numbers(rows: pd.DataFrame, by: list[str]) -> np.ndarray:
+    """Each row's group by ``by``, numbered in the order the groups come."""
+    groups = rows.groupby(by, sort=False, dropna=False, observed=True)
+    return groups.ngroup().to_numpy()
+
+
+def _most_read_versions(
+    words: pd.DataFrame, where: list[str]
+) -> tuple[pd.DataFrame, int]:
+    """``words`` with each text's screen (``where``) cut to the word version
+    most of its readings saw, and how many readings that leaves out."""
+    if not {*_READING, "text"} <= set(words):
+        return words, 0
+    by = [*where, *_READING]
+    columns = [*by, "word_id", WORD_KEY, "text", "line_idx", "x", "y"]
+    rows = words[words.columns.intersection(columns)].copy()
+    mark_word_positions(rows, by)
+    # Every reading of every text in one pass: a loop over the texts costs
+    # several ms for each of them.
+    reading = _group_numbers(rows, by)
+    first_rows = np.unique(reading, return_index=True)[1]
+    readings = pd.DataFrame(
+        {
+            "screen": _group_numbers(rows, where)[first_rows],
+            "version": pd.factorize(np.array(word_set_keys(rows, reading), object))[0],
+        }
+    )
+    # Of two versions read equally often, the first one listed.
+    sizes = readings.groupby(["screen", "version"], sort=False).size()
+    most_read = (
+        sizes.sort_values(ascending=False, kind="stable")
+        .reset_index()
+        .drop_duplicates("screen")
+        .set_index("screen")["version"]
+    )
+    kept = (readings["version"] == readings["screen"].map(most_read)).to_numpy()
+    return words.loc[np.take(kept, reading)], int((~kept).sum())
+
+
 #: ``(rate, readers behind it, min-readers verdict)`` for each series
 #: :func:`word_rate_profile` returns.
 RATE_SERIES = (

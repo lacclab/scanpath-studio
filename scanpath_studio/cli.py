@@ -5965,7 +5965,7 @@ def _recipe_compared_dataset(
 
 def _corpus_parser() -> argparse.ArgumentParser:
     """The `corpus` parser (see `_analyze_parser`)."""
-    from .figures.corpus_figures import CORPUS_COLUMNS
+    from .figures.corpus_figures import CORPUS_COLUMNS, FEATURE_LINES
 
     parser = _ShortErrorParser(
         prog="scanpath-studio corpus",
@@ -5982,7 +5982,8 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "optional lo and hi; distribution reads the value column; difference "
         "reads word_id and diff. Overview reads the group column (--series-col), "
         "the mean (--value-col) and either lo and hi or sd (neither with "
-        "--overview-spread none). feature reads the "
+        "--overview-spread none), and so does ranked. means reads the group column, "
+        "the mean and optional error. feature reads the "
         "feature column and the value column, plus optional word_text.",
     )
     parser.add_argument(
@@ -6015,7 +6016,7 @@ def _corpus_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--series-col",
-        help="Group ID for an overview, or column naming the overlaid series (default: series).",
+        help="Group ID for an overview, ranked or means chart, or column naming the overlaid series (default: series).",
     )
     parser.add_argument(
         "--value-col",
@@ -6025,11 +6026,11 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "--percent",
         action="store_true",
         default=None,
-        help="Show overview values and bounds stored as proportions (0–1) as percentages.",
+        help="Show overview, ranked or means values and bounds stored as proportions (0–1) as percentages.",
     )
     parser.add_argument(
         "--primary-color",
-        help=f"First series color (overview: {DEFAULT_FIXATION_COLOR}, other figures: #1f77b4).",
+        help=f"First series color (overview and ranked: {DEFAULT_FIXATION_COLOR}, other figures: #1f77b4).",
     )
     parser.add_argument(
         "--secondary-color",
@@ -6060,12 +6061,29 @@ def _corpus_parser() -> argparse.ArgumentParser:
         help="Draw a feature chart's feature as categories, a box per category.",
     )
     parser.add_argument(
+        "--feature-line",
+        choices=FEATURE_LINES,
+        help="What a feature chart draws over its dots: a straight trend line "
+        "with Pearson r (default), the mean of the words at each value or step "
+        "of the feature, or nothing.",
+    )
+    parser.add_argument(
+        "--feature-jitter",
+        action="store_true",
+        default=None,
+        help="Spread the dots of a whole-number feature up to 0.3 to either side, "
+        "so that they hide each other less.",
+    )
+    parser.add_argument(
         "--highlight-rank",
         type=int,
-        help="Overview rank to mark, counting from 1. Use 0 for no selection with toolbar space.",
+        help="Overview or ranked chart's rank to mark, counting from 1, the highest. Use 0 for no selection with toolbar space.",
     )
     parser.add_argument("--subject", help="Name of the text or screen above a profile.")
-    parser.add_argument("--spread-label", help="Name of the band around a profile.")
+    parser.add_argument(
+        "--spread-label",
+        help="Name of the band around a profile, or of a group mean's error bar.",
+    )
     parser.add_argument(
         "--aggregate",
         choices=["mean", "median", "sum"],
@@ -6076,7 +6094,11 @@ def _corpus_parser() -> argparse.ArgumentParser:
         choices=["violin", "box"],
         help="Shape of a distribution.",
     )
-    parser.add_argument("--row-label", help="Title of a word matrix's row axis.")
+    parser.add_argument(
+        "--row-label",
+        help="Title of a word matrix's row axis, or what a ranked chart's groups "
+        "are, such as Texts.",
+    )
     parser.add_argument("--colorscale", help="Color scale of a word matrix.")
     parser.add_argument(
         "--stimulus-settings",
@@ -6195,7 +6217,7 @@ def _add_corpus_style_flags(parser: argparse.ArgumentParser) -> None:
         "--trend-line-width",
         type=float,
         metavar="PX",
-        help="Width of a feature chart's trend line.",
+        help="Width of a feature chart's trend line or line of means.",
     )
     style.add_argument(
         "--axis-lines",
@@ -6207,13 +6229,13 @@ def _add_corpus_style_flags(parser: argparse.ArgumentParser) -> None:
         "--error-bar-thickness",
         type=float,
         metavar="PX",
-        help="Width of an overview's error bars.",
+        help="Line width of the error bars of an overview, ranked or means chart.",
     )
     style.add_argument(
         "--error-bar-width",
         type=float,
         metavar="PX",
-        help="Width of the caps on an overview's error bars.",
+        help="Width of the caps on those error bars.",
     )
 
 
@@ -6238,6 +6260,8 @@ _CORPUS_KEYWORDS = (
     "group_labels",
     "feature_label",
     "categorical",
+    "feature_line",
+    "feature_jitter",
     "height",
     "chart_title",
     "x_axis_title",
@@ -6277,7 +6301,9 @@ def _corpus_keywords(args: argparse.Namespace) -> dict[str, Any]:
         kind = kwargs.get("kind")
         kwargs["colors"] = (
             args.primary_color
-            or (DEFAULT_FIXATION_COLOR if kind == "overview" else "#1f77b4"),
+            or (
+                DEFAULT_FIXATION_COLOR if kind in ("overview", "ranked") else "#1f77b4"
+            ),
             args.secondary_color or "#e45756",
         )
     return kwargs
@@ -6302,6 +6328,8 @@ def _corpus_table(path: str, kind: str, series_col: str) -> pd.DataFrame:
             return pd.read_parquet(path)
         identity = {
             "overview": (series_col,),
+            "ranked": (series_col,),
+            "means": (series_col,),
             "profile": (series_col,),
             "distribution": (series_col,),
             "matrix": (series_col,),

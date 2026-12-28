@@ -72,6 +72,7 @@ from scanpath_studio.analysis.aggregation import (
     paired_group_summary,
     per_participant_trend,
     per_reader_word_measure,
+    pooled_word_measure_vs_feature,
     progressive_regressive_counts,
     reader_means,
     reader_summary_table,
@@ -359,6 +360,28 @@ def _c_word_feature(
         normalize=how.normalize,
         screen_id=where.screen,
         version=_version,
+    )
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _c_pooled_word_feature(
+    _words: pd.DataFrame,
+    fkey: object,  # the cache's key for the frame, not read
+    text_col: str,
+    how: _MeasureKey,
+    feature_col: str,
+    screen: str | None,
+) -> pd.DataFrame:
+    del fkey
+    progress.report()  # A miss: real work.
+    return pooled_word_measure_vs_feature(
+        _words,
+        text_col,
+        MEASURES[how.mkey],
+        feature_col,
+        agg=how.agg,
+        normalize=how.normalize,
+        screen_id=screen,
     )
 
 
@@ -984,8 +1007,9 @@ def _render_tidy_downloads(
         if replayable
         else (
             "A record of the dataset name, trial filters, analysis choices and counts"
-            " used for this table. Keep your data separately; the recipe contains no "
-            "data rows."
+            " used for this table"
+            + (", with the chart's settings" if "figure" in recipe else "")
+            + ". Keep your data separately; the recipe contains no data rows."
         ),
     )
 
@@ -3193,8 +3217,82 @@ def _render_text_stimulus(t: _TextScope) -> None:
     )
 
 
+#: The lines Measure vs feature draws over its dots, by the menu's names.
+_FEATURE_LINE_NAMES = {"trend": "Straight trend", "mean": "Mean", "none": "None"}
+
+
+def _pooled_feature_words(
+    t: _TextScope, m: _MeasureChoice, feature_col: str, host: DeltaGenerator
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Every text's words for Measure vs feature, on the screen picked in
+    ``host``, and the choices its recipe records in place of one text's."""
+    screen = corpus_characteristics.screen_choice(
+        host,
+        t.ctx.words,
+        key="ptext5_screen",
+        help="Keep the words of one screen of each text, such as its passage "
+        "without the question after it.",
+    )
+    with loading.card(
+        st.empty(),
+        key="corpus_pooled_feature",
+        title="Averaging each word across participants",
+        reveal_on_work=True,
+    ):
+        df = _c_pooled_word_feature(
+            t.ctx.words, t.fkey, t.text_col, m.key(), feature_col, screen
+        )
+    texts = int(df[t.text_col].nunique())
+    st.caption(
+        f"{plural(len(df), 'word')} from {plural(texts, 'text')}. Each dot is one "
+        "word in one text."
+        + (f" Only the {md_literal(screen)} screens." if screen else "")
+        + (
+            f" {plural(left_out, 'reading')} of texts whose readers saw different "
+            "words are left out: each text shows the words most of them saw."
+            if (left_out := df.attrs.get("readings_left_out", 0))
+            else ""
+        )
+    )
+    return df, {"view": t.view, "all_texts": t.text_col, "screen": screen}
+
+
+def _feature_marks(host: DeltaGenerator, df: pd.DataFrame) -> dict[str, Any]:
+    """The line over a numeric feature's dots, and whether they are spread
+    sideways, as ``plot_corpus_figure``'s keywords."""
+    line = corpus_navigation.edit_corpus_option(
+        host.selectbox,
+        "Line",
+        options=list(_FEATURE_LINE_NAMES),
+        format_func=_FEATURE_LINE_NAMES.__getitem__,
+        key="ptext5_line",
+        help="Straight trend: the least-squares line, with Pearson r. Mean: the "
+        "mean of the words at each whole number, or in equal steps of the "
+        "feature. A step with fewer than 3 words, or 1 in 2,000 of them, has none.",
+    )
+    values = pd.to_numeric(df["feature"], errors="coerce").dropna()
+    whole = not values.empty and bool((values == values.round()).all())
+    jitter = corpus_navigation.edit_corpus_option(
+        host.toggle,
+        "Spread dots sideways",
+        key="ptext5_jitter",
+        disabled=not whole,
+        help="For a feature counted in whole numbers, such as word length: draws "
+        "each dot up to 0.3 to either side, so that dots hide each other less. "
+        "The line and the values shown on hover stay as recorded.",
+    )
+    jitter = bool(jitter) and whole
+    if jitter:
+        st.caption(
+            "Dots are spread sideways around each whole number so that they "
+            "hide each other less."
+        )
+    return {"feature_line": line, "feature_jitter": jitter}
+
+
 def _render_text_feature(t: _TextScope) -> None:
-    """Measure vs feature: each word's value against a linguistic feature."""
+    """Measure vs feature: each word's value against a linguistic feature, in
+    one text or in all of them."""
     m = _text_measure(t)
     if m is None:
         return
@@ -3207,9 +3305,27 @@ def _render_text_feature(t: _TextScope) -> None:
         )
         return
     drop_stale("ptext5_feat", list(feats))
+    pickers = st.container(horizontal=True, vertical_alignment="bottom")
     feat_label = corpus_navigation.edit_corpus_option(
-        st.selectbox, "Feature", options=list(feats), key="ptext5_feat"
+        pickers.selectbox,
+        "Feature",
+        options=list(feats),
+        key="ptext5_feat",
+        width=280,
     ) or next(iter(feats))
+    pooled = (
+        corpus_navigation.edit_corpus_option(
+            pickers.segmented_control,
+            "Words of",
+            options=["This text", "All texts"],
+            key="ptext5_words",
+            default="This text",
+            required=True,
+            help="All texts puts the words of every text in the selection on one "
+            "chart, whichever text is picked above.",
+        )
+        == "All texts"
+    )
     feature_col, categorical = feats[feat_label]
     if feature_col in COMPUTED_FEATURES and feature_col not in t.ctx.words.columns:
         st.caption(
@@ -3217,8 +3333,13 @@ def _render_text_feature(t: _TextScope) -> None:
             "without punctuation or digits. A word with no letter, such as a "
             "number, is left out."
         )
-    df = _c_word_feature(t.ctx.words, t.where, m.key(), feature_col, t.version)
+    if pooled:
+        df, scope = _pooled_feature_words(t, m, feature_col, pickers)
+    else:
+        df = _c_word_feature(t.ctx.words, t.where, m.key(), feature_col, t.version)
+        scope = t.recipe()
     measure_label = m.measure.value_label(normalize=m.normalize)
+    drawn = {} if categorical else _feature_marks(t.options, df)
     layout = chart_layout(
         t.ctx.layout_host,
         key="ptext5",
@@ -3233,6 +3354,7 @@ def _render_text_feature(t: _TextScope) -> None:
             measure_label=measure_label,
             feature_label=feat_label,
             categorical=categorical,
+            **drawn,
             colors=t.ctx.colors,
             **layout.fonts,
             **layout.style.to_mapping(),
@@ -3246,6 +3368,7 @@ def _render_text_feature(t: _TextScope) -> None:
             measure_label=measure_label,
             feature_label=feat_label,
             categorical=categorical,
+            **drawn,
         )
         if not df.empty
         else None
@@ -3253,9 +3376,10 @@ def _render_text_feature(t: _TextScope) -> None:
     _download_tidy(
         st,
         df,
-        name=f"feature_{m.measure.key}_{feature_col}_{t.text_id}.csv",
+        name=f"feature_{m.measure.key}_{feature_col}_"
+        f"{'all_texts' if pooled else t.text_id}.csv",
         key="dl_ptext5",
-        recipe=t.recipe(**m.choices(), feature=feat_label, figure=figure),
+        recipe={**scope, **m.choices(), "feature": feat_label, "figure": figure},
     )
 
 
@@ -4553,7 +4677,20 @@ def _render_group_means(g: _GroupsScope) -> None:
             delta_arrow="off",
         )
     _group_difference_metric(cols[2], "Difference (A − B)", res["mean_diff"], measure)
-    _group_means_chart(g, measure, (a, b), by_reader=by_reader)
+    table = pd.DataFrame(
+        {
+            "group": [g.label_a, g.label_b],
+            "mean": [res["mean_a"], res["mean_b"]],
+            # The chart's bars, so the figure can be drawn again from the file.
+            "min": [_value_range(a)[0], _value_range(b)[0]],
+            "max": [_value_range(a)[1], _value_range(b)[1]],
+            "sd": [_value_spread(a)[0], _value_spread(b)[0]],
+            "sem": [_value_spread(a)[1], _value_spread(b)[1]],
+            "n": [res["n_a"], res["n_b"]],
+            "n_counts": [unit, unit],
+        }
+    )
+    figure = _group_means_chart(g, measure, table, by_reader=by_reader)
     # Cohen's d pools the two groups' spreads as if they were separate
     # samples, so it is shown only when no reader is in both groups.
     show_d = by_reader and not g.shared
@@ -4570,23 +4707,13 @@ def _render_group_means(g: _GroupsScope) -> None:
         )
     _download_tidy(
         st,
-        pd.DataFrame(
-            {
-                "group": [g.label_a, g.label_b],
-                "mean": [res["mean_a"], res["mean_b"]],
-                # The chart's range, so the figure can be drawn again
-                # from the file.
-                "min": [_value_range(a)[0], _value_range(b)[0]],
-                "max": [_value_range(a)[1], _value_range(b)[1]],
-                "n": [res["n_a"], res["n_b"]],
-                "n_counts": [unit, unit],
-            }
-        ),
+        table,
         name=f"group_means_{measure.key}.csv",
         key="dl_cmp21",
         recipe=g.recipe(
             measure=measure,
             aggregation="mean",
+            figure=figure,
             counts={**g.reader_counts, "readers_in_both": g.shared},
         ),
     )
@@ -4601,35 +4728,84 @@ def _value_range(values: np.ndarray) -> tuple[float, float]:
     return float(finite.min()), float(finite.max())
 
 
+def _value_spread(values: np.ndarray) -> tuple[float, float]:
+    """The sample SD of the finite values and the standard error of their
+    mean, or NaN for both with fewer than two."""
+    finite = np.asarray(values, dtype="float64")
+    finite = finite[np.isfinite(finite)]
+    if finite.size < 2:
+        return float("nan"), float("nan")
+    sd = float(finite.std(ddof=1))
+    return sd, sd / float(np.sqrt(finite.size))
+
+
+#: Group means' two charts, as the Chart menu names them.
+_MEANS_CHARTS = ["Dots and range", "Bars"]
+
+
 def _group_means_chart(
-    g: _GroupsScope,
-    measure: Measure,
-    values: tuple[np.ndarray, np.ndarray],
-    *,
-    by_reader: bool,
-) -> None:
-    """The Texts and Participants dot-and-range chart, one row per group: its
-    mean and the range of the values behind it."""
-    rows = [
-        (label, float(np.mean(v[np.isfinite(v)])), *_value_range(v))
-        for label, v in zip((g.label_a, g.label_b), values, strict=True)
-        if np.isfinite(v).any()
-    ]
-    if not rows:
-        return
-    spread = "participants" if by_reader else "values"
-    st.caption(f"Dots show means. Lines show the range across {spread}.")
-    _draw(
-        Chart(
-            pd.DataFrame(rows, columns=["group", "value", "lo", "hi"]),
-            kind="overview",
-            highlight_rank=0,
-            series_col="group",
-            measure_label=measure.axis_label,
-            as_percent=measure.is_rate,
-            colors=g.ctx.colors,
-            **g.ctx.fonts,
+    g: _GroupsScope, measure: Measure, table: pd.DataFrame, *, by_reader: bool
+) -> dict[str, Any] | None:
+    """The two groups' means as dots with their range, like the Texts and
+    Participants chart, or as bars with an SEM or SD; returns the recipe's
+    ``figure`` entry."""
+    bars = (
+        corpus_navigation.edit_corpus_option(
+            g.settings.selectbox, "Chart", options=_MEANS_CHARTS, key="cmp21_chart"
         )
+        == "Bars"
+    )
+    # Words of one participant resemble each other, so a standard error over
+    # pooled words would claim a precision the data does not have.
+    spreads = ["SEM", "SD"] if by_reader else ["SD"]
+    drop_stale("cmp21_spread", spreads)
+    spread = cast(
+        "str",
+        corpus_navigation.edit_corpus_option(
+            g.settings.selectbox,
+            "Error bars",
+            options=spreads,
+            key="cmp21_spread",
+            disabled=not bars,
+            help="Bars only. SEM: the standard error of the group mean across its "
+            "participants. SD: how much the participants differ from each other.",
+        ),
+    )
+    unit = "participants" if by_reader else "values"
+    st.caption(
+        f"Bars show means. Error bars show ±1 {spread} across {unit}."
+        if bars
+        else f"Dots show means. Lines show the range across {unit}."
+    )
+    kind = "means" if bars else "overview"
+    names = {"mean": "value", "min": "lo", "max": "hi"}
+    if bars:
+        names[spread.lower()] = "error"
+    data = table.rename(columns=names)
+    if data["value"].isna().all():
+        return None
+    layout = chart_layout(
+        g.ctx.layout_host, key=f"cmp21_{kind}", kind=kind, fonts=g.ctx.fonts
+    )
+    options = dict(
+        series_col="group",
+        measure_label=measure.axis_label,
+        as_percent=measure.is_rate,
+        **({"spread_label": spread} if bars else {}),
+    )
+    fig = _draw(
+        Chart(
+            data,
+            kind=kind,
+            highlight_rank=None if bars else 0,
+            colors=g.ctx.colors,
+            **options,
+            **layout.fonts,
+            **layout.style.to_mapping(),
+        )
+    )
+    return layout.figure(
+        fig, columns=list(data.columns), colors=g.ctx.colors, **options
     )
 
 

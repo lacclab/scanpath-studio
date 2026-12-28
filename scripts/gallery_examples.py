@@ -13,6 +13,8 @@ from textwrap import dedent
 from docs_support import embed, saccade_class_legend
 
 import scanpath_studio as sps
+from scanpath_studio.figures.code_snippet import cite_comment
+from scanpath_studio.figures.corpus_code import chart_parquet
 
 
 @dataclass(frozen=True)
@@ -265,25 +267,23 @@ def _title_caption_legend() -> dict:
 def _across_experiment() -> dict:
     from scanpath_studio.analysis.aggregation import metric_by_trial_index
     from scanpath_studio.dataio.data import derive_trial_index
-    from scanpath_studio.figures.corpus_figures import make_trend_figure
 
-    words, fixations = sps.load_sample_data(names="canonical")
+    words, _ = sps.load_sample_data(names="canonical")
     reader = words[
         (words["participant_id"] == "l37_273") & (words["screen_id"] == "Paragraph")
     ].copy()
     reader["trial_index"] = derive_trial_index(reader)
     trend = metric_by_trial_index(reader, "total_fixation_duration_ms")
-    fig = make_trend_figure(
+    fig = sps.plot_corpus_figure(
         trend,
-        x_col="trial_index",
-        x_label="Recorded trial order",
-        y_label="Mean total fixation duration per word (ms)",
-        title="Across the experiment · Participant A",
+        kind="trend",
+        x_axis_title="Recorded trial order",
+        measure_label="Mean total fixation duration per word (ms)",
+        chart_title="Across the experiment · Participant A",
         canvas_width=1000,
         base_font_size=18,
         font_family="Arial",
         height=450,
-        break_gaps=True,
     )
     return locals()
 
@@ -447,9 +447,14 @@ def write_gallery_assets(site: Path) -> None:
         example["fixations"].to_csv(target / "fixations.csv", index=False)
     target = site / "gallery" / "across-experiment"
     target.mkdir(parents=True, exist_ok=True)
+    (target / "trend.parquet").write_bytes(
+        chart_parquet(_build("across-experiment")["trend"])
+    )
     code = (
         gallery_python("across-experiment")
         .removeprefix("```python\n")
         .removesuffix("\n```")
     )
-    (target / "across-experiment.py").write_text(code + "\n", encoding="utf-8")
+    (target / "across-experiment.py").write_text(
+        f"{cite_comment(python=True)}\n{code}\n", encoding="utf-8"
+    )

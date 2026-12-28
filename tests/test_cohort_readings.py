@@ -152,6 +152,7 @@ def _groups_app():
     import pandas as pd
     import streamlit as st
 
+    from scanpath_studio import api
     from scanpath_studio.ui import corpus_tab
 
     owner = st.session_state.get("_owner", "words")
@@ -170,19 +171,19 @@ def _groups_app():
         }
     )
     (words if owner == "words" else fixations)["difficulty_level"] = ["Adv", "Ele"]
-    real = corpus_tab.make_paired_bars_figure
+    real = api.make_paired_bars_figure
 
     def spy(df, **kwargs):
         st.session_state["_bars"] = df[["group", "value"]].to_dict("records")
         return real(df, **kwargs)
 
-    corpus_tab.make_paired_bars_figure = spy
+    api.make_paired_bars_figure = spy
     try:
         corpus_tab.render_group_comparison_tab(
             corpus_tab.CorpusContext(words, fixations, {}, 2560, 1440, 16, "Arial")
         )
     finally:
-        corpus_tab.make_paired_bars_figure = real
+        api.make_paired_bars_figure = real
 
 
 @pytest.mark.parametrize("owner", ["words", "fixations"])

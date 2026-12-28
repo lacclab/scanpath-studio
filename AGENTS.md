@@ -77,6 +77,7 @@ scanpath_studio/
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
 │  ├─ corpus_characteristics.py Texts → Text characteristics: number of words and mean word features by text
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
+│  ├─ corpus_code_ui.py  Code for this chart, with both scripts and their input table
 │  ├─ corpus_layout_ui.py the Corpus Analysis "Chart layout" popover and the figure entry it records in a recipe
 │  ├─ corpus_datasets.py Groups' *Compare with datasets*: the other datasets stacked into the groups' pool
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
@@ -220,6 +221,7 @@ scanpath_studio/
 │  ├─ plots.py           the Scanpath view's Plotly builders + layer split
 │  ├─ axis_style.py      a chart's axis titles (beside or above the plot), tick step, suffix and range
 │  ├─ overlay.py         checks for mismatched screens, texts and word boxes in shared plots and replays
+│  ├─ corpus_code.py     a chart's arguments, Python and CLI snippets and Parquet table
 │  ├─ corpus_figures.py  the Corpus Analysis figures, which `api.plot_corpus_figure` draws headless
 │  ├─ corpus_style.py    Streamlit-free: `CorpusStyle`, a Corpus figure's saved layout (titles, ticks, ranges,
 │  │                     legend, mark sizes), read from a recipe and applied to a drawn figure

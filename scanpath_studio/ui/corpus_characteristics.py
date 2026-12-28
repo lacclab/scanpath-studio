@@ -18,7 +18,8 @@ from ..dataio.dataset_overview import (
     text_characteristics,
     text_screens,
 )
-from ..figures.corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
+from ..figures.corpus_code import Chart
+from ..figures.corpus_figures import OVERVIEW_VISIBLE_ROWS
 from ..shared import progress
 from ..shared.icons import md_literal
 from ..shared.session_keys import CORPUS_CHARACTERISTIC
@@ -161,18 +162,20 @@ def render_text_characteristics(
         layout = chart_layout(
             layout_host, key="corpus_characteristics", kind="overview", fonts=fonts
         )
-        fig = make_corpus_overview_figure(
+        page_ids = page[field].tolist()
+        plotted = Chart(
             page,
-            group_col=field,
+            kind="overview",
+            highlight_rank=page_ids.index(selected) + 1 if selected in page_ids else 0,
+            series_col=field,
             value_col=column,
             measure_label=label,
             overview_spread="none",
             colors=colors,
             **layout.fonts,
+            **layout.style.to_mapping(),
         )
-        # On touchscreens Plotly keeps its toolbar visible above the first point.
-        fig.update_layout(margin_t=32)
-        layout.apply(fig)
+        fig = plotted.draw()
         figure = layout.figure(
             fig,
             columns=list(table.columns),
@@ -182,19 +185,13 @@ def render_text_characteristics(
             value_col=column,
             overview_spread="none",
         )
-        page_ids = page[field].tolist()
-        if selected is not None:
-            fig.update_traces(
-                marker_symbol=[
-                    "diamond" if i == selected else "circle" for i in page_ids
-                ]
-            )
         draw_overview_chart(
             chart,
             fig,
             "text",
             page_ids,
             f"{label} by text. {caption}",
+            code=plotted,
             pool_options=pool_options,
             name="corpus_characteristics_chart",
         )

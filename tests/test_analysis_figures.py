@@ -191,13 +191,14 @@ class TestTrendFigures:
         if ordered:
             fx = fx.assign(trial_index=derive_trial_index(fx))
         columns = list(fx.columns)
-        df, fig = corpus_tab._trial_order_trend(
+        df, chart = corpus_tab._trial_order_trend(
             fx,
             corpus_tab._MeasureChoice(_FIX_DUR, "mean"),
             of="All",
             fonts=_FW,
             readers=True,
         )
+        fig = chart.draw()
         assert list(fx.columns) == columns
         assert len(captions) == (0 if ordered else 1)
         n_readers = fx["participant_id"].nunique()

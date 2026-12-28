@@ -1,6 +1,6 @@
 ---
 title: "Across the experiment"
-description: "Follow reading time across one participant’s recorded trial order, with app and Python instructions."
+description: "Follow reading time across one participant’s recorded trial order, with app, CLI and Python instructions."
 hide:
   - navigation
   - toc
@@ -28,16 +28,24 @@ print(gallery_figure("across-experiment"))
 
 === "CLI"
 
-    The corpus CLI does not offer trial-order trends. Download the
-    <a href="across-experiment.py" download>Python recipe</a> and run:
+    Download the <a href="trend.parquet" download>trial means</a> and run
+    this command in the download folder to redraw the chart above.
 
     ```bash
-    python across-experiment.py
+    scanpath-studio corpus --input trend.parquet --kind trend \
+      --x-axis-title "Recorded trial order" \
+      --measure-label "Mean total fixation duration per word (ms)" \
+      --chart-title "Across the experiment · Participant A" \
+      --width 1000 --height 450 --font-size 18 --font-family Arial -o trend.html
     ```
+
+    For your own chart, open **Code for this chart** below the trend and
+    choose **Download code and data (.zip)**.
 
 === "Python"
 
-    This uses the app’s aggregation and trend builder.
+    The <a href="across-experiment.py" download>Python script</a> calculates
+    the trial means from the sample data and draws the same chart.
 
     ```python exec="true"
     from gallery_examples import gallery_python

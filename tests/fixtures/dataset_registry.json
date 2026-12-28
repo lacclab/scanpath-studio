@@ -9,7 +9,7 @@
     "Words": 142125
    },
    "counts_source": "PoTeC's README for participants, texts and trials. Words and fixations were measured from the released corpus.",
-   "download_size": "~45 MB",
+   "download_size": "~72 MB",
    "language": "German",
    "license": "",
    "link": "https://github.com/DiLi-Lab/PoTeC",
@@ -386,7 +386,7 @@
     }
    ],
    "description": "Potsdam Textbook Corpus: German experts and novices reading biology and physics textbook passages.",
-   "download_size": "~45 MB",
+   "download_size": "~72 MB",
    "downloadable": true,
    "language": "German",
    "link": "https://github.com/DiLi-Lab/PoTeC",

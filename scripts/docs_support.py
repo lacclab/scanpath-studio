@@ -149,6 +149,7 @@ _EXTRA_FIXATION_FIELDS = {
     "next_saccade_peak_velocity_deg_s": "Outgoing saccade: peak velocity (°/s)",
     "eye": "Tracked eye",
     "is_blink": "Blink (true/false)",
+    "is_fixation_adjusted": "The study moved the fixation to another word (true/false)",
     "blink_before": "Fixation right before a blink (true/false)",
     "blink_after": "Fixation right after a blink (true/false)",
     "blink_around": "Blink next to the fixation (`BEFORE`, `AFTER`, `BOTH` or `NONE`)",

@@ -638,6 +638,7 @@ def test_load_potec(potec_root):
     assert reader0["x"].tolist() == [101.5, 158.2, 84.0]
     assert reader0["y"].tolist() == [55.0, 71.3, 130.4]
     assert reader0["position_source"].eq("recorded").all()
+    assert reader0["is_fixation_adjusted"].tolist() == [False, False, True]
     assert reader0["character_aoi"].notna().all()
     assert reader0["duration_ms"].tolist() == [210.0, 190.0, 250.0]
     # word ids link fixations to the word AOIs
@@ -709,12 +710,38 @@ def test_load_potec_missing_data_message(tmp_path):
 
 
 def test_load_potec_without_the_recorded_positions_says_so(potec_root):
-    """A folder from before the positions were downloaded is refused, not drawn
-    at made-up positions."""
+    """A reading whose recorded positions are missing is refused, not drawn at
+    made-up ones."""
     recorded = potec_root / "eyetracking_data" / "fixations_uncorrected"
     (recorded / "reader1_b0_uncorrected_fixations.tsv").unlink()
     with pytest.raises(FileNotFoundError, match="recorded fixation positions"):
         potec.load_potec(potec_root, texts=["b0"])
+
+
+def test_an_older_potec_download_fetches_only_the_recorded_positions(
+    potec_root, monkeypatch
+):
+    source = potec_root / "eyetracking_data" / "fixations_uncorrected"
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("__MACOSX/._fixations_uncorrected", b"cruft")
+        for path in sorted(source.glob("*.tsv")):
+            z.write(path, f"fixations_uncorrected/{path.name}")
+            path.unlink()
+    monkeypatch.setattr(potec, "_POTEC_TEXTS", ["b0"])
+    monkeypatch.setattr(potec, "check_download_size", lambda *a: None)
+    fetched = []
+
+    def fetch(url, *, detail):
+        fetched.append(url)
+        return archive.getvalue()
+
+    monkeypatch.setattr(potec, "fetch_bytes", fetch)
+    assert not potec.potec_present(potec_root)  # the folder is left, but empty
+    potec.download_potec(potec_root)
+    assert fetched == [potec._POTEC_OSF_RESOURCES["fixations_uncorrected"].url]
+    assert potec.potec_present(potec_root)
+    potec.load_potec(potec_root, texts=["b0"])
 
 
 def test_potec_reports_each_fixation_file(potec_root, monkeypatch):

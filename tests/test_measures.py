@@ -213,6 +213,28 @@ class TestClassifySaccades:
             None,
         ]
 
+    def test_a_fixation_moved_to_another_word_is_on_its_line(self, two_line_layout):
+        """Word 2's fixation was recorded a line too low and the study counts it
+        for word 2, so reading on is neither a sweep nor a regression."""
+        fix = _make_fixations([(140, 70, 200, 0), (240, 170, 200, 200)])
+        fix = pd.concat([fix, _make_fixations([(340, 70, 200, 400)])])
+        fix = fix.reset_index(drop=True).assign(word_id=[1, 2, 3])
+        moved = fix.assign(is_fixation_adjusted=[False, True, False])
+        assert classify_saccades(fix, two_line_layout).tolist() == [
+            "return_sweep",
+            "regression",
+            None,
+        ]
+        assert classify_saccades(moved, two_line_layout).tolist() == [
+            "forward",
+            "forward",
+            None,
+        ]
+        assert assign_fixation_lines(moved, two_line_layout).tolist() == [0, 0, 0]
+        # A drift correction sets the lines anew.
+        corrected = moved.assign(y_correction=0.0)
+        assert assign_fixation_lines(corrected, two_line_layout).tolist() == [0, 1, 0]
+
     def test_out_of_text_endpoint_is_other(self, two_line_layout):
         # The middle fixation lands far outside every box (word_id NaN), so the
         # saccades touching it can't be classified → "other"; the last fixation

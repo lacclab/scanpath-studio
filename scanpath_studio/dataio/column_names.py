@@ -156,6 +156,7 @@ _CANONICAL_LABELS: dict[str, str] = {
     "reread": "Reread",
     "excluded": "Excluded",
     "excluded_reason": "Excluded because",
+    "is_fixation_adjusted": "Moved to another word by the study",
     "blink_before": "Before a blink",
     "blink_after": "After a blink",
     "blink_around": "Blink around the fixation",

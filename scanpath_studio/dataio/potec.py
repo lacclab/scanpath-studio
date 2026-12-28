@@ -90,7 +90,7 @@ def _read_potec_tsv(path: Path) -> pd.DataFrame:
 def _download_archive(root: Path, name: str) -> None:
     """Fetch one of PoTeC's per-trial OSF archives into ``eyetracking_data/<name>``."""
     eyetracking_dir = root / "eyetracking_data" / name
-    if eyetracking_dir.is_dir():
+    if any(eyetracking_dir.glob("*.tsv")):
         return
     pin = _POTEC_OSF_RESOURCES[name]
     print(f"Downloading PoTeC {name} from {pin.url} …")
@@ -127,6 +127,8 @@ def _download_archive(root: Path, name: str) -> None:
                     unit="files",
                     detail="Unpacking the archive",
                 )
+        if eyetracking_dir.is_dir():
+            eyetracking_dir.rmdir()  # holds no .tsv; refuses if it holds others
         (staging / name).replace(eyetracking_dir)
     except zipfile.BadZipFile as exc:
         # A damaged archive — opened or extracted — is a data error
@@ -279,7 +281,8 @@ def _with_recorded_positions(fixations: pd.DataFrame, recorded: Path) -> pd.Data
         raise FileNotFoundError(
             f"PoTeC's recorded fixation positions not found: {recorded} — pass "
             "download=True, or run PoTeC's download_data_files.py "
-            "--fixations_uncorrected in a repo clone."
+            "--fixations_uncorrected in a repo clone. If the folder holds other "
+            "readers' files, delete it first: only a missing one is downloaded."
         )
     positions = _read_potec_tsv(recorded).rename(
         columns={
@@ -434,7 +437,7 @@ def load_potec(
             any folder to download into.
         readers: Load only these readers (``[0, 1]``).
         texts: Load only these texts (``["b0", "p3"]``).
-        download: Fetch the files the load needs into ``root`` on first use, about 20
+        download: Fetch the files the load needs into ``root`` on first use, about 17
             MB.
         names: ``"source"`` for PoTeC's own column names, ``"canonical"`` for the
             internal ones (see `api.load_scanpath_data`).
@@ -538,8 +541,8 @@ POTEC = PublicCorpus(
                 "PoTeC's README for participants, texts and trials. Words and "
                 "fixations were measured from the released corpus."
             ),
-            # The OSF archive, extracted, and the AOI files from its repository.
-            download_size="~45 MB",
+            # The two OSF archives, extracted, and the AOI files from its repository.
+            download_size="~72 MB",
         ),
     ),
     link="https://github.com/DiLi-Lab/PoTeC",
@@ -571,7 +574,7 @@ POTEC = PublicCorpus(
     "fills. A clone of github.com/DiLi-Lab/PoTeC works.",
     expected_files=lambda: _EXPECTED_FILES,
     cli_help="Load the PoTeC corpus (DiLi-Lab/PoTeC) from DIR, downloading "
-    "the files it needs (~45 MB) on first use. It has 75 participants, "
+    "the files it needs (~72 MB) on first use. It has 75 participants, "
     "with IDs between 0 and 105 (--list-trials shows them). A trial is one "
     "participant reading one text, named <participant>_<text> (e.g. 0_b0). "
     "The texts are b0–b5 and p0–p5.",

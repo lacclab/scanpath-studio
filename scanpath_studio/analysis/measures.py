@@ -898,8 +898,8 @@ def fixation_in_text_mask(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Se
 def _lines_of_moved(
     fixations: pd.DataFrame, words: pd.DataFrame, lines: pd.Series
 ) -> np.ndarray:
-    """The line of the word each fixation counts for, where the study moved the
-    fixation to it (``is_fixation_adjusted``), and NaN for the rest. ``lines``
+    """The line of the word each fixation counts for, where the study corrected
+    the fixation (``is_fixation_adjusted``), and NaN for the rest. ``lines``
     is each word's line. All NaN once a drift correction set the lines."""
     if (
         not {"is_fixation_adjusted", "word_id"} <= set(fixations.columns)
@@ -909,7 +909,7 @@ def _lines_of_moved(
         return np.full(len(fixations), np.nan)
     word_ids = pd.to_numeric(words["word_id"], errors="coerce")
     line_of = pd.Series(lines.to_numpy(dtype=float), index=word_ids)
-    line_of = line_of[~line_of.index.duplicated()]
+    line_of = line_of[line_of.index.notna() & ~line_of.index.duplicated()]
     line = pd.to_numeric(fixations["word_id"], errors="coerce").map(line_of)
     moved = fixations["is_fixation_adjusted"].astype("boolean").fillna(False)
     return line.where(moved.astype(bool)).to_numpy(dtype=float)
@@ -920,8 +920,8 @@ def assign_fixation_lines(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Se
 
     Lines are derived from word geometry via :func:`cluster_word_lines`; each
     fixation is mapped to the line whose mean vertical center is closest to the
-    fixation's y. A fixation the study moved to another word
-    (``is_fixation_adjusted``) is on that word's line instead, unless a drift
+    fixation's y. A fixation the study corrected
+    (``is_fixation_adjusted``) is on its word's line instead, unless a drift
     correction (``y_correction``) has given it a line since. Returns a float
     Series (NaN where unmappable) aligned to ``fixations.index`` so it can be
     used as a categorical color field."""

@@ -128,7 +128,9 @@ def _download_archive(root: Path, name: str) -> None:
                     detail="Unpacking the archive",
                 )
         if eyetracking_dir.is_dir():
-            eyetracking_dir.rmdir()  # holds no .tsv; refuses if it holds others
+            # Holds no .tsv. `rmdir` refuses, naming it, if it holds other files.
+            (eyetracking_dir / ".DS_Store").unlink(missing_ok=True)
+            eyetracking_dir.rmdir()
         (staging / name).replace(eyetracking_dir)
     except zipfile.BadZipFile as exc:
         # A damaged archive — opened or extracted — is a data error

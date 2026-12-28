@@ -728,6 +728,7 @@ def test_an_older_potec_download_fetches_only_the_recorded_positions(
         for path in sorted(source.glob("*.tsv")):
             z.write(path, f"fixations_uncorrected/{path.name}")
             path.unlink()
+    (source / ".DS_Store").write_bytes(b"cruft")
     monkeypatch.setattr(potec, "_POTEC_TEXTS", ["b0"])
     monkeypatch.setattr(potec, "check_download_size", lambda *a: None)
     fetched = []

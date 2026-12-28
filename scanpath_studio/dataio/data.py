@@ -9092,8 +9092,8 @@ FIX_OPTIONAL_FIELDS = [
     ("screen_order_source", "screen_order_source", "passthrough", "meta"),
     ("position_source", "position_source", "passthrough", "meta"),
     ("character_aoi", "character_aoi", "passthrough", "meta"),
-    # The study counts this fixation for another word than the one it was
-    # recorded on, so its line is that word's (`measures.assign_fixation_lines`).
+    # The study corrected where this fixation counts, so its line is its word's,
+    # not the nearest one (`measures.assign_fixation_lines`).
     ("is_fixation_adjusted", "is_fixation_adjusted", "boolean", "fixation"),
     ("path_source", "path_source", "passthrough", "meta"),
     ("timing_source", "timing_source", "passthrough", "meta"),

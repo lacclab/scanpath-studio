@@ -231,6 +231,12 @@ class TestClassifySaccades:
             None,
         ]
         assert assign_fixation_lines(moved, two_line_layout).tolist() == [0, 0, 0]
+        # Without a word of its own it stays on the nearest line.
+        wordless = moved.assign(word_id=[1, None, 3])
+        boxes = two_line_layout.assign(
+            word_id=two_line_layout["word_id"].where(two_line_layout.index != 0)
+        )
+        assert assign_fixation_lines(wordless, boxes).tolist() == [0, 1, 0]
         # A drift correction sets the lines anew.
         corrected = moved.assign(y_correction=0.0)
         assert assign_fixation_lines(corrected, two_line_layout).tolist() == [0, 1, 0]

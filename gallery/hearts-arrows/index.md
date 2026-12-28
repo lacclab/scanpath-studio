@@ -27,7 +27,7 @@ scanpath-studio render --words words.csv --fixations fixations.csv \
 ```
 import scanpath_studio as sps
 
-from scanpath_studio.synthetic import make_synthetic_words
+from scanpath_studio.dataio.synthetic import make_synthetic_words
 
 words = make_synthetic_words()
 fixations = words[["participant_id", "trial_id", "text_id", "word_id"]].copy()
@@ -56,8 +56,8 @@ fig = sps.plot_scanpath(
     saccade_color="#4f46a5",
     saccade_width=2.5,
     saccade_arrow_size=12,
-    show_order=False,
-    duration_size_legend=False,
+    show_fixation_index=False,
+    show_duration_size_legend=False,
     illustration_text="Illustration · hand-drawn",
 )
 

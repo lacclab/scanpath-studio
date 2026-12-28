@@ -55,9 +55,11 @@ A link can find an imported dataset on the same computer after you rename it. On
 
 ## Reproduce a figure
 
-Open **Share** → **Code** and copy the Python or CLI code. It includes the figure's settings and your column mapping. The compact code includes changes that affect this view. For example, a comparison uses each scanpath's own fixation color for its index numbers. Select **Show every option** to include the other accepted figure settings. For a dataset you imported, replace the placeholder file paths with your own. [Render in code](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/#render-in-code) shows a minimal example.
+For a **Corpus Analysis** chart, open [**Code for this chart**](https://lacclab.github.io/scanpath-studio/guides/corpus-workspace/#redraw-a-chart-in-code) below the figure to download its Python and CLI scripts together with the chart data.
 
-For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or `--width-mm` and `--dpi` to `render`. To edit the layers in a vector editor, save each layer to a separate file with `save_figure_layers` or `render --separable-layers`. In the app's export bundle, this is **Layers as separate files**.
+In **Scanpath View**, open **Share** → **Code** and copy the Python or CLI code. It includes the figure's settings and your column mapping. The compact code includes changes that affect this view. For example, a comparison uses each scanpath's own fixation color for its index numbers. Select **Show every option** to include the other accepted figure settings. For a dataset you imported, replace the placeholder file paths with your own. [Render in code](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/#render-in-code) shows a minimal example.
+
+For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or `--width-mm` and `--dpi` to `render`. For a size in pixels, pass `width`, `height` or both (`--width`, `--height`): the whole figure is enlarged or shrunk, text included, so `width=2560, height=1440` draws a 2560 × 1440 screen at its own size. To edit the layers in a vector editor, save each layer to a separate file with `save_figure_layers` or `render --separable-layers`. In the app's export bundle, this is **Layers as separate files**.
 
 To open the app on the view instead, choose **Open it in the app** under **Code**. The command starts the app if it isn't running, and the Python code opens the view in an app that is. Change the participant and trial to go through readings from a script. The compact code lists the settings you changed, and **Show every option** sets the others too. The code opens a dataset by name, so an imported dataset has to be in the app's list. A comparison opens as scanpath A alone; share it as a **Link** instead. See app_link and [`open`](https://lacclab.github.io/scanpath-studio/cli/#open).
 
@@ -75,7 +77,7 @@ CSV bundles include `columns.json` and an editable `read_csv.R`. In R, set the w
 
 To export the same bundle from a script, open **Code for this bundle** under **Preview bundle contents** and copy the Python or CLI code. It holds the figure's settings, the trials you chose, the formats, the tables and the file names, and follows them as you change them. If a filter leaves out some trials, the code lists the ones that remain. For a dataset you imported, replace the placeholder file paths with your own. A note names what the code can't repeat, such as a drift correction or fixations you selected in the figure.
 
-The Python code calls [`export_bundle`](https://lacclab.github.io/scanpath-studio/api/#export-bundles) and the command is [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/cli/#export). The command loads the sample data, the example study and your own tables; a public dataset has Python code only. To save figures one at a time instead, loop over the trial list.
+The Python code calls [`export_bundle`](https://lacclab.github.io/scanpath-studio/api/#export-bundles) and the command is [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/cli/#export). The command loads the sample data and your own tables; a public dataset has Python code only. To save figures one at a time instead, loop over the trial list.
 
 Python: one HTML figure per trial
 

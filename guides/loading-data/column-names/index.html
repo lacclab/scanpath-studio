@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.54.0</strong>
+      <strong>Stable documentation &middot; v0.55.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2746,8 +2746,8 @@ yourself where the name is not recognized.</p>
   only column in the table that could be meant.</li>
 </ul>
 <p>The name in code style under each field is its key in a mapping you write
-yourself: <code>word_schema=</code>, <code>fix_schema=</code> and <code>raw_gaze_schema=</code> in Python, and
-<code>--word-schema</code>, <code>--fix-schema</code> and <code>--raw-gaze-schema</code>
+yourself: <code>word_schema=</code>, <code>fixation_schema=</code> and <code>raw_gaze_schema=</code> in Python, and
+<code>--word-schema</code>, <code>--fixation-schema</code> and <code>--raw-gaze-schema</code>
 <a href="../../../cli/#when-a-column-isnt-recognized">on the command line</a>.</p>
 <p>A dataset needs at least one table of fixations, words or gaze samples. For
 units, missing values and how fixations without coordinates are placed, see
@@ -2882,9 +2882,9 @@ over several screens: they start again on each screen.</p>
 </div>
 <h3 id="extra-fixation-columns">Extra fixation columns<a class="headerlink" href="#extra-fixation-columns" title="Permanent link">&para;</a></h3>
 <p>The import also recognizes these columns and lists them under <strong>Extra fields to
-keep</strong>. The app keeps only the tracked eye unless you pick the others; Python
-and the command line keep them all. Here the name has to match exactly, capital
-letters included. The outgoing saccade is the one that leaves the fixation, as
+keep</strong>. The app keeps only the tracked eye and the blink columns unless you pick
+the others; Python and the command line keep them all. Here the name has to
+match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as
 recorded by the eye tracker. To draw it, see
 <a href="../../scanpath-visualization/controls/#saccades">Saccades</a>.</p>
 <div class="sps-reference-table sps-option-table sps-column-table">
@@ -2963,14 +2963,19 @@ recorded by the eye tracker. To draw it, see
 <td><code>BLINK</code>, <code>blink_flag</code>, <code>blink</code>, <code>is_blink</code></td>
 </tr>
 <tr>
-<td>Blink right before the fixation (true/false)</td>
+<td>Fixation right before a blink (true/false)</td>
 <td>No</td>
 <td><code>blink_before</code></td>
 </tr>
 <tr>
-<td>Blink right after the fixation (true/false)</td>
+<td>Fixation right after a blink (true/false)</td>
 <td>No</td>
 <td><code>blink_after</code></td>
+</tr>
+<tr>
+<td>Blink next to the fixation (<code>BEFORE</code>, <code>AFTER</code>, <code>BOTH</code> or <code>NONE</code>)</td>
+<td>No</td>
+<td><code>CURRENT_FIX_BLINK_AROUND</code>, <code>blink_around</code></td>
 </tr>
 </tbody>
 </table>
@@ -3087,7 +3092,7 @@ pick them under <strong>Extra fields to keep</strong>.</p>
 <tr>
 <td>First fixation duration, ms<br><code>measure_ffd</code></td>
 <td>No</td>
-<td><code>IA_FIRST_FIXATION_DURATION</code>, <code>first_fixation_ms</code>, <code>first_fixation_duration</code>, <code>FFD</code></td>
+<td><code>IA_FIRST_FIXATION_DURATION</code>, <code>first_fixation_duration_ms</code>, <code>first_fixation_duration</code>, <code>FFD</code>, <code>first_fixation_ms</code></td>
 </tr>
 <tr>
 <td>First-pass reading time (gaze duration), ms<br><code>measure_fprt</code></td>
@@ -3117,7 +3122,7 @@ pick them under <strong>Extra fields to keep</strong>.</p>
 <tr>
 <td>Skipped in first pass (0/1)<br><code>measure_skip</code></td>
 <td>No</td>
-<td><code>IA_SKIP</code>, <code>skip_flag</code>, <code>skipped</code></td>
+<td><code>IA_SKIP</code>, <code>first_pass_skip_flag</code>, <code>skipped</code>, <code>skip_flag</code></td>
 </tr>
 <tr>
 <td>Regressed into (0/1)<br><code>measure_reg_in</code></td>
@@ -3132,7 +3137,7 @@ pick them under <strong>Extra fields to keep</strong>.</p>
 <tr>
 <td>Number of regressions into the word<br><code>measure_reg_in_count</code></td>
 <td>No</td>
-<td><code>IA_REGRESSION_IN_COUNT</code>, <code>number_of_regressions_in</code>, <code>regression_in_count</code></td>
+<td><code>IA_REGRESSION_IN_COUNT</code>, <code>regression_in_count</code>, <code>number_of_regressions_in</code></td>
 </tr>
 <tr>
 <td>Initial landing position, letters<br><code>measure_landing_position</code></td>
@@ -3317,7 +3322,7 @@ trial. Capital letters don't matter in these names, but separators do.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      MIT licensed · cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
+      GPLv3 licensed · please cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
     </div>
   
   

@@ -6,7 +6,9 @@ Developed by [Omer Shubi](https://omershubi.github.io/), [Maya Grossman](https:/
 
 ## Cite Scanpath Studio
 
-Cite the software using its [Zenodo DOI](https://doi.org/10.5281/zenodo.22933884). In the app, **Help** → **About & citation** → **Citation** gives the APA reference and a copyable BibTeX entry. Use `scanpath-studio cite` in a terminal or cite in Python to get the citation. Both also offer RIS and CSL-JSON formats.
+If you use Scanpath Studio in your research, we ask that you acknowledge it in any resulting publication by citing its [Zenodo DOI](https://doi.org/10.5281/zenodo.22933884). This is a request, not a condition of the [license](#license).
+
+In the app, **Help** → **About & citation** → **Citation** gives the APA reference and a copyable BibTeX entry. Use `scanpath-studio cite` in a terminal or cite in Python to get the citation. Both also offer RIS and CSL-JSON formats.
 
 Show BibTeX and APA
 
@@ -23,20 +25,24 @@ Show BibTeX and APA
              Berzak, Yevgeni},
   title   = {{Scanpath Studio}},
   year    = {2026},
-  version = {0.54.0},
+  version = {0.55.0},
   doi     = {10.5281/zenodo.22933884},
   url     = {https://doi.org/10.5281/zenodo.22933884},
-  license = {MIT},
+  license = {GPL-3.0-only},
 }
 ```
 
-Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.54.0) [Computer software]. https://doi.org/10.5281/zenodo.22933884
+Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.55.0) [Computer software]. https://doi.org/10.5281/zenodo.22933884
+
+## License
+
+Scanpath Studio is free software under the [GNU General Public License v3](https://github.com/lacclab/scanpath-studio/blob/main/LICENSE). Files you export can be [shared under any terms](https://github.com/lacclab/scanpath-studio/blob/main/NOTICE); data, texts and images from others keep their own licenses.
 
 ## Sample data
 
 The sample data is a subset of **OneStop Eye Movements**. If you use it, also cite Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset with Different Reading Regimes*, Scientific Data. [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
 
-The desktop app and a pip install download the sample data (about 7 MB) the first time it is opened, from Scanpath Studio's GitHub releases, so the first use needs an internet connection. It is kept in the download folder (`SCANPATH_STUDIO_DOWNLOAD_DIR`, by default `data` in the per-user data folder: `~/.local/share/scanpath-studio` on Linux and macOS, `%LOCALAPPDATA%\scanpath-studio` on Windows), and later uses read it from there. To fetch it ahead of time with a pip install, run `python -c "import scanpath_studio; scanpath_studio.download_sample_data()"`. The online demo has it already.
+The desktop app and a pip install download the sample data (about 13 MB) the first time it is opened, from Scanpath Studio's GitHub releases, so the first use needs an internet connection. It is kept in the download folder (`SCANPATH_STUDIO_DOWNLOAD_DIR`, by default `data` in the per-user data folder: `~/.local/share/scanpath-studio` on Linux and macOS, `%LOCALAPPDATA%\scanpath-studio` on Windows), and later uses read it from there. To fetch it ahead of time with a pip install, run `python -c "import scanpath_studio; scanpath_studio.download_sample_data()"`. The online demo has it already.
 
 ## Privacy
 

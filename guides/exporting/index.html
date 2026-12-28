@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.54.0</strong>
+      <strong>Stable documentation &middot; v0.55.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2829,7 +2829,10 @@ imported dataset in a comparison. A link that carries no table check opens witho
 <a href="../scanpath-visualization/controls/#under-the-plot">All controls → Under the plot</a>
 says what the recipient needs.</p>
 <h2 id="from-the-app-to-a-script">Reproduce a figure<a class="headerlink" href="#from-the-app-to-a-script" title="Permanent link">&para;</a></h2>
-<p>Open <strong>Share</strong> → <strong>Code</strong> and copy the Python or CLI code. It includes the
+<p>For a <strong>Corpus Analysis</strong> chart, open <a href="../corpus-workspace/#redraw-a-chart-in-code"><strong>Code for this chart</strong></a>
+below the figure to download its Python and CLI scripts together with the
+chart data.</p>
+<p>In <strong>Scanpath View</strong>, open <strong>Share</strong> → <strong>Code</strong> and copy the Python or CLI code. It includes the
 figure's settings and your column mapping. The compact code includes changes
 that affect this view. For example, a comparison uses each scanpath's own
 fixation color for its index numbers. Select <strong>Show every option</strong> to include
@@ -2837,7 +2840,10 @@ the other accepted figure settings. For a dataset you imported, replace
 the placeholder file paths with your own.
 <a href="../scanpath-visualization/#render-in-code">Render in code</a> shows a minimal example.</p>
 <p>For a PNG at print size, pass <code>width_mm</code> and <code>dpi</code> to <code>save_figure</code>, or
-<code>--width-mm</code> and <code>--dpi</code> to <code>render</code>. To edit the layers in a vector editor,
+<code>--width-mm</code> and <code>--dpi</code> to <code>render</code>. For a size in pixels, pass <code>width</code>,
+<code>height</code> or both (<code>--width</code>, <code>--height</code>): the whole figure is enlarged or shrunk,
+text included, so <code>width=2560, height=1440</code> draws a 2560 × 1440 screen at its
+own size. To edit the layers in a vector editor,
 save each layer to a separate file with <code>save_figure_layers</code> or
 <code>render --separable-layers</code>. In the app's export bundle, this is
 <strong>Layers as separate files</strong>.</p>
@@ -2881,8 +2887,7 @@ placeholder file paths with your own. A note names what the code can't repeat,
 such as a drift correction or fixations you selected in the figure.</p>
 <p>The Python code calls <a href="../../api/#export-bundles"><code>export_bundle</code></a> and the
 command is <a href="../../cli/#export"><code>scanpath-studio export</code></a>. The command loads
-the sample data, the example study and your own tables; a public dataset has
-Python code only. To save figures one at a time instead, loop over the trial list.</p>
+the sample data and your own tables; a public dataset has Python code only. To save figures one at a time instead, loop over the trial list.</p>
 <details class="example">
 <summary>Python: one HTML figure per trial</summary>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -3015,7 +3020,7 @@ one reading and prepare the revised SVG.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      MIT licensed · cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
+      GPLv3 licensed · please cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
     </div>
   
   

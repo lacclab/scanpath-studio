@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.54.0</strong>
+      <strong>Stable documentation &middot; v0.55.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1777,6 +1777,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-text-doesnt-look-like-my-stimulus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The text doesn't look like my stimulus
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-column-was-detected-wrongly" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2801,6 +2812,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#the-text-doesnt-look-like-my-stimulus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The text doesn't look like my stimulus
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#a-column-was-detected-wrongly" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3156,10 +3178,16 @@ the screen as <code>canvas_size=(width, height)</code>. If the text is still off
 line spacing under <strong>Recording setup</strong> → <strong>Text size</strong> → <strong>Fit to word boxes</strong>,
 or <code>line_spacing=</code> in Python. Line spacing is the distance between lines, in
 font sizes.</p>
+<h3 id="the-text-doesnt-look-like-my-stimulus">The text doesn't look like my stimulus<a class="headerlink" href="#the-text-doesnt-look-like-my-stimulus" title="Permanent link">&para;</a></h3>
+<p>Set the font, and the text and background colors, under <strong>Recording setup</strong> →
+<strong>Font</strong> and <strong>Colors</strong>. The app draws all words in one font and one color, and
+only words in the Words table. For anything more complex, show the
+<a href="../guides/loading-data/#add-your-own-data">stimulus images</a> under the
+scanpath instead.</p>
 <h3 id="a-column-was-detected-wrongly">A column was detected wrongly<a class="headerlink" href="#a-column-was-detected-wrongly" title="Permanent link">&para;</a></h3>
 <p>The app guesses columns from their names. Pick the right one under
 <span class="sps-icon" data-icon="database" aria-hidden="true"></span> <strong>Data Management</strong> → <strong>Current dataset</strong> → <span class="sps-icon" data-icon="edit" aria-hidden="true"></span>
-<strong>Edit dataset</strong>, or pass <code>word_schema</code> / <code>fix_schema</code> to
+<strong>Edit dataset</strong>, or pass <code>word_schema</code> / <code>fixation_schema</code> to
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_scanpath_data&lt;/span&gt;" href="../api/#scanpath_studio.api.load_scanpath_data"><code>load_scanpath_data</code></a>.</p>
 <h3 id="can-i-load-only-one-table">Can I load only one table?<a class="headerlink" href="#can-i-load-only-one-table" title="Permanent link">&para;</a></h3>
 <p>Yes. A Words table alone shows the text and any reading measures it carries. A
@@ -3194,7 +3222,7 @@ the current figure's PNG and SVG, work without a browser.</p>
 <h3 id="can-someone-else-open-my-share-link">Can someone else open my share link?<a class="headerlink" href="#can-someone-else-open-my-share-link" title="Permanent link">&para;</a></h3>
 <p>Yes, but the link does not contain your data, so they need to load the same
 dataset first. The sample data opens directly; an installed copy offers to
-download it (about 7 MB) the first time. A public dataset opens if they have
+download it (about 13 MB) the first time. A public dataset opens if they have
 it set up.</p>
 <h2 id="privacy-and-storage">Privacy and storage<a class="headerlink" href="#privacy-and-storage" title="Permanent link">&para;</a></h2>
 <h3 id="where-does-my-data-go">Where does my data go?<a class="headerlink" href="#where-does-my-data-go" title="Permanent link">&para;</a></h3>
@@ -3344,7 +3372,7 @@ the same entries, and every exported file carries the citation in its metadata
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      MIT licensed · cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
+      GPLv3 licensed · please cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
     </div>
   
   

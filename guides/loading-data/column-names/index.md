@@ -6,7 +6,7 @@ When you import a table, Scanpath Studio looks for a column for each field below
 - **The order counts.** When a table has several of the names, the first one in the list is used.
 - **A longer name can match too**, such as `AOI_LEFT` for `left`, when it is the only column in the table that could be meant.
 
-The name in code style under each field is its key in a mapping you write yourself: `word_schema=`, `fix_schema=` and `raw_gaze_schema=` in Python, and `--word-schema`, `--fix-schema` and `--raw-gaze-schema` [on the command line](https://lacclab.github.io/scanpath-studio/cli/#when-a-column-isnt-recognized).
+The name in code style under each field is its key in a mapping you write yourself: `word_schema=`, `fixation_schema=` and `raw_gaze_schema=` in Python, and `--word-schema`, `--fixation-schema` and `--raw-gaze-schema` [on the command line](https://lacclab.github.io/scanpath-studio/cli/#when-a-column-isnt-recognized).
 
 A dataset needs at least one table of fixations, words or gaze samples. For units, missing values and how fixations without coordinates are placed, see [Files and units](https://lacclab.github.io/scanpath-studio/guides/loading-data/#tables).
 
@@ -44,25 +44,26 @@ A Fixations table needs one of these sets: **X coordinate** and **Y coordinate**
 
 ### Extra fixation columns
 
-The import also recognizes these columns and lists them under **Extra fields to keep**. The app keeps only the tracked eye unless you pick the others; Python and the command line keep them all. Here the name has to match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as recorded by the eye tracker. To draw it, see [Saccades](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/#saccades).
+The import also recognizes these columns and lists them under **Extra fields to keep**. The app keeps only the tracked eye and the blink columns unless you pick the others; Python and the command line keep them all. Here the name has to match exactly, capital letters included. The outgoing saccade is the one that leaves the fixation, as recorded by the eye tracker. To draw it, see [Saccades](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/#saccades).
 
-| Field                                        | Required | Recognized column names                                      |
-| -------------------------------------------- | -------- | ------------------------------------------------------------ |
-| Reading pass                                 | No       | `reread`, `pass_index`                                       |
-| Saccade type                                 | No       | `NEXT_SAC_DIRECTION`, `saccade_type`                         |
-| Saccade amplitude (px)                       | No       | `saccade_amplitude`                                          |
-| Outgoing saccade: amplitude (°)              | No       | `next_saccade_amplitude_deg`, `NEXT_SAC_AMPLITUDE`           |
-| Incoming saccade: amplitude (°)              | No       | `PREVIOUS_SAC_AMPLITUDE`                                     |
-| Outgoing saccade: start X (px)               | No       | `next_saccade_start_x`, `NEXT_SAC_START_X`                   |
-| Outgoing saccade: start Y (px)               | No       | `next_saccade_start_y`, `NEXT_SAC_START_Y`                   |
-| Outgoing saccade: end X (px)                 | No       | `next_saccade_end_x`, `NEXT_SAC_END_X`                       |
-| Outgoing saccade: end Y (px)                 | No       | `next_saccade_end_y`, `NEXT_SAC_END_Y`                       |
-| Outgoing saccade: duration (ms)              | No       | `next_saccade_duration_ms`, `NEXT_SAC_DURATION`              |
-| Outgoing saccade: peak velocity (°/s)        | No       | `next_saccade_peak_velocity_deg_s`, `NEXT_SAC_PEAK_VELOCITY` |
-| Tracked eye                                  | No       | `Eye L/R`, `EYE_TRACKED`, `EYE_USED`, `eye`                  |
-| Blink (true/false)                           | No       | `BLINK`, `blink_flag`, `blink`, `is_blink`                   |
-| Blink right before the fixation (true/false) | No       | `blink_before`                                               |
-| Blink right after the fixation (true/false)  | No       | `blink_after`                                                |
+| Field                                                            | Required | Recognized column names                                      |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------ |
+| Reading pass                                                     | No       | `reread`, `pass_index`                                       |
+| Saccade type                                                     | No       | `NEXT_SAC_DIRECTION`, `saccade_type`                         |
+| Saccade amplitude (px)                                           | No       | `saccade_amplitude`                                          |
+| Outgoing saccade: amplitude (°)                                  | No       | `next_saccade_amplitude_deg`, `NEXT_SAC_AMPLITUDE`           |
+| Incoming saccade: amplitude (°)                                  | No       | `PREVIOUS_SAC_AMPLITUDE`                                     |
+| Outgoing saccade: start X (px)                                   | No       | `next_saccade_start_x`, `NEXT_SAC_START_X`                   |
+| Outgoing saccade: start Y (px)                                   | No       | `next_saccade_start_y`, `NEXT_SAC_START_Y`                   |
+| Outgoing saccade: end X (px)                                     | No       | `next_saccade_end_x`, `NEXT_SAC_END_X`                       |
+| Outgoing saccade: end Y (px)                                     | No       | `next_saccade_end_y`, `NEXT_SAC_END_Y`                       |
+| Outgoing saccade: duration (ms)                                  | No       | `next_saccade_duration_ms`, `NEXT_SAC_DURATION`              |
+| Outgoing saccade: peak velocity (°/s)                            | No       | `next_saccade_peak_velocity_deg_s`, `NEXT_SAC_PEAK_VELOCITY` |
+| Tracked eye                                                      | No       | `Eye L/R`, `EYE_TRACKED`, `EYE_USED`, `eye`                  |
+| Blink (true/false)                                               | No       | `BLINK`, `blink_flag`, `blink`, `is_blink`                   |
+| Fixation right before a blink (true/false)                       | No       | `blink_before`                                               |
+| Fixation right after a blink (true/false)                        | No       | `blink_after`                                                |
+| Blink next to the fixation (`BEFORE`, `AFTER`, `BOTH` or `NONE`) | No       | `CURRENT_FIX_BLINK_AROUND`, `blink_around`                   |
 
 ## Words (interest areas)
 
@@ -90,21 +91,21 @@ A Words table needs one of these sets for the word boxes, in pixels: **Box x**, 
 
 A Words table with one row per word and reading can bring these measures. Durations are in milliseconds and landing measures in letters. Skipped, regressed into and regressed out of are 0 or 1. See [Reading measures](https://lacclab.github.io/scanpath-studio/guides/loading-data/#reading-measures) for how they are used. To keep other columns, such as word frequency or surprisal, pick them under **Extra fields to keep**.
 
-| Field                                                                 | Required | Recognized column names                                                                                       |
-| --------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
-| Total fixation duration (dwell time), ms `measure_tfd`                | No       | `IA_DWELL_TIME`, `total_fixation_duration_ms`, `total_fixation_duration`, `TFD`, `dwell_time`                 |
-| First fixation duration, ms `measure_ffd`                             | No       | `IA_FIRST_FIXATION_DURATION`, `first_fixation_ms`, `first_fixation_duration`, `FFD`                           |
-| First-pass reading time (gaze duration), ms `measure_fprt`            | No       | `IA_FIRST_RUN_DWELL_TIME`, `first_pass_gaze_duration_ms`, `first_pass_gaze_duration`, `gaze_duration`, `FPRT` |
-| Regression-path (go-past) duration, ms `measure_rpd`                  | No       | `IA_REGRESSION_PATH_DURATION`, `regression_path_duration_ms`, `regression_path_duration`, `go_past`, `RPD`    |
-| Second-pass duration, ms `measure_second_pass`                        | No       | `IA_SECOND_RUN_DWELL_TIME`, `second_pass_duration_ms`, `second_pass_duration`                                 |
-| Single-fixation duration, ms `measure_single_fix`                     | No       | `IA_SINGLE_FIXATION_DURATION`, `single_fixation_duration_ms`, `single_fixation_duration`, `SFD`               |
-| Number of fixations on the word `measure_nfix`                        | No       | `IA_FIXATION_COUNT`, `n_fixations`, `fixation_count`                                                          |
-| Skipped in first pass (0/1) `measure_skip`                            | No       | `IA_SKIP`, `skip_flag`, `skipped`                                                                             |
-| Regressed into (0/1) `measure_reg_in`                                 | No       | `IA_REGRESSION_IN`, `regression_in_flag`                                                                      |
-| Regressed out of (0/1) `measure_reg_out`                              | No       | `IA_REGRESSION_OUT`, `regression_out_flag`                                                                    |
-| Number of regressions into the word `measure_reg_in_count`            | No       | `IA_REGRESSION_IN_COUNT`, `number_of_regressions_in`, `regression_in_count`                                   |
-| Initial landing position, letters `measure_landing_position`          | No       | `IA_FIRST_FIXATION_LANDING_POSITION`, `initial_landing_position`                                              |
-| Centered initial landing distance, letters `measure_landing_distance` | No       | `initial_landing_distance`, `landing_distance`                                                                |
+| Field                                                                 | Required | Recognized column names                                                                                           |
+| --------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| Total fixation duration (dwell time), ms `measure_tfd`                | No       | `IA_DWELL_TIME`, `total_fixation_duration_ms`, `total_fixation_duration`, `TFD`, `dwell_time`                     |
+| First fixation duration, ms `measure_ffd`                             | No       | `IA_FIRST_FIXATION_DURATION`, `first_fixation_duration_ms`, `first_fixation_duration`, `FFD`, `first_fixation_ms` |
+| First-pass reading time (gaze duration), ms `measure_fprt`            | No       | `IA_FIRST_RUN_DWELL_TIME`, `first_pass_gaze_duration_ms`, `first_pass_gaze_duration`, `gaze_duration`, `FPRT`     |
+| Regression-path (go-past) duration, ms `measure_rpd`                  | No       | `IA_REGRESSION_PATH_DURATION`, `regression_path_duration_ms`, `regression_path_duration`, `go_past`, `RPD`        |
+| Second-pass duration, ms `measure_second_pass`                        | No       | `IA_SECOND_RUN_DWELL_TIME`, `second_pass_duration_ms`, `second_pass_duration`                                     |
+| Single-fixation duration, ms `measure_single_fix`                     | No       | `IA_SINGLE_FIXATION_DURATION`, `single_fixation_duration_ms`, `single_fixation_duration`, `SFD`                   |
+| Number of fixations on the word `measure_nfix`                        | No       | `IA_FIXATION_COUNT`, `n_fixations`, `fixation_count`                                                              |
+| Skipped in first pass (0/1) `measure_skip`                            | No       | `IA_SKIP`, `first_pass_skip_flag`, `skipped`, `skip_flag`                                                         |
+| Regressed into (0/1) `measure_reg_in`                                 | No       | `IA_REGRESSION_IN`, `regression_in_flag`                                                                          |
+| Regressed out of (0/1) `measure_reg_out`                              | No       | `IA_REGRESSION_OUT`, `regression_out_flag`                                                                        |
+| Number of regressions into the word `measure_reg_in_count`            | No       | `IA_REGRESSION_IN_COUNT`, `regression_in_count`, `number_of_regressions_in`                                       |
+| Initial landing position, letters `measure_landing_position`          | No       | `IA_FIRST_FIXATION_LANDING_POSITION`, `initial_landing_position`                                                  |
+| Centered initial landing distance, letters `measure_landing_distance` | No       | `initial_landing_distance`, `landing_distance`                                                                    |
 
 ## Raw gaze
 

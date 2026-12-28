@@ -8,38 +8,42 @@ Mean total fixation duration per paragraph word across one participant’s trial
 
 [Follow the progression tutorial](https://lacclab.github.io/scanpath-studio/tutorials/corpus-analysis/progression-over-time/index.md)
 
-The corpus CLI does not offer trial-order trends. Download the [Python recipe](https://lacclab.github.io/scanpath-studio/gallery/across-experiment/across-experiment.py) and run:
+Download the [trial means](https://lacclab.github.io/scanpath-studio/gallery/across-experiment/trend.parquet) and run this command in the download folder to redraw the chart above.
 
 ```
-python across-experiment.py
+scanpath-studio corpus --input trend.parquet --kind trend \
+  --x-axis-title "Recorded trial order" \
+  --measure-label "Mean total fixation duration per word (ms)" \
+  --chart-title "Across the experiment · Participant A" \
+  --width 1000 --height 450 --font-size 18 --font-family Arial -o trend.html
 ```
 
-This uses the app’s aggregation and trend builder.
+For your own chart, open **Code for this chart** below the trend and choose **Download code and data (.zip)**.
+
+The [Python script](https://lacclab.github.io/scanpath-studio/gallery/across-experiment/across-experiment.py) calculates the trial means from the sample data and draws the same chart.
 
 ```
 import scanpath_studio as sps
 
-from scanpath_studio.aggregation import metric_by_trial_index
-from scanpath_studio.corpus_figures import make_trend_figure
-from scanpath_studio.data import derive_trial_index
+from scanpath_studio.analysis.aggregation import metric_by_trial_index
+from scanpath_studio.dataio.data import derive_trial_index
 
-words, fixations = sps.load_sample_data(names="canonical")
+words, _ = sps.load_sample_data(names="canonical")
 reader = words[
     (words["participant_id"] == "l37_273") & (words["screen_id"] == "Paragraph")
 ].copy()
 reader["trial_index"] = derive_trial_index(reader)
 trend = metric_by_trial_index(reader, "total_fixation_duration_ms")
-fig = make_trend_figure(
+fig = sps.plot_corpus_figure(
     trend,
-    x_col="trial_index",
-    x_label="Recorded trial order",
-    y_label="Mean total fixation duration per word (ms)",
-    title="Across the experiment · Participant A",
+    kind="trend",
+    x_axis_title="Recorded trial order",
+    measure_label="Mean total fixation duration per word (ms)",
+    chart_title="Across the experiment · Participant A",
     canvas_width=1000,
     base_font_size=18,
     font_family="Arial",
     height=450,
-    break_gaps=True,
 )
 
 sps.save_figure(fig, "across-experiment.html")

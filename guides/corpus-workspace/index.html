@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.54.0</strong>
+      <strong>Stable documentation &middot; v0.55.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2494,6 +2494,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#redraw-a-chart-in-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Redraw a chart in code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#save-results" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2759,6 +2770,26 @@ only complete pairs. The CSV keeps readers who are missing either condition.</p>
 <p>In <strong>Edit filters</strong>, <strong>Study inclusion and exclusions</strong> downloads participant and reading counts
 for the active pool. The separate per-reading file names all matching
 exclusion reasons, so a reading that fails two rules counts only once.</p>
+<h2 id="redraw-a-chart-in-code">Redraw a chart in code<a class="headerlink" href="#redraw-a-chart-in-code" title="Permanent link">&para;</a></h2>
+<p>Open <strong>Code for this chart</strong> below a chart. Select <strong>Python</strong> or <strong>CLI</strong> to
+see the code for the current view. For example, a <strong>Per-trial trend</strong> retains
+the trial order, gaps left by filters and any individual participant lines
+shown on a group trend.</p>
+<ol>
+<li>Choose <strong>Download code and data (.zip)</strong> and unzip it. The folder contains
+   two scripts and the chart's input table in Parquet format.</li>
+<li>In that folder, with Scanpath Studio installed, run <code>python</code> followed by
+   the <code>.py</code> filename or <code>sh</code> followed by the <code>.sh</code> filename. Either writes
+   an interactive HTML figure. If you copy the code, <strong>Data only (.parquet)</strong>
+   downloads the same input table separately.</li>
+<li>To adapt the figure, edit the settings in the script. Change the output
+   extension to <code>.svg</code>, <code>.pdf</code> or <code>.png</code> for a static figure.</li>
+</ol>
+<p>The scripts plot the saved values. The table preserves identifiers such as
+<code>001</code>, missing values and the rows needed to draw the chart. It may include
+participant IDs and stimulus text. Check the files before sharing them.
+To recalculate measures for a different selection of trials, use the original
+data and the analysis recipe where available.</p>
 <h2 id="save-results">Save results<a class="headerlink" href="#save-results" title="Permanent link">&para;</a></h2>
 <p>In <strong>Texts</strong> or <strong>Participants</strong>, open <strong>Table and downloads</strong> below the comparison.
 Detailed analyses that produce a table have a <strong>Download results</strong> menu.
@@ -2782,10 +2813,9 @@ New recipes save the column mappings, filename-derived columns and character-box
 merges used at import. Supply the original files to reproduce the CSV.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
 </code></pre></div>
-<p>For the sample data, use <code>--sample</code> in place of the table paths, and for the
-example study <code>--example</code>. A profile of two datasets needs the other one too:
-<code>--compare-words</code> and <code>--compare-fixations</code>, or <code>--compare-sample</code> or
-<code>--compare-example</code>. Its recipe records that dataset's name and column mapping. If you
+<p>For the sample data, use <code>--sample</code> in place of the table paths. A profile of
+two datasets needs the other one too: <code>--compare-words</code> and
+<code>--compare-fixations</code>, or <code>--compare-sample</code>. Its recipe records that dataset's name and column mapping. If you
 filtered by participant, trial or text metadata, supply the original table with
 <code>--participant-metadata</code>, <code>--trial-metadata</code> or <code>--text-metadata</code>. For a star
 or tag filter, supply the dataset’s exported annotations with <code>--annotations</code>.
@@ -2916,7 +2946,7 @@ For a trend over trial order, see <a href="../../gallery/across-experiment/">Acr
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      MIT licensed · cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
+      GPLv3 licensed · please cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
     </div>
   
   

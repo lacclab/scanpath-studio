@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.54.0</strong>
+      <strong>Stable documentation &middot; v0.55.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -3075,7 +3075,7 @@ the trial summary table with its pencil, which are in Full.</p>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="add" aria-hidden="true"></span> → <span class="sps-icon" data-icon="draw" aria-hidden="true"></span> <strong>Draw this reading</strong></td>
-<td>Open the selected <strong>Example study</strong> passage and its fixations in the editor. Saving creates your own dataset.</td>
+<td>With the <strong>Sample data</strong> open: edit a copy of the selected trial's paragraph and its fixations in the drawing editor. Saving creates your own dataset.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="draw" aria-hidden="true"></span> <strong>Edit drawing</strong></td>
@@ -3410,7 +3410,7 @@ saved:</p>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="build" aria-hidden="true"></span> <strong>Custom</strong></td>
-<td>Restore your last hand-edited figure, including its axes and palette. Before you have edited any setting, or while Custom is already selected, it opens a dialog that points to <strong>Customize</strong> (<strong>Show the settings</strong>, or <strong>Switch to Full</strong> in Essentials) and, in Full with a hand-edited figure selected, offers <strong>Save as a preset</strong>.</td>
+<td>Restore your last hand-edited figure, including its axes and palette. On another dataset, that dataset’s own screen stays, and so do its font, text size and colors where you changed none. Before you have edited any setting, or while Custom is already selected, it opens a dialog that points to <strong>Customize</strong> (<strong>Show the settings</strong>, or <strong>Switch to Full</strong> in Essentials) and, in Full with a hand-edited figure selected, offers <strong>Save as a preset</strong>.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="palette" aria-hidden="true"></span> <strong>My presets</strong></td>
@@ -3418,7 +3418,7 @@ saved:</p>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="palette" aria-hidden="true"></span> <strong>My presets</strong> → <span class="sps-icon" data-icon="save" aria-hidden="true"></span></td>
-<td>Save the settings on screen as a named preset, to apply again later in one click.</td>
+<td>Save the settings on screen as a named preset, to apply again later in one click. A preset includes the font and colors, but never the screen size, which stays the dataset’s own.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="palette" aria-hidden="true"></span> <strong>My presets</strong> → <strong>Export</strong> / <strong>Import</strong></td>
@@ -3562,7 +3562,7 @@ saved:</p>
 </table>
 <h3 id="stimulus"><span class="sps-icon" data-icon="article" aria-hidden="true"></span> Stimulus<a class="headerlink" href="#stimulus" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/stimulus.webp" title="Open full size"><img src="../../../assets/screenshots/controls/stimulus.webp" alt="The Stimulus menu" loading="lazy"></a></p>
-<p>The <strong>Stimulus</strong> switch draws the text and the stimulus image. The text rows start from the dataset's
+<p>The <strong>Stimulus</strong> switch draws the text and the stimulus image. The text rows, color included, start from the dataset's
 Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for this figure.</p>
 <table>
 <thead>
@@ -3784,7 +3784,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 </tr>
 <tr>
 <td><strong>Near a blink</strong></td>
-<td>Highlight or hide fixations at or next to a blink (needs a blink column, or <code>blink_before</code> / <code>blink_after</code> flags: a blink comes right after / right before this fixation).</td>
+<td>Highlight or hide fixations at or next to a blink. Needs a column that marks the blink rows, <code>blink_before</code> / <code>blink_after</code> flags (this fixation comes right before / right after a blink), or <code>CURRENT_FIX_BLINK_AROUND</code> from a Data Viewer fixation report. See the <a href="../../loading-data/column-names/#extra-fixation-columns">recognized names</a>.</td>
 </tr>
 <tr>
 <td><strong>Flagged</strong> / <strong>Tagged</strong></td>
@@ -4292,7 +4292,7 @@ several menus split into a group for each scanpath: <strong>Scanpath A</strong>,
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      MIT licensed · cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
+      GPLv3 licensed · please cite it by its DOI, <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
     </div>
   
   

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 import pytest
+from PIL import Image
 
 from benchmarks import computation_benchmark as bench
 from scanpath_studio.figures.animation_export import chrome_available
@@ -176,6 +178,48 @@ def test_paper_positions_agree_with_the_reports_and_notice_a_change(
         )
         with pytest.raises(AssertionError, match="drawn once"):
             check.compare(svg, shape, report.iloc[1:], columns)
+
+
+@pytest.mark.skipif(not chrome_available(), reason="needs Chrome to draw the figure")
+def test_paper_text_is_closest_to_the_image_of_its_own_paragraph(tmp_path, monkeypatch):
+    import scanpath_studio as sps
+    from paper import paper_text as check
+
+    monkeypatch.setattr(check, "OUTPUT", tmp_path)
+    data = sps.load_sample_data()
+    words = pd.read_csv(check.SAMPLE_DATA / "ia.csv")
+    trials = words[words["part"] == "Paragraph"].drop_duplicates("image_path")
+    own, other = (
+        check.load_shown_text(*place)
+        for place in trials[["image_path", "image_x", "image_y"]]
+        .head(2)
+        .itertuples(index=False)
+    )
+    drawn = check.draw_text(
+        data, *trials[["participant_id", "unique_trial_id"]].iloc[0]
+    )
+    assert own.shape == drawn.shape == (check.HEIGHT, check.WIDTH)
+    own_match, other_match = check.compare(own, drawn), check.compare(other, drawn)
+    assert 1 > own_match["F-measure"] > 1.5 * other_match["F-measure"]
+
+
+def test_paper_text_measures_on_images_with_known_answers():
+    from paper import paper_text as check
+
+    def picture(*text_pixels):
+        image = Image.new("RGB", (4, 2), "white")
+        for pixel in text_pixels:
+            image.putpixel(pixel, (200, 200, 200))  # the light edge of a letter
+        return check.text_pixels(image)
+
+    text = picture((0, 0), (1, 0))
+    same = check.compare(text, text)
+    assert same == {"F-measure": 1, "precision": 1, "recall": 1}
+    nothing_drawn = check.compare(text, picture())
+    assert nothing_drawn == {"F-measure": 0, "precision": 0, "recall": 0}
+    # Three pixels drawn, one of the two shown.
+    match = check.compare(text, picture((1, 0), (2, 0), (3, 0)))
+    assert match == pytest.approx({"F-measure": 0.4, "precision": 1 / 3, "recall": 0.5})
 
 
 def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path):

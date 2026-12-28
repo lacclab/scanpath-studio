@@ -1684,6 +1684,10 @@ def _about_dialog() -> None:
         st.caption("Built with AI assistance. Cross-check results before publishing.")
 
     with citation:
+        st.markdown(
+            "If you use Scanpath Studio in your research, we ask that you "
+            "acknowledge it in any resulting publication by citing it:"
+        )
         st.markdown(software_apa())
         with st.expander("BibTeX"):
             st.code(software_bibtex(), language="bibtex", wrap_lines=True)

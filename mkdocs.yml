@@ -7,7 +7,7 @@ site_url: https://lacclab.github.io/scanpath-studio/
 repo_url: https://github.com/lacclab/scanpath-studio
 repo_name: lacclab/scanpath-studio
 copyright: >-
-  GPLv3 licensed · cite it by its DOI,
+  GPLv3 licensed · please cite it by its DOI,
   <a href="https://doi.org/10.5281/zenodo.22933884">10.5281/zenodo.22933884</a>
 
 theme:

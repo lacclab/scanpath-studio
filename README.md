@@ -53,7 +53,7 @@ Build a figure in the app, then copy its Python or CLI code from **Share** → *
 
 ## Research & community
 
-Using Scanpath Studio in your research? [Cite the software](https://lacclab.github.io/scanpath-studio/about/#cite-scanpath-studio) (Shubi et al., 2026).
+Using Scanpath Studio in your research? We ask that you acknowledge it in any resulting publication by [citing the software](https://lacclab.github.io/scanpath-studio/about/#cite-scanpath-studio) (Shubi et al., 2026).
 
 [Report a bug](https://github.com/lacclab/scanpath-studio/issues/new?template=bug_report.md) · [Suggest an improvement](https://github.com/lacclab/scanpath-studio/discussions/new?category=ideas) · [Contribute](https://github.com/lacclab/scanpath-studio/blob/main/CONTRIBUTING.md) · [Code of conduct](https://github.com/lacclab/scanpath-studio/blob/main/CODE_OF_CONDUCT.md)
 

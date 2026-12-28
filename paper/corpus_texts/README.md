@@ -1,4 +1,7 @@
-# The corpus analysis figure's data and recipes
+# Four OneStop questions
+
+The data of the overview figure's analysis panels (`paper/paper_fig_overview.py`),
+with two recipes that open them in Corpus Analysis.
 
 Four question screens from OneStop Eye Movements, each read by 40 of 60
 participants: the word boxes and fixations of the EyeLink Data Viewer reports
@@ -24,10 +27,10 @@ before the passage and False for the 20 who did not.
 
 ## Recipes
 
-| Panel | View | Recipe |
-| --- | --- | --- |
-| (a) | Texts → Total fixation duration, Spread set to SD | `recipes/by_text.json` |
-| (b) | Groups → Overlaid word profiles, Text 4, grouped by `question_preview`, spread set to SD | `recipes/two_groups.json` |
+| View | Recipe |
+| --- | --- |
+| Texts → Total fixation duration, Spread set to SD | `recipes/by_text.json` |
+| Groups → Overlaid word profiles, Text 4, grouped by `question_preview`, spread set to SD | `recipes/two_groups.json` |
 
 The error bars span one sample standard deviation on either side of the mean
 across a text's 40 readers. The bands show the same at each word within each
@@ -36,7 +39,6 @@ portions of the bands below zero.
 
 Rerun one and draw its chart:
 `scanpath-studio recipe recipes/two_groups.json --words words.csv --fixations fixations.csv -o two_groups.csv --figure two_groups.pdf`.
-`paper/paper_fig_corpus_features.py` draws all six panels.
 
 ## License
 

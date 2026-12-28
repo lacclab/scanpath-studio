@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -24,12 +23,9 @@ from scanpath_studio.analysis import aggregation
 from scanpath_studio.dataio import onestop
 from scanpath_studio.dataio.data import read_mapped_table
 from scanpath_studio.figures.animation_export import KALEIDO_LOCK, chromium_browser_path
-from scanpath_studio.figures.corpus_figures import CORRELATION_ANNOTATION
 from scanpath_studio.figures.file_citation import stamp
 
 ONESTOP_ROOT = Path(os.environ.get("ONESTOP_ROOT", "data/OneStop"))
-#: The passage of the Scanpath View figure and the paper's code example.
-TEXT = "1_2_6_Adv"
 MEASURE = aggregation.MEASURES["tfd"]
 GROUPS = {"Preview": "True", "No preview": "False"}
 
@@ -43,6 +39,7 @@ ROW_GAP = 6
 PX = 4.5  # canvas px per manuscript pt
 
 BLUE = "#1f77b4"
+RED = "#e45756"
 STYLE: dict[str, Any] = {
     "chart_title": "",
     "font_family": "Carlito",
@@ -52,7 +49,8 @@ STYLE: dict[str, Any] = {
     "height": round(PANEL_H * PX),
 }
 TIME = "Reading time (ms)"
-TIME_ABOVE = {"y_axis_title": TIME, "y_axis_title_position": "above"}
+TIME_SIZE = 8.6  # pt
+PLOT_MIDDLE = 48  # pt, the middle of a chart's y axis below the panel's top
 
 
 def _words() -> pd.DataFrame:
@@ -71,112 +69,114 @@ def _words() -> pd.DataFrame:
     )
     # Article 0 holds the two practice trials.
     words = words[words["article_id"].astype(int) != 0].copy()
-    # OneStop gives wordfreq's frequency as -log2 of the proportion.
-    words["wordfreq_frequency"] = 9 - words["wordfreq_frequency"] * math.log10(2)
+    # OneStop gives wordfreq's frequency as -log2 of the proportion. A word that
+    # wordfreq doesn't know gets a stand-in, which comes out at 0 or below.
+    zipf = 9 - words["wordfreq_frequency"] * math.log10(2)
+    words["wordfreq_frequency"] = zipf.where(zipf > 0)
     words["question_preview"] = words["question_preview"].astype(str)
     return words
 
 
+def _chart(table: pd.DataFrame, kind: str, **options: object) -> go.Figure:
+    return sps.plot_corpus_figure(
+        table, kind=kind, measure_label=TIME, y_axis_title="", **(STYLE | options)
+    )
+
+
 def _experiment(words: pd.DataFrame) -> go.Figure:
     """Groups → Group trend, for all participants."""
-    return sps.plot_corpus_figure(
+    return _chart(
         aggregation.metric_by_trial_index(words, MEASURE.column),
-        kind="trend",
-        measure_label=TIME,
+        "trend",
         x_axis_title="Trial number",
         x_tick_step=10,
+        y_tick_step=10,
         marker_size=9,
-        **TIME_ABOVE,
-        **STYLE,
     )
 
 
 def _groups(words: pd.DataFrame) -> go.Figure:
-    """Groups → Overlaid word profiles, for one passage."""
-    preview, no_preview = ({"question_preview": [value]} for value in GROUPS.values())
-    label_a, label_b = GROUPS
-    profiles = aggregation.two_group_cohort_profiles(
-        words,
-        "text_id",
-        TEXT,
-        MEASURE,
-        spec_a=preview,
-        spec_b=no_preview,
-        label_a=label_a,
-        label_b=label_b,
-        spread="SEM",
-        min_readers=1,
-    )
-    return sps.plot_corpus_figure(
-        profiles,
-        kind="profile",
-        series_col="group",
-        measure_label=TIME,
-        spread_label="SEM",
-        x_axis_title="Word position in text",
-        x_tick_step=20,
-        y_tick_step=200,
-        y_range=(0, 880),
-        legend={"position": "top-right-inside", "arrangement": "stacked", "size": None},
-        legend_names_colored=True,
-        **TIME_ABOVE,
-        **STYLE,
-    )
-
-
-def _overview(words: pd.DataFrame, by: str, label: Callable[[str], str]) -> go.Figure:
-    """Texts or Participants, with Spread set to SD: the 12 highest means."""
-    table = aggregation.corpus_overview(words, MEASURE, by, spread="SD")
-    column = table.columns[0]
-    shown = table.head(12)
-    print(shown.assign(label=shown[column].map(label)).to_string(index=False))
-    table[column] = table[column].map(label)
-    return sps.plot_corpus_figure(
+    """Groups → Group means & difference, with Chart set to Bars."""
+    rows = []
+    for label, value in GROUPS.items():
+        readers = words[words["question_preview"] == value]
+        means = pd.Series(aggregation.reader_means(readers, MEASURE))
+        rows.append({"series": label, "value": means.mean(), "error": means.sem()})
+    table = pd.DataFrame(rows)
+    print(table.to_string(index=False))
+    return _chart(
         table,
-        kind="overview",
+        "means",
+        spread_label="SEM",
+        colors=[BLUE, RED],
+        y_range=(0, 230),
+        y_tick_step=50,
+        error_bar_thickness=3,
+        error_bar_width=10,
+    )
+
+
+def _ranked(words: pd.DataFrame, by: str, top: int, step: int) -> go.Figure:
+    """Texts or Participants, with Show set to All and Spread to SD."""
+    table = aggregation.corpus_overview(words, MEASURE, by, spread="SD")
+    return _chart(
+        table,
+        "ranked",
+        series_col=table.columns[0],
         overview_spread="sd",
-        series_col=column,
-        measure_label=TIME,
+        x_axis_title=f"{by.capitalize()}s (sorted)",
         colors=[BLUE],
-        x_tick_count=5,
-        marker_size=12,
-        **STYLE,
+        marker_size=7,
+        x_tick_step=100,
+        y_range=(0, top),
+        y_tick_step=step,
+        error_bar_thickness=1.6,
     )
 
 
-def _by_word(words: pd.DataFrame, feature: str, axis: str, step: int) -> go.Figure:
-    """Texts → Word profile → Measure vs feature, for one passage."""
-    chart = sps.plot_corpus_figure(
-        aggregation.word_measure_vs_feature(words, "text_id", TEXT, MEASURE, feature),
-        kind="feature",
+def _by_word(
+    words: pd.DataFrame, feature: str, axis: str, **options: object
+) -> go.Figure:
+    """Texts → Word profile → Measure vs feature, with Words of set to All texts."""
+    table = aggregation.pooled_word_measure_vs_feature(
+        words, "text_id", MEASURE, feature
+    )
+    print(table.dropna(subset=["feature"])["value"].describe().rename(axis))
+    return _chart(
+        table,
+        "feature",
         feature_label=axis,
+        feature_line="mean",
         colors=[BLUE],
-        marker_size=12,
-        marker_opacity=0.65,
-        x_tick_step=step,
+        marker_size=4,
+        marker_opacity=0.1,
+        trend_line_width=3,
+        y_range=(0, 1200),
         y_tick_step=200,
-        y_range=(-30, 720),
-        **TIME_ABOVE,
-        **STYLE,
+        **options,
     )
-    # The paper shows the observations alone, without the fit or its statistics.
-    chart.data = tuple(t for t in chart.data if t.mode == "markers")
-    chart.layout.annotations = tuple(
-        a for a in chart.layout.annotations if a.name != CORRELATION_ANNOTATION
-    )
-    return chart
 
 
 def _panels(words: pd.DataFrame) -> list[go.Figure]:
-    texts = sorted(words["text_id"].unique())
-    number = {text: f"Text {i}" for i, text in enumerate(texts, start=1)}
     return [
         _experiment(words),
         _groups(words),
-        _overview(words, "text", number.__getitem__),
-        _overview(words, "participant", lambda pid: f"P{pid.split('_')[1]}"),
-        _by_word(words, "word_letters", "Word length (letters)", 5),
-        _by_word(words, "wordfreq_frequency", "Word frequency (Zipf)", 1),
+        _ranked(words, "text", 450, 100),
+        _ranked(words, "participant", 790, 200),
+        _by_word(
+            words,
+            "word_letters",
+            "Word length (letters)",
+            feature_jitter=True,
+            x_tick_step=5,
+        ),
+        _by_word(
+            words,
+            "wordfreq_frequency",
+            "Word frequency (Zipf)",
+            x_range=(-0.3, 8.2),
+            x_tick_step=2,
+        ),
     ]
 
 
@@ -189,7 +189,10 @@ def main() -> None:
     page_h = rows * PANEL_H + (rows - 1) * ROW_GAP
     with pymupdf.open() as doc:
         page = doc.new_page(width=PAGE_W, height=page_h)
-        page.insert_font(fontname="Bold", fontfile=str(_carlito()[1]))
+        regular, bold = (str(path) for path in _carlito())
+        page.insert_font(fontname="Regular", fontfile=regular)
+        time_length = pymupdf.Font(fontfile=regular).text_length(TIME, TIME_SIZE)
+        page.insert_font(fontname="Bold", fontfile=bold)
         for index, chart in enumerate(panels):
             row, column = divmod(index, COLUMNS)
             x, y = column * (PANEL_W + GAP), row * (PANEL_H + ROW_GAP)
@@ -201,6 +204,14 @@ def main() -> None:
             with pymupdf.open(stream=data, filetype="pdf") as panel:
                 rect = pymupdf.Rect(x + LETTER_W, y, x + PANEL_W, y + PANEL_H)
                 page.show_pdf_page(rect, panel, 0)
+            if column == 0:  # each row's shared y-axis title
+                page.insert_text(
+                    (x + LETTER_W - 1, y + PLOT_MIDDLE + time_length / 2),
+                    TIME,
+                    fontname="Regular",
+                    fontsize=TIME_SIZE,
+                    rotate=90,
+                )
             letter = "abcdef"[index]
             page.insert_text((x, y + 8), f"({letter})", fontname="Bold", fontsize=9)
         doc.subset_fonts()

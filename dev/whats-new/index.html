@@ -2402,6 +2402,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In development">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#exec-21--added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2428,7 +2445,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--added" class="md-nav__link">
+  <a href="#exec-21--added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -2546,6 +2563,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In development">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#exec-21--added" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Added
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2572,7 +2606,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-21--added" class="md-nav__link">
+  <a href="#exec-21--added_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Added
@@ -2650,7 +2684,12 @@
 
 <h1 id="whats-new">What's new<a class="headerlink" href="#whats-new" title="Permanent link">&para;</a></h1>
 <p><h2 id="exec-21--in-development">In development<a class="headerlink" href="#exec-21--in-development" title="Permanent link">&para;</a></h2>
-<p>There are no unreleased changes listed.</p>
+<h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Texts, Participants and Text characteristics in Corpus Analysis can show every text or participant side by side, from the lowest value to the highest, with <strong>Show</strong> (<code>corpus --kind ranked</code>, <code>plot_corpus_figure(kind="ranked")</code>).</li>
+<li>Measure vs feature can plot the words of all texts together, draw the mean along the feature instead of a straight trend, and spread overlapping dots sideways (<code>--feature-line</code>, <code>--feature-jitter</code>).</li>
+<li>Group means &amp; difference can draw bars with SEM or SD error bars, has a Chart layout panel, and its CSV gained <code>sd</code> and <code>sem</code> columns (<code>corpus --kind means</code>, <code>plot_corpus_figure(kind="means")</code>).</li>
+</ul>
 <h2 id="exec-21--release-v0550">Release v0.55.0<a class="headerlink" href="#exec-21--release-v0550" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--feature-highlights">Feature highlights<a class="headerlink" href="#exec-21--feature-highlights" title="Permanent link">&para;</a></h3>
 <p><strong>A new drawing editor.</strong> Draw a scanpath now has one canvas with its Fixations and Words tables beside it. Drag fixations, words and their boxes, or type positions and durations in the tables. To start from a recorded reading, choose Data Management → <strong>Draw this reading</strong> with the sample data open.</p>
@@ -2662,7 +2701,7 @@
 <p><strong>Text where the reader saw it.</strong> OneStop's text is drawn exactly where the experiment showed it. Your own Words table can do the same with the <code>stimulus_baseline_px</code> and <code>stimulus_center_px</code> columns, and Recording setup → <strong>Colors</strong> keeps the stimulus's text and background colors with the dataset.</p>
 <p><strong>Before you update your scripts.</strong> Many Python options and functions and some output columns have clearer names, such as <code>show_word_boxes</code> for <code>show_words</code>. Python scripts, and any script that reads those columns, need the new names, listed under Changed below. Imports of inner modules need their new place, and a <code>width</code> or <code>height</code> given to <code>save_figure</code> or <code>render</code> now sets the image's exact size. Links, settings files and the renamed command-line flags still work with the old names. The built-in Example study is gone, with its <code>--example</code> flags; the sample data takes its place.</p>
 <p><strong>A new license.</strong> Scanpath Studio is now under the GNU General Public License, version 3 (GPL-3.0-only). Version 0.54.0 and earlier stay available under MIT. The app's own code inside the files you export, such as HTML replays, can be shared under any terms. If you use the app in your research, we ask that you acknowledge it in any resulting publication; Help → About &amp; citation has the citation.</p>
-<h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
+<h3 id="exec-21--added_1">Added<a class="headerlink" href="#exec-21--added_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>The desktop app includes the license texts of the libraries inside it, in its <code>licenses</code> folder.</li>
 <li>A Words table can say how high on the screen each line of text stood, in a <code>stimulus_baseline_px</code> column, and the text is drawn there; OneStop declares it, so its exported Words tables have the column too.</li>

@@ -2,7 +2,11 @@
 
 ## In development
 
-There are no unreleased changes listed.
+### Added
+
+- Texts, Participants and Text characteristics in Corpus Analysis can show every text or participant side by side, from the lowest value to the highest, with **Show** (`corpus --kind ranked`, `plot_corpus_figure(kind="ranked")`).
+- Measure vs feature can plot the words of all texts together, draw the mean along the feature instead of a straight trend, and spread overlapping dots sideways (`--feature-line`, `--feature-jitter`).
+- Group means & difference can draw bars with SEM or SD error bars, has a Chart layout panel, and its CSV gained `sd` and `sem` columns (`corpus --kind means`, `plot_corpus_figure(kind="means")`).
 
 ## Release v0.55.0
 

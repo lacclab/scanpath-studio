@@ -2445,6 +2445,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Choose a view">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#measure-vs-feature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare words by a feature
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2667,7 +2684,11 @@ deviation. For <strong>Texts</strong>, the SD is across participant means. For
 mean, the dot appears alone and the CSV leaves <code>sd</code> blank.</p>
 <p>The chart starts with the 12 highest means. Select a dot to see the exact mean,
 range or SD, and number of observations. Use <strong>Find a text</strong> or <strong>Find a participant</strong>
-to inspect any ID, including one outside the first 12. <strong>Table and downloads</strong>
+to inspect any ID, including one outside the first 12. To see the whole corpus
+at once, set <strong>Show</strong> to <strong>All texts</strong> or <strong>All participants</strong>. Every one then has
+its own place along the x axis, from the lowest mean to the highest, with the
+same means and lines. Up to 30 are named under the axis. With more, hover over a
+dot to read its name. <strong>Table and downloads</strong>
 includes every group with the required IDs, even those with no recorded values.
 Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.</p>
 <p>Text summaries use the Text ID mapped in the Words table. Without one,
@@ -2683,7 +2704,7 @@ characteristic</strong> picks the number of words, or the mean of a word feature
 your data over each text's words, such as word length or word frequency. Words
 without a value are left out of the mean. For texts with several screens,
 <strong>Screen</strong> keeps one of them, such as the passage without its question.</p>
-<p><strong>Table and downloads</strong> holds every characteristic of every text, and a recipe
+<p><strong>Show</strong> works as it does for the reading measures. <strong>Table and downloads</strong> holds every characteristic of every text, and a recipe
 that redraws the chart. <strong>Back to reading measures</strong> returns to the comparison
 of reading measures.</p>
 <h2 id="choose-a-view">Choose a view<a class="headerlink" href="#choose-a-view" title="Permanent link">&para;</a></h2>
@@ -2720,6 +2741,21 @@ A missing reading measure alone does not change the version.</p>
 the current selection. Choose a version to keep its exact set of words
 in the saved recipe. <strong>Measure on the stimulus</strong> lets you choose among
 different layouts of the same words.</p>
+<h3 id="measure-vs-feature">Compare words by a feature<a class="headerlink" href="#measure-vs-feature" title="Permanent link">&para;</a></h3>
+<p><strong>Measure vs feature</strong> plots each word's value against a property of the word,
+such as its length or frequency. Set <strong>Words of</strong> to <strong>All texts</strong> to put the
+words of every text in your selection on one chart. Each dot is still one word
+in one text, averaged across its participants. For texts with several screens,
+<strong>Screen</strong> keeps one of them. Where readers of a text saw different words, the
+chart uses the version most of them saw, and the line above it says how many
+readings that leaves out.</p>
+<p>In <strong>Chart settings</strong>, <strong>Line</strong> draws a straight trend with Pearson r, or the
+mean of the words along the feature: at each whole number of a feature such as
+word length, else in equal steps. A step with very few words has no mean.
+<strong>Spread dots sideways</strong> moves the dots of a whole-number feature up to 0.3 to
+either side, so that they hide each other less. The line, the hover labels and
+the CSV keep the recorded values. With more than 5,000 words, an SVG or PDF
+export holds the dots and the line as an image, and the axes as vectors.</p>
 <h2 id="supply-reading-measures">Include reading measures in your Words table<a class="headerlink" href="#supply-reading-measures" title="Permanent link">&para;</a></h2>
 <p>Word-level views use the <a href="../loading-data/#reading-measures">reading measures in your data</a>,
 such as first fixation duration or total fixation duration. Map those columns
@@ -2727,7 +2763,10 @@ when you import. Views of single fixations, such as <strong>Fixation duration ov
 time</strong>, use the Fixations table.</p>
 <h2 id="compare-groups">Compare groups<a class="headerlink" href="#compare-groups" title="Permanent link">&para;</a></h2>
 <p>Choose <strong>Groups</strong> to see the two group means and their difference, with the
-same dot-and-range chart as Texts and Participants, one row per group. Open
+same dot-and-range chart as Texts and Participants, one row per group. In
+<strong>Chart settings</strong>, set <strong>Chart</strong> to <strong>Bars</strong> for one bar per group, with the
+standard error of the mean (SEM) or the SD across participants as <strong>Error
+bars</strong>. Without participant IDs only the SD is offered. Open
 <strong>Edit groups</strong> to change which readings belong to A and B. <strong>Split a field</strong>
 uses the values of a column. <strong>Independent filter sets</strong> lets you choose
 participants, texts or conditions separately for each group. To examine the
@@ -2832,7 +2871,9 @@ For a text or participant summary CSV of skip or regression rates, use <code>kin
 Set <code>series_col</code> or <code>--series-col</code> to the CSV’s text or participant ID column.
 For a summary with an <code>sd</code> column, set <code>overview_spread="sd"</code> in Python or
 add <code>--overview-spread sd</code> on the command line. For one value per text, such as
-its number of words, set it to <code>none</code>.
+its number of words, set it to <code>none</code>. <code>kind="ranked"</code> draws the same CSV with
+every text or participant side by side. For group means with error bars, use
+<code>kind="means"</code> and a column named <code>error</code>.
 For a trend over trial order, see <a href="../../gallery/across-experiment/">Across the experiment</a>.</p>
 <details class="example">
 <summary>Python and CLI: word profile</summary>

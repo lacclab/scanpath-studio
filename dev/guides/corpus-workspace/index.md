@@ -17,7 +17,7 @@ Each mean uses only finite observations. A recorded zero counts. A skipped word 
 
 Choose **SD** under **Spread** to draw the mean ± one sample standard deviation. For **Texts**, the SD is across participant means. For **Participants**, it is across reading means. With only one contributing mean, the dot appears alone and the CSV leaves `sd` blank.
 
-The chart starts with the 12 highest means. Select a dot to see the exact mean, range or SD, and number of observations. Use **Find a text** or **Find a participant** to inspect any ID, including one outside the first 12. **Table and downloads** includes every group with the required IDs, even those with no recorded values. Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
+The chart starts with the 12 highest means. Select a dot to see the exact mean, range or SD, and number of observations. Use **Find a text** or **Find a participant** to inspect any ID, including one outside the first 12. To see the whole corpus at once, set **Show** to **All texts** or **All participants**. Every one then has its own place along the x axis, from the lowest mean to the highest, with the same means and lines. Up to 30 are named under the axis. With more, hover over a dot to read its name. **Table and downloads** includes every group with the required IDs, even those with no recorded values. Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.
 
 Text summaries use the Text ID mapped in the Words table. Without one, **Participants** opens first and **Texts** lets you inspect a single reading. A saved dataset without this mapping information uses its stored text IDs. Shared word boxes can carry a value for the stimulus. It can tint the word but contributes no participant measurements. A measure calculated separately for each reading still counts.
 
@@ -25,7 +25,7 @@ Text summaries use the Text ID mapped in the Words table. Without one, **Partici
 
 Beside **Texts**, choose **Text characteristics** to compare the texts in your selection by their own properties instead of how they were read. **Text characteristic** picks the number of words, or the mean of a word feature in your data over each text's words, such as word length or word frequency. Words without a value are left out of the mean. For texts with several screens, **Screen** keeps one of them, such as the passage without its question.
 
-**Table and downloads** holds every characteristic of every text, and a recipe that redraws the chart. **Back to reading measures** returns to the comparison of reading measures.
+**Show** works as it does for the reading measures. **Table and downloads** holds every characteristic of every text, and a recipe that redraws the chart. **Back to reading measures** returns to the comparison of reading measures.
 
 ## Choose a view
 
@@ -43,13 +43,19 @@ Each distinct set of word IDs and spellings on a screen counts as a separate **W
 
 Corpus Analysis starts with the version that has the most readings in the current selection. Choose a version to keep its exact set of words in the saved recipe. **Measure on the stimulus** lets you choose among different layouts of the same words.
 
+### Compare words by a feature
+
+**Measure vs feature** plots each word's value against a property of the word, such as its length or frequency. Set **Words of** to **All texts** to put the words of every text in your selection on one chart. Each dot is still one word in one text, averaged across its participants. For texts with several screens, **Screen** keeps one of them. Where readers of a text saw different words, the chart uses the version most of them saw, and the line above it says how many readings that leaves out.
+
+In **Chart settings**, **Line** draws a straight trend with Pearson r, or the mean of the words along the feature: at each whole number of a feature such as word length, else in equal steps. A step with very few words has no mean. **Spread dots sideways** moves the dots of a whole-number feature up to 0.3 to either side, so that they hide each other less. The line, the hover labels and the CSV keep the recorded values. With more than 5,000 words, an SVG or PDF export holds the dots and the line as an image, and the axes as vectors.
+
 ## Include reading measures in your Words table
 
 Word-level views use the [reading measures in your data](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#reading-measures), such as first fixation duration or total fixation duration. Map those columns when you import. Views of single fixations, such as **Fixation duration over time**, use the Fixations table.
 
 ## Compare groups
 
-Choose **Groups** to see the two group means and their difference, with the same dot-and-range chart as Texts and Participants, one row per group. Open **Edit groups** to change which readings belong to A and B. **Split a field** uses the values of a column. **Independent filter sets** lets you choose participants, texts or conditions separately for each group. To examine the first group on its own, turn off **Compare two groups**. For skip and regression rates, **Group means & difference** shows each mean as a percentage and their difference in percentage points. A word-by-word comparison across readings needs a shared Text ID in the Words table.
+Choose **Groups** to see the two group means and their difference, with the same dot-and-range chart as Texts and Participants, one row per group. In **Chart settings**, set **Chart** to **Bars** for one bar per group, with the standard error of the mean (SEM) or the SD across participants as **Error bars**. Without participant IDs only the SD is offered. Open **Edit groups** to change which readings belong to A and B. **Split a field** uses the values of a column. **Independent filter sets** lets you choose participants, texts or conditions separately for each group. To examine the first group on its own, turn off **Compare two groups**. For skip and regression rates, **Group means & difference** shows each mean as a percentage and their difference in percentage points. A word-by-word comparison across readings needs a shared Text ID in the Words table.
 
 ### Compare datasets
 
@@ -91,7 +97,7 @@ For the sample data, use `--sample` in place of the table paths. A profile of tw
 
 ## Plot a summary in code
 
-Start from a tidy summary table, such as a **Cohort profile** table downloaded from Corpus Analysis. A word profile needs `word_id` and `value` columns, with optional `lo` and `hi` for a band. The downloaded table names the word ID column as your data does, so rename it to `word_id` if needed. For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with `as_percent=True` in Python, or `--kind overview --percent` with the CLI. Set `series_col` or `--series-col` to the CSV’s text or participant ID column. For a summary with an `sd` column, set `overview_spread="sd"` in Python or add `--overview-spread sd` on the command line. For one value per text, such as its number of words, set it to `none`. For a trend over trial order, see [Across the experiment](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/index.md).
+Start from a tidy summary table, such as a **Cohort profile** table downloaded from Corpus Analysis. A word profile needs `word_id` and `value` columns, with optional `lo` and `hi` for a band. The downloaded table names the word ID column as your data does, so rename it to `word_id` if needed. For a text or participant summary CSV of skip or regression rates, use `kind="overview"` with `as_percent=True` in Python, or `--kind overview --percent` with the CLI. Set `series_col` or `--series-col` to the CSV’s text or participant ID column. For a summary with an `sd` column, set `overview_spread="sd"` in Python or add `--overview-spread sd` on the command line. For one value per text, such as its number of words, set it to `none`. `kind="ranked"` draws the same CSV with every text or participant side by side. For group means with error bars, use `kind="means"` and a column named `error`. For a trend over trial order, see [Across the experiment](https://lacclab.github.io/scanpath-studio/dev/gallery/across-experiment/index.md).
 
 Python and CLI: word profile
 

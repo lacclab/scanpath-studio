@@ -1,1 +1,0 @@
-The sample data has a QA screen that shows each question together with its answers, as the reader met them, beside the separate Questions and Answers screens; a combined_screen column marks it in the tables, and Corpus Analysis and the dataset counts leave it out, since its fixations are on those two screens too.

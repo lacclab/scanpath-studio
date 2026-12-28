@@ -76,7 +76,7 @@ class Trial(NamedTuple):
 
 
 def _window(words: pd.DataFrame, above: float = ABOVE) -> Window:
-    """The whole text, with ``above`` px of the screen over its first line."""
+    """The whole text, with ``above`` px over its first line's word boxes."""
     right, bottom = words["x"] + words["width"], words["y"] + words["height"]
     return Window(
         words["x"].min() - SIDE,

@@ -128,6 +128,11 @@ class TestClusterWordLines:
         words = self._words((0, 90), (105, 40), (90, 70), (105, 40), (205, 40))
         assert cluster_word_lines(words).tolist() == [0, 1, 1, 1, 2]
 
+    def test_a_missing_height_in_a_nullable_column(self):
+        words = self._words((0, 40), (0, 40), (40, 40), (40, 40)).astype("Int64")
+        words.loc["w1", "height"] = pd.NA
+        assert cluster_word_lines(words).iloc[[0, 2, 3]].tolist() == [0, 1, 1]
+
 
 class TestAssignFixationLines:
     @pytest.fixture

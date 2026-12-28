@@ -846,27 +846,30 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     """
     if words.empty:
         return pd.Series([], dtype="int64", index=words.index)
-    heights = pd.to_numeric(words["height"], errors="coerce")
-    typical_h = float(heights.median()) if heights.notna().any() else 1.0
+    top, height = (
+        pd.to_numeric(words[column], errors="coerce")
+        .astype("Float64")
+        .to_numpy(dtype=float, na_value=np.nan)
+        for column in ("y", "height")
+    )
+    typical_h = float(np.nanmedian(height)) if np.isfinite(height).any() else 1.0
     typical_h = typical_h if typical_h > 0 else 1.0
-    y_center = pd.to_numeric(words["y"], errors="coerce") + heights.fillna(0) / 2.0
-    center = y_center.reset_index(drop=True)
-    height = heights.reset_index(drop=True)
+    center = pd.Series(top + np.nan_to_num(height) / 2.0)
     tolerance = typical_h * tol_frac
     tall = height > 1.5 * typical_h
-    # Each broken word, and a word on the first line its box covers.
-    broken: dict[int, int] = {}
-    for row in np.flatnonzero(tall):
-        reach = height[row] / 2.0
-        covered = center[
-            ~tall & center.between(center[row] - reach, center[row] + reach)
-        ]
-        if covered.max() - covered.min() > tolerance:
-            broken[int(row)] = covered.sort_values().index[0]
-    lines = _split_at_gaps(center.drop(list(broken)), tolerance)
-    for row, neighbor in broken.items():
-        lines[row] = lines[neighbor]
-    return lines.sort_index().set_axis(words.index)
+    # The first and last of the other words' centers that each tall box covers:
+    # a box over two lines covers centers further apart than one line's.
+    others = center[~tall].dropna().sort_values(kind="stable")
+    rows = np.flatnonzero(tall & center.notna().to_numpy())
+    first = others.searchsorted(top[rows], side="left")
+    last = others.searchsorted(top[rows] + height[rows], side="right") - 1
+    covers = last > first
+    rows, first, last = rows[covers], first[covers], last[covers]
+    span = others.to_numpy()[last] - others.to_numpy()[first]
+    broken, neighbor = rows[span > tolerance], others.index[first[span > tolerance]]
+    lines = _split_at_gaps(center.drop(broken), tolerance)
+    placed = pd.Series(lines[neighbor].to_numpy(), index=broken, dtype=lines.dtype)
+    return pd.concat([lines, placed]).sort_index().set_axis(words.index)
 
 
 def _split_at_gaps(centers: pd.Series, tolerance: float) -> pd.Series:

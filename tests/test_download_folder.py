@@ -226,6 +226,9 @@ def test_potec_files_are_the_ones_its_download_writes(tmp_path):
 
     root = tmp_path / "PoTeC"
     tsv = _write(root / "eyetracking_data" / "scanpaths" / "reader1.tsv", 1)
+    recorded = _write(
+        root / "eyetracking_data" / "fixations_uncorrected" / "reader1.tsv", 1
+    )
     aoi = _write(root / "stimuli" / "aoi_texts" / "b0.ias", 1)
     _write(root / "README.md", 1)
-    assert potec.potec_files(root) == [tsv, aoi]
+    assert potec.potec_files(root) == [tsv, recorded, aoi]

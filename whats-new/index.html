@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.55.0</strong>
+      <strong>Stable documentation &middot; v0.55.1</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2401,15 +2401,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#exec-21--release-v0550" class="md-nav__link">
+  <a href="#exec-21--release-v0551" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Release v0.55.0
+        Release v0.55.1
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Release v0.55.0">
+    <nav class="md-nav" aria-label="Release v0.55.1">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2428,39 +2428,6 @@
     <span class="md-ellipsis">
       
         Added
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#exec-21--changed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Changed
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#exec-21--removed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Removed
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#exec-21--fixed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fixed
       
     </span>
   </a>
@@ -2534,15 +2501,15 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#exec-21--release-v0550" class="md-nav__link">
+  <a href="#exec-21--release-v0551" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Release v0.55.0
+        Release v0.55.1
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Release v0.55.0">
+    <nav class="md-nav" aria-label="Release v0.55.1">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2561,39 +2528,6 @@
     <span class="md-ellipsis">
       
         Added
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#exec-21--changed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Changed
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#exec-21--removed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Removed
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#exec-21--fixed" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fixed
       
     </span>
   </a>
@@ -2634,61 +2568,19 @@
 
 
 <h1 id="whats-new">What's new<a class="headerlink" href="#whats-new" title="Permanent link">&para;</a></h1>
-<p><h2 id="exec-21--release-v0550">Release v0.55.0<a class="headerlink" href="#exec-21--release-v0550" title="Permanent link">&para;</a></h2>
+<p><h2 id="exec-21--release-v0551">Release v0.55.1<a class="headerlink" href="#exec-21--release-v0551" title="Permanent link">&para;</a></h2>
 <h3 id="exec-21--feature-highlights">Feature highlights<a class="headerlink" href="#exec-21--feature-highlights" title="Permanent link">&para;</a></h3>
-<p><strong>A new drawing editor.</strong> Draw a scanpath now has one canvas with its Fixations and Words tables beside it. Drag fixations, words and their boxes, or type positions and durations in the tables. To start from a recorded reading, choose Data Management → <strong>Draw this reading</strong> with the sample data open.</p>
-<p><img alt="The drawing editor holding a paragraph from the sample data, with the table of fixations and their durations on the left and the numbered fixations over the words on the canvas" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/51e0e0aa9cdf214f7566029adbf207bc96976cf7/_github/release-highlights/drawing-editor.png"></p>
-<p><strong>Code for every Corpus Analysis chart.</strong> Open <strong>Code for this chart</strong> under a chart to download its values with a Python and a command-line script that redraw it.</p>
-<p><img alt="The Code for this chart panel open under a chart of total fixation duration by participant, with its download buttons and the Python script" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/51e0e0aa9cdf214f7566029adbf207bc96976cf7/_github/release-highlights/chart-code.png"></p>
-<p><strong>More sample data.</strong> The sample data now has 36 readings by four readers. Its new QA screen shows each question together with its answers, on the experiment's original image.</p>
-<p><img alt="One reader's fixations on the QA screen, moving from the question to the four answers lettered a to d" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/51e0e0aa9cdf214f7566029adbf207bc96976cf7/_github/release-highlights/question-and-answers.png"></p>
-<p><strong>Text where the reader saw it.</strong> OneStop's text is drawn exactly where the experiment showed it. Your own Words table can do the same with the <code>stimulus_baseline_px</code> and <code>stimulus_center_px</code> columns, and Recording setup → <strong>Colors</strong> keeps the stimulus's text and background colors with the dataset.</p>
-<p><strong>Before you update your scripts.</strong> Many Python options and functions and some output columns have clearer names, such as <code>show_word_boxes</code> for <code>show_words</code>. Python scripts, and any script that reads those columns, need the new names, listed under Changed below. Imports of inner modules need their new place, and a <code>width</code> or <code>height</code> given to <code>save_figure</code> or <code>render</code> now sets the image's exact size. Links, settings files and the renamed command-line flags still work with the old names. The built-in Example study is gone, with its <code>--example</code> flags; the sample data takes its place.</p>
-<p><strong>A new license.</strong> Scanpath Studio is now under the GNU General Public License, version 3 (GPL-3.0-only). Version 0.54.0 and earlier stay available under MIT. The app's own code inside the files you export, such as HTML replays, can be shared under any terms. If you use the app in your research, we ask that you acknowledge it in any resulting publication; Help → About &amp; citation has the citation.</p>
+<p><strong>Every text or participant on one chart.</strong> Under Corpus Analysis → <strong>Texts</strong> or <strong>Participants</strong>, set <strong>Show</strong> to <strong>All texts</strong> or <strong>All participants</strong> to see the whole corpus side by side, from the lowest value to the highest.</p>
+<p><img alt="Total fixation duration for all 18 texts of the sample data side by side, from the lowest mean to the highest, most with a line for the range across participants" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/_github/release-highlights/every-text.png"></p>
+<p><strong>The words of all texts together.</strong> In a text's word profile, choose Chart settings → View → <strong>Measure vs feature</strong> and set <strong>Words of</strong> to <strong>All texts</strong>. Set Chart settings → <strong>Line</strong> to <strong>Mean</strong> to draw the mean along the feature.</p>
+<p><img alt="Total fixation duration against GPT-2 surprisal for 1,893 words from 18 texts, with a line of means that rises with surprisal and then levels off" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/_github/release-highlights/words-of-all-texts.png"></p>
+<p><strong>Bars for two groups.</strong> Under <strong>Groups</strong>, set Chart settings → Chart to <strong>Bars</strong> to compare two means with SEM or SD error bars.</p>
+<p><img alt="Two bars for the mean total fixation duration of the advanced and elementary texts, with error bars of one SEM across participants" src="../assets/external/raw.githubusercontent.com/lacclab/scanpath-studio/467dc9736e7009915200ec21915274da5f296f05/_github/release-highlights/group-bars.png"></p>
 <h3 id="exec-21--added">Added<a class="headerlink" href="#exec-21--added" title="Permanent link">&para;</a></h3>
 <ul>
-<li>The desktop app includes the license texts of the libraries inside it, in its <code>licenses</code> folder.</li>
-<li>A Words table can say how high on the screen each line of text stood, in a <code>stimulus_baseline_px</code> column, and the text is drawn there; OneStop declares it, so its exported Words tables have the column too.</li>
-<li>Record the text and background colors of the stimulus with a dataset, under Recording setup → Colors when you add or edit it, and its figures open in them. The form also says when to use stimulus images instead.</li>
-<li>The sample data has a QA screen that shows each question together with its answers, as the reader met them, beside the separate Questions and Answers screens; a combined_screen column marks it in the tables, and Corpus Analysis and the dataset counts leave it out, since its fixations are on those two screens too.</li>
-<li>The sample data has two more OneStop readers on six more paragraphs (36 readings in all), one shown the question before the paragraph and one not; an installed copy downloads the new sample data (about 13 MB) the next time it opens it.</li>
-<li>A Words table can say where the middle of each word's letters was, in a <code>stimulus_center_px</code> column, and the word is drawn there; OneStop declares it, so its exported Words tables have the column too.</li>
-<li>Drawing editor: words can be moved and their boxes resized, by dragging them in Select &amp; move or by their edges in the table (<code>word_boxes</code> in <code>build_authored_scanpath</code> and in draft files and links, which older versions cannot read).</li>
-<li>Download Python and command-line scripts with the data to redraw any Corpus Analysis chart, including per-trial trends.</li>
-</ul>
-<h3 id="exec-21--changed">Changed<a class="headerlink" href="#exec-21--changed" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Scanpath Studio is now licensed under the GNU General Public License, version 3 (GPL-3.0-only), instead of MIT. Its own code in the files you export, HTML replays included, can be shared under any terms. Version 0.54.0 and earlier stay available under MIT.</li>
-<li>The README, the documentation's About page and Help → About &amp; citation → Citation ask you to acknowledge Scanpath Studio in any resulting publication.</li>
-<li>An app served online now counts a zip by its unzipped size: past the server's upload limit it is refused with a message instead of crashing the app, and past 25 MB it asks before loading.</li>
-<li>The Python package's code is now sorted into folders. <code>import scanpath_studio as sps</code> and the command line work as before, but a script that imports an inner module needs the new place in that line (<code>from scanpath_studio.figures.export import ExportOptions</code>, or simply <code>sps.ExportOptions</code>). That includes code copied earlier from Share → Code for the synthetic trial, or for a comparison with a dataset recorded on another screen: copy it again. The app no longer writes such imports.</li>
-<li>On a server with its own upload limit, such as the online demo, the limit now covers all the files of a dataset together instead of each file.</li>
-<li>The dataset library names the paper of each public dataset beside it, such as OneStop (Berzak et al., 2025), and lists the sample data as Sample data, without "recorded gaze".</li>
-<li>Draw this reading and the drawing editor's starting point now use the paragraph readings of the sample data, in the lines the reader saw; in Python it is <code>sample_reading_draft</code> (was <code>example_reading_draft</code>) and on the command line <code>scanpath-studio draft --sample PARTICIPANT TRIAL</code> (was <code>--example</code>).</li>
-<li>Moving to an Answers or QA screen of the sample data shows it on the experiment's original image, with the letters a) to d) beside the answers; the Stimulus menu switches back to the drawn text.</li>
-<li>Drawing editor: the dataset name and Save are under the title, Undo and Redo are above the canvas, and a trial's participant, name, text ID and condition are beside its text instead of behind a button, each with a help text.</li>
-<li>Drawing editor: one pair of tables beside the canvas, which can be hidden, edits every fixation's order, position and duration and the edges of every word's box; the table and fields below the canvas are gone. Positions set on the canvas are whole pixels; one typed in a table can have a decimal.</li>
-<li>Drawing editor: a fixation counts towards the word it lies on and changes word as you move it, until you assign it to another word from that word's right-click menu (this was the "target word", which stayed behind when the fixation moved).</li>
-<li>A width or height given to <code>save_figure</code>, <code>save_figure_layers</code> or <code>render</code> now enlarges the whole figure, text, markers and lines included, and writes an image of exactly that size; before, only positions grew and the file was twice as large. They can no longer be combined with a print width.</li>
-<li>Clearer names in Python, on the command line, in links and in tables. <strong>Figure options:</strong> <code>show_words</code> is now <code>show_word_boxes</code>, <code>show_word_labels</code> is <code>show_text</code>, <code>show_order</code> is <code>show_fixation_index</code>, <code>order_font_size</code>, <code>order_font_color</code> and <code>order_label_position</code> are <code>fixation_index_font_size</code>, <code>fixation_index_font_color</code> and <code>fixation_index_position</code>, <code>critical_span_style</code> and <code>span_border_color</code> are <code>highlight_style</code> and <code>highlight_border_color</code>, <code>background_image</code> and its size, origin and opacity are <code>stimulus_image…</code>, <code>heatmap_range</code> is <code>heatmap_color_range</code>, <code>word_heatmap_col</code> and <code>word_heatmap_title</code> are <code>heatmap_column</code> and <code>heatmap_title</code>, <code>saccade_classes</code> and <code>saccade_class_colors</code> are <code>saccade_types</code> and <code>saccade_type_colors</code>, <code>saccade_type_legend</code> and <code>duration_size_legend</code> start with <code>show_</code>, and <code>fix_index_range</code> is <code>fixation_index_range</code>. <strong>Style keys</strong> in <code>style_a</code> to <code>style_d</code>: <code>fix_color</code>, <code>opacity</code>, <code>hollow</code> and <code>box_…</code> are <code>fixation_color</code>, <code>fixation_opacity</code>, <code>hollow_fixations</code> and <code>word_box_…</code>. <strong>Functions and their arguments:</strong> <code>fix_schema</code> is <code>fixation_schema</code>, <code>list_parts</code> is <code>list_screens</code>, <code>trial_parts_manifest</code> is <code>trial_screens_manifest</code>, <code>render_parent_trial</code> is <code>render_trial_screens</code>, <code>texts_table</code> is <code>list_texts</code>, and in <code>ExportOptions</code> <code>print_width_mm</code>, <code>print_dpi</code> and <code>compact_pngs</code> are <code>width_mm</code>, <code>dpi</code> and <code>compact_png</code>. <strong>Columns:</strong> <code>first_fixation_ms</code> is <code>first_fixation_duration_ms</code>, <code>skip_flag</code> is <code>first_pass_skip_flag</code> and <code>number_of_regressions_in</code> is <code>regression_in_count</code>. Python scripts, and scripts that read these columns, need the new names; the error for an old figure option gives the new one. Settings files, saved designs, stored datasets, links and command-line flags with the old names still work.</li>
-</ul>
-<h3 id="exec-21--removed">Removed<a class="headerlink" href="#exec-21--removed" title="Permanent link">&para;</a></h3>
-<ul>
-<li>The built-in Example study is gone: the online app opens the sample data and an installed copy opens with no dataset, a link that opens or compares with the Example study says it is no longer part of the app, settings files and annotations saved on it no longer find their dataset, and <code>load_example_data</code>, <code>load_example_raw_gaze</code>, <code>--example</code>, <code>--example-raw-gaze</code> and <code>--compare-example</code> no longer exist.</li>
-</ul>
-<h3 id="exec-21--fixed">Fixed<a class="headerlink" href="#exec-21--fixed" title="Permanent link">&para;</a></h3>
-<ul>
-<li>The Slice line-assignment method is credited to its paper, Glandorf &amp; Schroeder (2021).</li>
-<li>Near a blink (Filters &amp; highlights) now catches the fixations beside a blink, not only the blink row itself, and works with a Data Viewer fixation report: its CURRENT_FIX_BLINK_AROUND column is recognized, and the import screen keeps blink columns unless you remove them. Excluding blink-adjacent fixations and the saccade table use the same rule, which keeps the two eyes apart, so their numbers can change for a table with blinks.</li>
-<li>OneStop's text, in the sample data and in the public dataset, is drawn at the height where the experiment showed it, instead of up to 8 px above.</li>
-<li>On a dark background, legends, axis labels, color bar labels and a replay's time are drawn in a light color, unless you chose a color for them.</li>
-<li>Reset and the preset tiles go back to the dataset's own font, text size and screen instead of the app's defaults.</li>
-<li>The Custom tile and your saved presets no longer draw a dataset on another one's screen size, and Custom carries over only the font, text size and colors you changed yourself.</li>
-<li>OneStop's QA part loads each word of the question once, with its reading measures, instead of twice.</li>
-<li>Lists of a text's screens (the Dataset library, Corpus Analysis and bulk export) follow the reading order also when some of its readers skipped a screen.</li>
-<li>OneStop's words, in the sample data and in the public dataset, are drawn exactly where the experiment showed them from left to right, instead of up to 1 px to the side (a few px next to a double space or a line-end hyphen).</li>
-<li>Drawing editor: dragging a fixation always moves it, also after a pause or while the change before is still being saved, and quick clicks no longer lose one another's change; a handle beside the selected fixation now sets its duration, instead of holding the marker and dragging.</li>
-<li>A PNG saved at a print width is never one pixel narrower than it should be.</li>
+<li>Texts, Participants and Text characteristics in Corpus Analysis can show every text or participant side by side, from the lowest value to the highest, with <strong>Show</strong> (<code>corpus --kind ranked</code>, <code>plot_corpus_figure(kind="ranked")</code>).</li>
+<li>Measure vs feature can plot the words of all texts together, draw the mean along the feature instead of a straight trend, and spread the overlapping dots of a whole-number feature sideways (<code>--feature-line</code>, <code>--feature-jitter</code>). Version 0.55.0 and earlier can't redraw recipes saved from Measure vs feature with a numeric feature, from an all-texts or all-participants chart, or from the group bars.</li>
+<li>Group means &amp; difference can draw bars with SEM or SD error bars, has a Chart layout panel, and its CSV gained <code>sd</code> and <code>sem</code> columns (<code>corpus --kind means</code>, <code>plot_corpus_figure(kind="means")</code>).</li>
 </ul>
 </p>
 <p><a href="https://github.com/lacclab/scanpath-studio/releases">Browse earlier releases on GitHub</a></p>

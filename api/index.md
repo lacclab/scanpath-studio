@@ -1225,6 +1225,8 @@ plot_corpus_figure(
     group_labels=None,
     feature_label="Feature",
     categorical=False,
+    feature_line="trend",
+    feature_jitter=False,
     highlight_rank=None,
     subject=None,
     spread_label="SD",
@@ -1264,14 +1266,14 @@ The headless form of Corpus Analysis's figures, in the same colors. The style op
 
 Parameters:
 
-- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd (neither with overview_spread="none"). It plots the 12 highest means. "feature" reads each word's feature and its value in value_col (and optional word_text for the hover). A "trend" reads trial_index, value_col and optionally sem. For a group trend, supply one summary row per trial position. To overlay individual lines, add rows with a participant_id and leave that column blank on the summary rows. A single participant or a summary alone can omit the column. A "time" chart reads x in place of trial_index. In the app, Code for this chart supplies the input table for each kind.
-- **`kind`** (`str`) – "overview", "profile", "distribution", "difference", "feature", "trend", "time", "rates", "readers", "matrix", "stimulus", "density", "landing", "progression" or "bars". A feature chart shows a scatter with a trend line and Pearson r for a numeric feature or one box per category. A readers chart uses participant_id for each reader's rows and missing IDs for the optional cohort line.
-- **`highlight_rank`** (`int | None`, default: `None` ) – The overview row to mark with a diamond, counting from 1 in descending order. Zero leaves room for the app's toolbar with no row selected.
+- **`data`** (`DataFrame`) – The tidy table. kind="profile" reads word_id and value_col (and optional lo / hi), "distribution" reads value_col, and "difference" reads word_id and diff. An "overview" reads the group ID in series_col, the mean in value_col, and its observed minimum and maximum in lo and hi or sample SD in sd (neither with overview_spread="none"). It plots the 12 highest means. "ranked" reads the same table and plots every group side by side, from the lowest mean to the highest. "means" reads the group in series_col, its mean in value_col and optionally the length of its error bar to either side in error, and draws one bar per group. "feature" reads each word's feature and its value in value_col (and optional word_text for the hover). A "trend" reads trial_index, value_col and optionally sem. For a group trend, supply one summary row per trial position. To overlay individual lines, add rows with a participant_id and leave that column blank on the summary rows. A single participant or a summary alone can omit the column. A "time" chart reads x in place of trial_index. In the app, Code for this chart supplies the input table for each kind.
+- **`kind`** (`str`) – "overview", "ranked", "means", "profile", "distribution", "difference", "feature", "trend", "time", "rates", "readers", "matrix", "stimulus", "density", "landing", "progression" or "bars". A feature chart shows a scatter with a trend line and Pearson r (or a line of means, see feature_line) for a numeric feature or one box per category. A readers chart uses participant_id for each reader's rows and missing IDs for the optional cohort line.
+- **`highlight_rank`** (`int | None`, default: `None` ) – The overview row to mark with a diamond, counting from 1 in descending order. Zero leaves room for the app's toolbar with no row selected. A ranked chart marks the same group: 1 is the highest mean, at its right end.
 - **`subject`** (`str | None`, default: `None` ) – Text or screen named in a word profile's title.
-- **`spread_label`** (`str`, default: `'SD'` ) – Name of the band around a profile.
+- **`spread_label`** (`str`, default: `'SD'` ) – Name of the band around a profile, or of a group mean's error bar in its hover label.
 - **`aggregate`** (`str`, default: `'mean'` ) – Statistic shown in profiles or group bars.
 - **`distribution_kind`** (`str`, default: `'violin'` ) – "violin" or "box".
-- **`row_label`** (`str | None`, default: `None` ) – Heading for a word matrix's rows.
+- **`row_label`** (`str | None`, default: `None` ) – Heading for a word matrix's rows, or what a ranked chart's groups are, such as "Texts".
 - **`colorscale`** (`str`, default: `'Blues'` ) – Color scale of a word matrix.
 - **`stimulus_settings`** (`Mapping[str, Any] | None`, default: `None` ) – Display settings for a word-box heatmap.
 - **`measure_label`** (`str`, default: `'Value'` ) – The measure's label, and the series' name when the table has no series_col.
@@ -1286,6 +1288,8 @@ Parameters:
 - **`group_labels`** (`Sequence[str] | None`, default: `None` ) – A difference's two groups, A then B, as its color bar names them.
 - **`feature_label`** (`str`, default: `'Feature'` ) – A measure vs feature chart's feature, as its x axis names it.
 - **`categorical`** (`bool`, default: `False` ) – Draw a measure vs feature chart's feature as categories (a box per category) rather than numbers.
+- **`feature_line`** (`str`, default: `'trend'` ) – What a numeric feature chart draws over its dots: "trend", a straight trend line with Pearson r; "mean", the mean of the words at each value of a whole-number feature, else in steps of equal width, leaving out a step with fewer than 3 words or 1 in 2,000 of them; or "none".
+- **`feature_jitter`** (`bool`, default: `False` ) – Spread the dots of a whole-number feature, such as a number of letters, up to 0.3 to either side, so that they hide each other less. The line and the hover labels keep the recorded values.
 - **`height`** (`int | None`, default: `None` ) – The figure's height in px. Left out, the figure's own.
 - **`chart_title`** (`str | None`, default: `None` ) – The title above the chart. "" hides it; left out, the figure's own.
 - **`x_axis_title`** (`str | None`, default: `None` ) – The x axis's title. "" hides it; left out, the figure's own.
@@ -1304,9 +1308,9 @@ Parameters:
 - **`font_color`** (`str | None`, default: `None` ) – The #rrggbb color of every title, tick label and legend.
 - **`marker_size`** (`float | None`, default: `None` ) – The size in px of each dot (an overview's means, a profile's words).
 - **`marker_opacity`** (`float | None`, default: `None` ) – The dots' opacity, above 0 and at most 1.
-- **`trend_line_width`** (`float | None`, default: `None` ) – The width in px of a feature chart's trend line.
-- **`error_bar_thickness`** (`float | None`, default: `None` ) – An overview's error bar line width, in px.
-- **`error_bar_width`** (`float | None`, default: `None` ) – The width in px of the caps on an overview's error bars.
+- **`trend_line_width`** (`float | None`, default: `None` ) – The width in px of a feature chart's trend line or line of means, whose dots are three times as wide.
+- **`error_bar_thickness`** (`float | None`, default: `None` ) – The line width of an overview's, a ranked chart's or a group mean's error bars, in px.
+- **`error_bar_width`** (`float | None`, default: `None` ) – The width in px of the caps on those error bars.
 - **`axis_lines`** (`bool`, default: `False` ) – Draw both axes as lines, with their ticks outside.
 
 Returns:
@@ -1325,7 +1329,7 @@ plot_analysis_recipe(recipe, table)
 
 Redraw the chart a Corpus Analysis recipe was saved beside, from its table.
 
-The recipe's `figure` entry holds the chart's kind, colors, fonts and its :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword arguments, so the figure matches the one on screen. Recipes from the Overview, Text characteristics, a Cohort profile, Measure vs feature, a Difference word profile and Overlaid word profiles carry one.
+The recipe's `figure` entry holds the chart's kind, colors, fonts and its :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword arguments, so the figure matches the one on screen. Recipes from the Overview, Text characteristics, a Cohort profile, Measure vs feature, Group means & difference, a Difference word profile and Overlaid word profiles carry one.
 
 Parameters:
 

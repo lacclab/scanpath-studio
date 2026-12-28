@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.55.0</strong>
+      <strong>Stable documentation &middot; v0.55.1</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -5488,8 +5488,7 @@ against a Words table of text IDs. A <code>ValueError</code>.</p>
         <p>The <code>(words, fixations)</code> frames <code>load_scanpath_data</code> returns, with their names.</p>
 <p>It is a tuple, so <code>words, fixations = load_scanpath_data(…)</code> unpacks it, and
 <code>.words</code> / <code>.fixations</code> name the two frames. <code>column_names</code> holds the
-dataset's own name for every canonical column, per table: <code>{"words": ColumnNames,
-"fixations": ColumnNames}</code>.</p>
+dataset's own name for every canonical column, per table: <code>{"words": ColumnNames, "fixations": ColumnNames}</code>.</p>
 <p>With <code>names="source"</code> (the default) the frames' columns are the dataset's own
 names and each frame carries its map, so any API function takes it, sliced, filtered
 or copied. After a merge that drops frame metadata, pass
@@ -6336,8 +6335,7 @@ stimulus image. One more, QA, is the question and the answers as one screen: the
 question appeared first and the answers joined it. Its rows are the Questions and
 Answers rows again, so <code>combined_screen</code> is True on them: leave them out of
 anything that adds screens up. The answers' letters, a) to d), are only in the
-image, so draw an answer screen with <code>show_stimulus_image=True,
-show_text=False</code>. The frames carry the recording's screen (2560×1440),
+image, so draw an answer screen with <code>show_stimulus_image=True, show_text=False</code>. The frames carry the recording's screen (2560×1440),
 so <code>plot_scanpath</code> draws them on it without a <code>canvas_size</code>, as
 <code>scanpath-studio render --sample</code> does. The readings are a subset of OneStop
 Eye Movements (Berzak et al., 2025), the corpus to cite for them.</p>
@@ -9140,37 +9138,39 @@ fixations to replay, or a replay of a trial no screen of which has any.</p>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">group_labels</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">feature_label</span><span class="o">=</span><span class="s2">"Feature"</span><span class="p">,</span>
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">categorical</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">highlight_rank</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">subject</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">spread_label</span><span class="o">=</span><span class="s2">"SD"</span><span class="p">,</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">aggregate</span><span class="o">=</span><span class="s2">"mean"</span><span class="p">,</span>
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">distribution_kind</span><span class="o">=</span><span class="s2">"violin"</span><span class="p">,</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">row_label</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">colorscale</span><span class="o">=</span><span class="s2">"Blues"</span><span class="p">,</span>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">stimulus_settings</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">height</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">chart_title</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">x_axis_title</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">y_axis_title</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">y_axis_title_position</span><span class="o">=</span><span class="s2">"side"</span><span class="p">,</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">x_tick_count</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">y_tick_count</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">x_tick_step</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">y_tick_step</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">x_tick_suffix</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">y_tick_suffix</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">x_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">y_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">legend</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">legend_names_colored</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">font_color</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">marker_size</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">marker_opacity</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">trend_line_width</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">error_bar_thickness</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">error_bar_width</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">axis_lines</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a><span class="p">)</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">feature_line</span><span class="o">=</span><span class="s2">"trend"</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">feature_jitter</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">highlight_rank</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">subject</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">spread_label</span><span class="o">=</span><span class="s2">"SD"</span><span class="p">,</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">aggregate</span><span class="o">=</span><span class="s2">"mean"</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">distribution_kind</span><span class="o">=</span><span class="s2">"violin"</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">row_label</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">colorscale</span><span class="o">=</span><span class="s2">"Blues"</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">stimulus_settings</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">height</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">chart_title</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">x_axis_title</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">y_axis_title</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">y_axis_title_position</span><span class="o">=</span><span class="s2">"side"</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">x_tick_count</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>    <span class="n">y_tick_count</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">x_tick_step</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">y_tick_step</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>    <span class="n">x_tick_suffix</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>    <span class="n">y_tick_suffix</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>    <span class="n">x_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>    <span class="n">y_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">legend</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="n">legend_names_colored</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">font_color</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">marker_size</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">marker_opacity</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">trend_line_width</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="n">error_bar_thickness</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">error_bar_width</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="n">axis_lines</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -9196,7 +9196,11 @@ figure's own choice.</p>
 group ID in <code>series_col</code>, the mean in <code>value_col</code>, and its observed
 minimum and maximum in <code>lo</code> and <code>hi</code> or sample SD in <code>sd</code>
 (neither with <code>overview_spread="none"</code>).
-It plots the 12 highest means. <code>"feature"</code> reads each word's
+It plots the 12 highest means. <code>"ranked"</code> reads the same table and
+plots every group side by side, from the lowest mean to the highest.
+<code>"means"</code> reads the group in <code>series_col</code>, its mean in <code>value_col</code>
+and optionally the length of its error bar to either side in
+<code>error</code>, and draws one bar per group. <code>"feature"</code> reads each word's
 <code>feature</code> and its value in <code>value_col</code> (and optional <code>word_text</code>
 for the hover).
 A <code>"trend"</code> reads <code>trial_index</code>, <code>value_col</code> and optionally <code>sem</code>.
@@ -9213,12 +9217,12 @@ supplies the input table for each kind.</p>
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>)
           –
           <div class="doc-md-description">
-            <p><code>"overview"</code>, <code>"profile"</code>, <code>"distribution"</code>, <code>"difference"</code>,
+            <p><code>"overview"</code>, <code>"ranked"</code>, <code>"means"</code>, <code>"profile"</code>, <code>"distribution"</code>, <code>"difference"</code>,
 <code>"feature"</code>, <code>"trend"</code>, <code>"time"</code>, <code>"rates"</code>, <code>"readers"</code>,
 <code>"matrix"</code>, <code>"stimulus"</code>, <code>"density"</code>, <code>"landing"</code>,
 <code>"progression"</code> or <code>"bars"</code>. A feature chart shows a scatter
-with a trend line and Pearson r for a numeric feature or one box
-per category. A readers chart uses <code>participant_id</code> for each
+with a trend line and Pearson r (or a line of means, see
+<code>feature_line</code>) for a numeric feature or one box per category. A readers chart uses <code>participant_id</code> for each
 reader's rows and missing IDs for the optional cohort line.</p>
           </div>
         </li>
@@ -9231,7 +9235,8 @@ reader's rows and missing IDs for the optional cohort line.</p>
           <div class="doc-md-description">
             <p>The overview row to mark with a diamond, counting
 from 1 in descending order. Zero leaves room for the app's toolbar
-with no row selected.</p>
+with no row selected. A ranked chart marks the same group: 1 is the
+highest mean, at its right end.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -9251,7 +9256,8 @@ with no row selected.</p>
 )
           –
           <div class="doc-md-description">
-            <p>Name of the band around a profile.</p>
+            <p>Name of the band around a profile, or of a group mean's
+error bar in its hover label.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -9281,7 +9287,8 @@ with no row selected.</p>
 )
           –
           <div class="doc-md-description">
-            <p>Heading for a word matrix's rows.</p>
+            <p>Heading for a word matrix's rows, or what a ranked chart's
+groups are, such as <code>"Texts"</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -9431,6 +9438,32 @@ installed), not the stimulus font.</p>
           <div class="doc-md-description">
             <p>Draw a measure vs feature chart's feature as categories
 (a box per category) rather than numbers.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>feature_line</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
+                  <code>&#39;trend&#39;</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>What a numeric feature chart draws over its dots:
+<code>"trend"</code>, a straight trend line with Pearson r; <code>"mean"</code>, the mean
+of the words at each value of a whole-number feature, else in steps of
+equal width, leaving out a step with fewer than 3 words or 1 in 2,000
+of them; or <code>"none"</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>feature_jitter</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a></code>, default:
+                  <code>False</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Spread the dots of a whole-number feature, such as a number
+of letters, up to 0.3 to either side, so that they hide each other
+less. The line and the hover labels keep the recorded values.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -9628,7 +9661,8 @@ color after a dot, with no line or marker sample.</p>
 )
           –
           <div class="doc-md-description">
-            <p>The width in px of a feature chart's trend line.</p>
+            <p>The width in px of a feature chart's trend line or line
+of means, whose dots are three times as wide.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -9638,7 +9672,8 @@ color after a dot, with no line or marker sample.</p>
 )
           –
           <div class="doc-md-description">
-            <p>An overview's error bar line width, in px.</p>
+            <p>The line width of an overview's, a ranked chart's or a
+group mean's error bars, in px.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -9648,7 +9683,7 @@ color after a dot, with no line or marker sample.</p>
 )
           –
           <div class="doc-md-description">
-            <p>The width in px of the caps on an overview's error bars.</p>
+            <p>The width in px of the caps on those error bars.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -9711,8 +9746,8 @@ value it does not take.</p>
 <p>The recipe's <code>figure</code> entry holds the chart's kind, colors, fonts and its
 :material/grid_on: <strong>Chart layout</strong> style, as <code>plot_corpus_figure</code>'s keyword
 arguments, so the figure matches the one on screen. Recipes from the
-Overview, Text characteristics, a Cohort profile, Measure vs feature, a Difference word profile
-and Overlaid word profiles carry one.</p>
+Overview, Text characteristics, a Cohort profile, Measure vs feature, Group means &amp; difference,
+a Difference word profile and Overlaid word profiles carry one.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -11043,8 +11078,7 @@ are the data), or <code>"unknown"</code> for data a snippet can't name.</p>
 )
           –
           <div class="doc-md-description">
-            <p>That loader's arguments: <code>{"root": …}</code>, <code>{"words": [...],
-"fixations": [...]}</code> and so on. With <code>show_raw_gaze=True</code>, <code>"raw_gaze"</code>
+            <p>That loader's arguments: <code>{"root": …}</code>, <code>{"words": [...], "fixations": [...]}</code> and so on. With <code>show_raw_gaze=True</code>, <code>"raw_gaze"</code>
 (and an optional <code>"raw_gaze_schema"</code>) names the raw-gaze files; the
 sample data uses its own.</p>
           </div>
@@ -11187,8 +11221,7 @@ named <code>"Dataset B"</code>, as <code>render</code> names it.</p>
           –
           <div class="doc-md-description">
             <p>Scanpaths C and D (at most two), drawn or co-animated after B
-(<code>extra_scanpaths=</code>, <code>--compare-extra</code>). Each is a <code>(participant,
-trial)</code> pair, or a dict with that pair under <code>"trial"</code> and any of
+(<code>extra_scanpaths=</code>, <code>--compare-extra</code>). Each is a <code>(participant, trial)</code> pair, or a dict with that pair under <code>"trial"</code> and any of
 <code>"screen"</code>, <code>"label"</code>, <code>"style"</code>, <code>"fixation_index_range"</code> and
 <code>"fixation_flags"</code>, as
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-class&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-class-name&quot;&gt;CompareScanpath&lt;/span&gt;
@@ -12304,8 +12337,7 @@ differ from the defaults.</p>
 )
           –
           <div class="doc-md-description">
-            <p>The metadata tables' files, by kind: <code>{"participant": path,
-"trial": path, "text": path}</code>.</p>
+            <p>The metadata tables' files, by kind: <code>{"participant": path, "trial": path, "text": path}</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -14472,8 +14504,7 @@ page under <em>Saved work</em>, and in <code>scanpath-studio cache</code>.</p>
         <p>Delete the recovery cache.</p>
 <p>Removes only the files the app wrote (<code>manifest.json</code> and the datasets' Parquet
 files); anything else in the folder is left alone. A <em>running</em> local app writes its
-session back out at its next change, so start it with <code>scanpath-studio run
---no-persist</code> or <code>SCANPATH_STUDIO_PERSIST=0</code> to stop that.</p>
+session back out at its next change, so start it with <code>scanpath-studio run --no-persist</code> or <code>SCANPATH_STUDIO_PERSIST=0</code> to stop that.</p>
 
 
 <p><span class="doc-section-title">Returns:</span></p>
